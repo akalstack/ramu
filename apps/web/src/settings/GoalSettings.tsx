@@ -3,7 +3,10 @@ import { Dropdown } from '../Menu'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { t } from '../i18n'
-import type { GoalPreferences } from '@ramu/shared/types'
+import { NATIVE_GOAL_SUPPORT, type GoalPreferences, type NativeGoalChoice } from '@ramu/shared/types'
+import { providerName } from '@ramu/shared/providers/providers'
+
+const NATIVE_PROVIDERS = Object.keys(NATIVE_GOAL_SUPPORT) as (keyof typeof NATIVE_GOAL_SUPPORT)[]
 
 export function GoalSettings({
   value,
@@ -61,6 +64,52 @@ export function GoalSettings({
           />
         </SettingsRow>
       )}
+      <SettingsRow setting="goals.native">
+        <SettingsLabel
+          title={t('Goals use each provider’s own /goal when it has one')}
+          help={t(
+            'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
+          )}
+        />
+        <Switch
+          aria-label={t('Goals use each provider’s own /goal when it has one')}
+          checked={value.native !== false}
+          onCheckedChange={(checked) => onChange({ ...value, native: checked })}
+        />
+      </SettingsRow>
+      {NATIVE_PROVIDERS.map((provider) => {
+        const title = t('{0}’s own /goal', { '0': providerName(provider) })
+        return (
+          <SettingsRow key={provider} setting={`goals.providerOverrides.${provider}`}>
+            <SettingsLabel
+              title={title}
+              help={
+                NATIVE_GOAL_SUPPORT[provider] === 'opt-in'
+                  ? t('Off unless you turn it on here: its own goal loop is still unreliable.')
+                  : undefined
+              }
+            />
+            <Dropdown
+              label={title}
+              value={value.providerOverrides?.[provider] ?? 'default'}
+              options={[
+                {
+                  value: 'default',
+                  label: NATIVE_GOAL_SUPPORT[provider] === 'opt-in' ? t('Default (off)') : t('Same as above'),
+                },
+                { value: 'on', label: t('On') },
+                { value: 'off', label: t('Off') },
+              ]}
+              onChange={(next) =>
+                onChange({
+                  ...value,
+                  providerOverrides: { ...value.providerOverrides, [provider]: next as NativeGoalChoice },
+                })
+              }
+            />
+          </SettingsRow>
+        )
+      })}
       <p className="muted text-muted-foreground small text-caption">
         {t(
           'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.',

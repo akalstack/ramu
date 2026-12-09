@@ -1,7 +1,7 @@
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
-import { GoalFacts, GoalQuickCheck } from './GoalFacts'
+import { GoalFacts, GoalLoopLine, GoalQuickCheck } from './GoalFacts'
 import { useState } from 'react'
 import {
   ChevronDown,
@@ -62,6 +62,7 @@ function GoalDetails({
       {/* An objective runs to thousands of characters: six lines keep the state, checks and limit below in view. */}
       <ClampedText text={goal.objective} className="goal-objective-full text-foreground" />
       {reason && <ClampedText text={reason} className="goal-reason text-muted-foreground" />}
+      {goal.status !== 'completed' && <GoalLoopLine goal={goal} />}
       <GoalFacts goal={goal} />
       {goal.status !== 'completed' && <GoalQuickCheck goal={goal} onToggle={onQuickCheck} />}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">

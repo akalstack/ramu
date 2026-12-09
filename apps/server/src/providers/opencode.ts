@@ -25,7 +25,14 @@ import type {
   Attachment,
   McpConnection,
 } from '@ramu/shared/types'
-import { ResumeUnavailable, TurnEnded, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
+import {
+  ResumeUnavailable,
+  TurnEnded,
+  type AgentRunner,
+  type AgentRunnerFactory,
+  type NativeGoalControl,
+} from '../agent/agentRunner'
+import { GoalReports, openCodeGoalReport } from '../agent/nativeGoals'
 import { providerAdapter } from './adapters'
 import { alwaysAskCommand } from '../agent/secretGuard'
 import { providerBinary, providerEnvironment } from './providerBinaries'
@@ -329,6 +336,24 @@ export class OpenCodeSession implements AgentRunner {
   private forms = new Map<string, Wire>()
   /** `tool.called` carries the input but not the tool's name. */
   private toolNames = new Map<string, string>()
+  private readonly goalReports = new GoalReports()
+  /**
+   * OpenCode's own goal loop: its `/goal` command, read back through the `opencode.goal` plugin's `get` and `changed`.
+   * It has no paused state of its own to set, so a paused set leaves it alone until Ramu sets the goal active.
+   */
+  readonly goal: NativeGoalControl = {
+    set: async ({ objective, active }) => {
+      // OpenCode before 2.2.5 has no goal plugin: the read fails and Ramu's own loop carries the goal instead.
+      await this.readGoal()
+      if (active) await this.command('goal', objective.replace(/\s+/g, ' ').trim())
+    },
+    clear: async () => {
+      if (!this.client || this.stopped) return
+      const current = await this.readGoal().catch(() => null)
+      if (current) await this.command('goal', 'clear').catch(() => {})
+    },
+    onReport: (listener) => this.goalReports.add(listener),
+  }
 
   constructor(
     private scope: AgentScope,
@@ -398,6 +423,12 @@ export class OpenCodeSession implements AgentRunner {
       model: this.settings.model || 'OpenCode default',
       providerSessionId: this.sessionId,
     })
+    // A resumed session may still hold a goal from before (a crash, the OpenCode app): Ramu decides whether it stands.
+    if (resume)
+      void this.readGoal().then(
+        (found) => found && this.goalReports.send(found),
+        () => {},
+      )
     await this.send(prompt, attachments)
   }
 
@@ -478,9 +509,42 @@ export class OpenCodeSession implements AgentRunner {
     return attachments.map((file) => ({ uri: pathToFileURL(file.path).href, name: file.name }))
   }
 
-  async send(prompt: string, attachments: Attachment[] = []): Promise<void> {
-    if (this.turn) throw new Error('Wait for the current turn to finish, or interrupt it first.')
+  /** The goal OpenCode holds for this session, or null; read through its goal plugin's RPC. */
+  private async readGoal() {
+    if (!this.client) return null
+    const result = await this.client.rpc.call({
+      rpcID: 'opencode.goal',
+      method: 'get',
+      input: { sessionID: this.sessionId },
+    })
+    return openCodeGoalReport((result as Wire).output)
+  }
+
+  /**
+   * Runs one of OpenCode's slash commands. One that starts work opens a turn the way a prompt does; one that only
+   * changes the goal (clear, pause) starts no execution, so it opens none and leaves no empty turn result behind.
+   */
+  private async command(name: string, text: string): Promise<void> {
     if (!this.client || this.stopped) throw new Error('OpenCode session is not running')
+    const request = { sessionID: this.sessionId, name, text } as never
+    if (name === 'goal' && /^(clear|pause)$/i.test(text)) {
+      await this.client.session.command(request)
+      return
+    }
+    const opened = !this.turn
+    const done = this.beginTurn()
+    try {
+      await this.client.session.command(request)
+    } catch (e) {
+      // The command never ran, so its turn did nothing; the caller decides what the failure means.
+      if (opened) done({ interrupted: true })
+      throw e
+    }
+  }
+
+  /** Opens a turn: one Ramu starts with a prompt, or one OpenCode starts itself (its goal loop's next round). */
+  private beginTurn(): (outcome: Outcome) => void {
+    if (this.turn) return this.turn.done
     this.text.clear()
     this.thinking.clear()
     this.tools = 0
@@ -491,6 +555,13 @@ export class OpenCodeSession implements AgentRunner {
     const outcome = new Promise<Outcome>((resolve) => (done = resolve))
     this.turn = { done, finished: outcome.then((o) => this.finish(o)) }
     this.emit({ kind: 'state', state: 'running' })
+    return done
+  }
+
+  async send(prompt: string, attachments: Attachment[] = []): Promise<void> {
+    if (this.turn) throw new Error('Wait for the current turn to finish, or interrupt it first.')
+    if (!this.client || this.stopped) throw new Error('OpenCode session is not running')
+    const done = this.beginTurn()
     try {
       await this.client.session.prompt({
         sessionID: this.sessionId,
@@ -664,6 +735,16 @@ export class OpenCodeSession implements AgentRunner {
         this.cost += Number(d.cost) || 0
         this.tokens = addTokens(this.tokens, openCodeStepTokens(d.tokens))
         return
+      // A round of OpenCode's own goal loop starts with no prompt from Ramu.
+      case 'session.execution.started':
+        if (!this.turn) this.beginTurn()
+        return
+      case 'rpc.opencode.goal.changed': {
+        // A goal Ramu cannot read is left out rather than taken for a cleared one.
+        const report = d.goal ? openCodeGoalReport(d.goal) : null
+        if (report || !d.goal) this.goalReports.send(report)
+        return
+      }
       case 'session.execution.succeeded':
         return this.turn?.done({})
       case 'session.execution.failed':

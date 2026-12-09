@@ -48,6 +48,7 @@ import { SessionRegistry } from './agent/sessionRegistry'
 import { SessionRecorder } from './agent/sessionRecorder'
 import { MessageDispatcher } from './agent/messageDispatcher'
 import { GoalManager } from './agent/goalManager'
+import { nativeGoalDriver } from './agent/nativeFeatures'
 import { ProviderWaits } from './agent/providerWait'
 import { UserRequests } from './agent/userRequests'
 import { CatalogService } from './agent/catalogService'
@@ -226,6 +227,13 @@ export class AgentService {
       modelNews: () => this.modelNews,
       admitStart: (taskId, wake, valid) => this.admission?.enter(taskId, wake, valid) ?? true,
       heavyLoad: () => this.admission?.heavyLoad() ?? false,
+      goalDriver: (id) =>
+        nativeGoalDriver(this.preferences?.(), this.get(id), parts.registry.runners.get(id), () =>
+          parts.pump.goalDriver(id),
+        ),
+      nativeReport: (...a) => parts.goals.nativeReport(...a),
+      nativeUnavailable: (...a) => parts.goals.nativeUnavailable(...a),
+      processEnding: (...a) => parts.goals.processEnding(...a),
       quickCheckCommand: (taskId) => this.quickCheckCommand?.(taskId) ?? Promise.resolve(null),
       clearProviderWait: (...a) => parts.providerWaits.clearProviderWait(...a),
       continueNative: (...a) => parts.native.continueNative(...a),

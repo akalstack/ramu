@@ -1,6 +1,34 @@
 // Native-first: a provider's own feature is used unless Ramu's flow needs something it cannot do.
-import type { AgentSessionInfo, AppPreferences } from '@ramu/shared/types'
+import {
+  DEFAULT_GOAL_PREFERENCES,
+  wantsNativeGoal,
+  type AgentProvider,
+  type AgentSessionInfo,
+  type AppPreferences,
+} from '@ramu/shared/types'
 import { providerAdapter } from '../providers/adapters'
+import type { AgentRunner } from './agentRunner'
+import type { GoalDriver } from './goalManager'
+
+/** The provider whose own /goal loop may drive a main thread's goals, by Settings; null when Ramu's loop does. */
+export function nativeGoalProvider(prefs: AppPreferences | undefined, s: AgentSessionInfo): AgentProvider | null {
+  return !s.parentId && wantsNativeGoal(prefs?.goals ?? DEFAULT_GOAL_PREFERENCES, s.provider) ? s.provider : null
+}
+
+/**
+ * The provider's own /goal loop for a main thread's running process, when Settings allow it for that provider and the
+ * runtime has one: a runner's goal control, or Claude Code's through its SDK query. Otherwise Ramu's loop drives.
+ */
+export function nativeGoalDriver(
+  prefs: AppPreferences | undefined,
+  s: AgentSessionInfo,
+  runner: AgentRunner | undefined,
+  claude: () => GoalDriver | null,
+): GoalDriver | null {
+  if (!nativeGoalProvider(prefs, s)) return null
+  if (runner) return runner.goal ? { provider: s.provider, process: runner, control: runner.goal } : null
+  return s.provider === 'claude-code' ? claude() : null
+}
 
 /**
  * The model for the provider's own advisor, when it can serve Ramu's advisor setting: the advisor is on, the chat is a

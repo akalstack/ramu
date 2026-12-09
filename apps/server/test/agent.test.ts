@@ -999,7 +999,7 @@ describe('AgentService', () => {
     svc.preferences = () => ({
       ...DEFAULT_APP_PREFERENCES,
       asyncQuestions: false,
-      goals: { mode: 'manual', maxTurns: 10 },
+      goals: { ...DEFAULT_APP_PREFERENCES.goals, mode: 'manual', maxTurns: 10 },
     })
     const session = svc.start('t', scopeOf(cwd), 'initial', {
       ...DEFAULT_AGENT_SETTINGS,

@@ -17,6 +17,27 @@ The goal bar has **Pause goal** (**Resume goal** once paused), **Clear goal**, *
 
 - **Automatic goals** (on): agents create goals for work that needs more turns. Turn it off to use `/goal` yourself.
 - **Maximum continuation turns** (10): 1 to 1000, or unlimited. Your own messages don't count. A goal that reaches it stops, and a notice above the message box says so, with **Continue for N more turns** and **Raise limit** for that goal alone.
+- **Goals use each provider’s own /goal when it has one** (on): see [Provider goal loops](#provider-goal-loops). Below it, **Codex’s own /goal**, **Claude Code’s own /goal**, **OpenCode’s own /goal** and **Cursor’s own /goal** each choose **Same as above**, **On** or **Off** for that provider alone.
+
+## Provider goal loops
+
+Codex, Claude Code (2.1.139 or later) and OpenCode (2.2.5 or later) have their own `/goal` loop. With the setting on, Ramu hands an active goal to that loop after its own first turn, and the provider keeps the thread working instead of Ramu's continuations:
+
+- **Codex** gets the goal through its app server (`thread/goal/set`). It holds the goal paused while Ramu's first turn runs, then sets it active.
+- **Claude Code** gets `/goal <condition>`. The condition includes the goal's verification command and how many rounds are left.
+- **OpenCode** gets `/goal <objective>`, and Ramu reads the goal back from its goal plugin.
+- **Cursor**'s loop is off unless you turn on **Cursor’s own /goal**. Antigravity has no loop of its own, so Ramu's loop always drives there.
+
+An older release, a provider that refuses the goal, or the setting turned off leaves the goal on Ramu's own loop. The goal bar, on desktop and in the phone's goal sheet, says which loop drives the goal: **Driven by Codex’s own /goal** or **Driven by Ramu**. It also shows the tokens and time the provider counted, and the provider's last reason.
+
+Ramu keeps the goal either way:
+
+- Each round of the provider's loop counts against the turn limit. At the limit, Ramu takes the goal back and stops the round under way.
+- Ramu still runs the quick check after each round. Two rounds in a row that change nothing stop the goal as **No progress**.
+- When the provider says the goal is met, Ramu runs the [verification command](#verification-command) and checks the agent's evidence. A failure goes to the agent in one turn of Ramu's own, and then the goal goes back to the provider's loop once. If the checks fail a second time, the goal stops and waits for you.
+- **Pause goal**, **Stop**, **Clear goal**, deleting the thread, and a crashed or restarted agent all clear the provider's copy, so it never works on its own. Ramu's goal keeps its state. **Resume** hands it over again.
+- When the thread switches provider, the goal goes to the new provider's loop, or to Ramu's when that provider has none.
+- If the provider pauses its own goal, Ramu stops the goal with the provider's reason. If the provider runs a goal Ramu did not give it, Ramu clears that goal and pauses this one.
 
 ## Goals on started threads
 

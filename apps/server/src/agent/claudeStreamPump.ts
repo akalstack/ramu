@@ -18,6 +18,24 @@ import type { SessionStore } from './sessionStore'
 import type { AgentTasks } from './agentTasks'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
+import type { GoalDriver, GoalManager } from './goalManager'
+import { claudeGoalSignal, claudeHasGoals } from './nativeGoals'
+
+/** Claude Code's own `/goal` in one process, as its transcript messages show it. */
+interface ClaudeGoalWatch {
+  /** The Claude Code version from the process's init message. */
+  version?: string
+  /** The condition Claude Code holds now; absent when it has none. */
+  condition?: string
+  /** Times its evaluator found the condition unmet and sent the agent back to work. */
+  rounds: number
+  /** Ramu sent `/goal <condition>` and waits for Claude Code to confirm it. */
+  arming?: boolean
+  /** `/goal clear` commands Ramu sent that have not run yet: their turns are Ramu's own and leave no trace. */
+  quiet: number
+  /** The turn running now is one of those. */
+  quietTurn?: boolean
+}
 
 /** What ClaudeStreamPump needs from the rest of the service. */
 export interface ClaudeStreamPumpHost
@@ -27,6 +45,7 @@ export interface ClaudeStreamPumpHost
     Pick<SessionRecorder, 'record' | 'setState' | 'turnResult'>,
     Pick<SessionRegistry, 'live'>,
     Pick<FallbackRouter, 'fallback'>,
+    Pick<GoalManager, 'nativeReport' | 'nativeUnavailable'>,
     Pick<SessionStore, 'get' | 'eventsOfKinds'>,
     Pick<AgentTasks, 'settleTasks' | 'updateTask'> {
   /** Whether the service is going down, so a process it ends is left for restart recovery. */
@@ -38,6 +57,122 @@ export interface ClaudeStreamPumpHost
 export class ClaudeStreamPump {
   /** Each Claude process's cost so far, from its last result. */
   private readonly costSoFar = new WeakMap<Query, number>()
+
+  /** Each Claude process's own `/goal`. */
+  private readonly goals = new WeakMap<Query, ClaudeGoalWatch>()
+
+  private goalWatch(query: Query): ClaudeGoalWatch {
+    let watch = this.goals.get(query)
+    if (!watch) this.goals.set(query, (watch = { rounds: 0, quiet: 0 }))
+    return watch
+  }
+
+  /**
+   * Claude Code's own `/goal` loop for the session's running process: sent as the command itself, read back from the
+   * messages Claude Code writes. Only a release known to run `/goal` through the SDK gets one.
+   */
+  goalDriver(id: string): GoalDriver | null {
+    const live = this.host.live.get(id)
+    if (!live) return null
+    const watch = this.goalWatch(live.query)
+    if (!claudeHasGoals(watch.version)) return null
+    const current = () => this.host.live.get(id)?.query === live.query
+    return {
+      provider: 'claude-code',
+      process: live.query,
+      control: {
+        set: async ({ objective, active }) => {
+          if (!active) return
+          if (!current()) throw new Error('Claude Code is not running.')
+          watch.arming = true
+          live.input.push(`/goal ${objective}`)
+          this.host.setState(id, 'running')
+        },
+        clear: async () => {
+          if (!watch.condition || !current()) return
+          watch.quiet++
+          live.input.push('/goal clear')
+        },
+      },
+      stop: async () => {
+        if (current()) await live.query.interrupt()
+      },
+    }
+  }
+
+  /**
+   * Reads what a message says about Claude Code's `/goal` and passes it on. True when the message is Ramu's own goal
+   * bookkeeping, which leaves nothing in the thread: the command's output, or the whole turn of a `/goal clear`.
+   */
+  private goalMessage(id: string, query: Query, msg: SDKMessage): boolean {
+    const watch = this.goalWatch(query)
+    const wire = msg as SDKMessage & { claude_code_version?: string }
+    if (msg.type === 'system' && msg.subtype === 'init') {
+      if (wire.claude_code_version) watch.version = wire.claude_code_version
+      if (watch.quiet > 0) {
+        watch.quiet--
+        watch.quietTurn = true
+        return true
+      }
+      return false
+    }
+    if (msg.type === 'result') {
+      if (watch.quietTurn) {
+        watch.quietTurn = false
+        return true
+      }
+      if (watch.arming) {
+        watch.arming = false
+        // Claude Code did not confirm the goal: this release does not take `/goal` this way, so Ramu's loop drives.
+        if (!watch.condition) {
+          this.host.nativeUnavailable(id, query)
+          return false
+        }
+      }
+      // Still set when the turn ends: a met condition clears itself as the turn ends, a failure pauses it.
+      if (watch.condition) {
+        const condition = watch.condition
+        const met = msg.subtype === 'success' && !msg.is_error
+        if (met) watch.condition = undefined
+        this.host.nativeReport(id, query, {
+          objective: condition,
+          status: met ? 'complete' : 'paused',
+          rounds: watch.rounds,
+          ...(met ? {} : { reason: msg.subtype }),
+        })
+      }
+      return false
+    }
+    const signal = claudeGoalSignal(msg)
+    if (!signal) return watch.quietTurn === true
+    if (signal.kind === 'set') {
+      watch.condition = signal.condition
+      watch.rounds = 0
+      this.host.nativeReport(id, query, { objective: signal.condition, status: 'active', rounds: 0 })
+    } else if (signal.kind === 'cleared') {
+      watch.condition = undefined
+      this.host.nativeReport(id, query, null)
+    } else if (signal.kind === 'unmet') {
+      watch.condition ??= signal.condition
+      watch.rounds++
+      this.host.nativeReport(id, query, {
+        objective: watch.condition,
+        status: 'active',
+        rounds: watch.rounds,
+        reason: signal.reason,
+      })
+    } else if (signal.kind === 'active') {
+      watch.condition = signal.condition
+      watch.rounds = signal.rounds
+      this.host.nativeReport(id, query, {
+        objective: signal.condition,
+        status: 'active',
+        rounds: signal.rounds,
+        ...(signal.reason ? { reason: signal.reason } : {}),
+      })
+    }
+    return true
+  }
 
   constructor(
     private readonly host: ClaudeStreamPumpHost,
@@ -98,6 +233,7 @@ export class ClaudeStreamPump {
           queueMicrotask(() => void this.host.fallback(id, limit.confidence))
           return
         }
+        if (this.goalMessage(id, query, msg)) continue
         this.handle(id, msg, textStream, streamText)
       }
       if (this.host.live.get(id)?.query === query) {

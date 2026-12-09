@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
-import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
@@ -101,9 +101,16 @@ afterEach(() => {
 
 describe('Ramu goals', () => {
   it('defaults to automatic detection and 10 extra turns, validates unlimited and custom limits', () => {
-    expect(goalPreferencesSchema.parse({})).toEqual({ mode: 'auto', maxTurns: 10 })
+    expect(goalPreferencesSchema.parse({})).toEqual(DEFAULT_GOAL_PREFERENCES)
     expect(goalPreferencesSchema.parse({ maxTurns: null }).maxTurns).toBeNull()
-    expect(goalPreferencesSchema.parse({ mode: 'off', maxTurns: 25 })).toEqual({ mode: 'manual', maxTurns: 25 })
+    expect(goalPreferencesSchema.parse({ mode: 'off', maxTurns: 25 })).toMatchObject({ mode: 'manual', maxTurns: 25 })
+    // Settings saved before native goals load with them on, and Cursor's stays opt-in.
+    expect(goalPreferencesSchema.parse({ providerOverrides: { codex: 'off' } }).providerOverrides).toEqual({
+      codex: 'off',
+      'claude-code': 'default',
+      opencode: 'default',
+      cursor: 'default',
+    })
     for (const maxTurns of [0, -1, 1.5, 1001, Infinity])
       expect(() => goalPreferencesSchema.parse({ maxTurns })).toThrow()
   })
@@ -123,7 +130,7 @@ describe('Ramu goals', () => {
     // A quick unrelated request mid-goal needs no goal report; a pending answer says what to report.
     expect(prompt).toContain('only answered an unrelated side request leaves the goal as it was')
     expect(prompt).toContain('else blocked naming what you wait for')
-    expect(goalInstructions({ mode: 'manual', maxTurns: 10 }, null)).toContain('explicitly requests')
+    expect(goalInstructions({ ...prefs.goals, mode: 'manual' }, null)).toContain('explicitly requests')
   })
 
   it('gives a manual-mode thread the goal policy once, when /goal starts a goal mid-thread', async () => {

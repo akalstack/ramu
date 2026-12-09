@@ -1553,6 +1553,25 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal paused': 'Goal dijeda',
   'Goal turn limit reached': 'Batas giliran goal tercapai',
   'Pause goal': 'Jeda goal',
+  'Driven by {0}’s own /goal': 'Dijalankan oleh /goal milik {0}',
+  'Driven by Ramu': 'Dijalankan oleh Ramu',
+  'Last reason: {0}': 'Alasan terakhir: {0}',
+  'Ramu checks completion whichever loop drives the goal.':
+    'Ramu memeriksa penyelesaian, loop mana pun yang menjalankan goal.',
+  'Goals use each provider’s own /goal when it has one': 'Goal memakai /goal milik tiap penyedia bila ada',
+  'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.':
+    'Codex, Claude Code, dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
+  '{0}’s own /goal': '/goal milik {0}',
+  'Codex’s own /goal': '/goal milik Codex',
+  'Claude Code’s own /goal': '/goal milik Claude Code',
+  'OpenCode’s own /goal': '/goal milik OpenCode',
+  'Cursor’s own /goal': '/goal milik Cursor',
+  'Default follows the setting above; On or Off decides for this provider alone.':
+    'Bawaan mengikuti setelan di atas; Aktif atau Mati berlaku hanya untuk penyedia ini.',
+  'Off unless you turn it on here: its own goal loop is still unreliable.':
+    'Mati kecuali kamu menyalakannya di sini: loop goal miliknya belum andal.',
+  'Default (off)': 'Bawaan (mati)',
+  'Same as above': 'Sama seperti di atas',
   'Raise limit': 'Naikkan batas',
   'Resume goal': 'Lanjutkan goal',
   'Clear goal': 'Hapus goal',

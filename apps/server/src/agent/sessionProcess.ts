@@ -44,7 +44,13 @@ import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import { extensionsKey, projectExtensions } from './secretGuard'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
-import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
+import {
+  nativeGoalProvider,
+  nativeToolSearch,
+  tracksBackgroundCommands,
+  usesRamuQuestionTools,
+  usesRamuToolSearch,
+} from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
 import { classifyLimit } from '../providers/limitClassifier'
@@ -86,7 +92,10 @@ export interface SessionProcessHost
       'context' | 'modelContextWindow' | 'clearContext' | 'refreshContext' | 'setContext' | 'usageReader'
     >,
     Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering'>,
-    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences' | 'saveGoal' | 'setGoal'>,
+    Pick<
+      GoalManager,
+      'controlGoal' | 'getGoal' | 'goalPreferences' | 'nativeReport' | 'processEnding' | 'saveGoal' | 'setGoal'
+    >,
     Pick<ProviderWaits, 'clearProviderWait' | 'waitForGoalProvider'>,
     Pick<ClaudeStreamPump, 'pump'>,
     Pick<SessionRecorder, 'record' | 'requestStop' | 'setState' | 'turnResult'>,
@@ -191,7 +200,11 @@ export class SessionProcess {
     const goal = this.host.getGoal(id)
     const policy =
       takesGoals(this.host.get(id)) && (this.launchSettings(id).goalMode !== 'manual' || goal)
-        ? goalInstructions({ ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode }, goal)
+        ? goalInstructions(
+            { ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode },
+            goal,
+            nativeGoalProvider(this.host.preferences(), this.host.get(id)),
+          )
         : null
     if (policy) this.goalPolicySent.add(id)
     return guidanceBlock(build(policy, rules))
@@ -499,7 +512,11 @@ export class SessionProcess {
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
       takesGoals(s) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
-        ? goalInstructions({ ...this.host.goalPreferences(), mode: pins.goalMode }, this.host.getGoal(id))
+        ? goalInstructions(
+            { ...this.host.goalPreferences(), mode: pins.goalMode },
+            this.host.getGoal(id),
+            nativeGoalProvider(this.host.preferences(), s),
+          )
         : null
     if (connection && goalPolicy) this.goalPolicySent.add(id)
     else this.goalPolicySent.delete(id)
@@ -592,6 +609,9 @@ export class SessionProcess {
           readOnly,
         )
         if (connection) runner.setTools?.(connection)
+        runner.goal?.onReport((report) => {
+          if (this.host.runners.get(id) === runner) this.host.nativeReport(id, runner, report)
+        })
         if (runner.setTerminals && providerAdapter(s.provider).native?.terminals) {
           const terminals = acpTerminalHostFor({ taskId: s.taskId, sessionId: id, repoId: null, cwd: s.cwd })
           if (terminals) runner.setTerminals(terminals)
@@ -724,8 +744,13 @@ export class SessionProcess {
     this.launchPins.delete(id)
     if (codex || this.host.live.has(id)) this.host.settleTasks(id)
     if (codex) {
+      // A goal this process's own loop was driving is cleared at the provider before it stops, so no copy runs on.
+      const goalCleared = this.host.processEnding(id, codex)
       this.host.runners.delete(id)
-      this.host.trackDrain(id, codex.stop())
+      this.host.trackDrain(
+        id,
+        goalCleared.then(() => codex.stop()),
+      )
       if (['starting', 'running', 'needs-input'].includes(this.host.get(id).state)) this.host.setState(id, 'stopped')
     }
     const live = this.host.live.get(id)

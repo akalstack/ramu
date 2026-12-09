@@ -29,7 +29,34 @@ export class TurnEnded extends Error {
   }
 }
 
+/** What a provider's own /goal loop reports about its goal; null when it has none. */
+export interface NativeGoalReport {
+  objective: string
+  /** `limited`: the provider stopped at its token budget; `usage`: at a usage limit. */
+  status: 'active' | 'paused' | 'blocked' | 'complete' | 'limited' | 'usage'
+  /** Rounds its loop ran, when the provider counts them. */
+  rounds?: number
+  tokens?: number
+  seconds?: number
+  reason?: string
+}
+
+/** A provider's own /goal loop, as Ramu drives it. Ramu keeps the goal record and decides when it is done. */
+export interface NativeGoalControl {
+  /**
+   * Gives the provider the goal. `active` starts its loop, which runs a turn of its own; `paused` only records it, so
+   * Ramu's own first turn runs with the thread's settings. A provider without a paused state ignores a paused set.
+   */
+  set(goal: { objective: string; active: boolean; tokenBudget: number | null }): Promise<void>
+  /** Ends the provider's goal, so its loop starts no more turns. Harmless when it has none. */
+  clear(): Promise<void>
+  /** Reports each change to the provider's goal, including one it had before Ramu asked (a resumed session). */
+  onReport(listener: (report: NativeGoalReport | null) => void): void
+}
+
 export interface AgentRunner {
+  /** The provider's own /goal loop, for a runtime whose loop Ramu can drive. */
+  readonly goal?: NativeGoalControl
   /** Read-only preflight before stopping the process or changing the thread's saved settings. */
   planSettingsTransition?(settings: AgentSettings): SelectionTransition
   /** Whether `steer` accepts input during a turn. Runners without it are always queued. */

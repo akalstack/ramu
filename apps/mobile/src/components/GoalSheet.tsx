@@ -8,6 +8,29 @@ import { useSay, useT } from '../i18n'
 import { GoalVerifySheet } from './GoalVerifySheet'
 import { Button, ClampedText, T } from './ui'
 import { ChoiceRow } from './SettingRows'
+import { goalLoop } from '@ramu/shared/chat/goalHistory'
+import { providerNames } from '../runtime/types'
+
+/** Which loop drives the goal (the provider's own /goal or Ramu's), what that loop counted, and its last reason. */
+function GoalLoopLine({ goal }: { goal: ChatGoal }) {
+  const say = useSay()
+  const loop = goalLoop(goal)
+  const parts = [
+    loop.provider ? say('Driven by {0}’s own /goal', { 0: providerNames[loop.provider] }) : say('Driven by Ramu'),
+    ...(loop.tokens ? [say('{0} tokens', { 0: loop.tokens })] : []),
+    ...(loop.time ? [loop.time] : []),
+  ]
+  return (
+    <View style={{ gap: space.xs }} accessibilityHint={say('Ramu checks completion whichever loop drives the goal.')}>
+      <T size={font.caption} tone="text2">
+        {parts.join(' · ')}
+      </T>
+      {loop.reason ? (
+        <ClampedText text={say('Last reason: {0}', { 0: loop.reason })} size={font.caption} tone="text2" />
+      ) : null}
+    </View>
+  )
+}
 
 /**
  * A thread's goal in its own sheet: the whole objective to read, where it stands, the command that checks it, and
@@ -56,6 +79,7 @@ export function GoalSheet({
         {/* An objective runs to thousands of characters: six lines keep the limit and actions below within reach. */}
         <ClampedText text={goal.objective} style={{ lineHeight: 22 }} />
         {reason ? <ClampedText text={reason} size={font.control} tone="text2" /> : null}
+        {goal.status !== 'completed' ? <GoalLoopLine goal={goal} /> : null}
       </View>
       {goal.verify ? (
         <View style={{ gap: space.xs }}>

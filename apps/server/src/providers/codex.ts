@@ -205,8 +205,9 @@ export async function codexUsage(accountId?: string): Promise<UsageReading[]> {
   }
 }
 
-import type { AgentRunner, AgentRunnerFactory } from '../agent/agentRunner'
+import type { AgentRunner, AgentRunnerFactory, NativeGoalControl } from '../agent/agentRunner'
 import { SessionInUse, TurnEnded } from '../agent/agentRunner'
+import { codexGoalReport, GoalReports } from '../agent/nativeGoals'
 import { deliverLoopbackCallback, loopbackRedirect } from '../agent/mcpCallback'
 
 const startOf = (file: string, args: string[]) => {
@@ -254,6 +255,26 @@ class CodexSession implements AgentRunner {
     string,
     { id: number | string; questions?: Wire[]; permissions?: Wire; elicitation?: AgentElicitation }
   >()
+  private readonly goalReports = new GoalReports()
+  /** Codex's own goal loop (`thread/goal/*`). Ramu speaks for the person, so its changes carry the user's origin. */
+  readonly goal: NativeGoalControl = {
+    set: async ({ objective, active, tokenBudget }) => {
+      if (!this.rpc || !this.threadId || this.stopped) throw new Error('Codex session is not running')
+      const result = await this.rpc.request('thread/goal/set', {
+        threadId: this.threadId,
+        origin: 'user',
+        objective,
+        status: active ? 'active' : 'paused',
+        tokenBudget,
+      })
+      this.reportGoal(result.goal)
+    },
+    clear: async () => {
+      if (!this.rpc || !this.threadId || this.stopped) return
+      await this.rpc.request('thread/goal/clear', { threadId: this.threadId, origin: 'user' }).catch(() => {})
+    },
+    onReport: (listener) => this.goalReports.add(listener),
+  }
   constructor(
     private readonly scope: AgentScope,
     private readonly settings: AgentSettings,
@@ -261,6 +282,11 @@ class CodexSession implements AgentRunner {
     private readonly readOnly = false,
     private readonly onTitle?: (title: string) => void,
   ) {}
+  /** A goal Codex reported; one Ramu cannot read is left out rather than taken for a cleared goal. */
+  private reportGoal(goal: unknown): void {
+    const report = codexGoalReport(goal)
+    if (report) this.goalReports.send(report)
+  }
   setTools(connection: McpConnection): void {
     this.connection = connection
     void this.ramuTools?.close()
@@ -416,6 +442,12 @@ class CodexSession implements AgentRunner {
       cwd: this.scope.cwd,
       providerSessionId: this.threadId,
     })
+    // A resumed thread may still hold a goal from before (a crash, another client): Ramu decides whether it stands.
+    if (resume)
+      void this.rpc.request('thread/goal/get', { threadId: this.threadId }).then(
+        (found) => this.reportGoal(found.goal),
+        () => {},
+      )
     await this.send(prompt, attachments)
   }
   async send(prompt: string, attachments?: Attachment[]): Promise<void> {
@@ -870,6 +902,8 @@ class CodexSession implements AgentRunner {
     }
     if (this.liveTool(this.threadId, m.method, p)) return
     if (m.method === 'account/rateLimits/updated') this.reportUsage(p.rateLimits)
+    if (m.method === 'thread/goal/updated' && p.threadId === this.threadId) this.reportGoal(p.goal)
+    if (m.method === 'thread/goal/cleared' && p.threadId === this.threadId) this.goalReports.send(null)
     // The app-server's thread name, only for this conversation's own thread and never a sub-agent's.
     if (m.method === 'thread/name/updated' && p.threadId === this.threadId && typeof p.threadName === 'string')
       this.onTitle?.(p.threadName)

@@ -1,5 +1,14 @@
-import type { AgentEvent, ChatGoal, GoalCheck, StartedThread } from '../types'
+import type { AgentEvent, AgentProvider, ChatGoal, GoalCheck, StartedThread } from '../types'
 import { goalState, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
+import { contextTokensShort } from '@ramu/shared/chat/compaction'
+
+/** `45s`, `12m`, `3h 05m`: the time a provider's goal loop has spent, as the goal bar shows it. */
+function loopTime(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s < 60) return `${s}s`
+  const minutes = Math.floor(s / 60)
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
+}
 
 /**
  * `verify-failed` is the goal's verification command failing after a completion claim; `stalled` is the block Ramu sets
@@ -128,6 +137,28 @@ export function checkTail(check: GoalCheck, lines = 12, chars = 1200): string {
   const body = check.output.replace(/^Command (?:timed out|could not run|exited with code \d+)\.\n?/, '').trim()
   const tail = body.split('\n').slice(-lines).join('\n')
   return tail.length > chars ? `…${tail.slice(-chars)}` : tail
+}
+
+/** Which loop drives a goal, with what a provider's own loop counted, for the goal bar on every device. */
+export interface GoalLoop {
+  /** The provider whose own /goal drives the turns now; null while Ramu's own loop does. */
+  provider: AgentProvider | null
+  /** `240K`, from the provider's own count. */
+  tokens?: string
+  /** `4m 05s`, from the provider's own count. */
+  time?: string
+  /** The provider's last reason, such as its evaluator's verdict. */
+  reason?: string
+}
+
+export function goalLoop(goal: ChatGoal): GoalLoop {
+  const native = goal.native
+  return {
+    provider: native?.armed ? native.provider : null,
+    ...(native?.tokens ? { tokens: contextTokensShort(native.tokens) } : {}),
+    ...(native?.seconds ? { time: loopTime(native.seconds) } : {}),
+    ...(native?.reason ? { reason: native.reason } : {}),
+  }
 }
 
 export interface GoalFacts {
