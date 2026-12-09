@@ -145,6 +145,8 @@ it('tells a managing thread how to start, follow and hand off threads, with repo
     'thread_message',
     'thread_deliver',
     'storage_free',
+    // A model named with @ runs that work in a thread on it.
+    '@opus',
   ])
     expect(managing).toContain(text)
   expect(sessionGuidance(base)).not.toContain('reportBack false')
