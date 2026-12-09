@@ -992,9 +992,7 @@ export class TestDevices {
     const dir = await mkdtemp(join(tmpdir(), 'ramu-sim-'))
     try {
       const file = join(dir, 'screen.png')
-      // iOS paints the Dynamic Island into the screen only now and then; the display's mask draws it, and the rounded
-      // corners, in every picture, so it doesn't blink in and out of the viewer.
-      await this.command(['simctl', 'io', device.address, 'screenshot', '--type=png', '--mask=black', file])
+      await this.command(['simctl', 'io', device.address, 'screenshot', '--type=png', file])
       return await readFile(file)
     } finally {
       await rm(dir, { recursive: true, force: true })

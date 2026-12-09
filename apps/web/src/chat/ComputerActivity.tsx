@@ -132,7 +132,6 @@ function Viewer({
     },
     [],
   )
-  const [frame, setFrame] = useState<Frame | null>(null)
   const [now, setNow] = useState(Date.now())
   const [error, setError] = useState('')
   const [focused, setFocused] = useState(false)
@@ -140,10 +139,13 @@ function Viewer({
   const video = useComputerVideo(taskId, streamsVideo(session.runtime.id))
   const live = video.status === 'live'
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
-  // A simulator's video shows the Dynamic Island only now and then, so the viewer draws it and it holds still.
+  const [frame, setFrame] = useState<Frame | null>(null)
+  // A simulator's picture shows the Dynamic Island only now and then, so on an iPhone that has one the viewer draws it
+  // over the video or screenshot and it holds still.
+  const picture = live ? videoSize : frame && { width: frame.width, height: frame.height }
   const island =
-    videoSize && isTestDevice(session.runtime.id)
-      ? dynamicIsland(session.target.name, videoSize.width, videoSize.height)
+    picture && isTestDevice(session.runtime.id)
+      ? dynamicIsland(session.target.name, picture.width, picture.height)
       : null
   const [liveSession, setLiveSession] = useState(session)
   const current = live ? liveSession : session
