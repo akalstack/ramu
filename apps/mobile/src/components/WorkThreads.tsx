@@ -380,15 +380,8 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     store.notices,
     store.chats,
   ])
-  // A row leads with its topic's emoji, else its project's initial, so threads of one subject read as one at a glance.
-  const icons = useTopicIcons(!hosts)
-  const avatarOf = (chat: Chat) =>
-    icons.get(`${chat.computerId}:${chat.taskId}`) ??
-    projects
-      .find((project) => project.computerId === chat.computerId && project.id === chat.projectId)
-      ?.name.charAt(0)
-      .toUpperCase() ??
-    '·'
+  // A row names its topic beside its project, so threads of one subject read as one at a glance.
+  const topics = useThreadTopics(!hosts)
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
   const firstLabel = rows.find((row) => row.kind === 'label')?.key
   const renderRow = (row: HomeRow) => {
@@ -427,7 +420,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           earlierRuns={row.earlierRuns}
           queued={queued.get(row.chat.id)}
           selectable
-          avatar={avatarOf(row.chat)}
+          topic={topics.get(`${row.chat.computerId}:${row.chat.taskId}`)}
         />
       ) : row.kind === 'done' ? (
         <Pressable
@@ -784,14 +777,14 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   )
 }
 
-/** Each thread's topic emoji, by `host:taskId`, read from the online hosts while `active`. */
-function useTopicIcons(active: boolean): ReadonlyMap<string, string> {
+/** Each thread's topic (name and emoji), by `host:taskId`, read from the online hosts while `active`. */
+function useThreadTopics(active: boolean): ReadonlyMap<string, { title: string; icon?: string }> {
   const store = useStore()
   const key = store.computers
     .filter((pc) => pc.status === 'online')
     .map((pc) => pc.id)
     .join(',')
-  const [icons, setIcons] = useState<ReadonlyMap<string, string>>(new Map())
+  const [icons, setIcons] = useState<ReadonlyMap<string, { title: string; icon?: string }>>(new Map())
   useEffect(() => {
     if (!active || !key) return
     let live = true
@@ -801,7 +794,7 @@ function useTopicIcons(active: boolean): ReadonlyMap<string, string> {
           .invoke(host, 'ramuChat.topics')
           .then((topics) =>
             topics.flatMap((topic) =>
-              topic.icon ? topic.threadIds.map((taskId) => [`${host}:${taskId}`, topic.icon!] as const) : [],
+              topic.threadIds.map((taskId) => [`${host}:${taskId}`, { title: topic.title, icon: topic.icon }] as const),
             ),
           )
           .catch(() => []),

@@ -87,7 +87,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
   const topic = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data?.find(
     (entry) => entry.id === topicId,
   )
-  const icons = useTopicIcons(all.map((source) => source.host))
+  const topicOf = useTopicsOfThreads(all.map((source) => source.host))
   const identitiesOf = useHostsIdentities(all.map((source) => source.host))
   const identityOf = (source: HostThreads, task: Task) =>
     identitiesOf(source.host)?.projects.find((entry) => entry.projectId === task.projectId)?.identityId
@@ -143,7 +143,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
         source={source}
         hideAgents={hideAgents}
         hideProjectIcon={filters.project !== null}
-        wide={{ icon: icons.get(`${source.host}:${task.id}`) }}
+        wide={{ topic: topic ? undefined : topicOf.get(`${source.host}:${task.id}`) }}
         {...extra}
       />
     ) : null
@@ -310,8 +310,8 @@ function withLanding(sections: WorkSection[]): WorkSection[] {
   return idle < 0 ? [...sections, landing] : [...sections.slice(0, idle), landing, ...sections.slice(idle)]
 }
 
-/** Each thread's topic emoji on every listed host, by `host:taskId`, for the project column of its row. */
-function useTopicIcons(hosts: string[]): Map<string, string> {
+/** Each thread's topic (its name, and its emoji when it has one) on every listed host, by `host:taskId`, for its row. */
+function useTopicsOfThreads(hosts: string[]): Map<string, { title: string; icon?: string }> {
   const results = useQueries({
     queries: hosts.map((host) => ({
       queryKey: ipcQueryKeyOn(host, 'ramuChat.topics'),
@@ -320,10 +320,11 @@ function useTopicIcons(hosts: string[]): Map<string, string> {
       retry: false,
     })),
   })
-  const icons = new Map<string, string>()
+  const icons = new Map<string, { title: string; icon?: string }>()
   results.forEach((result, index) => {
     for (const topic of result.data ?? [])
-      if (topic.icon) for (const taskId of topic.threadIds) icons.set(`${hosts[index]}:${taskId}`, topic.icon)
+      for (const taskId of topic.threadIds)
+        icons.set(`${hosts[index]}:${taskId}`, { title: topic.title, icon: topic.icon })
   })
   return icons
 }
