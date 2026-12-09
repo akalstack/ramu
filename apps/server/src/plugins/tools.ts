@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { PLUGIN_NAME, RAMU_EXTENSION, UNUSED_PART_NAMES, type PluginReview } from '@ramu/shared/plugins'
+import { PLUGIN_NAME, UNUSED_PART_NAMES, type PluginReview } from '@ramu/shared/plugins'
 import { ramuFolder } from '../workspace/ramuFolder'
 import { checkPlugin, newPlugin } from './authoring'
 import type { PluginService } from './service'
@@ -41,8 +41,6 @@ export function reviewText(review: PluginReview): string {
     lines.push(
       `CLI ${contents.cli.binaries[0]}; runs without asking: ${contents.cli.reads.length ? contents.cli.reads.join(', ') : 'nothing'}.`,
     )
-  if (contents.abilities.length)
-    lines.push(`Abilities: ${contents.abilities.map((entry) => entry.ability.replace(/_/g, ' ')).join(', ')}.`)
   if (contents.unused.length)
     lines.push(`Not used in Ramu: ${contents.unused.map((part) => UNUSED_PART_NAMES[part]).join(', ')}.`)
   if (review.changes.length) lines.push(`Changes: ${review.changes.join('; ')}.`)
@@ -181,7 +179,7 @@ export function registerPluginTools(
   server.registerTool(
     'plugin_create',
     {
-      description: `Make a plugin for a service the directory does not list, when the person asks for one ("connect Rodin for 3D models"). step "start" writes a working folder in ~/Ramu Plugins/<name> (mcp: true adds a Node MCP server, cli: true a CLI); then write its .claude-plugin/plugin.json, server and skill from the service's own documentation with your file tools. Declare the API key as a credential slot whose env the server reads, never a value; map an ability under extensions["${RAMU_EXTENSION}"].abilities (a service that makes each image, audio, video or 3D file as a background job needs a tool, a status tool for its job id, a balance tool, and downloads: the https origins its files come from). step "check" starts the servers and lists every problem with its file; fix them until it passes. step "install" asks the person through the plugin review card and installs it as a Development plugin whose abilities are used at once. The person pastes the key on the plugin's card in Settings → Work and tools → Plugins; you never see it. step "publish", only when the person asks to share or publish it, runs the same check, then asks them on a card whether to make a public repository on their GitHub account and send it to Ramu's plugin index; on yes it pushes a signed commit and opens the index's pull request (or updates it for a plugin published before), and returns the pull request and an install link to send.`,
+      description: `Make a plugin for a service the directory does not list, when the person asks for one ("connect Rodin for 3D models"). step "start" writes a working folder in ~/Ramu Plugins/<name> (mcp: true adds a Node MCP server, cli: true a CLI); then write its .claude-plugin/plugin.json, server and skill from the service's own documentation with your file tools. Declare the API key as a credential slot whose env the server reads, never a value. step "check" starts the servers and lists every problem with its file; fix them until it passes. step "install" asks the person through the plugin review card and installs it as a Development plugin. The person pastes the key on the plugin's card in Settings → Work and tools → Plugins; you never see it. step "publish", only when the person asks to share or publish it, runs the same check, then asks them on a card whether to make a public repository on their GitHub account and send it to Ramu's plugin index; on yes it pushes a signed commit and opens the index's pull request (or updates it for a plugin published before), and returns the pull request and an install link to send.`,
       inputSchema: {
         name: z.string().regex(PLUGIN_NAME).describe('Lowercase words joined by dashes, such as rodin-3d.'),
         step: z.enum(['start', 'check', 'install', 'publish']),
@@ -230,7 +228,6 @@ export function registerPluginTools(
         const plugin = await plugins.confirm(review.stageId, {
           scope: { kind: 'all' },
           development: true,
-          offerAbilities: true,
         })
         installed(plugin.id)
         const missing = plugin.credentials.filter((slot) => slot.state !== 'saved').map((slot) => slot.label)

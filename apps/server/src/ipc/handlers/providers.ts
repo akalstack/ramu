@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import type { ProviderConfiguration, ProviderStatus } from '@ramu/shared/providers/providers'
-import { providerAccountId } from '../../providers/providerBinaries'
 import { claudeAdvisorModel } from '../../agent/advisor'
 import { providerBinaries } from '../preferences'
 import { agentSettings, relPath } from '../schemas'
@@ -12,7 +11,6 @@ import { costReport } from '../../agent/costReport'
 import { signalKey } from '../../providers/modelSignals'
 import { ExchangeRateSource } from '../../providers/exchangeRates'
 import { join } from 'node:path'
-import { MEDIA_SERVICES, type MediaService } from '@ramu/shared/types/media'
 import {
   ANTIGRAVITY_SIGN_IN_METHODS,
   ENVIRONMENT_SCOPES,
@@ -48,60 +46,9 @@ export const registerProviderHandlers: RegisterHandlers = ({
   agents,
   accountUsage,
   usageConfigurationChanged,
-  abilities,
-  activity,
-  mediaAccounts,
 }) => {
   const exchangeRates = new ExchangeRateSource(join(host.userData, 'exchange-rates.json'))
-  if (abilities) {
-    abilities.track = (label, detail, work, cancel) => activity.run(label, detail, work, cancel)
-    // Only the login in use: checks kept for a login turned off or removed would show beside it as stale failures.
-    providers.abilityChecks = (provider) =>
-      abilities.checks.list(provider).filter((check) => check.accountId === providerAccountId(provider))
-  }
-  const ability = () => {
-    if (!abilities) throw new Error('Abilities are not available on this host.')
-    return abilities
-  }
-  const media = () => {
-    if (!mediaAccounts) throw new Error('Update this host for media keys.')
-    return mediaAccounts
-  }
-  const administrator = () => host.canAdministerIntegrations?.() === true
-  const administrate = () => {
-    if (!administrator()) throw new Error(ADMINISTER_REFUSAL)
-  }
   return {
-    'abilities.checks': { args: z.tuple([]), run: () => ability().status() },
-    'abilities.check': {
-      args: z.tuple([agentSettings.shape.provider]),
-      run: (provider: ProviderStatus['provider']) => ability().recheck(provider),
-    },
-    'abilities.mediaAccounts': {
-      args: z.tuple([z.boolean()]),
-      run: async (check: boolean) => ({ accounts: await media().list(check), canAdminister: administrator() }),
-    },
-    'abilities.saveMediaKey': {
-      args: z.tuple([z.enum(MEDIA_SERVICES), z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the key alone')]),
-      run: (service: MediaService, key: string) => {
-        administrate()
-        return media().save(service, key)
-      },
-    },
-    'abilities.removeMediaKey': {
-      args: z.tuple([z.enum(MEDIA_SERVICES)]),
-      run: async (service: MediaService) => {
-        administrate()
-        await media().disconnect(service)
-        return { accounts: await media().list(false), canAdminister: administrator() }
-      },
-    },
-    'abilities.mcpTools': { args: z.tuple([]), run: () => ability().mcpTools() },
-    'abilities.again': {
-      args: z.tuple([z.string().min(1).max(200), z.string().uuid(), z.boolean()]),
-      run: (sessionId: string, callId: string, otherProvider: boolean) =>
-        ability().again(sessionId, callId, otherProvider),
-    },
     'providers.status': {
       args: z.tuple([providerBinaries.optional(), z.boolean().optional(), z.boolean().optional()]),
       run: (config?: ProviderConfiguration, latest?: boolean, refresh?: boolean) =>
@@ -118,15 +65,8 @@ export const registerProviderHandlers: RegisterHandlers = ({
       args: z.tuple([agentSettings.shape.provider, agentSettings.shape.accountId, antigravitySignIn.optional()]),
       run: async (provider: ProviderStatus['provider'], accountId?: string, method?: AntigravitySignIn) => {
         if (method && provider !== 'antigravity') throw new Error('This provider has one sign-in method')
-        const typed = method?.apiKey?.trim()
+        const key = method?.apiKey?.trim()
         const name = method && antigravityKeyName(method.method)
-        // A Gemini key already saved under Media signs Antigravity in too, so the same key is never typed twice.
-        const key =
-          typed ||
-          (method?.method === 'gemini-api-key' &&
-          !environment.status(true).values?.antigravity?.some((entry) => entry.key === name)
-            ? await mediaAccounts?.savedKey('gemini').catch(() => null)
-            : null)
         if (method && name && key) {
           // A key is a credential: it joins Antigravity's variables in the host credential store, like any other.
           if (host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)

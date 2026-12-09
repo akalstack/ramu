@@ -69,8 +69,7 @@ export interface StoredCostRow {
 
 /**
  * Finished turns since `since`, by local day, provider, model and login. A turn recorded before results carried their
- * model and login counts under its thread's current ones. Ability calls count under the provider and model that ran
- * them, on that provider's default login. Ramu's own calls count apart, by what they were for.
+ * model and login counts under its thread's current ones. Ramu's own calls count apart, by what they were for.
  */
 export function storedCostRows(db: DatabaseSync, since: number, sessions?: readonly string[]): StoredCostRow[] {
   // With `sessions`, only those threads' turns count (a routine's runs), and none of Ramu's own work.
@@ -103,22 +102,13 @@ export function storedCostRows(db: DatabaseSync, since: number, sessions?: reado
          )
          WHERE json_extract(event, '$.at') >= ?
          UNION ALL
-         SELECT date(json_extract(e.event, '$.at') / 1000, 'unixepoch', 'localtime'),
-           json_extract(e.event, '$.call.provider'), COALESCE(json_extract(e.event, '$.call.model'), ''), 'default',
-           json_extract(e.event, '$.call.costUsd'),
-           json_extract(e.event, '$.call.tokens.input'), json_extract(e.event, '$.call.tokens.output'), NULL, NULL, NULL
-         FROM agent_events e
-         WHERE json_extract(e.event, '$.kind') = 'ability' AND json_extract(e.event, '$.call.status') = 'done'
-           AND json_extract(e.event, '$.call.provider') != 'ramu' AND json_extract(e.event, '$.at') >= ?
-           AND (? IS NULL OR e.session_id IN (SELECT value FROM json_each(?)))
-         UNION ALL
          SELECT date(at / 1000, 'unixepoch', 'localtime'), provider, model, account_id, cost, input, output, cache_read,
            cache_write, purpose
          FROM own_work_usage WHERE at >= ? AND ? IS NULL
        )
        GROUP BY day, provider, model, accountId, purpose ORDER BY day`,
     )
-    .all(only, only, since, since, only, only, since, only) as unknown as (Omit<StoredCostRow, 'purpose'> & {
+    .all(only, only, since, since, only) as unknown as (Omit<StoredCostRow, 'purpose'> & {
     purpose: string | null
   })[]
   return rows.map(({ purpose, ...row }) => (purpose === null ? row : { ...row, purpose: ownWorkPurpose(purpose) }))

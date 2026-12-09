@@ -1,9 +1,8 @@
 // Plugins: one unit that adds a service to Ramu (skills, MCP servers, a rule, a credential, a CLI with
-// its safe commands, ability mappings and dashboard data sources), in the folder layout Claude Code and Codex already
+// its safe commands and dashboard data sources), in the folder layout Claude Code and Codex already
 // use, so one repository works in all three. Ramu's own fields live under `extensions["dev.getramu"]`, which other tools
 // ignore. Everything here is pure: the host, both clients, `ramu plugin check` and the index's CI validate with it.
 import { z } from 'zod'
-import { MCP_ABILITIES, type Ability } from './providers/abilities'
 import { STACK_IDS } from './stacks'
 
 /** The key Ramu's fields sit under in a manifest's `extensions` block. */
@@ -232,45 +231,6 @@ const cli = z.strictObject({
   credential: z.string().regex(SLOT_ID).optional(),
 })
 
-/**
- * An origin a file may be downloaded from: https, with no path, query or credentials. `https://*.example.com` allows
- * every subdomain of a domain the service owns, for a CDN whose host varies.
- */
-const downloadOrigin = z
-  .string()
-  .trim()
-  .max(300)
-  .transform((value) => value.replace(/\/$/, '').toLowerCase())
-  .refine(
-    (value) => /^https:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value),
-    'Use an https origin such as https://assets.example.com or https://*.example.com, with no path.',
-  )
-
-const argumentName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/)
-
-const ability = z.strictObject({
-  /** A server named in `.mcp.json` (or the manifest's `mcpServers`). */
-  server: z.string().min(1).max(100),
-  tool: z.string().min(1).max(200),
-  /** For a service that works in the background: the tool the task id is passed to until the file is ready. */
-  status: z.string().min(1).max(200).optional(),
-  /** A tool that reports the account's credits, called by the live check instead of making something. */
-  balance: z.string().min(1).max(200).optional(),
-  /** A tool that makes a model from an image, when image-to-3D is its own tool. */
-  fromImage: z.string().min(1).max(200).optional(),
-  /** A tool that textures a text preview, given the preview's task id. */
-  refine: z.string().min(1).max(200).optional(),
-  /** Where a file the tool links to may be downloaded from; a link anywhere else is refused. */
-  downloads: z.array(downloadOrigin).max(5).default([]),
-  /** The object property the tool's own fields sit in, such as Higgsfield's `params`. */
-  params: argumentName.optional(),
-  /** Fixed values the tool is always given beside the description, such as the model a service should use. */
-  arguments: z
-    .record(argumentName, z.union([z.string().max(200), z.number(), z.boolean()]))
-    .refine((value) => Object.keys(value).length <= 10, 'Give at most 10 fixed arguments.')
-    .optional(),
-})
-
 const queryField = z.strictObject({
   name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
   type: z.enum(['string', 'number', 'boolean', 'object']),
@@ -365,7 +325,8 @@ const ramuExtension = z
       .max(PLUGIN_LIMITS.credentials)
       .default([]),
     cli: cli.optional(),
-    abilities: z.record(z.string(), ability).default({}),
+    /** Ignored. Older Ramu versions mapped abilities to MCP tools here. */
+    abilities: z.unknown().optional(),
     dataSources: z.array(dataSource).max(PLUGIN_LIMITS.dataSources).default([]),
     stacks: z.array(z.enum(STACK_IDS)).max(STACK_IDS.length).default([]),
     /** Services the plugin suits, as words people search for ("deploy", "render", "analytics"). */
@@ -380,13 +341,6 @@ const ramuExtension = z
     companionFrom: COMPANION_FROM.optional(),
   })
   .superRefine((value, context) => {
-    for (const name of Object.keys(value.abilities))
-      if (!(MCP_ABILITIES as readonly string[]).includes(name))
-        context.addIssue({
-          code: 'custom',
-          path: ['abilities', name],
-          message: `${name} is not an ability an MCP tool can run. Use one of ${MCP_ABILITIES.join(', ')}.`,
-        })
     const slots = new Map(value.credentials.map((slot) => [slot.id, slot]))
     if (slots.size !== value.credentials.length)
       context.addIssue({ code: 'custom', path: ['credentials'], message: 'Two credential slots share an id.' })
@@ -447,6 +401,8 @@ const ramuExtension = z
           })
     })
   })
+  // Manifests written for older Ramu versions may still map abilities; accept and drop them so those plugins install.
+  .transform(({ abilities: _retired, ...extension }) => extension)
 
 function validPattern(pattern: string): boolean {
   try {
@@ -544,13 +500,10 @@ export type PluginDataSource = z.infer<typeof dataSource>
 export type PluginQueryField = z.infer<typeof queryField>
 export type PluginRequest = z.infer<typeof request>
 export type PluginRows = z.infer<typeof rows>
-export type PluginAbilities = Partial<Record<Ability, PluginAbility>>
-export type PluginAbility = z.infer<typeof ability>
 
 export const EMPTY_EXTENSION: RamuExtension = {
   credentials: [],
   accounts: [],
-  abilities: {},
   dataSources: [],
   stacks: [],
   keywords: [],
@@ -655,7 +608,6 @@ export const indexEntry = z.object({
               credentials: z.array(z.string().max(80)).max(PLUGIN_LIMITS.credentials).optional(),
               accounts: z.array(z.string().max(80)).max(PLUGIN_LIMITS.credentials).optional(),
               cli: z.string().max(60).optional(),
-              abilities: z.array(z.string().max(40)).max(20).optional(),
               dataSources: z.array(z.string().max(40)).max(PLUGIN_LIMITS.dataSources).optional(),
               /** How many themes it brings, the names of the languages it translates, and whether it has a rule. */
               themes: z.number().int().min(0).optional(),
@@ -782,7 +734,6 @@ export interface PluginContents {
   /** Remote servers that sign in with the service's account; absent on plugins installed before accounts existed. */
   accounts?: { server: string; label: string }[]
   cli: { binaries: string[]; npx: string | null; reads: string[] } | null
-  abilities: ({ ability: Ability } & Omit<PluginAbility, never>)[]
   dataSources: { id: string; label: string; credential: string }[]
   stacks: string[]
   /** Its `themes/*.ramu-theme.json`, by the id and name they declare; absent on plugins installed before themes. */
@@ -1098,7 +1049,6 @@ export function pluginIndexEntry(
     ...(contents.credentials.length ? { credentials: contents.credentials.map((slot) => slot.label) } : {}),
     ...(contents.accounts?.length ? { accounts: contents.accounts.map((account) => account.label) } : {}),
     ...(contents.cli?.binaries[0] ? { cli: contents.cli.binaries[0] } : {}),
-    ...(contents.abilities.length ? { abilities: contents.abilities.map((entry) => entry.ability) } : {}),
     ...(contents.dataSources.length ? { dataSources: contents.dataSources.map((source) => source.id) } : {}),
     ...(contents.themes?.length ? { themes: contents.themes.length } : {}),
     ...(contents.locales?.length ? { locales: contents.locales.map((locale) => locale.code) } : {}),

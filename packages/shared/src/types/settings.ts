@@ -15,7 +15,6 @@ import type { GoalPreferences } from './goal'
 import { DEFAULT_INTELLIGENCE_PREFERENCES } from './intelligence'
 import type { IntelligencePreferences } from './intelligence'
 import { DEFAULT_MEMORY_PREFERENCES } from './memory'
-import { DEFAULT_ABILITY_PREFERENCES, type AbilityPreferences } from '../providers/abilities'
 import type { MemoryPreferences } from './memory'
 
 export interface ModelStep {
@@ -170,8 +169,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   heavyCommandsAtOnce: number | null
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
-  /** Which provider runs each ability for threads on other providers. */
-  abilities: AbilityPreferences
   advisor: AdvisorPreferences
   pullRequestReview: PullRequestReviewPreferences
   goals: GoalPreferences
@@ -251,7 +248,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   heavyCommandsAtOnce: null,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
-  abilities: DEFAULT_ABILITY_PREFERENCES,
   advisor: DEFAULT_ADVISOR_PREFERENCES,
   pullRequestReview: DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   goals: DEFAULT_GOAL_PREFERENCES,

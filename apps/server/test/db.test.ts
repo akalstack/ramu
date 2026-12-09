@@ -188,12 +188,12 @@ it('finds a streamed reply’s row and a tool call’s rows through indexes, not
   db.close()
 })
 
-it('drops the main chat’s and the morning brief’s state when Ramu becomes threads only, keeping the rest', () => {
+it('drops the main chat’s, the morning brief’s and the abilities’ state when Ramu becomes threads only, keeping the rest', () => {
   const path = profile()
   openDb(path).close()
   const old = new DatabaseSync(path)
   old.exec(
-    "INSERT INTO app_state (key, value) VALUES ('ramu-chat', '{}'), ('chat-cleared:t1', '{}'), ('morning-brief', '{}'), ('morning-brief-accounts', '{}'), ('model-preferences', '{}')",
+    "INSERT INTO app_state (key, value) VALUES ('ramu-chat', '{}'), ('chat-cleared:t1', '{}'), ('morning-brief', '{}'), ('morning-brief-accounts', '{}'), ('ability-checks', '[]'), ('ability-mcp-checks', '[]'), ('model-preferences', '{}')",
   )
   // The profile as it stood before the last migration ran.
   old.exec('PRAGMA user_version = 2009')

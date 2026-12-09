@@ -21,7 +21,6 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { nextAction, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
-import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
@@ -82,8 +81,6 @@ import {
 import * as Clipboard from 'expo-clipboard'
 import type { AgentQuestion, Attachment } from '@ramu/shared/types'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { ABILITY_DONE, ABILITY_LABELS, isMediaAbility, type AbilityCall } from '@ramu/shared/providers/abilities'
-import { providerName } from '@ramu/shared/providers/providers'
 import {
   Check,
   Copy,
@@ -579,99 +576,6 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
   )
 }
 
-/** An ability call: where it ran, what was sent, the result, and running it again from the phone. */
-function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
-  const say = useSay()
-  const store = useStore()
-  const router = useRouter()
-  const [running, setRunning] = useState(false)
-  const done = call.status === 'done'
-  const image = call.ability === 'image_generation' || call.ability === 'image_edit'
-  const runner = call.mcp
-    ? call.mcp.server
-    : call.media
-      ? MEDIA_SERVICE_NAMES[call.media]
-      : call.provider === 'ramu'
-        ? say("Ramu's search")
-        : call.provider
-          ? providerName(call.provider)
-          : ''
-  const headline = done
-    ? say(ABILITY_DONE[call.ability], { '0': runner })
-    : say(call.status === 'refused' ? '{0} not used' : '{0} failed', { '0': say(ABILITY_LABELS[call.ability]) })
-  const online = store.isOnline(chat.computerId) && !!chat.sessionId
-  const again = (other: boolean) => {
-    setRunning(true)
-    void store
-      .invoke(chat.computerId, 'abilities.again', chat.sessionId!, call.id, other)
-      .catch(() => {})
-      .finally(() => setRunning(false))
-  }
-  return (
-    <Card style={{ padding: space.m, gap: space.s }}>
-      <T weight="600" numberOfLines={2} tone={done ? undefined : 'bad'}>
-        {headline}
-      </T>
-      {call.model ? (
-        <T size={font.caption} tone="text2" numberOfLines={1}>
-          {call.cheapest ? `${call.model} · ${say('chosen as the cheapest good enough')}` : call.model}
-        </T>
-      ) : null}
-      {call.credits !== undefined ? (
-        <T size={font.caption} tone="text2" numberOfLines={1}>
-          {say('{0} credits left', { '0': call.credits.toLocaleString() })}
-        </T>
-      ) : null}
-      {call.sent.prompt ? (
-        <T
-          size={font.caption}
-          tone="text2"
-        >{`${say('Sent')}: “${call.sent.prompt}”${call.sent.inputs.length ? ` · ${call.sent.inputs.join(', ')}` : ''}`}</T>
-      ) : null}
-      {call.attachments?.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          {call.attachments.map((file) => (
-            <AttachmentTile key={file.id} file={file} computerId={chat.computerId} />
-          ))}
-        </View>
-      ) : null}
-      {(!done || !image) && call.summary ? (
-        <T size={font.caption} tone="text2" numberOfLines={done ? 12 : 4}>
-          {call.summary}
-        </T>
-      ) : null}
-      {online ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          {done && image ? (
-            <Button kind="secondary" title={say('Make another')} disabled={running} onPress={() => again(false)} />
-          ) : null}
-          {done && call.provider !== 'ramu' && !call.mcp && !call.media ? (
-            <Button kind="ghost" title={say('Use another provider')} disabled={running} onPress={() => again(true)} />
-          ) : null}
-          {call.refusal === 'unavailable' || (call.ability === 'model_3d' && call.status === 'failed' && call.mcp) ? (
-            <Button
-              kind="secondary"
-              title={
-                call.ability === 'model_3d'
-                  ? say('Open Connectors')
-                  : isMediaAbility(call.ability)
-                    ? say('Add a media key')
-                    : say('Set up a provider')
-              }
-              onPress={() =>
-                router.push({
-                  pathname: '/settings/[section]',
-                  params: { section: call.ability === 'model_3d' ? 'plugins' : 'providers' },
-                })
-              }
-            />
-          ) : null}
-        </View>
-      ) : null}
-    </Card>
-  )
-}
-
 /** What the chat screen knows about an item's place in the conversation. */
 export interface ItemMeta {
   /** A centred "Today 6:13 PM" above this message: the first one, a new day, or after a pause (the desktop's rule). */
@@ -1044,8 +948,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'inline-ui':
       return <InlineUiCard surface={item.surface} chat={chat} />
-    case 'ability':
-      return <AbilityCard call={item.call} chat={chat} />
     case 'threads':
       return <StartedThreadsCard threads={item.threads} chat={chat} />
     case 'live':

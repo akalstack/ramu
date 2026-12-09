@@ -11,7 +11,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { OAUTH_REFERENCE_NAME } from '../connectors/mcp/oauth'
-import type { AgentProvider, AppPreferences, ManagedSkill } from '@ramu/shared/types'
+import type { AgentProvider, ManagedSkill } from '@ramu/shared/types'
 import type { ToolAuditFile } from '@ramu/shared/toolAudit'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
 import { newerVersion } from '@ramu/shared/version'
@@ -66,8 +66,6 @@ import { SavedCredential } from '../workspace/forge/savedCredential'
 import { platformCli } from './cliPath'
 import { gh } from '../workspace/forge/github'
 import { git } from '../workspace/git'
-import type { AbilityMcpTool } from '@ramu/shared/providers/abilities'
-import { mapPluginAbilities } from './abilities'
 import { pluginChanges, readPluginFolder, type PluginFingerprint, type PluginFolder } from './folder'
 import { loadPluginTheme, themePluginName, writeThemePlugin } from './themes'
 import {
@@ -203,8 +201,6 @@ export interface PluginHost {
   projects(): { id: string }[]
   /** Whether a plugin may reach a project under that project's identity; every plugin is for every identity by default. */
   identityAllows?(pluginId: string, projectId: string | null): boolean
-  /** App preferences, for pointing Auto at a plugin's ability tools. */
-  preferences?: { load(): AppPreferences; save(preferences: AppPreferences): void }
   changed(): void
   credentials?: HostCredentialStore
   fetch?: typeof fetch
@@ -552,8 +548,6 @@ export class PluginService {
       /** The agents it is for; every agent when left out. */
       providers?: AgentProvider[]
       development?: boolean
-      /** A Development plugin the person asked an agent to make: its abilities are offered to Auto at once. */
-      offerAbilities?: boolean
     },
   ): Promise<InstalledPlugin> {
     const staged = this.stagedFor(stageId)
@@ -615,19 +609,7 @@ export class PluginService {
     if (!development) await staged.cleanup()
     if (development) this.watch(record)
     await this.refillSecrets(record)
-    // A Development plugin's abilities are not offered to Auto until it is installed normally, unless the person asked
-    // for it to be made for this.
-    const tools = development && !options.offerAbilities ? [] : this.abilityTools(id)
-    const before = old ? Object.values(old.parts.mcp) : []
-    this.mapAbilities(
-      tools,
-      before.filter((connection) => !Object.values(record.parts.mcp).includes(connection)),
-    )
     return this.view(record)
-  }
-
-  private mapAbilities(tools: ({ ability: string } & AbilityMcpTool)[], removed: string[]) {
-    if (this.host.preferences) mapPluginAbilities(this.host.preferences, tools, removed)
   }
 
   private projectIdOf(scope: PluginScope) {
@@ -1245,7 +1227,6 @@ export class PluginService {
     this.watchers.get(id)?.close()
     this.watchers.delete(id)
     await this.removeParts(record, null)
-    this.mapAbilities([], Object.values(record.parts.mcp))
     for (const slot of record.extension.credentials)
       for (const identity of [null, ...Object.keys(record.credentials[slot.id]?.identities ?? {})])
         await this.saved(id, slot.id, identity)
@@ -1971,30 +1952,6 @@ export class PluginService {
           })
         : [],
     )
-  }
-
-  /** Ability mappings of installed plugins, as MCP connector connection and tool. */
-  abilityTools(id: string) {
-    const record = this.record(id)
-    return Object.entries(record.extension.abilities).flatMap(([ability, target]) => {
-      const connectionId = target ? record.parts.mcp[target.server] : undefined
-      return connectionId && target
-        ? [
-            {
-              ability,
-              connectionId,
-              tool: target.tool,
-              ...(target.status ? { status: target.status } : {}),
-              ...(target.balance ? { balance: target.balance } : {}),
-              ...(target.fromImage ? { fromImage: target.fromImage } : {}),
-              ...(target.refine ? { refine: target.refine } : {}),
-              ...(target.downloads?.length ? { downloads: target.downloads } : {}),
-              ...(target.params ? { params: target.params } : {}),
-              ...(target.arguments ? { arguments: target.arguments } : {}),
-            },
-          ]
-        : []
-    })
   }
 
   // ---- Indexes ----

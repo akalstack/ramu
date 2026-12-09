@@ -166,7 +166,6 @@ const frameCall = z.discriminatedUnion('method', [
       z.object({ shape, images: z.array(z.string().max(3_000_000)).max(4).optional() }).default({}),
     ]),
   }),
-  z.object({ method: z.literal('ai.image'), args: z.tuple([z.string().trim().min(1).max(4000)]) }),
   z.object({ method: z.literal('files.add'), args: z.tuple([z.string().max(3_000_000)]) }),
   z.object({ method: z.literal('files.get'), args: z.tuple([z.string().max(100)]) }),
   z.object({ method: z.literal('notify'), args: z.tuple([z.string().max(80), z.string().max(240)]) }),
@@ -211,8 +210,6 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
         shape: call.args[1].shape as AnswerShape | undefined,
         images: call.args[1].images,
       })
-    case 'ai.image':
-      return pageImage(ctx, artifactId, call.args[0])
     case 'files.add':
       return pages.addFile(artifactId, call.args[0])
     case 'files.get':
@@ -305,30 +302,6 @@ async function accountParts(ctx: HandlerContext): Promise<PageAccountPart[]> {
 }
 
 /**
- * Figures the person already sees in Ramu, for a personal dashboard: token activity by day and provider, thread titles
- * and states, and pull requests on threads. Threads and pull requests are those of the page's project when it has one.
- * Never transcripts, files, credentials or settings.
- */
-/** What an app icon is drawn from: the artifact's name and emoji, and what the person asked for, if anything. */
-export function appIconPrompt(title: string, emoji: string, idea?: string): string {
-  return [
-    `A square app icon for an app called "${title.replace(/["\n]/g, ' ')}".`,
-    idea?.trim() ? `It should show: ${idea.trim().replace(/\n/g, ' ')}.` : `Its theme is the emoji ${emoji}.`,
-    'One simple, bold symbol centered on a solid or softly graded background that fills the whole square, with no text, letters, border or rounded corners, readable at 32 pixels.',
-  ].join(' ')
-}
-
-/** An image the page's AI asked for, within its AI grant and daily budget, as a data URL the page can show. */
-async function pageImage(ctx: HandlerContext, artifactId: string, prompt: string): Promise<string> {
-  ctx.pages!.requireGrant(artifactId, 'ai')
-  if (!ctx.abilities) throw new Error('Update this host for images in artifacts.')
-  ctx.pages!.spend(artifactId, 'ai')
-  const image = await ctx.abilities.pageImage(prompt)
-  const mime = image.extension === 'jpg' || image.extension === 'jpeg' ? 'image/jpeg' : `image/${image.extension}`
-  return `data:${mime};base64,${image.bytes.toString('base64')}`
-}
-
-/**
  * A plugin data source the page declared and the person allowed, queried with the credential saved for its plugin:
  * rows as objects of the columns it asked for, at most 5,000.
  */
@@ -343,6 +316,11 @@ async function queryDataSource(ctx: HandlerContext, artifactId: string, spec: z.
   return ctx.plugins.query(spec.id, query, columns, DATA_SOURCE_ROWS_MAX, page.projectId)
 }
 
+/**
+ * Figures the person already sees in Ramu, for a personal dashboard: token activity by day and provider, thread titles
+ * and states, and pull requests on threads. Threads and pull requests are those of the page's project when it has one.
+ * Never transcripts, files, credentials or settings.
+ */
 function readRamuData(ctx: HandlerContext, artifactId: string, source: RamuDataSource) {
   const page = ctx.pages!.get(artifactId)
   if (!page.capabilities.ramu?.sources.includes(source))
@@ -561,17 +539,6 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
     'artifacts.appIcon': {
       args: z.tuple([id]),
       run: (artifactId: string) => need().pages.appIcon(artifactId),
-    },
-    'artifacts.generateAppIcon': {
-      args: z.tuple([id, z.string().trim().max(500).optional()]),
-      run: async (artifactId: string, idea?: string) => {
-        if (!ctx.abilities) throw new Error('Update this host to make app icons.')
-        const page = need().pages.get(artifactId)
-        // The person asked from the artifact's menu, so this is their image call, not the artifact's AI budget.
-        const image = await ctx.abilities.pageImage(appIconPrompt(page.title, page.icon, idea))
-        const mime = image.extension === 'jpg' || image.extension === 'jpeg' ? 'image/jpeg' : `image/${image.extension}`
-        return `data:${mime};base64,${image.bytes.toString('base64')}`
-      },
     },
     'artifacts.delete': {
       args: z.tuple([id]),

@@ -108,9 +108,10 @@ const MIGRATIONS: Migration[] = [
   },
   // Ramu is threads only: the main chat, its topics and the morning brief are gone. Their threads stay as ordinary
   // threads; only the tables and keys that marked them as chats go, and the brief's state with the mail it read.
+  // Abilities are gone too, so their kept live checks go with them.
   (db) =>
     db.exec(
-      "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key IN ('ramu-chat', 'morning-brief', 'morning-brief-accounts') OR key LIKE 'chat-cleared:%'",
+      "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key IN ('ramu-chat', 'morning-brief', 'morning-brief-accounts', 'ability-checks', 'ability-mcp-checks') OR key LIKE 'chat-cleared:%'",
     ),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */

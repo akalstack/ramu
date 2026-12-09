@@ -4467,25 +4467,4 @@ describe('activity', () => {
     expect(rows.find((row) => row.model === 'chosen-model')).toMatchObject({ accountId: 'default' })
     svc.stopAll()
   })
-
-  it("counts an ability call under the provider that ran it, not the thread's", async () => {
-    const svc = service()
-    const s = svc.start('t', scopeOf(cwd), 'hello', full)
-    await until(() => svc.get(s.id).state === 'idle')
-    const call = {
-      id: 'c',
-      ability: 'image_generation' as const,
-      tool: 'generate_image' as const,
-      args: {},
-      sent: { prompt: 'Hero', inputs: [] },
-      summary: 'A hero image.',
-    }
-    svc.abilityCalled(s.id, { ...call, status: 'done', provider: 'codex', tokens: { input: 40, output: 10 } })
-    svc.abilityCalled(s.id, { ...call, id: 'd', status: 'refused', refusal: 'unavailable' })
-    svc.abilityCalled(s.id, { ...call, id: 'e', status: 'done', provider: 'ramu' })
-    expect(svc.activity(0).filter((row) => row.provider === 'codex')).toEqual([
-      expect.objectContaining({ turns: 1, tokens: 50, unpriced: 1 }),
-    ])
-    svc.stopAll()
-  })
 })

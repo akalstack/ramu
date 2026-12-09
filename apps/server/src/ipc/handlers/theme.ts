@@ -11,7 +11,7 @@ import type { RegisterHandlers } from '../types'
 function themeThreadPrompt(wish: string, seed: RamuTheme | null, images: number) {
   return [
     'Design a Ramu theme with me. Use propose_theme to show each draft as a card I can preview on the whole app; I keep the one I like myself. Then refine it from my replies, calling propose_theme again with each change.',
-    'Go beyond colors when it fits the wish: wallpapers made with generate_image for desktop (wide) and phone (tall), a see-through desktop window, fonts, icon style, logo tint, and your own icons for the most visible app icons, all in one consistent look. Keep text readable and icons recognisable.',
+    'Go beyond colors when it fits the wish: wallpapers for desktop (wide) and phone (tall), a see-through desktop window, fonts, icon style, logo tint, and your own icons for the most visible app icons, all in one consistent look. Keep text readable and icons recognisable.',
     images
       ? `${images === 1 ? 'The attached picture is' : 'The attached pictures are'} a reference for mood and palette, and can be used as a wallpaper.`
       : '',

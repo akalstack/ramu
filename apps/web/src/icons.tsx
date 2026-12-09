@@ -134,7 +134,6 @@ import {
   Hourglass as BaseHourglass,
   House as BaseHouse,
   Image as BaseImage,
-  ImageIcon as BaseImageIcon,
   Inbox as BaseInbox,
   Info as BaseInfo,
   Italic as BaseItalic,
@@ -413,7 +412,6 @@ export const History = themed('History', BaseHistory)
 export const Hourglass = themed('Hourglass', BaseHourglass)
 export const House = themed('House', BaseHouse)
 export const Image = themed('Image', BaseImage)
-export const ImageIcon = themed('Image', BaseImageIcon)
 export const Inbox = themed('Inbox', BaseInbox)
 export const Info = themed('Info', BaseInfo)
 export const Italic = themed('Italic', BaseItalic)

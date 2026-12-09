@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
-import { DEFAULT_APP_PREFERENCES, type AppPreferences, type ManagedSkill } from '@ramu/shared/types'
+import type { ManagedSkill } from '@ramu/shared/types'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
 import { DEFAULT_THEME } from '@ramu/shared/theme'
 import { HostCredentialStore } from '../src/credentials/store'
@@ -65,6 +65,7 @@ const RAMU = {
     },
   ],
   cli: { binaries: ['render'], reads: [['services', 'list'], ['whoami']] },
+  // Older Ramu versions mapped abilities here; a manifest that still does installs with the field ignored.
   abilities: { web_search: { server: 'render', tool: 'search' } },
   dataSources: [
     {
@@ -85,7 +86,6 @@ function host(fetcher = vi.fn<typeof fetch>()) {
   const connections: McpConnectorConnection[] = []
   const secrets: { id: string; kind: string; name: string; value: string }[] = []
   const rules: Rule[] = []
-  let preferences: AppPreferences = structuredClone(DEFAULT_APP_PREFERENCES)
   const service = new PluginService({
     getState: (key, fallback) => (state.has(key) ? (structuredClone(state.get(key)) as never) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
@@ -147,7 +147,6 @@ function host(fetcher = vi.fn<typeof fetch>()) {
         ),
     },
     projects: () => [{ id: 'p1' }],
-    preferences: { load: () => preferences, save: (next) => void (preferences = next) },
     changed: () => {},
     credentials: new HostCredentialStore(async (_service, key) => ({
       setPassword: async (value) => void vault.set(key, value),
@@ -164,7 +163,6 @@ function host(fetcher = vi.fn<typeof fetch>()) {
     connections,
     secrets,
     rules,
-    preferences: () => preferences,
   }
 }
 
@@ -191,9 +189,10 @@ describe('reading a plugin folder', () => {
       rule: { file: 'AGENTS.md' },
       unused: ['hooks'],
       cli: { binaries: ['render'], reads: ['services list', 'whoami'] },
-      abilities: [{ ability: 'web_search', server: 'render', tool: 'search' }],
       problems: [],
     })
+    expect(folder.contents).not.toHaveProperty('abilities')
+    expect(folder.extension).not.toHaveProperty('abilities')
   })
 
   it('reads plugin.json first, then the Codex manifest', () => {
@@ -210,11 +209,13 @@ describe('reading a plugin folder', () => {
     const folder = readPluginFolder(
       renderPlugin(
         { 'skills/wrong/SKILL.md': SKILL, 'agents/empty.md': 'no front matter' },
-        { ...RAMU, abilities: { web_search: { server: 'missing', tool: 'search' } } },
+        { ...RAMU, accounts: [{ server: 'missing', label: 'Missing account' }] },
       ),
     )
     const problems = folder.contents.problems.map((problem) => `${problem.file}: ${problem.message}`)
-    expect(problems.some((line) => line.includes('server missing'))).toBe(true)
+    expect(problems).toContain(
+      '.claude-plugin/plugin.json: The Missing account sign-in names missing, which is not a remote MCP server the plugin declares.',
+    )
     // As Claude Code reads them: a skill is named by its SKILL.md, and an agent's first line says what it is for.
     expect(folder.contents.skills.map((skill) => skill.name)).toContain('render-deploy')
     expect(folder.contents.skills).toContainEqual(
@@ -300,42 +301,11 @@ describe('installing', () => {
     ])
     // A plain value reaches the server now; the credential's waits until it is saved.
     expect(h.secrets).toEqual([{ id: connection.id, kind: 'env', name: 'RENDER_REGION', value: 'oregon' }])
-    expect(h.preferences().abilities.autoMcp?.web_search).toEqual({ connectionId: connection.id, tool: 'search' })
     // Its card lists what it added, by the ids Skills and Connectors open them with.
     const card = h.service.list().find((entry) => entry.id === plugin.id)!
     expect(card.mcpConnections).toEqual([{ name: 'render', id: connection.id }])
     expect(card.skills.map((skill) => skill.name).sort()).toEqual(h.skills.map((skill) => skill.name).sort())
     expect(card.skills.every((skill) => h.skills.some((entry) => entry.id === skill.id))).toBe(true)
-  })
-
-  it('offers a 3D service’s mapping to Auto with its status tool, balance tool and download origins', async () => {
-    const h = host()
-    services.push(h.service)
-    const review = await h.service.stage({
-      source: renderPlugin(
-        {},
-        {
-          ...RAMU,
-          abilities: {
-            model_3d: {
-              server: 'render',
-              tool: 'text_to_3d',
-              status: 'task',
-              balance: 'balance',
-              downloads: ['https://assets.meshy.ai/'],
-            },
-          },
-        },
-      ),
-    })
-    await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    expect(h.preferences().abilities.autoMcp?.model_3d).toEqual({
-      connectionId: h.connections[0]!.id,
-      tool: 'text_to_3d',
-      status: 'task',
-      balance: 'balance',
-      downloads: ['https://assets.meshy.ai'],
-    })
   })
 
   it('asks for an account sign-in on a remote server until the connection holds its tokens', async () => {
@@ -347,16 +317,6 @@ describe('installing', () => {
     const review = await h.service.stage({
       source: renderPlugin(remote, {
         accounts: [{ server: 'clips', label: 'Clips account' }],
-        abilities: {
-          video_generation: {
-            server: 'clips',
-            tool: 'generate_video',
-            status: 'job_status',
-            params: 'params',
-            arguments: { model: 'clip-1' },
-            downloads: ['https://*.clips.test'],
-          },
-        },
       }),
     })
     expect(review.contents.accounts).toEqual([{ server: 'clips', label: 'Clips account' }])
@@ -365,14 +325,6 @@ describe('installing', () => {
     expect(plugin.accounts).toEqual([
       { server: 'clips', label: 'Clips account', connectionId: connection.id, signedIn: false },
     ])
-    expect(h.preferences().abilities.autoMcp?.video_generation).toEqual({
-      connectionId: connection.id,
-      tool: 'generate_video',
-      status: 'job_status',
-      downloads: ['https://*.clips.test'],
-      params: 'params',
-      arguments: { model: 'clip-1' },
-    })
     // The service's sign-in finished: the connection now holds a reference to its tokens.
     if (connection.transport.type === 'http') connection.transport.headerSecretRefs['mcp-oauth'] = 'ref-1'
     expect(h.service.list()[0]!.accounts?.[0]!.signedIn).toBe(true)
@@ -381,19 +333,6 @@ describe('installing', () => {
   it('refuses an account sign-in on a server that is not remote', () => {
     const folder = readPluginFolder(renderPlugin({}, { accounts: [{ server: 'render', label: 'Render account' }] }))
     expect(folder.contents.problems.map((problem) => problem.message).join(' ')).toContain('not a remote MCP server')
-  })
-
-  it('refuses a download origin with a path', () => {
-    const folder = readPluginFolder(
-      renderPlugin(
-        {},
-        {
-          ...RAMU,
-          abilities: { model_3d: { server: 'render', tool: 'make', downloads: ['https://a.example.com/x'] } },
-        },
-      ),
-    )
-    expect(folder.contents.problems.map((problem) => problem.message).join(' ')).toContain('https origin')
   })
 
   it('refuses a second install of the same plugin and a plugin that needs a newer Ramu', async () => {
@@ -498,7 +437,7 @@ describe('installing', () => {
     expect(h.service.languages()).toEqual([])
   })
 
-  it('Remove leaves no skill, server, rule, credential or ability behind', async () => {
+  it('Remove leaves no skill, server, rule or credential behind', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'ada@acme.test' } }]))
     const h = host(fetcher)
     services.push(h.service)
@@ -509,7 +448,6 @@ describe('installing', () => {
     await h.service.remove(plugin.id)
     expect([h.skills, h.connections, h.rules, h.service.list()]).toEqual([[], [], [], []])
     expect(h.vault.size).toBe(0)
-    expect(h.preferences().abilities.autoMcp?.web_search).toBeUndefined()
   })
 })
 

@@ -47,7 +47,6 @@ const DOMAINS = new Set([
   'threads',
   'deploy',
   'ci',
-  'abilities',
   'toolSuggestions',
   'testDevices',
   'ship',
@@ -108,7 +107,7 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
 /** Operations the Settings window may run on a chosen host through `computers.settings.invoke`. */
 export const isSettingsActionAllowed = (operation: unknown): operation is string =>
   typeof operation === 'string' &&
-  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|plugins\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|livePullRequests|setLivePullRequests|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|abilities\.(check|checks|mcpTools|mediaAccounts|saveMediaKey|removeMediaKey)$|diagnostics\.(export|clear)$|telemetry\.(status|preview)$|testDevices\.status$|resources\.host$)/.test(
+  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|plugins\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|livePullRequests|setLivePullRequests|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|diagnostics\.(export|clear)$|telemetry\.(status|preview)$|testDevices\.status$|resources\.host$)/.test(
     operation,
   )
 

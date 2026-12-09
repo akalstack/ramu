@@ -31,7 +31,6 @@ function setup(approve = true) {
       rule: null,
       credentials: [],
       cli: null,
-      abilities: [],
       unused: [],
     },
   } as unknown as PluginReview
@@ -93,7 +92,6 @@ describe('plugin_create', () => {
     expect(plugins.confirm).toHaveBeenCalledWith('stage-1', {
       scope: { kind: 'all' },
       development: true,
-      offerAbilities: true,
     })
     expect(installed).toHaveBeenCalledWith('p1')
     // The key goes on the card; the agent is told to ask for it there.

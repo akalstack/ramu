@@ -5,7 +5,6 @@ import { PluginSettings } from '../../components/PluginSettings'
 import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
-import { AbilitySummary } from '../../components/AbilitySummary'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
 import { HostNames } from '../../components/HostNames'
 import { HostUpdates } from '../../components/HostUpdates'
@@ -45,7 +44,6 @@ import { AgentSetupSettings, MemoryList } from '../../components/AgentSetupSetti
 import { VoiceSettings } from '../../components/VoiceSettings'
 import { ProviderCompatibility } from '../../components/ProviderCompatibility'
 import { HostingStatus } from '../../components/HostingStatus'
-import { MediaStatus } from '../../components/MediaStatus'
 import { ComputerUseSettings, TestDeviceSettings } from '../../components/ComputerUseSettings'
 import { ThemeLibrary } from '../../components/ThemeLibrary'
 import { Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
@@ -563,7 +561,7 @@ function Usage({ computer }: { computer: string }) {
 const desktopOnly: Partial<Record<SettingsSection, string>> = {
   browser: 'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.',
   providers: 'Executable paths and API keys are set in Ramu on the host.',
-  models: 'Model sets, the fallback order and the provider for each ability are edited in Ramu on the host.',
+  models: 'Model sets and the fallback order are edited in Ramu on the host.',
   memory: 'Installing and editing skills, and their model choices, are managed in Ramu on the host.',
   git: 'Access tokens are added in Ramu on the host.',
 }
@@ -632,7 +630,6 @@ export default function SettingsSectionPage() {
         {id === 'providers' ? (
           <ProviderCompatibility key={`ProviderCompatibility:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {id === 'providers' ? <MediaStatus key={`MediaStatus:${selected}`} hostId={selected} /> : null}
         {id === 'providers' ? <Usage computer={selected} /> : null}
         {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
@@ -650,7 +647,6 @@ export default function SettingsSectionPage() {
         {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}
-        {id === 'models' ? <AbilitySummary key={`AbilitySummary:${selected}`} hostId={selected} /> : null}
         {id === 'memory' ? <MemoryList key={`MemoryList:${selected}`} hostId={selected} /> : null}
         {id === 'browser' ? (
           <BrowserDefaultProfile key={`BrowserDefaultProfile:${selected}`} host={host} locked={locked} />

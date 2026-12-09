@@ -104,7 +104,7 @@ it('marks settings only the person may change, including every setting in a mark
       properties: {
         accent: { type: 'string', enum: ['blue', 'teal'] },
         defaultAccess: { type: 'string', enum: ['edits', 'full'], [PERSON_ONLY]: true },
-        abilities: {
+        routing: {
           type: 'object',
           properties: {
             choice: { type: 'string' },
@@ -118,8 +118,8 @@ it('marks settings only the person may change, including every setting in a mark
   expect(Object.fromEntries(fields.map((field) => [field.path, field.agentMayChange]))).toEqual({
     accent: true,
     defaultAccess: false,
-    'abilities.choice': true,
-    'abilities.autoMcp.tool': false,
+    'routing.choice': true,
+    'routing.autoMcp.tool': false,
   })
 })
 

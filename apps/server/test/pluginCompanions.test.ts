@@ -134,7 +134,7 @@ it('counts a companion as installed once it is installed from its listing under 
       extensions: { 'dev.getramu': { companionFrom: { name: 'meshy-3d-generation', index: MESHY } } },
     }),
   )
-  writeFileSync(join(ramu, 'AGENTS.md'), 'Make models with make_model.\n')
+  writeFileSync(join(ramu, 'AGENTS.md'), 'Make models with Meshy.\n')
   const meshy = await service.confirm((await service.stage({ source: ramu })).stageId, { scope: { kind: 'all' } })
   expect(meshy.companion).toEqual({ index: MESHY, name: 'meshy-3d-generation', installed: true })
 })

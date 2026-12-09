@@ -137,9 +137,6 @@ export function configureProviderBinaries(value: ProviderConfiguration) {
 }
 let customEnvironment: ProviderEnvironmentValues = {}
 /** Variables from Settings → Environment variables, loaded from the host credential store. */
-/** A variable set in Ramu for one provider rather than for all of them, such as Antigravity's `GEMINI_API_KEY`. */
-export const providerVariable = (provider: AgentProvider, key: string): string | null =>
-  customEnvironment[provider]?.find((entry) => entry.key === key)?.value || null
 
 export function configureProviderEnvironment(value: ProviderEnvironmentValues) {
   customEnvironment = value
@@ -162,9 +159,6 @@ export function configureProviderApiKeys(value: ProviderApiKeys) {
 }
 /** Whether this login runs on a key Ramu saved for it. */
 export const providerApiKey = (provider: AgentProvider, accountId: string) => apiKeys[provider]?.[accountId]
-/** A key one of the provider's logins runs on for this variable, whichever login holds it. */
-export const providerLoginKey = (provider: AgentProvider, variable: string): string | null =>
-  Object.values(apiKeys[provider] ?? {}).find((key) => key.variable === variable)?.value || null
 const expand = (path: string) => (path.startsWith('~/') ? join(homedir(), path.slice(2)) : path)
 /**
  * Where tools are installed that a desktop app's own PATH leaves out: an app opened from the Dock or a launcher gets the

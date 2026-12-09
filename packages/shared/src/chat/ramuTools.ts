@@ -1,5 +1,4 @@
 import type { AgentEvent } from '../types'
-import { ABILITY_TOOLS } from '@ramu/shared/providers/abilities'
 
 type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 type CallSource = Pick<ToolUse, 'name' | 'summary'> & { input?: string }
@@ -51,10 +50,6 @@ const KNOWN = new Set([
   'routine_run_now',
   'routine_delete',
   'agent_models',
-  'generate_image',
-  'edit_image',
-  'web_search',
-  'read_long',
   'background_terminal_launch',
   'background_terminal_list',
   'background_terminal_inspect',
@@ -191,11 +186,6 @@ const OWN_UI = new Set([
   'show_ui',
   'routine_create',
   'routine_update',
-  // Ability calls record their own row, refusals and failures included.
-  'generate_image',
-  'edit_image',
-  'web_search',
-  'read_long',
 ])
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -244,12 +234,6 @@ export function ramuTool(tool: CallSource): RamuToolCall | null {
     return inner && inner !== 'tool_invoke' ? { name: inner, args: record(args.arguments) } : { name, args }
   }
   return { name, args }
-}
-
-/** An ability call: its `ability` row stands for it, refusals and failures included. */
-export const isAbilityToolCall = (tool: CallSource): boolean => {
-  const name = ramuTool(tool)?.name
-  return !!name && Object.hasOwn(ABILITY_TOOLS, name)
 }
 
 /** True when the call is Ramu's own and its outcome already has a place in the chat. */

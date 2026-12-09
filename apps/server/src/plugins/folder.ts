@@ -5,7 +5,6 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { parse } from 'yaml'
-import type { Ability } from '@ramu/shared/providers/abilities'
 import {
   MANIFEST_PATHS,
   PLUGIN_LIMITS,
@@ -342,30 +341,6 @@ export function readPluginFolder(folder: string): PluginFolder {
       })
   }
 
-  // Ability mappings must name a server the plugin declares; the tool is checked once the server runs.
-  const abilities = Object.entries(extension.abilities).flatMap(([ability, target]) => {
-    if (!target) return []
-    if (!mcpServers[target.server])
-      problems.push({
-        file: found.file,
-        message: `${ability} is mapped to server ${target.server}, which the plugin does not declare.`,
-      })
-    return [
-      {
-        ability: ability as Ability,
-        server: target.server,
-        tool: target.tool,
-        ...(target.status ? { status: target.status } : {}),
-        ...(target.balance ? { balance: target.balance } : {}),
-        ...(target.fromImage ? { fromImage: target.fromImage } : {}),
-        ...(target.refine ? { refine: target.refine } : {}),
-        downloads: target.downloads,
-        ...(target.params ? { params: target.params } : {}),
-        ...(target.arguments ? { arguments: target.arguments } : {}),
-      },
-    ]
-  })
-
   const themes = readThemeParts(root)
   problems.push(...themes.problems)
   const locales = readLocaleParts(root)
@@ -432,7 +407,6 @@ export function readPluginFolder(folder: string): PluginFolder {
         }
       : null,
     accounts: extension.accounts,
-    abilities,
     dataSources: extension.dataSources.map((source) => ({
       id: source.id,
       label: source.label,

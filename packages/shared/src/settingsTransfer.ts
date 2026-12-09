@@ -37,12 +37,11 @@ export const TRANSFER_GROUPS = [
   },
   {
     id: 'models',
-    label: 'Models and abilities',
+    label: 'Models',
     keys: [
       'favoriteModels',
       'visibleModels',
       'fallback',
-      'abilities',
       'advisor',
       'pullRequestReview',
       'modelCatalogLookups',

@@ -9,7 +9,6 @@ import { RamuEventRow } from './RamuEventRow'
 import { LocalInlineAction } from '@/components/inline-action'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
-import { AbilityRow } from './AbilityRow'
 import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
@@ -295,8 +294,6 @@ export function EventRow({
       return <ThemeCard theme={e.theme} assets={e.assets} fresh={fresh && live} />
     case 'inline-ui':
       return <InlineUiCard surface={e.surface} sessionId={sessionId} live={live && !readOnly} />
-    case 'ability':
-      return <AbilityRow call={e.call} sessionId={sessionId} live={live} />
     case 'content':
       return <AgentContentView content={e.content} taskId={taskId} />
     case 'plan':

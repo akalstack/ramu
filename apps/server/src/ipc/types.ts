@@ -51,14 +51,10 @@ export interface Services {
   uptime?: import('../workspace/deploy/uptime').UptimeWatches
   /** Each project's Live card, from host state. */
   liveCards?: import('../workspace/deploy/liveCards').LiveCards
-  /** The person's own API keys for media services. */
-  mediaAccounts?: import('../media/mediaAccounts').MediaAccounts
   localApps?: import('../workspace/deploy/localApp').LocalApps
   /** Each project's production database address, which a production deploy's migrations run against. */
   migrations?: import('../workspace/deploy/migrations').ProductionMigrations
   pageAi?: import('../interactive/pageAi').PageAi
-  /** Abilities: live checks per provider and calls routed to a provider that has one. */
-  abilities?: import('../agent/abilities').AbilityService
   /** Sends a page's notification to paired phones and this host's desktop. */
   notifyPage?: (page: import('@ramu/shared/artifacts').ArtifactInfo, title: string, body: string) => void
   /** Pages opened to people without Ramu, each on its own listener and tunnel. */

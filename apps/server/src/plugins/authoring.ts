@@ -111,7 +111,7 @@ export interface CheckReport {
 
 /**
  * Validates the manifest, parses every skill, starts each local MCP server and lists its tools, and checks that
- * ability mappings name real tools and that every `${VAR}` a server reads comes from a credential slot.
+ * every `${VAR}` a server reads comes from a credential slot.
  */
 export async function checkPlugin(
   folder: string,
@@ -190,15 +190,6 @@ export async function checkPlugin(
         await client.close().catch(() => {})
       }
     }
-  for (const entry of read.contents.abilities) {
-    const started = servers.find((server) => server.name === entry.server)
-    for (const tool of [entry.tool, entry.status, entry.balance, entry.fromImage, entry.refine])
-      if (started && tool && !started.tools.includes(tool))
-        problems.push({
-          file: read.contents.manifest,
-          message: `${entry.ability} is mapped to ${entry.server}.${tool}, but ${entry.server} has no tool named ${tool} (it has ${started.tools.join(', ') || 'none'}).`,
-        })
-  }
   let signed: boolean | null = null
   if (existsSync(join(read.root, '.git')))
     // An empty allowed-signers file makes Git report an SSH signature it cannot vouch for as U, not as missing.

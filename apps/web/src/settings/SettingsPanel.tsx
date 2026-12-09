@@ -19,8 +19,6 @@ import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } fro
 import { GoalSettings } from './GoalSettings'
 import { MemoryBrowser, MemorySettings } from './MemorySettings'
 import { AdvisorSettings, PullRequestReviewSettings } from './FallbackSettings'
-import { AbilitySettings } from './AbilitySettings'
-import { MediaSettings } from './MediaSettings'
 import { DevicesAccessSettings } from './access/DevicesAccess'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
 import { updateCachedModelSets } from '../models/modelSetsCache'
@@ -290,7 +288,6 @@ export function SettingsPanel({
                     {scope.primaryId === scope.currentId && <SettingsTransfer />}
                     <SettingsGroupTitle>{t('Providers')}</SettingsGroupTitle>
                     <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} />
-                    <MediaSettings onOpenAbilities={() => openAt('models', 'Abilities')} />
                   </>
                 )}
                 {page === 'remote' && <DevicesAccessSettings {...draftProps} />}
@@ -382,14 +379,6 @@ export function SettingsPanel({
                 {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
                 {page === 'models' && <ThreadModelSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
-                {page === 'models' && (
-                  <AbilitySettings
-                    value={appDraft}
-                    onChange={setAppDraft}
-                    busy={busy}
-                    onOpenMedia={() => openAt('providers', 'Media')}
-                  />
-                )}
                 {page === 'models' && (
                   <ToggleRow
                     {...draftProps}

@@ -33,7 +33,7 @@ When a device asks for a permission it lacks, the request shows at the top of **
 
 ### Set up another host from your device
 
-A phone or computer with **full access** and the host's **settings changes** permission sets up that host's providers and connections without walking to it: API keys and environment variables, media keys, MCP connectors and their sign-ins, plugins, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted: HTTPS, Ramu Link or another tunnel, or Tailscale. A host reached over plain HTTP, even on a network you trust, refuses them and says why. A key sent is stored on the host and never shown again.
+A phone or computer with **full access** and the host's **settings changes** permission sets up that host's providers and connections without walking to it: API keys and environment variables, MCP connectors and their sign-ins, plugins, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted: HTTPS, Ramu Link or another tunnel, or Tailscale. A host reached over plain HTTP, even on a network you trust, refuses them and says why. A key sent is stored on the host and never shown again.
 
 A few steps stay on the host because they need someone at it: installing computer use and turning on work through a locked screen (macOS asks for the administrator password there), and importing another browser's profiles (the system asks for its keychain).
 

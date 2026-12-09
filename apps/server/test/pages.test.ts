@@ -761,13 +761,3 @@ it('keeps a picture as the app icon, outside the page files, until the person go
   expect(back.appIcon).toBeUndefined()
   expect(pages.appIcon(trip.id)).toBeNull()
 })
-
-it('asks for an app icon from the name, or from what the person describes', async () => {
-  const { appIconPrompt } = await import('../src/ipc/handlers/artifacts')
-  expect(appIconPrompt('Trip "costs"', '🧳')).toContain('called "Trip  costs "')
-  expect(appIconPrompt('Trip', '🧳')).toContain('emoji 🧳')
-  expect(appIconPrompt('Trip', '🧳', 'a red suitcase\nwith stickers')).toContain(
-    'It should show: a red suitcase with stickers.',
-  )
-  expect(appIconPrompt('Trip', '🧳')).toContain('no text')
-})

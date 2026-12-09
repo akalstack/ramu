@@ -422,11 +422,6 @@ export class AgentService {
     )
   }
 
-  /** The thread runner for a provider that runs through one (all but Claude), for one-off work such as ability checks. */
-  providerRunner(provider: AgentProvider): AgentRunnerFactory | undefined {
-    return this.runners[provider]
-  }
-
   private runnerFactory(provider: AgentProvider): AgentRunnerFactory {
     const factory = this.runners[provider]
     if (!factory) throw new Error(`${provider} has no thread runner`)
@@ -507,11 +502,6 @@ export class AgentService {
       throw new Error('This card no longer offers that action.')
     if (action.dataModel && !surface.sendDataModel) throw new Error('This card does not send its values.')
     await this.submit(sessionId, inlineUiActionMessage(action), 'steer', [], undefined, true)
-  }
-
-  /** An ability call the thread's agent or the person made, shown as its own row with the result. */
-  abilityCalled(sessionId: string, call: import('@ramu/shared/providers/abilities').AbilityCall): void {
-    this.record(sessionId, { kind: 'ability', call })
   }
 
   routineSaved(sessionId: string, routine: Routine): void {
@@ -1303,7 +1293,6 @@ export class AgentService {
 
   /** Finished turns per local day and provider since `since`, with cost and tokens where the provider reported them. */
   activity(since: number): ActivityRow[] {
-    // Ability calls count under the provider that ran them, not the thread's own.
     return this.db
       .prepare(
         `SELECT day, provider, COUNT(*) AS turns, COALESCE(SUM(cost), 0) AS costUsd, SUM(cost IS NULL) AS unpriced,
@@ -1314,20 +1303,13 @@ export class AgentService {
              json_extract(e.event, '$.tokens.input') + json_extract(e.event, '$.tokens.output') AS tokens
            FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
            WHERE json_extract(e.event, '$.kind') = 'result' AND json_extract(e.event, '$.at') >= ?
-           UNION ALL
-           SELECT date(json_extract(e.event, '$.at') / 1000, 'unixepoch', 'localtime'),
-             json_extract(e.event, '$.call.provider'), NULL,
-             json_extract(e.event, '$.call.tokens.input') + json_extract(e.event, '$.call.tokens.output')
-           FROM agent_events e
-           WHERE json_extract(e.event, '$.kind') = 'ability' AND json_extract(e.event, '$.call.status') = 'done'
-             AND json_extract(e.event, '$.call.provider') != 'ramu' AND json_extract(e.event, '$.at') >= ?
          )
          GROUP BY day, provider ORDER BY day`,
       )
-      .all(since, since) as unknown as ActivityRow[]
+      .all(since) as unknown as ActivityRow[]
   }
 
-  /** Counts a model call Ramu made for its own work (a title, a review, an ability check) in the cost report. */
+  /** Counts a model call Ramu made for its own work (a title, a review) in the cost report. */
   recordOwnWork(use: OwnWorkUse): void {
     recordOwnWork(this.db, use)
   }
@@ -1337,15 +1319,9 @@ export class AgentService {
     return storedCostRows(this.db, since, sessions)
   }
 
-  /** The host's abilities: what each provider offers, listed beside the models. Set by the host. */
-  abilities?: {
-    listing(): import('@ramu/shared/providers/abilities').AbilityListing
-  }
-
   /** agent_models: the host's providers and their current models, so the agent stops guessing handles. */
   async agentModels(query?: string) {
-    const providers = agentModelList(await this.catalog(), query)
-    return this.abilities ? { providers, abilities: this.abilities.listing() } : { providers }
+    return { providers: agentModelList(await this.catalog(), query) }
   }
 
   task(...args: Parameters<SessionStore['task']>) {

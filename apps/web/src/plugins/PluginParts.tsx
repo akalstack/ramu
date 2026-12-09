@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { BarChart3, BookOpen, FileText, Globe, KeyRound, Palette, Server, Sparkles, SquareTerminal } from '@/icons'
-import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
+import { BarChart3, BookOpen, FileText, Globe, KeyRound, Palette, Server, SquareTerminal } from '@/icons'
 import {
   PLUGIN_TRUST_LABELS,
   UNUSED_PART_NAMES,
@@ -132,11 +131,6 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
           ) : (
             t('Every command asks you first.')
           )}
-        </Part>
-      )}
-      {contents.abilities.length > 0 && (
-        <Part icon={<Sparkles size={15} />} title={t('Abilities')}>
-          {contents.abilities.map((entry) => t(ABILITY_LABELS[entry.ability])).join(', ')}
         </Part>
       )}
       {contents.dataSources.length > 0 && (

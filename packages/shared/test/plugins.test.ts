@@ -52,7 +52,6 @@ describe('plugin manifest', () => {
       manifest({
         credentials: [{ id: 'token', label: 'API key', env: 'RENDER_API_KEY', kind: 'token' }],
         cli: { binaries: ['render'], reads: [['  ']] },
-        abilities: { vision: { server: 'render', tool: 'look' } },
         dataSources: [
           {
             id: 'render',
@@ -67,8 +66,20 @@ describe('plugin manifest', () => {
     )
     const messages = problems.map((problem) => problem.message).join('\n')
     expect(messages).toContain('read-only prefix is empty')
-    expect(messages).toContain('vision is not an ability')
     expect(messages).toContain('credential missing')
+  })
+
+  it('installs a manifest that still maps abilities, ignoring them', () => {
+    const { extension, problems } = readRamuExtension(
+      manifest({
+        credentials: [{ id: 'token', label: 'API key', env: 'MESHY_API_KEY', kind: 'token' }],
+        abilities: { model_3d: { server: 'meshy', tool: 'make', downloads: ['https://assets.meshy.ai'] } },
+      }),
+      'plugin.json',
+    )
+    expect(problems).toEqual([])
+    expect(extension).not.toHaveProperty('abilities')
+    expect(extension.credentials.map((slot) => slot.id)).toEqual(['token'])
   })
 
   it('refuses reserved environment and a host taken from a value', () => {
@@ -368,7 +379,6 @@ describe('what a plugin is for', () => {
     rule: null,
     credentials: [],
     cli: null,
-    abilities: [],
     dataSources: [],
     stacks: [],
     unused: [],

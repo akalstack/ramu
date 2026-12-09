@@ -23,9 +23,7 @@ import type { AppUpdateStatus } from './updates'
 import type { NearbyHostsState } from './discovery/tracker'
 import type { AgentSetupSnapshot } from './agentSetup'
 import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './providers/providers'
-import type { AbilityCall, AbilityCheck, AbilityMcpCheck, AbilityMcpToolOption } from './providers/abilities'
 import type { LiveCard, UptimeStatus, LocalAppStatus } from './types/deploy'
-import type { MediaAccount, MediaAccountsSummary, MediaService } from './types/media'
 import type {
   ChannelInfo,
   ChannelKind,
@@ -322,8 +320,6 @@ interface ArtifactMethods {
   'artifacts.setAppIcon'(artifactId: string, dataUrl: string | null): import('./artifacts').ArtifactInfo
   /** The app icon picture as a data URL, or null while the artifact uses its emoji. */
   'artifacts.appIcon'(artifactId: string): string | null
-  /** Makes an app icon with the host's image generation, from the artifact's name or what the person asks for. */
-  'artifacts.generateAppIcon'(artifactId: string, idea?: string): string
   'artifacts.update'(
     artifactId: string,
     patch: { title?: string; icon?: string; pinned?: boolean; projectId?: string | null },
@@ -1610,26 +1606,6 @@ export interface RamuMethods extends ArtifactMethods {
   ): Promise<void>
   /** Installs the release that has waited a day; `now` installs the newest at once. */
   'providers.update'(provider: ProviderStatus['provider'], now?: boolean): Promise<ProviderStatus>
-  /** Live ability checks for each provider's chosen login on its installed version, plus whether checks are running. */
-  /** The checks, MCP connector checks and the media services with a saved key. */
-  'abilities.checks'(): {
-    checks: AbilityCheck[]
-    mcpChecks: AbilityMcpCheck[]
-    media: import('./types/media').MediaService[]
-    running: boolean
-  }
-  /** Runs one provider's ability checks again (one small request per ability). */
-  'abilities.check'(provider: ProviderStatus['provider']): Promise<AbilityCheck[]>
-  /** Each media service's API key on this host; `check` asks each service whether its saved key still works. */
-  'abilities.mediaAccounts'(check: boolean): MediaAccountsSummary
-  /** Checks a pasted media API key with its service and keeps it in the host's credential store. Host only. */
-  'abilities.saveMediaKey'(service: MediaService, key: string): MediaAccount
-  /** Forgets a media service's saved key. Host only. */
-  'abilities.removeMediaKey'(service: MediaService): MediaAccountsSummary
-  /** MCP connector tools approved on this host that an ability can be mapped to. */
-  'abilities.mcpTools'(): AbilityMcpToolOption[]
-  /** Runs a finished ability call again with the same input, on any provider or only on one other than the first. */
-  'abilities.again'(sessionId: string, callId: string, otherProvider: boolean): Promise<AbilityCall>
   'providers.updates'(): Promise<ProviderStatus[]>
   'providers.dismissUpdate'(provider: ProviderStatus['provider'], binary: string, latestVersion: string): void
   'providers.environment'(retry?: boolean): Promise<ProviderEnvironmentStatus>

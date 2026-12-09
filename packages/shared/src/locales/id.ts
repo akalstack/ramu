@@ -1581,7 +1581,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show workspace': 'Tampilkan workspace',
   'This image could not be displayed.': 'Gambar ini tidak dapat ditampilkan.',
   'Paste and match style': 'Tempel dengan gaya yang sama',
-  Speech: 'Ucapan',
   'Start speaking': 'Mulai membacakan',
   'Stop speaking': 'Hentikan pembacaan',
   Settings: 'Pengaturan',
@@ -4078,11 +4077,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Google Cloud project': 'Project Google Cloud',
   Location: 'Lokasi',
   'Finish signing in in your browser.': 'Selesaikan proses masuk di browser-mu.',
-  'Uses the Gemini key saved under Media. Enter another to use that instead.':
-    'Memakai kunci Gemini yang tersimpan di Media. Masukkan kunci lain untuk memakainya.',
-  'Uses your {0} key. Remove the key from {0} to stop.':
-    'Memakai kuncimu dari {0}. Hapus kunci itu dari {0} untuk berhenti.',
-  'Use another key': 'Pakai kunci lain',
   '{label}: signed in': '{label}: sudah masuk',
   'Finish signing in to {label} in your browser.': 'Selesaikan proses masuk ke {label} di browser-mu.',
   'Signing in…': 'Sedang masuk…',
@@ -6132,8 +6126,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} are set in Ramu on the host.': '{0} diatur di Ramu pada host.',
   'Executable paths and API keys are set in Ramu on the host.':
     'Path executable dan kunci API diatur di Ramu pada host.',
-  'Model sets, the fallback order and the provider for each ability are edited in Ramu on the host.':
-    'Set model, urutan fallback, dan provider untuk setiap kemampuan diubah di Ramu pada host.',
+  'Model sets and the fallback order are edited in Ramu on the host.':
+    'Set model dan urutan fallback diubah di Ramu pada host.',
   'Installing and editing skills, and their model choices, are managed in Ramu on the host.':
     'Memasang dan mengedit skill, serta pilihan modelnya, dikelola di Ramu pada host.',
   'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.':
@@ -6610,10 +6604,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tampil di tempat artefak ini dipasang sebagai aplikasi. Gambar dipotong menjadi persegi.',
   'Choose picture…': 'Pilih gambar…',
   'Use emoji {0}': 'Pakai emoji {0}',
-  'What the icon should show': 'Yang ditampilkan ikon',
-  'What it should show (optional)': 'Yang ditampilkan (opsional)',
-  'Make with AI': 'Buat dengan AI',
-  'Making…': 'Membuat…',
   'Uninstall app': 'Copot aplikasi',
   'Removed “{title}” from your apps.': '“{title}” dihapus dari aplikasimu.',
   'Installed “{title}”. Open it from {place}.': '“{title}” terpasang. Buka dari {place}.',
@@ -6715,37 +6705,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Making the export…': 'Membuat ekspor…',
   'Share Word': 'Bagikan Word',
   'Share PDF': 'Bagikan PDF',
-  Abilities: 'Kemampuan',
-  'Image generation': 'Pembuatan gambar',
-  'Image editing': 'Pengeditan gambar',
-  'Web search': 'Pencarian web',
-  'Long documents': 'Dokumen panjang',
-  'Reading images': 'Membaca gambar',
-  'Video generation': 'Pembuatan video',
-  'Image made with {0}': 'Gambar dibuat dengan {0}',
-  'Image edited with {0}': 'Gambar diedit dengan {0}',
-  'Searched the web with {0}': 'Mencari di web dengan {0}',
-  'Read with {0}': 'Dibaca dengan {0}',
-  'Image read with {0}': 'Gambar dibaca dengan {0}',
-  'Video made with {0}': 'Video dibuat dengan {0}',
-  'Narration made with {0}': 'Narasi dibuat dengan {0}',
-  "Ramu's search": 'Pencarian Ramu',
-  '{0} not used': '{0} tidak digunakan',
   '{0} failed': '{0} gagal',
   '{0}s': '{0} dtk',
   Sent: 'Dikirim',
-  'Making another…': 'Membuat lagi…',
-  'Make another': 'Buat lagi',
-  'Use another provider': 'Gunakan provider lain',
-  'Set up a provider': 'Siapkan provider',
   "When a thread's provider cannot do something, like make an image, its agent asks Ramu to run that one step on another signed-in provider that can. Only what the agent passes is sent.":
     'Saat provider thread tidak bisa melakukan sesuatu, misalnya membuat gambar, agent-nya meminta Ramu menjalankan langkah itu saja di provider lain yang sudah login dan bisa. Hanya yang diberikan agent yang dikirim.',
   'Checked on {0}': 'Sudah diperiksa di {0}',
   'No signed-in provider here offers it.': 'Tidak ada provider yang sudah login di sini yang menyediakannya.',
-  'Ask before using another provider': 'Tanya sebelum memakai provider lain',
-  'Calls to a provider other than the thread’s wait for your approval, which shows the provider and what is sent.':
-    'Panggilan ke provider selain milik thread menunggu persetujuanmu, lengkap dengan nama provider dan apa yang dikirim.',
-  'Checked with one small request on version {0}.': 'Diperiksa dengan satu permintaan kecil pada versi {0}.',
   Available: 'Tersedia',
   'Scope: the team your projects are in, not Full Account': 'Cakupan: tim tempat proyekmu berada, bukan Full Account',
   'Netlify tokens reach every team you belong to, so choose an expiry':
@@ -6765,7 +6731,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Or use a token': 'Atau pakai token',
   'Connect with a token': 'Hubungkan dengan token',
   'Open {0}’s token page': 'Buka halaman token {0}',
-  'Name it Ramu.': 'Beri nama Ramu.',
   'Set an expiry, then copy the token and paste it here.': 'Atur masa berlaku, lalu salin token dan tempel di sini.',
   'The token goes straight to the host’s credential store, is checked with {0}, and is never shown again.':
     'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan {0}, dan tidak pernah ditampilkan lagi.',
@@ -6801,32 +6766,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No log output.': 'Tidak ada keluaran log.',
   'No open issues': 'Tidak ada isu terbuka',
   'Paired computers': 'Komputer tertaut',
-  'No key saved': 'Belum ada kunci tersimpan',
   'On your {0} API key': 'Dengan kunci API {0}-mu',
   Media: 'Media',
-  'Choose which service each ability uses': 'Pilih layanan yang dipakai tiap kemampuan',
   'Video, speech, music and sound effects can also run on your {0} API key.':
     'Video, suara, musik, dan efek suara juga bisa dijalankan dengan kunci API {0}-mu.',
   'Save an API key for Google Gemini or ElevenLabs to make video, speech, music or sound effects.':
     'Simpan kunci API Google Gemini atau ElevenLabs untuk membuat video, suara, musik, atau efek suara.',
-  'Manage keys': 'Kelola kunci',
-  'Add a key': 'Tambah kunci',
-  'Add a media key': 'Tambah kunci media',
-  'Open {0}’s API key page': 'Buka halaman kunci API {0}',
-  'The key goes straight to the host’s credential store, is checked with {0}, and is never shown again.':
-    'Kunci langsung masuk ke penyimpanan kredensial host, diperiksa dengan {0}, dan tidak pernah ditampilkan lagi.',
-  'Connect with an API key': 'Hubungkan dengan kunci API',
-  'Paste API keys in Ramu on the machine running this host. The key stays in that host’s credential store.':
-    'Tempel kunci API di Ramu pada mesin yang menjalankan host ini. Kuncinya tetap di penyimpanan kredensial host itu.',
-  'Save API keys in Ramu on the host computer, under Settings → Providers. The phone never stores a key.':
-    'Simpan kunci API di Ramu pada komputer host, di Pengaturan → Provider. Ponsel tidak pernah menyimpan kunci.',
-  'When no signed-in provider can make video, speech, music or sound effects, they run on a media service with your own API key, billed to that account. Auto tries these after your signed-in providers.':
-    'Kalau tidak ada provider yang sudah login yang bisa membuat video, suara, musik, atau efek suara, semuanya dijalankan di layanan media dengan kunci API-mu sendiri dan ditagih ke akun itu. Auto mencobanya setelah provider yang sudah login.',
-  'Not connected. Abilities can use it for {0}.': 'Belum terhubung. Kemampuan bisa memakainya untuk {0}.',
-  'Create an API key in Google AI Studio on a project with billing turned on; video and music need the paid tier':
-    'Buat kunci API di Google AI Studio pada proyek dengan penagihan aktif; video dan musik butuh paket berbayar',
-  'Create an API key with access to text to speech, music and sound effects':
-    'Buat kunci API dengan akses ke teks ke suara, musik, dan efek suara',
   'Roll back': 'Kembalikan',
   '{0} will show this version until the next deploy.': '{0} akan menampilkan versi ini sampai deploy berikutnya.',
   'No log yet.': 'Belum ada log.',
@@ -6944,7 +6889,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Creating DNS records': 'Membuat record DNS',
   'Create a personal API key. Neon keys reach your whole account and do not expire, so revoke it on Neon when Ramu no longer needs it':
     'Buat API key pribadi. Key Neon menjangkau seluruh akunmu dan tidak kedaluwarsa, jadi cabut di Neon saat Ramu tidak membutuhkannya lagi',
-  'Copy the key and paste it here.': 'Salin key lalu tempel di sini.',
   'Not connected. Databases for your projects need an account.': 'Belum terhubung. Database untuk proyekmu butuh akun.',
   Database: 'Database',
   'Production has its own database. Previews, this host and CI use a separate preview copy (a Neon branch), so they never change production data. Sync below sets {0}.':
@@ -7122,11 +7066,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Deployment pertama gagal. Lihat sebabnya di Log; thread terbaru proyek sudah diberi tahu.',
   'Run the migrations before each production build goes live: the platform holds every finished build, Ramu runs the migrate command from ramu.json against production at that commit, and only then makes it live. A failed migration leaves the previous build live. This computer must be awake for production deploys.':
     'Jalankan migrasi sebelum setiap build produksi tayang: platform menahan setiap build yang selesai, Ramu menjalankan perintah migrate dari ramu.json terhadap produksi pada commit itu, lalu baru menayangkannya. Migrasi yang gagal membuat build sebelumnya tetap tayang. Komputer ini harus menyala untuk deploy produksi.',
-  '{0}% on the sample tasks': '{0}% pada tugas contoh',
   Subscription: 'Langganan',
-  'API key, cost not reported': 'API key, biaya tidak dilaporkan',
-  'About {0} a call': 'Sekitar {0} per panggilan',
-  'chosen as the cheapest good enough': 'dipilih sebagai yang termurah dan cukup baik',
   'Pull request previews': 'Preview pull request',
   'Each pull request is published as an EAS Update, with a QR code on the pull request.':
     'Setiap pull request diterbitkan sebagai EAS Update, dengan kode QR di pull request.',
@@ -7147,11 +7087,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tidak ada updates.url di app.json: eas update:configure mengaturnya',
   Cache: 'Cache',
   Email: 'Email',
-  'Checked through the first thread that needs it, before Auto uses it.':
-    'Diperiksa lewat thread pertama yang membutuhkannya, sebelum Auto memakainya.',
-  '{0}: also try in Auto': '{0}: coba juga di Auto',
-  'An MCP connector tool Auto tries after your signed-in providers.':
-    'Alat konektor MCP yang dicoba Otomatis setelah provider yang sudah login.',
   'The number the sign-in page shows': 'Angka yang ditampilkan halaman masuk',
   'Or use Netlify Database: add @netlify/database to the app (netlify database init does it), and Netlify creates the database on the next deploy, gives each deploy preview its own branch and applies the migrations in netlify/database/migrations/.':
     'Atau pakai Netlify Database: tambahkan @netlify/database ke aplikasi (netlify database init melakukannya), dan Netlify membuat database pada deploy berikutnya, memberi setiap deploy preview branch sendiri, dan menerapkan migrasi di netlify/database/migrations/.',
@@ -7160,16 +7095,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Who may edit its text': 'Siapa yang boleh menyunting teksnya',
   'Link that lets them edit': 'Tautan agar mereka bisa menyunting',
   '{name} can edit': '{name} bisa menyunting',
-  Narration: 'Narasi',
   'Words spoken over each scene in the exported video, read aloud on this computer':
     'Kata yang diucapkan di setiap adegan pada video yang diekspor, dibacakan di komputer ini',
   'Each scene’s words are spoken on this computer when the video is exported, starting with the scene and cut at its end. Leave a scene empty for no narration.':
     'Kata setiap adegan diucapkan di komputer ini saat video diekspor, dimulai bersama adegan dan dipotong di akhirnya. Kosongkan adegan untuk tanpa narasi.',
   Listen: 'Dengarkan',
-  Music: 'Musik',
-  'Sound effects': 'Efek suara',
-  'Music made with {0}': 'Musik dibuat dengan {0}',
-  'Sound made with {0}': 'Suara dibuat dengan {0}',
   Sound: 'Suara',
   'How loud the music and scene sounds play in the exported video':
     'Seberapa keras musik dan suara adegan diputar di video yang diekspor',
@@ -7325,8 +7255,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Hosting: 'Hosting',
   'App stores': 'Toko aplikasi',
   'Dashboard data': 'Data dasbor',
-  'Could not read the accounts on this host.': 'Tidak bisa membaca akun di host ini.',
-  'Reconnect to check the accounts.': 'Sambungkan ulang untuk memeriksa akun.',
   'Connect accounts in Ramu on the host computer, under Settings → Deploy. The phone never stores a token.':
     'Hubungkan akun di Ramu pada komputer host, di Pengaturan → Deploy. Ponsel tidak pernah menyimpan token.',
   '{0} {1} does not work with this Ramu release.': '{0} {1} tidak bisa dipakai dengan rilis Ramu ini.',
@@ -7407,7 +7335,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deploys to {0} through its plugin.': 'Deploy ke {0} lewat konektor-nya.',
   'Ask the project’s agent to deploy, and Ramu asks before each command that changes anything.':
     'Minta agent proyek untuk men-deploy, dan Ramu bertanya sebelum setiap perintah yang mengubah sesuatu.',
-  'Open Connectors': 'Buka Konektor',
   'Paste tokens on the machine running this host. Vercel, Netlify and Expo can also be signed in from here: their sign-in runs on the host and keeps the token there.':
     'Tempel token di mesin yang menjalankan host ini. Vercel, Netlify, dan Expo juga bisa login dari sini: proses loginnya berjalan di host dan tokennya tetap di sana.',
   'A Git address (GitHub, GitLab, or anywhere git can clone) or a folder on this computer.':
@@ -7540,7 +7467,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Opening this pull request': 'Membuka pull request ini',
   'Merging this pull request': 'Menggabungkan pull request ini',
   'Releasing to the stores': 'Merilis ke toko aplikasi',
-  'Models and abilities': 'Model dan kemampuan',
   'Agent defaults': 'Bawaan agen',
   'Git and commit style': 'Git dan gaya commit',
   'Everywhere notes': 'Catatan untuk semua',
@@ -7772,7 +7698,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It signs in on its own and its tools are approved on their own. Projects of that identity use it in place of {0}; agents still see one server.':
     'Akun ini masuk sendiri dan alatnya disetujui sendiri. Proyek dengan identitas itu memakainya sebagai pengganti {0}; agen tetap melihat satu server.',
   'New {0} login for': 'Login {0} baru untuk',
-  'Paste the key': 'Tempel kunci',
   'Projects of this identity use it; every other project keeps using {0}.':
     'Proyek dengan identitas ini memakainya; proyek lain tetap memakai {0}.',
   'Which identity uses it': 'Identitas yang memakainya',
@@ -7940,8 +7865,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Cache-nya sudah kedaluwarsa, jadi pesan berikutnya membaca ulang seluruh thread. Ketuk dua kali untuk menyimpan seluruh riwayat.',
   'The next message re-reads the whole thread. Double-tap to compact it first.':
     'Pesan berikutnya membaca ulang seluruh thread. Ketuk dua kali untuk meringkasnya lebih dulu.',
-  '3D models': 'Model 3D',
-  'Model made with {0}': 'Model dibuat dengan {0}',
   '{0} triangles': '{0} segitiga',
   '{0} m': '{0} m',
   'Animation {0}': 'Animasi {0}',
@@ -7950,10 +7873,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not open the 3D viewer: {0}': 'Tidak bisa membuka penampil 3D: {0}',
   'Loading model…': 'Memuat model…',
   'Drag to turn · scroll to zoom · Escape to close': 'Seret untuk memutar · gulir untuk zoom · Escape untuk menutup',
-  '{0} credits left': 'Sisa {0} kredit',
-  'Open {0} in Connectors': 'Buka {0} di Konektor',
-  'Each call spends the service’s credits, so the first one in a thread asks you.':
-    'Setiap panggilan memakai kredit layanan, jadi panggilan pertama di sebuah thread meminta izin kamu.',
   'Open 3D model {0}': 'Buka model 3D {0}',
   'Connect to this host to open the model.': 'Hubungkan ke host ini untuk membuka model.',
   'Push this folder to a private repository on your GitHub account':
@@ -8156,7 +8075,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Replace address': 'Ganti alamat',
   'This repository is not on a Git host yet. Publish it, then connect the platform to it.':
     'Repositori ini belum ada di Git host. Publikasikan dulu, lalu hubungkan platform ke repositori itu.',
-  'key saved on this host': 'kunci tersimpan di host ini',
   '{0} · {1} at {2}': '{0} · {1} di {2}',
   'Checks start once your Git host records a production deploy, or once you save the address.':
     'Pemeriksaan dimulai begitu host Git-mu mencatat deploy produksi, atau begitu kamu menyimpan alamatnya.',
@@ -9284,11 +9202,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close tab while the agent is using it?': 'Tutup tab saat agen sedang memakainya?',
   'The agent is currently using this browser tab. Closing it may interrupt what it is doing.':
     'Agen sedang memakai tab browser ini. Menutupnya dapat mengganggu pekerjaan yang sedang berjalan.',
-  'Run missing abilities on another signed-in provider or connected tool.':
-    'Jalankan kemampuan yang belum tersedia di provider lain yang sudah login atau alat yang terhubung.',
-  'Connected: {0}': 'Terhubung: {0}',
-  'Add a Google Gemini or ElevenLabs API key for video, audio and speech.':
-    'Tambahkan kunci API Google Gemini atau ElevenLabs untuk video, audio, dan ucapan.',
   'Saves on {0}': 'Disimpan di {0}',
   '{0} has no project named {1}. Add it there first.': '{0} tidak punya proyek bernama {1}. Tambahkan dulu di sana.',
   'Copied “{0}” to {1}': '“{0}” disalin ke {1}',
@@ -9497,7 +9410,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Theme drafts': 'Draf tema',
   'Page AI': 'AI halaman',
   'Project and model choices': 'Pilihan proyek dan model',
-  'Ability checks': 'Pemeriksaan kemampuan',
   Other: 'Lainnya',
   'Choose what agents may do in this thread without asking.':
     'Pilih apa yang boleh dilakukan agen di thread ini tanpa bertanya.',
@@ -9924,7 +9836,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'None signed in yet. Pick one below.': 'Belum ada yang masuk. Pilih salah satu di bawah.',
   'Only plugins, skills and MCP servers, to share with a colleague. Keys and paths stay here.':
     'Hanya plugin, skill, dan server MCP, untuk dibagikan ke rekan kerja. Kunci dan path tetap di sini.',
-  'Open Plugins': 'Buka Plugin',
   'Open plugin': 'Buka plugin',
   'Packages from Ramu’s plugin index and others. One install adds their skills, connectors and MCP servers to every agent.':
     'Paket dari indeks plugin Ramu dan indeks lain. Sekali pasang menambahkan skill, konektor, dan server MCP-nya ke setiap agent.',
@@ -10585,7 +10496,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Messages and comments to people': 'Pesan dan komentar untuk orang lain',
   'Merges outside Ship': 'Merge di luar Ship',
   'Public publishing': 'Publikasi publik',
-  'Paid generation and fallbacks': 'Pembuatan berbayar dan cadangan berbayar',
+  'Paid services and fallbacks': 'Layanan berbayar dan cadangan berbayar',
   'Deleting remote or lasting data': 'Menghapus data jarak jauh atau permanen',
   'Only shows the person a question or tracks the thread’s own goal.': 'Hanya menampilkan pertanyaan kepada orang itu atau melacak tujuan thread itu sendiri.',
   'Threads the person owns, in the line for room, with Stop and Undo on the start card. Never more access than the thread that starts them.': 'Thread milik orang itu, dalam antrean ruang, dengan Hentikan dan Undo di kartu mulai. Aksesnya tidak pernah melebihi thread yang memulainya.',
@@ -10612,7 +10523,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Merging a pull request the project’s finish line does not land.': 'Merge pull request yang tidak didaratkan oleh garis akhir proyek.',
   'Anything anyone with the link can see.': 'Apa pun yang bisa dilihat siapa saja yang punya tautannya.',
-  'Spends money: image, video, sound and model generation, and paid overage.': 'Mengeluarkan uang: pembuatan gambar, video, suara, dan model, serta kelebihan pemakaian berbayar.',
+  'Spends money: plugin CLIs that may bill an account, and paid overage.': 'Mengeluarkan uang: CLI plugin yang dapat menagih akun, serta kelebihan pemakaian berbayar.',
   'Deletes what Ramu cannot restore.': 'Menghapus apa yang tidak bisa dipulihkan Ramu.',
   'The person’s own apps; each app is allowed by the person on its own card.': 'Aplikasi milik orang itu sendiri; setiap aplikasi diizinkan orang itu di kartunya sendiri.',
   'What agents do by themselves': 'Yang dikerjakan agent sendiri',

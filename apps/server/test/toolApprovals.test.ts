@@ -37,7 +37,7 @@ describe('mcpCallSkipsCard', () => {
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
     // Always asks: people, money, publishing, merges outside Ship, deleting what cannot come back, unknown tools.
     for (const tool of [
-      'generate_image',
+      'platform_cli',
       'pull_request_comment',
       'pull_request_merge',
       'artifact_publish',

@@ -248,38 +248,6 @@ export class ExternalSessionTools {
   }
 
   /**
-   * One approved tool called for Ramu itself (an ability mapped to it), through the chat's own gateway: the same grant,
-   * catalog and approval checks as when the agent calls it. `build` turns the tool's input schema into its arguments.
-   */
-  async callTool(
-    source: ExternalSessionSource,
-    connectionId: string,
-    toolName: string,
-    build: (inputSchema: Record<string, unknown>) => Record<string, unknown>,
-    signal?: AbortSignal,
-  ) {
-    const entry = (await this.list(source, signal)).find(
-      (item) => item.connectionId === connectionId && item.tool.name === toolName,
-    )
-    if (!entry)
-      throw new Error(
-        'That MCP connector tool is not approved for this thread. Review access in Settings → Connectors and skills.',
-      )
-    const server =
-      this.service()
-        .policy.snapshot()
-        .connections.find((connection) => connection.id === connectionId)?.name ?? 'MCP connector'
-    const result = await this.gateway(source).invoke(
-      connectionId,
-      entry.catalogRevision,
-      toolName,
-      build(entry.tool.inputSchema as Record<string, unknown>),
-      signal,
-    )
-    return { server, result }
-  }
-
-  /**
    * One call by the provider-safe name the agent sees, from the agent directly or from its `run_script`. Every call goes
    * through the chat's gateway, which checks the grant and catalog revision and asks the person when the tool needs it.
    */

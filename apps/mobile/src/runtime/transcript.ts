@@ -7,7 +7,7 @@ import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '
 import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import { describeRamuTool, isAbilityToolCall, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem } from './types'
 import type { OutboxItem } from './store'
@@ -248,8 +248,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'inline-ui') {
       if (!e.surface.deleted && cards.get(e.surface.surfaceId) === e.surface)
         items.push({ kind: 'inline-ui', id, surface: e.surface })
-    } else if (e.kind === 'ability') items.push({ kind: 'ability', id, call: e.call })
-    else if (e.kind === 'threads-started') items.push({ kind: 'threads', id, threads: e.threads })
+    } else if (e.kind === 'threads-started') items.push({ kind: 'threads', id, threads: e.threads })
     else if (e.kind === 'live') items.push({ kind: 'live', id, card: e.card })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'work-split') items.push({ kind: 'work-split', id, splitId: e.splitId })
@@ -313,8 +312,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       const failedCall = result ? result.isError : e.status === 'failed'
       // As on desktop, a question, goal, routine or sub-agent call has its own place in the chat; a failed one stays.
       if (ramuToolHasOwnUi(e) && !failedCall) return
-      // An ability call's own row stands for it, refusals included.
-      if (isAbilityToolCall(e)) return
       const call = ramuTool(e)
       const ramu = call ? describeRamuTool(call, result?.summary) : undefined
       // As on desktop, file tools say only the file's name (and an edit its +/- lines) until opened.

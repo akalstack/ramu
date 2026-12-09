@@ -28,7 +28,7 @@ const create = leaf('plugin new', {
 const check = leaf('plugin check', {
   meta: {
     name: 'check',
-    description: 'Validate a plugin: manifest, skills, MCP servers and their tools, ability mappings',
+    description: 'Validate a plugin: manifest, skills, MCP servers and their tools',
   },
   args: {
     folder: { type: 'positional', required: false, default: '.', description: 'The plugin folder' },

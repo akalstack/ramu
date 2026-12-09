@@ -30,7 +30,7 @@ interface Review {
 }
 
 /**
- * Copy settings from a paired host, or export and import them as a file: appearance, models and abilities, agent
+ * Copy settings from a paired host, or export and import them as a file: appearance, models, agent
  * defaults, Git and commit style, notifications, rules, identities, everywhere notes, and plugins, skills and MCP
  * servers as their setup. Paths, credentials, account tokens and workspace state never move. Every value that would
  * change is listed before **Copy**; tools then wait in Settings → Connectors and skills → Plugins, Skills or Connectors for their own review here.

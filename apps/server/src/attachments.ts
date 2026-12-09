@@ -15,7 +15,7 @@ const imageTypes: Record<string, string> = {
   '.gif': 'image/gif',
 }
 
-/** Audio a music or sound ability saves, by extension, so it can fill a motion's audio file. */
+/** Audio attachments, by extension, so one can fill a motion's audio file. */
 const audioTypes: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
@@ -23,7 +23,7 @@ const audioTypes: Record<string, string> = {
   '.m4a': 'audio/mp4',
 }
 
-/** Video a video ability saves, by extension. */
+/** Video attachments, by extension. */
 const videoTypes: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
@@ -32,7 +32,7 @@ const videoTypes: Record<string, string> = {
   '.m4v': 'video/x-m4v',
 }
 
-/** 3D models a model ability saves, which may be larger than other attachments. */
+/** 3D model attachments, which may be larger than other attachments. */
 const modelTypes: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',

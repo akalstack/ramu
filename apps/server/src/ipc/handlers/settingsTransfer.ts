@@ -26,7 +26,6 @@ export type TransferSources = Pick<
   | 'rules'
   | 'identities'
   | 'memory'
-  | 'mediaAccounts'
   | 'getMcpConnector'
   | 'plugins'
   | 'hostBrowser'

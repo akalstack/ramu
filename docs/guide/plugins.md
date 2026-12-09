@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a package from a plugin index, such as Ramu's own index ([akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins)). One install adds what it bundles: skills, MCP servers (which become [connectors](connectors.md)), slash commands, agent definitions, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables a Page can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
+A plugin is a package from a plugin index, such as Ramu's own index ([akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins)). One install adds what it bundles: skills, MCP servers (which become [connectors](connectors.md)), slash commands, agent definitions, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, and tables a Page can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
 
 Plugins are where you browse, install, update and remove packages, in **Settings → Connectors and skills → Plugins** on the desktop (⌘7) and **Settings → Work and tools → Plugins** on the phone. What you sign in to (Jira, Linear, Google, Microsoft and MCP servers) is in [Connectors](connectors.md), next to it. A connector that came from a plugin says so.
 
@@ -15,7 +15,7 @@ Nothing is saved until you've seen the review. A plugin with only themes and tra
 - The skills, with their files, including the scripts their instructions call. Ramu never runs them itself.
 - Each MCP server with the exact command and arguments it runs, or its address.
 - A rule from the plugin's `AGENTS.md`.
-- The credentials it asks for, its CLI and the commands that run without asking, the abilities it maps and the data sources it provides.
+- The credentials it asks for, its CLI and the commands that run without asking, and the data sources it provides.
 - Its source pinned to a commit, its license, and **Signed by ‹author›** or **Unsigned**.
 - Parts Claude Code or Codex use that Ramu doesn't (hooks, language servers, output styles, monitors and app connectors), as **Not used in Ramu**. They never run. A plugin with nothing else can't be installed, and the review says why.
 - Slash commands (`commands/*.md`) as skills of the same name, which every agent reads. `$ARGUMENTS` stands for what the person asks with them.
@@ -25,7 +25,7 @@ Nothing is saved until you've seen the review. A plugin with only themes and tra
 
 The review shows one kind per row, with the first few of a long list and the rest on demand. After **Install**, a plugin that needs a key opens on it, and each credential asks for its value there. A variable a plugin's MCP server reads from the environment (`${GITHUB_TOKEN}` in a Claude Code plugin's `.mcp.json`) that no declared credential fills is asked for the same way, named after the variable. A plugin that needs no key opens its first MCP server's tools next, so you choose which ones ask before they run. A token is checked with the service before it's kept, and the card shows whose it is. A sign-in opens the service's page in your browser and returns to Ramu. Skipping a key leaves the plugin installed, and its card says what's missing. Credentials are pasted and signed in only on the computer running the host.
 
-An installed plugin's card lists **What it added**: each MCP server, a connector you choose tools for in **Settings → Connectors and skills → MCP servers**, and each skill, which opens in **Settings → Connectors and skills → Skills**. Its MCP servers are listed there with **From the ‹plugin› plugin** and turned on the same way. **Choose tools** on the plugin's card opens each one. The plugin owns what they run, so they show **Open plugin** instead of **Remove** and **Edit**. A local command is saved with its lasting path, so a version manager's per-shell folder (fnm's) going away after a restart doesn't break it. An ability a plugin maps (an image generator, a search tool) is offered in **Settings → Models → Abilities**, and Auto tries it for an ability you haven't chosen once its live check passes.
+An installed plugin's card lists **What it added**: each MCP server, a connector you choose tools for in **Settings → Connectors and skills → MCP servers**, and each skill, which opens in **Settings → Connectors and skills → Skills**. Its MCP servers are listed there with **From the ‹plugin› plugin** and turned on the same way. **Choose tools** on the plugin's card opens each one. The plugin owns what they run, so they show **Open plugin** instead of **Remove** and **Edit**. A local command is saved with its lasting path, so a version manager's per-shell folder (fnm's) going away after a restart doesn't break it.
 
 ### Updates and removal
 
@@ -54,7 +54,7 @@ Turning a tool on works on the computer running the host. Elsewhere, the phone i
 
 ### A plugin made by asking
 
-For a service no index lists ("connect Rodin for 3D models"), the agent offers `plugin_create`. It starts a folder in `~/Ramu Plugins/<name>`, writes the manifest, the MCP server and a skill from the service's own documentation, runs the same check as `ramu plugin check` until it passes, and then shows the usual review card. Approving installs it as a Development plugin whose abilities are used at once. The agent never sees the key. You paste it on the plugin's card. When you ask it to share the plugin, `plugin_create` with step `publish` runs the same [Publish](#getting-listed) flow, and asks you on a card before anything goes public, whatever the thread's access.
+For a service no index lists ("connect Rodin for 3D models"), the agent offers `plugin_create`. It starts a folder in `~/Ramu Plugins/<name>`, writes the manifest, the MCP server and a skill from the service's own documentation, runs the same check as `ramu plugin check` until it passes, and then shows the usual review card. Approving installs it as a Development plugin. The agent never sees the key. You paste it on the plugin's card. When you ask it to share the plugin, `plugin_create` with step `publish` runs the same [Publish](#getting-listed) flow, and asks you on a card before anything goes public, whatever the thread's access.
 
 ### On your other hosts
 
@@ -86,7 +86,7 @@ An agent can do the same: `plugin_install` and `skill_install` take `hosts: "all
 
 Ramu hosts no plugins. A plugin is its author's Git repository or a folder. An **index** lists plugins with their source and pinned commit in `.claude-plugin/marketplace.json`, the same file Claude Code reads as a marketplace.
 
-- [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) is listed by default. Its plugins, maintained by Akalstack, are marked **By Ramu**: `fly-cli` (flyctl with your saved token, for Fly.io, which Claude's directory has no plugin for), `grafana-data`, `amplitude-data` and `salesforce-data` (data sources for Pages), `higgsfield-media` (Higgsfield's own MCP server on your Higgsfield account: video through `make_video`, and its image, audio, upscaling and editing tools for agents, with Higgsfield's own plugin offered beside it), Meshy and Tripo (3D models) and Godot. They hold only what Ramu adds. Where the service has its own plugin in Claude's directory, Ramu's names it as its `companion`: the service's skills teach agents the service, and Ramu's short skill says how to run it here. Installing either one offers the other's review next (**Also review … next**, on by default), and each card shows **Pairs with** and whether the other is installed. Every commit in it is signed with Akalstack's key, which ships in Ramu, and an unsigned clone is refused before anything in it is read.
+- [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) is listed by default. Its plugins, maintained by Akalstack, are marked **By Ramu**: `fly-cli` (flyctl with your saved token, for Fly.io, which Claude's directory has no plugin for), `grafana-data`, `amplitude-data` and `salesforce-data` (data sources for Pages), `higgsfield-media` (Higgsfield's own MCP server on your Higgsfield account: its image, video, audio, upscaling and editing tools for agents, with Higgsfield's own plugin offered beside it), Meshy and Tripo (3D models) and Godot. They hold only what Ramu adds. Where the service has its own plugin in Claude's directory, Ramu's names it as its `companion`: the service's skills teach agents the service, and Ramu's short skill says how to run it here. Installing either one offers the other's review next (**Also review … next**, on by default), and each card shows **Pairs with** and whether the other is installed. Every commit in it is signed with Akalstack's key, which ships in Ramu, and an unsigned clone is refused before anything in it is read.
 - [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official), Claude's plugin directory, is listed by default too. Its plugins are their authors' (Atlassian, Notion, Figma, Stripe, Vercel, Unity and hundreds more), pinned to a commit in the directory, and reviewed like any other before they install. A listing Ramu can't fetch (one installed by running a command) is left out without hiding the rest of the index.
 - **Indexes** under **Settings → Connectors and skills → Plugins** adds any other marketplace repository, such as a company's own list. Claude Code marketplaces work as indexes too.
 - An index entry can name its author's signing key (an SSH public key or an armored GPG key). Ramu then installs only a pinned commit signed by that key, checked against that key alone. An update signed by another key asks for approval again and says so.
@@ -102,7 +102,7 @@ ramu plugin dev .                        # install this folder as a Development 
 ramu plugin check .                      # validate everything, naming each problem and its file
 ```
 
-`ramu plugin dev` installs the folder unpinned and reloads it on every file change, so the next thread uses your edits. Its card says **Development**, and Auto doesn't try its abilities. **Publish…** on a Development plugin's card sends it to Ramu's index ([Getting listed](#getting-listed)). `ramu plugin check` validates the manifest, parses every skill, starts each local MCP server and lists its tools, checks that ability mappings name real tools and that every `${VAR}` a server reads comes from a credential, and says whether the latest commit is signed. The [template repository](https://github.com/akalstack/ramu-plugin-template) has the same files and a CI workflow that runs the check.
+`ramu plugin dev` installs the folder unpinned and reloads it on every file change, so the next thread uses your edits. Its card says **Development**. **Publish…** on a Development plugin's card sends it to Ramu's index ([Getting listed](#getting-listed)). `ramu plugin check` validates the manifest, parses every skill, starts each local MCP server and lists its tools, checks that every `${VAR}` a server reads comes from a credential, and says whether the latest commit is signed. The [template repository](https://github.com/akalstack/ramu-plugin-template) has the same files and a CI workflow that runs the check.
 
 ### Layout
 
@@ -167,25 +167,7 @@ Every value is kept in the host's OS credential store and reaches only that plug
 
 The agent runs it with `platform_cli` and the plugin's name. Reads run straight away, and every other command asks the person with a card naming it. Deploys need no marking. Ramu recognises them from the command itself, so a preview deploy runs without a card and a production one asks with **Allow production deploys in this thread** as its widest choice and runs the project's migrations first ([Deploying an app](deploy.md#deploying)). The CLI gets a home folder of Ramu's own, so the person's CLI login is never read or changed. `credential` names the slot that signs it in when there are several. A plugin with no credential slot runs a local tool that signs nothing in (a game engine such as Godot), so it keeps the person's own home folder, where the tool's settings live.
 
-**Abilities** map an ability to a server and tool: `{ "image_generation": { "server": "images", "tool": "generate" } }`. Image generation and editing, web search, long reads, music, sound effects, speech, video and 3D models can be mapped. Video, speech, music, sound effects, 3D models and any ability a service makes as a background job spend the account's credits, so a plugin's tool for them runs only after you approve the first call in a thread, on a card naming the service. A tool that takes its fields inside one object names it in `params` (Higgsfield's `{ "params": { "prompt": … } }`), and `arguments` gives fixed values the tool always gets, such as `{ "model": "…" }`. A service that makes each file as a background job (most image, audio, video and 3D services) returns a job id instead of the file, so its mapping says more:
-
-```json
-{
-  "model_3d": {
-    "server": "meshy",
-    "tool": "meshy_text_to_3d",
-    "fromImage": "meshy_image_to_3d",
-    "refine": "meshy_text_to_3d_refine",
-    "status": "meshy_get_task_status",
-    "balance": "meshy_check_balance",
-    "downloads": ["https://assets.meshy.ai", "https://*.meshy.ai"]
-  }
-}
-```
-
-- `status` makes any ability that makes a file (images and image edits, speech, music, sound effects, video and 3D models) a background job. It's called with each job id the first call returned (all of `results[].id` or `job_ids` when it starts one job per file, and `wait: false` when it takes one) a few seconds apart, then less often, or after the wait the service gives in `poll_after_seconds`. It stops when the job's `status` fails or is refused (`nsfw`, `ip_detected`, `rejected`), or after 5 minutes for images, speech and sound effects and 10 for music, video and 3D models. Stop in the thread or in Activity ends the wait. Each finished file is downloaded into the thread's files and kept only when its bytes are what was asked for: an image (PNG, JPEG or WebP), audio (MP3, WAV, Ogg or M4A), a video (MP4, MOV or WebM) or a GLB model. Ramu finds it by its extension or by a field named for a result (`rawUrl`, `result_url`), never a thumbnail. An answer saying the account is out of credits ends the call with that, so the agent tells you. A mapping without `status` waits for the tool's own answer.
-- `fromImage` takes an image instead of words, as a local `file_path` when the tool reads one. `refine` textures a text preview, given the preview's task id.
-- `balance` is what the live check calls, so checking costs nothing. `downloads` lists the https origins a file may come from (`https://*.domain` for a CDN's subdomains), and a link anywhere else is refused.
+Ramu ignores an `abilities` block in the Ramu fields, so a manifest that has one still installs.
 
 **Data sources** are tables a page artifact reads by `id` through its `services` capability, declared without code:
 

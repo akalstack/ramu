@@ -361,18 +361,9 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'paid',
     tier: 'ask',
-    label: 'Paid generation and fallbacks',
-    detail: 'Spends money: image, video, sound and model generation, and paid overage.',
-    tools: [
-      'generate_image',
-      'edit_image',
-      'make_video',
-      'make_music',
-      'make_sound',
-      'make_model',
-      'speak',
-      'platform_cli',
-    ],
+    label: 'Paid services and fallbacks',
+    detail: 'Spends money: plugin CLIs that may bill an account, and paid overage.',
+    tools: ['platform_cli'],
   },
   {
     id: 'remote-delete',

@@ -1,5 +1,4 @@
 import { LANGUAGE_PACK_CODE } from '@ramu/shared/i18n'
-import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { z } from 'zod'
 import { cleanOverrides } from '@ramu/shared/autonomy'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
@@ -24,13 +23,6 @@ import {
   REACH_ME_ON,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
-import {
-  ABILITIES,
-  DEFAULT_ABILITY_PREFERENCES,
-  ASKED_MCP_ABILITIES,
-  AUTO_MCP_ABILITIES,
-  type AbilityPreferences,
-} from '@ramu/shared/providers/abilities'
 
 /** `HH:MM` on a 24-hour clock. */
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -104,53 +96,6 @@ const fallbackPreferences = z.object({
   switchAt: threshold.default(DEFAULT_FALLBACK_PREFERENCES.switchAt),
   order: order.optional(),
   autoResume: z.boolean().default(true),
-})
-const mcpTool = z.object({
-  connectionId: z.string().min(1).max(200),
-  tool: z.string().min(1).max(200),
-  status: z.string().min(1).max(200).optional(),
-  balance: z.string().min(1).max(200).optional(),
-  fromImage: z.string().min(1).max(200).optional(),
-  refine: z.string().min(1).max(200).optional(),
-  downloads: z
-    .array(
-      z
-        .string()
-        .regex(/^https:\/\/(\*\.)?[a-z0-9.-]+$/)
-        .max(300),
-    )
-    .max(5)
-    .optional(),
-  params: z
-    .string()
-    .regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/)
-    .optional(),
-  arguments: z
-    .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/), z.union([z.string().max(200), z.number(), z.boolean()]))
-    .refine((value) => Object.keys(value).length <= 10)
-    .optional(),
-})
-const abilityChoice = z.union([
-  z.enum(['auto', 'off']),
-  z.object({ provider: providerId, model: z.string().max(200) }),
-  mcpTool,
-  z.object({ media: z.enum(MEDIA_SERVICES) }),
-])
-/** Auto, Off or one provider and model per ability; a project's `ramu.json` can set these over the host's. */
-export const abilityChoices = z.object(
-  Object.fromEntries(ABILITIES.map((ability) => [ability, abilityChoice.optional()])),
-) as z.ZodType<AbilityPreferences['choices']>
-const abilityPreferences = z.object({
-  choices: abilityChoices.default({}),
-  autoMcp: z
-    .object(
-      Object.fromEntries(
-        [...AUTO_MCP_ABILITIES, ...ASKED_MCP_ABILITIES].map((ability) => [ability, mcpTool.optional()]),
-      ),
-    )
-    .optional()
-    .meta(personOnly),
-  askBeforeOtherProvider: z.boolean().default(false).meta(personOnly),
 })
 const advisorPreferences = z.object({
   enabled: z.boolean().default(false),
@@ -298,7 +243,6 @@ export const appPreferences = z.object({
     })
     .default(DEFAULT_TEST_DEVICE_PREFERENCES),
   fallback: fallbackPreferences.default(DEFAULT_FALLBACK_PREFERENCES),
-  abilities: abilityPreferences.default(DEFAULT_ABILITY_PREFERENCES),
   advisor: advisorPreferences.default(DEFAULT_ADVISOR_PREFERENCES),
   pullRequestReview: pullRequestReviewPreferences.default(DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES),
   goals: goalPreferencesSchema.default(DEFAULT_GOAL_PREFERENCES),

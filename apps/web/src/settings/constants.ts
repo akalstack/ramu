@@ -35,7 +35,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'projectProviders',
     'defaultAutoFallback',
     'fallback',
-    'abilities',
     'modelCatalogLookups',
     'newModelNotices',
     'commitModel',

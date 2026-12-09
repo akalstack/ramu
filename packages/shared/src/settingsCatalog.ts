@@ -1,6 +1,5 @@
 import type { SettingsMenuId } from './settingsMenu'
 import { APP_AUTO_UPDATE } from './updates'
-import { ABILITIES, ABILITY_LABELS } from './providers/abilities'
 
 /**
  * One row of Settings as search finds it. `path` names the portable setting the row edits (see `portableSettings`),
@@ -579,20 +578,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'fallback.order',
     words: 'provider model effort chain list order',
   },
-  { section: 'models', title: 'Abilities', words: 'image generation web search long documents provider routing' },
-  {
-    section: 'providers',
-    title: 'Google Gemini',
-    words: 'media api key video omni flash speech voice narration music lyria',
-  },
-  { section: 'providers', title: 'ElevenLabs', words: 'media api key speech voice narration music sound effects' },
-  {
-    section: 'models',
-    title: 'Ask before using another provider',
-    path: 'abilities.askBeforeOtherProvider',
-    help: 'Calls to a provider other than the thread’s wait for your approval, which shows the provider and what is sent.',
-    words: 'ability approval image search provider',
-  },
   {
     section: 'threads',
     title: 'Describe this host',
@@ -876,13 +861,6 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     help: 'What the commit dialog does first: commit only, commit and push, or commit and sync.',
     words: 'commit push sync dialog button default action',
   },
-  ...ABILITIES.map((ability) => ({
-    section: 'models' as const,
-    title: ABILITY_LABELS[ability],
-    path: `abilities.choices.${ability}`,
-    words: `ability abilities provider ${ability.replaceAll('_', ' ')}`,
-    help: 'auto (the default), off, or one provider and model. Only the person can choose a MCP connector tool or a media service.',
-  })),
 ]
 
 const FINDABLE = [...SETTINGS_CATALOG, ...AGENT_SETTINGS]

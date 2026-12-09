@@ -33,7 +33,7 @@ describe('ramu plugin new and check', () => {
     expect(() => newPlugin(parent, 'one', { mcp: false, cli: false })).toThrow(/not empty/)
   })
 
-  it('starts each server, lists its tools and names an ability mapped to a missing tool', async () => {
+  it('starts each server, lists its tools and names a variable no credential fills', async () => {
     const root = temp()
     writeFileSync(
       join(root, 'plugin.json'),
@@ -45,7 +45,6 @@ describe('ramu plugin new and check', () => {
         extensions: {
           'dev.getramu': {
             credentials: [{ id: 'key', label: 'Key', env: 'FINDER_KEY', kind: 'token' }],
-            abilities: { web_search: { server: 'finder', tool: 'lookup' } },
           },
         },
       }),
@@ -53,7 +52,6 @@ describe('ramu plugin new and check', () => {
     const report = await checkPlugin(root)
     expect(report.servers).toEqual([{ name: 'finder', tools: ['search'] }])
     const messages = report.problems.map((problem) => problem.message).join('\n')
-    expect(messages).toContain('no tool named lookup')
     expect(messages).toContain('${NOPE}')
     expect(messages).not.toContain('${FINDER_KEY}')
   }, 30_000)

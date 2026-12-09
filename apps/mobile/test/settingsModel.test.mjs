@@ -333,10 +333,6 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   // Default access is part of Rules and environment, and the holiday country of Routines.
   assert.ok(searchSettings('default access', null, (text) => text).some((hit) => hit.section === 'agent-setup'))
   assert.ok(searchSettings('holiday', null, (text) => text).some((hit) => hit.section === 'routines'))
-
-  // Media keys live on the Providers page, found by the services' names.
-  assert.equal(sectionById('media'), undefined)
-  assert.ok(searchSettings('elevenlabs', null, (text) => text).some((hit) => hit.section === 'providers'))
 })
 
 test('the advisor and the early switch show their details only while they apply', () => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { DEFAULT_APP_PREFERENCES, type ManagedSkill } from '@ramu/shared/types'
+import type { ManagedSkill } from '@ramu/shared/types'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -117,7 +117,6 @@ function fixture(fetcher: typeof fetch) {
     },
     rules: { save: () => ({}) as never, remove: () => {} },
     projects: () => [],
-    preferences: { load: () => structuredClone(DEFAULT_APP_PREFERENCES), save: () => {} },
     changed: () => {},
     credentials: new HostCredentialStore(async (_service, key) => ({
       setPassword: async (value) => void vault.set(key, value),

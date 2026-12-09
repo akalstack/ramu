@@ -456,18 +456,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
       ],
     },
-    {
-      title: 'Abilities',
-      rows: [
-        {
-          kind: 'toggle',
-          path: 'abilities.askBeforeOtherProvider',
-          title: 'Ask before using another provider',
-          help: 'Calls to a provider other than the thread’s wait for your approval, which shows the provider and what is sent.',
-          words: 'ability approval image search provider',
-        },
-      ],
-    },
   ],
   // Updates sit under Advanced: the providers and their logins are what this page is for.
   providers: [
@@ -897,11 +885,6 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
-  {
-    section: 'providers',
-    title: 'Media',
-    words: 'api key video speech voice narration music sound effects gemini elevenlabs',
-  },
 ]
 
 const offered = (row: SettingRow, known: ReadonlySet<string>) => known.has(row.path)

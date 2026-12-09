@@ -13,7 +13,7 @@ export interface TokenPrice {
 
 /**
  * What a model call Ramu made for its own work was for: drafting a title or commit message, answering an aside,
- * reviewing, keeping memory, checking an ability. Agents' turns have none.
+ * reviewing, keeping memory. Agents' turns have none.
  */
 export const OWN_WORK_PURPOSES = [
   'title',
@@ -29,7 +29,6 @@ export const OWN_WORK_PURPOSES = [
   'theme',
   'page',
   'routing',
-  'ability-check',
   'brief',
   'other',
 ] as const
@@ -50,7 +49,6 @@ export const OWN_WORK_LABELS: Record<OwnWorkPurpose, string> = {
   theme: 'Theme drafts',
   page: 'Page AI',
   routing: 'Project and model choices',
-  'ability-check': 'Ability checks',
   brief: 'Morning brief',
   other: 'Other',
 }
@@ -209,7 +207,7 @@ export interface CostSummary {
   /** Turns no price or reported cost could value. */
   unpriced: number
   untokened: number
-  /** Agents' turns, including the abilities they called. */
+  /** Agents' turns. */
   agents: WorkCost
   /** Calls Ramu made for its own work, with each purpose's share, the costliest first. */
   own: WorkCost & { purposes: (WorkCost & { purpose: OwnWorkPurpose })[] }

@@ -2,7 +2,7 @@
 // sits folded under replies that say what came of it. A client that asks is given each run of it as one marker, which
 // reads the run when it is opened. What people said and were told is always there.
 import type { AgentEvent } from '../types'
-import { isAbilityToolCall, ramuToolHasOwnUi } from './ramuTools'
+import { ramuToolHasOwnUi } from './ramuTools'
 
 /** The newest rows, which stay whole: what is on screen, and what the thread's current state is read from. */
 export const WHOLE_ROWS = 600
@@ -68,9 +68,7 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
       else if (!UNSEEN.has(rows[next]!.event.kind)) break
     const between = rows.slice(start, end + 1)
     const run = between.filter(leaves)
-    const steps = run.filter(
-      ({ event }) => event.kind === 'tool-use' && !isAbilityToolCall(event) && !ramuToolHasOwnUi(event),
-    ).length
+    const steps = run.filter(({ event }) => event.kind === 'tool-use' && !ramuToolHasOwnUi(event)).length
     // A run of output alone, or of calls shown elsewhere, has no row of its own to stand for.
     if (steps || run.some(({ event }) => event.kind === 'thinking' && event.text.trim())) {
       const at = run.find(({ event }) => event.at !== undefined)?.event.at

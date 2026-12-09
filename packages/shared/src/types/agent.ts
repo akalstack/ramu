@@ -613,8 +613,6 @@ type AgentEventBody =
   | { kind: 'settings-change'; cardId: string }
   /** A tool Ramu suggests from what the thread did; the card itself is read from the host by id. */
   | { kind: 'tool-suggestion'; cardId: string }
-  /** One ability call (an image, a web search, a long read) that Ramu ran on a provider that has the ability. */
-  | { kind: 'ability'; call: import('../providers/abilities').AbilityCall }
   /** A recording of the thread's test device or a browser tab, shown where it ended. */
   | { kind: 'recording'; recording: import('../recording').ThreadRecording }
   | ({ kind: 'provider-wait' } & ProviderWaitFields)

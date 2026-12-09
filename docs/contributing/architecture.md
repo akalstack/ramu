@@ -113,7 +113,6 @@ User-facing behavior is in the [browser guide](../guide/browser-and-computer.md#
 | `rules/` | User-written rules and their delivery to providers. |
 | `plugins/` | Plugins from the indexes: install, review, updates, credentials and `platform_cli` ([Forges and platforms](#forges-and-platforms)), and the tools suggested while a thread runs (`toolSuggestions.ts`: the agent's `tool_suggest` and the link and stack rules in `packages/shared/src/toolSuggestions.ts`). Ramu's built-in connectors are kept in the same store as packages of the `ramu:built-in` index. |
 | `connectors/` | What Ramu signs in to: the built-in Jira and Linear (`trackers.ts`) and Google and Microsoft (`suites/`), MCP connectors (`mcp/`) and channels to chat apps (`channels/`). |
-| `media/` | Media accounts for abilities (Google Gemini, ElevenLabs) on the person's own API key. |
 | `hosting/` | GitHub Pages publishing for artifacts. |
 | `account/` | This host's side of the optional Ramu account: sign-in, sealed backups, Your hosts. |
 | `ipc/` | Dispatcher, handler groups, shared context, schemas. |

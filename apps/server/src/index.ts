@@ -1,4 +1,3 @@
-import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
@@ -75,11 +74,7 @@ import {
   type ModelPreferences,
 } from '@ramu/shared/types'
 import { InteractiveStore } from './interactive/store'
-import { DEFAULT_ABILITY_PREFERENCES } from '@ramu/shared/providers/abilities'
-import { AbilityService } from './agent/abilities'
-import { abilityRunner } from './agent/abilityRuns'
-import { registerAbilityTools } from './agent/abilityTools'
-import { providerLogin } from './providers/abilityChecks'
+import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
@@ -115,8 +110,6 @@ import { UptimeWatches } from './workspace/deploy/uptime'
 import { LiveCards } from './workspace/deploy/liveCards'
 import { noteCreatedRepository } from './workspace/ci/setup'
 import { ProjectWake } from './workspace/deploy/wake'
-import { lentMediaKey } from './media/lentKeys'
-import { MediaAccounts } from './media/mediaAccounts'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
 import { registerPluginCliTools } from './plugins/cli'
@@ -838,10 +831,10 @@ const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(ne
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
 const screens = new ThreadScreens(computer, testDeviceScreens)
-const recordingAttachments = new AttachmentStore(join(userData, 'attachments'))
+const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
-  (name, data) => recordingAttachments.add(name, data),
-  (video) => readFileSync(recordingAttachments.get(video.id).path),
+  (name, data) => attachmentStore.add(name, data),
+  (video) => readFileSync(attachmentStore.get(video.id).path),
 )
 /** A run's recording is shown in its thread, also when a helper made it. */
 const recordings = new Recordings({
@@ -1584,13 +1577,6 @@ const uptime = new UptimeWatches(
   },
   projectWake,
 )
-const mediaAccounts = new MediaAccounts(
-  (key, fallback) => workspace.getAppState(key, fallback),
-  (key, value) => workspace.setAppState(key, value),
-  undefined,
-  undefined,
-  lentMediaKey,
-)
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
 const lifecycleFacts = new LifecycleFactsService({
@@ -1990,56 +1976,11 @@ const pageAi = new PageAi(
   pageSettings,
   pageExternal,
 )
-const abilityPreferences = (): AppPreferences => {
-  const stored = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-  return { ...DEFAULT_APP_PREFERENCES, ...stored, abilities: { ...DEFAULT_ABILITY_PREFERENCES, ...stored.abilities } }
-}
-const abilityAttachments = new AttachmentStore(join(userData, 'attachments'))
-const abilities = new AbilityService(
-  {
-    preferences: abilityPreferences,
-    catalog: () => agents.catalog(),
-    session: (sessionId) => agents.get(sessionId),
-    events: (sessionId) => agents.events(sessionId),
-    record: (sessionId, event) => event.kind === 'ability' && agents.abilityCalled(sessionId, event.call),
-    requestPermission: (sessionId, subject, detail, signal) =>
-      agents.requestPermission(sessionId, subject, detail, signal),
-    attachments: abilityAttachments,
-    search: (query, signal) => webSearch(query, signal),
-    login: (provider) => providerLogin(provider, abilityPreferences().providerBinaries),
-    // Defined below; an ability call only reaches these after start-up.
-    mcp: (sessionId, connectionId, tool, build, signal) =>
-      externalTools.callTool(externalSource(agents.get(sessionId)), connectionId, tool, build, signal),
-    mcpTools: () => {
-      const { connections, grants } = getMcpConnector().policy.snapshot()
-      const seen = new Set<string>()
-      return grants.flatMap((grant) => {
-        const connection = connections.find((entry) => entry.id === grant.connectionId && entry.enabled)
-        if (!connection) return []
-        return grant.tools.flatMap((tool) => {
-          const key = `${connection.id}\u0000${tool.name}`
-          if (seen.has(key)) return []
-          seen.add(key)
-          return [{ connectionId: connection.id, tool: tool.name, server: connection.name }]
-        })
-      })
-    },
-    media: {
-      connected: () => MEDIA_SERVICES.filter((service) => mediaAccounts.connected(service)),
-      auth: (service) => mediaAccounts.auth(service),
-    },
-    readChecks: () => workspace.getAppState<unknown>('ability-checks', []),
-    writeChecks: (checks) => workspace.setAppState('ability-checks', checks),
-    readMcpChecks: () => workspace.getAppState<unknown>('ability-mcp-checks', []),
-    writeMcpChecks: (checks) => workspace.setAppState('ability-mcp-checks', checks),
-    inProject: (sessionId) => workspace.getTask(agents.get(sessionId).taskId).projectId !== NO_PROJECT,
-    recordOwnWork: (use) => agents.recordOwnWork(use),
-  },
-  abilityRunner(fake?.fakeQuery ?? query, (provider) => agents.providerRunner(provider)),
-)
-agents.abilities = abilities
-// Checks run once per provider version and sign-in, a little after start so they never delay it.
-setTimeout(() => void abilities.refresh(), 60_000).unref()
+const appPreferences = (): AppPreferences => ({
+  ...DEFAULT_APP_PREFERENCES,
+  ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+})
+const heldFiles = new HeldFiles((sessionId) => agents.events(sessionId), attachmentStore)
 const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
   send('artifacts:changed', { artifactId: page.id, notice: { title: title.slice(0, 80), body: body.slice(0, 240) } })
   void mobilePush.deliverArtifact(page.id, title, body).catch(() => {})
@@ -2161,10 +2102,6 @@ const plugins: PluginService = new PluginService({
     },
   },
   projects: () => workspace.listProjects(),
-  preferences: {
-    load: () => workspace.getAppState<AppPreferences>('app-preferences', DEFAULT_APP_PREFERENCES),
-    save: (preferences) => workspace.setAppState('app-preferences', preferences),
-  },
   changed: () => {
     send('memory:changed', {})
     send('plugins:changed', null)
@@ -2290,12 +2227,11 @@ const account: AccountService = new AccountService({
   exportSettings: () =>
     exportSettings(
       {
-        loadPreferences: abilityPreferences,
+        loadPreferences: appPreferences,
         workspace,
         rules,
         identities,
         memory,
-        mediaAccounts,
         getMcpConnector,
         plugins,
         hostBrowser,
@@ -2822,7 +2758,6 @@ const dispatcher = createDispatcher(
     pages,
     artifactExports: new ArtifactExports(db),
     pageAi,
-    abilities,
     notifyPage,
     publicPages,
     publicPageTunnel,
@@ -2835,7 +2770,6 @@ const dispatcher = createDispatcher(
     livePullRequests,
     uptime,
     liveCards,
-    mediaAccounts,
     localApps,
     migrations: productionMigrations,
     pullRequestIndex,
@@ -2889,7 +2823,6 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   await uptime.stop()
   await pullRequestIndex.stop()
   secretFiles.stop()
-  abilities.stop()
   await threads.stop()
   await channels.stop()
   // Capture after the scheduler drains, so a chat that finished during that wait is not resumed.
@@ -3311,7 +3244,7 @@ async function performInvoke(
 const handle = () => async (req: import('node:http').IncomingMessage, res: ServerResponse) => {
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
-    if (serveAttachmentStream(req, res, abilityAttachments)) return
+    if (serveAttachmentStream(req, res, attachmentStore)) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
       const outcome = await completeOAuthCallback(new URL(req.url ?? '/', 'http://host'))
@@ -3400,7 +3333,7 @@ const sessions = new Map<
 >()
 const mcpHttp = createServer(async (req, res) => {
   // A player on this computer (the desktop app) streams a video attachment by its single-file address.
-  if (serveAttachmentStream(req, res, abilityAttachments)) return
+  if (serveAttachmentStream(req, res, attachmentStore)) return
   const token = req.headers.authorization?.replace(/^Bearer /, '')
   const connection = token ? sessions.get(token) : undefined
   const source = connection?.session
@@ -3445,7 +3378,7 @@ const mcpHttp = createServer(async (req, res) => {
   registerInteractiveTools(server, interactive, source.id, {
     pages,
     ai: pageAi,
-    attachment: async (id) => readFileSync(abilities.heldFile(source.id, id).path),
+    attachment: async (id) => readFileSync(heldFiles.file(source.id, id).path),
     projectId: () => {
       const projectId = workspace.getTask(source.taskId).projectId
       return projectId === NO_PROJECT ? null : projectId
@@ -3474,15 +3407,14 @@ const mcpHttp = createServer(async (req, res) => {
     server,
     (theme, assets) => agents.themeProposed(source.id, theme, assets),
     async (ref) => {
-      const found = await abilities.image(source, ref)
+      const found = await heldFiles.image(source, ref)
       // An attachment the thread holds is fetched by the device as is; a file in its folder becomes one.
       if (/^[a-f0-9-]{36}$/.test(ref)) return readPicture(found.path, found.name, ref)
       const read = readPicture(found.path, found.name)
-      return { ...read, attachment: abilityAttachments.add(found.name, read.bytes).id }
+      return { ...read, attachment: attachmentStore.add(found.name, read.bytes).id }
     },
   )
   registerSettingsTools(server, source.id, settingsChanges)
-  registerAbilityTools(server, abilities, source)
   // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
   if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>
@@ -3763,7 +3695,7 @@ const mcpHttp = createServer(async (req, res) => {
     'agent_models',
     {
       description:
-        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead (without abilities), for model on thread_start with that host.",
+        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first). query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
       inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
     async ({ query, host }, extra) => {
