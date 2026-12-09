@@ -698,6 +698,20 @@ export class Workspace {
     for (const id of new Set(ids)) update.run(at, id)
   }
 
+  /** The thread's own latest message in its newest main session, by the kind index rather than its whole transcript. */
+  lastReply(taskId: string): string | null {
+    const row = this.db
+      .prepare(
+        `SELECT json_extract(e.event, '$.text') AS text FROM agent_events e
+         WHERE e.session_id = (SELECT s.id FROM agent_sessions s WHERE s.task_id = ? AND s.parent_session_id IS NULL
+             ORDER BY s.created_at DESC LIMIT 1)
+           AND json_extract(e.event, '$.kind') = 'text' AND json_extract(e.event, '$.agentId') IS NULL
+         ORDER BY e.seq DESC LIMIT 1`,
+      )
+      .get(taskId) as { text: string | null } | undefined
+    return row?.text ?? null
+  }
+
   /** When each thread's last result came, from its main sessions' result events. */
   lastResults(): Map<string, number> {
     const rows = this.db

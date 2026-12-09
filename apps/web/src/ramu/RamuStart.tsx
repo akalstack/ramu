@@ -1,4 +1,4 @@
-import { MorningBriefCard } from './MorningBriefCard'
+import { MorningBriefCard, useCombinedBrief } from './MorningBriefCard'
 import { cn } from 'cn'
 import { StartMark } from '@/components/start-mark'
 import { startMark } from '@ramu/shared/startMark'
@@ -106,6 +106,8 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
   const host = useHost()
   const ws = useWorkspace()
   const topic = useRamuTopics(host.id).data?.find((entry) => entry.taskId === taskId) ?? null
+  // The brief's own line counts what needs the person, finished and runs, so the chips step aside while it shows.
+  const brief = useCombinedBrief(topic ? [] : [host.id])
   const threads = threadsOfTopic(
     ws.tasks.filter((task) => !isRamuChat(task)),
     topic,
@@ -114,16 +116,18 @@ export function RamuStart({ taskId, onPrompt }: { taskId: string; onPrompt: (tex
     ? TOPIC_PROMPTS.map((prompt) => t(prompt, { 0: topic.title }))
     : EVERYTHING_PROMPTS.map((prompt) => t(prompt))
   return (
-    <div className="ramu-start mx-auto flex w-full max-w-[640px] flex-1 flex-col items-center justify-end gap-5 px-6 pb-4 text-center">
+    // As wide as the message box, so the brief and the chips line up with it.
+    <div className="ramu-start mx-auto flex w-full max-w-[calc(var(--chat-column-width)+3rem)] flex-1 flex-col items-center justify-end gap-4 px-6 pb-4 text-center">
       <div className="flex flex-col items-center gap-1.5">
         {/* Who this chat is with: Ramu's logo for the main chat, a topic's emoji or # for a topic. */}
         <StartMark mark={startMark({ kind: 'chat', topic })} size={44} />
         <h2 className="m-0 text-heading font-medium text-foreground">
           {topic ? topic.title : t('What should Ramu look after?')}
         </h2>
-        <p className="m-0 text-control text-muted-foreground">{intro(topic, threads.length)}</p>
+        {/* The brief says what is going on, so the line about what the chat is for steps aside to keep it in view. */}
+        {!brief && <p className="m-0 text-control text-muted-foreground">{intro(topic, threads.length)}</p>}
       </div>
-      {!topic && <ChatFacts topic={null} />}
+      {!topic && !brief && <ChatFacts topic={null} />}
       {!topic && <MorningBriefCard hosts={[host.id]} />}
       <div className="flex flex-wrap justify-center gap-1.5" aria-label={t('Things to ask')}>
         {prompts.map((prompt) => (
@@ -170,7 +174,7 @@ export function MainChatBrief({ taskId }: { taskId: string }) {
   const topics = useRamuTopics(host.id)
   if (!topics.data || topics.data.some((entry) => entry.taskId === taskId)) return null
   return (
-    <div className="mx-auto w-full max-w-[640px] px-6 pt-4 pb-2">
+    <div className="mx-auto w-full max-w-[calc(var(--chat-column-width)+3rem)] px-6 pt-4 pb-2">
       <MorningBriefCard hosts={[host.id]} />
     </div>
   )

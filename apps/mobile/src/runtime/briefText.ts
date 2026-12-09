@@ -1,42 +1,12 @@
 // The morning brief's words, as the desktop's card says them. No React Native in here, so it is unit tested.
-import type { BriefItem } from '@ramu/shared/morningBrief'
 import type { CleanupWeek, HeldThread } from '@ramu/shared/threadCleanup'
 import { formatSize } from '@ramu/shared/formatSize'
 import type { BriefAccountItem } from '@ramu/shared/briefAccounts'
 import { briefAccountWhy, senderName } from '@ramu/shared/briefAccountText'
 
-export type Say = (text: string, values?: Record<string, string | number>) => string
+export { briefItemMeta } from '@ramu/shared/briefItemText'
 
-/** What a brief row says about its thread: how it finished, or what it waits on. */
-export function briefItemDetail(item: BriefItem, say: Say): string {
-  switch (item.kind) {
-    case 'finished':
-      return say('Finished')
-    case 'failed':
-      return say('Failed')
-    case 'running':
-      return say('Running')
-    case 'pull-request':
-      return say('Pull request')
-    case 'waiting':
-      switch (item.blocker) {
-        case 'approval':
-          return say('Needs approval')
-        case 'connector':
-          return say('Needs sign-in')
-        case 'verification-failed':
-          return say('Goal check failed')
-        case 'goal-blocked':
-          return say('Goal blocked')
-        case 'turn-limit':
-          return say('Goal reached its turn limit')
-        case 'goal-paused':
-          return say('Goal paused')
-        default:
-          return say('Has a question')
-      }
-  }
-}
+export type Say = (text: string, values?: Record<string, string | number>) => string
 
 /** The week's cleanup as one line, with the low-disk note when the disk made it run sooner. */
 export function cleanupLine(week: CleanupWeek, say: Say): string {
