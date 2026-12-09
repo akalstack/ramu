@@ -80,7 +80,7 @@ it('sizes the model on the starter’s provider and moves only for clearly more 
 })
 
 it('never moves a thread onto a login that pays per token', () => {
-  const tight = [reading('claude-code', 85, 2)]
+  const tight = [reading('claude-code', 85, 2), reading('codex', 10, 2)]
   expect(routeModel(catalogs, tight, 'mid', 'claude-code', { balance: true, now })?.model.provider).toBe('codex')
   expect(
     routeModel(catalogs, tight, 'mid', 'claude-code', { balance: true, now, paid: new Set(['codex']) })?.model.id,
@@ -96,4 +96,75 @@ it('keeps a project’s threads on the one provider the person chose for it', ()
   expect(routeModel(catalogs, tight, 'small', 'claude-code', { balance: true, now, only: 'codex' })?.model.id).toBe(
     'gpt-6-mini',
   )
+})
+
+const antigravity: ProviderCatalog = {
+  provider: 'antigravity',
+  models: [
+    model('antigravity', 'gemini-3-pro', 'Gemini 3 Pro'),
+    model('antigravity', 'claude-sonnet-5', 'Claude Sonnet 5'),
+  ],
+}
+const notice = (
+  provider: AgentModel['provider'],
+  hoursLeft: number | null,
+  scope?: string,
+  window: UsageReading['window'] = 'weekly',
+): UsageReading => ({
+  provider,
+  window,
+  ...(scope ? { scope } : {}),
+  usedPercent: 100,
+  ...(hoursLeft === null ? {} : { resetsAt: now + hoursLeft * 3_600_000 }),
+  status: 'limited',
+  source: 'notice',
+  updatedAt: now,
+})
+
+it('counts a limit notice as a limit until it resets', () => {
+  expect(providerSpare([notice('antigravity', 160)], 'antigravity', now)).toBe(-Infinity)
+  expect(providerSpare([notice('antigravity', -1)], 'antigravity', now)).toBeNull()
+  // A notice that named no reset holds for a while after it was printed, then lifts.
+  expect(providerSpare([notice('antigravity', null)], 'antigravity', now)).toBe(-Infinity)
+  expect(providerSpare([notice('antigravity', null)], 'antigravity', now + 6 * 3_600_000)).toBeNull()
+  // A full window past its reset no longer counts as hit.
+  expect(providerSpare([reading('codex', 100, -1, 'limited')], 'codex', now)).toBeNull()
+})
+
+it('limits only the model group a scoped limit meters', () => {
+  const gemini = [notice('antigravity', 160, 'Gemini')]
+  expect(providerSpare(gemini, 'antigravity', now, 'gemini-3-pro')).toBe(-Infinity)
+  expect(providerSpare(gemini, 'antigravity', now, 'claude-sonnet-5')).toBeNull()
+  const opus = [{ ...reading('claude-code', 100, 50, 'limited'), window: 'weekly' as const, scope: 'Opus' }]
+  expect(providerSpare(opus, 'claude-code', now, 'opus')).toBe(-Infinity)
+  expect(providerSpare(opus, 'claude-code', now, 'sonnet')).toBeNull()
+  // The starter's provider keeps the thread on a model its limit does not meter.
+  expect(routeModel([antigravity], gemini, 'strong', 'antigravity', { balance: true, now })).toMatchObject({
+    model: { id: 'claude-sonnet-5' },
+    why: 'size',
+  })
+})
+
+it('never moves a thread off a limited plan onto one known only to be limited', () => {
+  // The Claude login's weekly window is full and Antigravity printed a limit notice: neither has room, so it stays.
+  const full = [
+    { ...reading('claude-code', 100, 50, 'limited'), window: 'weekly' as const },
+    notice('antigravity', 160),
+  ]
+  expect(
+    routeModel([...catalogs.slice(0, 1), antigravity], full, 'mid', 'claude-code', { balance: true, now }),
+  ).toMatchObject({ model: { provider: 'claude-code' }, why: 'size' })
+})
+
+it('does not let a provider with no readings beat one with known room', () => {
+  const known = [reading('claude-code', 85, 2)]
+  // Claude runs behind pace but has room; Antigravity is unknown, so it does not count as even.
+  expect(
+    routeModel([catalogs[0]!, antigravity], known, 'mid', 'claude-code', { balance: true, now })?.model.provider,
+  ).toBe('claude-code')
+  // At a certain limit, unknown room is still the better bet.
+  const limited = [reading('claude-code', 100, 2, 'limited')]
+  expect(
+    routeModel([catalogs[0]!, antigravity], limited, 'mid', 'claude-code', { balance: true, now })?.model.provider,
+  ).toBe('antigravity')
 })

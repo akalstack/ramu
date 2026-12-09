@@ -22,8 +22,14 @@ it('reads each login once per interval, tags non-default logins, and skips provi
   await usage.refresh(undefined, 1_000_000)
   expect(read).toHaveBeenCalledTimes(2)
   expect(other).not.toHaveBeenCalled()
-  expect(update).toHaveBeenCalledWith([expect.not.objectContaining({ accountId: expect.anything() })])
-  expect(update).toHaveBeenCalledWith([expect.objectContaining({ accountId: 'work', usedPercent: 40 })])
+  expect(update).toHaveBeenCalledWith(
+    [expect.not.objectContaining({ accountId: expect.anything() })],
+    [{ provider: 'codex' }],
+  )
+  expect(update).toHaveBeenCalledWith(
+    [expect.objectContaining({ accountId: 'work', usedPercent: 40 })],
+    [{ provider: 'codex', accountId: 'work' }],
+  )
   await usage.refresh('codex', 1_000_000 + 60_000)
   expect(read).toHaveBeenCalledTimes(2)
   await usage.refresh('codex', 1_000_000 + 6 * 60_000)
@@ -57,7 +63,10 @@ it('reads a single login for standalone providers, whose own reading only arrive
   await usage.refresh(undefined, 1_000_000)
   expect(read).toHaveBeenCalledTimes(1)
   expect(other).not.toHaveBeenCalled()
-  expect(update).toHaveBeenCalledWith([expect.not.objectContaining({ accountId: expect.anything() })])
+  expect(update).toHaveBeenCalledWith(
+    [expect.not.objectContaining({ accountId: expect.anything() })],
+    [{ provider: 'codex' }],
+  )
 })
 
 it('reads and tags the only enabled Antigravity account without reading the default login', async () => {
@@ -78,7 +87,10 @@ it('reads and tags the only enabled Antigravity account without reading the defa
   )
   await usage.refresh(undefined, 1_000_000)
   expect(read).toHaveBeenCalledExactlyOnceWith('work')
-  expect(update).toHaveBeenCalledWith([expect.objectContaining({ provider: 'antigravity', accountId: 'work' })])
+  expect(update).toHaveBeenCalledWith(
+    [expect.objectContaining({ provider: 'antigravity', accountId: 'work' })],
+    [{ provider: 'antigravity', accountId: 'work' }],
+  )
   await usage.refresh(undefined, 1_000_001)
   expect(read).toHaveBeenCalledTimes(1)
 })
@@ -91,4 +103,13 @@ it('reads every login again at once after the logins, keys or enabled providers 
   usage.forgetAll()
   await usage.refresh(undefined, 1_000_001)
   expect(read).toHaveBeenCalledTimes(4)
+})
+
+it('reports a successful read that found no window, and nothing for a login it could not read', async () => {
+  const update = vi.fn()
+  const usage = new AccountUsage(update, () => ({ codex: { binary: '', accounts: [{ id: 'work', name: 'Work' }] } }), {
+    codex: async (account) => (account === 'work' ? null : []),
+  })
+  await usage.refresh(undefined, 1_000_000)
+  expect(update.mock.calls).toEqual([[[], [{ provider: 'codex' }]]])
 })
