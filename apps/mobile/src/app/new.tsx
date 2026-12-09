@@ -563,6 +563,8 @@ export default function NewChat() {
       if (revision !== routeRevision.current)
         throw new Error(say('The message changed while choosing a project. Send again.'))
       let raw = destination
+      // What the agent is sent: the person's own words, unless Choose for me asks it to make a project first.
+      let agentText = text
       if (!raw) {
         const outcome = await storeRef.current.invoke(selected, 'projects.route', text, verified, {
           others: others.candidates,
@@ -585,15 +587,16 @@ export default function NewChat() {
           await startInPlaces(places, text, verified)
           return
         }
-        if (outcome.kind === 'new' && outcome.name) {
-          // New work that needs its own project gets one, under the name the router gave.
-          setRouting((current) => current && { ...current, status: say('Creating {0}…', { 0: outcome.name! }) })
-          const { project } = await storeRef.current.invoke(selected, 'projects.create', { name: outcome.name })
-          await startInPlaces([{ computerId: selected, projectId: project.id, name: outcome.name }], text, verified)
-          return
-        }
-        if (outcome.kind === 'new') raw = STANDALONE
-        else if (outcome.kind === 'resolved') {
+        if (outcome.kind === 'new') {
+          // Work that needs its own project starts with no project and asks the agent to make it, so the agent
+          // settles the name and stack with the person and a misread request leaves no empty folder behind.
+          raw = STANDALONE
+          if (outcome.name)
+            agentText = say('Start a new project named {0}, with the stack you recommend: {1}', {
+              0: outcome.name,
+              1: text,
+            })
+        } else if (outcome.kind === 'resolved') {
           raw = outcome.projectId
           const name = list.find((p) => rawId(p.id) === raw)?.name ?? ''
           setRouting((current) => current && { ...current, status: say('Starting in {0}…', { 0: name }) })
@@ -625,7 +628,7 @@ export default function NewChat() {
         const id = await createChat({
           computerId: selected,
           projectId: STANDALONE,
-          text,
+          text: agentText,
           mode: 'current',
           workspaceId: undefined,
           attachments,

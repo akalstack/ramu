@@ -633,9 +633,9 @@ export function NewThread({
     if (namedProject && !PROJECT_NAME.test(namedProject))
       throw new Error(t('Use a folder name of letters, digits, dots, dashes or underscores.'))
     // Ramu makes the project itself only for a stack it knows; otherwise the agent recommends or looks one up.
-    let newName = ramuMakesProject(newProject) ? namedProject : ''
+    const newName = ramuMakesProject(newProject) ? namedProject : ''
     // The agent reads this as the request to make a project; the person sees the same words in the thread.
-    const agentPrompt =
+    let agentPrompt =
       startsProject && !newName
         ? newProjectRequest(startingNew ? newProject : EMPTY_PROJECT_DRAFT, prompt.trim(), projectParent.chosen)
         : outgoing
@@ -750,13 +750,18 @@ export function NewThread({
           }
           setSuggestNew(false)
           if (outcome.kind === 'new') {
-            // New work that needs its own project gets one made here, under the name the router gave; a question or a
-            // one-off needs none.
-            if (outcome.name) newName = outcome.name
-            destination = outcome.name ? undefined : NO_PROJECT
+            // Work that needs its own project starts with no project and asks the agent to make it, so the agent
+            // settles the name and stack with the person and a misread request leaves no empty folder behind.
+            destination = NO_PROJECT
+            if (outcome.name)
+              agentPrompt = newProjectRequest(
+                { ...EMPTY_PROJECT_DRAFT, name: outcome.name },
+                prompt.trim(),
+                projectParent.chosen,
+              )
             setRouteNote(
               outcome.name
-                ? t('Making a new project, {0}', { 0: outcome.name })
+                ? t('Starting with no project; the agent will make {0}', { 0: outcome.name })
                 : t('Starting with no project, since it needs none'),
             )
           } else if (outcome.kind === 'resolved') {
@@ -785,9 +790,7 @@ export function NewThread({
             return
           }
         }
-        if (newName) {
-          // The new project's own target is set once it is made, below.
-        } else if (destination === NO_PROJECT) {
+        if (destination === NO_PROJECT) {
           target = {
             projectId: NO_PROJECT,
             mode: 'current',

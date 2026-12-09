@@ -4040,7 +4040,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starting the agent…': 'Memulai agent…',
   'Starting in {0}…': 'Memulai di {0}…',
   'Choose for me': 'Pilihkan untukku',
-  'Making a new project, {0}': 'Membuat proyek baru, {0}',
+  'Starting with no project; the agent will make {0}': 'Mulai tanpa proyek; agen akan membuat {0}',
   'Starting with no project, since it needs none': 'Memulai tanpa proyek, karena tidak perlu',
   'Started a thread in each of {0}': 'Memulai thread di masing-masing {0}',
   '{0}, {1}, last seen {2}': '{0}, {1}, terakhir terlihat {2}',

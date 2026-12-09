@@ -33,7 +33,7 @@ The mark above the box says who you are talking to: the project's initial in a p
 
 - **One project** it names or clearly fits: the thread starts there, in that project's default checkout.
 - **Several projects** when the request names them and needs changes in each (such as an API in one and the screen that calls it in another): one thread starts in each, at the same time, and each is told which part is its own and that the others have their own thread. The first one opens.
-- **Something new** that needs its own project (an app, a site, a tool): Ramu makes a project under a short folder name and starts there. Something that needs no project, such as a question or a one-off page, starts with **No project** (on the phone, **Standalone**).
+- **Something new** that needs its own project (an app, a site, a tool): the thread starts in **No project** and asks the agent to create the project, under the short folder name Ramu suggests, the same way **New project** does below. Nothing is created until the agent has settled the name and stack with you. Something that needs no project, such as a question or a one-off page, starts with **No project** (on the phone, **Standalone**).
 
 When it can't tell (more than one project could fit, or none does), it asks, with **New project**, **No project** and the projects to choose from. **New project** starts in No project and asks the agent to create one. The agent asks at most three questions, names the stack in one line, creates the folder, runs the framework's own generator and commits. The thread then moves into the new project and continues there with a goal checked by its build and tests ([Agents](working-with-agents.md#threads-started-by-agents)).
 
