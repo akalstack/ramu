@@ -1,5 +1,5 @@
-// The phone's places: Threads (with Hosts and Settings in its header), Needs you, Pull requests, Issues and More, which
-// holds Routines and Artifacts. No React Native in here, so it is unit tested.
+// The phone's places: Threads (with the host switcher in its title), Needs you, Pull requests, Issues and More, which
+// holds Routines, Artifacts, Usage and limits, and Settings. No React Native in here, so it is unit tested.
 import { isWorkTab, type WorkTab } from '@ramu/shared/types/ui'
 
 export type { WorkTab }
@@ -7,11 +7,18 @@ export type { WorkTab }
 /** The desktop's Work page a link or the route names, or Threads when it names none or one this version does not have. */
 export const workTabOf = (value: unknown): WorkTab => (typeof value === 'string' && isWorkTab(value) ? value : 'work')
 
-/** The pages under More, in its order, each with its route and its name as an English copy key. */
+/**
+ * The pages under More, in its order, each with its route and its name as an English copy key. Usage and limits and
+ * Settings open over the tabs, as they do from a link.
+ */
 export const MORE_PAGES = [
   { key: 'routines', label: 'Routines', pathname: '/more/routines' },
   { key: 'docs', label: 'Artifacts', pathname: '/more/docs' },
+  { key: 'usage', label: 'Usage and limits', pathname: '/usage' },
 ] as const
+
+/** More's last row, apart from its places. */
+export const MORE_SETTINGS = { key: 'settings', label: 'Settings', pathname: '/settings' } as const
 
 /**
  * The route of one of the desktop's Work pages. Threads open on the Threads tab, Pull requests and Issues on their own

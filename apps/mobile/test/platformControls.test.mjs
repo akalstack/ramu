@@ -1490,7 +1490,7 @@ for (const os of ['android', 'ios']) {
       pending.forEach((callback) => callback())
     }
     const ref = { current: { focus: () => focused++, blur: () => blurred++ } }
-    const { default: SearchScreen } = load(
+    const { SearchScreen } = load(
       'app/search.tsx',
       os,
       {
@@ -1543,7 +1543,7 @@ for (const os of ['android', 'ios']) {
     )
     const render = () => {
       cursor = 0
-      return SearchScreen()
+      return SearchScreen({})
     }
     // The rows the list would draw: threads, then message hits, each under its heading.
     const drawn = (tree) => {
@@ -7743,18 +7743,21 @@ test('under a covering screen the tabs keep the background work they last showed
   hooks.dispose()
 })
 
-test('list tabs offer only Search unless they suppress it; Settings is the Threads header gear', () => {
-  const { useTabActions } = load('components/Overlays.tsx', 'ios', {
-    '../runtime/store': { useStore: () => ({ computers: [], selected: 'a' }) },
-    '../i18n': { useT: () => ({ settings: 'Settings', searchTab: 'Search' }) },
-  })
-  assert.equal(useTabActions(null), null)
+test('list tabs offer Search off iOS unless they suppress it; iOS searches from its tab', () => {
+  const tabActions = (os) =>
+    load('components/Overlays.tsx', os, {
+      '../runtime/store': { useStore: () => ({ computers: [], selected: 'a' }) },
+      '../i18n': { useT: () => ({ settings: 'Settings', searchTab: 'Search' }) },
+    }).useTabActions
+  const android = tabActions('android')
+  assert.equal(android(null), null)
   assert.deepEqual(
-    nodes(useTabActions())
+    nodes(android())
       .filter((node) => node.type === 'HeaderButton')
       .map((node) => node.props.label),
     ['Search'],
   )
+  assert.equal(tabActions('ios')(), null)
 })
 
 for (const os of ['ios', 'android']) {
@@ -10704,9 +10707,9 @@ test('the once-a-minute read keeps each project’s repositories instead of aski
   h.dispose()
 })
 
-test('the top toolbar Search action opens the root search screen', () => {
+test('the top toolbar Search action opens the root search screen off iOS', () => {
   const pushed = []
-  const { useTabActions } = load('components/Overlays.tsx', 'ios', {
+  const { useTabActions } = load('components/Overlays.tsx', 'android', {
     'expo-router': { useRouter: () => ({ push: (path) => pushed.push(path) }) },
     '../i18n': { useT: () => ({ settings: 'Settings', searchTab: 'Search' }) },
   })
@@ -10907,7 +10910,7 @@ test('Settings uses a native scroll edge and gains a raised background after con
   assert.equal(find(scrolled, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
 })
 
-test('Work → Threads uses native toolbar buttons, with New thread in the bar on iOS', () => {
+test('Work → Threads uses native toolbar buttons, with New thread alone in the bar on iOS', () => {
   const hooks = hookHarness()
   let threadReads = {}
   const react = { ...require('react'), ...hooks.react }
@@ -10916,12 +10919,8 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
     './ui': new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) }),
     'react-native': { Platform: { OS: 'ios', Version: 26 }, UIManager: { hasViewManagerConfig: () => true } },
   })
-  const { jsx, jsxs } = require('react/jsx-runtime')
-  const actions = jsxs(require('react').Fragment, {
-    children: [
-      jsx(screen.HeaderButton, { icon: 'Search', label: 'Search', systemIcon: 'magnifyingglass', onPress() {} }),
-    ],
-  })
+  // iOS's list tabs carry no Search button: Search is the tab bar's own.
+  const actions = null
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
     '../runtime/identities': { useHostsIdentities: () => new Map(), projectIdentity: () => null },
     '../runtime/busyMode': phoneBehavior,
@@ -10944,6 +10943,7 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
     },
     '../i18n': {
       useT: () => ({ chats: 'Threads', empty: 'No threads yet', newChat: 'New thread', settings: 'Settings' }),
+      useSay: () => (text) => text,
     },
     'expo-router': {
       useRouter: () => ({ push: (path) => pushed.push(path) }),
@@ -10966,15 +10966,22 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
   assert.equal(header.props.title, 'Threads')
+  assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
-  // Settings has no tab; it leads the Threads bar and opens over the tabs, with Hosts (resources and disk) beside it.
+  // New thread stands alone on iOS: Search is its own tab and Settings lives under More.
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
-    ['Settings', 'Hosts', 'Search', 'New thread'],
+    ['New thread'],
   )
   buttons[0].props.onPress()
-  assert.deepEqual(pushed, ['/settings'])
+  assert.deepEqual(pushed, ['/new'])
+  // The host sits under the title, with its connection, and opens Hosts (resources and disk).
+  const hostLine = nodes(find(tree, screen.PageLegendList).props.ListHeaderComponent).find(
+    (node) => node.type?.name === 'HostLine',
+  )
+  assert.equal(hostLine.props.label, 'Host')
+  assert.equal(hostLine.props.status, 'online')
   assert.ok(!nodes(native).some((node) => node.type === 'ToolbarView'))
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
   assert.equal(find(native, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
@@ -11132,7 +11139,8 @@ test('Work → Threads lists open threads by what they need whatever their proje
 
 test('main destination toolbar actions share native glass and retain their identity when primary actions change', () => {
   const screen = load('components/Screen.tsx', 'ios')
-  const overlays = load('components/Overlays.tsx', 'ios', {
+  // Search is a header action where the bar has no search tab of its own (Android, the web).
+  const overlays = load('components/Overlays.tsx', 'android', {
     './Screen': { HeaderButton: screen.HeaderButton },
     '../i18n': { useT: () => ({ searchTab: 'Search', settings: 'Settings' }) },
   })

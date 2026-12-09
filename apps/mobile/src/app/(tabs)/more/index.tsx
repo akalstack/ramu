@@ -1,15 +1,18 @@
 import { useRouter } from 'expo-router'
-import { AppWindow, CalendarClock } from '../../../icons'
+import { AppWindow, CalendarClock, Gauge, Settings } from '../../../icons'
 import { useSay } from '../../../i18n'
-import { MORE_PAGES } from '../../../runtime/places'
+import { MORE_PAGES, MORE_SETTINGS } from '../../../runtime/places'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../../components/Screen'
 import { InsetGroup } from '../../../components/ui'
 import { GroupRow } from '../../../components/ListRow'
 import { space } from '../../../theme'
 
-const ICONS = { routines: CalendarClock, docs: AppWindow } as const
+const ICONS = { routines: CalendarClock, docs: AppWindow, usage: Gauge } as const
 
-/** The places that do not need a tab of their own, Routines and Artifacts, as one inset group of one-line rows. */
+/**
+ * The places that do not need a tab of their own (Routines, Artifacts, Usage and limits) as one inset group of
+ * one-line rows, and Settings in its own group under them.
+ */
 export default function MoreScreen() {
   const say = useSay()
   const router = useRouter()
@@ -21,7 +24,7 @@ export default function MoreScreen() {
         ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingTop: space.s, paddingBottom: space.xl * 2 }}
+        contentContainerStyle={{ paddingTop: space.s, paddingBottom: space.xl * 2, gap: space.l }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
@@ -36,6 +39,14 @@ export default function MoreScreen() {
               onPress={() => router.push(page.pathname)}
             />
           ))}
+        </InsetGroup>
+        <InsetGroup>
+          <GroupRow
+            icon={Settings}
+            title={say(MORE_SETTINGS.label)}
+            accessibilityLabel={say(MORE_SETTINGS.label)}
+            onPress={() => router.push(MORE_SETTINGS.pathname)}
+          />
         </InsetGroup>
       </PageScrollView>
     </Screen>

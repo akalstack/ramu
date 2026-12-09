@@ -1,16 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MORE_PAGES, workHref, workTabOf } from '../src/runtime/places.ts'
+import { MORE_PAGES, MORE_SETTINGS, workHref, workTabOf } from '../src/runtime/places.ts'
 import { pushHref, pushTarget } from '../src/runtime/pushTarget.ts'
 
-test('More keeps Routines and Artifacts', () => {
+test('More keeps Routines, Artifacts, Usage and limits, then Settings', () => {
   assert.deepEqual(
     MORE_PAGES.map((page) => [page.label, page.pathname]),
     [
       ['Routines', '/more/routines'],
       ['Artifacts', '/more/docs'],
+      ['Usage and limits', '/usage'],
     ],
   )
+  assert.equal(MORE_SETTINGS.pathname, '/settings')
 })
 
 test('a link names a Work tab, and anything else opens Threads', () => {

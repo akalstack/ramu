@@ -5,7 +5,7 @@ import { useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
 import { identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { groupByWork, workGroup } from '@ramu/shared/workGroups'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
@@ -22,8 +22,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   MessagesSquare,
   Search,
-  Settings as SettingsIcon,
-  Monitor,
+  ChevronDown,
   Plus,
   SquarePen,
   WifiOff,
@@ -36,8 +35,8 @@ import {
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import type { Chat } from '../runtime/types'
-import { useT } from '../i18n'
+import type { Chat, ComputerStatus } from '../runtime/types'
+import { useSay, useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { HostResources } from './HostResources'
@@ -47,7 +46,8 @@ import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { Button, Chip, ConnectionDot, Row, SectionLabel, Sheet, T } from './ui'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { useTabActions } from './Overlays'
@@ -548,26 +548,14 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
       }
     />
   ) : null
-  // Material puts a top bar's actions after the title, so on Android they join Search on the right.
-  const hostTools = (
-    <>
-      {/* Settings has no tab of its own; it opens over the tabs from here, where the app starts. */}
-      <HeaderButton
-        actionId="tab-settings"
-        icon={SettingsIcon}
-        label={t.settings}
-        systemIcon="gearshape"
-        onPress={() => router.push('/settings')}
-      />
-      {/* Each host's memory, processor and disk, what its threads hold, and Stop: the desktop's hosts footer. */}
-      <HeaderButton
-        actionId="tab-resources"
-        icon={Monitor}
-        label={say('Hosts')}
-        systemIcon="desktopcomputer"
-        onPress={() => setResourcesOpen(true)}
-      />
-    </>
+  // Settings lives under More. The host line under the title opens each host's memory, processor and disk, what its
+  // threads hold, and Stop: the desktop's hosts footer.
+  const hostLine = (
+    <HostLine
+      label={merged || !pc ? say('All hosts') : shortHostName(pc.name)}
+      status={merged ? undefined : pc?.status}
+      onPress={() => setResourcesOpen(true)}
+    />
   )
   return (
     <Screen>
@@ -578,12 +566,9 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
           scrollEdge
           collapsed={edge.scrolled}
           title={say('Threads')}
-          // Settings and Resources lead the bar: with Search and New thread on the right there is room for the centred
-          // title once the large one scrolls away, which iOS hides when the buttons crowd it.
-          left={Platform.OS === 'android' ? undefined : hostTools}
+          // New thread stands alone on the right; iOS searches from its tab, Android from Search beside it.
           right={
             <>
-              {Platform.OS === 'android' ? hostTools : null}
               {actions}
               {/* Android starts one from the floating button, as Material apps do. */}
               {Platform.OS === 'android' ? null : (
@@ -618,6 +603,7 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Threads')}</LargeTitle>
+            {hostLine}
             <WorkPinned />
             {!merged && pc?.status === 'offline' ? (
               <View
@@ -761,5 +747,35 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
       )}
     </Screen>
+  )
+}
+
+/** The host under the Threads title, with its connection, opening Hosts: where you are, one tap from what it holds. */
+function HostLine({ label, status, onPress }: { label: string; status?: ComputerStatus; onPress: () => void }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say('Hosts')}
+      accessibilityValue={{ text: label }}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: space.s,
+        marginHorizontal: space.l,
+        marginBottom: space.s,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {status ? <ConnectionDot status={status} /> : null}
+      <T size={font.control} tone="text2" numberOfLines={1}>
+        {label}
+      </T>
+      <ChevronDown size={14} color={c.text2} />
+    </Pressable>
   )
 }
