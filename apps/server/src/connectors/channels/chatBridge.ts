@@ -17,9 +17,12 @@ import { readInputSummaries } from '../../agent/inputSummaries'
 import {
   conversationThread,
   markChannelThread,
+  keepThread,
   markConversationThread,
+  releaseConversationThreads,
   type ConversationPlace,
 } from '../../workspace/channelThreads'
+import type { ThreadClear } from '../../background/threadClear'
 import { threadOutcome, type ThreadOutcome } from '../../background/threadOutcome'
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
@@ -29,6 +32,8 @@ export interface Conversation {
   place: ConversationPlace
   channel: { id: string; name: string }
   title: string
+  /** The owner's direct messages with the app, whose thread is kept while the app is linked. */
+  kept: boolean
 }
 
 const BUSY = ['starting', 'running', 'needs-input']
@@ -46,6 +51,10 @@ export interface ChannelHost {
   ): Promise<{ sessionId: string; after: number }>
   /** The conversation's own thread, made with no project the first time. */
   conversationThread(conversation: Conversation): Promise<string>
+  /** The owner's `/clear`: the conversation's thread starts over, as `/clear` in the app does; false with nothing to clear. */
+  clearConversation(place: ConversationPlace): Promise<boolean>
+  /** A chat app was unlinked: its conversations' threads become ordinary threads the person can archive or delete. */
+  releaseConversations(channelId: string): void
   /** Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work. */
   readOnlyThread(
     title: string,
@@ -117,7 +126,18 @@ export class ChatBridge implements ChannelHost {
     private readonly invoke: Invoke,
     private readonly notices: { raise(notice: NeedsYouNotice): void; dismiss(id: string): void },
     private readonly meter: (sessions: string[], since: number) => number,
+    private readonly clearing: Pick<ThreadClear, 'clear'>,
   ) {}
+
+  async clearConversation(place: ConversationPlace): Promise<boolean> {
+    const taskId = conversationThread(this.db, place)
+    if (!taskId) return false
+    return (await this.clearing.clear(taskId)).cleared
+  }
+
+  releaseConversations(channelId: string): void {
+    releaseConversationThreads(this.db, channelId)
+  }
 
   async toConversation(text: string, origin: MessageOrigin, conversation: Conversation) {
     const taskId = await this.conversationThread(conversation)
@@ -140,7 +160,10 @@ export class ChatBridge implements ChannelHost {
   /** The conversation's thread, made with no project the first time and again once the person archived or deleted it. */
   conversationThread(conversation: Conversation): Promise<string> {
     const found = conversationThread(this.db, conversation.place)
-    if (found && this.workspace.getTask(found).status !== 'archived') return Promise.resolve(found)
+    if (found && this.workspace.getTask(found).status !== 'archived') {
+      if (conversation.kept) keepThread(this.db, found)
+      return Promise.resolve(found)
+    }
     const key = JSON.stringify(conversation.place)
     const making =
       this.making.get(key) ??
@@ -152,7 +175,7 @@ export class ChatBridge implements ChannelHost {
         })
         // Named as a manual title, so automatic naming keeps the conversation's name on it.
         this.workspace.renameTask(task.id, conversation.title)
-        markConversationThread(this.db, task.id, conversation.channel, conversation.place)
+        markConversationThread(this.db, task.id, conversation.channel, conversation.place, conversation.kept)
         return task.id
       })().finally(() => this.making.delete(key))
     this.making.set(key, making)

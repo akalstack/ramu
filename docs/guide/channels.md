@@ -89,7 +89,15 @@ Each conversation with the bot has one long-lived thread with no project, made w
 - **Groups:** each allowed group (a WhatsApp or Telegram group, a Discord or Slack channel) has its own thread, titled **‹App› · ‹group name›**, such as **Telegram · Billing team**.
 - **Slack threads and Telegram forum topics:** each has its own thread, titled after the first line of its first message, such as **Slack · Deploy the API**. A top-level Slack message in a channel starts a Slack thread where Ramu answers, so it is a conversation of its own.
 
-These threads are listed under the chat app in the **Work** list on the desktop and **Work → Threads** on the phone. A thread marked done opens again with the next message, and one you archived or deleted is made again. Its provider session starts afresh, carrying the last few exchanges, when it began on an earlier day or its context is getting full; older messages stay in the thread.
+These threads are listed apart from **No project**: under the chat app's name in the desktop sidebar, and under **Chat apps** in the **Work** list on the desktop and **Threads** on the phone while they are idle (one that needs you or is running sits in that group as any thread does). Your direct-message thread stays while the app is linked: it has no **Mark done**, **Archive** or **Delete**, and Ramu refuses those for it; send `/clear` to start it over. Removing the channel makes it an ordinary thread. A group's thread can be marked done, archived or deleted like any thread, for a group you left or one the bot was removed from. A group thread marked done opens again with the next message, and one you archived or deleted is made again.
+
+The owner can send these on their own, in a direct message or to Ramu in a group:
+
+| Command | What it does |
+| --- | --- |
+| `/clear` (or `/new`, `/reset`) | Starts the conversation's thread over, as `/clear` does in a thread in the app: the earlier conversation is kept as an archived thread titled "‹title› · cleared ‹date›", and the next message starts a fresh session. |
+| **Stop** | Stops what Ramu is doing for that conversation (see [Answers and waiting](#answers-and-waiting)). |
+| `/help` | Lists these commands. | Its provider session starts afresh, carrying the last few exchanges, when it began on an earlier day or its context is getting full; older messages stay in the thread.
 
 A conversation's thread can start threads like any thread you talk to. They report back to it, also after the host restarts, and their results come to the conversation as later replies.
 

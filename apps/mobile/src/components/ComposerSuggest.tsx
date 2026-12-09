@@ -227,6 +227,13 @@ export function useComposerSuggest({
         run: goTab('/settings'),
       },
       ...(store.appPreferences[computerId]?.memory.enabled === false
+            {
+              id: 'clear',
+              label: '/clear',
+              description: say('Start this thread over; the earlier conversation is kept under Archived'),
+              kind: 'Command' as const,
+              insertion: '/clear',
+            },
         ? []
         : [
             {
@@ -263,7 +270,6 @@ export function useComposerSuggest({
           )
         },
       },
-      { id: 'clear', label: '/clear', description: say('Clear this draft'), kind: 'Command', insertion: '' },
     ]
     const names = data?.names ?? {}
     const options: Choice[] =

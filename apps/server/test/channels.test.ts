@@ -4,6 +4,7 @@ import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
 import type { ChannelActionRequest, ChannelHost, Conversation } from '../src/connectors/channels/chatBridge'
+import type { ConversationPlace } from '../src/workspace/channelThreads'
 import type {
   ChannelMark,
   ChannelTransport,
@@ -57,6 +58,15 @@ class FakeHost implements ChannelHost {
   }
   async conversationThread(conversation: Conversation) {
     return `conversation:${conversation.place.conversationId}:${conversation.place.thread}`
+  }
+  cleared: ConversationPlace[] = []
+  async clearConversation(place: ConversationPlace) {
+    this.cleared.push(place)
+    return this.chat.some((entry) => entry.conversation.place.conversationId === place.conversationId)
+  }
+  released: string[] = []
+  releaseConversations(channelId: string) {
+    this.released.push(channelId)
   }
   async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
     this.threads.push({ title, brief, channel })
@@ -813,6 +823,28 @@ describe('channels like a person in the chat', () => {
     expect(transport.sent).toHaveLength(sent)
     await ownerSays(service, channel.id, { id: 'm4', text: 'stop' })
     expect(transport.sent.at(-1)!.text).toBe('Nothing from here is running.')
+  })
+
+  it('/clear in the owner’s direct messages starts the conversation over, and /help lists the commands', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: '/clear' })
+    expect(transport.sent.at(-1)).toMatchObject({ text: 'Nothing to clear here yet.', options: { replyTo: 'm2' } })
+    await ownerSays(service, channel.id, { id: 'm3', text: 'sort my photos' })
+    await ownerSays(service, channel.id, { id: 'm4', text: '/new' })
+    // The agent never sees the command; the conversation's own place is cleared.
+    expect(host.chat).toHaveLength(1)
+    expect(host.cleared.at(-1)).toEqual({ channelId: channel.id, conversationId: '500', thread: '' })
+    expect(transport.sent.at(-1)!.text).toMatch(/^Cleared\./)
+    await ownerSays(service, channel.id, { id: 'm5', text: '/help' })
+    expect(transport.sent.at(-1)!.text).toContain('/clear')
+    expect(host.chat).toHaveLength(1)
+  })
+
+  it('an unlinked app gives its conversations’ threads back as ordinary threads', async () => {
+    const { service, host, channel } = await setup()
+    await service.remove(channel.id)
+    expect(host.released).toEqual([channel.id])
   })
 
   it('sends the result of a thread the conversation started for the request back as a reply', async () => {

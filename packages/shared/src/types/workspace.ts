@@ -270,6 +270,11 @@ export interface TaskChannel {
   id: string
   name: string
 }
+  /**
+   * The owner's direct-message thread with the app, kept while the app is linked: it can't be done, archived or
+   * deleted, and `/clear` starts it over. A group's, Slack thread's or forum topic's thread is an ordinary one.
+   */
+  kept?: true
 
 export interface ThreadOrigin {
   groupId: string

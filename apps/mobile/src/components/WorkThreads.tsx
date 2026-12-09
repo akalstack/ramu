@@ -7,6 +7,7 @@ import { identityChoices, identityOfProject, splitDone } from '../runtime/thread
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { groupByWork, workGroup } from '@ramu/shared/workGroups'
+import { NO_PROJECT } from '@ramu/shared/types'
 import {
   BackHandler,
   Platform,
@@ -327,8 +328,13 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
       const identity = identityOf(computerId, projectId)
       return !only || !identity || identity === only
     }
+    // A chat app's conversation thread idles between messages for as long as the app is linked, so idle ones gather
+    // under Chat apps after the other sections instead of crowding Idle, as on the desktop.
+    const conversation = (chat: Chat) => chat.projectId === NO_PROJECT && !!chat.channel && sectionOf(chat) === 'idle'
+    const mine = listed.filter((chat) => ofIdentity(chat.computerId, chat.projectId))
+    const conversations = mine.filter(conversation)
     const sections = groupByWork(
-      listed.filter((chat) => ofIdentity(chat.computerId, chat.projectId)),
+      mine.filter((chat) => !conversation(chat)),
       { limit: PER_SECTION, expanded, goalOf },
     )
     for (const section of sections) {
@@ -352,7 +358,14 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           : []),
       ])
     }
-    pushDone(sections.length ? space.m : 0)
+    if (conversations.length) {
+      out.push({ key: 'label:chat-apps', kind: 'label', text: 'Chat apps' })
+      group(
+        'chat-apps',
+        conversations.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
+      )
+    }
+    pushDone(sections.length || conversations.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [

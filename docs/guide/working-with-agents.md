@@ -21,6 +21,10 @@ After a turn ends, the empty message box shows one likely next message in grey, 
 
 Claude keeps a thread's conversation in its prompt cache for an hour on a subscription and five minutes on an API key. Once a Claude thread over 200K tokens has sat idle longer than that, its next message re-reads the whole conversation at full cost. The composer then shows **Compact · 240K** beside Send, and Send becomes **Compact and send**: Ramu sends `/compact` and your message runs right after it, against the summary. Select the chip to switch to **Keep · 240K** and send with the full history. The choice applies to that one message.
 
+## Starting a thread over
+
+Send `/clear` alone in a thread, on any provider, to start it over as Claude's own `/clear` does: the thread keeps its title, project and place, and its next message starts a session that saw nothing before. The earlier conversation is not lost: it moves to an archived thread titled "‹title› · cleared ‹date›" in the same project. A thread with nothing in it yet has nothing to clear. A helper or sub-agent follows its parent and is not cleared on its own.
+
 Ramu uses the cache lifetime Claude reported for the thread's last reply, or an hour when it has none. The chip doesn't show while a turn runs or waits for your answer, for a command, an edited message or a model change still to apply, or for other providers. The host keeps each thread's last reading, so the chip still shows after Ramu restarts. It works the same on the desktop and the phone.
 
 ## Usage limits and fallback

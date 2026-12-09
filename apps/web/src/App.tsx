@@ -1132,43 +1132,48 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                   setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
                 },
               },
-              {
-                key: 'archive',
-                label: (
-                  <>
-                    <Archive size={14} />
-                    {t('Archive')}
-                  </>
-                ),
-                onSelect: async () => {
-                  if (!canWrite()) return
-                  const archived = await animateThreadListChange(() =>
-                    runThreadAction(
-                      ws,
-                      task.id,
-                      { status: 'archived' },
-                      async () => {
-                        await invoke('tasks.archive', task.id, true)
-                        ws.forgetTask(task.id)
-                      },
-                      `${task.id}:archive`,
-                    ),
-                  )
-                  if (archived)
-                    offerThreadUndo('archived', 1, () =>
-                      animateThreadListChange(async () => {
+              // The owner's direct-message thread with a chat app stays while the app is linked; /clear starts it over.
+              ...(task.channel?.kept
+                ? []
+                : [
+                    {
+                      key: 'archive',
+                      label: (
+                        <>
+                          <Archive size={14} />
+                          {t('Archive')}
+                        </>
+                      ),
+                      onSelect: async () => {
                         if (!canWrite()) return
-                        await runThreadAction(
-                          ws,
-                          task.id,
-                          { status: 'idle' },
-                          () => invoke('tasks.archive', task.id, false),
-                          `${task.id}:archive`,
+                        const archived = await animateThreadListChange(() =>
+                          runThreadAction(
+                            ws,
+                            task.id,
+                            { status: 'archived' },
+                            async () => {
+                              await invoke('tasks.archive', task.id, true)
+                              ws.forgetTask(task.id)
+                            },
+                            `${task.id}:archive`,
+                          ),
                         )
-                      }),
-                    )
-                },
-              },
+                        if (archived)
+                          offerThreadUndo('archived', 1, () =>
+                            animateThreadListChange(async () => {
+                              if (!canWrite()) return
+                              await runThreadAction(
+                                ws,
+                                task.id,
+                                { status: 'idle' },
+                                () => invoke('tasks.archive', task.id, false),
+                                `${task.id}:archive`,
+                              )
+                            }),
+                          )
+                      },
+                    },
+                  ]),
             ]
           : []),
       ]

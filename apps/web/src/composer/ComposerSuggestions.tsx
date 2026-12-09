@@ -237,7 +237,6 @@ export function useComposerSuggestions(
             },
           ]
         : []),
-      { id: 'clear', label: '/clear', description: t('Clear this draft'), kind: 'Command', insertion: '' },
       // A chat's composer only: the question goes to an aside, never to the agent.
       ...(chat
         ? [
@@ -255,6 +254,13 @@ export function useComposerSuggestions(
                     label: '/compact',
                     description: t('Summarize the conversation to free up context'),
                     kind: 'Command' as const,
+            {
+              id: 'clear',
+              label: '/clear',
+              description: t('Start this thread over; the earlier conversation is kept under Archived'),
+              kind: 'Command' as const,
+              insertion: '/clear',
+            },
                     insertion: '/compact',
                   },
                 ]

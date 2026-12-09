@@ -3,7 +3,7 @@
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
-import { channelThreadKey, conversationThreadKey } from './channelThreads'
+import { channelThreadKey, conversationThreadKey, keptThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
@@ -70,6 +70,7 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
   (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
+  EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-kept-thread:' || t.id) AS kept,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
@@ -100,12 +101,13 @@ function taskOf(
   row: Task & {
     startedFrom?: unknown
     channel?: unknown
+    kept?: unknown
     followedBy?: unknown
     followUps?: unknown
     reportsTo?: unknown
   },
 ): Task {
-  const { startedFrom, channel, followedBy, followUps, reportsTo, ...rest } = row
+  const { startedFrom, channel, kept, followedBy, followUps, reportsTo, ...rest } = row
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
@@ -115,7 +117,9 @@ function taskOf(
     // was cancelled or fired.
     followUps: waiting ?? [],
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
-    ...(typeof channel === 'string' ? { channel: JSON.parse(channel) as TaskChannel } : {}),
+    ...(typeof channel === 'string'
+      ? { channel: { ...(JSON.parse(channel) as TaskChannel), ...(kept ? { kept: true as const } : {}) } }
+      : {}),
   }
   if (typeof startedFrom !== 'string') return task
   const { host, ...origin } = JSON.parse(startedFrom) as ThreadOrigin
@@ -675,12 +679,25 @@ export class Workspace {
 
   setDone(id: string, done: boolean): Task {
     this.getTask(id)
+    if (done) this.keepConversation(id)
     this.db.prepare('UPDATE tasks SET done_at = ? WHERE id = ?').run(done ? Date.now() : null, id)
     return this.getTask(id)
   }
 
+  /**
+   * The owner's direct-message thread with a chat app lives as long as the app is linked: it is never done, archived or
+   * deleted, and `/clear` starts it over instead.
+   */
+  private keepConversation(id: string): void {
+    if (this.db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(keptThreadKey(id)))
+      throw new Error(
+        'This is your direct-message thread with a linked chat app, kept while the app is linked. Send /clear in it to start over.',
+      )
+  }
+
   /** Archiving hides a task; files, branches and worktrees stay exactly as they are. */
   setArchived(id: string, archived: boolean): Task {
+    if (archived) this.keepConversation(id)
     this.setTaskStatus(id, archived ? 'archived' : 'idle')
     this.db.prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run(archived ? Date.now() : null, id)
     return this.getTask(id)
@@ -741,6 +758,7 @@ export class Workspace {
     options: { discardChanges?: boolean; links?: string[]; remember?: boolean } = {},
   ): Promise<void> {
     const chat = this.getTask(id)
+    this.keepConversation(id)
     const workspaceId = chat.workspaceId
     const shared = workspaceId
       ? (

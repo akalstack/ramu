@@ -263,6 +263,7 @@ import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
 import { TelegramTransport } from './connectors/channels/telegram'
 import { DiscordTransport } from './connectors/channels/discord'
+import { ThreadClear } from './background/threadClear'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
@@ -2385,6 +2386,10 @@ const channelBridge = new ChatBridge(
   (sessions, since) => routines.meter.usd(sessions, since),
 )
 const channels = new ChannelService(
+// `/clear` from a thread's message box or a chat app starts the thread over, as a coding agent's own CLI does.
+const threadClear = new ThreadClear(workspace, agents, () => send('workspace:changed', {}))
+agents.threadCommand = (sessionId, text) =>
+  threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
   channelBridge,
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
@@ -2392,6 +2397,7 @@ const channels = new ChannelService(
     if (kind === 'whatsapp')
       // The linked device's keys stay in the profile, apart from app state and settings, and go when it is unlinked.
       return new WhatsAppTransport(join(userData, 'whatsapp', channel.id), channel.pairing, channelLanguage)
+  threadClear,
     const token = secret?.token ?? ''
     if (kind === 'slack') return new SlackTransport(token, secret?.appToken ?? '')
     return kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)

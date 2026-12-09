@@ -19,7 +19,7 @@ import { createDispatcher, type Services } from '../src/ipc'
 import { NO_PROJECT, type WorktreePlanEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import * as git from '../src/workspace/git'
-import { markConversationThread } from '../src/workspace/channelThreads'
+import { markConversationThread, releaseConversationThreads } from '../src/workspace/channelThreads'
 import { Workspace } from '../src/workspace/workspace'
 
 function sh(cwd: string, ...args: string[]): string {
@@ -725,6 +725,34 @@ describe('thread activity timestamps', () => {
   })
 })
 
+describe('a chat app’s direct-message thread', () => {
+  it('cannot be marked done, archived or deleted while its app is linked; a group’s thread can', async () => {
+    const db = openDb(':memory:')
+    try {
+      const workspace = new Workspace(db, join(tmp, 'kept-worktrees'))
+      const direct = await workspace.createTask({ projectId: NO_PROJECT, title: 'Telegram', mode: 'current' })
+      const group = await workspace.createTask({ projectId: NO_PROJECT, title: 'Telegram · Team', mode: 'current' })
+      const channel = { id: 'tg', name: 'Telegram @ramu_bot' }
+      markConversationThread(db, direct.id, channel, { channelId: 'tg', conversationId: '500', thread: '' }, true)
+      markConversationThread(db, group.id, channel, { channelId: 'tg', conversationId: '-900', thread: '' }, false)
+      expect(workspace.getTask(direct.id).channel).toMatchObject({ id: 'tg', kept: true })
+      expect(workspace.getTask(group.id).channel?.kept).toBeUndefined()
+      expect(() => workspace.setDone(direct.id, true)).toThrow(/\/clear/)
+      expect(() => workspace.setArchived(direct.id, true)).toThrow(/\/clear/)
+      await expect(workspace.deleteTask(direct.id, false)).rejects.toThrow(/\/clear/)
+      workspace.setArchived(group.id, true)
+      expect(workspace.getTask(group.id).status).toBe('archived')
+      // Unlinking the app gives the thread back as an ordinary one.
+      releaseConversationThreads(db, 'tg')
+      expect(workspace.getTask(direct.id).channel?.kept).toBeUndefined()
+      workspace.setArchived(direct.id, true)
+      expect(workspace.getTask(direct.id).status).toBe('archived')
+    } finally {
+      db.close()
+    }
+  })
+})
+
 describe('threads that report to a chat', () => {
   it('names the live chat a thread reports to, and none once that chat is stopped', async () => {
     const db = openDb(':memory:')
@@ -764,6 +792,7 @@ describe('threads that report to a chat', () => {
           conversationId: '500',
           thread: '',
         },
+        true,
       )
       expect(workspace.getTask(started.id).reportsTo).toBe(chat.id)
       expect(workspace.getTask(followed.id).reportsTo).toBe(chat.id)

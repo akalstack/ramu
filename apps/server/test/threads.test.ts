@@ -361,6 +361,7 @@ const inConversation = (taskId: string) =>
     { id: 'tg', name: 'Telegram' },
     { channelId: 'tg', conversationId: '1', thread: '' },
   )
+    true,
 
 const callerIn = async (project: Project, access: AgentSettings['access'] = 'full') => {
   const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode: 'current' })

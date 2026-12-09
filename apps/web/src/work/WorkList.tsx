@@ -50,7 +50,7 @@ const BOARD_ICONS: Record<BoardColumn, LucideIcon> = {
   verified: CircleCheck,
   delivered: GitMerge,
 }
-const LABELS: Record<WorkSection['key'], string> = { pinned: 'Pinned', ...WORK_GROUP_LABELS }
+const LABELS: Record<WorkSection['key'], string> = { pinned: 'Pinned', ...WORK_GROUP_LABELS, 'chat-apps': 'Chat apps' }
 // Each group keeps the key its state had in the thread list before, so a group the person closed stays closed.
 const SECTION_KEYS: Partial<Record<WorkSection['key'], string>> = {
   pinned: 'section:pinned',
@@ -280,7 +280,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
 /** The sections with an empty Ready to land in its place, for pull requests waiting when no thread is ready. */
 function withLanding(sections: WorkSection[]): WorkSection[] {
   const landing: WorkSection = { key: 'landing', rows: [], total: 0, hidden: 0 }
-  const idle = sections.findIndex((section) => section.key === 'idle')
+  const idle = sections.findIndex((section) => section.key === 'idle' || section.key === 'chat-apps')
   return idle < 0 ? [...sections, landing] : [...sections.slice(0, idle), landing, ...sections.slice(idle)]
 }
 

@@ -2271,7 +2271,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add file context': 'Tambahkan konteks file',
   'Remove from this message': 'Hapus dari pesan ini',
   'Remove comments from this message': 'Hapus komentar dari pesan ini',
-  'Clear this draft': 'Hapus draf ini',
+  'Start this thread over; the earlier conversation is kept under Archived':
+    'Mulai ulang thread ini; percakapan sebelumnya disimpan di Diarsipkan',
   'Edit message': 'Edit pesan',
   'Edit and send again': 'Edit dan kirim lagi',
   'Send to agent': 'Kirim ke agent',
@@ -9757,6 +9758,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Kept as separate pull requests': 'Disimpan sebagai pull request terpisah',
   'Fallback settings': 'Pengaturan fallback',
   'Fallback continues the thread when a usage limit is reached.':
+  'Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.':
+    'Sudah dibersihkan. Kita mulai dari awal di sini; percakapan sebelumnya disimpan di Ramu pada Diarsipkan.',
+  'Nothing to clear here yet.': 'Belum ada yang perlu dibersihkan di sini.',
+  'Write to me as you would in Ramu. Commands:\n/clear — start this conversation over; the earlier one is kept in Ramu under Archived\nstop — stop what is running here\n/help — this list':
+    'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — mulai ulang percakapan ini; yang sebelumnya disimpan di Ramu pada Diarsipkan\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
     'Fallback melanjutkan thread saat batas pemakaian tercapai.',
   'Plan usage. {0}': 'Pemakaian paket. {0}',
   '1 skill from a turned-off connector is hidden.': '1 skill dari konektor yang dimatikan disembunyikan.',

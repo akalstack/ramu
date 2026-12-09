@@ -39,6 +39,23 @@ it('gathers done threads from all projects, pinned threads and projectless threa
   ])
 })
 
+it('gathers idle chat app conversations under Chat apps, after the other sections', () => {
+  const channel = { id: 'c1', name: 'WhatsApp' }
+  const tasks = [
+    task('idle'),
+    task('chat', { projectId: NO_PROJECT, channel }),
+    task('asking', { projectId: NO_PROJECT, channel, status: 'needs-input' }),
+    // A thread a Can ask sender started in a project is ordinary work.
+    task('in-project', { channel, lastActiveAt: 2 }),
+  ]
+  const result = sections(tasks)
+  expect(Object.keys(result)).toEqual(['needs-you', 'idle', 'chat-apps'])
+  expect(result['needs-you']).toEqual(['asking'])
+  expect(result.idle).toEqual(['in-project', 'idle'])
+  expect(result['chat-apps']).toEqual(['chat'])
+  expect(Object.keys(sections([task('chat', { projectId: NO_PROJECT, channel })]))).toEqual(['chat-apps'])
+})
+
 it('returns reopened threads to active lists and supports old threads without doneAt', () => {
   const result = sidebarThreads([task('reopened', { doneAt: null }), task('legacy')])
   expect(result.active.map((entry) => entry.id)).toEqual(['reopened', 'legacy'])

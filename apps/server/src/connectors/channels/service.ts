@@ -71,6 +71,11 @@ const SAID_KEPT = 1000
 const QUESTIONS_KEPT = 50
 /** **Stop** from the owner: the word alone, after any mention of the bot. */
 const STOP = /^\s*\/?(stop|berhenti)[.!]*\s*$/i
+/** The owner starting the conversation over, as `/clear` does in a thread; `/new` and `/reset` are what other bots use. */
+const CLEAR = /^\s*\/(clear|new|reset)\s*$/i
+const HELP = /^\s*\/help\s*$/i
+const COMMANDS_HELP =
+  'Write to me as you would in Ramu. Commands:\n/clear — start this conversation over; the earlier one is kept in Ramu under Archived\nstop — stop what is running here\n/help — this list'
 /** Reactions read as yes or no to a question Ramu asked; any other reaction is not an answer. */
 const YES = new Set(['👍', '👌', '✅', '✔', '❤'])
 const NO = new Set(['👎', '❌', '🙅'])
@@ -522,6 +527,7 @@ export class ChannelService {
     await this.secret(id).remove()
     this.setState(`channel-secret-${id}`, null)
     this.people.dropChannel(id)
+    this.host.releaseConversations(id)
     this.setState(
       PENDING,
       this.pending().filter((entry) => entry.channelId !== id),
@@ -672,7 +678,11 @@ export class ChannelService {
     const { person } = this.people.ensure(accountOf(channel, message.sender), now)
     const first = !person.met && role !== 'owner' && message.conversation.kind === 'direct'
     if (!person.met) this.people.patch(person.id, (saved) => ({ ...saved, met: true }), now)
-    if (role === 'owner' && STOP.test(message.text.replace(/@\S+/g, ''))) return this.stopHere(channel, message)
+    const command = message.text.replace(/@\S+/g, '')
+    if (role === 'owner' && STOP.test(command)) return this.stopHere(channel, message)
+    if (role === 'owner' && CLEAR.test(command)) return this.clearHere(channel, message)
+    if (role === 'owner' && HELP.test(command))
+      return void (await transport.send(message.conversation.id, this.say(COMMANDS_HELP), { replyTo: message.id }))
     if (role === 'can-ask' && this.atLimit(channel, now)) {
       await transport.send(
         message.conversation.id,
@@ -770,12 +780,18 @@ export class ChannelService {
       place: { channelId: channel.id, conversationId: id, thread: own },
       channel: this.channelLabel(channel),
       title,
+      kept: kind === 'direct' && !own,
     }
   }
 
   /** A conversation known only by where it is, such as one an edit or a reaction came from. */
   private conversationAt(channel: SavedChannel, place: ConversationPlace): Conversation {
-    return { place, channel: this.channelLabel(channel), title: APP_NAMES[channel.kind] }
+    return {
+      place,
+      channel: this.channelLabel(channel),
+      title: APP_NAMES[channel.kind],
+      kept: !place.thread && place.conversationId === channel.ownerChat,
+    }
   }
 
   /** How Work → Threads names the channel its threads are listed under. */
@@ -808,6 +824,23 @@ export class ChannelService {
   }
 
   /** **Stop** from the owner: what Ramu is doing for this conversation stops, and its answers are no longer sent. */
+  /** `/clear` from the owner: what runs here stops and the conversation's thread starts over, keeping the old one archived. */
+  private async clearHere(channel: SavedChannel, message: IncomingMessage) {
+    const here = (entry: Pending) => entry.channelId === channel.id && entry.conversationId === message.conversation.id
+    this.setState(
+      PENDING,
+      this.pending().filter((entry) => !here(entry)),
+    )
+    const cleared = await this.host.clearConversation(this.conversation(channel, message).place)
+    await this.transport(channel.id).send(
+      message.conversation.id,
+      cleared
+        ? this.say('Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.')
+        : this.say('Nothing to clear here yet.'),
+      { replyTo: message.id },
+    )
+  }
+
   private async stopHere(channel: SavedChannel, message: IncomingMessage) {
     const transport = this.transport(channel.id)
     const here = (entry: Pending) => entry.channelId === channel.id && entry.conversationId === message.conversation.id

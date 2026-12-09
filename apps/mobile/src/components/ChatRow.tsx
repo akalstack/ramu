@@ -175,17 +175,21 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   const hostName = useStoreValue(({ computers }) =>
     computers.length > 1 ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
   )
-  const projectName = useStoreValue(
-    ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
-  )
+  // A chat app's conversation thread, outside any project, is named by its app.
+  const projectName =
+    useStoreValue(
+      ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
+    ) ?? chat.channel?.name
   const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
   const where = [projectName ?? say('No project'), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
   // leading now, with a count for those past the three shown.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
   const agents = providerStack(allAgents)
+  // The owner's direct-message thread with a chat app stays while the app is linked, so it swipes to nothing.
+  const kept = !!chat.channel?.kept && !commands.archived && !commands.done
   const actions =
-    chat.pending || commands.viewOnly || selecting
+    chat.pending || commands.viewOnly || selecting || kept
       ? []
       : [
           {

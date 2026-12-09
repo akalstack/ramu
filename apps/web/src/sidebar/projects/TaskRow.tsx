@@ -183,6 +183,8 @@ export function TaskRow({
   const archived = task.status === 'archived'
   // A thread still delivering reads as delivering, not done, and offers Mark done rather than Reopen.
   const done = shownDone(task)
+  // The owner's direct-message thread with a chat app stays while the app is linked; /clear in it starts it over.
+  const kept = !!task.channel?.kept && !archived && !done
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
   // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.
@@ -465,7 +467,7 @@ export function TaskRow({
           })
       },
     },
-    ...(!archived
+    ...(!archived && !kept
       ? [
           {
             key: 'done',
@@ -478,25 +480,31 @@ export function TaskRow({
           },
         ]
       : []),
-    archived
-      ? {
-          key: 'unarchive',
-          label: (
-            <>
-              <ArchiveRestore size={14} /> {t(' Unarchive')}
-            </>
-          ),
-          onSelect: () => void unarchive(),
-        }
-      : {
-          key: 'archive',
-          label: (
-            <>
-              <Archive size={14} /> {t(' Archive')}
-            </>
-          ),
-          onSelect: () => void archive(),
-        },
+    ...(archived
+      ? [
+          {
+            key: 'unarchive',
+            label: (
+              <>
+                <ArchiveRestore size={14} /> {t(' Unarchive')}
+              </>
+            ),
+            onSelect: () => void unarchive(),
+          },
+        ]
+      : kept
+        ? []
+        : [
+            {
+              key: 'archive',
+              label: (
+                <>
+                  <Archive size={14} /> {t(' Archive')}
+                </>
+              ),
+              onSelect: () => void archive(),
+            },
+          ]),
     ...(onScreen && ws?.ui.openTaskIds.includes(task.id)
       ? [
           {
@@ -511,19 +519,23 @@ export function TaskRow({
           },
         ]
       : []),
-    { key: 'sep', separator: true },
-    {
-      key: 'delete',
-      label: (
-        <>
-          <Trash2 size={14} /> {t(' Delete…')}
-        </>
-      ),
-      danger: true,
-      onSelect: () => {
-        if (canWrite()) setDeleting(true)
-      },
-    },
+    ...(kept
+      ? []
+      : [
+          { key: 'sep', separator: true as const },
+          {
+            key: 'delete',
+            label: (
+              <>
+                <Trash2 size={14} /> {t(' Delete…')}
+              </>
+            ),
+            danger: true,
+            onSelect: () => {
+              if (canWrite()) setDeleting(true)
+            },
+          },
+        ]),
   ]
 
   // A view-only device may copy a thread's ID; everything else here changes the host and would be refused.
@@ -567,22 +579,24 @@ export function TaskRow({
           {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        disabled={unavailable}
-        aria-label={archived ? t('Unarchive thread') : done ? t('Reopen thread') : t('Mark thread done')}
-        title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (archived) void unarchive()
-          else if (done) void reopen()
-          else void markDone()
-        }}
-      >
-        {archived ? <ArchiveRestore size={14} /> : done ? <RotateCcw size={14} /> : <Check size={14} />}
-      </Button>
+      {!kept && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={unavailable}
+          aria-label={archived ? t('Unarchive thread') : done ? t('Reopen thread') : t('Mark thread done')}
+          title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (archived) void unarchive()
+            else if (done) void reopen()
+            else void markDone()
+          }}
+        >
+          {archived ? <ArchiveRestore size={14} /> : done ? <RotateCcw size={14} /> : <Check size={14} />}
+        </Button>
+      )}
     </>
   )
   const title = (className: string) => (
