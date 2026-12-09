@@ -11,7 +11,7 @@ import {
   FileText,
   GitPullRequest,
   Inbox,
-  Briefcase,
+  MessagesSquare,
   Search,
   SquarePen,
 } from '@/icons'
@@ -35,7 +35,7 @@ function RamuMark({ size }: { size: number }) {
 /** The places the rail shows; a section without an entry here is not one of them. */
 const PLACES: Partial<Record<Place, { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }>> =
   {
-    threads: { label: 'Threads', Icon: Briefcase },
+    threads: { label: 'Threads', Icon: MessagesSquare },
     'needs-you': { label: 'Needs you', Icon: Inbox },
     pulls: { label: 'Pull requests', Icon: GitPullRequest },
     issues: { label: 'Issues', Icon: CircleDot },

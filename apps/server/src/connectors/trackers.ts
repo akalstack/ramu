@@ -193,7 +193,7 @@ export function parseLinearIssues(data: Record<string, unknown>): TrackerIssue[]
 
 const linear: Tracker = {
   label: 'Linear',
-  description: 'Your Linear issues in Work → Issues, pull requests linked on them, and Linear’s tools for threads.',
+  description: 'Your Linear issues in Issues, pull requests linked on them, and Linear’s tools for threads.',
   keywords: ['issues', 'tracker', 'project management'],
   key: {
     id: 'token',
@@ -334,7 +334,7 @@ async function jiraSearch(key: TrackerKey, fetcher: typeof fetch, jql: string, l
 
 const jira: Tracker = {
   label: 'Jira',
-  description: 'Your Jira issues in Work → Issues, pull requests linked on them, and Atlassian’s tools for threads.',
+  description: 'Your Jira issues in Issues, pull requests linked on them, and Atlassian’s tools for threads.',
   keywords: ['issues', 'tracker', 'atlassian', 'project management'],
   key: {
     id: 'token',
