@@ -54,7 +54,7 @@ The agent works on a branch and opens a pull request, or, with **Land on main (n
 
 - **Uptime:** the host checks the live address every five minutes. Two failed checks make Ramu start a **Down:** thread, notify you once, and list the app in **Needs you** with **Open** and **Fix it**. Its agent finds the latest deploy and can offer a rollback, which asks you ([Live address and uptime](deploy.md#live-address-and-uptime)).
 - **Check it daily** in the Live card's menu adds a routine that smoke-tests the app every morning.
-- **Ask Ramu** how the app is doing and it answers with the Live card, in its chat or in a channel.
+- **Ask Ramu** how the app is doing and it answers with the Live card, in a thread or in a channel.
 - **On the phone:** the Work tab shows the same Live cards ([On the phone](deploy.md#on-the-phone)).
 
 ## Coming from an existing project

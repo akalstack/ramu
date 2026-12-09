@@ -9,7 +9,7 @@ apps/web (React UI) ──► apps/desktop (Electron main + preload) ──► @
 
 The UI never touches the filesystem, Git or providers directly. It calls named methods and the server runs them.
 
-In product copy, a conversation and its work is a **thread**, whoever started it: a person, Ramu's chat, a routine or another agent. In code a thread is a `Task` (`tasks.*` and `threads.*` methods) and the agent conversation in it is a session (`agent.*`, `sessionId`). The phone's thread routes say `chat` (`/chat/[id]`).
+In product copy, a conversation and its work is a **thread**, whoever started it: a person, Ramu itself, a routine or another agent. In code a thread is a `Task` (`tasks.*` and `threads.*` methods) and the agent conversation in it is a session (`agent.*`, `sessionId`). The phone's thread routes say `chat` (`/chat/[id]`).
 
 ## Packages
 
@@ -100,7 +100,7 @@ User-facing behavior is in the [browser guide](../guide/browser-and-computer.md#
 | `review/` | Recorded diffs, review state and stats, undo and restore with conflict checks. |
 | `memory/` | Shared memory notes, memory files, learning. |
 | `remote/` | Pairing, devices, network listener and socket, presence announcements, mobile push, host folder browsing. |
-| `background/` | Ramu's chat (`ramuChat.ts`), routines, threads started by agents, people and terminals, here or on another host (`threads.ts`, `remoteThreads.ts`), pull request and issue indexes, activity, keep-awake, app update checks, notices and Resources. |
+| `background/` | Routines, threads started by agents, people and terminals, here or on another host (`threads.ts`, `remoteThreads.ts`), pull request and issue indexes, activity, keep-awake, app update checks, notices and Resources. |
 | `browser/` | Host browser broker and scoped provider tools; no Electron imports. |
 | `computer/` | Computer-use sessions and control leases. |
 | `testDevice/` | iOS Simulators and Android emulators as computer-use backends, with their lifecycle and agent tools. |
@@ -145,7 +145,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `chat/` | Thread chrome shared across views: activity, find, goal bar, questions, notifications. |
 | `composer/` | Message composer, suggestions, attachments, drafts, the offline outbox. |
 | `models/` | Model and reasoning pickers, provider icons and setup. |
-| `ramu/` | The page for Ramu's chat, the host's own thread, and its morning brief. |
+| `ramu/` | Cards of the threads agents start (work cards and requests across projects) and follow-ups. |
 | `work/` | The Work overview, the Issues page and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |
@@ -155,7 +155,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `git/` | Git controls, review chips and diffs, commit dialogs. |
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
-| `navigation/` | The one sidebar (`AppSidebar.tsx`: search, New thread, the places, topics and the threads Ramu looks after) with the hosts footer (`HostsFooter.tsx`), the list column each place draws its list into (`SectionLayout.tsx`), and back and forward. |
+| `navigation/` | The one sidebar (`AppSidebar.tsx`: the Ramu logo with New thread and Search, then the places) with the hosts footer (`HostsFooter.tsx`), the list column each place draws its list into (`SectionLayout.tsx`), and back and forward. |
 | `sidebar/` | **Work**'s thread list (the host's threads by state) with its filter bar, and the Explorer, Source Control and Search panels of the workspace column, each in its own subfolder. |
 | `needs-you/` | The Needs you page (Needs you and Learned), across every connected host. |
 | `liveView/` | Float: the live view card and the window above other apps. |

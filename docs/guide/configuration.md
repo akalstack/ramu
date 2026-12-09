@@ -19,13 +19,13 @@ Settings has four groups, the same on the desktop and the phone (the phone leave
 
 Search at the top of Settings finds any row by its title or related words and opens its section.
 
-**Settings → Appearance → Open Ramu on** chooses what Ramu shows when it starts: **Ramu’s chat** (the default) or **Where you left off**, the page and thread on screen when it closed (on the phone, the tab or thread). It is kept on that device. A link or notification that opens the app goes where it points instead.
+**Settings → Appearance → Open Ramu on** chooses what Ramu shows when it starts: **Where you left off** (the default), the page and thread on screen when it closed (on the phone, the tab or thread), or **Threads**. It is kept on that device. A link or notification that opens the app goes where it points instead.
 
 Each group opens on what needs you there, each with the button that fixes it: a provider that is signed out (**You**), a connector that needs sign-in again or Computer use missing its macOS permissions (**Work and tools**), a linked host running an older Ramu (**Hosts and devices**) and a new Ramu ready to install (**App**). The settings come below. On the phone these lines head each group in the Settings list.
 
 ### What Ramu can do
 
-**Settings → Work and tools → What Ramu can do**, on the desktop and the phone, lists every grant on the host with its state: **Computer use**, **Browser control**, **Let threads use test devices**, **Let threads start threads**, **Default access**, **Keep working while I'm away**, **Notifications**, the **Morning brief**, each connector and each channel. A grant that is set up has a switch; one that isn't has **Set up**, which opens its setting. **Open** (or **Change**, for **Default access**) opens the setting itself. Turning a grant off takes effect at the thread's next step: with **Browser control** off, every browser tool refuses and tells the agent where you turn it back on.
+**Settings → Work and tools → What Ramu can do**, on the desktop and the phone, lists every grant on the host with its state: **Computer use**, **Browser control**, **Let threads use test devices**, **Let threads start threads**, **Default access**, **Keep working while I'm away**, **Notifications**, each connector and each channel. A grant that is set up has a switch; one that isn't has **Set up**, which opens its setting. **Open** (or **Change**, for **Default access**) opens the setting itself. Turning a grant off takes effect at the thread's next step: with **Browser control** off, every browser tool refuses and tells the agent where you turn it back on.
 
 ### Saving changes
 

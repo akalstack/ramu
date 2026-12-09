@@ -12,12 +12,12 @@ Ramu runs the agent tools you already use, with your own accounts.
 | Cursor      | **Login** in Settings (Cursor's browser sign-in), or set `CURSOR_API_KEY`            |
 | Antigravity | Install the Antigravity CLI (`agy` 1.5 or newer), or **Settings → Accounts and providers → Antigravity → Install runtime**; then **Login** |
 
-A new profile opens a four-step setup that ends in Ramu's chat:
+A new profile opens a four-step setup:
 
 1. **Sign in** finds installed tools and offers their sign-ins. Each agent there has a switch to turn it on or off (the same switch as in **Settings → Accounts and providers**), and with more than one on, **Default agent** picks the one new threads start on. Each agent that is on starts on its recommended model and effort: the default agent's is where new threads start, the others are kept as steps in your default model set, so any thread can switch to them. Change them in **Settings → Models**.
 2. **A second look** has one switch, **Review my changes before pull requests** ([Review before pull requests](working-with-agents.md#review-before-pull-requests)). It is on when two providers are signed in, so the review comes from a different model.
 3. **Access** suggests **Auto**, so the provider's own reviewer stops risky commands; a host that already chose another mode keeps it.
-4. **While you're away** keeps the host working when the app is closed (**Keep working while I'm away**: it starts at login where the computer supports it and stays awake while plugged in), turns on notifications, sets the time of the **Morning brief** (08:00 unless you pick another, or **Off**), pairs your phone, and offers the optional [Ramu account](account.md).
+4. **While you're away** keeps the host working when the app is closed (**Keep working while I'm away**: it starts at login where the computer supports it and stays awake while plugged in), turns on notifications, pairs your phone, and offers the optional [Ramu account](account.md).
 
 Everything else keeps its default and changes in Settings. **Settings → Accounts and providers** handles sign-in, accounts, updates and executable paths (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_CURSOR_BIN`, `RAMU_ANTIGRAVITY_BIN`). Ramu stores no provider passwords.
 
@@ -87,7 +87,7 @@ An approval for something that leaves your computer (sending a message or mail, 
 
 ## Usage
 
-**Usage** shows usage across every connected host. On the desktop it is the page **Usage and limits** opens in the [hosts footer](needs-you.md#hosts-footer) at the foot of the sidebar (⌘9); **Show usage** in the command palette opens it too. The footer's list shows each host's plan usage beside it: each provider's fullest window, colored as the limit nears, with its reset time in the tooltip. The page's list has **All accounts**, then each provider and, when a provider has several, its logins, each with its top limit or its cost for the period; choosing one narrows every figure beside it. The page has two tabs:
+**Usage** shows usage across every connected host. On the desktop it opens as one large dialog over the window, from **Usage and limits** in the [hosts footer](needs-you.md#hosts-footer) at the foot of the sidebar (⌘9) or **Show usage** in the command palette; the usage meter in the status bar opens it on **Plan limits**. The footer's list shows each host's plan usage beside it: each provider's fullest window, colored as the limit nears, with its reset time in the tooltip. Its list on the left has **All accounts**, then each provider and, when a provider has several, its logins, each with its top limit or its cost for the period; choosing one narrows every figure beside it. Beside the list are two tabs:
 
 - **Plan limits:** the login cards described under [Plan usage](#plan-usage), with **Show accounts**.
 - **Cost & tokens:** what agents' finished turns and Ramu's own model calls would cost at each model's public API price, beside what API keys were really billed. It shows how much each subscription saved against its price, the daily cost, the tokens (fresh input, cache reads and writes, output) and the cost by model. Each turn or call is counted by the model and login it ran on. **Agents and Ramu** splits the work into agents' turns and **Ramu's own work**: thread titles, commit messages, pull request drafts, branch names, asides, next-message suggestions, change and learning reviews, memory cleanup, tool reviews, theme drafts, page AI, project and model choices and ability checks, each with its own line. A host keeps its own calls for as long as the longest period.

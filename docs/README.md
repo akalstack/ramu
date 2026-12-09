@@ -7,7 +7,7 @@ For people using Ramu.
 - [Install and update](guide/install.md): Homebrew, the install script, Linux repositories, Windows, phone and server, and checking a download.
 - [Providers](guide/providers.md): set up Claude Code, Codex, OpenCode, Cursor or Antigravity.
 - [Agents](guide/working-with-agents.md): models, fallback, sub-agents, review before pull requests and work across threads and hosts.
-- [Ramu, Work and Needs you](guide/needs-you.md): the sidebar and its places, search, Ramu's chat, every thread and what needs you.
+- [Work and Needs you](guide/needs-you.md): the sidebar and its places, search, every thread and what needs you.
 - [Browser, computer use and test devices](guide/browser-and-computer.md): what agents can drive, and Float.
 - [Goals](guide/goals.md): keep a thread working toward an objective across turns.
 - [Background work](guide/background-work.md): threads, terminals and routines that keep running with the window closed.
@@ -16,7 +16,7 @@ For people using Ramu.
 - [Identities and moving settings](guide/identities.md): work and personal accounts picked per project, and settings copied between hosts.
 - [Plugins](guide/plugins.md): install packages from Ramu's plugin index and others (skills, MCP servers, a credential and a CLI in one step), or build one.
 - [Connectors](guide/connectors.md): sign in to Jira, Linear, Google and Microsoft, add MCP servers, and link chat apps as channels.
-- [Channels](guide/channels.md): reach Ramu's chat from Telegram, Discord, Slack or WhatsApp, with an allowlist, groups and status reactions.
+- [Channels](guide/channels.md): reach Ramu from Telegram, Discord, Slack or WhatsApp, a thread per conversation, with an allowlist, groups and status reactions.
 - [Shipping an app](guide/shipping.md): from one sentence to a live app with CI, previews and uptime.
 - [Deploying an app](guide/deploy.md): agents deploy to your own hosting account; production asks first, and the live app is watched.
 - [GitHub, GitLab, Bitbucket and Azure DevOps](guide/git-hosting.md): sign-ins, pull requests and reviews.

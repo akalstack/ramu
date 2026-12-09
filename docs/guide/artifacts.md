@@ -1,6 +1,6 @@
 # Artifacts
 
-An **artifact** is something an agent makes for you to keep: a Page you work with or a Doc you read. Ramu's chat and any thread can show one. It appears above the agent's reply with **Open**, is listed under **Docs** on the desktop and **Artifacts** on the phone, opens without its thread, changes by asking in any thread, and can keep records and use your host's AI when you allow it. Its controls run locally with no further model call.
+An **artifact** is something an agent makes for you to keep: a Page you work with or a Doc you read. Any thread can show one. It appears above the agent's reply with **Open**, is listed under **Docs** on the desktop and **Artifacts** on the phone, opens without its thread, changes by asking in any thread, and can keep records and use your host's AI when you allow it. Its controls run locally with no further model call.
 
 For a quick choice, a short form or a status summary used once in the conversation, the agent shows a [card](working-with-agents.md#cards-in-a-thread) instead, drawn with the app's own controls.
 
@@ -26,7 +26,7 @@ Records, AI and the other capabilities below are for pages.
 
 ## Who it belongs to
 
-An artifact made in Ramu's chat is yours and in no project, unless you named a project when asking. One made in a thread belongs to that thread's project. Either way it has its own daily AI allowance.
+An artifact made in a thread with no project is yours and in no project, unless you named a project when asking. One made in a project's thread belongs to that project. Either way it has its own daily AI allowance.
 
 An artifact has no timer of its own. To update one every morning or when something happens, ask for a [routine](background-work.md#routines) whose run changes it. Each run that changes it adds a version.
 
@@ -55,7 +55,7 @@ On the phone, **Add to Home Screen or share** shares a `ramu://artifact/…` lin
 - **Changing it:** **Ask about this** starts a thread with the artifact attached, and any thread can update an artifact by name. **Edit** lets you point at an element and say what to change, and the agent gets its screenshot, text and markup. **Versions** shows each version's phone and desktop screenshots with what changed, and **Restore** brings one back as the newest.
 - **Errors:** a script error on any device reaches the host with the version and the steps before it. **Fix this** on the artifact starts a thread where the agent reproduces it and shows a fix.
 - **Checks that stay:** the checks a version passed run again on every revision, so a change that breaks an existing control is caught before it's shown.
-- **Duplicate** copies an artifact's code (or a doc's Markdown) and capabilities without its records, values or history. **Import an artifact…** under Artifacts does the same with a share link from another host this desktop is connected to. **Pin to top**, **Rename** and **Delete artifact** are in its menu (Pin is in the phone's menu too). **Rename** changes its name and emoji; the emoji button opens the same picker as a topic's, with emoji by group and a field for any other. On the phone, the emoji beside the name in **Artifact settings** opens it. Deleting removes its records, photos, runs and share links, and threads keep their cards marked **Artifact deleted**.
+- **Duplicate** copies an artifact's code (or a doc's Markdown) and capabilities without its records, values or history. **Import an artifact…** under Artifacts does the same with a share link from another host this desktop is connected to. **Pin to top**, **Rename** and **Delete artifact** are in its menu (Pin is in the phone's menu too). **Rename** changes its name and emoji; the emoji button opens an emoji picker, with emoji by group and a field for any other. On the phone, the emoji beside the name in **Artifact settings** opens it. Deleting removes its records, photos, runs and share links, and threads keep their cards marked **Artifact deleted**.
 
 ## Pinned pages
 
@@ -102,7 +102,7 @@ On the phone, an artifact run that keeps working shows as a Live Activity on iOS
 
 Agents read how to make artifacts from `tool_guide`, which returns Ramu's full guide to artifacts, the browser, the computer or test devices when an agent needs it, so threads that never use them stay small. They use `artifact_preview` to test a page (one HTML file up to 512 KB, a few static `files`, or a `folder` they built) or a doc (`kind: "doc"`, Markdown in `source`, up to 200 KB). Every Mermaid block of a doc must parse, and every heading must have its own anchor (no empty headings, no two with the same name, and every `#link` reaches one). Preview clicks the declared controls in a headless browser, screenshots phone and desktop widths, and reports script errors and failed checks. A revision passes `previous` and a short `changes` sentence. Checks kept with the previous version run again unless dropped on purpose.
 
-- `artifact_show`, from Ramu's chat or any thread, shows and keeps an artifact: a checked preview's `previewId`, or the page's `html`, a doc's `markdown` or the `path` of an `.html` or `.md` file in the thread's folder, with a `title` and one emoji `icon`. It refuses one whose checks fail. `artifact: "<id>"` with `changes` adds a version to an existing artifact, and `project` names the project for one made in Ramu's chat.
+- `artifact_show`, from any thread, shows and keeps an artifact: a checked preview's `previewId`, or the page's `html`, a doc's `markdown` or the `path` of an `.html` or `.md` file in the thread's folder, with a `title` and one emoji `icon`. It refuses one whose checks fail. `artifact: "<id>"` with `changes` adds a version to an existing artifact, and `project` names the project for one made in a thread with no project.
 - `artifact_publish` shows a checked preview in its thread only, kept as an artifact with `artifact: true`.
 - `artifact_get` lists the artifacts, or reads one's kind, sources, capabilities and last error. `artifact_records` queries, adds or updates its records, `artifact_run` starts one of its runs, and `artifact_published` records where it's live. `artifact_read` and `artifact_versions` read a thread's own artifacts.
 - Capabilities are declared in `ramu.json` or a `<meta name="ramu-capabilities">` tag and used through `window.ramuContent`: `records`, `ai.ask`, `ai.run`, `ai.tool`, `ai.image`, `pickImage`, `files`, `notify`, `folder`, `ramu`, `services`, `mail`, `calendar`, `refresh` and `startThread`, and a pinned card reads the page's `.stat` tiles (named by `summary`). `ai.image(prompt)` returns a picture as a data URL, made by a signed-in provider with image generation through the same routing threads use ([Abilities](working-with-agents.md#abilities)), and counts against the artifact's daily AI budget. The AI grant is the approval, and only the prompt is sent. Preview answers these from an in-frame fake so checks can exercise them.
