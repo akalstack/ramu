@@ -21,6 +21,7 @@ import {
 import { ChevronDown, Gauge, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { deviceStorage } from '../deviceStorage'
+import { USAGE_VIEW_KEY } from './showUsage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { PageHeader } from '@/components/page-header'
@@ -127,8 +128,7 @@ function useCostReports(days: Range) {
   return state
 }
 
-/** Where this device keeps the page's period and filters. */
-const VIEW_KEY = 'usage-view'
+const VIEW_KEY = USAGE_VIEW_KEY
 
 const TABS = ['limits', 'cost'] as const
 type UsageTab = (typeof TABS)[number]
@@ -140,11 +140,6 @@ interface UsageView {
   filter: CostFilter
   /** One host's work only; null adds every connected host. */
   host: string | null
-}
-
-/** Makes Usage open on this tab next, as the status bar's meter opens it on Plan limits. */
-export function rememberUsageTab(tab: UsageTab): void {
-  deviceStorage.setItem(VIEW_KEY, JSON.stringify({ ...readView(), tab }))
 }
 
 function readView(): UsageView {
