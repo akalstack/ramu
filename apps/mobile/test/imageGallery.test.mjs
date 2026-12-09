@@ -6,12 +6,20 @@ import {
   detailScale,
   dismisses,
   doubleTapScale,
+  fitBox,
+  focalOffset,
   galleryOrder,
   imageExtension,
   imageSource,
   maxScale,
+  pageAfterSwipe,
   panLimit,
   restBox,
+  rubberBand,
+  rubberScale,
+  settleZoom,
+  splitPastEdge,
+  zoomAt,
 } from '../src/runtime/imageGallery.ts'
 
 test('the viewer swipes through a thread’s images in reading order, each once', () => {
@@ -65,7 +73,7 @@ test('share and save find each image’s file the way it is held', () => {
   assert.equal(imageExtension('ph://ABC'), 'png')
 })
 
-test('a pinch stops at fit and at the closest zoom instead of going past them', () => {
+test('a zoom settles back between fit and the closest zoom', () => {
   assert.equal(clampScale(0.6), 1)
   assert.equal(clampScale(2.5), 2.5)
   assert.equal(clampScale(6), 5)
@@ -94,4 +102,77 @@ test('a zoomed image is drawn at its own detail, within what the phone can hold'
   assert.equal(detailScale(300, 900), 1)
   assert.equal(detailScale(12_000, 900), 4)
   assert.equal(detailScale(0, 900), 1)
+})
+
+test('a pinch past fit or the closest zoom stretches, ever more slowly, instead of stopping dead', () => {
+  assert.equal(rubberScale(2), 2)
+  assert.ok(rubberScale(0.5) < 1 && rubberScale(0.5) > 0.5)
+  assert.ok(rubberScale(0.25) < rubberScale(0.5))
+  assert.ok(rubberScale(10, 5) > 5 && rubberScale(10, 5) < 10)
+  assert.ok(rubberScale(20, 5) > rubberScale(10, 5))
+  // A drag past an edge moves less than the finger, and never snaps back past the edge.
+  assert.equal(rubberBand(50, 100, 400), 50)
+  assert.equal(rubberBand(-100, 100, 400), -100)
+  const past = rubberBand(200, 100, 400)
+  assert.ok(past > 100 && past < 200)
+  assert.equal(rubberBand(-200, 100, 400), -past)
+  assert.ok(rubberBand(40, 0, 400) < 40)
+})
+
+test('a pinch keeps the point between the fingers under them as the image grows and they move', () => {
+  // Fingers 100 to the right of centre on an image at fit: doubling moves the image 100 left to keep that point.
+  assert.equal(focalOffset(0, 100, 100, 1, 2), -100)
+  // The fingers moving 30 to the right while pinching carry the image with them.
+  assert.equal(focalOffset(0, 100, 130, 1, 2), -70)
+  // At the same zoom a moving focal point simply pans.
+  assert.equal(focalOffset(-40, 0, 25, 3, 3), -15)
+})
+
+test('a double tap zooms in on the spot tapped, as far as the image edges allow', () => {
+  const fit = { width: 400, height: 300 }
+  const view = { width: 400, height: 800 }
+  assert.deepEqual(zoomAt({ x: 0, y: 0 }, 2.5, fit, view), { scale: 2.5, x: 0, y: 0 })
+  const zoomed = zoomAt({ x: 100, y: 50 }, 2.5, fit, view)
+  assert.equal(zoomed.x, -150)
+  // 300 × 2.5 = 750 still fits the screen's 800, so the image stays centred top to bottom.
+  assert.ok(zoomed.y === 0)
+  // A tap at the very edge stops where the image's edge meets the screen's.
+  assert.equal(zoomAt({ x: 200, y: 0 }, 2.5, fit, view).x, -panLimit(400, 400, 2.5))
+})
+
+test('a pinch let go comes back within bounds around the fingers, or all the way to fit', () => {
+  const fit = { width: 400, height: 300 }
+  const view = { width: 400, height: 800 }
+  assert.deepEqual(settleZoom({ scale: 0.7, x: 30, y: -20 }, { x: 0, y: 0 }, fit, view), { scale: 1, x: 0, y: 0 })
+  // Past the closest zoom it shrinks back around the fingers rather than the centre.
+  const back = settleZoom({ scale: 6, x: -300, y: 0 }, { x: 100, y: 0 }, fit, view, 5)
+  assert.equal(back.scale, 5)
+  assert.equal(back.x, focalOffset(-300, 100, 100, 6, 5))
+  // A zoom moved past an edge comes back to it.
+  assert.deepEqual(settleZoom({ scale: 2, x: 900, y: 50 }, { x: 0, y: 0 }, fit, view), { scale: 2, x: 200, y: 0 })
+})
+
+test('a zoomed image moves to its edge and only what goes past it turns the page', () => {
+  assert.deepEqual(splitPastEdge(80, 100), { offset: 80, past: 0 })
+  assert.deepEqual(splitPastEdge(-160, 100), { offset: -100, past: -60 })
+  assert.deepEqual(splitPastEdge(30, 0), { offset: 0, past: 30 })
+})
+
+test('a swipe turns the page when it went halfway or was flicked, never past the ends', () => {
+  assert.equal(pageAfterSwipe(1, 3, -50, 0, 400), 1)
+  assert.equal(pageAfterSwipe(1, 3, -250, 0, 400), 2)
+  assert.equal(pageAfterSwipe(1, 3, -40, -800, 400), 2)
+  assert.equal(pageAfterSwipe(1, 3, 40, 800, 400), 0)
+  // A flick back the other way keeps the page.
+  assert.equal(pageAfterSwipe(1, 3, -120, 800, 400), 1)
+  assert.equal(pageAfterSwipe(0, 3, 300, 900, 400), 0)
+  assert.equal(pageAfterSwipe(2, 3, -300, -900, 400), 2)
+})
+
+test('an image fits whole in its room, tall or wide, and fills it until its size is known', () => {
+  const rest = { width: 400, height: 600 }
+  assert.deepEqual(fitBox(rest, { width: 1000, height: 3000 }), { width: 200, height: 600 })
+  assert.deepEqual(fitBox(rest, { width: 2000, height: 500 }), { width: 400, height: 100 })
+  assert.deepEqual(fitBox(rest, null), rest)
+  assert.deepEqual(fitBox(rest, { width: 0, height: 0 }), rest)
 })

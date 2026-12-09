@@ -52,6 +52,17 @@ export function restBox(
   }
 }
 
+/** The image's size at rest, fitted whole inside `rest`; until its own size is known, the room itself. */
+export function fitBox(
+  rest: { width: number; height: number },
+  image: { width: number; height: number } | null,
+): { width: number; height: number } {
+  const ratio = image && image.width > 0 && image.height > 0 ? image.width / image.height : rest.width / rest.height
+  return ratio > rest.width / rest.height
+    ? { width: rest.width, height: rest.width / ratio }
+    : { width: rest.height * ratio, height: rest.height }
+}
+
 /** The most an image is drawn above its resting size for detail, which bounds the memory it takes. */
 const MAX_DETAIL = 4
 
@@ -78,10 +89,98 @@ export function clamp(value: number, limit: number): number {
   return Math.min(limit, Math.max(-limit, value))
 }
 
-/** A pinch stops at fit and at the closest zoom, so there is nothing to spring back from when the fingers lift. */
+/** Where a zoom settles once the fingers lift: back to fit below it, back to the closest zoom past it. */
 export function clampScale(scale: number, most = MAX_SCALE): number {
   'worklet'
   return Math.min(most, Math.max(1, scale))
+}
+
+/** How stiffly a pinch resists past fit or the closest zoom: 0 holds it, 1 follows the fingers. */
+const SCALE_GIVE = 0.35
+
+/** A pinch past fit or the closest zoom still moves, ever more slowly, then springs back when the fingers lift. */
+export function rubberScale(scale: number, most = MAX_SCALE): number {
+  'worklet'
+  if (scale > most) return most * Math.pow(scale / most, SCALE_GIVE)
+  if (scale < 1) return Math.pow(Math.max(scale, 0.01), SCALE_GIVE)
+  return scale
+}
+
+/** A drag past an edge moves less the further it goes, as a scroll view does at its ends. */
+export function rubberBand(value: number, limit: number, dimension: number): number {
+  'worklet'
+  const past = Math.abs(value) - limit
+  if (past <= 0) return value
+  const give = (1 - 1 / ((past * 0.55) / Math.max(1, dimension) + 1)) * dimension
+  return Math.sign(value) * (limit + give)
+}
+
+/**
+ * The image's offset that keeps the point first under the fingers under them now: it grows around that point by
+ * `scale / startScale` and follows the fingers as they move. Points are measured from the screen's centre.
+ */
+export function focalOffset(start: number, startFocal: number, focal: number, startScale: number, scale: number) {
+  'worklet'
+  return focal - (startFocal - start) * (scale / startScale)
+}
+
+/**
+ * A sideways drag on a zoomed image: the image moves as far as its edge, and what goes past the edge turns the page
+ * instead.
+ */
+export function splitPastEdge(value: number, limit: number): { offset: number; past: number } {
+  'worklet'
+  const offset = clamp(value, limit)
+  return { offset, past: value - offset }
+}
+
+/** A page swipe turns the page when it went half a page, or was flicked that way; never past the first or last. */
+export function pageAfterSwipe(page: number, count: number, dragX: number, velocityX: number, width: number): number {
+  'worklet'
+  let next = page
+  if (dragX < -width / 2 || (dragX < -10 && velocityX < -500)) next = page + 1
+  else if (dragX > width / 2 || (dragX > 10 && velocityX > 500)) next = page - 1
+  return Math.min(count - 1, Math.max(0, next))
+}
+
+type Zoom = { scale: number; x: number; y: number }
+
+/**
+ * Where a zoom comes to rest after a pinch: the scale back within fit and `most`, shrunk or grown around `focal` (the
+ * point between the fingers, from the screen's centre), and moved back inside the image's edges.
+ */
+export function settleZoom(
+  zoom: Zoom,
+  focal: { x: number; y: number },
+  fit: { width: number; height: number },
+  view: { width: number; height: number },
+  most = MAX_SCALE,
+): Zoom {
+  'worklet'
+  const scale = clampScale(zoom.scale, most)
+  if (scale <= 1) return { scale: 1, x: 0, y: 0 }
+  const x = focalOffset(zoom.x, focal.x, focal.x, zoom.scale, scale)
+  const y = focalOffset(zoom.y, focal.y, focal.y, zoom.scale, scale)
+  return {
+    scale,
+    x: clamp(x, panLimit(fit.width, view.width, scale)),
+    y: clamp(y, panLimit(fit.height, view.height, scale)),
+  }
+}
+
+/** A double tap from fit zooms to `scale` with the tapped point (from the screen's centre) kept under the finger. */
+export function zoomAt(
+  point: { x: number; y: number },
+  scale: number,
+  fit: { width: number; height: number },
+  view: { width: number; height: number },
+): Zoom {
+  'worklet'
+  return {
+    scale,
+    x: clamp(focalOffset(0, point.x, point.x, 1, scale), panLimit(fit.width, view.width, scale)),
+    y: clamp(focalOffset(0, point.y, point.y, 1, scale), panLimit(fit.height, view.height, scale)),
+  }
 }
 
 /** A downward drag far enough, or flicked fast enough, closes the viewer, as in Photos. */
