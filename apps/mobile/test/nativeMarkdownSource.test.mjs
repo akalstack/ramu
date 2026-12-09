@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../src/runtime/nativeMarkdownSource.ts'
+import {
+  copiedMarkdown,
+  markdownFileHrefs,
+  nativeMarkdownSource,
+  quoteLink,
+  splitCodeFences,
+} from '../src/runtime/nativeMarkdownSource.ts'
 
 test('file and skill references become links the native view can open; code keeps them as written', () => {
   assert.equal(
@@ -85,4 +91,13 @@ test('a path the host does not find stays code, and a link to one keeps only its
     'Open [@src/app.ts](ramu-file:src%2Fapp.ts) and `src/app.ts`',
   )
   assert.deepEqual(markdownFileHrefs('```\n`src/app.ts`\n```\n`[x](a/b.ts)`'), [])
+})
+
+test('Copy as Markdown gives back references, file paths and links as written, not the view’s own links', () => {
+  const written =
+    'Read @src/app.ts with $review, then `src/lib/a.ts` and [the guide](docs/guide.md). See https://x.dev.'
+  assert.equal(copiedMarkdown(nativeMarkdownSource(written)), written)
+  assert.equal(copiedMarkdown(quoteLink('Use a queue here', 0)), 'Use a queue here')
+  assert.equal(copiedMarkdown('A ==match== here', true), 'A match here')
+  assert.equal(copiedMarkdown('Keep a == b == c'), 'Keep a == b == c')
 })
