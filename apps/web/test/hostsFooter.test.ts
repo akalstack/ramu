@@ -111,7 +111,7 @@ it('lists paired phones, not paired computers or hosts', () => {
   expect(html).not.toContain('Cloud box')
 })
 
-it('holds Usage and limits, phone pairing, managing hosts and Settings with who is signed in', () => {
+it('holds phone pairing, managing hosts and Settings with who is signed in, leaving Usage and limits to the rail', () => {
   state.computers = [computer('local', 'MacBook', 'connected')]
   state.account = {
     signedIn: true,
@@ -119,8 +119,8 @@ it('holds Usage and limits, phone pairing, managing hosts and Settings with who 
   } as AccountStatus
   const html = render()
   expect(html).toContain('aria-label="Hosts: MacBook, online"')
-  for (const label of ['Usage and limits', 'Connect a phone', 'Manage hosts…', 'Settings', 'ada@example.com'])
-    expect(html).toContain(label)
+  for (const label of ['Connect a phone', 'Manage hosts…', 'Settings', 'ada@example.com']) expect(html).toContain(label)
+  expect(html).not.toContain('Usage and limits')
 })
 
 const renderRail = (usageOpen = false) =>

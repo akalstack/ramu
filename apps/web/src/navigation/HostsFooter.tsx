@@ -8,7 +8,7 @@ import { Button } from '@/components/desktop-button'
 import { DeviceIcon } from '@/components/device-icon'
 import { MeterTrack, USAGE_FILL } from '@/components/meter'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ChartColumn, Gauge, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
+import { Gauge, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { invoke } from '../ipc'
@@ -27,9 +27,9 @@ const openSettings = (section: string) =>
 
 /**
  * The sidebar's foot: where the work runs. Its pill says how many hosts are online and opens one popover with each
- * host's status and plan usage, the paired phones and Connect a phone, Usage and limits, managing hosts, and Settings
- * (with the account signed in). Settings also keeps its own gear beside the pill, since it is opened often. In the rail,
- * Usage and limits gets its own gauge above the pill too, so a limit coming up is one click and one glance away.
+ * host's status and plan usage, the paired phones and Connect a phone, managing hosts, and Settings (with the account
+ * signed in). Settings also keeps its own gear beside the pill, since it is opened often. Usage and limits is the rail's
+ * gauge above the pill, so a limit coming up is one click and one glance away.
  */
 export function HostsFooter({
   collapsed,
@@ -144,7 +144,6 @@ export function HostsFooter({
             onClick={close(() => window.dispatchEvent(new Event('ramu:connect-phone')))}
           />
           <Separator />
-          <MenuButton icon={<ChartColumn size={15} />} label={t('Usage and limits')} onClick={close(onUsage)} />
           <MenuButton
             icon={<SlidersHorizontal size={15} />}
             label={t('Manage hosts…')}
