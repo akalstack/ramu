@@ -30,7 +30,11 @@ export type HostDestination =
    */
   | { kind: 'alert'; taskId: string; sessionId?: string; requestId?: string }
   | { kind: 'project'; projectId: string }
-  | { kind: 'new'; projectId?: string }
+  /**
+   * The new-thread screen. `topicId` is the chat the thread will belong to: a topic, or the main chat with null (as
+   * when it is left out).
+   */
+  | { kind: 'new'; projectId?: string; topicId?: string | null }
   | { kind: 'needs-you' }
   | { kind: 'ramu' }
   | { kind: 'host' }
@@ -58,7 +62,7 @@ export function isHostDestination(value: unknown): value is HostDestination {
     case 'project':
       return id('projectId')
     case 'new':
-      return d.projectId === undefined || id('projectId')
+      return (d.projectId === undefined || id('projectId')) && (d.topicId == null || id('topicId'))
     case 'needs-you':
     case 'ramu':
     case 'host':

@@ -51,6 +51,7 @@ import { NO_PROJECT } from '@ramu/shared/types'
 import { ownHostId } from '../hosts'
 import { TopicNameDialog, useMainChatMenu, useTopicCalls, useTopicMenu } from './TopicTabs'
 import { selectTopic, useRamuTopics, useTopicFolders } from './topics'
+import { shownTopic } from '../work/newThreadChat'
 import { openTopicDraft } from './topicDraft'
 import { moveHost, ramuHosts } from './hostGroups'
 import { deviceStorage } from '../deviceStorage'
@@ -673,7 +674,8 @@ function NewTopicButton({ label, onClick }: { label: string; onClick: () => void
 
 /**
  * The + on a host's header: New thread in one of the host's projects or none (the normal new-thread screen, no Ramu
- * turn), New topic, and Add project…, all on that host, so nothing has to be switched first.
+ * turn), New topic, and Add project…, all on that host, so nothing has to be switched first. The thread goes in the
+ * topic shown in the center, else in the main chat.
  */
 function HostNewMenu({
   hostId,
@@ -690,11 +692,12 @@ function HostNewMenu({
   useLanguage()
   const { select } = useHostSelection()
   const addProject = useAddProject(hostId)
+  const topics = useRamuTopics(hostId).data ?? []
   const threads = newThreadItems({
     sources: [{ host: hostId, projects }],
     computers: [{ id: hostId, name: hostName, status: 'connected' }],
     noProjectHost: hostId,
-    start: ({ host, projectId }) => select(host, { kind: 'new', projectId }),
+    start: ({ host, projectId }) => select(host, { kind: 'new', projectId, topicId: shownTopic(host, topics) }),
   }).filter((entry) => !entry.separator)
   const items: MenuEntry[] = [
     { key: 'threads', heading: t('New thread') },

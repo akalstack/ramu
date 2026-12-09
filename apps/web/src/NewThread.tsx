@@ -23,6 +23,7 @@ import {
   FolderClosed,
   GitBranch,
   Laptop,
+  MessageCircle,
   Monitor,
   Network,
   Settings,
@@ -76,6 +77,10 @@ import { loadRouteChoice, saveRouteChoice, type RouteCandidate } from './compose
 import { useAgentDraft } from './composer/useAgentDraft'
 import { clearWorkspaceDraft } from './composer/workspaceDraft'
 import { useHost } from './workspace/HostProvider'
+import { useRamuTopics } from './ramu/topics'
+import { TopicMark } from './ramu/TopicSettings'
+import { openChat, setNewThreadChat, useNewThreadChat } from './work/newThreadChat'
+import { mainChatTitle } from '@ramu/shared/workThreads'
 import { useAddProject } from './workspace/addProject'
 import { askDelivery } from './live/DeliveryDialogs'
 import { useHostSelection } from './workspace/HostSelection'
@@ -318,6 +323,10 @@ export function NewThread({
   const host = useHost()
   const runtime = useHostRuntime()
   const addProject = useAddProject()
+  // Every thread belongs to one chat: the one New thread was opened from, the main chat by default.
+  const chatTopics = useRamuTopics(host.id).data ?? []
+  const chatTopic = chatTopics.find((topic) => topic.id === openChat(useNewThreadChat(host.id), chatTopics))
+  const mainChatName = mainChatTitle(ws.tasks) || t('Main chat')
   const [folderOver, setFolderOver] = useState(false)
   const auto = projectId === AUTO_PROJECT
   // Start something new: the next message starts in No project and asks the agent to create the project.
@@ -837,6 +846,11 @@ export function NewThread({
         threadModel: threadWorkModel(sendSettings),
       })
       created = task.id
+      // Only the link: the chat lists it and may act on it, but gets no reports until it does.
+      if (chatTopic)
+        await host
+          .invoke('ramuChat.linkThread', task.id, chatTopic.id)
+          .catch((e: unknown) => notifyError(errorText(e), t('New thread')))
       opening = { ...opening, settings: sendSettings }
       startingThreads.set(task.id, opening)
       // Outside Auto the destination is already known, so the thread opens now and shows its first message while
@@ -870,6 +884,7 @@ export function NewThread({
       created = null
       creationRequest.current = null
       setStartingNew(false)
+      setNewThreadChat(host.id, null)
       setNewProject(EMPTY_PROJECT_DRAFT)
       madeProject.current = null
       clearDraftDestination(hostStorageFor(host.id))
@@ -1198,6 +1213,42 @@ export function NewThread({
                     carryMessage()
                     onProjectChange(id)
                   }}
+                />
+                <Menu
+                  label={t('The chat this thread belongs to')}
+                  className={`${CHIP} max-w-[220px]`}
+                  icon={
+                    <>
+                      {chatTopic ? (
+                        chatTopic.icon ? (
+                          <span className="text-[13px] leading-none" aria-hidden="true">
+                            {chatTopic.icon}
+                          </span>
+                        ) : (
+                          <TopicMark topic={chatTopic} size={13} />
+                        )
+                      ) : (
+                        <MessageCircle size={13} />
+                      )}{' '}
+                      <span className="chip-label truncate">
+                        {t('In {0}', { 0: chatTopic?.title ?? mainChatName })}
+                      </span>
+                    </>
+                  }
+                  items={[
+                    {
+                      key: 'main',
+                      label: mainChatName,
+                      selected: !chatTopic,
+                      onSelect: () => setNewThreadChat(host.id, null),
+                    },
+                    ...chatTopics.map((topic) => ({
+                      key: topic.id,
+                      label: topic.icon ? `${topic.icon} ${topic.title}` : topic.title,
+                      selected: chatTopic?.id === topic.id,
+                      onSelect: () => setNewThreadChat(host.id, topic.id),
+                    })),
+                  ]}
                 />
                 {!general && (
                   <Menu

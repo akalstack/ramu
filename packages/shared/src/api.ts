@@ -1961,6 +1961,11 @@ export interface RamuMethods extends ArtifactMethods {
   'ramuChat.topicReopen'(topicId: string): import('./types/workspace').RamuTopic
   /** Moves threads into a topic, or back to the main chat with null. */
   'ramuChat.topicMove'(taskIds: string[], topicId: string | null): import('./types/workspace').RamuTopic | null
+  /**
+   * Puts a thread the person started in its chat: a topic, or the main chat with null. It is listed there and in that
+   * chat's scope, with no card and no reports: the chat follows it only once its agent acts on it.
+   */
+  'ramuChat.linkThread'(taskId: string, topicId: string | null): void
   /** The folders of Ramu's list on this host, in order. */
   'ramuChat.topicFolders'(): import('./types/workspace').TopicFolder[]
   /** Makes a folder at the end of Ramu's list, holding the topics named. */

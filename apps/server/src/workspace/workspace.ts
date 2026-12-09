@@ -73,7 +73,8 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   CASE WHEN EXISTS (SELECT 1 FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id)
     OR EXISTS (SELECT 1 FROM ramu_topics f WHERE f.task_id = t.id) THEN 'ramu-chat' END AS kind,
   (SELECT json_object('id', f.id, 'title', f.title) FROM ramu_topics f
-    WHERE f.task_id = t.id OR f.id = (SELECT m.topic_id FROM ramu_topic_threads m WHERE m.task_id = t.id)) AS topic,
+    WHERE f.task_id = t.id
+      OR (f.closed_at IS NULL AND f.id = (SELECT m.topic_id FROM ramu_topic_threads m WHERE m.task_id = t.id))) AS topic,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
   (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),

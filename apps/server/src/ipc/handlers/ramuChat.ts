@@ -307,6 +307,10 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.array(id).min(1).max(200), id.nullable()]),
       run: (taskIds: string[], topicId: string | null) => topics().move(taskIds, topicId),
     },
+    'ramuChat.linkThread': {
+      args: z.tuple([id, id.nullable()]),
+      run: (taskId: string, topicId: string | null) => topics().link(taskId, topicId),
+    },
     'ramuChat.topicFolders': {
       args: z.tuple([]),
       run: () => ctx.ramuTopics?.folders() ?? [],

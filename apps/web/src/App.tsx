@@ -102,6 +102,7 @@ import {
   type Section,
 } from '@ramu/shared/sections'
 import { selectTopic, useRamuTopics, useSelectedTopic } from './ramu/topics'
+import { setNewThreadChat, shownTopic } from './work/newThreadChat'
 import { discardTopicDraft, useTopicDraft } from './ramu/topicDraft'
 import { TopicDraftView } from './ramu/TopicDraftView'
 import { setShownRamuChat } from './ramu/shownChat'
@@ -248,6 +249,10 @@ function Shell() {
   const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
   const topicId = useSelectedTopic(shownHost)
+  // ⌘N puts its thread in the topic on screen, as that topic's own New thread does, else in the main chat.
+  const ramuTopics = useRamuTopics(shownHost, shownHostStatus !== 'offline')
+  const chatTopics = ramuTopics.data
+  const newThreadIn = (host: string) => (host === shownHost ? shownTopic(host, chatTopics ?? []) : null)
   const navHistory = useNavHistory({
     ws,
     location: {
@@ -427,8 +432,12 @@ function Shell() {
         {
           ...ws,
           newTask: (projectId) => {
-            if (projectId === undefined && computers?.scope) select(computers.scope, { kind: 'new' })
-            else ws.newTask(projectId)
+            if (projectId === undefined && computers?.scope)
+              select(computers.scope, { kind: 'new', topicId: newThreadIn(computers.scope) })
+            else {
+              setNewThreadChat(shownHost, newThreadIn(shownHost))
+              ws.newTask(projectId)
+            }
           },
         },
         {
@@ -447,8 +456,9 @@ function Shell() {
             const action = newActionOf(section)
             if (action === 'topic') window.dispatchEvent(new Event('ramu:new-topic'))
             else if (action === 'routine') setCreateRoutineRequested(true)
-            else if (computers?.scope) select(computers.scope, { kind: 'new' })
+            else if (computers?.scope) select(computers.scope, { kind: 'new', topicId: newThreadIn(computers.scope) })
             else {
+              setNewThreadChat(shownHost, newThreadIn(shownHost))
               if (section !== 'threads') ws.showSection('projects')
               ws.newTask()
             }
@@ -531,6 +541,7 @@ function Shell() {
       computers?.scope,
       select,
       hostInvoke,
+      chatTopics,
       language,
       actionContext,
       section,
@@ -624,7 +635,6 @@ function Shell() {
   const ramuChat = useRamuChat(ramuPage)
   // A topic tab shows that topic's own chat in the same place; the main chat is the first tab.
   // The sidebar lists the topics in every place, so they load whatever is on screen.
-  const ramuTopics = useRamuTopics(shownHost, shownHostStatus !== 'offline')
   const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
   // + New topic's draft stands in for the chat until its first message makes the topic; leaving Ramu's chat, or this
   // host, lets it go.

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { ownHostId } from '../hosts'
+import { setNewThreadChat } from '../work/newThreadChat'
 import { notifyError } from '../chat/Notifications'
 import { t } from '../i18n'
 import { useComputers } from './computers'
@@ -88,6 +89,8 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       // Until then the shell keeps showing the host it had.
       if (status !== 'connected') setActiveHost(host)
     }
+    // The chat the new thread belongs to: the one it was asked from, else the main chat.
+    if (destination.kind === 'new') setNewThreadChat(host, destination.topicId ?? null)
     // Decided when the store is available, not here: on a first switch it has not loaded yet.
     setPending({ seq: ++sequence.current, host, destination, refreshed: false })
   }, [])

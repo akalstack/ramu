@@ -1916,8 +1916,10 @@ ${ORCHESTRATOR_DECISIONS}`,
           const relation = this.related(caller.taskId).find((entry) => entry.taskId === threadId)?.relation
           const related = !!relation
           const callerTask = this.workspace.getTask(caller.taskId)
-          // Ramu's chat manages the host: it may message any thread here, and follows the ones it did not start.
+          // Ramu's chat manages the host: it may message any thread here, and follows the ones that do not report to it yet,
+          // such as threads the person started in it, which belong to it without reporting there.
           const chat = isRamuChat(callerTask)
+          const follows = chat && !this.reportsTo(caller.taskId, threadId)
           const mode = messageMode(asked, { chat, relation })
           const part = CARD_PART.exec(threadId)
           if (part) {
@@ -1980,7 +1982,7 @@ ${ORCHESTRATOR_DECISIONS}`,
                 },
               },
             ])
-            if (!related && chat) this.follow(caller.taskId, threadId, target)
+            if (follows) this.follow(caller.taskId, threadId, target)
             this.changed()
             return {
               sent: true,
@@ -1999,7 +2001,7 @@ ${ORCHESTRATOR_DECISIONS}`,
               throw new Error('That thread has more access than this one, so only the person can message it.')
             this.countMessage(sessionId, text, threadId)
             const followers =
-              related || !chat || waiting.followers?.includes(caller.taskId)
+              !follows || waiting.followers?.includes(caller.taskId)
                 ? waiting.followers
                 : [...(waiting.followers ?? []), caller.taskId]
             this.workspace.setAppState(key, {
@@ -2031,8 +2033,8 @@ ${ORCHESTRATOR_DECISIONS}`,
             ...(chat ? { ramuChat: true } : {}),
             detail: clipText(text, 4000),
           })
-          if (!related && chat) this.follow(caller.taskId, threadId, target)
-          const following = !related && chat
+          if (follows) this.follow(caller.taskId, threadId, target)
+          const following = follows
           return {
             sent: true,
             threadId,
@@ -5965,6 +5967,16 @@ ${ORCHESTRATOR_DECISIONS}`,
       )
       .run(followerTaskId, targetTaskId, reported, Date.now())
     if (added.changes) this.changed()
+  }
+
+  /** Whether a thread's reports come to this one: it started the thread or follows it. */
+  private reportsTo(taskId: string, threadId: string): boolean {
+    return !!(
+      this.db.prepare('SELECT 1 FROM thread_links WHERE source_task_id = ? AND target_task_id = ?').get(taskId, threadId) ??
+      this.db
+        .prepare('SELECT 1 FROM thread_followers WHERE follower_task_id = ? AND target_task_id = ?')
+        .get(taskId, threadId)
+    )
   }
 
   /** The person stops Ramu's chat (or one topic, when named) from following a thread; its reports no longer go there. */

@@ -70,6 +70,7 @@ export function TopicHeader({ topic }: { topic: RamuTopic }) {
       <ChatFacts topic={topic} />
       <NewThreadMenu
         defaultProject={project && { host: project.host ?? host.id, projectId: project.id, name: project.name }}
+        chat={{ host: host.id, topicId: topic.id }}
       />
       <Button
         variant="ghost"

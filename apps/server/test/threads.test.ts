@@ -10,6 +10,7 @@ import type {
   FallbackStep,
   MessageOrigin,
   ProviderCatalog,
+  RamuTopic,
   UsageReading,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
@@ -1790,6 +1791,40 @@ describe('Ramu’s chat and threads it did not start', () => {
     })
     expect(again).toMatchObject({ sent: true, threadId: other.id, mode: 'queue' })
     expect(again).not.toHaveProperty('following')
+  })
+
+  it('gets no reports from a thread the person started in a topic until the topic messages it', async () => {
+    const { other } = await setup()
+    const topicChat = await ws.createTask({ projectId: NO_PROJECT, title: 'Billing', mode: 'current' })
+    db.prepare("INSERT INTO ramu_topics (id, task_id, title, projects, created_at) VALUES ('t1', ?, 'Billing', '[]', 0)").run(
+      topicChat.id,
+    )
+    session('topic', topicChat.id)
+    // The person started it in the topic: it belongs there, so the topic sees it, but it does not report there.
+    service.useTopics({
+      threadStarted: () => {},
+      byChat: (taskId: string) => (taskId === topicChat.id ? ({ threadIds: [other.id] } as RamuTopic) : null),
+    })
+    expect(await tools('topic').call('thread_status', {})).toEqual([
+      expect.objectContaining({ threadId: other.id, relation: 'started' }),
+    ])
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Sidebar done.' }),
+    )
+    await service.tick()
+    expect(submitted).toEqual([])
+    // Acting on it makes the topic follow it, and its next report comes back there.
+    const out = await tools('topic').call('thread_message', { threadId: other.id, text: 'Add tests.', mode: 'queue' })
+    expect(out).toMatchObject({ sent: true, following: true })
+    expect(ws.getTask(other.id).followedBy).toEqual([{ taskId: topicChat.id, title: 'Billing' }])
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 3, ?)').run(
+      'other',
+      JSON.stringify({ kind: 'text', text: 'Tests added.' }),
+    )
+    await service.tick()
+    expect(submitted.at(-1)).toMatchObject({ id: 'topic', from: { kind: 'thread-report', taskId: other.id } })
   })
 
   it('still reports to Ramu’s chat after a restart left it restored, but not to a stopped one', async () => {

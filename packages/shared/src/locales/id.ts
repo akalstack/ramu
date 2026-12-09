@@ -4719,6 +4719,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'From a fork': 'Dari fork',
   'From outside the project': 'Dari luar proyek',
   'In {0}': 'Di {0}',
+  'The chat this thread belongs to': 'Chat tempat thread ini berada',
   'It can be reopened later. Its branch and threads stay.': 'Bisa dibuka lagi nanti. Branch dan thread-nya tetap ada.',
   'Mark its thread done': 'Tandai thread-nya selesai',
   'Merge method': 'Cara merge',

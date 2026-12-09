@@ -1350,7 +1350,7 @@ export const AgentView = memo(function AgentView({
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
             bare={ramuChat}
-            newThread={mainChat && <NewThreadMenu />}
+            newThread={mainChat && <NewThreadMenu chat={{ host: host.id, topicId: null }} />}
             inspectorOpen={inspectorOpen}
             onToggleInspector={ramuChat ? undefined : () => toggleInspector()}
             goal={

@@ -214,11 +214,39 @@ export class RamuTopics {
     return row ? this.toTopic(row) : null
   }
 
-  /** The topic a thread is in: one it started or one it was moved into. */
+  /**
+   * The chat a thread belongs to: the open topic it was started in, linked to or moved into, or null for the main chat.
+   * Every thread belongs to one; one with no topic, or whose topic was closed or deleted, is the main chat's.
+   */
   topicOf(taskId: string): string | null {
-    const row = this.db.prepare('SELECT topic_id FROM ramu_topic_threads WHERE task_id = ?').get(taskId) as
-      { topic_id: string } | undefined
+    const row = this.db
+      .prepare(
+        'SELECT m.topic_id FROM ramu_topic_threads m JOIN ramu_topics f ON f.id = m.topic_id WHERE m.task_id = ? AND f.closed_at IS NULL',
+      )
+      .get(taskId) as { topic_id: string } | undefined
     return row?.topic_id ?? null
+  }
+
+  /**
+   * Puts a thread the person started in its chat: a topic (whose projects gain the thread's), or the main chat with
+   * null. Only the link: no card shows in the chat and its reports do not go there, until the chat's agent acts on it.
+   */
+  link(taskId: string, topicId: string | null): void {
+    const task = this.workspace.getTask(taskId)
+    if (task.kind === 'ramu-chat') throw new Error('Ramu’s chat and its topics are not in a topic.')
+    if (!topicId) {
+      this.db.prepare('DELETE FROM ramu_topic_threads WHERE task_id = ?').run(taskId)
+      this.changed()
+      return
+    }
+    if (!this.open(topicId)) throw new Error('That topic is closed or gone.')
+    this.db
+      .prepare(
+        'INSERT INTO ramu_topic_threads (task_id, topic_id, moved_at) VALUES (?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET topic_id=excluded.topic_id, moved_at=excluded.moved_at',
+      )
+      .run(taskId, topicId, Date.now())
+    if (task.projectId !== NO_PROJECT) this.addProjects(topicId, [task.projectId])
+    this.changed()
   }
 
   /**
@@ -349,10 +377,14 @@ export class RamuTopics {
     return topicId ? this.get(topicId) : null
   }
 
-  /** A thread a topic's chat started is the topic's own, and its project joins the topic's projects. */
+  /**
+   * A thread a topic's chat started is the topic's own, and its project joins the topic's projects. A thread started by
+   * another thread belongs to that thread's chat.
+   */
   threadStarted(sourceTaskId: string | null, taskId: string, project: { id: string; name?: string; host?: string }) {
     if (!sourceTaskId) return
-    const topic = this.byChat(sourceTaskId)
+    const inherited = this.byChat(sourceTaskId) ? null : this.topicOf(sourceTaskId)
+    const topic = this.byChat(sourceTaskId) ?? (inherited ? this.get(inherited) : null)
     if (!topic || topic.closedAt) return
     if (!project.host)
       this.db
@@ -444,7 +476,8 @@ export class RamuTopics {
 
   /**
    * Closes a topic: its chat is archived and the main chat gets one line built from the topic's threads, with no turn of
-   * the chat. Its threads keep running, and stay listed under it.
+   * the chat. Its threads keep running and belong to the main chat while it is closed (`topicOf`); reopening it brings
+   * them back.
    */
   async close(id: string, now = Date.now()): Promise<RamuTopic> {
     const topic = this.get(id)

@@ -175,6 +175,44 @@ describe('topics', () => {
     expect(topics.get(topic.id).threadIds).toEqual([])
   })
 
+  it('puts a thread the person started in its chat with no card, and moves it between chats', async () => {
+    const { topics, cards, billing, shop } = await setup()
+    const topic = await topics.create({ title: 'Billing revamp', projectIds: [billing.id] })
+    const other = await topics.create({ title: 'Docs' })
+    const task = await ws.createTask({ projectId: shop.id, title: 'Checkout total', mode: 'current' })
+    // With no link it is the main chat's.
+    expect(topics.topicOf(task.id)).toBeNull()
+    topics.link(task.id, topic.id)
+    expect(topics.topicOf(task.id)).toBe(topic.id)
+    expect(topics.get(topic.id).threadIds).toEqual([task.id])
+    expect(topics.get(topic.id).projects.map((project) => project.name)).toEqual(['Billing', 'Shop'])
+    // Only the link: no card in the topic's chat, which only follows threads it acts on.
+    expect(cards).toEqual([])
+    topics.link(task.id, other.id)
+    expect(topics.get(topic.id).threadIds).toEqual([])
+    expect(topics.topicOf(task.id)).toBe(other.id)
+    topics.link(task.id, null)
+    expect(topics.topicOf(task.id)).toBeNull()
+    await topics.close(other.id)
+    expect(() => topics.link(task.id, other.id)).toThrow('closed')
+    expect(() => topics.link(topic.taskId, null)).toThrow('not in a topic')
+  })
+
+  it('gives a thread started by another thread that thread’s chat', async () => {
+    const { topics, billing } = await setup()
+    const topic = await topics.create({ title: 'Billing revamp' })
+    const parent = await ws.createTask({ projectId: billing.id, title: 'Invoices', mode: 'current' })
+    topics.link(parent.id, topic.id)
+    const child = await ws.createTask({ projectId: billing.id, title: 'Invoice tests', mode: 'current' })
+    topics.threadStarted(parent.id, child.id, { id: billing.id })
+    expect(topics.topicOf(child.id)).toBe(topic.id)
+    // One started by a main-chat thread stays the main chat's.
+    const loose = await ws.createTask({ projectId: billing.id, title: 'Refunds', mode: 'current' })
+    const grandchild = await ws.createTask({ projectId: billing.id, title: 'Refund tests', mode: 'current' })
+    topics.threadStarted(loose.id, grandchild.id, { id: billing.id })
+    expect(topics.topicOf(grandchild.id)).toBeNull()
+  })
+
   it('closes into one line in the main chat, built from its threads, with its threads kept', async () => {
     const { topics, billing, closed, main, sessions } = await setup()
     const invoice = await ws.createTask({ projectId: billing.id, title: 'Invoice PDFs', mode: 'current' })
@@ -192,7 +230,9 @@ describe('topics', () => {
       },
     ])
     expect(ws.getTask(invoice.id).status).not.toBe('archived')
-    expect(topics.topicOf(invoice.id)).toBe(topic.id)
+    // Its threads belong to the main chat while it is closed.
+    expect(topics.topicOf(invoice.id)).toBeNull()
+    expect(ws.getTask(invoice.id).topic).toBeUndefined()
     // A closed topic takes no more threads and gives its name back.
     expect(() => topics.move([invoice.id], topic.id)).toThrow('closed')
     expect(topics.named('Billing revamp')).toBeNull()
@@ -230,6 +270,8 @@ describe('topics', () => {
     expect(topics.list().map((entry) => entry.id)).toEqual([topic.id])
     expect(ws.getTask(topic.taskId).status).not.toBe('archived')
     expect(topics.named('Billing revamp')?.id).toBe(topic.id)
+    expect(topics.topicOf(invoice.id)).toBe(topic.id)
+    expect(ws.getTask(invoice.id).topic?.id).toBe(topic.id)
     // Reopening an open topic changes nothing.
     expect(topics.reopen(topic.id).closedAt).toBeNull()
   })
