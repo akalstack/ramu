@@ -234,8 +234,9 @@ function MainChatRow({
         className={cn(
           'hover:bg-(--row-hover)',
           unread && !waiting && '[&_.row-title]:font-medium',
+          // Only the open menu hides the meta; the chevron that folds the threads is expanded too.
           items.length &&
-            'group-hover/main:[&_.row-meta]:invisible group-focus-within/main:[&_.row-meta]:invisible group-has-[[aria-expanded=true]]/main:[&_.row-meta]:invisible',
+            'group-hover/main:[&_.row-meta]:invisible group-focus-within/main:[&_.row-meta]:invisible group-has-[[aria-expanded=true]:not(.chat-fold)]/main:[&_.row-meta]:invisible',
         )}
         onClick={onOpen}
         onContextMenu={items.length ? context.onContextMenu : undefined}
