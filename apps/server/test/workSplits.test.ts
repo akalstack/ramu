@@ -248,7 +248,8 @@ beforeEach(async () => {
     owns: (deviceId, taskId) => service.ownedByHost(deviceId, taskId),
   })
   service.useSplits(splits)
-})
+  // Three Git projects per test: on a busy machine (the full suite in parallel) this takes longer than the 10s default.
+}, 30_000)
 
 const ramuChat = async () => {
   const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })

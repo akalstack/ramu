@@ -17,6 +17,12 @@ let running = 0
 const SCREENSHOT_TIMEOUT_MS = 10_000
 
 /**
+ * Each check's step (find the control, act on it, see the expected text) gets this long. Like a screenshot it runs
+ * slower on a busy host, where 2s failed a working control; a broken one still fails well inside the preview's 45s.
+ */
+const ACTION_TIMEOUT_MS = 5_000
+
+/**
  * Runs before the page: a WebGL canvas keeps its last frame so it can be read back, and the page notes each canvas
  * that asked for WebGL and whether it got it.
  */
@@ -136,7 +142,7 @@ export async function previewInteractive(
     await context.routeWebSocket('**/*', (socket) => socket.close())
     await context.addInitScript(WEBGL_WATCH)
     const page = await context.newPage()
-    page.setDefaultTimeout(2000)
+    page.setDefaultTimeout(ACTION_TIMEOUT_MS)
     page.on('dialog', (dialog) => {
       void dialog.dismiss()
     })
