@@ -226,3 +226,14 @@ it('reads hosts saved before names were followed: copied names follow, renamed o
     renamed: true,
   })
 })
+
+it('persists an explicit encrypted-only preference across reloads', async () => {
+  const { path, servers } = store(none)
+  const saved = await servers.add('https://studio.example', 'Studio', 'token')
+  expect(servers.get(saved.id)?.plainLan).toBeUndefined()
+  servers.update(saved.id, { plainLan: false })
+  expect(servers.get(saved.id)?.plainLan).toBe(false)
+  expect(new RemoteServers(path, none).get(saved.id)?.plainLan).toBe(false)
+  servers.update(saved.id, { plainLan: true })
+  expect(new RemoteServers(path, none).get(saved.id)?.plainLan).toBe(true)
+})

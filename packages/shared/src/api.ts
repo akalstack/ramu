@@ -1193,6 +1193,7 @@ export interface RamuMethods extends ArtifactMethods {
       enabled?: boolean
       retryMode?: 'events' | 'periodic'
       routeMode?: 'auto' | 'manual'
+      plainLan?: boolean
     },
   ): Computers
   /** Renderer acknowledgement after its workspace has been safely persisted. */

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, TextInput, View } from 'react-native'
+import { Alert, Pressable, Switch, TextInput, View } from 'react-native'
 import { Check } from '../icons'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
 import type { ReviewAddressResult } from '@ramu/shared/api'
 import type { Computer } from '../runtime/types'
 import { useStore } from '../runtime/store'
-import { plainAllowed } from '../runtime/hostRoutes'
 import { useSay, useT, fill } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Button, Sheet, T } from './ui'
@@ -16,7 +15,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
   const { c } = useTheme()
   const t = useT()
   const say = useSay()
-  const { reviewAddress, retry, automaticRoute } = useStore()
+  const { reviewAddress, retry, automaticRoute, setPlainLan } = useStore()
   const [address, setAddress] = useState(computer.address)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -56,9 +55,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
       if (mounted.current) setBusy(false)
     }
   }
-  /**
-   * Leaving an encrypted route for the plain local network asks once per host; after that, Automatic may use it too.
-   */
+  /** Manual switches to plain HTTP explain the network exposure before changing the route. */
   const choose = (target: string) => {
     if (!routeEncrypted(computer.address) || routeEncrypted(target) || computer.plainLan) return void apply(target)
     Alert.alert(
@@ -94,34 +91,8 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           accessibilityState={{ selected: automatic, disabled: busy }}
           disabled={busy}
           onPress={() => {
-            // From an encrypted route, Automatic reaches the local network only once the person allows it; asked here,
-            // where they choose Automatic, so being at home does not leave the phone on Ramu Link without saying why.
-            if (!routes.some((route) => !routeEncrypted(route)) || plainAllowed(computer)) {
-              automaticRoute(computer.id)
-              return onClose()
-            }
-            Alert.alert(
-              say('Use the local network for {0}?', { 0: computer.name }),
-              say(
-                'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-              ),
-              [
-                {
-                  text: say('Encrypted routes only'),
-                  onPress: () => {
-                    automaticRoute(computer.id, false)
-                    onClose()
-                  },
-                },
-                {
-                  text: say('Use local network'),
-                  onPress: () => {
-                    automaticRoute(computer.id, true)
-                    onClose()
-                  },
-                },
-              ],
-            )
+            automaticRoute(computer.id)
+            onClose()
           }}
           style={{
             minHeight: 52,
@@ -141,6 +112,22 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           </View>
           {automatic ? <Check size={18} color={c.accent} /> : null}
         </Pressable>
+        <View style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <View style={{ flex: 1 }}>
+            <T>{say('Use local network')}</T>
+            <T size={font.caption} tone="text2" numberOfLines={2}>
+              {say(
+                'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
+              )}
+            </T>
+          </View>
+          <Switch
+            accessibilityLabel={say('Use local network')}
+            value={computer.plainLan !== false}
+            disabled={busy}
+            onValueChange={(enabled) => setPlainLan(computer.id, enabled)}
+          />
+        </View>
         {routes.map((route) => (
           <Pressable
             key={route}

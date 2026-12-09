@@ -27,6 +27,7 @@ const AUTOMATIC = 'automatic'
 export function HostConnectionDialog({ computer, onClose }: { computer: Computer; onClose: () => void }) {
   const [name, setName] = useState(computer.name),
     [enabled, setEnabled] = useState(computer.enabled !== false)
+  const [allowLan, setAllowLan] = useState(computer.plainLan !== false)
   const [retryMode, setRetryMode] = useState(computer.retryMode ?? 'events'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
@@ -87,7 +88,7 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
     setBusy(true)
     setError(null)
     try {
-      await invoke('computers.update', computer.id, { name: name.trim(), enabled, retryMode })
+      await invoke('computers.update', computer.id, { name: name.trim(), enabled, retryMode, plainLan: allowLan })
       onClose()
     } catch (cause) {
       setError(errorText(cause))
@@ -166,6 +167,22 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
                 />
               </div>
             )}
+            <div className="flex items-center justify-between gap-4">
+              <span>
+                <strong className="text-body font-medium">{t('Use local network')}</strong>
+                <span className="block mt-1 text-caption text-muted-foreground">
+                  {t(
+                    'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
+                  )}
+                </span>
+              </span>
+              <Switch
+                aria-label={t('Use local network')}
+                checked={allowLan}
+                disabled={busy}
+                onCheckedChange={setAllowLan}
+              />
+            </div>
             <div className="flex items-center justify-between gap-4">
               <span>
                 <strong className="text-body font-medium">{t('Keep connected')}</strong>

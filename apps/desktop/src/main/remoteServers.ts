@@ -41,7 +41,7 @@ interface StoredServer {
    * internet); `manual` keeps the one the person chose, falling back only when it stops answering.
    */
   routeMode?: 'auto' | 'manual'
-  /** The person allowed this host's unencrypted local network, so this device may leave an encrypted route for it. */
+  /** Whether Automatic may use this host's unencrypted local-network address; absent defaults to enabled. */
   plainLan?: boolean
 }
 interface StoredFile {
@@ -71,6 +71,8 @@ export interface ComputerUpdate {
   retryMode?: 'events' | 'periodic'
   /** `auto` hands the route back to this device, which moves to the fastest that answers. */
   routeMode?: 'auto' | 'manual'
+  /** Whether Automatic may use the host's verified unencrypted LAN route. */
+  plainLan?: boolean
 }
 /** The OS credential store's encryption (Electron's safeStorage), asynchronous as its current API is. */
 export interface Sealer {
@@ -164,7 +166,7 @@ export class RemoteServers {
         ...(ssh ? { ssh } : {}),
         ...(hostId ? { hostId } : {}),
         ...(routeMode === 'manual' ? { routeMode } : {}),
-        ...(plainLan ? { plainLan } : {}),
+        ...(plainLan !== undefined ? { plainLan } : {}),
       }),
     )
   }
@@ -182,7 +184,7 @@ export class RemoteServers {
           ...(server.ssh ? { ssh: server.ssh } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
           ...(server.routeMode === 'manual' ? { routeMode: server.routeMode } : {}),
-          ...(server.plainLan ? { plainLan: true } : {}),
+          ...(server.plainLan !== undefined ? { plainLan: server.plainLan } : {}),
         }
       : undefined
   }
@@ -359,14 +361,14 @@ export class RemoteServers {
     this.write(file)
   }
 
-  /** How this device picks the host's route, and whether the person allowed its unencrypted local network. */
+  /** How this device picks the host's route and whether Automatic may use its unencrypted local network. */
   setRouting(id: string, routing: { routeMode?: 'auto' | 'manual'; plainLan?: boolean }) {
     const file = this.read(),
       server = file.servers.find((entry) => entry.id === id)
     if (!server) return
     if (routing.routeMode === 'manual') server.routeMode = 'manual'
     else if (routing.routeMode === 'auto') delete server.routeMode
-    if (routing.plainLan) server.plainLan = true
+    if (routing.plainLan !== undefined) server.plainLan = routing.plainLan
     this.write(file)
   }
 
@@ -424,6 +426,10 @@ export class RemoteServers {
       if (!['auto', 'manual'].includes(changes.routeMode)) throw new Error('Invalid network setting')
       if (changes.routeMode === 'manual') server.routeMode = 'manual'
       else delete server.routeMode
+    }
+    if (changes.plainLan !== undefined) {
+      if (typeof changes.plainLan !== 'boolean') throw new Error('Invalid network setting')
+      server.plainLan = changes.plainLan
     }
     this.write(file)
     return this.list().find((entry) => entry.id === id)!
