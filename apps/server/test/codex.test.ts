@@ -530,6 +530,12 @@ describe('Codex plan usage', () => {
     expect(codexReadings({ primary: null, secondary: null })).toEqual([])
     expect(codexReadings(undefined)).toEqual([])
   })
+  it('names each window by its length, not its position, and skips model-specific limits', () => {
+    expect(codexReadings({ planType: 'free', primary: { usedPercent: 30 } })[0]?.window).toBe('monthly')
+    expect(codexReadings({ primary: { usedPercent: 30, windowDurationMins: 43_200 } })[0]?.window).toBe('monthly')
+    expect(codexReadings({ primary: { usedPercent: 30, windowDurationMins: 10_080 } })[0]?.window).toBe('weekly')
+    expect(codexReadings({ limitId: 'codex_other', primary: { usedPercent: 30 } })).toEqual([])
+  })
 })
 
 describe('Codex context window', () => {

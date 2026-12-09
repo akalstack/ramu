@@ -1,4 +1,5 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
+import { currentUsage } from '@ramu/shared/usage/limits'
 import { usageOnlyAtLimit } from '@ramu/shared/usage/presentation'
 import { providerAccountId } from './providerBinaries'
 
@@ -32,9 +33,15 @@ export class UsageService {
     )
   }
 
-  /** Every current login's readings, for choosing which login a chat continues on and for plan usage. */
-  all(): UsageReading[] {
-    return this.readings.filter((reading) => this.exists(reading))
+  /**
+   * Every current login's readings, for choosing which login a chat continues on and for plan usage. A limit lifts on
+   * the clock: a notice past its reset is gone and a window past its reset has started over.
+   */
+  all(now = Date.now()): UsageReading[] {
+    return this.readings.flatMap((reading) => {
+      const current = this.exists(reading) ? currentUsage(reading, now) : null
+      return current ? [current] : []
+    })
   }
 
   /** Until the host has loaded its preferences, every saved login still counts. */
@@ -46,16 +53,22 @@ export class UsageService {
     }
   }
 
-  update(next: UsageReading[]): void {
-    if (!next.length) return
+  /**
+   * Merges new readings by window. `read` names logins whose quota was just read successfully: their limit notices are
+   * replaced by what the read says, even when it reported no window at all.
+   */
+  update(next: UsageReading[], read: { provider: AgentProvider; accountId?: string }[] = []): void {
+    if (!next.length && !read.length) return
     const key = (r: UsageReading) => `${r.provider}:${r.accountId ?? 'default'}:${r.window}:${r.scope ?? ''}`
-    const login = (r: UsageReading) => `${r.provider}:${r.accountId ?? 'default'}`
+    const login = (r: Pick<UsageReading, 'provider' | 'accountId'>) => `${r.provider}:${r.accountId ?? 'default'}`
     // A login on a new plan starts over: windows only the old plan had (a Max-only Opus limit) would keep its name.
     const plans = new Map(next.filter((r) => r.plan).map((r) => [login(r), r.plan]))
     // A login's quota read stands in for a limit notice it printed earlier; the notice remains only while no read works.
-    const measured = new Set(next.filter((r) => r.source !== 'notice').map(login))
+    const measured = new Set([...next.filter((r) => r.source !== 'notice'), ...read].map(login))
+    const now = Date.now()
     const current = this.readings.filter(
       (r) =>
+        currentUsage(r, now) !== null &&
         (!r.plan || !plans.has(login(r)) || plans.get(login(r)) === r.plan) &&
         !(r.source === 'notice' && measured.has(login(r))),
     )
@@ -142,16 +155,42 @@ export function claudeReadings(
   })
 }
 
-/** The on-demand read (`usage_EXPERIMENTAL…`): utilization is 0–100 and resets_at an ISO timestamp. */
+/**
+ * The on-demand read (`usage_EXPERIMENTAL…`): utilization is 0–100 and resets_at an ISO timestamp. `model_scoped`
+ * lists the weekly allowances of single models (newer CLIs), each limiting only its own model.
+ */
 export interface ClaudeUsageResponse {
   subscription_type?: string | null
-  rate_limits?: Record<string, { utilization?: number | null; resets_at?: string | null } | null> | null
+  rate_limits?:
+    | (Record<string, unknown> & {
+        model_scoped?: unknown
+      })
+    | null
+}
+
+interface ClaudeUsageWindow {
+  utilization?: number | null
+  resets_at?: string | null
+  display_name?: unknown
 }
 
 export function claudeUsageReadings(response: ClaudeUsageResponse, now = Date.now()): UsageReading[] {
-  return Object.entries(response.rate_limits ?? {}).flatMap(([type, value]): UsageReading[] => {
-    const known = WINDOWS[type]
-    if (!known || !value || typeof value.utilization !== 'number') return []
+  const limits = response.rate_limits ?? {}
+  const windows: [{ window: UsageReading['window']; scope?: string }, ClaudeUsageWindow][] = Object.entries(
+    limits,
+  ).flatMap(([type, value]) =>
+    WINDOWS[type] && value && typeof value === 'object' ? [[WINDOWS[type], value as ClaudeUsageWindow]] : [],
+  )
+  if (Array.isArray(limits.model_scoped))
+    for (const entry of limits.model_scoped as ClaudeUsageWindow[]) {
+      if (!entry || typeof entry.display_name !== 'string' || !entry.display_name.trim()) continue
+      const scope = entry.display_name.trim().slice(0, 60)
+      // The fixed Opus and Sonnet windows already cover a model listed here under the same name.
+      if (windows.some(([known]) => known.scope?.toLowerCase() === scope.toLowerCase())) continue
+      windows.push([{ window: 'weekly', scope }, entry])
+    }
+  return windows.flatMap(([known, value]): UsageReading[] => {
+    if (typeof value.utilization !== 'number' || !Number.isFinite(value.utilization)) return []
     const usedPercent = Math.max(0, Math.min(100, Math.round(value.utilization)))
     const resetsAt = value.resets_at ? Date.parse(value.resets_at) : NaN
     return [

@@ -1,6 +1,8 @@
 // Which model a thread an agent starts runs on when the agent names none: a model sized to the task, on the signed-in
 // provider with the most room left for the time until its window resets. Pure, so the server and tests share it.
 import type { AgentModel, AgentProvider, ProviderCatalog, ReasoningEffort, UsageReading } from './types'
+import { usageAppliesTo } from './providers/usageScope'
+import { usageHit } from './usage/limits'
 
 /** The strongest model, a mid-tier one or a small one. */
 export type TaskSize = 'strong' | 'mid' | 'small'
@@ -36,17 +38,25 @@ const WINDOW_HOURS: Partial<Record<UsageReading['window'], number>> = { five_hou
 /**
  * How far a provider's plan is under the pace that would just last until each window resets, in percentage points:
  * positive has room to spare, negative runs out before the reset at this rate. The tightest window counts. A plan at
- * its limit is -Infinity; a provider with no readings is null.
+ * its limit is -Infinity, including a limit known only from a notice, until it resets; given a model, only the windows
+ * that meter it count, so one model group at its limit leaves the others free. A provider with no readings is null.
  */
-export function providerSpare(readings: readonly UsageReading[], provider: AgentProvider, now: number): number | null {
-  const current = readings.filter(
+export function providerSpare(
+  readings: readonly UsageReading[],
+  provider: AgentProvider,
+  now: number,
+  model?: string,
+): number | null {
+  const own = readings.filter(
     (reading) =>
-      reading.provider === provider && reading.source !== 'notice' && (!reading.resetsAt || reading.resetsAt > now),
+      reading.provider === provider && (model === undefined ? !reading.scope : usageAppliesTo(reading, model)),
   )
-  if (!current.length) return null
-  if (current.some((reading) => reading.status === 'limited')) return -Infinity
+  if (own.some((reading) => usageHit(reading, now))) return -Infinity
+  // A notice proves a limit, never room; a window past its reset has started over and is unknown until read again.
+  const measured = own.filter((reading) => reading.source !== 'notice' && (!reading.resetsAt || reading.resetsAt > now))
+  if (!measured.length) return null
   return Math.min(
-    ...current.map((reading) => {
+    ...measured.map((reading) => {
       const remaining = 100 - reading.usedPercent
       const hours = WINDOW_HOURS[reading.window]
       if (!hours || !reading.resetsAt) return remaining - 50
@@ -56,6 +66,12 @@ export function providerSpare(readings: readonly UsageReading[], provider: Agent
   )
 }
 
+/**
+ * A provider without readings ranks below any with known room and above one at its limit: unknown room is not the
+ * same as room, but it beats a certain limit.
+ */
+const UNKNOWN_SPARE = -1_000
+
 export interface RoutedModel {
   model: AgentModel
   effort: ReasoningEffort | null
@@ -64,10 +80,9 @@ export interface RoutedModel {
   why: 'size' | 'room'
 }
 
-/** The model of a provider closest to the size asked for, preferring the stronger one on a tie. */
-function closest(models: readonly AgentModel[], size: TaskSize): AgentModel | null {
+/** A provider's models from closest to the size asked for, preferring the stronger one on a tie. */
+function closest(models: readonly AgentModel[], size: TaskSize): AgentModel[] {
   const usable = models.filter((model) => !model.isLegacy)
-  if (!usable.length) return null
   const want = ORDER.indexOf(size)
   return [...usable].sort((a, b) => {
     const da = Math.abs(ORDER.indexOf(modelSize(a)) - want)
@@ -75,7 +90,7 @@ function closest(models: readonly AgentModel[], size: TaskSize): AgentModel | nu
     if (da !== db) return da - db
     if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1
     return ORDER.indexOf(modelSize(b)) - ORDER.indexOf(modelSize(a))
-  })[0]!
+  })
 }
 
 /**
@@ -104,14 +119,21 @@ export function routeModel(
       (catalog.provider === current || catalog.provider === only || !paid?.has(catalog.provider)),
   )
   const options = usable.flatMap((catalog) => {
-    const model = closest(catalog.models, size)
-    return model ? [{ model, spare: providerSpare(readings, catalog.provider, now) ?? 0 }] : []
+    // The closest model whose own windows are not at their limit, as when only one model group is limited.
+    const ranked = closest(catalog.models, size).map((model) => ({
+      model,
+      spare: providerSpare(readings, catalog.provider, now, model.id) ?? UNKNOWN_SPARE,
+    }))
+    const pick = ranked.find((option) => option.spare !== -Infinity) ?? ranked[0]
+    return pick ? [pick] : []
   })
   if (!options.length) return null
   const own = options.find((option) => option.model.provider === current)
   // Another provider takes the thread only with clearly more room, so a near tie keeps work on the starter's plan.
   const best = [...options].sort((a, b) => b.spare - a.spare)[0]!
-  const moved = balance || (own && own.spare === -Infinity) ? best.spare > (own?.spare ?? -Infinity) + 10 : false
+  // Unknown room where the thread starts counts as even, so only a provider with known room to spare takes it.
+  const baseline = !own ? -Infinity : own.spare === UNKNOWN_SPARE ? 0 : own.spare
+  const moved = balance || (own && own.spare === -Infinity) ? best.spare > baseline + 10 : false
   const chosen = moved || !own ? best : own
   const effort = chosen.model.efforts.includes(EFFORT[size]) ? EFFORT[size] : chosen.model.defaultEffort
   return { model: chosen.model, effort, size, why: chosen === own ? 'size' : 'room' }

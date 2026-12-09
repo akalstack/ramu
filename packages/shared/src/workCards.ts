@@ -82,7 +82,7 @@ export interface WorkCard {
   identity: { id: string; name: string; color: string } | null
   /** The host the thread runs on, by its own name. */
   host: string
-  /** The model, effort and access the thread runs with; null before its agent started. */
+  /** The model, effort and access the thread runs with, or starts with while it waits; null when neither is known. */
   settings: AgentSettings | null
   state: TaskStatus
   /** The main agent is working now, so Stop applies. */
@@ -116,6 +116,13 @@ export interface WorkCard {
   } | null
   /** What the thread waits for on its host: its turn on the screen or an app, or room to start (with Start now). */
   hold?: ThreadHold | null
+  /** The thread its start waits for, until that one is delivered or stopped; absent from older hosts. */
+  startsAfter?: { taskId: string; title: string } | null
+  /**
+   * Its model is at a usage limit while it waits to start, or every model it may use is while it waits to go on: when the
+   * limit lifts or Ramu next tries, null when that is not known. Absent when nothing limits it, and from older hosts.
+   */
+  limit?: { until: number | null } | null
   /** When the thread last did something, for the strip's time; absent from older hosts. */
   lastActiveAt?: number
 }

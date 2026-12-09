@@ -2,7 +2,9 @@ import { currentStep } from '@ramu/shared/chat/agentActivity'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { quickCheckState } from '@ramu/shared/chat/goalHistory'
 import type { Identity } from '@ramu/shared/identities'
-import type { AgentSettings, Task, TaskPullRequest, ThreadHold } from '@ramu/shared/types'
+import type { AgentSettings, Task, TaskPullRequest, ThreadHold, UsageReading } from '@ramu/shared/types'
+import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
+import { usageEndsAt, usageHit } from '@ramu/shared/usage/limits'
 import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
 import {
   cardChangeable,
@@ -18,6 +20,7 @@ import { threadStarter } from '@ramu/shared/workThreads'
 import type { AgentService } from '../agent'
 import type { ReviewService } from '../review/reviews'
 import type { Workspace } from '../workspace/workspace'
+import { providerAccountId } from '../providers/providerBinaries'
 import type { ThreadService } from './threads'
 
 /** What a card is read from on this host. */
@@ -25,13 +28,15 @@ export interface WorkCardHost {
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
   agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'goalPreferences' | 'configure'>
   reviews: Pick<ReviewService, 'list'>
-  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'checkoutFiles'>
+  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'checkoutFiles' | 'parked'>
   identity: (projectId: string) => Identity | null
   routineName: (routineId: string) => string
   pullRequest: (task: Task) => TaskPullRequest | null
   hostName: () => string
   /** What the thread waits for on this host now, if anything. */
   hold: (taskId: string) => ThreadHold | null
+  /** Every login's plan usage, to say when a waiting thread's model is at its limit. */
+  usage?: () => UsageReading[]
 }
 
 const WORKING = new Set(['starting', 'running'])
@@ -74,6 +79,8 @@ export class WorkCards {
     // Files a command or script changed are not in Changes, but the checkout shows them; a report naming one is right.
     const evidence = goal?.evidence ?? goal?.claim?.evidence
     const seen = evidence?.changedFiles.length ? await this.host.threads.checkoutFiles(taskId) : []
+    // A thread whose agent has not started says from the start what it will run with and what it waits for.
+    const parked = latest ? null : this.host.threads.parked(taskId)
     return {
       taskId,
       sessionId: latest?.id ?? null,
@@ -82,7 +89,7 @@ export class WorkCards {
       project: { id: task.projectId, name: task.projectId === NO_PROJECT ? '' : (project?.name ?? task.projectId) },
       identity: identity ? { id: identity.id, name: identity.name, color: identity.color } : null,
       host: this.host.hostName(),
-      settings: latest?.settings ?? null,
+      settings: latest?.settings ?? parked?.settings ?? null,
       state: task.status,
       working,
       step: working && latest ? currentStep(latest.state, this.host.agents.events(latest.id)) : null,
@@ -104,8 +111,27 @@ export class WorkCards {
           }
         : null,
       hold: this.host.hold(taskId),
+      startsAfter:
+        parked?.waiting.kind === 'thread' ? { taskId: parked.waiting.taskId, title: parked.waiting.title } : null,
+      limit: task.waitingUntil ? { until: task.waitingUntil } : parked ? this.startLimit(parked.settings) : null,
       lastActiveAt: task.lastActiveAt,
     }
+  }
+
+  /** The limit the model a waiting thread starts with is at, if any: the one that lifts last holds it. */
+  private startLimit(settings: AgentSettings): { until: number | null } | null {
+    const now = Date.now()
+    const hit = (this.host.usage?.() ?? []).filter(
+      (reading) =>
+        reading.provider === settings.provider &&
+        // Without a login of its own it starts on the provider's current one.
+        (reading.accountId ?? 'default') === (settings.accountId ?? providerAccountId(settings.provider)) &&
+        usageAppliesTo(reading, settings.model) &&
+        usageHit(reading, now),
+    )
+    if (!hit.length) return null
+    const ends = hit.map(usageEndsAt)
+    return { until: ends.every((end) => end !== undefined) ? Math.max(...(ends as number[])) : null }
   }
 
   /**

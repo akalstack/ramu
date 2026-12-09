@@ -2832,6 +2832,24 @@ describe('work cards in Ramu’s chat', () => {
     expect(configured).toEqual([{ id: moved.sessionId, settings: expect.objectContaining({ access: 'full' }) }])
   })
 
+  it('says what a thread will run with and the thread it waits for before its agent starts', async () => {
+    checkoutDefault = 'worktree'
+    await ramuChat()
+    const first = (
+      await tools('chat').call('thread_start', { threads: [{ prompt: 'Rename the field', project: 'api' }] })
+    ).started[0].threadId as string
+    const second = (
+      await tools('chat').call('thread_start', {
+        threads: [{ prompt: 'Use the renamed field', project: 'api', after: first, title: 'Use it' }],
+      })
+    ).started[0].threadId as string
+    const answer = await cards().read(second)
+    if (!('card' in answer)) throw new Error('No card')
+    expect(answer.card.sessionId).toBeNull()
+    expect(answer.card.settings).toMatchObject({ provider: expect.any(String), access: expect.any(String) })
+    expect(answer.card.startsAfter).toEqual({ taskId: first, title: ws.getTask(first).title })
+  })
+
   it('keeps a thread that changed files where it is', async () => {
     await ramuChat()
     const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Fix it', project: 'api' }] })

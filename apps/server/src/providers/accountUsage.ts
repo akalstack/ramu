@@ -1,8 +1,11 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
 import { providerAccountOrder, providerEnabled, type ProviderConfiguration } from '@ramu/shared/providers/providers'
 
-/** Reads one login's plan usage; null when the provider has no way to read it. */
-export type AccountUsageReader = (accountId: string) => Promise<UsageReading[]>
+/**
+ * Reads one login's plan usage; null when it could not be read (signed out, a runtime too old). An empty list is a
+ * successful read that reported no window.
+ */
+export type AccountUsageReader = (accountId: string) => Promise<UsageReading[] | null>
 export const ACCOUNT_USAGE_INTERVAL_MS = 5 * 60_000
 
 /**
@@ -14,7 +17,11 @@ export const ACCOUNT_USAGE_INTERVAL_MS = 5 * 60_000
 export class AccountUsage {
   private last = new Map<string, number>()
   constructor(
-    private readonly update: (readings: UsageReading[]) => void,
+    /** `read` names the login just read, so a limit notice it printed earlier gives way to the read. */
+    private readonly update: (
+      readings: UsageReading[],
+      read: { provider: AgentProvider; accountId?: string }[],
+    ) => void,
     private readonly config: () => ProviderConfiguration,
     private readonly readers: Partial<Record<AgentProvider, AccountUsageReader>>,
     private readonly standalone: AgentProvider[] = [],
@@ -47,11 +54,13 @@ export class AccountUsage {
         jobs.push(
           read(account).then(
             (readings) => {
+              // A read that failed keeps the last good readings.
+              if (!readings) return
               const tagged = readings.map((reading) => {
                 const { accountId: _ignored, ...rest } = reading
                 return account === 'default' ? rest : { ...rest, accountId: account }
               })
-              if (tagged.length) this.update(tagged)
+              this.update(tagged, [account === 'default' ? { provider } : { provider, accountId: account }])
             },
             () => {
               this.last.delete(key)

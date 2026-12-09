@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import type { QuickOutcome } from '@ramu/shared/chat/goalHistory'
@@ -14,7 +14,7 @@ import {
   type WorkCardAnswer,
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
-import { ChevronRight, Ellipsis, ListChecks, MessageSquare, Play, Square, SquareTerminal, Target } from '../icons'
+import { ListChecks, SquareTerminal, Target } from '../icons'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -24,14 +24,12 @@ import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
-import { Button, Card, IconButton, Sheet, T } from './ui'
+import { Button, Sheet, T } from './ui'
+import { CardAction, CardActions, CardBody, CardHeader, CardLine, TranscriptCard } from './TranscriptCard'
 import { StatusGlyph } from './StatusGlyph'
 
 /** A goal state's colour on the card. */
 const GOAL_TONE = { run: 'text3', need: 'need', ok: 'ok', idle: 'text3' } as const
-
-/** The strip's lines are one fixed height, so the strip never grows (DIRECTION.md change #5). */
-const STRIP_LINE = 30
 
 /** How the goal's latest quick check ended, in the card's few words. */
 const QUICK_OUTCOME: Record<QuickOutcome['kind'], string> = {
@@ -61,7 +59,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  */
 export function WorkCards({ threads, computerId }: { threads: StartedThread[]; computerId: string }) {
   return (
-    <View style={{ marginVertical: space.s, gap: space.s }}>
+    <View>
       {threads.map((thread, index) => (
         <StartedCard key={thread.taskId || index} thread={thread} computerId={computerId} />
       ))}
@@ -103,7 +101,6 @@ function useCard(host: string | null, threadId: string | null) {
 
 function StartedCard({ thread, computerId }: { thread: StartedThread; computerId: string }) {
   const say = useSay()
-  const { c } = useTheme()
   const store = useStore()
   const { answer, error, load } = useCard(computerId, thread.taskId || null)
   // The rest of the card is read again as soon as the thread's live state changes, not at the next poll.
@@ -133,27 +130,16 @@ function StartedCard({ thread, computerId }: { thread: StartedThread; computerId
           : say('{0} is not reachable from this device', { 0: elsewhere.host })
       : say('Loading…'))
   return (
-    <Card style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 }}>
-      <View
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, minHeight: 48 }}
-      >
-        <StatusGlyph status={thread.error ? 'failed' : 'idle'} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T size={font.control} weight="600" numberOfLines={1}>
-            {thread.title}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
-            {[thread.host, thread.projectName].filter(Boolean).join(' · ')}
-          </T>
-        </View>
-      </View>
-      <View style={{ height: 2, backgroundColor: c.line }} />
-      <StripLine>
-        <T size={font.caption} tone={thread.error ? 'bad' : 'text2'} numberOfLines={1} style={{ flex: 1 }}>
-          {note}
-        </T>
-      </StripLine>
-    </Card>
+    <TranscriptCard label={thread.title}>
+      <CardHeader
+        icon={<StatusGlyph status={thread.error ? 'failed' : 'idle'} />}
+        title={thread.title}
+        meta={[thread.projectName, thread.host].filter(Boolean).join(' · ')}
+      />
+      <CardBody>
+        <CardLine tone={thread.error ? 'bad' : 'text2'}>{note}</CardLine>
+      </CardBody>
+    </TranscriptCard>
   )
 }
 
@@ -213,72 +199,41 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
     goal: card.goal,
   })
   const progress = cardProgress(card)
-  const where = [card.host, card.project.name || say('No project')].join(' · ')
   // Waiting its turn on the screen or for room says more than the stored state, in the line the step would use.
   const waitLine = hold ? say(holdStatus(hold).full, holdStatus(hold).values) : null
   const requests = card.waiting?.requests ?? []
   const open = () => openThread(store.resolveChat(computerId, card.taskId))
+  const goalTone =
+    card.goal?.status === 'blocked' || card.goal?.status === 'turn-limit' || card.goal?.checked === false
+      ? 'need'
+      : card.goal?.status === 'completed'
+        ? 'ok'
+        : 'text2'
+  const step = working && card.step ? card.step : null
+  const checked = card.checks.length > 0 || !!card.goal?.quick || card.unobserved.length > 0
+  const replyable = !!card.sessionId && card.state !== 'archived' && writable
   return (
-    <Card style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: c.line2 }}>
-      <View
-        accessibilityLabel={`${card.job}, ${say(STATE[status])}`}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.m, minHeight: 48 }}
-      >
-        <StatusGlyph status={glyph} />
-        <Pressable accessibilityRole="button" onPress={open} style={{ flex: 1, minWidth: 0, paddingVertical: space.s }}>
-          <T size={font.control} weight="600" numberOfLines={1}>
-            {card.job}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
-            {card.lastActiveAt ? `${where} · ${ago(card.lastActiveAt)}` : where}
-          </T>
-        </Pressable>
-        {card.sessionId && card.state !== 'archived' && writable ? (
-          <IconButton
-            icon={MessageSquare}
-            label={say('Reply')}
-            size={32}
-            disabled={busy}
-            onPress={() => setSheet('reply')}
-          />
-        ) : null}
-        {action === 'start' && writable ? (
-          <IconButton
-            icon={Play}
-            label={say(hold?.kind === 'room' && hold.next ? 'Continue now' : 'Start now')}
-            size={32}
-            disabled={busy}
-            onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
-          />
-        ) : working && card.sessionId && writable ? (
-          <IconButton
-            icon={Square}
-            label={say('Stop')}
-            size={32}
-            disabled={busy}
-            onPress={() => run(() => store.invoke(computerId, 'agent.interrupt', card.sessionId!))}
-          />
-        ) : null}
-        {card.changeable && writable ? (
-          <IconButton
-            icon={Ellipsis}
-            label={say('Change')}
-            size={32}
-            disabled={busy}
-            onPress={() => setSheet('change')}
-          />
-        ) : null}
-        <IconButton
-          icon={ChevronRight}
-          label={say('Open')}
-          size={32}
-          onPress={open}
-          style={{ marginRight: space.xs }}
-        />
-      </View>
-      {/* The hairline only says what something measured: the goal's turns, or the checks that passed. It never moves on its own. */}
-      <View style={{ height: 2, backgroundColor: c.line }}>
-        {progress !== null ? (
+    <TranscriptCard label={`${card.job}, ${say(STATE[status])}`}>
+      <CardHeader
+        icon={<StatusGlyph status={glyph} />}
+        title={card.job}
+        meta={[card.project.name || say('No project'), live?.branch, card.host].filter(Boolean).join(' · ')}
+        at={card.lastActiveAt}
+        onPress={open}
+        hint={say('Open thread')}
+      />
+      {/* Only what something measured: the goal's turns, or the checks that passed. It never moves on its own. */}
+      {progress !== null ? (
+        <View
+          style={{
+            height: 2,
+            marginHorizontal: space.m,
+            marginBottom: space.s,
+            borderRadius: 1,
+            backgroundColor: c.line,
+            overflow: 'hidden',
+          }}
+        >
           <View
             style={{
               height: 2,
@@ -286,87 +241,71 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
               backgroundColor: glyph === 'done' ? c.ok : c.run,
             }}
           />
-        ) : null}
-      </View>
-      {card.goal ? (
-        <StripLine>
-          <Target
-            size={13}
-            color={
-              card.goal.status === 'blocked' || card.goal.status === 'turn-limit' || card.goal.checked === false
-                ? c.need
-                : card.goal.status === 'completed'
-                  ? c.ok
-                  : c.text2
-            }
-          />
-          <T size={font.caption} weight="500">
-            {say('Goal')}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-            {card.goal.objective}
-          </T>
-          {/* Its state only; how many turns it took is not the person's concern. */}
-          <T size={font.caption} tone={GOAL_TONE[goalRowStatus(card.goal).tone]}>
-            {say(goalRowStatus(card.goal).label)}
-          </T>
-        </StripLine>
+        </View>
       ) : null}
-      {working && card.step ? (
-        <StripLine>
-          <SquareTerminal size={13} color={c.text2} />
-          <T size={font.caption} weight="500">
-            {say(card.step.label)}
-          </T>
-          {card.step.detail ? (
-            <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-              {card.step.detail}
-            </T>
-          ) : null}
-        </StripLine>
-      ) : waitLine ? (
-        <StripLine>
-          <StatusGlyph status="idle" size={13} label={null} />
-          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-            {waitLine}
-          </T>
-        </StripLine>
-      ) : null}
-      {card.checks.length > 0 || card.goal?.quick || card.unobserved.length ? (
-        <StripLine>
-          <ListChecks size={13} color={c.text2} />
-          <T size={font.caption} weight="500">
-            {say('Checks')}
-          </T>
-          <T size={font.caption} numberOfLines={1} style={{ flex: 1 }}>
-            {checkSummary(card.checks).map((part, index) => (
-              <T key={part.verdict} size={font.caption} style={{ color: tone(part.verdict) }}>
-                {index > 0 ? '  ' : ''}
-                {say(part.label, { 0: part.count })}
+      {card.goal || step || waitLine || checked ? (
+        <CardBody>
+          {card.goal ? (
+            <CardLine icon={<Target size={13} color={c[goalTone]} />}>
+              <T size={font.caption} weight="500">
+                {say('Goal')}
               </T>
-            ))}
-            {card.goal?.quick ? (
-              <T size={font.caption} tone="text2">
-                {card.checks.length ? '  ' : ''}
-                {say('Quick check: {0} · {1}', {
-                  '0': say(QUICK_OUTCOME[card.goal.quick.outcome.kind]),
-                  '1': ago(card.goal.quick.at),
-                })}
-              </T>
-            ) : null}
-            {card.unobserved.length ? (
-              <T size={font.caption} tone="need">
+              {'  '}
+              {card.goal.objective}
+              {/* Its state only; how many turns it took is not the person's concern. */}
+              <T size={font.caption} tone={GOAL_TONE[goalRowStatus(card.goal).tone]}>
                 {'  '}
-                {say('{0} not seen by the host', { 0: card.unobserved.length })}
+                {say(goalRowStatus(card.goal).label)}
               </T>
-            ) : null}
-          </T>
-          {settings?.model ? (
-            <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1, maxWidth: '35%' }}>
-              {[settings.model, say(ACCESS_LABELS[settings.access])].join(' · ')}
-            </T>
+            </CardLine>
           ) : null}
-        </StripLine>
+          {step ? (
+            <CardLine icon={<SquareTerminal size={13} color={c.text2} />}>
+              <T size={font.caption} weight="500">
+                {say(step.label)}
+              </T>
+              {step.detail ? (
+                <T size={font.caption} mono tone="text2">
+                  {'  '}
+                  {step.detail}
+                </T>
+              ) : null}
+            </CardLine>
+          ) : waitLine ? (
+            <CardLine icon={<StatusGlyph status="idle" size={13} label={null} />}>{waitLine}</CardLine>
+          ) : null}
+          {checked ? (
+            <CardLine icon={<ListChecks size={13} color={c.text2} />}>
+              {checkSummary(card.checks).map((part, index) => (
+                <T key={part.verdict} size={font.caption} style={{ color: tone(part.verdict) }}>
+                  {index > 0 ? '  ' : ''}
+                  {say(part.label, { 0: part.count })}
+                </T>
+              ))}
+              {card.goal?.quick ? (
+                <T size={font.caption} tone="text2">
+                  {card.checks.length ? '  ' : ''}
+                  {say('Quick check: {0} · {1}', {
+                    '0': say(QUICK_OUTCOME[card.goal.quick.outcome.kind]),
+                    '1': ago(card.goal.quick.at),
+                  })}
+                </T>
+              ) : null}
+              {card.unobserved.length ? (
+                <T size={font.caption} tone="need">
+                  {'  '}
+                  {say('{0} not seen by the host', { 0: card.unobserved.length })}
+                </T>
+              ) : null}
+              {settings?.model ? (
+                <T size={font.caption} tone="text3">
+                  {'  '}
+                  {[settings.model, say(ACCESS_LABELS[settings.access])].join(' · ')}
+                </T>
+              ) : null}
+            </CardLine>
+          ) : null}
+        </CardBody>
       ) : null}
       {requests.length ? (
         <StripAsk
@@ -378,6 +317,30 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           onReply={() => setSheet('reply')}
         />
       ) : null}
+      <CardActions>
+        {action === 'start' && writable ? (
+          <CardAction
+            label={say(hold?.kind === 'room' && hold.next ? 'Continue now' : 'Start now')}
+            tone="accent"
+            busy={busy}
+            onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
+          />
+        ) : null}
+        {replyable ? <CardAction label={say('Reply')} busy={busy} onPress={() => setSheet('reply')} /> : null}
+        {action !== 'start' && working && card.sessionId && writable ? (
+          <CardAction
+            label={say('Stop')}
+            busy={busy}
+            onPress={() => run(() => store.invoke(computerId, 'agent.interrupt', card.sessionId!))}
+          />
+        ) : null}
+        {card.changeable && writable ? (
+          <CardAction label={say('Change')} busy={busy} onPress={() => setSheet('change')} />
+        ) : null}
+        <View style={{ marginLeft: 'auto' }}>
+          <CardAction label={say('Open thread')} onPress={open} />
+        </View>
+      </CardActions>
       <Sheet open={sheet === 'reply'} onClose={() => setSheet(null)} title={say('Reply to the thread')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <TextInput
@@ -439,27 +402,7 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
           </SheetGroup>
         ) : null}
       </Sheet>
-    </Card>
-  )
-}
-
-/** One of the strip's fixed lines: one row tall, whatever it says. */
-function StripLine({ children }: { children: ReactNode }) {
-  const { c } = useTheme()
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.s,
-        height: STRIP_LINE,
-        paddingHorizontal: space.m,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: c.line,
-      }}
-    >
-      {children}
-    </View>
+    </TranscriptCard>
   )
 }
 
@@ -502,12 +445,13 @@ function StripAsk({
   return (
     <View
       style={{
-        paddingHorizontal: space.m,
+        marginHorizontal: space.s,
+        marginBottom: space.xs,
+        paddingHorizontal: space.s,
         paddingVertical: space.s,
         gap: space.s,
+        borderRadius: radius.m,
         backgroundColor: c.needWash,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: c.line,
       }}
     >
       <T size={font.caption} numberOfLines={2}>
