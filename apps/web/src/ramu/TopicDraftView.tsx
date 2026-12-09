@@ -47,8 +47,10 @@ export function TopicDraftView({ scopeId }: { scopeId?: string }) {
     selectTopic(host.id, result.topic.id)
   }
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('New topic')}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+    // The main chat's own frame and dock classes, so the empty-chat rules in chat.css centre the start and box the
+    // same way here as in an empty chat.
+    <div ref={root} className="agent-main relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t('New topic')}>
+      <div className="transcript-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
         <TopicDraftStart />
       </div>
       <div className={COMPOSER_DOCK_CLASS}>
