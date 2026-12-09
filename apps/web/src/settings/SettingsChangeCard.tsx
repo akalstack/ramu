@@ -4,6 +4,7 @@ import { Settings2 } from '@/icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
 import { readableSettingValue, type SettingsChangeCard as Card } from '@ramu/shared/settingsChanges'
 import { Button } from '@/components/desktop-button'
+import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { errorText } from '../workspace/TaskPane'
@@ -61,6 +62,54 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
       new CustomEvent('ramu:settings', { detail: { section: first.section, target: first.title, host: hostId } }),
     )
   const problem = error ?? card.error
+  const heading = card.rows.length === 1 ? t('Change a setting') : t('Change {0} settings', { '0': card.rows.length })
+  const changes = (
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      {card.rows.map((row) => (
+        <li key={row.path} className="flex min-w-0 flex-col">
+          <span className="text-control text-foreground">
+            {t(row.title)} <span className="text-caption text-muted-foreground">· {pageLabel(row.section)}</span>
+          </span>
+          <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
+            {readableSettingValue(row.before, t)} →{' '}
+            <span className="text-foreground">{readableSettingValue(row.value, t)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+  // Decided and nothing went wrong: one line like a tool row, opening to what changed and why.
+  if (card.state !== 'waiting' && !problem)
+    return (
+      <ResolvedRequestRow
+        openKey={`settings-change:${card.id}`}
+        icon={<Settings2 size={13} className={card.state === 'applied' ? 'text-ok' : undefined} />}
+        text={`${STATE_LABEL[card.state]()} · ${heading}: ${card.rows.map((row) => t(row.title)).join(', ')}`}
+        actions={
+          card.state === 'applied' && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="h-5 flex-none px-1.5"
+              disabled={busy}
+              onClick={() => void run(() => invoke('settings.changeCard.undo', card.id))}
+            >
+              {t('Undo')}
+            </Button>
+          )
+        }
+      >
+        <ResolvedSection label={t('Why')} first>
+          <p className={RESOLVED_TEXT_CLASS}>{card.reason}</p>
+        </ResolvedSection>
+        <ResolvedSection label={t('Changes')}>{changes}</ResolvedSection>
+        <ResolvedSection>
+          <Button variant="ghost" size="xs" className="h-6 px-1.5" onClick={openSettings}>
+            {t('Open in Settings')}
+          </Button>
+        </ResolvedSection>
+      </ResolvedRequestRow>
+    )
   return (
     <section
       className="m-[12px_0] flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]"
@@ -68,25 +117,11 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
     >
       <div className="flex min-w-0 items-center gap-2">
         <Settings2 size={16} className="flex-none" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">
-          {card.rows.length === 1 ? t('Change a setting') : t('Change {0} settings', { '0': card.rows.length })}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{heading}</span>
         <span className="flex-none text-caption text-muted-foreground">{STATE_LABEL[card.state]()}</span>
       </div>
       <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{card.reason}</p>
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {card.rows.map((row) => (
-          <li key={row.path} className="flex min-w-0 flex-col">
-            <span className="text-control text-foreground">
-              {t(row.title)} <span className="text-caption text-muted-foreground">· {pageLabel(row.section)}</span>
-            </span>
-            <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
-              {readableSettingValue(row.before, t)} →{' '}
-              <span className="text-foreground">{readableSettingValue(row.value, t)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {changes}
       {problem && (
         <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
           {problem}

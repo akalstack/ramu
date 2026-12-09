@@ -1,11 +1,15 @@
 import { needsChatDate } from '@ramu/shared/chat/chatDates'
 import { questionStates, requestOutcomes, type QuestionState } from '@ramu/shared/chat/questions'
+import { requestResolutions } from '@ramu/shared/chat/resolvedApprovals'
 import type { AgentEvent, ChatGoal, QueuedMessage } from '@ramu/shared/types'
 import type { Turn } from '../types'
 import { blockAt } from './blocks'
 
 /** How each permission, question or elicitation request was settled, by request id. */
 export const outcomesOf = requestOutcomes
+
+/** How each request was settled, including any saved command pattern. */
+export const resolutionsOf = requestResolutions
 
 /** The answer state of every question and elicitation, by request id. */
 export const questionStatesOf = (events: AgentEvent[]): Map<string, QuestionState> =>

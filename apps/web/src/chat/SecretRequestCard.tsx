@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
-import { ExternalLink, KeyRound } from '@/icons'
+import { ExternalLink, KeyRound, X } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
+import { secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
+import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -13,21 +15,6 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { invoke as openOnThisComputer } from '../ipc'
 
 type SecretRequest = Extract<AgentEvent, { kind: 'secret-request' }>
-
-function secretOutcomeLabel(outcome: string | undefined, envName: string | undefined, several: boolean): string {
-  switch (outcome) {
-    case 'saved':
-      return t('Saved for this thread')
-    case 'saved-env':
-      return several ? t('Saved, some kept for later threads') : t('Saved and kept as {0}', { 0: envName ?? '' })
-    case 'declined':
-      return t('Declined')
-    case 'timed_out':
-      return t('Timed out')
-    default:
-      return t('Cancelled')
-  }
-}
 
 /**
  * A masked card for one secret, or several that go together and are saved with one Save. Values go straight to the host, which hands the agent only a file path. */
@@ -78,6 +65,7 @@ export function SecretRequestCard({
     }
   }
   const open = pending && !viewOnly
+  if (!pending) return <ResolvedSecret request={request} outcome={outcome} />
   return (
     <div className={`${REQUEST_CARD_CLASS} flex flex-col gap-2`} data-question-request={request.requestId}>
       <div className="flex items-center justify-between gap-3">
@@ -85,9 +73,7 @@ export function SecretRequestCard({
           <KeyRound size={14} aria-hidden />
           {request.label}
         </strong>
-        <span className="text-muted-foreground text-caption">
-          {pending ? t('Waiting for your input') : secretOutcomeLabel(outcome, request.envName, several)}
-        </span>
+        <span className="text-muted-foreground text-caption">{t('Waiting for your input')}</span>
       </div>
       <p className="whitespace-pre-wrap">{request.reason}</p>
       {open &&
@@ -170,5 +156,35 @@ export function SecretRequestCard({
         </form>
       )}
     </div>
+  )
+}
+
+/** A settled secret request: one line with how it ended, opening to what was asked for and why, never the values. */
+function ResolvedSecret({ request, outcome }: { request: SecretRequest; outcome: string | undefined }) {
+  const ended = secretOutcome(request, outcome)
+  return (
+    <ResolvedRequestRow
+      openKey={`secret:${request.requestId}`}
+      data={{ 'data-question-request': request.requestId }}
+      icon={ended.done ? <KeyRound size={13} className="text-ok" /> : <X size={13} />}
+      text={`${t(ended.text, ended.values)} · ${request.label}`}
+    >
+      <ResolvedSection label={t('Reason')} first>
+        <p className={RESOLVED_TEXT_CLASS}>{request.reason}</p>
+      </ResolvedSection>
+      {secretFields(request).map((field, index) => (
+        <ResolvedSection key={index} label={field.label}>
+          {field.envName && (
+            <p className={RESOLVED_TEXT_CLASS}>
+              {t('Environment variable')}: <code className="font-mono text-foreground">{field.envName}</code>
+            </p>
+          )}
+          {field.url && <p className={`${RESOLVED_TEXT_CLASS} font-mono select-text`}>{field.url}</p>}
+        </ResolvedSection>
+      ))}
+      <ResolvedSection label={t('Outcome')}>
+        <p className={RESOLVED_TEXT_CLASS}>{t(ended.text, ended.values)}</p>
+      </ResolvedSection>
+    </ResolvedRequestRow>
   )
 }

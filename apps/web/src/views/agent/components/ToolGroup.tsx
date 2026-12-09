@@ -14,7 +14,8 @@ import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
-import { Brain, ChevronRight, CircleX } from '@/icons'
+import { Brain, Check, ChevronRight, CircleX, X } from '@/icons'
+import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
@@ -29,6 +30,7 @@ import { ToolIcon } from './ToolIcon'
 import { ThinkingRow } from './ThinkingRow'
 import type { ToolEntry } from '../lib/toolThinking'
 import { RamuToolBody } from './RamuToolBody'
+import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
 import {
   CARET_CLASS,
   GHOST_TEXT_BUTTON_CLASS,
@@ -122,20 +124,24 @@ export function ToolGroup({
   tools,
   entries = tools,
   results,
+  approvals,
   cwd,
   active,
   live = false,
   onBackground,
+  onForgetApproval,
   taskId,
 }: {
   tools: ToolUse[]
   entries?: ToolEntry[]
   results: Map<string, ToolResult>
+  approvals?: ReadonlyMap<string, MatchedApproval>
   cwd: string
   active: boolean
   live?: boolean
   taskId?: string
   onBackground?: (toolUseId: string) => void
+  onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
 }) {
   useLanguage()
   const [open, setOpen] = useRememberedOpen(`tools:${tools[0]?.toolUseId ?? ''}`)
@@ -301,6 +307,17 @@ export function ToolGroup({
                       : 'Completed'
               const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
               const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
+              const approval = approvals?.get(t.toolUseId)
+              const approvalInfo = approval ? approvalOutcome(approval.outcome, approval.pattern) : null
+              const hasToolBody =
+                !!row ||
+                (!row && movable) ||
+                builtDiffs.length > 0 ||
+                !!readView ||
+                (!!inputText && !imageTitle && !builtDiffs.length && !readView) ||
+                (!readView && (!!details?.length || !images.length)) ||
+                !!t.locations?.length ||
+                images.length > 0
               return (
                 <ToolCollapsible
                   key={t.toolUseId}
@@ -319,6 +336,26 @@ export function ToolGroup({
                       {queued ? summary : line}
                     </ActivityText>
                     {file && <FileToolCounts added={file.added} removed={file.removed} />}
+                    {approvalInfo && (
+                      <span
+                        className={`tool-state inline-flex flex-none items-center gap-1 text-caption ${
+                          approvalInfo.state === 'allowed'
+                            ? 'text-ok'
+                            : approvalInfo.state === 'denied'
+                              ? 'text-bad'
+                              : 'text-muted-foreground'
+                        }`}
+                        title={translate(approvalInfo.label)}
+                        data-tool-approval={approvalInfo.state}
+                      >
+                        {approvalInfo.state === 'allowed' ? (
+                          <Check size={12} aria-hidden />
+                        ) : (
+                          <X size={12} aria-hidden />
+                        )}
+                        {translate(approvalInfo.markLabel)}
+                      </span>
+                    )}
                     {state === 'Failed' &&
                       (!toolRunning && !row ? (
                         <ToolFailureNote output={r?.summary} />
@@ -342,6 +379,21 @@ export function ToolGroup({
                   </CollapsibleTrigger>
                   <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
                     <div className={TOOL_CARD_CLASS}>
+                      {approval && (
+                        <div className={hasToolBody ? 'border-b border-border' : undefined}>
+                          <ResolvedApprovalDetail
+                            event={approval.event}
+                            outcome={approval.outcome}
+                            pattern={approval.pattern}
+                            embedded
+                            onForget={
+                              onForgetApproval
+                                ? (scope) => onForgetApproval(approval.event.requestId, scope)
+                                : undefined
+                            }
+                          />
+                        </div>
+                      )}
                       {!row && movable && (
                         <div className="flex justify-end px-3 pt-2">
                           <Button

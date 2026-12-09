@@ -10666,4 +10666,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A small model names each new thread from its first message.':
     'Model kecil memberi nama tiap thread baru dari pesan pertamanya.',
   'Keep threads going while you’re away': 'Biarkan thread tetap jalan saat kamu pergi',
+  Tool: 'Alat',
+  Reason: 'Alasan',
+  Pattern: 'Pola',
+  'Copy input': 'Salin masukan',
+  Fields: 'Isian',
+  'Web page': 'Halaman web',
+  'Environment variable': 'Variabel lingkungan',
 }

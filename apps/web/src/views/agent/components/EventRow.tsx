@@ -33,6 +33,7 @@ import { ElicitationCard } from '../../../chat/ElicitationCard'
 import { SecretRequestCard } from '../../../chat/SecretRequestCard'
 import { QuestionRow } from '../../../chat/QuestionCard'
 import { questionState, type QuestionState } from '@ramu/shared/chat/questions'
+import type { RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
 import { notifyError } from '../../../chat/Notifications'
 import { SettingsChange, SwitchBackLabel } from './SettingsChange'
 import { AssistantText } from './AssistantText'
@@ -67,6 +68,7 @@ export function EventRow({
   answered = false,
   assistantActions = false,
   outcomes,
+  resolutions,
   questionStates,
   askedQuestions,
   interactive,
@@ -93,6 +95,7 @@ export function EventRow({
   answered?: boolean
   assistantActions?: boolean
   outcomes: Map<string, string>
+  resolutions?: ReadonlyMap<string, RequestResolution>
   questionStates: Map<string, QuestionState>
   askedQuestions?: Map<string, AgentQuestion[]>
   interactive?: import('../types').TranscriptContext['interactive']
@@ -318,12 +321,14 @@ export function EventRow({
       )
     case 'permission-request': {
       const outcome = outcomes.get(e.requestId)
+      const pattern = resolutions?.get(e.requestId)?.pattern
       return (
         <PermissionRequestCard
           event={e}
           sessionId={sessionId}
           pending={live && !outcomes.has(e.requestId)}
           outcome={outcome}
+          pattern={pattern}
           docked
         />
       )

@@ -19,6 +19,7 @@ import { useAppSettings } from '../../../settings/AppSettings'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from './ResolvedRequestRow'
 
 /**
  * A tool Ramu suggests from what this thread did: what it does, why, and the way to turn it on here or everywhere.
@@ -123,17 +124,37 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const everywhereFirst = card.reason.kind === 'agent' && card.reason.scope === 'everywhere'
   const brand = brandOf(card.tool.name)
   const elsewhere = t(ADMINISTER_REFUSAL)
+  const icon = (size: number, className = '') =>
+    brand ? (
+      <BrandIcon brand={brand} size={size} className={`flex-none ${className}`} />
+    ) : (
+      <Lightbulb size={size} className={`flex-none ${className}`} aria-hidden="true" />
+    )
+  // Turned on or hidden: one line like a tool row, opening to what the tool does and why it was suggested.
+  if ((status.state === 'on' || status.state === 'dismissed') && !error)
+    return (
+      <ResolvedRequestRow
+        openKey={`tool-suggestion:${card.id}`}
+        icon={status.state === 'on' ? <Check size={13} className="text-ok" /> : icon(13)}
+        text={`${status.state === 'on' ? t('On') : t('Hidden for this project')} · ${t('Suggested tool')}: ${card.title}`}
+      >
+        {card.description && (
+          <ResolvedSection label={card.title} first>
+            <p className={RESOLVED_TEXT_CLASS}>{card.description}</p>
+          </ResolvedSection>
+        )}
+        <ResolvedSection label={t('Why')} first={!card.description}>
+          <p className={RESOLVED_TEXT_CLASS}>{t(reason.text, reason.values)}</p>
+        </ResolvedSection>
+      </ResolvedRequestRow>
+    )
   return (
     <section
       className="m-[12px_0] flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]"
       aria-label={t('Suggested tool')}
     >
       <div className="flex min-w-0 items-center gap-2">
-        {brand ? (
-          <BrandIcon brand={brand} size={16} className="flex-none" />
-        ) : (
-          <Lightbulb size={16} className="flex-none" aria-hidden="true" />
-        )}
+        {icon(16)}
         <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{card.title}</span>
         <span className="flex flex-none items-center gap-1 text-caption text-muted-foreground">
           {status.state === 'on' && <Check size={13} aria-hidden="true" />}

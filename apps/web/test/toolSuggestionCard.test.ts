@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { ToolSuggestionCard } from '../src/views/agent/components/ToolSuggestionCard'
+import { OpenRows } from '../src/views/agent/lib/openRows'
 
 const state = vi.hoisted(() => ({
   buttons: [] as ComponentProps<'button'>[],
@@ -95,9 +96,27 @@ it('shows a viewer device the card without its buttons', () => {
   expect(html).not.toContain('Change settings over an encrypted connection')
 })
 
-it('shows the tool is on once it is, and asks for a sign-in a server still needs', () => {
-  expect(render(view({ status: { state: 'on' } }))).toContain('>On<')
-  expect(labels()).toEqual([])
+it('settles to one line once on or hidden, which opens to what the tool does and why', () => {
+  const on = render(view({ status: { state: 'on' } }))
+  expect(on).toContain('On · Suggested tool: Release notes')
+  expect(on).toContain('aria-expanded="false"')
+  expect(on).not.toContain('Drafts release notes from commits')
+  expect(state.buttons).toHaveLength(1)
+  state.view = view({ status: { state: 'dismissed' } })
+  const opened = renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: new Map([[`tool-suggestion:${view().card.id}`, true]]) },
+      createElement(ToolSuggestionCard, { cardId: view().card.id }),
+    ),
+  )
+  expect(opened).toContain('Hidden for this project · Suggested tool: Release notes')
+  expect(opened).toContain('aria-expanded="true"')
+  expect(opened).toContain('Drafts release notes from commits')
+  expect(opened).toContain('This thread links to github.com.')
+})
+
+it('asks for a sign-in a server still needs', () => {
   const signIn = render(
     view({
       card: { ...view().card, tool: { kind: 'mcp', name: 'figma' }, title: 'Figma', signIn: true },

@@ -785,7 +785,12 @@ export class UserRequests {
     if (!this.answerProvider(id, requestId, allow, message)) return
     if (allow && scope === 'thread') {
       this.allowInThread(id, request, pattern)
-      this.host.record(id, { kind: 'request-resolved', requestId, outcome: 'allowed-thread' })
+      this.host.record(id, {
+        kind: 'request-resolved',
+        requestId,
+        outcome: 'allowed-thread',
+        ...(pattern ? { pattern } : {}),
+      })
       return
     }
     if (allow && scope === 'destination') return this.rememberDestination(id, requestId, request)
@@ -797,7 +802,13 @@ export class UserRequests {
         project,
         { label: pattern ?? `${request.toolName}: ${request.detail.slice(0, 300)}`, pattern },
       )
-      this.host.record(id, { kind: 'request-resolved', requestId, outcome: `allowed-${scope}`, savedApprovalId })
+      this.host.record(id, {
+        kind: 'request-resolved',
+        requestId,
+        outcome: `allowed-${scope}`,
+        savedApprovalId,
+        ...(pattern ? { pattern } : {}),
+      })
     }
   }
 

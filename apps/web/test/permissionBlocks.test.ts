@@ -1,7 +1,8 @@
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { toBlocks } from '../src/views/agent/lib/blocks'
+import { matchedApprovalsOf, toBlocks } from '../src/views/agent/lib/blocks'
+import { OpenRows } from '../src/views/agent/lib/openRows'
 import { PermissionRequestCard, requestGone } from '../src/views/agent/components/PermissionRequestCard'
 import type { AgentEvent } from '@ramu/shared/types'
 import { threadStartBrief } from '@ramu/shared/approvalBrief'
@@ -68,7 +69,7 @@ describe('permission request visibility', () => {
     expect(requestGone(new Error('This request can only be approved once.'))).toBe(false)
   })
 
-  it('keeps requests the person allowed as quiet lines and leaves out ones allowed on their own', () => {
+  it('folds resolved approvals matching a tool call into its tool group, skips auto-allowed, and keeps unmatched approvals standalone', () => {
     const events: AgentEvent[] = [
       permissionEvent('req-1', 'git status'),
       { kind: 'request-resolved', requestId: 'req-1', outcome: 'allowed' },
@@ -84,8 +85,61 @@ describe('permission request visibility', () => {
     const kept = blocks.flatMap((b) =>
       b.kind === 'event' && b.event.kind === 'permission-request' ? [b.event.requestId] : [],
     )
-    // req-2 was allowed by a saved rule: nobody decided it, so its tool row stands for it.
-    expect(kept).toEqual(['req-1', 'req-3'])
+    // req-1 matched t-1 and folded into the tool group, req-2 was auto-allowed, and req-3 has no tool call so it stays standalone.
+    expect(kept).toEqual(['req-3'])
+    // Consecutive tool calls t-1 and t-2 stay in one tool group without being split by req-1.
+    const toolGroups = blocks.filter((b) => b.kind === 'tools')
+    expect(toolGroups).toHaveLength(1)
+    expect(toolGroups[0]!.tools.map((t) => t.toolUseId)).toEqual(['t-1', 't-2'])
+    expect(matchedApprovalsOf(events).get('t-1')?.event.requestId).toBe('req-1')
+  })
+
+  it('expands a resolved approval row to show the tool, full command, copy button, reason and outcome with pattern', () => {
+    const longCommand = 'pnpm --filter @ramu/web test -- ' + 'segment/'.repeat(20) + 'end.test.ts'
+    const event: Extract<AgentEvent, { kind: 'permission-request' }> = {
+      kind: 'permission-request',
+      requestId: 'req-open',
+      toolName: 'Bash',
+      title: 'Allow Bash?',
+      detail: `Command writes outside the sandbox\n${longCommand}`,
+      approvalCommand: longCommand,
+      approvalFullAccess: { reason: 'Runs a destructive step' },
+    }
+    // Collapsed by default with an accessible toggle button.
+    const collapsed = renderToStaticMarkup(
+      createElement(PermissionRequestCard, {
+        event,
+        sessionId: 's-1',
+        pending: false,
+        outcome: 'allowed-project',
+        pattern: 'Bash(pnpm --filter @ramu/web test:*)',
+      }),
+    )
+    expect(collapsed).toContain('aria-expanded="false"')
+    expect(collapsed).not.toContain('Command writes outside the sandbox')
+
+    // Expanded via OpenRows shows full unclipped command, copy button, reason, Full access reason, tool name and saved pattern.
+    const expanded = renderToStaticMarkup(
+      createElement(
+        OpenRows.Provider,
+        { value: new Map([['approval:req-open', true]]) },
+        createElement(PermissionRequestCard, {
+          event,
+          sessionId: 's-1',
+          pending: false,
+          outcome: 'allowed-project',
+          pattern: 'Bash(pnpm --filter @ramu/web test:*)',
+        }),
+      ),
+    )
+    expect(expanded).toContain('aria-expanded="true"')
+    expect(expanded).toContain(longCommand)
+    expect(expanded).toContain('Copy command')
+    expect(expanded).toContain('Command writes outside the sandbox')
+    expect(expanded).toContain('Full access still asks: {0}.')
+    expect(expanded).toContain('Allowed for this project')
+    expect(expanded).toContain('Bash(pnpm --filter @ramu/web test:*)')
+    expect(expanded).toContain('Bash')
   })
 
   it('preserves pending and denied permission requests in chat blocks', () => {

@@ -1,6 +1,7 @@
 import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import type { goalChanges } from '@ramu/shared/chat/goalHistory'
 import type { QuestionState } from '@ramu/shared/chat/questions'
+import type { MatchedApproval, RequestResolution, SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import type { AgentEvent, AgentQuestion, AgentTask, Attachment, ViewDescriptor } from '@ramu/shared/types'
 
 /** The chat view descriptor. */
@@ -49,6 +50,8 @@ export interface TranscriptContext {
   blocks: Block[]
   results: Map<string, ToolResult>
   outcomes: Map<string, string>
+  resolutions?: ReadonlyMap<string, RequestResolution>
+  toolApprovals?: ReadonlyMap<string, MatchedApproval>
   questionStates: Map<string, QuestionState>
   /** What each question request asked, by request id. */
   askedQuestions: Map<string, AgentQuestion[]>
@@ -85,6 +88,7 @@ export interface TranscriptContext {
   /** Whether a row arrived while this chat was open, so a reply writes out from its first word. */
   freshArrival?: (event: AgentEvent) => boolean
   onBackground: ((toolUseId: string) => void) | undefined
+  onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
   onOpenAgent: (agentId: string | null) => void
   readOnly?: boolean
   onStopTask: (task: AgentTask) => void

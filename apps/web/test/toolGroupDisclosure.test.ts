@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { ToolResult } from '../src/views/agent/types'
 import type { ToolEntry } from '../src/views/agent/lib/toolThinking'
+import { OpenRows } from '../src/views/agent/lib/openRows'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
@@ -184,4 +185,65 @@ it('keeps a live group to one line under its headline, its latest thought cut to
   expect(withThought).not.toContain('line-clamp-3')
   // With no thought yet, the line is still there, so the first thought does not move the end of the chat.
   expect(live([tool, second])).toContain('min-h-[1lh]')
+})
+
+it('shows an Allowed or Denied mark on a tool row with a folded approval and renders the full approval detail when expanded', () => {
+  const bash = { kind: 'tool-use' as const, toolUseId: 't-bash', name: 'Bash', summary: 'git push origin main' }
+  const approvals = new Map([
+    [
+      't-bash',
+      {
+        event: {
+          kind: 'permission-request' as const,
+          requestId: 'req-push',
+          toolUseId: 't-bash',
+          toolName: 'Bash',
+          title: 'Allow Bash?',
+          detail: 'Pushes commits to the remote\ngit push origin main',
+          approvalCommand: 'git push origin main',
+        },
+        outcome: 'allowed-project',
+        pattern: 'Bash(git push:*)',
+      },
+    ],
+  ])
+  const collapsed = renderToStaticMarkup(
+    createElement(ToolGroup, {
+      tools: [bash],
+      results: new Map<string, ToolResult>([
+        ['t-bash', { kind: 'tool-result', toolUseId: 't-bash', summary: 'ok', isError: false }],
+      ]),
+      approvals,
+      cwd: '',
+      active: false,
+      onForgetApproval: vi.fn(),
+    }),
+  )
+  expect(collapsed).toContain('data-tool-approval="allowed"')
+  expect(collapsed).toContain('Allowed')
+  expect(collapsed).not.toContain('Pushes commits to the remote')
+
+  const expanded = renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: new Map([['tool:t-bash', true]]) },
+      createElement(ToolGroup, {
+        tools: [bash],
+        results: new Map<string, ToolResult>([
+          ['t-bash', { kind: 'tool-result', toolUseId: 't-bash', summary: 'ok', isError: false }],
+        ]),
+        approvals,
+        cwd: '',
+        active: false,
+        onForgetApproval: vi.fn(),
+      }),
+    ),
+  )
+  expect(expanded).toContain('Approval')
+  expect(expanded).toContain('Allowed for this project')
+  expect(expanded).toContain('Bash(git push:*)')
+  expect(expanded).toContain('git push origin main')
+  expect(expanded).toContain('Copy command')
+  expect(expanded).toContain('Pushes commits to the remote')
+  expect(expanded).toContain('Forget')
 })

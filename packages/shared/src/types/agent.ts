@@ -680,6 +680,8 @@ type AgentEventBody =
   | {
       kind: 'permission-request'
       requestId: string
+      /** The tool call this approval belongs to, when the provider knows it. */
+      toolUseId?: string
       toolName: string
       title: string
       detail: string
@@ -774,7 +776,7 @@ type AgentEventBody =
       /** What the thread's setup lacks now that it continues: re-resolved on this host before the resume prompt. */
       setupOmissions?: SetupOmission[]
     }
-  | { kind: 'request-resolved'; requestId: string; outcome: string; savedApprovalId?: string }
+  | { kind: 'request-resolved'; requestId: string; outcome: string; savedApprovalId?: string; pattern?: string }
   | {
       kind: 'result'
       isError: boolean

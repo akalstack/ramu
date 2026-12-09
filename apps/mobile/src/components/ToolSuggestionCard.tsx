@@ -6,6 +6,7 @@ import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Card, T } from './ui'
+import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -63,6 +64,29 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
   }
   const reason = reasonCopy(card.reason)
   const settled = status.state === 'on' || status.state === 'dismissed'
+  // Turned on or hidden: one line like a tool row, opening to what the tool does and why, as on the desktop.
+  if (settled && !error)
+    return (
+      <ResolvedRow
+        icon={status.state === 'on' ? <Check size={14} color={c.ok} /> : <Lightbulb size={14} color={c.text2} />}
+        label={`${status.state === 'on' ? say('On') : say('Hidden for this project')} · ${say('Suggested tool')}: ${card.title}`}
+      >
+        <ResolvedBox>
+          {card.description ? (
+            <ResolvedPart label={card.title}>
+              <T size={font.caption} tone="text2">
+                {card.description}
+              </T>
+            </ResolvedPart>
+          ) : null}
+          <ResolvedPart label={say('Why')}>
+            <T size={font.caption} tone="text2">
+              {say(reason.text, reason.values)}
+            </T>
+          </ResolvedPart>
+        </ResolvedBox>
+      </ResolvedRow>
+    )
   return (
     <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>

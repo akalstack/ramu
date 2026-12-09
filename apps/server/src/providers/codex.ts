@@ -800,6 +800,7 @@ class CodexSession implements AgentRunner {
           this.emit({
             kind: 'permission-request',
             requestId: id,
+            ...(typeof p.itemId === 'string' ? { toolUseId: this.toolId(p.threadId ?? this.threadId, p.itemId) } : {}),
             toolName: 'Bash',
             title: 'Allow command?',
             detail: command,
@@ -826,6 +827,7 @@ class CodexSession implements AgentRunner {
         this.emit({
           kind: 'permission-request',
           requestId: id,
+          ...(typeof p.itemId === 'string' ? { toolUseId: this.toolId(p.threadId ?? this.threadId, p.itemId) } : {}),
           toolName: m.method.includes('commandExecution') ? 'Bash' : 'Edit',
           title: m.method.includes('commandExecution') ? 'Allow command?' : 'Allow file changes?',
           detail: [p.command, p.reason].filter(Boolean).join('\n'),

@@ -1,6 +1,7 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
 import type { AgentTask } from '@ramu/shared/types'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
+import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 
 /** A message Ramu or another thread sent by itself (a report, a check result), not one the person wrote. */
@@ -62,7 +63,9 @@ const commandFinished = (item: TranscriptItem): item is Extract<TranscriptItem, 
 
 const settled = (item: TranscriptItem) =>
   item.kind === 'text' ||
-  (item.kind === 'tool' && item.status === 'completed') ||
+  (item.kind === 'tool' &&
+    item.status === 'completed' &&
+    (!item.approval || approvalOutcome(item.approval.outcome).state === 'allowed')) ||
   item.kind === 'thinking' ||
   item.kind === 'earlier-work' ||
   commandFinished(item) ||

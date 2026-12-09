@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Settings2, Undo2 } from '../icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
@@ -8,6 +8,7 @@ import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Card as Surface, Divider, T } from './ui'
+import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -84,13 +85,69 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       ? () => router.push({ pathname: '/settings/[section]', params: { section: first.section, target: first.title } })
       : undefined
   const problem = error ?? card.error
+  const heading =
+    card.rows.length === 1 ? say('Change a setting') : say('Change {0} settings', { '0': card.rows.length })
+  const changes = card.rows.map((row) => (
+    <View key={row.path} style={{ gap: 2 }}>
+      <Divider />
+      <T weight="500">
+        {say(row.title)}
+        <T size={font.caption} tone="text2">
+          {' · '}
+          {say(SETTINGS_MENU.find((entry) => entry.id === row.section)?.label ?? row.section)}
+        </T>
+      </T>
+      <T size={font.caption} tone="text2">
+        {readableSettingValue(row.before, (text) => say(text))} → {readableSettingValue(row.value, (text) => say(text))}
+      </T>
+    </View>
+  ))
+
+  // Decided and nothing went wrong: one line like a tool row, opening to what changed and why, as on the desktop.
+  if (card.state !== 'waiting' && !problem)
+    return (
+      <ResolvedRow
+        icon={<Settings2 size={14} color={card.state === 'applied' ? c.ok : c.text2} />}
+        label={`${say(STATE_LABEL[card.state])} · ${heading}: ${card.rows.map((row) => say(row.title)).join(', ')}`}
+        action={
+          card.state === 'applied' ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              disabled={busy}
+              onPress={() => void run('settings.changeCard.undo')}
+            >
+              <T size={font.caption} tone="accent">
+                {say('Undo')}
+              </T>
+            </Pressable>
+          ) : null
+        }
+      >
+        <ResolvedBox>
+          <ResolvedPart label={say('Why')}>
+            <T size={font.caption} tone="text2">
+              {card.reason}
+            </T>
+          </ResolvedPart>
+          <ResolvedPart label={say('Changes')}>{changes}</ResolvedPart>
+          {openSettings ? (
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={openSettings}>
+              <T size={font.caption} tone="accent">
+                {say('Open in Settings')}
+              </T>
+            </Pressable>
+          ) : null}
+        </ResolvedBox>
+      </ResolvedRow>
+    )
 
   return (
     <Surface style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Settings2 size={16} color={c.text} />
         <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
-          {card.rows.length === 1 ? say('Change a setting') : say('Change {0} settings', { '0': card.rows.length })}
+          {heading}
         </T>
         <T size={font.caption} tone={card.state === 'applied' ? 'ok' : 'text2'}>
           {say(STATE_LABEL[card.state])}
@@ -99,22 +156,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       <T size={font.caption} tone="text2">
         {card.reason}
       </T>
-      {card.rows.map((row) => (
-        <View key={row.path} style={{ gap: 2 }}>
-          <Divider />
-          <T weight="500">
-            {say(row.title)}
-            <T size={font.caption} tone="text2">
-              {' · '}
-              {say(SETTINGS_MENU.find((entry) => entry.id === row.section)?.label ?? row.section)}
-            </T>
-          </T>
-          <T size={font.caption} tone="text2">
-            {readableSettingValue(row.before, (text) => say(text))} →{' '}
-            {readableSettingValue(row.value, (text) => say(text))}
-          </T>
-        </View>
-      ))}
+      {changes}
       {problem ? (
         <T size={font.caption} tone="bad" accessibilityRole="alert">
           {problem}

@@ -10,7 +10,7 @@ import type { AgentProvider } from '@ramu/shared/types'
 /**
  * As on the desktop, the layout every card that asks the person something uses: an icon and a plain question, the
  * item's own name in bold, small fact chips, a short summary, the full request behind Show details, then the actions,
- * the primary one first. Once answered, `RequestDone` replaces it with one line.
+ * the primary one first.
  */
 export function RequestCard({
   icon: I,
@@ -123,19 +123,6 @@ export function RequestDetails({ children }: { children: ReactNode }) {
           {children}
         </ScrollView>
       ) : null}
-    </View>
-  )
-}
-
-/** A request once answered: one quiet line, with any follow-up action. */
-export function RequestDone({ icon, text, action }: { icon: ReactNode; text: string; action?: ReactNode }) {
-  return (
-    <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }} accessibilityRole="text">
-      {icon}
-      <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-        {text}
-      </T>
-      {action}
     </View>
   )
 }

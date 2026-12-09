@@ -27,10 +27,13 @@ import {
   X,
 } from '@/icons'
 import { approvalInThread, approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { FactChip, RequestCardDone, RequestCode, RequestDetails } from '@/components/request-card'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { StatusGlyph } from '@/components/status-glyph'
 import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
+import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
+import { ResolvedRequestRow } from './ResolvedRequestRow'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { pickHostFolder } from '../../../workspace/addProject'
 import { ProviderIcon } from '../../../models/ProviderIcon'
@@ -51,6 +54,7 @@ export function PermissionRequestCard({
   sessionId,
   pending,
   outcome,
+  pattern,
   elsewhere = false,
   docked = false,
   place,
@@ -61,6 +65,8 @@ export function PermissionRequestCard({
   sessionId: string
   pending: boolean
   outcome: string | undefined
+  /** Saved command pattern when one was recorded at resolution time. */
+  pattern?: string
   /** Shown outside its thread (in Needs you): no keys, and no message box below it to type into. */
   elsewhere?: boolean
   /** The open card sits above the message box (the thread view), so the transcript keeps one quiet line for it. */
@@ -154,14 +160,8 @@ export function PermissionRequestCard({
       setLinking(null)
     }
   }
-  const savedScope =
-    outcome === 'allowed-project'
-      ? 'project'
-      : outcome === 'allowed-user'
-        ? 'user'
-        : outcome === 'allowed-destination'
-          ? 'destination'
-          : null
+  const outcomeInfo = approvalOutcome(outcome, pattern)
+  const savedScope = outcomeInfo.savedScope
   const forget = async () => {
     if (!savedScope) return
     setBusy(true)
@@ -176,15 +176,28 @@ export function PermissionRequestCard({
   }
   const view = approvalView(e)
   const question = translate(view.question.text, view.question.values)
+  const doneSubject = e.outward
+    ? `${e.outward.destination}${e.outward.recipients.length ? ` → ${e.outward.recipients.join(', ')}` : ''}`
+    : view.subject
+      ? `${question.replace(/\?$/, '')}: ${view.subject}`
+      : view.label
   const done = (icon: ReactNode, text: string) => (
-    <RequestCardDone
-      data-activity-request={e.requestId}
+    <RequestCardDone data-activity-request={e.requestId} icon={icon} title={view.label}>
+      {text} · {doneSubject}
+    </RequestCardDone>
+  )
+  const resolvedRow = (icon: ReactNode, text: string) => (
+    <ResolvedRequestRow
+      openKey={`approval:${e.requestId}`}
+      data={{ 'data-activity-request': e.requestId }}
+      className="resolved-approval"
       icon={icon}
       title={view.label}
+      text={`${text} · ${doneSubject}`}
       actions={
         <>
           {savedScope && (
-            <>
+            <div className="flex flex-none items-center gap-1">
               <Button
                 variant="ghost"
                 size="xs"
@@ -204,42 +217,27 @@ export function PermissionRequestCard({
               >
                 {translate('Manage approvals')}
               </Button>
-            </>
+            </div>
           )}
           {error && <span className="text-bad">{error}</span>}
         </>
       }
     >
-      {text} ·{' '}
-      {e.outward
-        ? `${e.outward.destination}${e.outward.recipients.length ? ` → ${e.outward.recipients.join(', ')}` : ''}`
-        : view.subject
-          ? `${question.replace(/\?$/, '')}: ${view.subject}`
-          : view.label}
-    </RequestCardDone>
+      <ResolvedApprovalDetail
+        event={e}
+        outcome={outcome}
+        pattern={pattern}
+        renderMarkdown={(text) => <MarkdownText density="compact">{text}</MarkdownText>}
+      />
+    </ResolvedRequestRow>
   )
-  // Answered: one quiet line saying what it was and how it ended, with Forget for an approval that was saved.
-  if (outcome && (outcome.startsWith('allowed') || outcome === 'approved' || outcome === 'allow'))
-    return done(
-      <Check size={13} className="text-ok" />,
-      translate(
-        savedScope === 'project'
-          ? 'Allowed for this project'
-          : savedScope === 'user'
-            ? 'Allowed for this user'
-            : savedScope === 'destination'
-              ? 'Allowed for this destination'
-              : outcome === 'allowed-auto'
-                ? 'Allowed by Auto'
-                : outcome === 'allowed-thread'
-                  ? 'Allowed in this thread'
-                  : 'Allowed',
-      ),
-    )
+  // Answered: one expandable line saying what it was and how it ended, opening to its full detail, with Forget for a saved rule.
+  if (outcome && outcomeInfo.state === 'allowed')
+    return resolvedRow(<Check size={13} className="text-ok" />, translate(outcomeInfo.label))
   if (!pending || expired || outcome)
-    return done(
-      <X size={13} className={outcome === 'denied' ? 'text-bad' : undefined} />,
-      translate(outcome === 'denied' ? 'Denied' : outcome === 'cancelled' ? 'Cancelled' : 'Expired'),
+    return resolvedRow(
+      <X size={13} className={outcomeInfo.state === 'denied' ? 'text-bad' : undefined} />,
+      translate(outcomeInfo.label),
     )
   if (docked) return done(<StatusGlyph status="needs-you" size={13} label={null} />, translate('Waiting for you below'))
   const Icon = APPROVAL_ICONS[view.icon]

@@ -1,5 +1,6 @@
 import { ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
+import { matchResolvedApprovals, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { goalChanges } from '@ramu/shared/chat/goalHistory'
@@ -12,6 +13,36 @@ import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
 import type { AgentTask } from '@ramu/shared/types'
 
 const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context'])
+
+/** Visible tool-use ids in `events` (excluding calls hidden behind their own cards, such as questions or sub-agents). */
+function visibleToolsOf(events: AgentEvent[]): {
+  failed: Set<string>
+  agentCalls: Set<string>
+  visible: Set<string>
+} {
+  const failed = new Set(
+    events.flatMap((event) => (event.kind === 'tool-result' && event.isError ? [event.toolUseId] : [])),
+  )
+  // The call that started a sub-agent is the card it produced.
+  const agentCalls = new Set(
+    events.flatMap((event) =>
+      event.kind === 'agent' && event.taskType !== 'local_bash' && event.toolUseId ? [event.toolUseId] : [],
+    ),
+  )
+  const visible = new Set<string>()
+  for (const event of events) {
+    if (event.agentId && event.kind !== 'agent') continue
+    if (event.kind !== 'tool-use') continue
+    if ((ramuToolHasOwnUi(event) || agentCalls.has(event.toolUseId)) && !failed.has(event.toolUseId)) continue
+    visible.add(event.toolUseId)
+  }
+  return { failed, agentCalls, visible }
+}
+
+/** Resolved approvals matched to visible tool calls in `events`, keyed by `toolUseId`. */
+export function matchedApprovalsOf(events: AgentEvent[]): Map<string, MatchedApproval> {
+  return matchResolvedApprovals(events, visibleToolsOf(events).visible).byToolUseId
+}
 
 /** Consecutive tool calls collapse into one line, like "Ran 2 commands". */
 export function toBlocks(events: AgentEvent[]): Block[] {
@@ -28,15 +59,8 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const outcomes = requestOutcomes(events)
   const echoes = failureEchoes(events)
   const deliveries = foldDeliveries(events)
-  const failed = new Set(
-    events.flatMap((event) => (event.kind === 'tool-result' && event.isError ? [event.toolUseId] : [])),
-  )
-  // The call that started a sub-agent is the card it produced.
-  const agentCalls = new Set(
-    events.flatMap((event) =>
-      event.kind === 'agent' && event.taskType !== 'local_bash' && event.toolUseId ? [event.toolUseId] : [],
-    ),
-  )
+  const { failed, agentCalls, visible } = visibleToolsOf(events)
+  const { folded: foldedApprovals } = matchResolvedApprovals(events, visible)
   for (const event of events) {
     // A sub-agent's own output lives in its panel; its card stands for it here.
     if (event.agentId && event.kind !== 'agent') continue
@@ -91,8 +115,12 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     )
       continue
     // A request allowed on its own (a saved rule, full access) left nothing to decide; the executed tool stands for it.
-    // One the person allowed stays as a quiet line, as on the phone.
-    if (event.kind === 'permission-request' && outcomes.get(event.requestId) === 'allowed-auto') continue
+    // A resolved approval that belongs to a tool call folds onto that tool row so consecutive tool work stays one group.
+    if (
+      event.kind === 'permission-request' &&
+      (outcomes.get(event.requestId) === 'allowed-auto' || foldedApprovals.has(event))
+    )
+      continue
     const last = blocks.at(-1)
     if (event.kind === 'tool-use') {
       if (last?.kind === 'tools') last.tools.push(event)

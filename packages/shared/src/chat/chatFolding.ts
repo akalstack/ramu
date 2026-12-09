@@ -1,4 +1,5 @@
 import type { AgentEvent } from '../types'
+import { approvalOutcome, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from './turnResult'
 export type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 export type ToolResult = Extract<AgentEvent, { kind: 'tool-result' }>
@@ -24,6 +25,7 @@ export function foldChatParts(
   parts: readonly (readonly ChatBlock[])[],
   outcomes: Map<string, string>,
   results: Map<string, ToolResult>,
+  toolApprovals?: ReadonlyMap<string, MatchedApproval>,
 ) {
   const helper = (block: ChatBlock) => (block.kind === 'event' && block.event.kind === 'agent' ? block.event : null)
   // Sub-agents side by side are shown as one group, so the group stays together until every one of them is done.
@@ -38,7 +40,11 @@ export function foldChatParts(
         run.forEach((block) => openGroup.add(block))
       i = end
     }
-  const routine = (tool: ToolUse) => !toolNeedsAttention(results.get(tool.toolUseId))
+  const routine = (tool: ToolUse) => {
+    if (toolNeedsAttention(results.get(tool.toolUseId))) return false
+    const approval = toolApprovals?.get(tool.toolUseId)
+    return !approval || approvalOutcome(approval.outcome).state === 'allowed'
+  }
   const foldable = (block: ChatBlock) => {
     if (block.kind === 'tools') return block.tools.every(routine)
     const event = block.event
