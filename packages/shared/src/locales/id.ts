@@ -10943,4 +10943,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Copy command: {0}': 'Salin perintah: {0}',
   'Deliver this thread': 'Kirim thread ini',
   'Long press to copy the command': 'Tekan lama untuk menyalin perintah',
+  'Review request': 'Tinjau permintaan',
+  '{0} still running': '{0} masih berjalan',
+  '{0} checks still running': '{0} pemeriksaan masih berjalan',
+  '{0} ran before the last edit': '{0} berjalan sebelum edit terakhir',
+  '{0} checks ran before the last edit': '{0} pemeriksaan berjalan sebelum edit terakhir',
+  '{0} gave no result': '{0} tanpa hasil',
+  '{0} checks gave no result': '{0} pemeriksaan tanpa hasil',
+  '{0} checks ran no tests': '{0} pemeriksaan tanpa tes',
+  'Stops them and marks them done': 'Menghentikannya dan menandainya selesai',
 }

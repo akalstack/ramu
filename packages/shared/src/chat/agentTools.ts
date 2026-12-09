@@ -58,3 +58,16 @@ export const KIND_LABEL: Record<AgentToolKind, string> = {
   switch_mode: 'Mode',
   other: 'Tool',
 }
+
+/** Kinds of call that change files, which a group of calls is known by before anything it only ran or read. */
+const CHANGES: ReadonlySet<AgentToolKind> = new Set(['edit', 'delete', 'move'])
+
+/**
+ * Which call marks a settled group of calls with its icon: the first that changed files, else the first command, else
+ * the first call. "Ran 4 commands, Wrote chatFold.ts" reads as the change it made, not as a terminal.
+ */
+export function groupMarkIndex(kinds: readonly AgentToolKind[]): number {
+  const changed = kinds.findIndex((kind) => CHANGES.has(kind))
+  if (changed >= 0) return changed
+  return Math.max(0, kinds.indexOf('execute'))
+}

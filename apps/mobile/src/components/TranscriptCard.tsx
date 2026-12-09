@@ -1,0 +1,180 @@
+import type { ReactNode } from 'react'
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
+import type { ReportTone } from '@ramu/shared/chat/threadReport'
+import { ago, useSay } from '../i18n'
+import { font, space, useTheme } from '../theme'
+import { Disclosure } from './Motion'
+import { Card, T, tap, paletteTone, type Tone } from './ui'
+
+/**
+ * The phone's one card for every block in a transcript that is not a message, as on the desktop: the filled card
+ * surface, a header with a 16pt mark, its title and the time, the card's lines, then its actions at the foot with Show
+ * more at the end. Thread cards, reports, messages from elsewhere and started threads all use it.
+ */
+export function TranscriptCard({
+  label,
+  children,
+  style,
+}: {
+  label?: string
+  children: ReactNode
+  style?: StyleProp<ViewStyle>
+}) {
+  return (
+    <View accessibilityLabel={label} style={[{ marginVertical: space.s }, style]}>
+      <Card style={{ paddingBottom: space.xs }}>{children}</Card>
+    </View>
+  )
+}
+
+/**
+ * A card's header: the mark (an icon, or the status glyph the thread list draws), the title, the time at the far end,
+ * and on a second line its meta (project, branch, host), since a phone's width holds only the title. Pressing it opens
+ * what it names, where it names something.
+ */
+export function CardHeader({
+  icon,
+  title,
+  meta,
+  at,
+  trailing,
+  onPress,
+  hint,
+}: {
+  icon: ReactNode
+  title: ReactNode
+  meta?: ReactNode
+  at?: number
+  trailing?: ReactNode
+  onPress?: () => void
+  hint?: string
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityHint={hint}
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s, padding: space.m, paddingBottom: space.s }}
+    >
+      <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
+          <T size={font.control} weight="600" numberOfLines={2} style={{ flexShrink: 1 }}>
+            {title}
+          </T>
+          <View style={{ flex: 1 }} />
+          {/* The state and time keep one line each; the title is what wraps. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, flexShrink: 0, marginTop: 2 }}>
+            {trailing}
+            {at !== undefined ? (
+              <T size={font.caption} tone="text2" accessibilityLabel={new Date(at).toLocaleString()}>
+                {ago(at)}
+              </T>
+            ) : null}
+          </View>
+        </View>
+        {meta ? (
+          <T size={font.caption} tone="text2" numberOfLines={1}>
+            {meta}
+          </T>
+        ) : null}
+      </View>
+    </Pressable>
+  )
+}
+
+/** The card's lines, indented to the title so each mark sits in the header mark's column. */
+export function CardBody({ children }: { children: ReactNode }) {
+  return <View style={{ paddingHorizontal: space.m, paddingBottom: space.s, gap: space.xs }}>{children}</View>
+}
+
+/** A report's tone as the phone's colour roles. */
+export const cardTone = (tone: ReportTone): Tone => paletteTone(tone === 'good' ? 'ok' : tone)
+
+/** One fact on a card: a 13pt mark in the header mark's column, then the words in caption size. */
+export function CardLine({ icon, tone = 'text2', children }: { icon?: ReactNode; tone?: Tone; children: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 20 }}>
+      <View style={{ width: 16, alignItems: 'center' }}>{icon}</View>
+      <T size={font.caption} tone={tone} numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
+        {children}
+      </T>
+    </View>
+  )
+}
+
+/** Words that fold to a few lines until the card's Show more opens them. */
+export function CardFold({ folded, children }: { folded: boolean; children: ReactNode }) {
+  return <View style={folded ? { maxHeight: 88, overflow: 'hidden' } : undefined}>{children}</View>
+}
+
+/** One action in a card's action row, 44pt tall for a finger; the first one is the next step. */
+export function CardAction({
+  label,
+  onPress,
+  tone = 'text2',
+  busy = false,
+}: {
+  label: string
+  onPress: () => void
+  tone?: Tone
+  busy?: boolean
+}) {
+  return (
+    <Pressable
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      disabled={busy}
+      accessibilityRole="button"
+      style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s, opacity: busy ? 0.5 : 1 }}
+    >
+      <T size={font.control} weight={tone === 'text2' ? '500' : '600'} tone={tone}>
+        {label}
+      </T>
+    </Pressable>
+  )
+}
+
+/** The card's action row at its foot: the actions in order, then Show more at the far end. */
+export function CardActions({
+  children,
+  more,
+}: {
+  children?: ReactNode
+  more?: { open: boolean; onToggle: () => void; label?: string }
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  if (!children && !more) return null
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingHorizontal: space.xs }}>
+      {children}
+      {more ? (
+        <Pressable
+          onPress={() => {
+            tap()
+            more.onToggle()
+          }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: more.open }}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            minHeight: 44,
+            paddingHorizontal: space.s,
+            marginLeft: 'auto',
+          }}
+        >
+          <T size={font.caption} tone="text2">
+            {more.open ? say('Show less') : (more.label ?? say('Show more'))}
+          </T>
+          <Disclosure open={more.open} size={12} color={c.text2} />
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
