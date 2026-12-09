@@ -74,7 +74,15 @@ import {
   History,
   Minimize2,
 } from '../icons'
-import type { AgentProvider, AgentSettings, ChatGoal, FileContext, QueuedMessage, SkillInfo } from '@ramu/shared/types'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  type AgentProvider,
+  type AgentSettings,
+  type ChatGoal,
+  type FileContext,
+  type QueuedMessage,
+  type SkillInfo,
+} from '@ramu/shared/types'
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
 import { useLatestStore, useStore } from '../runtime/store'
@@ -1009,7 +1017,8 @@ export function Composer({
   const [caret, setCaret] = useState(0)
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>()
   const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | 'access' | null>(null)
-  const access = ACCESS_MODES.find((mode) => mode.key === (model.settings?.access ?? 'auto')) ?? ACCESS_MODES[1]
+  const accessKey = model.settings?.access ?? DEFAULT_AGENT_SETTINGS.access
+  const access = ACCESS_MODES.find((mode) => mode.key === accessKey) ?? ACCESS_MODES[2]
   // Whether a picture is on the clipboard, looked up each time the sheet opens. Asking this shows no system prompt;
   // only pasting does.
   const [pastable, setPastable] = useState(false)
@@ -2091,7 +2100,7 @@ export function Composer({
               icon={mode.icon}
               title={say(mode.label)}
               help={say(mode.help)}
-              selected={(model.settings?.access ?? 'auto') === mode.key}
+              selected={accessKey === mode.key}
               onPress={() => onModel(withOptions(model, { access: mode.key }))}
             />
           ))}

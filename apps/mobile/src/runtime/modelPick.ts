@@ -10,7 +10,7 @@ type Options = NonNullable<ModelChoice['settings']>
  * settings also name its model, which must not come back over the one picked here.
  */
 export function withOptions(value: ModelChoice, patch: Partial<Options>): ModelChoice {
-  const { access = 'auto', autoFallback = true, serviceTier, accountId } = value.settings ?? {}
+  const { access = 'full', autoFallback = true, serviceTier, accountId } = value.settings ?? {}
   return {
     ...value,
     settings: {
@@ -53,7 +53,7 @@ export function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
       provider,
       model,
       effort,
-      settings?.access ?? 'auto',
+      settings?.access ?? 'full',
       settings?.autoFallback ?? true,
       settings?.serviceTier ?? 'standard',
       settings?.accountId ?? '',

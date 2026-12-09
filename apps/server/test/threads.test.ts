@@ -67,6 +67,8 @@ let doneImpact: {
   turn: boolean
 }
 let calls: string[]
+/** This host's Default access; Auto here, as on a host whose person changed it. */
+let hostDefaultAccess: AgentSettings['access']
 let goals: { id: string; objective: string; verify?: string }[]
 let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
@@ -171,6 +173,7 @@ beforeEach(async () => {
   doneCards = []
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
+  hostDefaultAccess = 'auto'
   goals = []
   goalMode = 'auto'
   sessionGoals = new Map()
@@ -297,7 +300,7 @@ beforeEach(async () => {
         defaultStepId: 'b',
         sets: [{ id: 's', steps: [{ id: 'b', provider: 'codex', model: 'gpt-5.5', effort: 'high' }] }],
       }
-    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: 'auto' }
+    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess }
     if (method === 'agent.start') {
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       startedWith = args.slice(3)
@@ -960,6 +963,15 @@ describe('thread_start', () => {
     expect(sessions.get('started-1')!.settings.access).toBe('edits')
   })
 
+  it('gives a started thread without access the Full access of its caller and leaves other threads as they were', async () => {
+    await callerIn(api)
+    const existing = await ws.createTask({ projectId: api.id, title: 'Older work', mode: 'current' })
+    session('older', existing.id, { access: 'edits' })
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+    expect(sessions.get('started-1')!.settings.access).toBe('full')
+    expect(sessions.get('older')!.settings.access).toBe('edits')
+  })
+
   it('refuses agent-started threads past the depth limit and a repeated brief, but no hourly quota', async () => {
     await callerIn(api)
     for (let level = 1; level <= MAX_DEPTH; level++) {
@@ -1004,6 +1016,21 @@ describe('thread_start', () => {
   it('proposes this host’s own default model and access for a thread continued from another host', async () => {
     const plan = await service.prepareContinuation({ remoteUrl: 'https://example.com/none.git', repoName: 'none' })
     expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high', access: 'auto' })
+  })
+
+  it("starts a terminal's thread at this host's Default access, Full unless changed, or at the access it names", async () => {
+    hostDefaultAccess = 'full'
+    const existing = await ws.createTask({ projectId: api.id, title: 'Older work', mode: 'current' })
+    session('older', existing.id, { access: 'edits' })
+    await service.startForTerminal({ prompt: 'Fix the failing date test', project: 'api' })
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'full' })
+    await service.startForTerminal({ prompt: 'Read the date tests', project: 'api', access: 'edits' })
+    expect(sessions.get('started-2')!.settings.access).toBe('edits')
+    // A host whose person picked another default keeps it, and threads already running keep their own.
+    hostDefaultAccess = 'auto'
+    await service.startForTerminal({ prompt: 'Rename the date helper', project: 'api' })
+    expect(sessions.get('started-3')!.settings.access).toBe('auto')
+    expect(sessions.get('older')!.settings.access).toBe('edits')
   })
 
   it('continues on the model and access the person picked there with their attachments, and checks the pick again', async () => {

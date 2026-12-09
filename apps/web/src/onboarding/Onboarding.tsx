@@ -4,7 +4,7 @@ import { History } from '@/icons'
 import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider, FallbackStep } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
+import type { AppPreferences } from '@ramu/shared/types'
 import { threadNoticesOn, withThreadNotices } from '@ramu/shared/chat/noticeRouting'
 import { Button } from '@/components/desktop-button'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
@@ -76,11 +76,7 @@ export function Onboarding() {
   const [leadPick, setLeadPick] = useState<AgentProvider>(models.initialSettings.provider)
   // Null until the person flips the switch, so the default can follow the providers signed in meanwhile.
   const [review, setReview] = useState<boolean | null>(null)
-  // Setup suggests Auto, where the provider's own reviewer stops risky commands. A host that already chose a mode keeps
-  // it; the stored default stays Full access so hosts set up before this keep what they had.
-  const [access, setAccess] = useState<AppPreferences['defaultAccess']>(() =>
-    app.preferences.defaultAccess === DEFAULT_APP_PREFERENCES.defaultAccess ? 'auto' : app.preferences.defaultAccess,
-  )
+  const [access, setAccess] = useState<AppPreferences['defaultAccess']>(app.preferences.defaultAccess)
   const [keepWorking, setKeepWorking] = useState(true)
   const [notify, setNotify] = useState(() => threadNoticesOn(app.preferences.notifications.muted))
   const [tokens, setTokens] = useState<TokenChoices>(() => tokenChoicesOf(app.preferences))

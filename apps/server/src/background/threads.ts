@@ -261,6 +261,8 @@ export const terminalThreadRequest = z.object({
   project: z.string().min(1).max(200),
   title: z.string().max(200).optional(),
   as: z.string().max(80).optional(),
+  /** Without it the thread gets this host's Default access, as a thread the person starts here does. */
+  access: z.enum(['edits', 'auto', 'full']).optional(),
 })
 
 /** What a thread start accepts, so a continued conversation always fits. */
@@ -3224,10 +3226,14 @@ ${ORCHESTRATOR_DECISIONS}`,
     return this.remote?.whereIs(threadId) ?? null
   }
 
-  /** A thread a terminal agent or script started here, labelled with the name it gave, at Allow edits. */
+  /**
+   * A thread a terminal agent or script started here, labelled with the name it gave. Only this OS user's processes
+   * reach the call, so it starts like the person's own thread: at the access asked for, else this host's default.
+   */
   async startForTerminal(request: z.infer<typeof terminalThreadRequest>): Promise<StartedThread> {
     if (!this.enabled()) throw new Error(OFF)
-    const settings = await this.settingsForHost({} as AgentSettings, 'edits', 'edits')
+    const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
+    const settings = await this.defaultSettings(request.access ?? defaultAccess)
     const planned = await this.plan(
       [{ prompt: request.prompt, title: request.title, project: request.project }],
       null,

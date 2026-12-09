@@ -197,7 +197,7 @@ ramu thread start --project api --as codex "Fix the failing date test"
 ramu thread status <id> --wait --json
 ```
 
-These threads run at **Allow edits**, show **Started from a terminal by ‹name›**, and work only through the host's own local socket.
+These threads start at the host's **Default access** (**Full access** unless you changed it), or at the mode `--access edits|auto|full` names. They show **Started from a terminal by ‹name›** and work only through the host's own local socket.
 
 ## Phone
 
