@@ -5,11 +5,11 @@ import type { LearningSnapshot, Routine, RoutineInput, RoutineRun } from '@ramu/
 import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
 import { useStore } from './store'
-import { buildNeedsYou, type NeedsYouModel } from './needsYou'
-import { connectionPending } from './hostConnection'
+import type { NeedsYouModel } from './needsYou'
 import { quietInput, type NotUrgentRule, type QuietSnapshot } from '@ramu/shared/goneQuiet'
 import type { LaterRequest } from '@ramu/shared/needsYouLater'
-import type { LaterCheck } from './needsYouItems'
+import { connectionPending } from './hostConnection'
+import { needsYouModel, quietHosts, type LaterCheck } from './needsYouItems'
 
 // What the computers keep beyond threads: what Ramu learned (learning reviews), and routines. Every online computer is read
 // at once (Needs you shows what needs you on all of them) and refreshed when the computer says its background work changed.
@@ -40,7 +40,10 @@ const empty: BackgroundWork = {
 
 interface BackgroundWorkStore {
   of(computerId: string): BackgroundWork
+  /** Needs you of every host, as the badge counts it. */
   needsYou: NeedsYouModel
+  /** Needs you of one host (every host when null), built as `needsYou` is so the screen lists what the badge counts. */
+  needsYouOf(host: string | null): NeedsYouModel
   /** Whether an item is in Later on its host, for what the model does not hold (held threads, notices). */
   later: LaterCheck
   /** The moment threads count as finished "since your last visit" from. */
@@ -70,13 +73,6 @@ const AWAY_MS = 5 * 60_000
 const QUIET_MS = 60_000
 
 type Part = 'learning' | 'routines' | 'quiet'
-
-/** Each host's gone quiet snapshot, for the Needs you model. */
-export const quietHosts = (computers: { id: string }[], state: (id: string) => BackgroundWork | undefined) =>
-  computers.flatMap((c) => {
-    const snapshot = state(c.id)?.quiet
-    return snapshot ? [{ computerId: c.id, snapshot }] : []
-  })
 
 export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   const store = useStore()
@@ -181,11 +177,23 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<BackgroundWorkStore>(() => {
     const failureSeen = (chat: { id: string; lastActiveAt: number }) => failures[chat.id] === chat.lastActiveAt
-    // Learned rules and the Later list of every host, applied to its rows here and to the rest by the screen.
+    // One moment for the badge and the screen, so Later and learned rules hide the same items in both.
+    const now = Date.now()
+    // Learned rules and the Later list of every host, applied to its rows by the model and to the rest by the screen.
     const quiet = quietInput(
       quietHosts(store.computers, (id) => state[id]),
-      Date.now(),
+      now,
     )
+    const modelOf = (host: string | null) =>
+      needsYouModel({
+        host,
+        chats: store.chats,
+        computers: store.computers,
+        online: (id) => connectionPending(store.computers.find((c) => c.id === id)?.status),
+        work: (id) => state[id],
+        failureSeen,
+        now,
+      })
     const call = <T,>(id: string, run: (invoke: typeof store.invoke) => Promise<T>) => run(storeRef.current.invoke)
     const api: BackgroundWorkStore = {
       of: (id) => state[id] ?? empty,
@@ -202,23 +210,8 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           return next
         }),
       later: quiet.later,
-      needsYou: buildNeedsYou({
-        chats: store.chats,
-        online: (id) => connectionPending(store.computers.find((c) => c.id === id)?.status),
-        reviews: store.computers.flatMap((c) =>
-          (state[c.id]?.learning?.jobs ?? []).map((job) => ({ computerId: c.id, job })),
-        ),
-        failureSeen,
-        lowMemory: store.computers.flatMap((c) => {
-          const low = state[c.id]?.resources?.low
-          return low ? [{ computerId: c.id, low }] : []
-        }),
-        lowDisk: store.computers.flatMap((c) => {
-          const low = state[c.id]?.resources?.lowDisk
-          return low ? [{ computerId: c.id, low }] : []
-        }),
-        ...quiet,
-      }),
+      needsYou: modelOf(null),
+      needsYouOf: (host) => (host ? modelOf(host) : api.needsYou),
       reload: (id) => load(id),
       actLearning: async (id, action, jobId) => {
         try {

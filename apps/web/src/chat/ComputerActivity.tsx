@@ -503,11 +503,14 @@ function ScreenThumbnail({
   taskId,
   label,
   live,
+  portrait,
   onOpen,
 }: {
   taskId: string
   label: string
   live: boolean
+  /** A phone's screen: a tall box, so the whole screen shows instead of a strip from its middle. */
+  portrait?: boolean
   onOpen(): void
 }) {
   const { invoke } = useHost()
@@ -539,10 +542,13 @@ function ScreenThumbnail({
       variant="ghost"
       aria-label={label}
       onClick={onOpen}
-      className="h-16 w-28 flex-none overflow-hidden rounded-md bg-muted p-0 ring-1 ring-border transition hover:ring-primary"
+      // A picture's small corner; this design's `rounded-md` is a pill.
+      className={`${portrait ? 'h-20 w-[37px]' : 'h-16 w-28'} flex-none justify-center overflow-hidden rounded-(--radius-s) bg-muted p-0 ring-1 ring-border transition hover:ring-primary`}
     >
       {image ? (
         <img alt="" src={image} className="h-full w-full object-cover" />
+      ) : portrait ? (
+        <Smartphone className="size-5 text-muted-foreground" />
       ) : (
         <Monitor className="size-5 text-muted-foreground" />
       )}
@@ -758,6 +764,7 @@ function ScreenActivity({
             taskId={screen}
             label={t('Open {0}', { 0: session.target.name })}
             live={!viewing}
+            portrait={device}
             onOpen={() => setViewing(true)}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">

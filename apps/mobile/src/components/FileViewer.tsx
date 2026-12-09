@@ -4,6 +4,7 @@ import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLi
 import { Alert, Image, Linking, ScrollView, TextInput, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { Check, Copy, FileQuestion, FolderSearch, Pencil, X } from '../icons'
+import { Nothing } from './NeedsYouParts'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { copyText } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
@@ -651,14 +652,7 @@ export function FileViewer({
             <Spinner style={{ marginTop: space.xl }} />
           ) : null}
           {state.kind === 'error' ? <T tone="bad">{state.message}</T> : null}
-          {state.kind === 'unsupported' ? (
-            <View style={{ alignItems: 'center', gap: space.m, paddingTop: space.xl }}>
-              <FileQuestion size={28} color={c.text3} />
-              <T tone="text2" style={{ textAlign: 'center' }}>
-                {state.note}
-              </T>
-            </View>
-          ) : null}
+          {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
           {state.kind === 'image' ? (
             <ScrollView
               maximumZoomScale={5}

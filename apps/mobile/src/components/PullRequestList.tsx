@@ -44,7 +44,7 @@ import {
   useScrolledUnderBar,
   type HeaderMenuAction,
 } from './Screen'
-import { ListEmpty } from './NeedsYouParts'
+import { Nothing } from './NeedsYouParts'
 import { Button, Chip, Divider, GroupLabel, Sheet, T } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -322,7 +322,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const empty = waiting ? (
     <PageLoader style={{ marginVertical: space.xl }} />
   ) : (
-    <ListEmpty
+    <Nothing
       icon={GitPullRequest}
       title={
         !anyReachable && !attention.length
