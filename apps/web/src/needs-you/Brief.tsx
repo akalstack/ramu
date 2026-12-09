@@ -122,89 +122,93 @@ function BriefRowView({
       ? row.chat.inputSummary?.requests[0]
       : undefined
   const disabled = busy || !online
-  const actions = viewOnly ? null : row.kind === 'failure' ? (
-    <>
-      <Button
-        size="xs"
-        disabled={disabled}
-        onClick={() => run(() => retryThread(invokeOn as unknown as Invoke, { hostId, taskId: row.chat.taskId }))}
-      >
-        {t('Retry')}
-      </Button>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={disabled}
-        onClick={() => run(() => finishThreads(invoke, [row.chat.taskId]))}
-      >
-        {t('Mark done')}
-      </Button>
-    </>
-  ) : row.kind === 'low-memory' ? (
-    row.memory.low.idleThreads.length > 0 && (
-      <Button
-        size="xs"
-        disabled={disabled}
-        onClick={() => run(() => stopIdleThreads(invokeOn as unknown as Invoke, hostId, row.memory.low.idleThreads))}
-      >
-        {t('Stop idle')}
-      </Button>
-    )
-  ) : row.kind === 'low-disk' ? (
-    <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
-      {t('Free up space')}
-    </Button>
-  ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
-    // Drafts are checked where they are, never sent from here unseen.
-    <Button size="xs" disabled={!online} onClick={open}>
-      {t('Review and send')}
-    </Button>
-  ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
-    <Button size="xs" disabled={!online} onClick={open}>
-      {t('Request review')}
-    </Button>
-  ) : request?.kind === 'approval' ? (
-    <Button
-      size="xs"
-      disabled={disabled}
-      onClick={() =>
-        run(() => invoke('agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'))
-      }
-    >
-      {t('Allow once')}
-    </Button>
-  ) : request?.choices ? (
-    <>
-      {request.open && content.taskId && (
-        <ActionPlaceButton
-          size="xs"
-          place={request.open}
-          taskId={content.taskId}
-          ws={hostId === activeHost ? ws : null}
-          showThread={open}
-        />
-      )}
-      {request.choices.options.map((option) => (
+  // In the detail pane the open question or form is the whole step: it shows the request once, with its own options,
+  // Send and Dismiss, so nothing beside it repeats them.
+  const answering = detail && !!request
+  const actions =
+    viewOnly || answering ? null : row.kind === 'failure' ? (
+      <>
         <Button
-          key={option}
-          variant="secondary"
           size="xs"
           disabled={disabled}
-          onClick={() =>
-            run(() =>
-              invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.choices!.key]: option }),
-            )
-          }
+          onClick={() => run(() => retryThread(invokeOn as unknown as Invoke, { hostId, taskId: row.chat.taskId }))}
         >
-          {request.open ? actionAnswerLabel(option) : option}
+          {t('Retry')}
         </Button>
-      ))}
-    </>
-  ) : request && !detail ? (
-    <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
-      {expanded ? t('Hide') : t('Answer')}
-    </Button>
-  ) : null
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => finishThreads(invoke, [row.chat.taskId]))}
+        >
+          {t('Mark done')}
+        </Button>
+      </>
+    ) : row.kind === 'low-memory' ? (
+      row.memory.low.idleThreads.length > 0 && (
+        <Button
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => stopIdleThreads(invokeOn as unknown as Invoke, hostId, row.memory.low.idleThreads))}
+        >
+          {t('Stop idle')}
+        </Button>
+      )
+    ) : row.kind === 'low-disk' ? (
+      <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
+        {t('Free up space')}
+      </Button>
+    ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
+      // Drafts are checked where they are, never sent from here unseen.
+      <Button size="xs" disabled={!online} onClick={open}>
+        {t('Review and send')}
+      </Button>
+    ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
+      <Button size="xs" disabled={!online} onClick={open}>
+        {t('Request review')}
+      </Button>
+    ) : request?.kind === 'approval' ? (
+      <Button
+        size="xs"
+        disabled={disabled}
+        onClick={() =>
+          run(() => invoke('agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'))
+        }
+      >
+        {t('Allow once')}
+      </Button>
+    ) : request?.choices ? (
+      <>
+        {request.open && content.taskId && (
+          <ActionPlaceButton
+            size="xs"
+            place={request.open}
+            taskId={content.taskId}
+            ws={hostId === activeHost ? ws : null}
+            showThread={open}
+          />
+        )}
+        {request.choices.options.map((option) => (
+          <Button
+            key={option}
+            variant="secondary"
+            size="xs"
+            disabled={disabled}
+            onClick={() =>
+              run(() =>
+                invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.choices!.key]: option }),
+              )
+            }
+          >
+            {request.open ? actionAnswerLabel(option) : option}
+          </Button>
+        ))}
+      </>
+    ) : request && !detail ? (
+      <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
+        {expanded ? t('Hide') : t('Answer')}
+      </Button>
+    ) : null
   const look = briefRowLook(row)
   // The row opens its thread; actions beside it finish the step without leaving Needs you.
   return (
@@ -212,13 +216,15 @@ function BriefRowView({
       mark={<BriefMarkIcon mark={look.mark} tone={look.tone} />}
       title={content.title}
       meta={
-        <>
-          <span className={BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
-          {/* The thread's other reasons, which its own page shows once this one is handled. */}
-          {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
-          {content.quiet && ` · ${content.quiet}`}
-          {where && !detail && ` · ${where}`}
-        </>
+        answering ? null : (
+          <>
+            <span className={detail ? undefined : BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
+            {/* The thread's other reasons, which its own page shows once this one is handled. */}
+            {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
+            {content.quiet && ` · ${content.quiet}`}
+            {where && !detail && ` · ${where}`}
+          </>
+        )
       }
       metaTitle={content.detail}
       at={content.at}

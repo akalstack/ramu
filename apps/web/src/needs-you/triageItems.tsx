@@ -56,9 +56,8 @@ export interface TriageItem {
   host: string
   lead: ReactNode
   title: string
+  /** One line of what it asks or what happened, shown muted under the row's title. */
   reason: string
-  /** The reason's colour: amber for what asks, red for what broke. */
-  tone?: 'need' | 'bad'
   at?: number
   /** Project, topic and host, for the pane's header. */
   where: string
@@ -69,9 +68,13 @@ export interface TriageItem {
   /** The item's step: its details, actions and any answer form, drawn in the pane. */
   detail: ReactNode
   approval?: TriageApproval
+  /** Its step answers it with its own Send and Dismiss (or Allow and Deny), so the pane adds no Dismiss of its own. */
+  answerable?: boolean
 }
 
-const glyph = (status: 'needs-you' | 'failed') => <StatusGlyph status={status} label={null} />
+/** What waits on the person is marked in the primary accent; what broke keeps the failure dot. */
+const needDot = <span className="size-2 rounded-full bg-primary" />
+const failedDot = <StatusGlyph status="failed" label={null} />
 const QUIET_ICONS = { 'pull-request': GitPullRequest, mail: Mail, thread: MessageCircleQuestion } as const
 
 /**
@@ -110,12 +113,13 @@ export function useTriageItems() {
           <HardDrive size={16} />
         ) : row.kind === 'pull-request' ? (
           <GitPullRequest size={16} />
+        ) : look.tone === 'bad' ? (
+          failedDot
         ) : (
-          glyph(look.tone === 'bad' ? 'failed' : 'needs-you')
+          needDot
         ),
       title: content.title,
       reason: content.detail,
-      tone: look.tone === 'bad' ? 'bad' : look.tone === 'warn' ? 'need' : undefined,
       ...(content.at ? { at: content.at } : {}),
       where: isHostRow(row) ? hostName(host) : brief.where(host, row.chat.taskId),
       online: online(host),
@@ -134,6 +138,7 @@ export function useTriageItems() {
             ? openResources(host)
             : openThread(host, row.chat.taskId),
       detail: <BriefDetail rowKey={key} />,
+      ...(request ? { answerable: true } : {}),
       ...(request?.kind === 'approval'
         ? {
             approval: {
@@ -162,7 +167,6 @@ export function useTriageItems() {
       lead: <GitBranch size={16} />,
       title: held.title,
       reason: heldDetail(held),
-      tone: 'need',
       at: held.at,
       where: hostName(host),
       online: online(host),
@@ -180,7 +184,6 @@ export function useTriageItems() {
         lead: <CloudOff size={16} />,
         title: copy.title,
         reason: t('{0} is offline', { 0: copy.hostName }),
-        tone: 'bad',
         at: copy.recordedAt,
         where: join(copy.projectName, copy.hostName),
         online: true,
@@ -196,7 +199,6 @@ export function useTriageItems() {
       lead: <Rocket size={16} />,
       title: notice.title,
       reason: notice.body,
-      tone: 'bad',
       at: notice.at,
       where: hostName(host),
       online: online(host),
@@ -225,7 +227,6 @@ export function useTriageItems() {
       lead: <BellRing size={16} />,
       title: notice.title,
       reason: notice.body !== notice.title ? notice.body : '',
-      tone: 'need',
       at: notice.at,
       where: hostName(host),
       online: online(host),

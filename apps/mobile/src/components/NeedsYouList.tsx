@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
-import type { StatusKind } from '@ramu/shared/tokens'
 import {
   AppWindow,
   Bell,
@@ -146,7 +145,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
             {rows.map((item, index) => (
               <View key={item.id}>
                 {index ? <Divider inset={ROW_INSET + space.l} /> : null}
-                <TriageRow item={item} hostName={hostName} onPress={() => setSelected(item.id)} />
+                <TriageRow item={item} hostName={hostName} place={place} onPress={() => setSelected(item.id)} />
               </View>
             ))}
           </View>
@@ -275,61 +274,71 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   )
 }
 
-/** One Waiting row: a line icon with the status glyph on its corner, the title, a coloured reason and the time. */
+/**
+ * One Waiting row: its mark (the primary accent for what waits on you, red for what failed), the title and its age, then
+ * one muted line of what it asks with where it is (project · host) at the end.
+ */
 function TriageRow({
   item,
   hostName,
+  place,
   onPress,
 }: {
   item: TriageItem
   hostName: (id: string) => string | undefined
+  place: (computerId: string, projectId: string) => string
   onPress: () => void
 }) {
-  if (item.kind === 'row') return <ThreadTriageRow row={item.row} at={item.at} hostName={hostName} onPress={onPress} />
-  return <OtherTriageRow item={item} hostName={hostName} onPress={onPress} />
+  if (item.kind === 'row')
+    return (
+      <ThreadTriageRow
+        row={item.row}
+        at={item.at}
+        where={
+          isHostRow(item.row)
+            ? (hostName(briefRowHost(item.row)) ?? '')
+            : place(item.row.chat.computerId, item.row.chat.projectId ?? STANDALONE)
+        }
+        onPress={onPress}
+      />
+    )
+  return (
+    <OtherTriageRow item={item} where={item.kind === 'stranded' ? '' : (hostName(item.host) ?? '')} onPress={onPress} />
+  )
 }
-
-/** The host after a row's tinted state word, joined as "word · host"; just the host when there is no word. */
-const withHost = (word: string, host: string | undefined) => (host ? (word ? `· ${host}` : host) : undefined)
 
 function ThreadTriageRow({
   row,
   at,
-  hostName,
+  where,
   onPress,
 }: {
   row: BriefRow
   at: number
-  hostName: (id: string) => string | undefined
+  where: string
   onPress: () => void
 }) {
   const { title, detail, look, Mark, toneColor } = useBriefRow(row)
-  const host = briefRowHost(row)
-  const badge: StatusKind = look.tone === 'bad' ? 'failed' : look.tone === 'warn' ? 'needs-you' : 'idle'
-  const tone: Tone | undefined = look.tone === 'bad' ? 'bad' : look.tone === 'warn' ? 'need' : undefined
   return (
     <ListRow
       lead={<Mark size={18} color={toneColor} />}
-      badge={badge}
+      {...(look.tone === 'bad' ? { badge: 'failed' as const } : {})}
       title={title}
-      word={detail || undefined}
-      wordTone={tone}
-      reason={withHost(detail, hostName(host))}
+      reason={detail}
+      {...(where ? { end: where } : {})}
       meta={at ? ago(at) : undefined}
-      onPress={() => {
-        onPress()
-      }}
+      onPress={onPress}
     />
   )
 }
 
 function OtherTriageRow({
   item,
-  hostName,
+  where,
   onPress,
 }: {
   item: Exclude<TriageItem, { kind: 'row' }>
-  hostName: (id: string) => string | undefined
+  where: string
   onPress: () => void
 }) {
   const say = useSay()
@@ -339,16 +348,13 @@ function OtherTriageRow({
   const Mark = look.mark
   return (
     <ListRow
-      lead={<Mark size={18} color={look.tone === 'bad' ? c.bad : look.tone === 'need' ? c.need : c.text2} />}
-      badge={look.tone === 'bad' ? 'failed' : look.tone === 'need' ? 'needs-you' : 'idle'}
+      lead={<Mark size={18} color={look.tone === 'bad' ? c.bad : look.tone === 'need' ? c.accent : c.text2} />}
+      {...(look.tone === 'bad' ? { badge: 'failed' as const } : {})}
       title={look.title}
-      word={look.detail || undefined}
-      wordTone={look.tone === 'text2' ? undefined : look.tone}
-      reason={withHost(look.detail, item.kind === 'stranded' ? undefined : hostName(item.host))}
+      reason={look.detail}
+      {...(where ? { end: where } : {})}
       meta={item.at ? ago(item.at) : undefined}
-      onPress={() => {
-        onPress()
-      }}
+      onPress={onPress}
     />
   )
 }

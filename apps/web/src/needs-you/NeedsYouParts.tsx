@@ -80,11 +80,11 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   memory: MemoryStick,
   disk: HardDrive,
 }
-/** Brief tones are app tones under their own names. */
-const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'warn', neutral: 'neutral', ok: 'ok' }
+/** Brief tones as app tones: what waits on the person is marked in the primary accent, and its text stays muted. */
+const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'accent', neutral: 'neutral', ok: 'ok' }
 export const BRIEF_TONE_TEXT: Record<BriefTone, string> = {
   bad: TONE_TEXT.bad,
-  warn: TONE_TEXT.warn,
+  warn: TONE_TEXT.neutral,
   neutral: TONE_TEXT.neutral,
 }
 

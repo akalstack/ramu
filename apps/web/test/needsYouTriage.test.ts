@@ -13,7 +13,7 @@ vi.mock('../src/Menu', () => ({ timeAgo: () => '1m' }))
 
 const { needsYouTab } = await import('../src/needs-you/navigation')
 const { ApprovalCard } = await import('../src/components/approval-card')
-const { NeedsYouDetail, NeedsYouRow } = await import('../src/needs-you/NeedsYouParts')
+const { BRIEF_TONE_TEXT, NeedsYouDetail, NeedsYouMark, NeedsYouRow } = await import('../src/needs-you/NeedsYouParts')
 
 describe('Needs you triage', () => {
   it('opens Waiting for any tab saved before Later', () => {
@@ -59,5 +59,12 @@ describe('Needs you triage', () => {
     expect(detail).not.toContain('Fix login')
     expect(detail).not.toContain('data-mark')
     expect(renderToStaticMarkup(row)).toContain('Fix login')
+  })
+
+  it('marks what waits on you in the primary accent and keeps its text muted, never the warning yellow', () => {
+    const mark = renderToStaticMarkup(createElement(NeedsYouMark, { tone: 'warn', children: 'x' }))
+    expect(mark).toContain('--accent-wash')
+    expect(mark).not.toContain('need')
+    expect(BRIEF_TONE_TEXT.warn).toBe('text-muted-foreground')
   })
 })

@@ -10619,6 +10619,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose a row to see it here.': 'Pilih baris untuk melihatnya di sini.',
   'Until tomorrow': 'Sampai besok',
   'Until it changes': 'Sampai ada perubahan',
+  'Put it away until something changes': 'Simpan sampai ada perubahan',
   'Until a date': 'Sampai tanggal tertentu',
   'Until a date…': 'Sampai tanggal…',
   'Until {0}': 'Sampai {0}',

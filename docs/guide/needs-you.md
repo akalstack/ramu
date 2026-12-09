@@ -86,7 +86,7 @@ It has three tabs:
 - **Later** lists what you put away and when each comes back, with **Bring back**.
 - **Learned** lists [learning reviews](memory-and-learning.md) waiting for you to apply or dismiss them, the rules Ramu learned from what you put in **Later**, the people Ramu learned about, and **Done for you**.
 
-Rows are plain, with no buttons on them. On the desktop the row you pick shows in a pane beside the list: where it is (project and host), what it is, and its actions; on the phone a sheet opens with the same. Under the actions are **Open thread** and **Later**. On the desktop the keys work while the inbox is on screen, and nothing they do animates:
+Rows are plain, with no buttons on them: the title, where it is (project · host) and how long ago, and one muted line of what it asks. What waits on you is marked in the primary accent, what failed in red; the badges use the same accent. On the desktop the row you pick shows in a pane beside the list: its title, one line of where it is, and the question with its options (or the item's step) once, with its own **Send** and **Dismiss**; on the phone a sheet opens with the same. Under it are **Open thread** and one **Later** menu (**Until tomorrow**, **Until it changes**, **Until a date…**), and for anything that is not a question or approval a quiet **Dismiss**, which puts it in **Later** until it changes. On the desktop the keys work while the inbox is on screen, and nothing they do animates:
 
 | Key | Does |
 | --- | --- |

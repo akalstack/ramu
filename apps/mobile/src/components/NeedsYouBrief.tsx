@@ -31,7 +31,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
-import { Button, T, paletteTone } from './ui'
+import { Button, T } from './ui'
 import { showError } from '../runtime/toast'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
@@ -129,7 +129,8 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
               needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
-  const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.need : c.text2
+  // What waits on the person is marked in the primary accent, as the desktop and the tab badge do.
+  const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.accent : c.text2
   const allow = (scope: 'once' | 'thread') =>
     request &&
     act(
@@ -243,7 +244,6 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     request,
     title,
     detail,
-    look,
     Mark,
     toneColor,
     actions,
@@ -270,6 +270,10 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     acted()
     go()
   }
+  const asking = !!request && !!chat && !(request.kind === 'approval' && plain && !viewOnly)
+  const context = [permission ? title : asking ? '' : detail, row.more ? say('+{0} more', { 0: row.more }) : '', gone]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <View style={{ paddingHorizontal: space.l, gap: space.m }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
@@ -278,13 +282,12 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
           {permission ? say(permission.view.question.text, permission.view.question.values) : title}
         </T>
       </View>
-      <T size={font.control} tone="text2">
-        <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
-          {permission ? title : detail}
+      {/* A question's own form below says what it asks, so the line above it does not repeat it. */}
+      {context ? (
+        <T size={font.control} tone="text2">
+          {context}
         </T>
-        {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
-        {gone ? ` · ${gone}` : ''}
-      </T>
+      ) : null}
       {plain && shown?.input ? (
         <ScrollView
           nestedScrollEnabled
