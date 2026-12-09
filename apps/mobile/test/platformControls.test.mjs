@@ -13731,12 +13731,18 @@ test('the image viewer says an image was saved or copied, or why not, above the 
     'react-native-reanimated': {
       default: { View: 'AnimatedView' },
       Easing: { out: (easing) => easing },
+      cancelAnimation() {},
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: () => ({}),
     },
-    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    'react-native-gesture-handler': {
+      GestureHandlerRootView: 'GestureHandlerRootView',
+      GestureDetector: 'GestureDetector',
+      // Every builder method hands back the same gesture, as the library's chain does.
+      Gesture: new Proxy({}, { get: () => () => new Proxy({}, { get: (_target, _key, gesture) => () => gesture }) }),
+    },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    '../runtime/imageGallery': { restBox: (screen) => screen },
+    '../runtime/imageGallery': { restBox: (screen) => screen, fitBox: (rest) => rest, maxScale: () => 5 },
   })
   const press = async (label) => {
     const tree = nodes(hookHarness().render(() => ImageViewer({ images: [{ uri: 'a' }], index: 0, onClose() {} })))
