@@ -1,6 +1,7 @@
 // A repository's lander: it takes the threads waiting in the repository's line together, merges their branches onto
 // main in a worktree of its own, and runs the full suite once for the whole batch. A failing batch is bisected so only
-// the branch at fault goes back to its thread; the rest land. Main only ever fast-forwards.
+// the branch at fault goes back to its thread; the rest land. Main only ever fast-forwards. When main here and on the Git
+// host have both moved on, both hold landed work, so the lander joins them itself before the batch.
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -127,8 +128,9 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     if (typeof base !== 'string' || !base) {
       for (const item of pending)
         results.set(item.branch.id, {
-          kind: 'blocked',
-          reason: base && typeof base === 'object' ? base.reason : 'The repository has no main branch to land on.',
+          ...(base && typeof base === 'object'
+            ? { kind: 'wait' as const, reason: base.reason }
+            : { kind: 'blocked' as const, reason: 'The repository has no main branch to land on.' }),
         })
       break
     }
@@ -168,8 +170,8 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         if (++moves >= ATTEMPTS) {
           for (const item of candidate.merged)
             results.set(item.branch.id, {
-              kind: 'blocked',
-              reason: `${defaultBranch} kept moving while Ramu landed this work. Try again shortly.`,
+              kind: 'wait',
+              reason: `${defaultBranch} kept moving while Ramu landed this work, so it tries again shortly.`,
             })
           break
         }
@@ -242,7 +244,10 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     return name
   }
 
-  /** Main as the batch starts from it: the Git host's copy when it is ahead, else this host's. */
+  /**
+   * Main as the batch starts from it: the Git host's copy when it is ahead, else this host's, else both joined by a
+   * merge. A reason when main itself needs a person, which keeps the batch waiting rather than handing its branches back.
+   */
   async function resolveBase(): Promise<string | { reason: string } | null> {
     const local = (
       await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${defaultBranch}`]).catch(() => '')
@@ -255,9 +260,39 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     if (!upstream || !local) return upstream || local || null
     if (await isAncestor(root, local, upstream)) return upstream
     if (await isAncestor(root, upstream, local)) return local
-    return {
-      reason: `${defaultBranch} here and on the Git host have both moved on. Bring ${defaultBranch} up to date here, then deliver again.`,
+    return reconcile(local, upstream)
+  }
+
+  /** Merges the Git host's main into this host's in the lander's worktree; the result lands with the batch. */
+  async function reconcile(local: string, upstream: string): Promise<string | { reason: string }> {
+    const cwd = input.workdir
+    const attention = (detail: string) => ({
+      reason: `${defaultBranch} itself needs attention: ${defaultBranch} here and on the Git host have both moved on and ${detail}. Merge ${remote}/${defaultBranch} into ${defaultBranch} here; the threads stay in line and land once it is sorted.`,
+    })
+    await checkoutDetached(root, cwd, local)
+    try {
+      await git(cwd, [
+        'merge',
+        '--no-ff',
+        '--no-edit',
+        '-m',
+        `Merge ${remote}/${defaultBranch} into ${defaultBranch}`,
+        upstream,
+      ])
+    } catch (error) {
+      if (!(await operation(cwd))) return attention(`merging them failed: ${clip(error)}`)
+      const files = await unmerged(cwd)
+      const done = await settleConflicts(cwd, { ...input, onStep: undefined }, files, 'ours')
+      if (done !== true) {
+        await git(cwd, ['merge', '--abort']).catch(() => {})
+        return attention(
+          done === false
+            ? `they conflict in ${clipText(files.join(', '), 300)}`
+            : `${done.command} failed while joining them`,
+        )
+      }
     }
+    return (await headOid(cwd)) ?? attention('the merge left no commit')
   }
 
   /** Merges each branch in order onto `base` in the lander's worktree, then rebuilds generated files once. */

@@ -57,6 +57,8 @@ export type LandResult =
   | { kind: 'checks'; command: string; output: string }
   /** Something only a person can sort out, such as main checked out with changes in the way. */
   | { kind: 'blocked'; reason: string }
+  /** Nothing wrong with the thread's branch: main moved or needs attention itself, so it stays in line and Ramu tries again. */
+  | { kind: 'wait'; reason: string }
 
 const CHECK_OUTPUT = 4000
 /** Times main may move under a landing (a person's commit, a push from elsewhere) before it gives up. */
@@ -187,7 +189,10 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
       }
     }
   }
-  return { kind: 'blocked', reason: `${defaultBranch} kept moving while Ramu landed this work. Try again shortly.` }
+  return {
+    kind: 'wait',
+    reason: `${defaultBranch} kept moving while Ramu landed this work, so it tries again shortly.`,
+  }
 }
 
 export const unmerged = async (cwd: string) =>

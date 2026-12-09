@@ -170,6 +170,49 @@ describe('landing a batch', () => {
   })
 })
 
+describe('main here and on the Git host both moved on', () => {
+  /** Main gets a commit here that was never pushed, and another one on the Git host from elsewhere. */
+  const diverge = async (here: [string, string], there: [string, string]) => {
+    await commit(root, ...here)
+    const other = join(dir, 'elsewhere')
+    await git(dir, ['clone', '-q', origin, other])
+    writeFileSync(join(other, there[0]), there[1])
+    await git(other, ['add', '-A'])
+    await git(other, ['-c', 'user.name=Bo', '-c', 'user.email=bo@example.com', 'commit', '-q', '-m', there[0]])
+    await git(other, ['push', '-q', 'origin', 'HEAD:main'])
+    return { local: await rev(root, 'main'), remote: await rev(origin, 'main') }
+  }
+
+  it('joins both mains and lands the batch on top, keeping every side’s work', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n'), await thread('web', 'web.ts', 'web\n')]
+    const { local, remote } = await diverge(['landed-here.md', 'here\n'], ['pushed-there.md', 'there\n'])
+    const results = await land(branches)
+    const main = await rev(root, 'main')
+    for (const id of ['api', 'web']) expect(results.get(id)).toMatchObject({ kind: 'landed', oid: main, pushed: true })
+    expect(await rev(origin, 'main')).toBe(main)
+    for (const older of [local, remote])
+      await expect(git(root, ['merge-base', '--is-ancestor', older, main])).resolves.toBeDefined()
+    for (const file of ['landed-here.md', 'pushed-there.md', 'api.ts', 'web.ts'])
+      expect(existsSync(join(root, file))).toBe(true)
+    expect(suites).toHaveLength(1)
+  })
+
+  it('keeps the batch waiting with a message about main, not the branches, when the mains conflict', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n'), await thread('web', 'web.ts', 'web\n')]
+    const { local, remote } = await diverge(['readme.md', 'here says\n'], ['readme.md', 'there says\n'])
+    const results = await land(branches)
+    for (const id of ['api', 'web']) {
+      const result = results.get(id)
+      expect(result?.kind).toBe('wait')
+      expect(result?.kind === 'wait' && result.reason).toMatch(/^main itself needs attention: .*readme\.md/)
+    }
+    expect(suites).toHaveLength(0)
+    expect(await rev(root, 'main')).toBe(local)
+    expect(await rev(origin, 'main')).toBe(remote)
+    expect(readFileSync(join(root, 'readme.md'), 'utf8')).toBe('here says\n')
+  })
+})
+
 describe('generated files and catalogs in a batch', () => {
   const catalog = (entries: string[]) => `export const id = {\n  'Hello': 'Halo',\n${entries.join('')}}\n`
   /** The generator lists every source file, as rpcResults.generated.ts does from the API's types. */
