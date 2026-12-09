@@ -1087,7 +1087,7 @@ for (const os of ['android', 'ios']) {
   test(`${os} native settings search filters, navigates and clears results`, () => {
     let query = ''
     let destination
-    const { default: Menu } = load('app/(tabs)/more/settings.tsx', os, {
+    const { default: Menu } = load('app/settings/index.tsx', os, {
       react: {
         memo: (component) => component,
         useState: () => [
@@ -1105,20 +1105,20 @@ for (const os of ['android', 'ios']) {
           },
         }),
       },
-      '../../../runtime/store': { useStore: () => ({ language: 'en', selected: null, computers: [] }) },
-      '../../../runtime/settingsModel': settingsModel,
+      '../../runtime/store': { useStore: () => ({ language: 'en', selected: null, computers: [] }) },
+      '../../runtime/settingsModel': settingsModel,
       // What needs the person has its own tests in the shared package; here nothing does.
-      '../../../components/SettingsChrome': {
+      '../../components/SettingsChrome': {
         SettingsHeader: 'SettingsHeader',
         PhoneTag: 'PhoneTag',
         sectionIcon: () => 'Icon',
         useSettingsAttention: () => ({ attention: [], host: { state: { status: 'offline' } } }),
       },
-      '../../../i18n': { useT: () => ({ settings: 'Settings' }) },
+      '../../i18n': { useT: () => ({ settings: 'Settings' }) },
     })
     const initial = Menu()
     assert.equal(find(Menu(), 'SettingsHeader').props.align, 'center')
-    // Settings opens from More, so its header goes back there.
+    // Settings opens over the tabs from the Threads header, so its header goes back there.
     assert.equal(find(Menu(), 'SettingsHeader').props.back, undefined)
     const search = find(initial, 'NativeSearch')
     assert.ok(search, 'the OS owns search, instead of an elevated custom field')
@@ -7449,7 +7449,7 @@ test('a test device’s pill names it by its model, never as a computer, and sto
 })
 
 test('tab stacks have blank initial titles and no generated back labels', () => {
-  for (const layout of ['(tabs)/work', '(tabs)/needs-you', '(tabs)/more']) {
+  for (const layout of ['(tabs)/work', '(tabs)/needs-you', '(tabs)/pulls', '(tabs)/issues', '(tabs)/more']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
     })
@@ -7462,7 +7462,7 @@ test('tab stacks have blank initial titles and no generated back labels', () => 
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {
   const ios = { 'react-native': { Platform: { OS: 'ios', Version: '26.1' } } }
-  for (const tab of ['work', 'needs-you', 'more']) {
+  for (const tab of ['work', 'needs-you', 'pulls', 'issues', 'more']) {
     const screen = load('components/Screen.tsx', 'ios', ios)
     const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', {
       ...ios,
@@ -7615,7 +7615,7 @@ test('under a covering screen the tabs keep the background work they last showed
   hooks.dispose()
 })
 
-test('list tabs offer Search unless they suppress it, and Settings is a tab rather than a bar button', () => {
+test('list tabs offer only Search unless they suppress it; Settings is the Threads header gear', () => {
   const { useTabActions } = load('components/Overlays.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ computers: [], selected: 'a' }) },
     '../i18n': { useT: () => ({ settings: 'Settings', searchTab: 'Search' }) },
@@ -7665,6 +7665,52 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 }
+
+test('the Issues tab says why it is empty: an older host, every host offline, or no tracker connected', () => {
+  const list = (available, issues = []) => ({ available, trackers: [], projects: [], issues, total: 0, errors: [] })
+  const cases = [
+    { status: 'online', issues: { lists: [], loaded: true, available: false }, title: 'Issues need a newer Ramu' },
+    { status: 'offline', issues: { lists: [], loaded: true, available: false }, title: 'Host is offline' },
+    {
+      status: 'online',
+      issues: { lists: [{ host: 'a', list: list(false), stale: false }], loaded: true, available: false },
+      title: 'No issue tracker connected',
+    },
+    {
+      status: 'online',
+      issues: { lists: [{ host: 'a', list: list(true), stale: false }], loaded: true, available: true },
+      title: 'No open issues',
+    },
+  ]
+  for (const { status, issues, title } of cases) {
+    const hooks = hookHarness()
+    const { WorkIssues } = load('components/WorkIssues.tsx', 'ios', {
+      react: hooks.react,
+      '../runtime/store': { useStore: () => ({ language: 'en', computers: [{ id: 'a', status }], projects: [] }) },
+      '../runtime/issues': { useHostIssues: () => ({ ...issues, reload: async () => {} }) },
+      '@ramu/shared/issues': load('../../../packages/shared/src/issues.ts', 'ios', {
+        './chat/visibleMessage': { withHiddenContext: (text) => text },
+      }),
+      './Overlays': { useTabActions: () => null },
+      './Screen': {
+        Screen: 'Screen',
+        Header: 'Header',
+        LargeTitle: 'LargeTitle',
+        PageScrollView: 'PageScrollView',
+        useScrolledUnderBar: () => ({ scrolled: false }),
+      },
+      '../i18n': { useSay: () => (text) => text, ago: () => '' },
+      'react-native': { RefreshControl: 'RefreshControl', Linking: { openURL: async () => {} }, View: 'View' },
+    })
+    const tree = hooks.render(() => WorkIssues())
+    assert.equal(find(tree, 'Header').props.title, 'Issues')
+    assert.equal(find(tree, 'Header').props.back, false)
+    const empty = nodes(tree).filter((node) => node.type?.name === 'Nothing' || node.type === 'Nothing')
+    assert.equal(empty.length, 1, title)
+    assert.equal(empty[0].props.title, title)
+    hooks.dispose()
+  }
+})
 
 for (const os of ['ios', 'android']) {
   test(`${os} viewer side questions stay readable and refuse retained ask/delete callbacks`, async () => {
@@ -10547,8 +10593,7 @@ const workTab = (computers, pushed = []) => {
   const { default: WorkTab } = load('app/(tabs)/work/index.tsx', 'ios', {
     '../../../components/WorkThreads': { WorkThreads },
     '../../../components/WorkTabs': { WorkTabs: 'WorkTabs' },
-    '../../../components/WorkIssues': { WorkIssues: 'WorkIssues' },
-    '../../../runtime/places': { workHref: () => '/more', workSegmentOf: () => 'threads', workTabOf: () => 'threads' },
+    '../../../runtime/places': { workHref: () => '/more', workSegmentOf: () => 'work', workTabOf: () => 'work' },
     '../../../runtime/store': { useStore: () => ({ selected: 'a', computers }) },
     '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
     'expo-router': {
@@ -10770,10 +10815,18 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
         invoke: async () => [],
       }),
     },
-    '../i18n': { useT: () => ({ chats: 'Threads', empty: 'No threads yet', newChat: 'New thread' }) },
+    '../i18n': {
+      useT: () => ({ chats: 'Threads', empty: 'No threads yet', newChat: 'New thread', settings: 'Settings' }),
+    },
+    'expo-router': {
+      useRouter: () => ({ push: (path) => pushed.push(path) }),
+      useLocalSearchParams: () => ({}),
+      useFocusEffect() {},
+    },
     './Screen': screen,
     './Overlays': { useTabActions: () => actions },
   })
+  const pushed = []
   const render = () => hooks.render(() => WorkThreads({ tabs: null }))
   const tree = render()
   // Until the host's threads are read the empty list says it is syncing, and "No threads yet" only afterwards.
@@ -10785,13 +10838,16 @@ test('Work → Threads uses native toolbar buttons, with New thread in the bar o
   assert.ok(JSON.stringify(footer(render())).includes('No threads yet'))
   const header = nodes(tree).find((node) => node.type === screen.Header)
   assert.equal(header.props.scrollEdge, true)
+  assert.equal(header.props.title, 'Threads')
   const native = screen.Header(header.props)
+  const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
+  // Settings has no tab; it leads the Threads bar and opens over the tabs.
   assert.deepEqual(
-    nodes(native)
-      .filter((node) => node.type === 'ToolbarButton')
-      .map((node) => node.props.accessibilityLabel),
-    ['Resources', 'Search', 'New thread'],
+    buttons.map((node) => node.props.accessibilityLabel),
+    ['Settings', 'Resources', 'Search', 'New thread'],
   )
+  buttons[0].props.onPress()
+  assert.deepEqual(pushed, ['/settings'])
   assert.ok(!nodes(native).some((node) => node.type === 'ToolbarView'))
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
   assert.equal(find(native, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')

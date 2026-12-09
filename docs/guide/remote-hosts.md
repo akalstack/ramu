@@ -203,7 +203,7 @@ These threads start at the host's **Default access** (**Full access** unless you
 
 See the [mobile guide](../../apps/mobile/README.md) to pair the iOS or Android app.
 
-In the phone's **Work → Threads**, **All hosts** shows one project group for a repository checked out on several hosts, matched by its remote. Each thread in it names its host, and the group's menu and **New thread** act on the host you last worked on there. A project without a remote stays under its own host. **Standalone threads** from every host are one section below the projects.
+In the phone's **Threads** tab, **All hosts** shows one project group for a repository checked out on several hosts, matched by its remote. Each thread in it names its host, and the group's menu and **New thread** act on the host you last worked on there. A project without a remote stays under its own host. **Standalone threads** from every host are one section below the projects.
 
 Terminals live on the host, so every device shows the same shells: what you type on one appears on the other. A terminal opened on the phone does not open a tab on the desktop by itself; the desktop's Terminal button gets a dot, and the shell joins the panel the next time you open it (straight away if the panel is already open).
 

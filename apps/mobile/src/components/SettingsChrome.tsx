@@ -67,7 +67,7 @@ export const sectionIcon = (section: SettingsSection): LucideIcon => icons[secti
 
 /**
  * What in Settings needs the person on the selected host, each with the page and button that fix it: Settings lists
- * them on top and More counts them. Also returns that host's settings, which Settings shows its values from.
+ * them on top. Also returns that host's settings, which Settings shows its values from.
  */
 export function useSettingsAttention() {
   const { selected, computers } = useStore()

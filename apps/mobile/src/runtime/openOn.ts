@@ -12,9 +12,9 @@ export const openOnOf = (saved: string | undefined): OpenOn => (saved === 'last'
 /** Where a launch with no link lands: "/" while it redirects, then the threads tab. */
 export const isStartPath = (path: string) => path === '/' || path === '/work'
 
-// Tabs and threads come back; sheets, first-run steps and pages opened over a thread do not, since they belong to a
-// moment rather than a place.
-const PLACE = /^\/(?:|work|needs-you|more(?:\/(?:settings|pulls|routines|docs))?|chat\/[^/]+)$/
+// Tabs, Settings and threads come back; sheets, first-run steps and pages opened over a thread do not, since they belong
+// to a moment rather than a place. A place saved under its older route (/more/settings, /more/pulls) redirects.
+const PLACE = /^\/(?:|work|needs-you|pulls|issues|settings|more(?:\/(?:settings|pulls|routines|docs))?|chat\/[^/]+)$/
 
 /** The path to remember for the next start, or null for a screen that is not a place to come back to. */
 export const placeToKeep = (path: string): string | null => (PLACE.test(path) ? path : null)

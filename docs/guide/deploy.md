@@ -15,7 +15,7 @@ The card shows in these places:
 
 - **The overview** (**Work** with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
 - **Any thread**, when you ask how an app is doing: the agent reads it with `live_status` and the card appears in the thread, read again from the host while it is on screen.
-- **The phone's Work tab**, the same cards, with the same **Open** and **Fix it**.
+- **The phone's Threads tab**, the same cards, with the same **Open** and **Fix it**.
 - **Channels** such as Telegram, as text under Ramu's reply.
 
 The card's **⋯** menu holds the project's live settings:
@@ -94,4 +94,4 @@ Without Docker, **Run without Docker…** first says what it means, then runs a 
 
 ## On the phone
 
-The phone's **Work** tab shows the same [Live cards](#the-live-card), and **Needs you** lists apps that are down with **Open** and **Fix it**. The card's menu has **Watch the live address**, **Deploy to production without asking again**, **Check it daily** and **Stop running on this computer**. Saving the live address and adding the database address are done on a computer. Viewer pairings see the cards without the menu or **Fix it**.
+The phone's **Threads** tab shows the same [Live cards](#the-live-card), and **Needs you** lists apps that are down with **Open** and **Fix it**. The card's menu has **Watch the live address**, **Deploy to production without asking again**, **Check it daily** and **Stop running on this computer**. Saving the live address and adding the database address are done on a computer. Viewer pairings see the cards without the menu or **Fix it**.

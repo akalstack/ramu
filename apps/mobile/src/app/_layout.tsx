@@ -166,6 +166,7 @@ function Navigator() {
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pair" options={{ presentation: 'modal' }} />
           <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+          <Stack.Screen name="settings/index" />
           <Stack.Screen name="settings/[section]" />
         </Stack>
       </NavigationThemeProvider>

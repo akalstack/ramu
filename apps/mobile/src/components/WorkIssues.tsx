@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Linking, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
@@ -20,10 +20,10 @@ const ALL = ''
 const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 
 /**
- * Work → Issues: issues from every connected tracker on the paired hosts in one list, grouped as pull requests are
+ * The Issues tab: issues from every connected tracker on the paired hosts in one list, grouped as pull requests are
  * (assigned to you, then mentioning you or in your projects), each with its tracker's mark and New thread on each.
  */
-export function WorkIssues({ tabs }: { tabs: ReactNode }) {
+export function WorkIssues() {
   const { c } = useTheme()
   const say = useSay()
   const router = useRouter()
@@ -35,7 +35,8 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
   const [picking, setPicking] = useState<'state' | 'tracker' | 'project' | null>(null)
   const [menu, setMenu] = useState<IssueRow | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const { lists, loaded, reload } = useHostIssues(state)
+  // Whether a host has a tracker connected; until one does, the page says how to connect one.
+  const { lists, loaded, available, reload } = useHostIssues(state)
   const actions = useTabActions()
   const multi = store.computers.length > 1
   const rows = mergedIssueRows(lists)
@@ -90,7 +91,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
 
   return (
     <Screen>
-      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Work')} right={actions} />
+      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Issues')} right={actions} />
       <PageScrollView
         ref={edge.ref}
         fullWidth
@@ -109,8 +110,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
           />
         }
       >
-        <LargeTitle>{say('Work')}</LargeTitle>
-        {tabs}
+        <LargeTitle>{say('Issues')}</LargeTitle>
         <View
           style={{
             flexDirection: 'row',
@@ -196,7 +196,30 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
             </View>
           ))}
         </View>
-        {!shown.length && loaded ? (
+        {!loaded ? null : !lists.length ? (
+          // No host gave a list: none is in reach, or the ones that are run a Ramu too old to list issues.
+          store.computers.some((pc) => pc.status === 'online') ? (
+            <Nothing
+              icon={CircleDot}
+              title={say('Issues need a newer Ramu')}
+              detail={say('Update Ramu on the host to list its issues here.')}
+            />
+          ) : (
+            <Nothing
+              icon={CircleDot}
+              title={say('Host is offline')}
+              detail={say('Issues are listed here once a host is back.')}
+            />
+          )
+        ) : !available ? (
+          <Nothing
+            icon={CircleDot}
+            title={say('No issue tracker connected')}
+            detail={say(
+              'Connect GitHub, GitLab, Jira or Linear on the computer running Ramu, and your issues are listed here.',
+            )}
+          />
+        ) : !shown.length ? (
           <Nothing
             icon={CircleDot}
             title={
@@ -205,7 +228,7 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
             detail={say('Issues assigned to you, mentioning you or in your projects are listed here.')}
           />
         ) : null}
-        {loaded && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (
+        {loaded && available && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (
           // Jira and Linear keys are kept only on the host, so signing in to them happens on its computer.
           <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
             {say(
@@ -220,6 +243,16 @@ export function WorkIssues({ tabs }: { tabs: ReactNode }) {
             {[menu.issue.assignedToMe ? say('Yours') : null, ...menu.issue.pullRequests.map((pr) => `#${pr.number}`)]
               .filter(Boolean)
               .join(' · ')}
+          </T>
+        ) : null}
+        {menu?.issue.excerpt ? (
+          // The start of its description, as the desktop's issue pane opens with, so the sheet says what it is about.
+          <T
+            size={font.control}
+            numberOfLines={6}
+            style={{ paddingHorizontal: space.l, paddingBottom: space.s, lineHeight: font.control * 1.45 }}
+          >
+            {menu.issue.excerpt}
           </T>
         ) : null}
         {menu ? (

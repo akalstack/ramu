@@ -21,6 +21,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   MessagesSquare,
   Search,
+  Settings as SettingsIcon,
   MemoryStick,
   Plus,
   SquarePen,
@@ -535,9 +536,17 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
       }
     />
   ) : null
-  // Material puts a top bar's actions after the title, so on Android they join Search and Settings on the right.
+  // Material puts a top bar's actions after the title, so on Android they join Search on the right.
   const hostTools = (
     <>
+      {/* Settings has no tab of its own; it opens over the tabs from here, where the app starts. */}
+      <HeaderButton
+        actionId="tab-settings"
+        icon={SettingsIcon}
+        label={t.settings}
+        systemIcon="gearshape"
+        onPress={() => router.push('/settings')}
+      />
       {/* What each host's threads hold in memory, and Stop: the desktop's status-bar Resources. */}
       {computers.some((host) => (merged || host.id === selected) && host.access !== 'viewer') ? (
         <HeaderButton
@@ -558,8 +567,8 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           large
           scrollEdge
           collapsed={edge.scrolled}
-          title={say('Work')}
-          // Usage and Resources lead the bar: with Search and Settings on the right there is room for the centred
+          title={say('Threads')}
+          // Settings and Resources lead the bar: with Search and New thread on the right there is room for the centred
           // title once the large one scrolls away, which iOS hides when the buttons crowd it.
           left={Platform.OS === 'android' ? undefined : hostTools}
           right={
@@ -598,7 +607,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />}
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Work')}</LargeTitle>
+            <LargeTitle>{say('Threads')}</LargeTitle>
             {tabs}
             {hosts ? (
               <View style={{ paddingTop: space.l }}>

@@ -1297,7 +1297,7 @@ export default function SourceControl() {
                 />
               ) : null}
               {chat && binding && hasRemote ? (
-                // The repository's other pull requests are in More → Pull requests, narrowed to this repository.
+                // The repository's other pull requests are on the Pull requests tab, narrowed to this repository.
                 <Pressable
                   accessibilityRole="link"
                   onPress={() => {

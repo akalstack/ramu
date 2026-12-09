@@ -80,7 +80,8 @@ export type PullRequestTarget = { computer: string; project: string; repoId: str
 
 /**
  * Every pull request on every paired host in one list, as the desktop's Pull requests page: the reviews asked of you
- * and your own ones that wait on you first, with the thread working on each. A row opens it in full. As a pane it sits
+ * and your own ones that wait on you first, with the thread working on each. It is the Pull requests tab's page; a row
+ * opens one in full. As a pane it sits
  * beside the open pull request on a wide window, marks it, and opens another in its place.
  */
 export function PullRequestList({ pane }: { pane?: { openUrl: string; open(target: PullRequestTarget): void } }) {
@@ -518,7 +519,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     )
   return (
     <Screen>
-      <Header back={!pane} large scrollEdge collapsed={edge.scrolled} title={say('Pull requests')} right={actions} />
+      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Pull requests')} right={actions} />
       <PageLegendList
         ref={edge.ref}
         {...list}

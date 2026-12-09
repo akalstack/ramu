@@ -9567,6 +9567,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No closed issues': 'Tidak ada issue yang ditutup',
   'Issues assigned to you, mentioning you or in your projects are listed here.':
     'Issue yang ditugaskan kepadamu, menyebutmu, atau ada di proyekmu tampil di sini.',
+  'Issues need a newer Ramu': 'Issue butuh Ramu yang lebih baru',
+  'Update Ramu on the host to list its issues here.': 'Perbarui Ramu di host agar issue-nya tampil di sini.',
+  'Issues are listed here once a host is back.': 'Issue tampil di sini setelah host kembali online.',
+  'No issue tracker connected': 'Belum ada pelacak issue yang terhubung',
+  'Connect GitHub, GitLab, Jira or Linear on the computer running Ramu, and your issues are listed here.':
+    'Hubungkan GitHub, GitLab, Jira, atau Linear di komputer yang menjalankan Ramu, lalu issue-mu tampil di sini.',
   'Open {0} in the browser': 'Buka {0} di browser',
   'Sign in to {name}': 'Masuk ke {name}',
   'Built into Ramu': 'Bawaan Ramu',

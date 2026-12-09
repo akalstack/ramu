@@ -6,9 +6,15 @@ const app = new URL('../src/app/', import.meta.url)
 const has = (path) => existsSync(new URL(path, app))
 const source = (path) => readFileSync(new URL(path, app), 'utf8')
 
-test('the top level is three bottom tabs: Work (the threads) first, then Needs you and More', () => {
-  const triggers = [...source('(tabs)/_layout.tsx').matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(triggers, ['work', 'needs-you', 'more'])
+test('the top level is five bottom tabs: Threads first, then Needs you, Pull requests, Issues and More', () => {
+  const layout = source('(tabs)/_layout.tsx')
+  const triggers = [...layout.matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(triggers, ['work', 'needs-you', 'pulls', 'issues', 'more'])
+  // The threads keep their /work route, so released links still open them, under the name Threads.
+  assert.ok(!layout.includes("say('Work')"))
+  assert.match(layout, /<NativeTabs\.Trigger\.Label>\{say\('Threads'\)\}/)
+  // What waits on the person among the pull requests is counted on their own tab.
+  assert.match(layout, /<NativeTabs\.Trigger name="pulls"[^>]*pullsWaiting/)
   for (const name of triggers) {
     assert.ok(has(`(tabs)/${name}/_layout.tsx`), `${name} layout`)
     assert.ok(has(`(tabs)/${name}/index.tsx`), `${name} screen`)
@@ -21,16 +27,20 @@ test('Ramu’s chat and topics have no tab, screen or tab mark of their own', ()
   assert.ok(!source('(tabs)/_layout.tsx').includes("say('Chat')"))
 })
 
-test('the places 2.0 folds into Work and Ramu have no tabs or routes of their own', () => {
-  for (const gone of ['(threads)', 'pulls', 'artifacts', 'compose']) assert.ok(!has(`(tabs)/${gone}`), gone)
-  assert.ok(!has('routines/index.tsx'), 'routines are Work → Routines')
+test('the places 2.0 folds away and Ramu have no tabs or routes of their own', () => {
+  for (const gone of ['(threads)', 'artifacts', 'compose']) assert.ok(!has(`(tabs)/${gone}`), gone)
+  assert.ok(!has('routines/index.tsx'), 'routines are More → Routines')
   assert.ok(!has('computers.tsx'), 'hosts are Settings → Paired computers')
-  assert.ok(!has('settings/index.tsx') && !has('settings/_layout.tsx'), 'the settings menu is under More')
 })
 
-test('More holds Settings, Pull requests, Routines and Artifacts on its own stack', () => {
-  for (const page of ['index', 'settings', 'pulls', 'routines', 'docs']) assert.ok(has(`(tabs)/more/${page}.tsx`), page)
+test('More holds Routines and Artifacts; Settings opens over the tabs, and More’s older links still land', () => {
+  for (const page of ['index', 'routines', 'docs']) assert.ok(has(`(tabs)/more/${page}.tsx`), page)
   assert.ok(!has('(tabs)/settings'), 'Settings is no longer a tab')
+  assert.ok(has('settings/index.tsx'), 'the settings menu is on the root stack')
+  assert.match(source('(tabs)/more/settings.tsx'), /<Redirect href="\/settings" \/>/)
+  assert.match(source('(tabs)/more/pulls.tsx'), /<Redirect href=\{\{ pathname: '\/pulls', params \}\} \/>/)
+  assert.doesNotMatch(source('(tabs)/more/index.tsx'), /Settings|Pull requests/)
+  assert.match(source('../components/WorkThreads.tsx'), /router\.push\('\/settings'\)/)
 })
 
 test('the web build draws the same tabs at the bottom, not the floating pill that clipped Settings', () => {
@@ -38,7 +48,7 @@ test('the web build draws the same tabs at the bottom, not the floating pill tha
   assert.match(layout, /from 'expo-router\/js-tabs'/)
   assert.match(layout, /Platform\.OS === 'web'[\s\S]*?<WebTabs/)
   const screens = [...layout.matchAll(/JsTabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(screens, ['work', 'needs-you', 'more'])
+  assert.deepEqual(screens, ['work', 'needs-you', 'pulls', 'issues', 'more'])
 })
 
 test('threads open on the root stack, full screen above the tab bar', () => {
@@ -68,7 +78,7 @@ test('the routine, pull request and settings section screens are where their lin
   assert.ok(has('search.tsx'))
 })
 
-test('New thread is an action in Work → Threads, not a tab', () => {
+test('New thread is an action on the Threads tab, not a tab', () => {
   assert.ok(has('new.tsx'))
   assert.ok(!source('(tabs)/_layout.tsx').includes('prominent'))
 })
