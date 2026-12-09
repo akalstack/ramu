@@ -1742,6 +1742,12 @@ export function Composer({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <TextInput
             onChangeText={(value) => {
+              // A space typed into the empty box takes the suggested message to change, as Tab does on the desktop.
+              if (predicted && !text && value === ' ') {
+                edit(predicted)
+                setForced({ start: predicted.length, end: predicted.length })
+                return
+              }
               if (!edit(value) && forced) setForced(undefined)
             }}
             onSelectionChange={(event) => {

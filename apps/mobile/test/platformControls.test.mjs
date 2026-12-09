@@ -3401,6 +3401,56 @@ test('a quote and a tagged file sit inline in the message box, and one backspace
   hooks.dispose()
 })
 
+test('a space typed into the empty message box takes the suggested message to change', async () => {
+  const hooks = hookHarness()
+  const store = {
+    selected: 'a',
+    computers: [{ id: 'a', status: 'online' }],
+    projects: [{ id: 'a:p', computerId: 'a' }],
+    chats: [{ id: 'a:chat', taskId: 'task', computerId: 'a', projectId: 'a:p' }],
+    missingMethods: {},
+    appPreferences: {},
+    drafts: {},
+    isOnline: () => true,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      store.drafts[key] = value
+    },
+    clearComposerDraft: () => true,
+  }
+  const { Composer } = load('components/Composer.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useFocusEffect() {} },
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({}) },
+    '../runtime/goalVerify': { canEditVerify: () => false },
+    './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
+  })
+  const render = () =>
+    hooks.render(() =>
+      Composer({
+        computerId: 'a',
+        taskId: 'task',
+        draftKey: 'a:chat:task',
+        running: false,
+        model: { provider: 'claude-code', model: 'opus' },
+        onModel() {},
+        onSend: async () => {},
+        nextMessages: ['Run the tests'],
+      }),
+    )
+  const field = () => find(render(), 'TextInput')
+  field().props.onChangeText(' ')
+  assert.equal(store.drafts['a:chat:task'], 'Run the tests')
+  assert.deepEqual({ ...field().props.selection }, { start: 13, end: 13 })
+  // Once there is text, a space is only a space.
+  field().props.onChangeText('Run the tests ')
+  assert.equal(store.drafts['a:chat:task'], 'Run the tests ')
+  hooks.dispose()
+})
+
 for (const leaves of [false, true]) {
   test(`a send that fails ${leaves ? 'after its screen closed is kept in that draft' : 'goes back above what was typed since'}`, async () => {
     const hooks = hookHarness()
