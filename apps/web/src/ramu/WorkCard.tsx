@@ -17,12 +17,16 @@ import {
   type WorkCheckVerdict,
 } from '@ramu/shared/workCards'
 import { isRamuChat } from '@ramu/shared/workThreads'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
+import { modelStepLabel, providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import {
   ChevronDown,
   ChevronRight,
   CircleCheck,
+  Clock,
+  Cpu,
   FileDiff,
   MoreHorizontal,
   Play,
@@ -43,6 +47,8 @@ import { t, useLanguage } from '../i18n'
 import { invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
+import { resumeTime } from '../models/limitCopy'
+import { useModelSets } from '../models/ModelSets'
 import { PendingApprovals } from '../needs-you/PendingInput'
 import { StartedThreadsActions, ThreadsStartedCard } from '../views/agent/components/StartedThreads'
 import { useComputers } from '../workspace/computers'
@@ -268,9 +274,21 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
         ]
       : []),
   ]
+  // Before it starts or between turns a thread can also wait on another thread or on a usage limit.
+  const waits = waiting
+    ? t(waiting.full, waiting.values)
+    : live.working
+      ? null
+      : card.startsAfter
+        ? t('Starts once “{0}” has stopped, on its latest commit', { 0: card.startsAfter.title })
+        : card.limit
+          ? card.limit.until
+            ? t('Limit reached · resumes around {0}', { '0': resumeTime(card.limit.until) })
+            : t('Limit reached')
+          : null
   const lines =
     panel === 'reply' || (asks.length > 0 && !viewOnly) ? null : (
-      <StripLines card={card} working={live.working} waiting={waiting ? t(waiting.full, waiting.values) : null} />
+      <StripLines card={card} working={live.working} waiting={waits} />
     )
   return (
     <TranscriptCard label={card.job} className="my-0" data-work-card="" data-status={glyph}>
@@ -392,19 +410,26 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
 }
 
 /**
- * The card's lines: the goal, what the thread does now (or what it left), and its checks, each only when it has
- * something to say.
+ * The card's lines: the goal, what the thread does now, waits for or left, its checks, each only when it has something
+ * to say, and what it runs with (provider, model, effort and access) from the start.
  */
 function StripLines({ card, working, waiting }: { card: WorkCard; working: boolean; waiting: string | null }) {
   useLanguage()
+  const { catalogs } = useModelSets()
   const goal = card.goal
   const quickFailed = !!goal?.quick && goal.quick.outcome.kind !== 'passed' && goal.quick.outcome.kind !== 'skipped'
   const unseen = card.unobserved.length
-  const model = card.settings ? [card.settings.model, card.settings.access].filter(Boolean).join(' · ') : ''
+  const runs = card.settings
+    ? [
+        providerName(card.settings.provider),
+        modelStepLabel(card.settings, catalogs),
+        t(ACCESS_LABELS[card.settings.access]),
+      ].join(' · ')
+    : ''
   const step = working && card.step
   const left = !working && !waiting && (card.files.length > 0 || card.deploy)
   const checks = card.checks.length > 0 || unseen > 0
-  if (!goal && !step && !waiting && !left && !checks) return null
+  if (!goal && !step && !waiting && !left && !checks && !runs) return null
   return (
     <CardBody>
       {goal && (
@@ -427,7 +452,7 @@ function StripLines({ card, working, waiting }: { card: WorkCard; working: boole
           )}
         </CardLine>
       ) : waiting ? (
-        <CardLine>
+        <CardLine icon={<Clock />} tone={card.limit && !working ? 'warn' : 'muted'} title={waiting}>
           <span className="min-w-0 truncate">{waiting}</span>
         </CardLine>
       ) : left && card.files.length > 0 ? (
@@ -470,7 +495,11 @@ function StripLines({ card, working, waiting }: { card: WorkCard; working: boole
               {unseen === 1 ? t('1 claim not seen') : t('{0} claims not seen', { 0: unseen })}
             </span>
           )}
-          {model && <span className="ml-auto min-w-0 max-w-[35%] truncate">{model}</span>}
+        </CardLine>
+      )}
+      {runs && (
+        <CardLine icon={<Cpu />} title={runs} data-card-runs="">
+          <span className="min-w-0 truncate">{runs}</span>
         </CardLine>
       )}
     </CardBody>

@@ -2,13 +2,13 @@
 import type { AgentProvider, UsageReading } from '../types'
 
 const HOUR = 3_600_000
-export const WINDOW_MS: Record<Exclude<UsageReading['window'], 'quota'>, number> = {
+const WINDOW_MS: Record<Exclude<UsageReading['window'], 'quota'>, number> = {
   five_hour: 5 * HOUR,
   weekly: 7 * 24 * HOUR,
   monthly: 30 * 24 * HOUR,
 }
 /** How long a limit notice that named no reset time holds: the shortest window a plan has. */
-export const NOTICE_HOLD_MS = WINDOW_MS.five_hour
+const NOTICE_HOLD_MS = WINDOW_MS.five_hour
 
 /** A window from its length in minutes, as Codex reports it. */
 export function windowForMinutes(minutes: number): UsageReading['window'] {

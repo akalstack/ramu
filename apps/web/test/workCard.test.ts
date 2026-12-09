@@ -30,6 +30,26 @@ vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedC
 vi.mock('../src/chat/AgentControls', () => ({ AgentControls: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/Menu', () => ({ Menu: () => null }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({
+    catalogs: [
+      {
+        provider: 'claude-code',
+        models: [
+          {
+            provider: 'claude-code',
+            id: 'opus',
+            name: 'Opus 5.5',
+            efforts: [],
+            defaultEffort: 'high',
+            isDefault: true,
+          },
+        ],
+      },
+    ],
+  }),
+}))
+vi.mock('../src/models/limitCopy', () => ({ resumeTime: () => '5:00 PM' }))
 
 const card = (extra: Partial<WorkCard> = {}): WorkCard => ({
   taskId: 't1',
@@ -39,7 +59,7 @@ const card = (extra: Partial<WorkCard> = {}): WorkCard => ({
   project: { id: 'p1', name: 'ramu' },
   identity: { id: 'work', name: 'Work', color: 'blue' },
   host: 'MacBook',
-  settings: { ...DEFAULT_AGENT_SETTINGS, model: 'opus', access: 'auto' },
+  settings: { ...DEFAULT_AGENT_SETTINGS, provider: 'claude-code', model: 'opus', effort: 'high', access: 'auto' },
   state: 'running',
   working: true,
   files: [],
@@ -70,8 +90,9 @@ it('leads with a header naming its project, and Reply, one Stop and Open thread 
   expect(html.match(/>Stop</g)).toHaveLength(1)
   expect(html).toContain('data-status="running"')
   expect(html).not.toContain('h-full rounded-full bg-(--run)')
-  // Nothing measured and no step yet: no lines at all, rather than empty ones held for later.
-  expect(rows(html)).toBe(0)
+  // Nothing measured and no step yet: only what it runs with, rather than empty lines held for later.
+  expect(rows(html)).toBe(1)
+  expect(html).toContain('Claude · Opus 5.5 High · Auto')
 })
 
 it('once stopped, shows what it left and its checks in one line each, with no Stop', () => {
@@ -102,11 +123,11 @@ it('once stopped, shows what it left and its checks in one line each, with no St
   expect(html).toContain('1 status unknown')
   expect(html).toContain('2 claims not seen')
   expect(html).toContain('Reported src/other.ts changed; Ramu did not see it change')
-  expect(html).toContain('opus · auto')
+  expect(html).toContain('Claude · Opus 5.5 High · Auto')
   expect(html).not.toContain('Stop')
   expect(html).toContain('data-status="done"')
   expect(html).toContain('width:100%')
-  expect(rows(html)).toBe(2)
+  expect(rows(html)).toBe(3)
 })
 
 it('answers from the strip: a question’s choices as buttons, and an approval as the approval card', () => {
@@ -156,7 +177,7 @@ it('sends a question without choices to the thread', () => {
   expect(html).toContain('Answer in the thread')
 })
 
-it('never grows while its thread works: the goal, one live line and one line of checks, however many ran', () => {
+it('never grows while its thread works: the goal, one live line, one line of checks however many ran, and what it runs with', () => {
   const checks = Array.from({ length: 20 }, (_, index) => ({
     command: `pnpm --filter @ramu/server test -- case${index}.test.ts`,
     verdict: index === 3 ? ('failed' as const) : ('passed' as const),
@@ -179,9 +200,19 @@ it('never grows while its thread works: the goal, one live line and one line of 
   // The goal says what it works toward, never how many turns it has taken.
   expect(html).not.toContain('turn 4')
   expect(html).toContain('width:20%')
-  expect(rows(html)).toBe(3)
+  expect(rows(html)).toBe(4)
 })
 
 it('says nothing about checks before any ran', () => {
   expect(render(card())).not.toContain('Checks')
+})
+
+it('says from the start what a waiting thread runs with and the thread or limit it waits for', () => {
+  const waiting = card({ sessionId: null, state: 'idle', working: false })
+  const after = render({ ...waiting, startsAfter: { taskId: 't0', title: 'Rename the field' } })
+  expect(after).toContain('Starts once “Rename the field” has stopped, on its latest commit')
+  expect(after).toContain('data-card-runs')
+  const limited = render({ ...waiting, limit: { until: Date.now() + 3_600_000 } })
+  expect(limited).toContain('Limit reached · resumes around 5:00 PM')
+  expect(render({ ...waiting, limit: { until: null } })).toContain('Limit reached')
 })
