@@ -403,7 +403,19 @@ export function useProjectMenu(
       {changingIcon && (
         <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
       )}
-      {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
+      {settingUpCi && (
+        <CiSetupDialog
+          project={project}
+          repos={repos}
+          onClose={() => setSettingUpCi(false)}
+          onOpened={(taskId, sessionId) =>
+            leave(() => {
+              ws.openTask(taskId)
+              ws.openView(taskId, { kind: 'agent', sessionId })
+            })
+          }
+        />
+      )}
       {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}
     </>
   )

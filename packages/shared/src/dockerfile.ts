@@ -1,6 +1,5 @@
 // A Dockerfile for a repository's stack, used when an app runs in a container on this computer. Pure, so the
 // server and the tests write the same file without a repository.
-import { CI_MANIFESTS } from './ciWorkflow'
 
 export interface AppDockerfile {
   content: string
@@ -10,8 +9,8 @@ export interface AppDockerfile {
   summary: string
 }
 
-/** Root files whose contents the Dockerfile depends on: CI's manifests, and manage.py for a Django project's name. */
-export const DOCKER_MANIFESTS = [...CI_MANIFESTS, 'manage.py'] as const
+/** Root files whose contents the Dockerfile depends on, including manage.py for a Django project's name. */
+export const DOCKER_MANIFESTS = ['package.json', 'pyproject.toml', 'requirements.txt', 'Gemfile', 'manage.py'] as const
 
 /** What the repository's default branch holds at its root. */
 export interface DockerFacts {

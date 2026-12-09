@@ -1,15 +1,29 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPullRequest, requireCheck } from '../src/workspace/forge'
-import { ciPreview, draftCi, setUpCi } from '../src/workspace/ci/setup'
+import { registerCiHandlers } from '../src/ipc/handlers/ci'
+import type { HandlerContext } from '../src/ipc/types'
+import { forgeRemoteOf, requireCheck } from '../src/workspace/forge'
+import { requirePipeline } from '../src/workspace/forge/gitlab'
+import { kindOfOrigin } from '../src/workspace/forge/route'
+import {
+  CREATED_REPOSITORIES,
+  applyPendingCiProtection,
+  checkoutCi,
+  ciPreview,
+  noteCreatedRepository,
+  queueCiProtection,
+} from '../src/workspace/ci/setup'
+import { registerCiTools } from '../src/workspace/ci/tools'
 
 vi.mock('../src/workspace/forge', () => ({
   forgeRemoteOf: vi.fn(async () => ({ origin: 'github.com', protocol: 'https', owner: 'acme', repo: 'shop' })),
-  createPullRequest: vi.fn(async () => ({ pullRequest: { url: 'https://github.com/acme/shop/pull/7' } })),
   requireCheck: vi.fn(async () => 'required'),
+}))
+vi.mock('../src/workspace/forge/gitlab', () => ({
+  requirePipeline: vi.fn(async () => 'required'),
 }))
 vi.mock('../src/workspace/forge/route', () => ({ kindOfOrigin: vi.fn(async () => 'github') }))
 
@@ -35,100 +49,202 @@ const temp = () => {
 }
 const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' })
 
-/** A checkout of a pnpm project whose remote is a local bare repository. */
-function repository() {
+function repository(files: Record<string, string> = { 'Cargo.toml': '[package]\nname = "demo"\n' }) {
   const remote = temp()
   run(remote, 'init', '--bare', '-b', 'main')
   const here = temp()
   run(here, 'clone', remote, '.')
   run(here, 'checkout', '-b', 'main')
-  writeFileSync(join(here, 'package.json'), JSON.stringify({ scripts: { lint: 'eslint .', build: 'vite build' } }))
-  writeFileSync(join(here, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n')
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(join(here, name, '..'), { recursive: true })
+    writeFileSync(join(here, name), content)
+  }
   run(here, 'add', '.')
   run(here, 'commit', '-m', 'first')
   run(here, 'push', '-u', 'origin', 'main')
   return { remote, here }
 }
 
+function appState() {
+  const store = new Map<string, unknown>()
+  return {
+    getAppState: <T>(key: string, fallback: T): T => (store.has(key) ? (store.get(key) as T) : fallback),
+    setAppState: (key: string, value: unknown) => {
+      store.set(key, value)
+    },
+  }
+}
+
 describe('Set up CI', () => {
-  it('previews the workflow from the default branch', async () => {
+  it('previews target path, default branch, and existing status for any stack without generating a template', async () => {
     const { here } = repository()
-    const preview = await ciPreview(here)
-    expect(preview).toMatchObject({
+    expect(await ciPreview(here)).toEqual({
       forge: 'github',
       path: '.github/workflows/ci.yml',
-      toolchain: 'pnpm',
       defaultBranch: 'main',
       exists: false,
     })
-    expect(preview.steps.map((step) => step.name)).toEqual(['Lint', 'Build'])
-  })
 
-  it('opens a pull request from a new branch without touching the checkout', async () => {
-    const { remote, here } = repository()
-    run(here, 'checkout', '-b', 'feature/work')
-    writeFileSync(join(here, 'notes.txt'), 'unsaved work')
-    const result = await setUpCi(here, false)
-    expect(result).toEqual({
-      url: 'https://github.com/acme/shop/pull/7',
-      path: '.github/workflows/ci.yml',
-      protection: null,
-    })
-    expect(vi.mocked(requireCheck)).not.toHaveBeenCalled()
-    expect(vi.mocked(createPullRequest)).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ base: 'main', title: 'Set up CI', draft: false }),
-    )
-    const workflow = run(remote, 'show', 'ramu/set-up-ci:.github/workflows/ci.yml')
-    expect(workflow).toContain('pnpm install --frozen-lockfile')
-    expect(run(remote, 'log', '-1', '--format=%s', 'ramu/set-up-ci').trim()).toBe('ci: set up CI')
-    // The person's branch, uncommitted file and worktree list are as they were, and no local branch is left behind.
-    expect(run(here, 'branch', '--show-current').trim()).toBe('feature/work')
-    expect(readFileSync(join(here, 'notes.txt'), 'utf8')).toBe('unsaved work')
-    expect(existsSync(join(here, '.github'))).toBe(false)
-    expect(run(here, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
-    expect(run(here, 'branch', '--list', 'ramu/*').trim()).toBe('')
-  })
-
-  it('requires the CI check on the default branch when asked, and reports a refusal without failing', async () => {
-    const { here } = repository()
-    expect((await setUpCi(here, true)).protection).toEqual({ state: 'required' })
-    expect(vi.mocked(requireCheck)).toHaveBeenCalledWith(here, 'main', 'CI')
-    vi.mocked(requireCheck).mockRejectedValueOnce(new Error('It needs admin access to the repository.'))
-    const refused = await setUpCi(here, true)
-    expect(refused.url).toBe('https://github.com/acme/shop/pull/7')
-    expect(refused.protection).toEqual({ state: 'failed', message: 'It needs admin access to the repository.' })
-  })
-
-  it('picks a free branch name when an earlier attempt is still on the remote', async () => {
-    const { remote, here } = repository()
-    await setUpCi(here, false)
-    await setUpCi(here, false)
-    expect(run(remote, 'branch', '--list', 'ramu/*').trim().split(/\s+/)).toEqual([
-      'ramu/set-up-ci',
-      'ramu/set-up-ci-2',
-    ])
-  })
-
-  it('refuses when the default branch already has the workflow', async () => {
-    const { here } = repository()
-    await draftCi(here)
+    mkdirSync(join(here, '.github/workflows'), { recursive: true })
+    writeFileSync(join(here, '.github/workflows/ci.yml'), 'name: CI\n')
     run(here, 'add', '.')
     run(here, 'commit', '-m', 'ci')
     run(here, 'push')
-    expect((await ciPreview(here)).exists).toBe(true)
-    await expect(setUpCi(here, false)).rejects.toThrow('main already has .github/workflows/ci.yml')
-    expect(vi.mocked(createPullRequest)).not.toHaveBeenCalled()
+
+    expect(await ciPreview(here)).toEqual({
+      forge: 'github',
+      path: '.github/workflows/ci.yml',
+      defaultBranch: 'main',
+      exists: true,
+    })
   })
 
-  it('writes the draft into an agent’s checkout once, then returns what is there', async () => {
+  it('keeps the publish-first and unsupported-forge errors', async () => {
     const { here } = repository()
-    const first = await draftCi(here)
-    expect(first.written).toBe(true)
-    expect(readFileSync(join(here, '.github/workflows/ci.yml'), 'utf8')).toBe(first.workflow.content)
-    writeFileSync(join(here, '.github/workflows/ci.yml'), 'name: Mine\n')
-    const second = await draftCi(here)
-    expect(second).toMatchObject({ written: false, existing: 'name: Mine\n' })
-    expect(readFileSync(join(here, '.github/workflows/ci.yml'), 'utf8')).toBe('name: Mine\n')
+    vi.mocked(forgeRemoteOf).mockResolvedValueOnce(null)
+    await expect(ciPreview(here)).rejects.toThrow('Publish this repository to GitHub or GitLab before setting up CI.')
+
+    vi.mocked(kindOfOrigin).mockResolvedValueOnce('bitbucket')
+    await expect(ciPreview(here)).rejects.toThrow(
+      'Set up CI writes GitHub Actions or GitLab CI; set up pipelines for this repository on its own site.',
+    )
+  })
+
+  it('reads and writes the workflow file in an agent checkout without any built-in template, and blocks symlinks', async () => {
+    const { here } = repository()
+
+    const initial = await checkoutCi(here)
+    expect(initial).toEqual({
+      forge: 'github',
+      path: '.github/workflows/ci.yml',
+      defaultBranch: 'main',
+      requiredCheck: 'CI',
+      written: false,
+      existing: null,
+    })
+    expect(existsSync(join(here, '.github'))).toBe(false)
+
+    const written = await checkoutCi(here, 'name: CI')
+    expect(written).toMatchObject({
+      forge: 'github',
+      path: '.github/workflows/ci.yml',
+      written: true,
+      existing: null,
+    })
+    expect(readFileSync(join(here, '.github/workflows/ci.yml'), 'utf8')).toBe('name: CI\n')
+
+    const reread = await checkoutCi(here)
+    expect(reread).toMatchObject({
+      written: false,
+      existing: 'name: CI\n',
+    })
+
+    const outside = temp()
+    rmSync(join(here, '.github'), { recursive: true, force: true })
+    symlinkSync(outside, join(here, '.github'))
+    await expect(checkoutCi(here, 'name: Escaped\n')).rejects.toThrow('symbolic link')
+  })
+
+  it('exposes ci_setup as an MCP tool that inspects or writes the workflow in the session checkout', async () => {
+    const { here } = repository()
+    let handler: ((args: { content?: string }) => Promise<{ content: { type: 'text'; text: string }[] }>) | null = null
+    const server = {
+      registerTool(_name: string, _config: unknown, fn: typeof handler) {
+        handler = fn
+      },
+    }
+    const session = { id: 'sess-1', cwd: here } as Parameters<typeof registerCiTools>[1]
+    registerCiTools(server as never, session, () => session)
+
+    const inspected = JSON.parse((await handler!({})).content[0]!.text) as Record<string, unknown>
+    expect(inspected).toMatchObject({
+      path: '.github/workflows/ci.yml',
+      forge: 'github',
+      defaultBranch: 'main',
+      requiredCheck: 'CI',
+      written: false,
+    })
+
+    const saved = JSON.parse((await handler!({ content: 'name: CI\n' })).content[0]!.text) as Record<string, unknown>
+    expect(saved).toMatchObject({
+      path: '.github/workflows/ci.yml',
+      written: true,
+    })
+    expect(readFileSync(join(here, '.github/workflows/ci.yml'), 'utf8')).toBe('name: CI\n')
+  })
+
+  it('applies queued branch protection once when the CI thread opens its pull request on GitHub or GitLab', async () => {
+    const { here } = repository()
+    const state = appState()
+
+    expect(await applyPendingCiProtection(state, 'task-1', 'repo-1', here)).toBeNull()
+
+    queueCiProtection(state, 'task-1', 'repo-1')
+    expect(await applyPendingCiProtection(state, 'task-1', 'repo-1', here)).toEqual({ state: 'required' })
+    expect(vi.mocked(requireCheck)).toHaveBeenCalledWith(here, 'main', 'CI')
+    // Consumed: a second call does not reapply protection.
+    expect(await applyPendingCiProtection(state, 'task-1', 'repo-1', here)).toBeNull()
+
+    queueCiProtection(state, 'task-gitlab', 'repo-1')
+    vi.mocked(kindOfOrigin).mockResolvedValueOnce('gitlab')
+    expect(await applyPendingCiProtection(state, 'task-gitlab', 'repo-1', here)).toEqual({ state: 'required' })
+    expect(vi.mocked(requirePipeline)).toHaveBeenCalledWith(here)
+
+    queueCiProtection(state, 'task-2', 'repo-1')
+    vi.mocked(requireCheck).mockRejectedValueOnce(new Error('Admin access required.'))
+    expect(await applyPendingCiProtection(state, 'task-2', 'repo-1', here)).toEqual({
+      state: 'failed',
+      message: 'Admin access required.',
+    })
+  })
+
+  it('keeps ci.preview, ci.requireOnPullRequest, and legacy ci.setup RPCs working through the agent thread flow', async () => {
+    const { here } = repository()
+    const state = appState()
+    noteCreatedRepository(state, 'repo-1')
+
+    const startReviewed = vi.fn(async () => ({ id: 'sess-1' }))
+    const deleteTask = vi.fn(async () => {})
+    const handlers = registerCiHandlers({
+      workspace: {
+        ...state,
+        getRepository: (id: string) => ({ id, projectId: 'proj-1', name: 'shop', root: here }),
+        listRepositories: () => [{ id: 'repo-1', projectId: 'proj-1', name: 'shop', root: here }],
+        getTask: (id: string) => ({ id, projectId: 'proj-1' }),
+        createTask: vi.fn(async () => ({ id: 'task-legacy' })),
+        setupTask: vi.fn(async () => [{ setupState: 'ready' }]),
+        agentScope: () => ({ cwd: here, covers: [here] }),
+        deleteTask,
+      },
+      agents: { startReviewed },
+      host: { send: vi.fn() },
+      lock: { run: (_key: string, fn: () => unknown) => fn() },
+    } as unknown as HandlerContext)
+
+    const preview = await handlers['ci.preview']!.run('proj-1', 'repo-1')
+    expect(preview).toEqual({
+      forge: 'github',
+      path: '.github/workflows/ci.yml',
+      defaultBranch: 'main',
+      exists: false,
+      requireByDefault: true,
+    })
+    expect(state.getAppState<string[]>(CREATED_REPOSITORIES, [])).toEqual(['repo-1'])
+
+    const result = await handlers['ci.setup']!.run('proj-1', 'repo-1', true)
+    expect(result).toEqual({
+      url: null,
+      path: '.github/workflows/ci.yml',
+      protection: null,
+    })
+    expect(startReviewed).toHaveBeenCalledWith(
+      'task-legacy',
+      expect.objectContaining({ cwd: here }),
+      expect.stringContaining('Look up and use the latest stable versions'),
+      undefined,
+      [],
+    )
+    expect(await applyPendingCiProtection(state, 'task-legacy', 'repo-1', here)).toEqual({ state: 'required' })
+    expect(deleteTask).not.toHaveBeenCalled()
   })
 })

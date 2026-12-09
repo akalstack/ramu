@@ -108,7 +108,7 @@ import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
 import { UptimeWatches } from './workspace/deploy/uptime'
 import { LiveCards } from './workspace/deploy/liveCards'
-import { noteCreatedRepository } from './workspace/ci/setup'
+import { applyPendingCiProtection, noteCreatedRepository } from './workspace/ci/setup'
 import { ProjectWake } from './workspace/deploy/wake'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
@@ -1017,12 +1017,16 @@ const shellPushes = new ShellPushes((sessionId, change) => {
       }
       forgetPullRequestStatus(binding.cwd)
       send('forge:changed', { cwd: binding.cwd })
-      if (change === 'opened')
+      if (change === 'opened') {
         void pullRequestStatus(binding.cwd)
           .then(({ pullRequest }) =>
             pullRequestWatches.watchCreated(session.taskId, binding.cwd, binding.repoId, pullRequest),
           )
           .catch((error: unknown) => console.error('Could not follow the opened pull request:', error))
+        void applyPendingCiProtection(workspace, session.taskId, binding.repoId, binding.cwd).catch((error: unknown) =>
+          console.error('Could not apply queued CI branch protection:', error),
+        )
+      }
     }
 })
 const threadTitles = new ThreadTitles(
@@ -3442,7 +3446,9 @@ const mcpHttp = createServer(async (req, res) => {
       create: (taskId, repoId, input) =>
         origin.run({ network: false }, () =>
           dispatcher.invoke('forge.createPullRequest', [taskId, repoId, input]),
-        ) as Promise<ForgeStatus & { setupError?: string }>,
+        ) as Promise<
+          ForgeStatus & { setupError?: string; ciProtection?: import('@ramu/shared/ciWorkflow').CiProtection }
+        >,
     },
   )
   threads.register(server, source.id)

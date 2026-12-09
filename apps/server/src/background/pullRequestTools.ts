@@ -16,6 +16,7 @@ import {
   threadStarter,
   withReplySuggestion,
 } from '@ramu/shared/pullRequestRoles'
+import type { CiProtection } from '@ramu/shared/ciWorkflow'
 import type {
   ForgeStatus,
   PullRequestDraft,
@@ -30,6 +31,7 @@ import type { PullRequestWrites } from './pullRequestWrites'
 import type { PullRequestIndex } from './pullRequestIndex'
 import type { PullRequestWatchService } from './pullRequestWatches'
 import { gitOutgoing, outgoingFindings } from '../agent/secretGuard'
+import { applyPendingCiProtection } from '../workspace/ci/setup'
 import { git } from '../workspace/git'
 
 const GUIDE =
@@ -79,7 +81,11 @@ const placement = {
  */
 export interface PullRequestOpener {
   draft(taskId: string, repoId: string): Promise<PullRequestDraft>
-  create(taskId: string, repoId: string, input: PullRequestInput): Promise<ForgeStatus & { setupError?: string }>
+  create(
+    taskId: string,
+    repoId: string,
+    input: PullRequestInput,
+  ): Promise<ForgeStatus & { setupError?: string; ciProtection?: CiProtection }>
 }
 
 /** The pull request tools of one thread; the authenticated MCP connection supplies the session. */
@@ -263,6 +269,7 @@ export function registerPullRequestTools(
             number: pr.number,
             ...(newBranch ? { branch: newBranch } : {}),
             ...(status.setupError ? { notSet: status.setupError } : {}),
+            ...(status.ciProtection ? { branchProtection: status.ciProtection } : {}),
             note: 'Linked to this thread; failing checks and review comments arrive here. Do not open it again.',
           }
         }),
@@ -287,7 +294,15 @@ export function registerPullRequestTools(
         // A pull request another thread follows stays with that thread; one not checked out here cannot be followed.
         if (watches.status(place.cwd, place.url).sessionId === null)
           await watches.watch(place.cwd, place.repoId, place.url, sessionId).catch(() => {})
-        return { linked: linked(), following: watches.status(place.cwd, place.url).sessionId === sessionId }
+        const branchProtection =
+          typeof workspace.getAppState === 'function'
+            ? await applyPendingCiProtection(workspace, taskId, place.repoId, place.cwd)
+            : null
+        return {
+          linked: linked(),
+          following: watches.status(place.cwd, place.url).sessionId === sessionId,
+          ...(branchProtection ? { branchProtection } : {}),
+        }
       }),
   )
   server.registerTool(

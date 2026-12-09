@@ -1,4 +1,4 @@
-import { noteCreatedRepository } from '../../workspace/ci/setup'
+import { applyPendingCiProtection, noteCreatedRepository } from '../../workspace/ci/setup'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { guardForge } from '../identityGuard'
 import { existsSync } from 'node:fs'
@@ -520,7 +520,10 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           await ctx.pullRequestWatches?.watchCreated(taskId, cwd, repoId, status.pullRequest).catch((error) => {
             console.error('Could not start pull request watch:', error)
           })
-          return status
+          const ciProtection = status.pullRequest
+            ? await applyPendingCiProtection(workspace, taskId, repoId, cwd)
+            : null
+          return ciProtection ? { ...status, ciProtection } : status
         })
       },
     },
