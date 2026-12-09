@@ -1,17 +1,17 @@
 import type { ComponentType, ReactNode } from 'react'
 import { MARK, MARK_VIEW_BOX } from '@ramu/shared/brandMark'
-import { RAIL_SECTIONS, type Section } from '@ramu/shared/sections'
+import { RAIL_SECTIONS, SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { CalendarClock, CircleDot, FileText, GitPullRequest, Inbox, Briefcase } from '@/icons'
+import { CalendarClock, CircleDot, FileText, GitPullRequest, Inbox, Briefcase, Search, SquarePen } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 
 type Place = (typeof RAIL_SECTIONS)[number]
 
-/** Ramu's mark as a place icon: the stem in the text colour, the dot in Ramu's violet. */
-export function RamuMark({ size }: { size: number }) {
+/** Ramu's mark: the stem in the text colour, the dot in Ramu's violet. */
+function RamuMark({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox={MARK_VIEW_BOX} fill="none" aria-hidden="true">
       <path d={MARK.stem} stroke="currentColor" strokeWidth="120" strokeLinecap="round" />
@@ -20,15 +20,16 @@ export function RamuMark({ size }: { size: number }) {
   )
 }
 
-const PLACES: Record<Place, { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }> = {
-  ramu: { label: 'Ramu', Icon: ({ size }) => <RamuMark size={size ?? 16} /> },
-  threads: { label: 'Threads', Icon: Briefcase },
-  'needs-you': { label: 'Needs you', Icon: Inbox },
-  pulls: { label: 'Pull requests', Icon: GitPullRequest },
-  issues: { label: 'Issues', Icon: CircleDot },
-  routines: { label: 'Routines', Icon: CalendarClock },
-  artifacts: { label: 'Artifacts', Icon: FileText },
-}
+/** The places the rail shows; a section without an entry here is not one of them. */
+const PLACES: Partial<Record<Place, { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }>> =
+  {
+    threads: { label: 'Threads', Icon: Briefcase },
+    'needs-you': { label: 'Needs you', Icon: Inbox },
+    pulls: { label: 'Pull requests', Icon: GitPullRequest },
+    issues: { label: 'Issues', Icon: CircleDot },
+    routines: { label: 'Routines', Icon: CalendarClock },
+    artifacts: { label: 'Artifacts', Icon: FileText },
+  }
 
 /** What the places say beside their names: threads at work, what waits on the person, pull requests waiting. */
 export interface PlaceCounts {
@@ -38,38 +39,45 @@ export interface PlaceCounts {
 }
 
 /**
- * The sidebar: a rail of icons down the window's left edge (Ramu's places and the hosts footer; search is ⌘K and a new
- * thread ⌘N or the Work page's button), and beside it the person's chats: each host with its topics under it, then the threads Ramu looks after. Nothing in
- * it changes with the place on screen; each place's own lists and filters are in its page. Folded, only the rail stays.
+ * The sidebar: a rail of icons down the window's left edge (Ramu's mark with New thread and Search under it, Ramu's
+ * places and the hosts footer), and beside it the person's threads, each host's under it. Nothing in it changes with the
+ * place on screen; each place's own lists and filters are in its page. Folded, only the rail stays.
  */
 export function AppSidebar({
   collapsed,
   current,
   counts,
   onPlace,
-  chats,
+  onNewThread,
+  onSearch,
+  threads,
   footer,
 }: {
   collapsed: boolean
-  /** The place marked as the one on screen; null while a topic or another page is. */
+  /** The place marked as the one on screen; null while another page is. */
   current: Section | null
   counts: PlaceCounts
   onPlace: (place: Place) => void
-  /** Topics and the threads Ramu looks after. */
-  chats: ReactNode
+  /** Opens New thread, as ⌘N does. */
+  onNewThread: () => void
+  /** Opens the search across every host, as ⌘K does. */
+  onSearch: () => void
+  /** Every host's threads. */
+  threads: ReactNode
   footer: ReactNode
 }) {
   useLanguage()
   return (
     <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
       <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
+        <RailTop onNewThread={onNewThread} onSearch={onSearch} />
         <PlaceIcons current={current} counts={counts} onPlace={onPlace} />
         <span className="flex-1" />
         {footer}
       </div>
       {!collapsed && (
         <OverlayScrollArea className="min-h-0 min-w-0 flex-1">
-          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">{chats}</div>
+          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">{threads}</div>
         </OverlayScrollArea>
       )}
     </nav>
@@ -77,7 +85,28 @@ export function AppSidebar({
 }
 
 /**
- * Ramu's places as a rail of icons (⌘1–7), the one on screen filled. What waits on the person shows as an amber count
+ * The rail's top: Ramu's mark, then New thread and Search, the two ways to start from anywhere, with their shortcuts in
+ * their tooltips.
+ */
+function RailTop({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {
+  useLanguage()
+  return (
+    <div className="flex flex-col items-center gap-1 pb-1">
+      <span className="grid size-9 place-items-center" role="img" aria-label="Ramu">
+        <RamuMark size={18} />
+      </span>
+      <RailButton label={`${t('New thread')} (${formatKeys('mod+n')})`} onClick={onNewThread}>
+        <SquarePen size={16} strokeWidth={1.6} />
+      </RailButton>
+      <RailButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
+        <Search size={16} strokeWidth={1.6} />
+      </RailButton>
+    </div>
+  )
+}
+
+/**
+ * Ramu's places as a rail of icons (⌘ and their number), the one on screen filled. What waits on the person shows as an amber count
  * on Needs you; threads at work and pull requests waiting as a quiet dot.
  */
 function PlaceIcons({
@@ -92,8 +121,12 @@ function PlaceIcons({
   useLanguage()
   return (
     <div role="list" aria-label={t('Places')} className="flex flex-col items-center gap-1">
-      {RAIL_SECTIONS.map((place, index) => {
-        const { label, Icon } = PLACES[place]
+      {RAIL_SECTIONS.map((place) => {
+        const shown = PLACES[place]
+        if (!shown) return null
+        const { label, Icon } = shown
+        // ⌘1–9 follow the sections' own order, so a key stays with its place.
+        const digit = SECTIONS.indexOf(place) + 1
         const waiting = place === 'needs-you' ? counts.needsYou : 0
         const quiet =
           place === 'threads'
@@ -102,7 +135,7 @@ function PlaceIcons({
         return (
           <div role="listitem" key={place}>
             <RailButton
-              label={`${t(label)} (${formatKeys(`mod+${index + 1}`)})`}
+              label={`${t(label)} (${formatKeys(`mod+${digit}`)})`}
               pressed={current === place}
               description={waiting ? t('{0} need you', { 0: waiting }) : quiet || undefined}
               place={place}

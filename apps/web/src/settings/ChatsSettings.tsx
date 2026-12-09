@@ -61,7 +61,7 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         {...toggleProps}
         setting="threadsStartThreads"
         title="Let threads start threads"
-        description="Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself."
+        description="Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself."
       />
       <SettingsRow setting="threadsPerRequest">
         <SettingsLabel
@@ -87,7 +87,7 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         {...toggleProps}
         setting="threadsAnswerQuestions"
         title="Let agents answer their threads' questions"
-        description="A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you."
+        description="A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you."
       />
       <ToggleRow
         {...toggleProps}

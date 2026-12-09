@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Computer } from '@ramu/shared/types'
-import { moveHost, ramuHosts } from '../src/ramu/hostGroups'
+import { moveHost, ramuHosts } from '../src/navigation/hostGroups'
 
 const computer = (id: string, status: Computer['status'] = 'connected'): Computer =>
   ({ id, name: id, local: id === 'local', url: null, status }) as Computer

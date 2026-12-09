@@ -1,15 +1,14 @@
 /** Setup's steps, in the order it asks them. */
-export const STEP_KINDS = ['agents', 'review', 'access', 'away'] as const
+export const STEP_KINDS = ['agents', 'tokens', 'review', 'access', 'away'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
 // Steps of a longer setup, by the step that now asks what they asked or comes after them, so progress saved on one of
 // them resumes where that person was.
 const FOLDED: Readonly<Record<string, StepKind>> = {
-  mode: 'review',
-  model: 'review',
-  effort: 'review',
-  limits: 'review',
-  tokens: 'review',
+  mode: 'tokens',
+  model: 'tokens',
+  effort: 'tokens',
+  limits: 'tokens',
   identities: 'away',
   reach: 'away',
   usage: 'away',

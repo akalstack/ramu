@@ -1,5 +1,4 @@
 import type { ComputerStatus, Project, Task } from '@ramu/shared/types'
-import { isRamuChat } from '@ramu/shared/workThreads'
 
 /** A host as Settings → Projects lists it; `readOnly` while it is not connected, when its last known projects show. */
 export interface ProjectHost {
@@ -48,9 +47,8 @@ export function projectRows(
       project,
       folder: project.root ?? own[0]?.root ?? null,
       repos: own.map((repo) => repo.name),
-      openThreads: tasks.filter(
-        (task) => task.projectId === project.id && task.status !== 'archived' && !task.doneAt && !isRamuChat(task),
-      ).length,
+      openThreads: tasks.filter((task) => task.projectId === project.id && task.status !== 'archived' && !task.doneAt)
+        .length,
       missing: project.reachable === false,
     }
   })

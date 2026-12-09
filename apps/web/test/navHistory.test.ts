@@ -1,23 +1,23 @@
 import { expect, it } from 'vitest'
 import { createNavHistory, sameLocation, type NavLocation } from '../src/navigation/history'
 
-const needsYou: NavLocation = { host: 'h', sidebar: 'needs-you', taskId: null, topicId: null }
-const fromNeedsYou: NavLocation = { host: 'h', sidebar: 'needs-you', taskId: 'a', topicId: null }
-const topic: NavLocation = { host: 'h', sidebar: 'ramu', taskId: null, topicId: 'topic' }
-const fromTopic: NavLocation = { host: 'h', sidebar: 'ramu', taskId: 'b', topicId: 'topic' }
-const threads: NavLocation = { host: 'h', sidebar: 'projects', taskId: 'c', topicId: null }
+const needsYou: NavLocation = { host: 'h', sidebar: 'needs-you', taskId: null }
+const fromNeedsYou: NavLocation = { host: 'h', sidebar: 'needs-you', taskId: 'a' }
+const pulls: NavLocation = { host: 'h', sidebar: 'pulls', taskId: null }
+const fromThreads: NavLocation = { host: 'h', sidebar: 'projects', taskId: 'b' }
+const threads: NavLocation = { host: 'h', sidebar: 'projects', taskId: 'c' }
 
 it('goes back and forward through what was shown, and a new place drops what Forward held', () => {
   const history = createNavHistory()
-  for (const location of [needsYou, fromNeedsYou, topic, fromTopic]) history.record(location)
-  expect(history.back()).toBe(topic)
+  for (const location of [needsYou, fromNeedsYou, pulls, fromThreads]) history.record(location)
+  expect(history.back()).toBe(pulls)
   // Applying a location records it again; that is not a new step.
-  history.record(topic)
+  history.record(pulls)
   expect(history.back()).toBe(fromNeedsYou)
-  expect(history.forward()).toBe(topic)
+  expect(history.forward()).toBe(pulls)
   history.record(threads)
   expect(history.forward()).toBeNull()
-  expect(history.back()).toBe(topic)
+  expect(history.back()).toBe(pulls)
 })
 
 it('skips places that can no longer be opened, such as a deleted thread', () => {
@@ -27,10 +27,8 @@ it('skips places that can no longer be opened, such as a deleted thread', () => 
   expect(history.back()).toBeNull()
 })
 
-it("counts a workspace tool as Threads' own place, and another chat in Ramu as a new one", () => {
+it("counts a workspace tool as Threads' own place, and the overview or another host as a new one", () => {
   expect(sameLocation(threads, { ...threads, sidebar: 'explorer' })).toBe(true)
   expect(sameLocation(threads, { ...threads, sidebar: 'work' })).toBe(false)
-  expect(sameLocation(topic, { ...topic, topicId: null })).toBe(false)
-  expect(sameLocation(needsYou, { ...needsYou, topicId: 'other' })).toBe(true)
-  expect(sameLocation(fromTopic, { ...fromTopic, host: 'other' })).toBe(false)
+  expect(sameLocation(threads, { ...threads, host: 'other' })).toBe(false)
 })

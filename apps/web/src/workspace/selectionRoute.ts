@@ -2,7 +2,6 @@
 // thread, project or view inside it. Framework-free so the rules can be tested without React.
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import type { ComputerStatus } from '@ramu/shared/types'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import type { WorkspaceApi } from './workspace'
 
 /**
@@ -48,40 +47,27 @@ export const needsRefresh = (destination: HostDestination, store: Pick<Workspace
 
 export type DestinationTarget = Pick<
   WorkspaceApi,
-  'tasks' | 'openTask' | 'openView' | 'setSidebar' | 'openProject' | 'newTask' | 'showRamu'
+  'tasks' | 'openTask' | 'openView' | 'setSidebar' | 'openProject' | 'newTask'
 >
 
 /**
- * Applies a destination to the store that owns it. Returns false when the thread is not on that host. Ramu's chat and
- * its topics are no thread tabs: they open on the Ramu page, through `openRamuChat` with the topic or null for the main
- * chat, with no thread in front of them, so the page that marks them seen is the one showing them. An alert's thread
+ * Applies a destination to the store that owns it. Returns false when the thread is not on that host. An alert's thread
  * opens in Threads, whichever section was on screen, so only the thread's own header shows above it; a thread with a
  * `section` opens in that one.
  */
-export function applyDestination(
-  ws: DestinationTarget,
-  destination: HostDestination,
-  openRamuChat?: (topicId: string | null) => void,
-): boolean {
+export function applyDestination(ws: DestinationTarget, destination: HostDestination): boolean {
   switch (destination.kind) {
     case 'host':
       return true
     case 'task':
     case 'alert': {
-      const task = ws.tasks.find((entry) => entry.id === destination.taskId)
-      if (!task) return false
-      const ramuChat = !!openRamuChat && isRamuChat(task)
-      if (ramuChat) {
-        openRamuChat(task.topic?.id ?? null)
-        ws.showRamu()
-      } else {
-        if (destination.kind === 'alert') ws.setSidebar('projects')
-        else if (destination.section) ws.setSidebar(destination.section)
-        ws.openTask(destination.taskId)
-      }
+      if (!ws.tasks.some((entry) => entry.id === destination.taskId)) return false
+      if (destination.kind === 'alert') ws.setSidebar('projects')
+      else if (destination.section) ws.setSidebar(destination.section)
+      ws.openTask(destination.taskId)
       const sourceSeq = destination.kind === 'task' ? destination.sourceSeq : undefined
       // The conversation's own view, scrolled once to the request or the message; it never puts a thread in front.
-      if (destination.sessionId && (!ramuChat || destination.requestId || sourceSeq !== undefined))
+      if (destination.sessionId)
         ws.openView(destination.taskId, {
           kind: 'agent',
           sessionId: destination.sessionId,
@@ -100,8 +86,9 @@ export function applyDestination(
     case 'needs-you':
       ws.setSidebar('needs-you')
       return true
-    case 'ramu':
-      ws.showRamu()
+    default:
+      // A destination from an older device or link that named Ramu's chat opens the thread list instead.
+      ws.setSidebar('projects')
       return true
   }
 }

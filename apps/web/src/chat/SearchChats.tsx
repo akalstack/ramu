@@ -40,7 +40,7 @@ const LOAD_AHEAD = 200
 export function SearchChats({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
-  const { invoke, id: host } = useHost()
+  const { invoke } = useHost()
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<ChatSearchHit[]>([])
   const [loading, setLoading] = useState(false)
@@ -141,7 +141,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
 
   const open = (result: Result) => {
     onClose()
-    openThread(ws, host, result.task.id, NO_ORIGIN)
+    openThread(ws, result.task.id, NO_ORIGIN)
     if (!result.hit) return
     ws.openView(result.task.id, { kind: 'agent', sessionId: result.hit.sessionId })
     const query = needle

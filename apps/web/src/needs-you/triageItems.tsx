@@ -26,7 +26,7 @@ import {
 import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 import { invokeOn } from '../ipc'
-import { heldDetail } from '../ramu/briefText'
+import { heldDetail } from './heldDetail'
 import { useHostSelection } from '../workspace/HostSelection'
 import { openPage } from '../pages/openPage'
 import { BriefDetail, useBriefRows } from './Brief'

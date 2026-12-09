@@ -31,7 +31,7 @@ export function BoardRow({ task, source, hideAgents }: { task: Task; source: Hos
 function LiveWork({ task }: { task: Task }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: host, invoke } = useHost()
+  const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
   const step = task.step
   const doing = step ? [t(step.label), step.detail].filter(Boolean).join(' ') : t('Working')
@@ -39,7 +39,7 @@ function LiveWork({ task }: { task: Task }) {
     setBusy(true)
     void invoke('threads.takeOver', task.id)
       .then(() => {
-        openThread(ws, host, task.id)
+        openThread(ws, task.id)
         requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-composer-input]')?.focus())
       })
       .catch((error: unknown) => notifyError(errorText(error), t('Take over')))
@@ -56,7 +56,7 @@ function LiveWork({ task }: { task: Task }) {
         aria-label={t('Watch its browser')}
         title={t('Watch its browser')}
         onClick={() => {
-          openThread(ws, host, task.id)
+          openThread(ws, task.id)
           openBrowser(ws, task.id)
         }}
       >

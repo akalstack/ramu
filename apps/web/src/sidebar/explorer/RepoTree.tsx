@@ -29,7 +29,6 @@ import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useRepoListing } from './useRepoListing'
 import { useHost } from '../../workspace/HostProvider'
-import { useChatMadeFiles } from '../../ramu/ChatChanges'
 import type { GitMark } from './gitMarks'
 import { useGitMarks } from './useGitMarks'
 import { NewEntryField } from './NewEntryField'
@@ -50,7 +49,6 @@ export function RepoTree({
   nested: Set<string>
 }) {
   useLanguage()
-  const made = useChatMadeFiles()
   const marks = useGitMarks(taskId, binding)
   const ws = useWorkspace()
   const host = useHost()
@@ -690,7 +688,6 @@ export function RepoTree({
                 isSelected={isFile && e.path === selectedPath}
                 isPicked={picked.includes(e.path) && (isFile || showFolderSelection)}
                 isDropTarget={dropDir === e.path}
-                isMade={isFile && made.has(e.path)}
                 mark={markOf(e)}
                 rowRef={isFile && e.path === selectedPath ? selectedRow : undefined}
                 handlers={handlers}

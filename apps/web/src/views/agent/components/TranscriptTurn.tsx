@@ -112,7 +112,6 @@ function TranscriptBlock({
             onReviewAccess={ctx.onReviewAccess}
             readOnly={ctx.readOnly}
             repeats={b.repeats}
-            seq={ctx.eventSequences.get(b.event)}
             onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
           />
         ))}

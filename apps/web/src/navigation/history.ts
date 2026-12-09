@@ -3,12 +3,11 @@
 import { sectionOf } from '@ramu/shared/sections'
 import type { WorkspaceUiState } from '@ramu/shared/types'
 
-/** A place in the window: a section's list on a host, the thread in its center if any, and Ramu's chosen chat. */
+/** A place in the window: a section's list on a host, and the thread in its center if any. */
 export interface NavLocation {
   host: string
   sidebar: WorkspaceUiState['sidebar']
   taskId: string | null
-  topicId: string | null
 }
 
 /** Enough to go back a long way without holding on to every thread ever opened. */
@@ -17,9 +16,7 @@ const LIMIT = 100
 /** Threads' workspace tools (Explorer, Search, Source Control) are one place with its thread list. */
 export function sameLocation(a: NavLocation | undefined, b: NavLocation): boolean {
   if (!a || a.host !== b.host || a.taskId !== b.taskId) return false
-  const section = sectionOf(a.sidebar)
-  if (section !== sectionOf(b.sidebar) || (a.sidebar === 'work') !== (b.sidebar === 'work')) return false
-  return section !== 'ramu' || a.topicId === b.topicId
+  return sectionOf(a.sidebar) === sectionOf(b.sidebar) && (a.sidebar === 'work') === (b.sidebar === 'work')
 }
 
 export function createNavHistory() {

@@ -447,7 +447,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'system',
     title: 'Agents running at once',
     path: 'agentsAtOnce',
-    help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.',
+    help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Chat app conversation threads do not count. Automatic follows this host’s memory.',
     words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
   },
   {
@@ -778,14 +778,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Let threads start threads',
     words: 'agent thread start delegate host',
     path: 'threadsStartThreads',
-    help: "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.",
+    help: "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
   },
   {
     section: 'threads',
     title: "Let agents answer their threads' questions",
     words: 'answer question orchestrator chat starter thread decide',
     path: 'threadsAnswerQuestions',
-    help: "A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
+    help: "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
   },
   {
     section: 'threads',

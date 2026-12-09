@@ -322,7 +322,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'archive',
     tier: 'undo',
     label: 'Archive threads',
-    detail: 'Ramu’s chat archives only when the person asks to tidy up. With force, it asks.',
+    detail: 'A thread archives another only when the person asks to tidy up. With force, it asks.',
     tools: ['thread_archive'],
   },
   {

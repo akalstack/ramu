@@ -1108,8 +1108,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Editor and terminal': 'Editor dan terminal',
   'Connectors': 'Konektor',
   'Channels': 'Kanal',
-  'Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.':
-    'Bicara dengan chat Ramu di host ini dari aplikasi chat. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
+  'Talk to Ramu on this host from a chat app; each conversation there gets its own thread. Ramu acts only for people on each channel’s list.': 'Bicara dengan Ramu di host ini dari aplikasi chat; setiap percakapan di sana punya thread sendiri. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
   'Link Telegram': 'Tautkan Telegram',
   'Link chat apps in Ramu on the machine running this host.':
     'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
@@ -1164,7 +1163,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Unlink': 'Lepas tautan',
   'Send this code to {0} from your own Telegram account:': 'Kirim kode ini ke {0} dari akun Telegram-mu sendiri:',
   'Open in Telegram': 'Buka di Telegram',
-  'Owner: {0}. Their messages go to Ramu’s chat.': 'Pemilik: {0}. Pesannya masuk ke chat Ramu.',
+  'Owner: {0}. Each of their conversations has its own thread.': 'Pemilik: {0}. Setiap percakapannya punya thread sendiri.',
   'Link another account': 'Tautkan akun lain',
   'Can ask': 'Boleh bertanya',
   'Their questions are answered; their requests run read-only, and changes wait for you.':
@@ -2985,10 +2984,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started {0} threads': 'Memulai {0} thread',
   'Let threads start threads': 'Izinkan thread memulai thread',
   "Let agents answer their threads' questions": 'Izinkan agen menjawab pertanyaan thread-nya',
-  "A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.":
-    'Pertanyaan sebuah thread lebih dulu sampai ke thread atau chat Ramu yang memulainya, yang menjawab apa yang bisa ia putuskan dan menyisakan sisanya untuk kamu. Persetujuan dan hal yang selalu ditanyakan tetap sampai ke kamu.',
-  "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.":
-    'Chat Ramu dan thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: chat Ramu lalu memintamu memulai pekerjaan proyek sendiri.',
+  "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.": 'Pertanyaan sebuah thread lebih dulu sampai ke thread yang memulainya, yang menjawab apa yang bisa ia putuskan dan menyisakan sisanya untuk kamu. Persetujuan dan hal yang selalu ditanyakan tetap sampai ke kamu.',
+  "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.": 'Thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
     'Thread yang dimulai agent host ini di sini tidak pernah mendapat akses lebih, apa pun permintaannya.',
@@ -7386,10 +7383,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open diff': 'Buka diff',
   Interrupted: 'Terhenti',
   'Stopped mid-work': 'Berhenti di tengah pekerjaan',
-  'Ramu’s chat is following this thread': 'Chat Ramu mengikuti thread ini',
-  'Followed by Ramu’s chat': 'Diikuti chat Ramu',
+  '{0} is following this thread': '{0} mengikuti thread ini',
+  'Followed by {0}': 'Diikuti {0}',
   'Stop following': 'Berhenti mengikuti',
-  'Stop following: its reports no longer go to Ramu’s chat': 'Berhenti mengikuti: laporannya tidak lagi dikirim ke chat Ramu',
+  'Stop following: its reports no longer go to {0}': 'Berhenti mengikuti: laporannya tidak lagi dikirim ke {0}',
   '{0} could not be read': '{0} tidak bisa dibaca',
   '{0} repositories could not be read': '{0} repositori tidak bisa dibaca',
   'GitHub CLI is not installed': 'GitHub CLI belum terpasang',
@@ -10101,8 +10098,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ini lanjut sendiri saat ada tempat, atau pilih Lanjutkan sekarang.',
   'Stop {0} idle agents': 'Hentikan {0} agen yang menganggur',
   'Agents running at once': 'Agen yang berjalan sekaligus',
-  'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.':
-    'Lewat dari ini, jalannya rutinitas, lanjutan goal, dan thread yang dimulai agen atau pemantau atas inisiatif sendiri menunggu tempat, lalu mulai sendiri sesuai urutan; semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Thread yang kamu mulai selalu langsung berjalan; thread yang dimulai agen karena kamu baru saja memintanya didahulukan dan hanya menunggu saat memori hampir habis. Chat Ramu tidak dihitung. Otomatis mengikuti memori host ini.',
+  'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Chat app conversation threads do not count. Automatic follows this host’s memory.':
+    'Lewat dari ini, jalannya rutinitas, lanjutan goal, dan thread yang dimulai agen atau pemantau atas inisiatif sendiri menunggu tempat, lalu mulai sendiri sesuai urutan; semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Thread yang kamu mulai selalu langsung berjalan; thread yang dimulai agen karena kamu baru saja memintanya didahulukan dan hanya menunggu saat memori hampir habis. Thread percakapan aplikasi chat tidak dihitung. Otomatis mengikuti memori host ini.',
   'Automatic ({0} on this host)': 'Otomatis ({0} di host ini)',
   'Change how many agents run at once': 'Ubah jumlah agen yang berjalan sekaligus',
   '“{0}” started.': '“{0}” sudah dimulai.',
@@ -10610,7 +10607,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A new folder with the framework’s own generator, or an existing folder added as a project.': 'Folder baru dengan generator framework itu sendiri, atau folder yang sudah ada ditambahkan sebagai proyek.',
   'Adds a CI workflow to the project, listed under Done by agents lately.': 'Menambahkan alur kerja CI ke proyek, tercantum di Dikerjakan agent baru-baru ini.',
   'Only when the project’s finish line is a pull request; otherwise only when the person asks.': 'Hanya jika garis akhir proyek adalah pull request; selain itu hanya jika orang itu memintanya.',
-  'Ramu’s chat archives only when the person asks to tidy up. With force, it asks.': 'Chat Ramu mengarsipkan hanya jika orang itu meminta merapikan. Dengan force, tetap bertanya.',
+  'A thread archives another only when the person asks to tidy up. With force, it asks.': 'Thread mengarsipkan thread lain hanya jika orang itu meminta merapikan. Dengan force, tetap bertanya.',
   'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.':
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Merging a pull request the project’s finish line does not land.': 'Merge pull request yang tidak didaratkan oleh garis akhir proyek.',
@@ -10988,4 +10985,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} checks gave no result': '{0} pemeriksaan tanpa hasil',
   '{0} checks ran no tests': '{0} pemeriksaan tanpa tes',
   'Stops them and marks them done': 'Menghentikannya dan menandainya selesai',
+  'Threads and pull requests come from every connected host':
+    'Thread dan pull request datang dari semua host yang terhubung',
+  'Token use': 'Pemakaian token',
+  'Choose how many tokens agents spend': 'Pilih berapa banyak token yang dipakai agent',
+  'Ramu keeps working and tells you when something needs you, here or on your phone.':
+    'Ramu terus bekerja dan memberi tahu saat ada yang butuh kamu, di sini atau di ponsel.',
+  'After a thread, a background review saves memory notes and reusable skills from it.':
+    'Setelah thread selesai, peninjauan di latar menyimpan catatan memori dan skill yang bisa dipakai ulang darinya.',
+  'Agents can ask a second model to check a hard step before going on.':
+    'Agent bisa meminta model kedua memeriksa langkah sulit sebelum lanjut.',
+  'Automatic thread titles': 'Judul thread otomatis',
+  'A small model names each new thread from its first message.':
+    'Model kecil memberi nama tiap thread baru dari pesan pertamanya.',
+  'Keep threads going while you’re away': 'Biarkan thread tetap jalan saat kamu pergi',
 }

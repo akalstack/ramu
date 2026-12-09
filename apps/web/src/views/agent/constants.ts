@@ -1,11 +1,5 @@
 import type { AgentSessionState } from '@ramu/shared/types'
 
-/** Session states that get a label in the chat header. */
-export const STATE_LABEL: Partial<Record<AgentSessionState, string>> = {
-  'needs-input': 'Needs your input',
-  failed: 'Failed',
-}
-
 /** Session states in which the agent can take messages. */
 export const LIVE: AgentSessionState[] = ['starting', 'running', 'needs-input', 'idle']
 /** How close to the bottom the reader counts as following the latest output. */

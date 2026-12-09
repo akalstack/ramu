@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { chatThreadList, chatThreadsKey, chatThreadsOpen, unfoldsForThread } from '../src/ramu/chatFold'
+import { chatThreadList } from '../src/navigation/threadFold'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -19,27 +19,6 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
 const rest = { query: '', selected: null, moreLive: false, doneOpen: false, moreDone: false }
 const ids = (tasks: Task[]) => tasks.map((entry) => entry.id)
 const done = (id: string, at: number) => task(id, { doneAt: at, lastActiveAt: at })
-
-describe('folding a chat’s threads', () => {
-  it('keeps one stored key per chat, the main chat included', () => {
-    expect(chatThreadsKey(null)).toBe('chat-threads:main')
-    expect(chatThreadsKey('billing')).toBe('chat-threads:billing')
-  })
-
-  it('shows a folded chat’s threads only while the sidebar is filtered', () => {
-    expect(chatThreadsOpen(true, '')).toBe(true)
-    expect(chatThreadsOpen(false, '')).toBe(false)
-    expect(chatThreadsOpen(false, '  ')).toBe(false)
-    expect(chatThreadsOpen(false, 'login')).toBe(true)
-  })
-
-  it('unfolds a folded chat when one of its threads comes on screen', () => {
-    expect(unfoldsForThread(false, 'a', ['a', 'b'])).toBe(true)
-    expect(unfoldsForThread(false, 'other', ['a', 'b'])).toBe(false)
-    expect(unfoldsForThread(false, null, ['a'])).toBe(false)
-    expect(unfoldsForThread(true, 'a', ['a'])).toBe(false)
-  })
-})
 
 describe('chatThreadList', () => {
   it('lists live work and keeps done threads behind one row', () => {

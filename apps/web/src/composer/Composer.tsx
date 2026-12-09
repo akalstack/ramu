@@ -9,7 +9,7 @@ import { ArrowUp, CornerDownRight, ListEnd, LoaderCircle, Paperclip, Play, Squar
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
-import { invoke as ownInvoke, invokeOn, ramu } from '../ipc'
+import { invoke as ownInvoke, ramu } from '../ipc'
 import {
   ComposerSuggestions,
   FILE_DRAG_TYPE,
@@ -23,8 +23,6 @@ import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
-import { useRamuMentions } from '../ramu/useRamuMentions'
-import { refuseFilesWithMention, sendToRunningThread } from '@ramu/shared/ramuMentions'
 import { Button as DesktopButton } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
 import { VIEW_ONLY_NOTICE } from './viewerAccess'
@@ -80,7 +78,6 @@ export function Composer({
   chat = false,
   helpers,
   onShowQuote,
-  threadMentions = false,
   goals = true,
 }: {
   value: string
@@ -122,9 +119,7 @@ export function Composer({
   helpers?: ComposerHelpers
   /** Leads a quote back to the message it came from in this thread. */
   onShowQuote?: (quote: string) => void
-  /** Ramu's message box: `@` also lists running threads, and a message naming one goes straight into it. */
-  threadMentions?: boolean
-  /** Offers /goal; Ramu's chat and its topics work without goals. */
+  /** Offers /goal; a parked thread's brief has no goal to set. */
   goals?: boolean
 }) {
   useLanguage()
@@ -146,7 +141,6 @@ export function Composer({
     chat,
     helpers,
     viewOnly ? undefined : openSecretEntry,
-    useRamuMentions(threadMentions),
     goals,
   )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
@@ -490,19 +484,7 @@ export function Composer({
       setSubmitting(false)
     }
   }
-  const submit = () => {
-    const direct = threadMentions ? suggestions.threadTarget() : null
-    if (!direct) {
-      void send(onSubmit)
-      return
-    }
-    // Straight into that thread's session on its host: Ramu's chat takes no turn for it.
-    void send(async () => {
-      refuseFilesWithMention(attachments.length, t)
-      await sendToRunningThread(direct.thread, direct.text, invokeOn, t)
-      onChange('')
-    })
-  }
+  const submit = () => void send(onSubmit)
   const alternate = () => {
     if (onAlternateSubmit) void send(onAlternateSubmit, true)
   }

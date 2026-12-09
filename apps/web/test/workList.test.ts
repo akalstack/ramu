@@ -14,7 +14,6 @@ const state = vi.hoisted(() => ({
     identity: null as string | null,
     grouping: 'needs' as 'needs' | 'board',
   },
-  topic: null as { id: string; title: string; threadIds: string[] } | null,
 }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -23,11 +22,6 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => state.ws }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac', status: 'connected' }) }))
-vi.mock('../src/ramu/topics', () => ({
-  selectTopic: vi.fn(),
-  useSelectedTopic: () => state.topic?.id ?? null,
-  useRamuTopics: () => ({ data: state.topic ? [state.topic] : [] }),
-}))
 vi.mock('../src/workspace/addProject', () => ({ useAddProject: () => ({ busy: false, addDropped: vi.fn() }) }))
 vi.mock('../src/sidebar/projects/sidebarExpansion', () => ({
   useSidebarExpansion: () => ({ isExpanded: () => true, setExpanded: vi.fn() }),
@@ -163,18 +157,6 @@ it('drops the agent mark only while every thread has the same one agent', () => 
 
 it('says when there are no threads', () => {
   expect(render([]).html).toContain('No threads yet')
-})
-
-it('follows the Ramu selection: a topic lists only the threads it started', () => {
-  state.topic = { id: 'billing', title: 'Billing revamp', threadIds: ['b'] }
-  try {
-    const { html, listed } = render([thread('a', 'shop'), thread('b', 'blog')])
-    expect(listed).toEqual(['b'])
-    expect(html).toContain('Threads in Billing revamp')
-  } finally {
-    state.topic = null
-  }
-  expect(render([thread('a', 'shop'), thread('b', 'blog')]).listed).toEqual(['a', 'b'])
 })
 
 it('lists every host’s threads, with or without a project, and counts each one once', () => {

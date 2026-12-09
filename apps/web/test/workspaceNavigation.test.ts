@@ -6,6 +6,7 @@ import {
   worktreeMatches,
   composesOnHome,
   projectCtx,
+  savedSidebar,
   startsInThreads,
   worktreeCtx,
 } from '../src/workspace/workspaceModel'
@@ -34,7 +35,7 @@ it.each(['routines', 'work', 'pulls', 'usage', 'customize'] as const)(
   },
 )
 
-it.each(['needs-you', 'ramu'] as const)('shows a thread opened from %s in that section itself', (page) => {
+it.each(['needs-you'] as const)('shows a thread opened from %s in that section itself', (page) => {
   for (const destination of [projectCtx('project'), 'chat', 'another-chat']) {
     const after = activateWorkspaceContext(state(page), destination)
     expect(after.activeTaskId).toBe(destination)
@@ -67,13 +68,13 @@ it('keeps Auto and No project drafts on Home, and opens a pane only for a real p
 
 it('starts in Threads on its list, keeping a workspace tool that was open', () => {
   for (const tool of ['explorer', 'search', 'scm'] as const) expect(startsInThreads(tool)).toBe(tool)
-  for (const page of ['ramu', 'needs-you', 'pulls', 'usage', 'work', 'projects'] as const)
+  for (const page of ['needs-you', 'pulls', 'usage', 'work', 'projects'] as const)
     expect(startsInThreads(page)).toBe('projects')
 })
 
 describe('the thread in the center after the lists reload', () => {
   const known = new Set(['a', 'b'])
-  it('keeps no thread when none was open, so Ramu stays on its chat', () => {
+  it('keeps no thread when none was open', () => {
     expect(activeAfterRefresh(null, ['a', 'b'], known)).toBeNull()
   })
   it('keeps a thread that still exists', () => {
@@ -93,4 +94,9 @@ describe('searching worktrees', () => {
     expect(worktreeMatches(worktree, 'billing')).toBe(false)
     expect(worktreeMatches({ name: 'No branch yet' }, 'ramu/')).toBe(false)
   })
+})
+
+it("opens a layout saved on Ramu's chat on Threads, and every other saved section as it was", () => {
+  expect(savedSidebar('ramu' as WorkspaceUiState['sidebar'])).toBe('projects')
+  for (const sidebar of ['needs-you', 'pulls', 'explorer', 'work'] as const) expect(savedSidebar(sidebar)).toBe(sidebar)
 })

@@ -130,16 +130,6 @@ it('reads a shared section as closed from its own key or any host namespace, and
   ])
 })
 
-it('never lists Ramu’s chat with threads, open, done or archived', () => {
-  const chat = (status: Task['status'], doneAt: number | null = null) =>
-    task(`chat-${status}-${doneAt}`, { projectId: NO_PROJECT, kind: 'ramu-chat', status, doneAt })
-  const tasks = [task('loose', { projectId: NO_PROJECT }), chat('idle'), chat('idle', 5), chat('archived')]
-  const { active, done } = sidebarThreads(tasks)
-  expect(active.map((entry) => entry.id)).toEqual(['loose'])
-  expect(done).toEqual([])
-  expect(sections(active).idle).toEqual(['loose'])
-})
-
 it('keeps a thread that is still delivering with the open threads, even when it was marked done', () => {
   const result = sidebarThreads([
     task('delivering', { doneAt: 10, delivery: { position: 1, state: 'landing', step: 'checking' } }),

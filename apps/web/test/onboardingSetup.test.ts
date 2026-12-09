@@ -107,17 +107,18 @@ describe('onboarding default model', () => {
 })
 
 describe('onboarding steps', () => {
-  it('asks four things, ending on what happens while the person is away', () => {
-    expect(STEP_KINDS).toEqual(['agents', 'review', 'access', 'away'])
+  it('asks five things, choosing token use after the review and ending on what happens while the person is away', () => {
+    expect(STEP_KINDS).toEqual(['agents', 'tokens', 'review', 'access', 'away'])
   })
 
   it('resumes progress saved on a step of the longer setup at the step that took it over', () => {
-    expect(stepIndex('access')).toBe(2)
-    expect(stepIndex('model:claude-code')).toBe(1)
-    expect(stepIndex('effort:codex')).toBe(1)
     expect(stepIndex('tokens')).toBe(1)
-    expect(stepIndex('identities')).toBe(3)
-    expect(stepIndex('project')).toBe(3)
-    expect(stepIndex('unknown')).toBe(0)
+    expect(stepIndex('review')).toBe(2)
+    expect(stepIndex('access')).toBe(3)
+    // The longer setup's model steps came right after signing in, and its last steps were about reach while away.
+    for (const old of ['mode', 'model:claude-code', 'effort:codex', 'limits']) expect(stepIndex(old)).toBe(1)
+    for (const old of ['identities', 'reach', 'usage', 'project']) expect(stepIndex(old)).toBe(4)
+    // A step this setup never had, or nothing usable, starts over rather than failing.
+    for (const old of ['unknown', 'brief', 'abilities', 'plugins', '', ':']) expect(stepIndex(old)).toBe(0)
   })
 })

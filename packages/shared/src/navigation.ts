@@ -7,7 +7,7 @@
  * command palette, search or a push.
  */
 export type NavOrigin =
-  { kind: 'needs-you' } | { kind: 'ramu'; topicId: string | null } | { kind: 'threads' } | { kind: 'none' }
+  { kind: 'needs-you' } | { kind: 'threads' } | { kind: 'none' }
 
 /** A thread to open. */
 export interface NavThread {
@@ -18,14 +18,12 @@ export interface NavThread {
 export type NavHeader =
   /** The thread's own header and nothing to return to. */
   | { kind: 'thread' }
-  /** "<topic or Main chat> › <thread>", whose first part returns to that chat. */
-  | { kind: 'breadcrumb'; topicId: string | null }
   /** A quiet link to the thread's home, for a thread opened from Needs you. */
   | { kind: 'show-in'; home: 'threads' }
 
 export interface NavPlacement {
   center: 'thread'
-  section: 'needs-you' | 'ramu' | 'threads'
+  section: 'needs-you' | 'threads'
   header: NavHeader
 }
 
@@ -33,15 +31,12 @@ export interface NavPlacement {
 export function placeThread({ origin }: { thread: NavThread; origin: NavOrigin }): NavPlacement {
   if (origin.kind === 'needs-you')
     return { center: 'thread', section: 'needs-you', header: { kind: 'show-in', home: 'threads' } }
-  if (origin.kind === 'ramu')
-    return { center: 'thread', section: 'ramu', header: { kind: 'breadcrumb', topicId: origin.topicId } }
   return { center: 'thread', section: 'threads', header: { kind: 'thread' } }
 }
 
 /** The origin a thread opened from a section's own list carries; any other section's list counts as Threads. */
-export function originOfSection(section: string, topicId: string | null): NavOrigin {
+export function originOfSection(section: string): NavOrigin {
   if (section === 'needs-you') return { kind: 'needs-you' }
-  if (section === 'ramu') return { kind: 'ramu', topicId }
   return { kind: 'threads' }
 }
 

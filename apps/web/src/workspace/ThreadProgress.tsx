@@ -105,7 +105,6 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
 function DeliveryLine({ task }: { task: Task }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: host } = useHost()
   const place = task.delivery!
   const line = ws.tasks
     .filter((other) => other.projectId === task.projectId && other.delivery)
@@ -146,7 +145,7 @@ function DeliveryLine({ task }: { task: Task }) {
                 size="sm"
                 aria-current={other.id === task.id ? 'true' : undefined}
                 className={cn(other.id === task.id && 'font-medium text-foreground')}
-                onClick={() => openThread(ws, host, other.id)}
+                onClick={() => openThread(ws, other.id)}
               >
                 <span className="w-4 flex-none text-right text-caption text-muted-foreground">
                   {other.delivery!.position}

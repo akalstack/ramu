@@ -127,7 +127,6 @@ import {
   GripVertical as BaseGripVertical,
   Hand as BaseHand,
   HardDrive as BaseHardDrive,
-  Hash as BaseHash,
   Heading as BaseHeading,
   Heart as BaseHeart,
   HeartOff as BaseHeartOff,
@@ -249,7 +248,6 @@ import {
   StarHalf as BaseStarHalf,
   StarOff as BaseStarOff,
   Strikethrough as BaseStrikethrough,
-  Sunrise as BaseSunrise,
   Table as BaseTable,
   Tablet as BaseTablet,
   Target as BaseTarget,
@@ -408,7 +406,6 @@ export const Globe = themed('Globe', BaseGlobe)
 export const GripVertical = themed('GripVertical', BaseGripVertical)
 export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
-export const Hash = themed('Hash', BaseHash)
 export const Heading = themed('Heading', BaseHeading)
 export const Heart = themed('Heart', BaseHeart)
 export const HeartOff = themed('HeartOff', BaseHeartOff)
@@ -530,7 +527,6 @@ export const Star = themed('Star', BaseStar)
 export const StarHalf = themed('StarHalf', BaseStarHalf)
 export const StarOff = themed('StarOff', BaseStarOff)
 export const Strikethrough = themed('Strikethrough', BaseStrikethrough)
-export const Sunrise = themed('Sunrise', BaseSunrise)
 export const Table = themed('Table', BaseTable)
 export const Tablet = themed('Tablet', BaseTablet)
 export const Target = themed('Target', BaseTarget)

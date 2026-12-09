@@ -2,7 +2,7 @@
 
 A plugin is a package from a plugin index, such as Ramu's own index ([akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins)). One install adds what it bundles: skills, MCP servers (which become [connectors](connectors.md)), slash commands, agent definitions, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables a Page can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
 
-Plugins are where you browse, install, update and remove packages, in **Settings → Connectors and skills → Plugins** on the desktop (⌘8) and **Settings → Work and tools → Plugins** on the phone. What you sign in to (Jira, Linear, Google, Microsoft and MCP servers) is in [Connectors](connectors.md), next to it. A connector that came from a plugin says so.
+Plugins are where you browse, install, update and remove packages, in **Settings → Connectors and skills → Plugins** on the desktop (⌘7) and **Settings → Work and tools → Plugins** on the phone. What you sign in to (Jira, Linear, Google, Microsoft and MCP servers) is in [Connectors](connectors.md), next to it. A connector that came from a plugin says so.
 
 ## Installing
 

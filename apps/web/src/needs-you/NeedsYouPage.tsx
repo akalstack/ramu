@@ -36,7 +36,7 @@ import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
  * Ready for review → Gone quiet, as plain rows; the selected one's details and actions are in the pane beside them. J
  * and K move, A allows or answers, D denies or dismisses, L puts it in Later until tomorrow and Enter opens its thread.
  * **Later** lists what was put away and when it comes back; **Learned** holds learning reviews, the rules learned from
- * a repeated Later and what Ship did on its own. The morning brief lives in Ramu's chat only.
+ * a repeated Later and what Ship did on its own.
  */
 export function NeedsYouPage() {
   useLanguage()

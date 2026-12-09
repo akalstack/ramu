@@ -242,8 +242,8 @@ export function useBriefRows() {
   const where = (hostId: string, taskId: string) => {
     const thread = task(hostId, taskId)
     const project = data(hostId)?.projects.find((entry) => entry.id === thread?.projectId)
-    // A topic's threads name it, as do Can ask threads from a group with its own topic.
-    return [thread?.topic?.title, project?.name, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : '']
+    // A chat app conversation's thread has no project, so its chat app names where it lives.
+    return [project?.name ?? thread?.channel?.name, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : '']
       .filter(Boolean)
       .join(' · ')
   }

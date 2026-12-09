@@ -1,18 +1,15 @@
 import { Button } from '@/components/desktop-button'
-import { Files, GitBranch, History, Search, X } from '@/icons'
+import { Files, GitBranch, Search, X } from '@/icons'
 import { formatKeys } from '../commands'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, useLanguage } from '../i18n'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
 import { ScmPanel } from '../sidebar/ScmPanel'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useWorkspace } from './workspace'
 import { deviceStorage } from '../deviceStorage'
-import { ChatChanges } from '../ramu/ChatChanges'
-import { ToolTarget, useToolTaskId } from './toolTarget'
 
-/** `changes` is Ramu's chat's own: what it did in the Ramu folder, which has no Git to show it. */
-export type WorkspaceTool = 'explorer' | 'search' | 'scm' | 'changes'
+type WorkspaceTool = 'explorer' | 'search' | 'scm'
 
 export const workspaceToolOf = (sidebar: string): WorkspaceTool | null =>
   sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : null
@@ -21,19 +18,16 @@ const TOOLS = [
   { id: 'explorer', label: 'Explorer', keys: 'mod+shift+e', Icon: Files },
   { id: 'search', label: 'Search', keys: 'mod+shift+f', Icon: Search },
   { id: 'scm', label: 'Source Control', keys: 'ctrl+shift+g', Icon: GitBranch },
-  { id: 'changes', label: 'Changes', keys: null, Icon: History },
 ] as const
 
 /**
  * Explorer, Search and Source Control share one rail inside the right pane. The top bar's buttons pick the tool (the
- * rail names it, without a second set of the same buttons), and the rail's close button hides only the rail. Ramu's chat has Changes instead of Source Control,
- * since its folder has no Git.
+ * rail names it, without a second set of the same buttons), and the rail's close button hides only the rail.
  */
 export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
   useLanguage()
   const ws = useWorkspace()
-  const target = useContext(ToolTarget)
-  const taskId = useToolTaskId()
+  const taskId = ws.ui.activeTaskId
   const current = TOOLS.find((entry) => entry.id === tool)!
   return (
     <aside
@@ -52,7 +46,7 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
           aria-label={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
           title={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
-          onClick={() => (target ? target.close() : ws.setSidebar('projects'))}
+          onClick={() => ws.setSidebar('projects')}
         >
           <X data-icon="inline-start" />
         </Button>
@@ -66,11 +60,6 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
       <CachedTool active={tool === 'search'}>
         <SearchPanel key={taskId ? ws.workspaceOf(taskId) : 'empty'} />
       </CachedTool>
-      {target && (
-        <CachedTool active={tool === 'changes'}>
-          <ChatChanges taskId={target.taskId} />
-        </CachedTool>
-      )}
     </aside>
   )
 }

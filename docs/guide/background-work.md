@@ -60,7 +60,7 @@ A waiting command says so plainly, with its place in line in the same words as a
 
 ## Routines
 
-A routine is anything standing: a job that repeats, one that starts on an event, or a reminder. Routines are in the **Routines** place on the desktop (⌘6; **+** or ⌘N makes one) and **More → Routines** on the phone. Each row says when it runs next and how its last run went, with a red dot when that run failed; choosing one shows it and its runs beside the list. Ask for one in any thread ("every weekday at 9, check the open pull requests") and the agent sets it up (`routine_create`), saying the timing back in words with the next times.
+A routine is anything standing: a job that repeats, one that starts on an event, or a reminder. Routines are in the **Routines** place on the desktop (⌘5; **+** or ⌘N makes one) and **More → Routines** on the phone. Each row says when it runs next and how its last run went, with a red dot when that run failed; choosing one shows it and its runs beside the list. Ask for one in any thread ("every weekday at 9, check the open pull requests") and the agent sets it up (`routine_create`), saying the timing back in words with the next times.
 
 Routines run once, daily, weekly, monthly or every few minutes (at least five). **Run now** runs one immediately, and **Pause** stops future runs. Missed runs either run once or are skipped. Each run records how it ended: completed, failed, needs input, cancelled, interrupted or missed. Three failed runs in a row pause the routine, so a broken task stops spending tokens, and so does nobody opening its results for 14 days.
 

@@ -21,7 +21,7 @@ The phone has its own tabs: **Work**, **Needs you** and **More**. Its **Work** t
 
 ## Hosts footer
 
-The foot of the sidebar shows how many hosts are online, such as **2 hosts online**. It opens one list: each host with its status and plan usage, then **Usage and limits** (the [Usage](providers.md#usage) dialog, ⌘9), **Connect a phone** ([Remote hosts](remote-hosts.md)), **Manage hosts…** (**Settings → Hosts and phones**) and **Settings**, which shows the account you are signed in with. The gear beside it opens **Settings** (⌘,).
+The foot of the sidebar shows how many hosts are online, such as **2 hosts online**. It opens one list: each host with its status and plan usage, then **Usage and limits** (the [Usage](providers.md#usage) dialog, ⌘8), **Connect a phone** ([Remote hosts](remote-hosts.md)), **Manage hosts…** (**Settings → Hosts and phones**) and **Settings**, which shows the account you are signed in with. The gear beside it opens **Settings** (⌘,).
 
 ## Starting a thread yourself
 
@@ -72,7 +72,7 @@ Choosing an issue shows it beside the list: its key, status, project, descriptio
 
 ## Needs you
 
-**Needs you** (⌘3) is a triage inbox of what waits on you, across every connected host, whatever host the thread list's host filter shows. Its **Waiting** tab, its badge in the sidebar and the phone's tab count the same things, so they always give one number; anything you put in **Later** leaves that count until it comes back. **Pull requests** has a badge too, in the sidebar and on the phone's **More** tab: the pull requests whose next step is yours (a review asked of you, or one of yours that is ready to merge, has failing checks or requested changes, or is blocked) that no thread on **Needs you** already holds, so nothing is counted on both. Both badges are red, since both wait on you, and show 99+ past 99. Totals that wait on nobody get no badge.
+**Needs you** (⌘2) is a triage inbox of what waits on you, across every connected host, whatever host the thread list's host filter shows. Its **Waiting** tab, its badge in the sidebar and the phone's tab count the same things, so they always give one number; anything you put in **Later** leaves that count until it comes back. **Pull requests** has a badge too, in the sidebar and on the phone's **More** tab: the pull requests whose next step is yours (a review asked of you, or one of yours that is ready to merge, has failing checks or requested changes, or is blocked) that no thread on **Needs you** already holds, so nothing is counted on both. Both badges are red, since both wait on you, and show 99+ past 99. Totals that wait on nobody get no badge.
 
 It has three tabs:
 

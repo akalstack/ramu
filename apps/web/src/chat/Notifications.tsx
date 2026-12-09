@@ -7,8 +7,8 @@ import { NewModelsDialog, showNewModels } from '../models/NewModelsDialog'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
 import { StatusGlyph } from '@/components/status-glyph'
-import { BellRing, MessageCircleQuestion, Sunrise } from '@/icons'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { BellRing, MessageCircleQuestion } from '@/icons'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
 import { errorText } from '../lib/errors'
 import { ramu, invokerFor } from '../ipc'
@@ -23,9 +23,6 @@ import { showRoutine } from '../routines/routineLinks'
 import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { type ModelNotice } from '@ramu/shared/types'
 import { showsThread } from '@ramu/shared/sections'
-import { chatLabel, isRamuChat } from '@ramu/shared/workThreads'
-import { useComputers } from '../workspace/computers'
-import { shownRamuChat, subscribeShownRamuChat } from '../ramu/shownChat'
 import { openAlert, type Alert } from './openAlert'
 import { showUsage } from '../usage/showUsage'
 
@@ -250,9 +247,6 @@ export function Notifications() {
   }, [])
   const watching = useRef<(taskId: string, sessionId: string) => boolean>(() => false)
   watching.current = (taskId, sessionId) => {
-    // Ramu's chat and each topic show on the Ramu page; a reply is in view only in the one on screen.
-    const task = ws.task(taskId)
-    if (task && isRamuChat(task)) return shownRamuChat(hostId) === taskId
     if (ws.ui.activeTaskId !== taskId || ws.composing || !showsThread(ws.ui, false)) return false
     const state = ws.taskUi[taskId]
     const active = state?.views.find((view) => view.id === state.activeViewId)
@@ -289,11 +283,8 @@ export function Notifications() {
     void work().catch((reason) => notifyError(errorText(reason), t('Reminders')))
   const loadedNeedsYou = useRef(false)
   // The list arrives through a listener set up once per host, so it reads these as they are now.
-  // Ramu's chat and its topics live on one host, so with several linked their name says which.
-  const linked = useComputers()?.computers ?? []
-  const hostName = linked.length > 1 ? linked.find((computer) => computer.id === hostId)?.name : undefined
-  const latest = useRef({ ws, muted: preferences.notifications.muted, hostName })
-  latest.current = { ws, muted: preferences.notifications.muted, hostName }
+  const latest = useRef({ ws, muted: preferences.notifications.muted })
+  latest.current = { ws, muted: preferences.notifications.muted }
   const publishNeedsYou = (list: NeedsYouNotice[]) => {
     // A notice read on the phone (or cleared anywhere) leaves the host's list, and its toast goes with it.
     const current = new Set(list.map((entry) => entry.id))
@@ -306,8 +297,7 @@ export function Notifications() {
     notices.setHost(
       list.map((entry): import('./notificationCenter').CenterNotice => {
         const pullRequest = !entry.taskId && entry.url
-        // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine. The
-        // morning brief is a card on Needs you.
+        // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine.
         const open = () => {
           const { ws: current } = latest.current
           // The Pull requests page loads the editor, which the notification layer does not need until then.
@@ -315,12 +305,11 @@ export function Notifications() {
             void import('../git/PullRequestsPage').then(({ showPullRequest }) =>
               showPullRequest(current, pullRequest, false),
             )
-          else if (entry.kind === 'brief') select(hostId, { kind: 'needs-you' })
           else if (entry.kind === 'usage') showUsage()
           else if (entry.kind === 'artifact' && entry.artifactId) openPage(entry.artifactId, hostId)
           else if (entry.kind !== 'reminder')
             openFromAlert({ host: hostId, taskId: entry.taskId, sessionId: entry.sessionId, noticeId: entry.id })
-          else if (entry.taskId) openThread(current, hostId, entry.taskId, NO_ORIGIN)
+          else if (entry.taskId) openThread(current, entry.taskId, NO_ORIGIN)
           else if (entry.routineId) showRoutine(current, entry.routineId)
           notify.close(entry.id)
           dismissHost(entry.id)
@@ -345,11 +334,8 @@ export function Notifications() {
             actionProps: { children: t('Done'), onClick: done },
           })
         const kind = needsYouNoticeKind(entry.kind)
-        const chat = entry.taskId ? latest.current.ws.task(entry.taskId) : undefined
         const title = !pullRequest
-          ? chat && isRamuChat(chat)
-            ? chatLabel(chat, { mainChat: t('Main chat'), host: latest.current.hostName })
-            : entry.title
+          ? entry.title
           : entry.kind === 'check'
             ? t('Checks failed: {0}', { 0: entry.title })
             : t('Review requested: {0}', { 0: entry.title })
@@ -359,7 +345,7 @@ export function Notifications() {
           notify.close(entry.id)
           void invoke('notices.fix', entry.id)
             .then(({ taskId }) => {
-              if (taskId) openThread(latest.current.ws, hostId, taskId, NO_ORIGIN)
+              if (taskId) openThread(latest.current.ws, taskId, NO_ORIGIN)
             })
             .catch((reason) => notifyError(errorText(reason), t('Fix it')))
         }
@@ -370,7 +356,7 @@ export function Notifications() {
               ? t('Open Usage')
               : pullRequest
                 ? t('Open pull request')
-                : entry.kind === 'reminder' || entry.kind === 'brief' || entry.kind === 'artifact'
+                : entry.kind === 'reminder' || entry.kind === 'artifact'
                   ? t('Open')
                   : t('Open thread')
         const onAction = action === 'fix' ? fix : open
@@ -406,8 +392,6 @@ export function Notifications() {
               <MessageCircleQuestion size={16} />
             ) : entry.kind === 'reminder' ? (
               <BellRing size={16} />
-            ) : entry.kind === 'brief' ? (
-              <Sunrise size={16} />
             ) : undefined,
           at: entry.at,
           ...(done && snooze
@@ -451,24 +435,21 @@ export function Notifications() {
   // A notice about a chat that is on screen is stale. A usage notice is about the app, not the chat, and an incident
   // lasts until the live app answers again, so both stay.
   const noticeList = notices.list()
-  const ramuChatShown = useSyncExternalStore(subscribeShownRamuChat, () => shownRamuChat(hostId))
   useEffect(() => {
     for (const entry of shownNotices.current)
       if (entry.kind !== 'usage' && entry.kind !== 'incident' && watching.current(entry.taskId, entry.sessionId)) {
         notify.close(entry.id)
         dismissHost(entry.id)
       }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList, ramuChatShown] by design; the values it reads beyond these are current as of that run
-  }, [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList, ramuChatShown])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList] by design; the values it reads beyond these are current as of that run
+  }, [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, noticeList])
   // The window tells the desktop what the person is reading, so no system notification arrives about it while it shows,
   // even with another app in front; a hidden window shows nothing.
   const threadOnScreen = ws.ui.activeTaskId && !ws.composing && showsThread(ws.ui, false) ? ws.ui.activeTaskId : null
   useEffect(() => {
     const tell = () =>
       ramu.setOnScreen?.(
-        document.visibilityState !== 'visible'
-          ? []
-          : [ramuChatShown, threadOnScreen].flatMap((taskId) => (taskId ? [{ host: hostId, taskId }] : [])),
+        document.visibilityState !== 'visible' ? [] : threadOnScreen ? [{ host: hostId, taskId: threadOnScreen }] : [],
       )
     tell()
     document.addEventListener('visibilitychange', tell)
@@ -476,7 +457,7 @@ export function Notifications() {
       document.removeEventListener('visibilitychange', tell)
       ramu.setOnScreen?.([])
     }
-  }, [hostId, ramuChatShown, threadOnScreen])
+  }, [hostId, threadOnScreen])
   useEffect(() => {
     const offToast = ramu.on('notify:inapp', (notice) => {
       // No toast for the chat you are already looking at.

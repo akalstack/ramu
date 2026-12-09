@@ -17,7 +17,6 @@ import { applyDestination, needsRefresh, routeSelection } from './selectionRoute
 import { hasOfflineCopy, openWithoutCopy } from './offlineCopy'
 import { publishedStore, requestHostStore, subscribePublished } from './workspace'
 import { stableContext } from '../lib/stableContext'
-import { selectTopic } from '../ramu/topics'
 
 interface HostSelection {
   /** The host whose store is on screen. */
@@ -122,9 +121,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
     }
     setPending(null)
     if (pending.host !== activeHost) setActiveHost(pending.host)
-    const host = pending.host
-    if (!applyDestination(store, pending.destination, (topicId) => selectTopic(host, topicId)))
-      notifyError(t('Thread not found'))
+    if (!applyDestination(store, pending.destination)) notifyError(t('Thread not found'))
   }, [pending, target, activeHost])
 
   // Switching to a host whose store never loads (it went offline) gives up instead of waiting forever.

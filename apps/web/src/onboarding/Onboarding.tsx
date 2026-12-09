@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
 import { History } from '@/icons'
 import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/providers'
-import type { AgentProvider } from '@ramu/shared/types'
+import type { AgentProvider, FallbackStep } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
 import { threadNoticesOn, withThreadNotices } from '@ramu/shared/chat/noticeRouting'
@@ -16,13 +16,21 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { activeProviders, providerChoice, withDefaultModel, withModelStep } from './defaultModel'
 import { STEP_KINDS, stepIndex, type StepKind } from './flow'
-import { AccessStep, AgentsStep, AwayStep, ReviewStep } from './OnboardingSteps'
+import { AccessStep, AgentsStep, AwayStep, ReviewStep, TokensStep } from './OnboardingSteps'
+import { applyTokenChoices, sameChoices, tokenChoicesOf, type TokenChoices } from './tokenChoices'
+import { useWorkspace } from '../workspace/workspace'
+import { focusComposer } from '../composer/ComposerInput'
 
 const TEXT: Record<StepKind, { name: string; title: string; lead: string }> = {
   agents: {
     name: 'Sign in',
     title: 'Sign in to your agents',
     lead: 'Ramu runs the agents you already use, signed in with your own accounts. Each starts on its recommended model; change it later in Settings → Models.',
+  },
+  tokens: {
+    name: 'Token use',
+    title: 'Choose how many tokens agents spend',
+    lead: 'These features help agents but spend model tokens. Change them later in Settings.',
   },
   review: {
     name: 'A second look',
@@ -36,8 +44,8 @@ const TEXT: Record<StepKind, { name: string; title: string; lead: string }> = {
   },
   away: {
     name: 'While you’re away',
-    title: 'While you’re away',
-    lead: 'Ramu keeps working, tells you when something needs you, here or on your phone, and sums up each morning.',
+    title: 'Keep threads going while you’re away',
+    lead: 'Ramu keeps working and tells you when something needs you, here or on your phone.',
   },
 }
 
@@ -49,10 +57,11 @@ const savedStep = (): string | null => deviceStorage.getItem(PROGRESS_KEY) || nu
 const OWN_ENTER = 'button, a, textarea, [role="combobox"], [role="listbox"], [role="option"], [role^="menu"]'
 
 /**
- * First-run setup in four steps: signing in to the agents (each on its recommended model), a review before pull
- * requests, default access, and what happens while the person is away (keep working, notifications, the phone). Every
- * step is prefilled, so Continue alone finishes it; everything else keeps its default and changes in Settings. Finishing
- * leaves the person in Ramu's chat. The language follows the system; it changes in Settings → Appearance.
+ * First-run setup in five steps: signing in to the agents (each on its recommended model), the features that spend
+ * tokens, a review before pull requests, default access, and what happens while the person is away (keep working,
+ * notifications, the phone). Every step is prefilled, so Continue alone finishes it; everything else keeps its default
+ * and changes in Settings. Finishing opens New thread in Threads, with no project and the message box focused, ready
+ * for the first task. The language follows the system; it changes in Settings → Appearance.
  */
 export function Onboarding() {
   useLanguage()
@@ -74,7 +83,8 @@ export function Onboarding() {
   )
   const [keepWorking, setKeepWorking] = useState(true)
   const [notify, setNotify] = useState(() => threadNoticesOn(app.preferences.notifications.muted))
-  const [brief, setBrief] = useState(app.preferences.morningBrief)
+  const [tokens, setTokens] = useState<TokenChoices>(() => tokenChoicesOf(app.preferences))
+  const ws = useWorkspace()
 
   const all = models.catalogs.flatMap((catalog) => catalog.models)
   const enabled = (provider: AgentProvider) => providerEnabled(app.preferences.providerBinaries, provider)
@@ -135,6 +145,14 @@ export function Onboarding() {
     if (next !== models.preferences) await models.save(next)
   }
 
+  /** The advisor starts on the default agent's model, when setup turns it on and it has none yet. */
+  const advisorStep = (): FallbackStep | null => {
+    const choice = providerChoice(models.initialSettings, lead, all)
+    return choice.model
+      ? { id: crypto.randomUUID(), provider: choice.provider, model: choice.model, effort: choice.effort }
+      : null
+  }
+
   /** The host keeps running after the app closes, starts at login where this computer can, and stays awake. */
   const keepHostWorking = async () => {
     const status = await invoke('background.status')
@@ -153,21 +171,18 @@ export function Onboarding() {
         ...app.preferences,
         pullRequestReview: { ...app.preferences.pullRequestReview, enabled: reviewOn },
       })
+    if (key === 'tokens' && !sameChoices(tokens, tokenChoicesOf(app.preferences)))
+      await app.save(applyTokenChoices(app.preferences, tokens, advisorStep()))
     if (key === 'access' && access !== app.preferences.defaultAccess)
       await app.save({ ...app.preferences, defaultAccess: access })
     if (key === 'away') {
       if (keepWorking) await keepHostWorking()
       const keepAwake = keepWorking || app.preferences.keepAwake
       const { notifications } = app.preferences
-      if (
-        keepAwake !== app.preferences.keepAwake ||
-        notify !== threadNoticesOn(notifications.muted) ||
-        brief !== app.preferences.morningBrief
-      )
+      if (keepAwake !== app.preferences.keepAwake || notify !== threadNoticesOn(notifications.muted))
         await app.save({
           ...app.preferences,
           keepAwake,
-          morningBrief: brief,
           notifications: { ...notifications, muted: withThreadNotices(notifications.muted, notify) },
         })
     }
@@ -178,7 +193,14 @@ export function Onboarding() {
     setError('')
     try {
       if (target > step) await saveStep()
-      if (target >= STEP_KINDS.length) return await finish()
+      if (target >= STEP_KINDS.length) {
+        await finish()
+        // Setup ends on New thread in Threads, so the first task is one message away.
+        ws.showSection('projects')
+        ws.newTask()
+        requestAnimationFrame(() => focusComposer(document.body))
+        return
+      }
       move(target)
     } catch (e) {
       setError(errorText(e))
@@ -227,6 +249,8 @@ export function Onboarding() {
     >
       <DialogContent
         showCloseButton={false}
+        // Focus stays where setup leaves the person, such as New thread's message box.
+        finalFocus={false}
         aria-describedby="onboarding-lead"
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.defaultPrevented || busy) return
@@ -306,6 +330,7 @@ export function Onboarding() {
             />
           )}
           {key === 'review' && <ReviewStep on={reviewOn} onChange={setReview} second={signedIn.length > 1} />}
+          {key === 'tokens' && <TokensStep choices={tokens} onChoices={setTokens} />}
           {key === 'access' && <AccessStep access={access} onAccess={setAccess} />}
           {key === 'away' && (
             <AwayStep
@@ -313,8 +338,6 @@ export function Onboarding() {
               onKeepWorking={setKeepWorking}
               notify={notify}
               onNotify={setNotify}
-              brief={brief}
-              onBrief={setBrief}
               onError={setError}
             />
           )}

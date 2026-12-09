@@ -51,7 +51,7 @@ export interface ShellControls {
   showSidebar?(tab: WorkspaceUiState['sidebar']): void
   /** Moves to a section, putting back what it last showed. */
   showSection?(section: Section): void
-  /** ⌘N in the section on screen: a new topic, routine or thread. */
+  /** ⌘N in the section on screen: a new routine or thread. */
   newInSection?(): void
   createRoutine(): void
   addProject?(): void
@@ -61,9 +61,8 @@ export interface ShellControls {
   invoke?: RamuBridge['invoke']
 }
 
-/** The palette's command for each section. */
-const SECTION_COMMANDS: Record<Section, { id: string; title: string }> = {
-  ramu: { id: 'view.ramu', title: 'Show chat' },
+/** The palette's command for each section the app shows. */
+const SECTION_COMMANDS: Partial<Record<Section, { id: string; title: string }>> = {
   threads: { id: 'view.threads', title: 'Show threads' },
   'needs-you': { id: 'view.needsYou', title: 'Show Needs you' },
   pulls: { id: 'view.pulls', title: 'Show pull requests' },
@@ -245,12 +244,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('Thread'),
       keys: 'mod+\\',
       run: () => window.dispatchEvent(new Event('ramu:toggle-inspector')),
-      when: () =>
-        [
-          ...document.querySelectorAll(
-            '.agent-view[data-chat-visible] .inspector-toggle, .topic-header .inspector-toggle',
-          ),
-        ].some(isShown),
+      when: () => [...document.querySelectorAll('.agent-view[data-chat-visible] .inspector-toggle')].some(isShown),
     },
     {
       id: 'chat.review',
@@ -551,14 +545,23 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: hasTask,
     },
     // ⌘1…⌘7 follow the sidebar's places from the top; ⌘8 opens Connectors and skills in Settings and ⌘9 Usage.
-    ...SECTIONS.map((section, index) => ({
-      id: SECTION_COMMANDS[section].id,
-      title: t(SECTION_COMMANDS[section].title),
-      category: t('View'),
-      keys: `mod+${index + 1}`,
-      run: () =>
-        shell.showSection ? shell.showSection(section) : ws.setSidebar(section === 'threads' ? 'work' : section),
-    })),
+    ...SECTIONS.flatMap((section, index) => {
+      const command = SECTION_COMMANDS[section]
+      return command
+        ? [
+            {
+              id: command.id,
+              title: t(command.title),
+              category: t('View'),
+              keys: `mod+${index + 1}`,
+              run: () =>
+                shell.showSection
+                  ? shell.showSection(section)
+                  : ws.setSidebar(section === 'threads' ? 'work' : section),
+            },
+          ]
+        : []
+    }),
     {
       id: 'view.connectors',
       title: t('Show connectors'),

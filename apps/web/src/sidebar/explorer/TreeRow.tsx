@@ -31,7 +31,6 @@ export function TreeRow({
   isSelected,
   isPicked,
   isDropTarget,
-  isMade = false,
   mark,
   rowRef,
   handlers,
@@ -43,8 +42,6 @@ export function TreeRow({
   isSelected: boolean
   isPicked: boolean
   isDropTarget: boolean
-  /** Ramu's chat made this file: a brand dot marks it, as its reply links it. */
-  isMade?: boolean
   /** Its Git state, or a folder's when something below it changed. */
   mark?: GitMark
   rowRef?: Ref<HTMLButtonElement>
@@ -103,11 +100,6 @@ export function TreeRow({
         </>
       ) : (
         <FileRowLabel path={e.path} name={visibleName(e.name)} />
-      )}
-      {isMade && (
-        <span className="ml-1.5 size-1.5 flex-none rounded-full bg-brand" title={t('Made by the chat')}>
-          <span className="sr-only">{t('Made by the chat')}</span>
-        </span>
       )}
       {mark && (
         <span

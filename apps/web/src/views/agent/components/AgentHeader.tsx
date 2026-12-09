@@ -17,25 +17,22 @@ import {
   Search,
   ShieldQuestion,
 } from '@/icons'
-import type { AgentSessionState } from '@ramu/shared/types'
 import { formatKeys } from '../../../commands'
 import { CommitPushButton } from '../../../git/CommitPushButton'
 import { Menu } from '../../../Menu'
 import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
-import { STATE_LABEL } from '../constants'
 import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
 
 /**
- * The toolbar above a chat: thread-level actions only (changes, checkpoint, state, Questions while any wait, Aside,
+ * The toolbar above a chat: thread-level actions only (changes, checkpoint, Questions while any wait, Aside,
  * the agents panel with how many are at work, find and more). Live helpers and background work are also in the
  * composer tray, beside the message box.
  */
 export function AgentHeader({
   history,
   sessionId,
-  state,
   pendingQuestionCount,
   showQuestions,
   onToggleQuestions,
@@ -55,15 +52,12 @@ export function AgentHeader({
   onContinueOnHost,
   onMakePage,
   latestRequest,
-  bare = false,
   inspectorOpen,
   onToggleInspector,
   goal,
-  newThread,
 }: {
   history?: React.ReactNode
   sessionId: string
-  state: AgentSessionState | undefined
   pendingQuestionCount: number
   showQuestions: boolean
   onToggleQuestions: () => void
@@ -88,16 +82,11 @@ export function AgentHeader({
   onMakePage?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** Ramu's chat: Find sits in its page title, and it has no project to continue in, aside to ask or checkpoint to save
-   * (its chores undo through Ramu's trash), so this row shows only Questions and helpers while there are any. */
-  bare?: boolean
   /** The inspector on the right (Goal, Checks, Changes); absent where the view has none. */
   inspectorOpen?: boolean
   onToggleInspector?: () => void
   /** The thread's goal chip, beside its title. */
   goal?: React.ReactNode
-  /** The main chat's New thread button, at the row's end. */
-  newThread?: React.ReactNode
 }) {
   useLanguage()
   const host = useHost()
@@ -157,16 +146,9 @@ export function AgentHeader({
       {goal}
       <SessionChangesButton sessionId={sessionId} taskId={taskId} />
       {taskId && !readOnly && <CommitPushButton taskId={taskId} />}
-      {!bare && <SessionCheckpointButton sessionId={sessionId} />}
+      <SessionCheckpointButton sessionId={sessionId} />
       <ThreadOriginChip taskId={taskId} />
       <ThreadFollowersChip taskId={taskId} />
-      {bare && state && STATE_LABEL[state] && (
-        <span
-          className={`state [&.running]:text-brand [&.starting]:text-brand [&.needs-input]:text-need [&.failed]:text-bad [&::before]:[content:''] [&::before]:w-1.5 [&::before]:h-1.5 [&::before]:rounded-full [&::before]:[background:var(--text-2)] [&.idle::before]:[background:var(--ok)] [&.running::before]:[background:var(--accent)] [&.running::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.starting::before]:[background:var(--accent)] [&.starting::before]:[animation:pulse_1.6s_ease-in-out_infinite] [&.needs-input::before]:[background:var(--need)] [&.failed::before]:[background:var(--bad)] [&:empty]:hidden tabular-nums text-muted-foreground whitespace-nowrap inline-flex items-center gap-1.5 p-[2px_9px_2px_8px] rounded-full bg-hover text-caption ${state}`}
-        >
-          {STATE_LABEL[state]}
-        </span>
-      )}
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (
         <Button
@@ -181,34 +163,32 @@ export function AgentHeader({
           {pendingQuestionCount}
         </Button>
       )}
-      {!bare && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={cn(
-            ICON_BUTTON_CLASS,
-            'asides-chip relative aria-pressed:bg-hover aria-pressed:text-foreground',
-            asideMark && 'text-foreground',
-          )}
-          aria-pressed={asideOpen}
-          aria-label={
-            asideMark === 'unread'
-              ? translate('Aside, new answer')
-              : asideMark === 'present'
-                ? translate('Aside, has questions')
-                : translate('Aside')
-          }
-          title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
-          onClick={onToggleAside}
-        >
-          <MessageCircleDashed size={14} />
-          {/* A thread with an aside shows the icon at full strength; an unread answer adds an accent badge in the
-              button's corner, clear of the bubble's stroke. */}
-          {asideMark === 'unread' && (
-            <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-(--primary)" />
-          )}
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className={cn(
+          ICON_BUTTON_CLASS,
+          'asides-chip relative aria-pressed:bg-hover aria-pressed:text-foreground',
+          asideMark && 'text-foreground',
+        )}
+        aria-pressed={asideOpen}
+        aria-label={
+          asideMark === 'unread'
+            ? translate('Aside, new answer')
+            : asideMark === 'present'
+              ? translate('Aside, has questions')
+              : translate('Aside')
+        }
+        title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
+        onClick={onToggleAside}
+      >
+        <MessageCircleDashed size={14} />
+        {/* A thread with an aside shows the icon at full strength; an unread answer adds an accent badge in the
+            button's corner, clear of the bubble's stroke. */}
+        {asideMark === 'unread' && (
+          <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-(--primary)" />
+        )}
+      </Button>
       {agentCount > 0 && (
         <Button
           variant="ghost"
@@ -227,7 +207,6 @@ export function AgentHeader({
           {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
         </Button>
       )}
-      {newThread}
       {onToggleInspector && (
         <Button
           variant="ghost"
@@ -242,47 +221,45 @@ export function AgentHeader({
         </Button>
       )}
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
-      {!bare && (
-        <Menu
-          label={translate('More actions')}
-          icon={
-            continuing ? (
-              <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
-            ) : (
-              <MoreHorizontal size={14} />
-            )
-          }
-          className={ICON_BUTTON_CLASS}
-          align="end"
-          items={[
-            // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
-            {
-              key: 'find',
-              label: (
-                <>
-                  <Search size={13} /> {translate('Find in conversation')}
-                </>
-              ),
-              keys: formatKeys('mod+f'),
-              onSelect: onFind,
-            },
-            ...(canContinue ? [{ key: 'sep-continue', separator: true as const }, ...continueItems] : []),
-            ...(canContinue && onMakePage && !readOnly
-              ? [
-                  {
-                    key: 'make-page',
-                    label: (
-                      <>
-                        <AppWindow size={13} /> {translate('Make an artifact from this thread')}
-                      </>
-                    ),
-                    onSelect: onMakePage,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
+      <Menu
+        label={translate('More actions')}
+        icon={
+          continuing ? (
+            <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
+          ) : (
+            <MoreHorizontal size={14} />
+          )
+        }
+        className={ICON_BUTTON_CLASS}
+        align="end"
+        items={[
+          // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
+          {
+            key: 'find',
+            label: (
+              <>
+                <Search size={13} /> {translate('Find in conversation')}
+              </>
+            ),
+            keys: formatKeys('mod+f'),
+            onSelect: onFind,
+          },
+          ...(canContinue ? [{ key: 'sep-continue', separator: true as const }, ...continueItems] : []),
+          ...(canContinue && onMakePage && !readOnly
+            ? [
+                {
+                  key: 'make-page',
+                  label: (
+                    <>
+                      <AppWindow size={13} /> {translate('Make an artifact from this thread')}
+                    </>
+                  ),
+                  onSelect: onMakePage,
+                },
+              ]
+            : []),
+        ]}
+      />
     </div>
   )
 }

@@ -102,8 +102,8 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
 }
 
 /**
- * Ramu's chat follows a thread it messaged without starting it, so the thread's reports go to the chat. The person sees
- * that here and can stop it; the chat follows again only if it messages the thread again.
+ * A thread follows another it messaged without starting it, so that thread's reports go to it. The person sees that
+ * here and can stop it; it follows again only if it messages the thread again.
  */
 export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) {
   useLanguage()
@@ -112,17 +112,18 @@ export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) 
   const [busy, setBusy] = useState(false)
   const followers = ws.tasks.find((task) => task.id === taskId)?.followedBy
   if (!taskId || !followers?.length) return null
-  const label = t('Ramu’s chat is following this thread')
+  const names = followers.map((follower) => follower.title).join(', ')
+  const label = t('{0} is following this thread', { 0: names })
   return (
     <span className="inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground" title={label}>
       <Eye size={13} aria-hidden="true" />
-      <span className="min-w-0 truncate">{t('Followed by Ramu’s chat')}</span>
+      <span className="min-w-0 truncate">{t('Followed by {0}', { 0: names })}</span>
       <Button
         variant="ghost"
         size="icon-xs"
         disabled={busy}
         aria-label={t('Stop following')}
-        title={t('Stop following: its reports no longer go to Ramu’s chat')}
+        title={t('Stop following: its reports no longer go to {0}', { 0: names })}
         onClick={() => {
           setBusy(true)
           void invoke('threads.unfollow', taskId)
@@ -669,7 +670,7 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
 const LONG_MESSAGE = 600
 
 /**
- * A message from another thread, Ramu's chat or a linked chat app, as a card: who sent it (a link to that thread) and
+ * A message from another thread (or an earlier host's main chat) or a linked chat app, as a card: who sent it (a link to that thread) and
  * when, then what it said, folded with Show more when long. It sits apart from the person's own messages, which keep
  * the message bubble.
  */

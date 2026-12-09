@@ -1,9 +1,6 @@
-import { TopicMovedNote } from '../../../ramu/MoveToTopic'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
-import { ThreadMessageCard } from './StartedThreads'
-import { StartedThreadsEvent } from '../../../ramu/WorkCard'
-import { TopicClosedNote, ThreadOffer } from '../../../ramu/TopicEvents'
+import { ThreadMessageCard, ThreadsStartedCard } from './StartedThreads'
 import { WorkSplitEvent } from '../../../ramu/SplitCard'
 import { LiveChatCard } from '../../../live/LiveCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
@@ -18,7 +15,6 @@ import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
 import { TestDeviceWaitCard } from '../../../chat/TestDeviceWaitCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
-import { TopicChangeCard } from '../../../ramu/TopicChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
 import { DeliveryCard } from './DeliveryCard'
@@ -84,12 +80,9 @@ export function EventRow({
   onRetry,
   readOnly = false,
   repeats,
-  seq,
 }: {
   event: AgentEvent
   sessionId: string
-  /** The event's place in its session, where it is known. */
-  seq?: number
   taskId?: string
   /** The agent's working directory, so paths can be shown relative to it. */
   cwd: string
@@ -168,11 +161,7 @@ export function EventRow({
     case 'routine':
       return <RoutineChatCard routine={e.routine} />
     case 'threads-started':
-      return <StartedThreadsEvent threads={e.threads} taskId={taskId} />
-    case 'topic-closed':
-      return <TopicClosedNote event={e} />
-    case 'topic-moved':
-      return <TopicMovedNote event={e} />
+      return <ThreadsStartedCard threads={e.threads} />
     case 'thread-archived':
     case 'thread-done':
       return <ThreadArchivedCard event={e} />
@@ -180,8 +169,6 @@ export function EventRow({
       return <ThreadStartedLaterNote event={e} />
     case 'delivery':
       return <DeliveryCard event={e} />
-    case 'thread-offer':
-      return <ThreadOffer event={e} sessionId={sessionId} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
     case 'live':
@@ -196,8 +183,6 @@ export function EventRow({
       return <RecordingCard recording={e.recording} />
     case 'settings-change':
       return <SettingsChangeCard cardId={e.cardId} />
-    case 'topic-change':
-      return <TopicChangeCard cardId={e.cardId} />
     case 'tool-suggestion':
       return <ToolSuggestionCard cardId={e.cardId} />
     case 'settings':
@@ -272,8 +257,6 @@ export function EventRow({
         <UserMessage
           event={e}
           taskId={taskId}
-          sessionId={sessionId}
-          seq={seq}
           latest={latest}
           askedQuestions={askedQuestions}
           editor={editor}

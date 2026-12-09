@@ -1,19 +1,9 @@
 import { chatThreadGroups, type ChatThreadTask } from '@ramu/shared/chat/chatThreads'
 
-/** The sidebar's stored key for whether a chat's threads show under its row; the main chat has no topic id. */
-export const chatThreadsKey = (chatId: string | null) => `chat-threads:${chatId ?? 'main'}`
-
-/** Whether a chat's threads show: as the person left the chat, but a filter shows its matches even while it is folded. */
-export const chatThreadsOpen = (expanded: boolean, query: string) => expanded || !!query.trim()
-
-/** Whether a folded chat opens because the thread now on screen is one of its own, so that thread shows in the list. */
-export const unfoldsForThread = (expanded: boolean, selected: string | null, threadIds: readonly string[]) =>
-  !expanded && !!selected && threadIds.includes(selected)
-
-/** How many threads each part of a chat's list shows before the rest wait behind Show more. */
+/** How many threads each part of a sidebar thread list shows before the rest wait behind Show more. */
 export const CHAT_THREADS_SHOWN = 5
 
-/** What a chat's thread list shows: its live work, and its done threads behind one quiet row. */
+/** What a sidebar thread list shows: its live work, and its done threads behind one quiet row. */
 export interface ChatThreadList<T> {
   /** Needs you, then running, then finished and not yet done, as far as they show. */
   live: T[]
@@ -21,7 +11,7 @@ export interface ChatThreadList<T> {
   liveHidden: number
   /** Whether the live part has more than it shows at rest, so Show less can fold it back. */
   liveFolds: boolean
-  /** Every done thread of the chat, which the "N done" row counts. */
+  /** Every done thread of the list, which the "N done" row counts. */
   doneCount: number
   /** Whether the done threads show. */
   doneOpen: boolean
@@ -33,7 +23,7 @@ export interface ChatThreadList<T> {
 }
 
 /**
- * A chat's threads split for its list: live work in `chatThreadGroups`' order, then its done threads (marked done, or
+ * Threads split for a sidebar list: live work in `chatThreadGroups`' order, then its done threads (marked done, or
  * their work landed) out of the way behind one row, newest first. Each part lists its first few with the rest behind
  * Show more. A filter shows every match, done ones included, and the thread on screen always shows.
  */

@@ -100,10 +100,10 @@ export const workTabsShown = (issuesAvailable: boolean, current: WorkTab): WorkT
   WORK_TABS.filter((tab) => tab !== 'issues' || issuesAvailable || current === 'issues')
 
 /**
- * The sections that show something other than the Threads section's thread: Ramu's chat, the threads overview (`work`),
+ * The sections that show something other than the Threads section's thread: the threads overview (`work`),
  * routines, issues, pull requests, artifacts, Needs you and Usage. The phone's Work tabs are the first few of them.
  */
-export const GLOBAL_PAGES = ['ramu', ...WORK_TABS, 'needs-you', 'customize', 'usage'] as const
+export const GLOBAL_PAGES = [...WORK_TABS, 'needs-you', 'customize', 'usage'] as const
 export type GlobalPage = (typeof GLOBAL_PAGES)[number]
 
 export function isGlobalPage(sidebar: string): sidebar is GlobalPage {

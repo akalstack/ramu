@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { MergedPullRequestRow } from '@ramu/shared/pullRequests'
-import type { RamuTopic, Task } from '@ramu/shared/types'
+import type { Task } from '@ramu/shared/types'
 
 vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, unknown> = {}) =>
@@ -12,19 +12,17 @@ import {
   everyHostThreadsSource,
   pullRequestsSource,
   settingsSource,
-  topicsSource,
   type SearchedHost,
 } from '../src/palette/everywhereSources'
 import type { PaletteBatch, PaletteSource } from '../src/palette/sources'
 
 const task = (id: string, title: string, extra: Partial<Task> = {}) =>
   ({ id, title, projectId: 'p', status: 'idle', lastActiveAt: 1, ...extra }) as Task
-const host = (id: string, name: string, tasks: Task[], topics: Partial<RamuTopic>[] = []): SearchedHost => ({
+const host = (id: string, name: string, tasks: Task[]): SearchedHost => ({
   id,
   name,
   tasks,
   projects: [{ id: 'p', name: 'ramu' }],
-  topics: topics as RamuTopic[],
 })
 const ask = (source: PaletteSource, text: string) =>
   source.query(text, { signal: new AbortController().signal, limit: source.limit, mode: 'all' }) as PaletteBatch
@@ -46,29 +44,6 @@ it('finds threads on every host and opens each on its own host', () => {
 it('names the host a thread runs on even when there is only one', () => {
   const found = ask(everyHostThreadsSource([host('mac', 'MacBook', [task('a', 'Fix login')])], vi.fn()), 'login')
   expect(found.results[0]!.detail).toBe('ramu · MacBook')
-})
-
-it("finds topics on every host by name, with the topic's emoji", () => {
-  const open = vi.fn()
-  const hosts = [
-    host('mac', 'MacBook', [], [{ id: 't1', title: 'Release notes', icon: '🚀' }]),
-    host('cloud', 'ramu-cloud', [], [{ id: 't2', title: 'Phone release' }]),
-  ]
-  const found = ask(topicsSource(hosts, open), 'release')
-  expect(found.results).toHaveLength(2)
-  void found.results.find((result) => result.label === 'Phone release')!.run()
-  expect(open).toHaveBeenCalledWith('cloud', 't2')
-})
-
-it("finds each host's main chat by the name it was given, or as Main chat", () => {
-  const open = vi.fn()
-  const main = (title: string) => task(`${title}-chat`, title, { kind: 'ramu-chat' } as Partial<Task>)
-  const hosts = [host('mac', 'MacBook', [main('Ops desk')]), host('cloud', 'ramu-cloud', [main('Main chat')])]
-  expect(ask(topicsSource(hosts, open), 'ops').results.map((result) => result.label)).toEqual(['Ops desk'])
-  const fallback = ask(topicsSource(hosts, open), 'main chat').results
-  expect(fallback.map((result) => result.detail)).toEqual(['ramu-cloud'])
-  void fallback[0]!.run()
-  expect(open).toHaveBeenCalledWith('cloud', null)
 })
 
 it('finds pull requests by title or by number and repository', () => {

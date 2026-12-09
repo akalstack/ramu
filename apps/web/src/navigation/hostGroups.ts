@@ -1,9 +1,9 @@
 import type { Computer } from '@ramu/shared/types'
 
 /**
- * The hosts Ramu's chat lists, in the order the person dragged them into (`order`, host IDs). Without one, the window's
+ * The hosts the sidebar's thread list groups by, in the order the person dragged them into (`order`, host IDs). Without one, the window's
  * own host comes first, then every other paired host in its order. A host the order doesn't name yet (newly paired)
- * goes at the end. An offline host stays, so its chat can show what it last knew, marked offline.
+ * goes at the end. An offline host stays, so its threads show what it last knew, marked offline.
  */
 export function ramuHosts(computers: readonly Computer[], own: string, order: readonly string[] = []): Computer[] {
   const byDefault = [
