@@ -9266,6 +9266,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Take over to respond.': 'Ambil alih untuk menjawab.',
   'The agent is using this page. Take over to use it now.':
     'Agent sedang memakai halaman ini. Ambil alih untuk memakainya sekarang.',
+  'The agent is using this page. Take over to use it yourself.':
+    'Agent sedang memakai halaman ini. Ambil alih untuk memakainya sendiri.',
+  'Another of your devices is using this page. Take over to use it here.':
+    'Perangkatmu yang lain sedang memakai halaman ini. Ambil alih untuk memakainya di sini.',
+  'The agent is using this computer. Take over to use it yourself.':
+    'Agent sedang memakai komputer ini. Ambil alih untuk memakainya sendiri.',
+  'Another of your devices is using this computer. Take over to use it here.':
+    'Perangkatmu yang lain sedang memakai komputer ini. Ambil alih untuk memakainya di sini.',
+  'The agent is using this test device. Take over to use it yourself.':
+    'Agent sedang memakai perangkat uji ini. Ambil alih untuk memakainya sendiri.',
+  'Another of your devices is using this test device. Take over to use it here.':
+    'Perangkatmu yang lain sedang memakai perangkat uji ini. Ambil alih untuk memakainya di sini.',
   'You are using this page. The agent picks it up again when it needs it and you have stopped.':
     'Kamu sedang memakai halaman ini. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
   'The agent is using this page': 'Agent sedang memakai halaman ini',

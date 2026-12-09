@@ -65,6 +65,7 @@ import PhoneBrowser from './PhoneBrowser'
 import {
   CONTROL_TEXT,
   browserMenu,
+  BLOCKED_TEXT,
   controlAction,
   controlState,
   fitSize,
@@ -90,6 +91,7 @@ const SEARCH_CUSTOM_KEY = 'pref-device:searchCustom'
 /** How long the area must stay one size before the host lays the page out for it: long enough to skip the keyboard's
  * own animation frames, short enough that the page follows the keyboard and a turn of the phone promptly. */
 const FIT_SETTLE_MS = 150
+const BLOCKED_NOTICE_MS = 5000
 /** When to ask again which field has focus after a tap that found none: at once, then as late-focusing pages settle. */
 const FOCUS_RECHECK_MS = [0, 150, 400]
 
@@ -405,12 +407,38 @@ export function BrowserViewer({
         : Math.min(area.width, area.height * aspect)
       : area.width
   const touch = useRef({ at: 0, lastTap: 0, lastX: 0, lastY: 0, x: 0, y: 0, dx: 0, dy: 0, scrolling: false })
-  const gestureState = useRef({ input, width, aspect, pageWidth: frameSize.width, enabled: false })
-  gestureState.current = { input, width, aspect, pageWidth: frameSize.width, enabled: own && !busy && width > 0 }
+  // A tap on a page the agent or another device holds says why and offers Take over, instead of doing nothing.
+  const [blocked, setBlocked] = useState(false)
+  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(blockedTimer.current), [])
+  const showBlocked = () => {
+    setBlocked(true)
+    clearTimeout(blockedTimer.current)
+    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
+  }
+  const blockedText = !viewOnly && state ? BLOCKED_TEXT[state] : undefined
+  const gestureState = useRef({
+    input,
+    width,
+    aspect,
+    pageWidth: frameSize.width,
+    enabled: false,
+    blocked: false,
+    showBlocked,
+  })
+  gestureState.current = {
+    input,
+    width,
+    aspect,
+    pageWidth: frameSize.width,
+    enabled: own && !busy && width > 0,
+    blocked: !!blockedText,
+    showBlocked,
+  }
   const gestureFrame = useRef({ width: 0, aspect: 0, pageWidth: 0 })
   const pan = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => gestureState.current.enabled,
+      onStartShouldSetPanResponder: () => gestureState.current.enabled || gestureState.current.blocked,
       onPanResponderGrant: (event) => {
         gestureFrame.current = { ...gestureState.current }
         touch.current.x = event.nativeEvent.locationX
@@ -446,6 +474,7 @@ export function BrowserViewer({
       onPanResponderRelease: (_event, gesture) => {
         const now = Date.now()
         const current = gestureState.current
+        if (!current.enabled && current.blocked && Math.hypot(gesture.dx, gesture.dy) <= 8) return current.showBlocked()
         if (
           !current.enabled ||
           current.width !== gestureFrame.current.width ||
@@ -817,6 +846,23 @@ export function BrowserViewer({
       ) : (
         <View style={{ height: space.s }} />
       )}
+      {blocked && blockedText ? (
+        <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
+          <T size={font.control}>{t(blockedText)}</T>
+          {browserAllowed ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Button
+                title={t('Take over')}
+                disabled={busy || !active}
+                onPress={() => {
+                  setBlocked(false)
+                  toggleControl()
+                }}
+              />
+            </View>
+          ) : null}
+        </ViewerBanner>
+      ) : null}
       {!browserAllowed && tab ? (
         <ViewerBanner>
           <PermissionNeeded computerId={chat.computerId} permission="browser" />

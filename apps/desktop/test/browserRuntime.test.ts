@@ -489,6 +489,10 @@ describe('page observations and native input', () => {
     expect(page.setHumanInput).toHaveBeenLastCalledWith(false, false)
     handlers.onHumanInput?.()
     expect(runtime.list(user)[0]!.controller).toBe('agent')
+    // A click the page refused is noted on the tab, so its pane can say who has it and offer Take over.
+    expect(runtime.list(user)[0]!.blockedAt).toBeUndefined()
+    handlers.onBlockedInput?.()
+    expect(runtime.list(user)[0]).toMatchObject({ controller: 'agent', blockedAt: expect.any(Number) })
   })
 
   it('preserves snapshots across non-navigating actions and invalidates on document change, navigation, or takeover', async () => {

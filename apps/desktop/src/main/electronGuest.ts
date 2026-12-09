@@ -149,6 +149,7 @@ export class ElectronGuestFactory implements GuestFactory {
     const inputGuard = (event: { preventDefault(): void }, input?: { type?: string }) => {
       if (!localInput) {
         event.preventDefault()
+        if (input?.type === 'mouseDown') handlers.onBlockedInput?.()
         return
       }
       // A press takes a tab nobody drives, and keeps one the person holds from going back to an agent mid-use.

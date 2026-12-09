@@ -103,6 +103,8 @@ export interface GuestHandlers {
    * and the first press makes it theirs, so using the page needs no Take control step.
    */
   onHumanInput?(): void
+  /** The person at this computer clicked the page while it is not theirs to use, so the pane can say why. */
+  onBlockedInput?(): void
   /** The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. */
   onDocumentChanged?(): void
   /** Metadata/UI updates (title, favicon, zoom) refresh the pane without invalidating element references. */
@@ -192,6 +194,8 @@ interface Tab {
   humanPending: number
   /** When the person last used the tab (input, navigation, taking it); an agent waits this out before taking it back. */
   humanAt?: number
+  /** When the person at this computer last clicked the page while it was not theirs to use. */
+  blockedAt?: number
   released?: boolean
   /** The controlling device asked for its screen size; dropped as soon as that device stops controlling the tab. */
   fit?: { deviceId: string; width: number; height: number }
@@ -281,6 +285,7 @@ export class BrowserRuntime {
       paused: tab.lease.paused,
       ...(this.isFree(tab) ? { free: true } : {}),
       ...(tab.released ? { released: true } : {}),
+      ...(tab.blockedAt ? { blockedAt: tab.blockedAt } : {}),
       ...(tab.resting ? { resting: true } : {}),
       ...(tab.fit ? { fitted: true } : {}),
       ...(tab.viewport ? { viewport: tab.viewport } : {}),
@@ -407,6 +412,12 @@ export class BrowserRuntime {
         const controller = tab.lease.controller
         if (controller.kind === 'none' && !tab.lease.paused) this.takeControl(id, LOCAL_DEVICE)
         else if (controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE) tab.humanAt = this.now()
+      },
+      onBlockedInput: () => {
+        const tab = this.tabs.get(id)
+        if (!tab) return
+        tab.blockedAt = this.now()
+        this.changed()
       },
       onDownload: (item) => {
         const tab = this.tabs.get(id)

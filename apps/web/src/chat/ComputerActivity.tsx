@@ -32,6 +32,7 @@ import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
 import {
+  blockedInputNotice,
   readThreadScreens,
   isTestDevice,
   LOCAL_INPUT_LIMIT,
@@ -97,6 +98,7 @@ const VIEWER_OS: ComputerOs = /Mac|iPhone|iPad/.test(navigator.platform)
 const DRAG_SLOP = 6
 /** Wheel scrolling is sent at most this often, with the movement in between added up. */
 const SCROLL_EVERY_MS = 80
+const BLOCKED_NOTICE_MS = 5000
 
 /**
  * The screen, sized to its tab. While you control it, click the screen to use your own mouse and keyboard on it, as in
@@ -148,6 +150,16 @@ function Viewer({
   const human = inControl || free
   // Keys go to the computer while the screen has focus and this device is in control, whichever of the two came first.
   const capturing = focused && human
+  // A click on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
+  const [blocked, setBlocked] = useState(false)
+  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const showBlocked = () => {
+    setBlocked(true)
+    clearTimeout(blockedTimer.current)
+    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
+  }
+  useEffect(() => () => clearTimeout(blockedTimer.current), [])
+  const blockedNotice = blocked ? blockedInputNotice(current, viewOnly) : null
   // With video there is no image to carry the control generation, so read it from the session once a second.
   useEffect(() => {
     if (!live) return
@@ -402,7 +414,11 @@ function Viewer({
         }}
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={(event) => {
-          if (!human) return
+          if (!human) {
+            if (event.button === 0) showBlocked()
+            return
+          }
+          setBlocked(false)
           screen.current?.focus()
           const at = point(event)
           if (!at) return
@@ -476,6 +492,28 @@ function Viewer({
         ) : (
           <div className="flex h-full items-center justify-center p-6 text-center text-control text-muted-foreground">
             {status}
+          </div>
+        )}
+        {blockedNotice && (
+          <div className="absolute inset-x-3 bottom-3 flex justify-center">
+            <div
+              role="status"
+              className="flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-popover/95 px-3 py-2 text-caption text-popover-foreground shadow-sm ring-1 ring-border"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <span>{t(blockedNotice)}</span>
+              {!asked && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setBlocked(false)
+                    takeControl()
+                  }}
+                >
+                  {t('Take over')}
+                </Button>
+              )}
+            </div>
           </div>
         )}
         {human && !capturing && (frame || live) && (
