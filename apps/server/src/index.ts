@@ -1244,9 +1244,6 @@ const resources: ResourceService = new ResourceService(
             terminals.stopBackground(taskId, command.id)
     },
   },
-  undefined,
-  undefined,
-  () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).hostDescription ?? '',
 )
 /**
  * Turns nobody started just now wait here while the host is under pressure or runs as many agents as it may. Booted

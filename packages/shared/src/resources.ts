@@ -208,8 +208,6 @@ export interface HostResources {
   /** `process.platform` and `process.arch`, reported as facts; Ramu detects no other capability. */
   platform?: string
   arch?: string
-  /** What the person wrote about this host. */
-  description?: string
   /** Test device platforms ready on this host. */
   testDevices?: ('ios' | 'android')[]
   /** How many agents **Agents running at once** lets run on Automatic here, from this host's memory. */

@@ -55,7 +55,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'threadsPerRequest',
     'warmHelpers',
     'autonomy',
-    'hostDescription',
     'liveViewDesktop',
     'resumeChatsOnRestart',
     'asyncQuestions',

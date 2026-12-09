@@ -114,14 +114,11 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Belum ada yang ditampilkan. Tampilan mengikuti Browser dan Computer saat agent memakainya.',
   'The other host’s agent writes what these threads do. If it is compromised, it can run commands here without asking you.':
     'Agent host lain menulis apa yang dilakukan thread ini. Jika host itu dibobol, agent-nya bisa menjalankan perintah di sini tanpa bertanya ke kamu.',
-  'Describe this host': 'Jelaskan host ini',
   'Working days': 'Hari kerja',
   'Holiday country': 'Negara hari libur',
   'Routines that run on working days skip this country’s public holidays.': 'Rutinitas yang berjalan di hari kerja melewati hari libur nasional negara ini.',
   'Automatic (from this computer’s region)': 'Otomatis (dari wilayah komputer ini)',
   'Search countries…': 'Cari negara…',
-  'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.':
-    'Beberapa kata seperti GPU box atau jaringan kantor. Lanjut di host lain menyarankan host ini saat permintaan menyebutnya.',
   '{0} turns': '{0} giliran',
   '{0} tokens': '{0} token',
   'Not counted: {0}': 'Tidak dihitung: {0}',

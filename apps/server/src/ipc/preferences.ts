@@ -161,7 +161,6 @@ export const appPreferences = z.object({
   browserControl: z.boolean().default(true).meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),
-  hostDescription: z.string().trim().max(80).default(''),
   holidayCountry: z
     .string()
     .regex(/^[A-Z]{2}$/)

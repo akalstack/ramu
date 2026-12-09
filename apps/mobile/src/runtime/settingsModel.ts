@@ -343,14 +343,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
           words: 'helper warm model @ start faster memory idle second opinion review',
         },
-        {
-          kind: 'text',
-          path: 'hostDescription',
-          title: 'Describe this host',
-          help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
-          words: 'host description continue another computer gpu office',
-          maxLength: 80,
-        },
       ],
     },
     {

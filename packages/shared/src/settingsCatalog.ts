@@ -607,13 +607,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'provider model effort chain list order',
   },
   {
-    section: 'threads',
-    title: 'Describe this host',
-    path: 'hostDescription',
-    help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
-    words: 'host description gpu office network suggest continue',
-  },
-  {
     section: 'routines',
     title: 'Holiday country',
     path: 'holidayCountry',

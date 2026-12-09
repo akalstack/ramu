@@ -122,8 +122,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   modelCatalogLookups: boolean
   /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
   newModelNotices: boolean
-  /** A few words the person writes about this host (`GPU box`, `office network`), matched when suggesting one. */
-  hostDescription: string
   /** ISO 3166 country whose public holidays working-day routines skip; null follows the host's locale. */
   holidayCountry: string | null
   /** Float, the small live view of a thread's Browser, Computer or test device on the desktop. */
@@ -265,7 +263,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   browserControl: true,
   modelCatalogLookups: true,
   newModelNotices: true,
-  hostDescription: '',
   holidayCountry: null,
   liveViewDesktop: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
