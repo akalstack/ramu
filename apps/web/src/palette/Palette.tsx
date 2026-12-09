@@ -5,7 +5,7 @@ import { Command, CommandInput, CommandShortcut } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
-import { Monitor } from '@/icons'
+import { ArrowDown, ArrowUp, CornerDownLeft, Monitor } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { formatKeys, type Command as PaletteCommand } from '../commands'
 import { t, useLanguage } from '../i18n'
@@ -405,10 +405,16 @@ export function Palette({
               <ChoiceChip value="content"># {t('Text in files')}</ChoiceChip>
             </ChoiceChips>
             <span className="ml-auto flex items-center gap-1.5 text-caption text-(--text-3)" aria-hidden="true">
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
+              <Kbd>
+                <ArrowUp />
+              </Kbd>
+              <Kbd>
+                <ArrowDown />
+              </Kbd>
               <span className="mr-2">{t('move')}</span>
-              <Kbd>↵</Kbd>
+              <Kbd>
+                <CornerDownLeft />
+              </Kbd>
               <span className="mr-2">{t('open')}</span>
               <Kbd>esc</Kbd>
               <span>{t('close')}</span>

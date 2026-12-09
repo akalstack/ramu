@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
+import { CornerDownLeft } from '@/icons'
 import { Button } from './desktop-button'
 import { PRIMARY_ACTION_CLASS } from './button-classes'
 import { StatusGlyph } from './status-glyph'
@@ -185,7 +186,9 @@ export interface ApprovalKeys {
 
 const DEFAULT_KEYS: ApprovalKeys = { allow: 'enter', always: 'a', deny: 'escape' }
 
-const keyLabel = (key: string) => (key === 'enter' ? '↵' : key === 'escape' ? 'esc' : key.toUpperCase())
+// The ↵ glyph sits off-centre in most fonts, so Enter is drawn as an icon.
+const keyLabel = (key: string) =>
+  key === 'enter' ? <CornerDownLeft size={11} strokeWidth={2} /> : key === 'escape' ? 'esc' : key.toUpperCase()
 
 function Key({ children, primary = false }: { children: ReactNode; primary?: boolean }) {
   return (

@@ -74,6 +74,7 @@ import {
   Columns2 as BaseColumns2,
   Copy as BaseCopy,
   CopyPlus as BaseCopyPlus,
+  CornerDownLeft as BaseCornerDownLeft,
   CornerDownRight as BaseCornerDownRight,
   Cpu as BaseCpu,
   CreditCard as BaseCreditCard,
@@ -350,6 +351,7 @@ export const Code2 = themed('Code2', BaseCode2)
 export const Columns2 = themed('Columns2', BaseColumns2)
 export const Copy = themed('Copy', BaseCopy)
 export const CopyPlus = themed('CopyPlus', BaseCopyPlus)
+export const CornerDownLeft = themed('CornerDownLeft', BaseCornerDownLeft)
 export const CornerDownRight = themed('CornerDownRight', BaseCornerDownRight)
 export const Cpu = themed('Cpu', BaseCpu)
 export const CreditCard = themed('CreditCard', BaseCreditCard)
