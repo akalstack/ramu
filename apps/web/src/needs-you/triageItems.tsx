@@ -157,6 +157,7 @@ export function useTriageItems() {
   const byPlace: Record<NeedsYouPlace, TriageItem[]> = {
     questions: [],
     approvals: [],
+    goals: [],
     failed: [],
     reviews: [],
     other: [],

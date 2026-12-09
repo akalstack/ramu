@@ -186,6 +186,7 @@ export function NeedsYouList() {
     )),
     failed: rowsOf(items.groups.failed),
     reviews: rowsOf(items.groups.reviews),
+    goals: rowsOf(items.groups.goals),
     other: rowsOf(items.groups.other),
     reminders: items.reminders.map(({ host, notice }) => (
       <ListRow

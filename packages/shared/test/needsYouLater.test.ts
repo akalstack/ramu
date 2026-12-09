@@ -59,7 +59,7 @@ it('takes a thread row out of Needs you and its count while it is in Later, unti
 
 it('puts every Needs you place in one triage group', () => {
   expect(NEEDS_YOU_ORDER.every((place) => TRIAGE_ORDER.includes(TRIAGE_OF_PLACE[place]))).toBe(true)
-  expect(placesOf('decide')).toEqual(['questions', 'approvals', 'held', 'other', 'reminders'])
+  expect(placesOf('decide')).toEqual(['questions', 'approvals', 'goals', 'held', 'other', 'reminders'])
   expect(placesOf('failed')).toEqual(['stranded', 'incidents', 'failed'])
   expect(placesOf('review')).toEqual(['pages', 'reviews'])
   expect(placesOf('quiet')).toEqual(['quiet'])

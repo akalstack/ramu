@@ -144,7 +144,7 @@ Each host decides what waits on you from its own state; a row goes as soon as th
 | Approval, sign-in or question | An agent asks and waits for you | You answer it anywhere, the turn is stopped, or the thread is archived, marked done or deleted |
 | Failed | A thread's turn stops with an error you haven't opened on this device | You open it, retry it, or the thread is archived, marked done or deleted |
 | Pull request (on a thread) | The thread's pull request has replies to send, is ready to merge, has conflicts or has nobody asked to review | Its next step is no longer yours, it is merged or closed, or the thread is archived, marked done or deleted |
-| Goal blocked, paused, at its turn limit or failing its check | The thread's goal stops on you | The goal goes on or ends, or the thread is archived, marked done or deleted |
+| Goal blocked, at its turn limit or failing its check (under **Goals**, a failed check under **Failed**) | The thread's goal stops on you; a goal you paused stays out | You reply, continue or finish it, the goal ends, or the thread is archived, marked done or deleted |
 | Host low on memory | The host reports too little free memory | It has room again, or this device no longer reaches it |
 | Host low on disk | The host's free disk space is low | It has room again, or this device no longer reaches it |
 | **Learned** | A thread's lessons wait for **Apply** | You apply or dismiss them |

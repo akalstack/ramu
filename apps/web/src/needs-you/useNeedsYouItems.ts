@@ -60,6 +60,7 @@ export function useNeedsYouItems() {
   const counts: Record<NeedsYouPlace, number> = {
     questions: groups.questions.length,
     approvals: groups.approvals.length,
+    goals: groups.goals.length,
     held: held.length,
     stranded: stranded.length,
     incidents: incidents.length,

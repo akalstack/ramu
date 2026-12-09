@@ -34,11 +34,15 @@ describe('Needs you order', () => {
     const rows: BriefRow[] = [
       { kind: 'failure', chat: chat('f', { status: 'failed' }) },
       { kind: 'low-memory', memory: { computerId: 'mac', low: {} as never } },
+      { kind: 'blocker', chat: chat('stuck'), blocker: { kind: 'goal-blocked' } },
+      { kind: 'blocker', chat: chat('spent'), blocker: { kind: 'turn-limit' } },
     ]
     const groups = rowsByPlace(rows)
     expect(Object.keys(groups)).toEqual([...NEEDS_YOU_ORDER])
     expect(groups.failed).toHaveLength(1)
     expect(groups.other).toHaveLength(1)
+    // A stopped goal is named as one, not filed under Other.
+    expect(groups.goals).toHaveLength(2)
   })
 
   it('counts every urgent item once, whatever its kind', () => {

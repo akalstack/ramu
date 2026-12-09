@@ -6,6 +6,7 @@ import type { BriefRow } from './needsYou'
 export type NeedsYouPlace =
   | 'questions'
   | 'approvals'
+  | 'goals'
   | 'held'
   | 'stranded'
   | 'incidents'
@@ -19,6 +20,7 @@ export type NeedsYouPlace =
 export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
   'questions',
   'approvals',
+  'goals',
   'held',
   'stranded',
   'incidents',
@@ -34,6 +36,7 @@ export const NEEDS_YOU_ORDER: readonly NeedsYouPlace[] = [
 export const NEEDS_YOU_PLACE_TITLES: Record<NeedsYouPlace, string> = {
   questions: 'Questions',
   approvals: 'Approvals',
+  goals: 'Goals',
   held: 'Held by cleanup',
   stranded: 'Stuck on an offline host',
   incidents: 'Live apps down',
@@ -69,6 +72,7 @@ export const TRIAGE_TITLES: Record<TriageGroup, string> = {
 export const TRIAGE_OF_PLACE: Record<NeedsYouPlace, TriageGroup> = {
   questions: 'decide',
   approvals: 'decide',
+  goals: 'decide',
   held: 'decide',
   other: 'decide',
   reminders: 'decide',
@@ -83,7 +87,7 @@ export const TRIAGE_OF_PLACE: Record<NeedsYouPlace, TriageGroup> = {
 /** The places of a group, in the one Needs you order. */
 export const placesOf = (group: TriageGroup) => NEEDS_YOU_ORDER.filter((place) => TRIAGE_OF_PLACE[place] === group)
 
-/** Where a thread's row goes: what it asks, its failure, its pull request, or the rest (goals and memory). */
+/** Where a thread's row goes: what it asks, its failure, its pull request, its stopped goal, or a host's memory. */
 export function placeOfRow(row: BriefRow): NeedsYouPlace {
   if (row.kind === 'failure') return 'failed'
   if (row.kind === 'pull-request') return 'reviews'
@@ -96,8 +100,9 @@ export function placeOfRow(row: BriefRow): NeedsYouPlace {
       return 'approvals'
     case 'verification-failed':
       return 'failed'
-    default:
-      return 'other'
+    case 'goal-blocked':
+    case 'turn-limit':
+      return 'goals'
   }
 }
 
