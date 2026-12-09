@@ -13,7 +13,7 @@ Each project with a live address or a production deploy has a **Live card**, rea
 
 The card shows in these places:
 
-- **The overview** (**Work** with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
+- **The overview** (**Threads** with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
 - **Any thread**, when you ask how an app is doing: the agent reads it with `live_status` and the card appears in the thread, read again from the host while it is on screen.
 - **The phone's Threads tab**, the same cards, with the same **Open** and **Fix it**.
 - **Channels** such as Telegram, as text under Ramu's reply.

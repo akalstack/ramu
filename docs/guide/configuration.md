@@ -13,11 +13,13 @@ Settings has four groups, the same on the desktop and the phone (the phone leave
 | Group | Sections |
 | --- | --- |
 | **You** | Identities, Accounts and providers, Memory and learning, Notifications |
-| **Work and tools** | What Ramu can do, Review before pull requests, Models, Connectors (built-in services and MCP servers), Skills, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
+| **Work and tools** | What Ramu can do, Review before pull requests, Models, Customize and Skills (phone only), Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
 | **Hosts and devices** | Hosts and phones, Chat apps (desktop only), Keep working while away |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
-Search at the top of Settings finds any row by its title or related words and opens its section.
+On the desktop, connectors, MCP servers and skills have their own place, **Customize** at the foot of the sidebar ([Connectors](connectors.md)).
+
+Search at the top of Settings finds any row by its title or related words and opens its section; a connector, MCP server or skill result opens **Customize** instead.
 
 **Settings → Appearance → Open Ramu on** chooses what Ramu shows when it starts: **Where you left off** (the default), the page and thread on screen when it closed (on the phone, the tab or thread), or **Threads**. It is kept on that device. A link or notification that opens the app goes where it points instead.
 
@@ -33,7 +35,7 @@ On the desktop, changes in Settings wait for **Save changes** at the bottom of S
 
 ### Which host Settings changes
 
-Settings changes the host you are on: the one **Work**'s host filter shows, or this window's own host when it shows **All hosts**. With several hosts, the line under the Settings header names it. To change another host's settings, choose that host in **Work**'s host filter and open Settings again. Pages about one machine, such as **Accounts and providers**, **Computer** and **Keep working while away**, change that host only and are not compared with others.
+Settings changes the host you are on: the one **Threads**' host filter shows, or this window's own host when it shows **All hosts**. With several hosts, the line under the Settings header names it. To change another host's settings, choose that host in **Threads**' host filter and open Settings again. Pages about one machine, such as **Accounts and providers**, **Computer** and **Keep working while away**, change that host only and are not compared with others.
 
 ### Different on another host
 

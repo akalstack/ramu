@@ -89,7 +89,7 @@ Each conversation with the bot has one long-lived thread with no project, made w
 - **Groups:** each allowed group (a WhatsApp or Telegram group, a Discord or Slack channel) has its own thread, titled **‹App› · ‹group name›**, such as **Telegram · Billing team**.
 - **Slack threads and Telegram forum topics:** each has its own thread, titled after the first line of its first message, such as **Slack · Deploy the API**. A top-level Slack message in a channel starts a Slack thread where Ramu answers, so it is a conversation of its own.
 
-These threads are listed apart from **No project**: under the chat app's name in the desktop sidebar, and under **Chat apps** in the **Work** list on the desktop and **Threads** on the phone while they are idle (one that needs you or is running sits in that group as any thread does). Your direct-message thread stays while the app is linked: it has no **Mark done**, **Archive** or **Delete**, and Ramu refuses those for it; send `/clear` to start it over. Removing the channel makes it an ordinary thread. A group's thread can be marked done, archived or deleted like any thread, for a group you left or one the bot was removed from. A group thread marked done opens again with the next message, and one you archived or deleted is made again.
+These threads are listed apart from **No project**: under the chat app's name in the desktop sidebar, and under **Chat apps** in the **Threads** list on the desktop and on the phone while they are idle (one that needs you or is running sits in that group as any thread does). Your direct-message thread stays while the app is linked: it has no **Mark done**, **Archive** or **Delete**, and Ramu refuses those for it; send `/clear` to start it over. Removing the channel makes it an ordinary thread. A group's thread can be marked done, archived or deleted like any thread, for a group you left or one the bot was removed from. A group thread marked done opens again with the next message, and one you archived or deleted is made again.
 
 The owner can send these on their own, in a direct message or to Ramu in a group:
 
@@ -134,7 +134,7 @@ The answer is that work's notice: you get no push about it as well. When the con
 
 **Stop**, sent alone by the owner (in a direct message, or to Ramu in a group), stops what Ramu is doing for that conversation, as **Stop** in the app does, and its answers are not sent.
 
-A **Can ask** sender's threads, and each conversation's own thread, are listed under the chat app in the **Work** list on the desktop and **Work → Threads** on the phone. With two or more identities, both also narrow it to one identity's projects, across your hosts.
+A **Can ask** sender's threads, and each conversation's own thread, are listed under the chat app in the **Threads** list on the desktop and **Threads** on the phone. With two or more identities, both also narrow it to one identity's projects, across your hosts.
 
 ## Notices in your direct messages
 

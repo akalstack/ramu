@@ -25,7 +25,7 @@
 
 ---
 
-Start a thread and say what you want. Ramu runs it in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for, and any thread you talk to can start and manage other threads for you. One sidebar lists **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**; **Needs you** holds what waits on you. Each thread keeps its worktree, diff, terminal, undo and review, and when one plan runs out, the thread moves to the next with its context.
+Start a thread and say what you want. Ramu runs it in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for, and any thread you talk to can start and manage other threads for you. One sidebar lists **Threads**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**; **Needs you** holds what waits on you. Each thread keeps its worktree, diff, terminal, undo and review, and when one plan runs out, the thread moves to the next with its context.
 
 - **No Ramu account.** Signing in is optional: it adds encrypted settings backups and lets your devices find your hosts.
 - **Nothing to host.** Agents run on your own computer.
@@ -87,7 +87,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 
 |  |  |
 | --- | --- |
-| 💬 **Threads, nothing to set up** | Say what you want in a thread, from the desktop, the phone, Telegram, Discord, Slack or WhatsApp. Ramu picks the project, starts the work and tells you when it needs you. There are no agents to make, name or pick. [Work and Needs you →](docs/guide/needs-you.md) |
+| 💬 **Threads, nothing to set up** | Say what you want in a thread, from the desktop, the phone, Telegram, Discord, Slack or WhatsApp. Ramu picks the project, starts the work and tells you when it needs you. There are no agents to make, name or pick. [Threads and Needs you →](docs/guide/needs-you.md) |
 | 🔁 **Usage limits don't stop you** | Rank your providers. When one runs out, the thread moves to the next with its context, and comes back when your first choice has room. If all are limited, Ramu waits and resumes, even after a restart. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback) |
 | 🔍 **See what really changed** | Every thread works in its own worktree with a recorded diff, undo and review. With **Review before pull requests** on, a read-only review on a second model checks the branch before the pull request opens. [Review →](docs/guide/working-with-agents.md#review-before-pull-requests) |
 | 🎯 **Work that finishes itself** | For longer tasks the agent sets a goal and keeps going across turns and providers. Ramu calls it done only when the checks pass and the changes are really in the repo. [Goals →](docs/guide/goals.md) |
@@ -97,7 +97,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 **💬 Threads and Needs you**
 
 - Any thread you talk to answers questions about your hosts, projects and threads, starts and messages other threads, and delivers or tidies them when you ask. Threads with no project do quick chores in a `~/Ramu` folder with **Undo**.
-- One sidebar holds **New thread** and **Search** (⌘K) across every host, then the places: **Work** (every thread, grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines** and **Docs**. Each place's list opens at the start of its page. The hosts footer at its foot has each host's status and plan usage, **Usage and limits** and **Connect a phone**.
+- One sidebar holds **New thread** and **Search** (⌘K) across every host, then the places: **Threads** (every thread, grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines** and **Docs**. Each place's list opens at the start of its page. The hosts footer at its foot has each host's status and plan usage, **Usage and limits** and **Connect a phone**.
 - **Needs you** is one queue for approvals, questions, failures and what Ramu learned.
 - Finished threads are cleaned up without asking: done, archived and deleted on a schedule, never while they hold unpushed changes.
 
@@ -134,7 +134,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 
 **📱 Anywhere**
 
-- **Phone app** for iOS and Android with tabs for **Ramu**, **Work** (threads, routines, issues, pull requests and artifacts), **Needs you** and **Settings**, plus review, Git, terminals and push notifications. On the [App Store](https://apps.apple.com/app/id6836786013), in [closed testing on Google Play](#android-closed-testing), or [build it from source](apps/mobile/README.md).
+- **Phone app** for iOS and Android with tabs for **Threads**, **Needs you**, **Pull requests**, **Issues** and **More** (routines and artifacts), with **Settings** at the top of **Threads**, plus review, Git, terminals and push notifications. On the [App Store](https://apps.apple.com/app/id6836786013), in [closed testing on Google Play](#android-closed-testing), or [build it from source](apps/mobile/README.md).
 - **Several hosts** from one desktop: every host runs its own chat, and a thread continues on another machine.
 - **Your network:** LAN, Tailscale, NetBird, SSH or your own tunnel. [Remote hosts →](docs/guide/remote-hosts.md)
 - **Headless server** and a `ramu` CLI for servers and terminals.

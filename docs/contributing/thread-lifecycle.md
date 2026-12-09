@@ -186,7 +186,7 @@ At start: "Changes the same files as "Other thread": `src/a.ts`, `src/b.ts`" wit
 
 ### Board
 
-In **Work**, an optional **Board** grouping by lifecycle state (Queued, Running, Waiting, Verified, Delivered), narrowed to a project with the Project chip. It reuses the list rows and layout of the place's page (list column + content); it is a grouping of the same list, not a new layout. Running rows say what the thread does now, with **Watch its browser** and **Take over**. Built on the desktop.
+In **Threads**, an optional **Board** grouping by lifecycle state (Queued, Running, Waiting, Verified, Delivered), narrowed to a project with the Project chip. It reuses the list rows and layout of the place's page (list column + content); it is a grouping of the same list, not a new layout. Running rows say what the thread does now, with **Watch its browser** and **Take over**. Built on the desktop.
 
 ### Reports
 
@@ -194,7 +194,7 @@ In the starting thread: one result line, the link, up to 3 points, **Show more**
 
 ### Archive
 
-A delivered thread moves to Done with an **Undo** card where its report arrived (built); archived threads are found with the **Archived** filter (desktop **Work → Threads**, phone Threads list), as today.
+A delivered thread moves to Done with an **Undo** card where its report arrived (built); archived threads are found with the **Archived** filter (desktop **Threads**, phone Threads list), as today.
 
 ## Product decisions
 

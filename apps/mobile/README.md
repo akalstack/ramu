@@ -31,7 +31,7 @@ Use the host's LAN or VPN address, never `localhost`. The host must stay awake a
 
 ## What you can do
 
-The tabs are the desktop's places: **Threads** (with **Hosts** beside them), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines** and **Artifacts**). **Settings** is the gear at the top of **Threads**.
+The tabs are the desktop's places: **Threads**, **Needs you**, **Pull requests**, **Issues** and **More** (**Routines** and **Artifacts**). **Hosts** is the button at the top left of **Threads**, next to **Settings**.
 
 - **Threads:** one card per project, standalone threads last. Swipe a thread to mark it done or archive it, with **Undo**. Each row shows the title, the latest reply (or the step while it works), and at its end the agents that worked in it, overlapping, with a breathing mark while it works or a target while a goal runs. Outside a project group a third line names the host, project and branch.
 - **New thread** (in **Threads**): pick a project, **Auto**, **Standalone**, or **New project** (**Start something new** on a host with no projects), where the agent asks what to build, creates the project and moves the thread into it. See [Starting a thread yourself](../../docs/guide/needs-you.md#starting-a-thread-yourself).

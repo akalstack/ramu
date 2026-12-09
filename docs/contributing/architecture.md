@@ -76,7 +76,7 @@ A follow-up waits for the review capture alone. That capture also starts the nex
 
 ## Hosts and windows
 
-The desktop has one shell renderer for every paired host. `HostSelectionProvider` selects a host and destination. `WorkspaceProvider` lazily mounts a `HostWorkspace` store per connected host. Cross-host rows read those stores (`work/hostThreads.tsx`), the **Work** list shows the open threads of the store on screen, and `useWorkspace()` returns that store. The main process owns connection lifecycle and delivers host-tagged events; `workspace/hostEvents.ts` routes them to listeners and coalesces work for hidden stores. Terminal output uses bounded, cursor-aware buffers.
+The desktop has one shell renderer for every paired host. `HostSelectionProvider` selects a host and destination. `WorkspaceProvider` lazily mounts a `HostWorkspace` store per connected host. Cross-host rows read those stores (`work/hostThreads.tsx`), the **Threads** list shows the open threads of the store on screen, and `useWorkspace()` returns that store. The main process owns connection lifecycle and delivers host-tagged events; `workspace/hostEvents.ts` routes them to listeners and coalesces work for hidden stores. Terminal output uses bounded, cursor-aware buffers.
 
 `invokeOn(host, method, ...args)` in `apps/web/src/ipc.ts` routes explicit host calls through `apps/desktop/src/main/hostInvoke.ts` (known, connected host, server-only allowlist). Native menus, dialogs, the clipboard and device lifecycle stay local. Query keys are `['ipc', hostId, method, ...]`. Content state lives under `host:<hostId>:`. `apps/desktop/src/main/deviceState.ts` owns device-wide UI choices.
 
@@ -131,7 +131,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 - **Transports:** `connectors/mcp/stdio.ts` spawns without a shell, with an environment allowlist and discarded stderr. Local commands run with the host user's access. This is not a sandbox and is disclosed before setup. `connectors/mcp/http.ts` uses Streamable HTTP with exact-origin requests, no automatic redirects, bounded bodies and vetted DNS answers. Private and reserved addresses are denied unless an administrator enables them for that definition.
 - **Credentials:** header and environment secrets are write-only (`mcpConnectors.setCredential`, `mcpConnectors.removeCredential`), stored in the host credential store under a fresh reference, and never copied into diagnostics. Replacing one changes the revision, so approvals are reviewed again.
 - **OAuth:** `connectors/mcp/oauth.ts` runs the MCP SDK authorization flow on the host with a one-transaction loopback callback (single use, matching `state`, ten minutes at most). Tokens live in one credential entry. An expired login shows as Sign-in required.
-- **Administration** is enforced on the server: paired clients can read status but not change connections, run checks or set credentials. Settings → Connectors and skills → MCP servers is the UI.
+- **Administration** is enforced on the server: paired clients can read status but not change connections, run checks or set credentials. Customize → MCP servers is the UI.
 
 `credentials/store.ts` uses [`@napi-rs/keyring`](https://github.com/Brooooooklyn/keyring-node) without Electron imports. Entries are bound to host, integration, connection, account and reference. Linux requires Secret Service rather than falling back to a kernel keyring. Locked or unavailable storage fails with a sanitized error. Headless hosts need an unlocked OS credential service in the execution user's session. Removing a connection deletes only Ramu-owned credentials and never logs out a CLI.
 
@@ -144,16 +144,16 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `composer/` | Message composer, suggestions, attachments, drafts, the offline outbox. |
 | `models/` | Model and reasoning pickers, provider icons and setup. |
 | `ramu/` | Cards of the threads agents start (work cards and requests across projects) and follow-ups. |
-| `work/` | The Work overview, the Issues page and cross-host thread rows. |
+| `work/` | The Threads overview, the Issues page and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |
 | `settings/` | The Settings page and its sections, in the order and four groups of `packages/shared/src/settingsMenu.ts`; provider cards, login and account rows. |
-| `connectors/` | Settings' Connectors and skills section (`CustomizeSection.tsx`) with its Connectors, MCP servers and Skills tabs, and channels. |
+| `connectors/` | The sidebar's Customize place (`CustomizePage.tsx`): its list of Connectors, MCP servers and Skills with their counts, each one's page, and the links that open them (`openToolSettings.tsx`); and channels. |
 | `git/` | Git controls, review chips and diffs, commit dialogs. |
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
 | `navigation/` | The one sidebar (`AppSidebar.tsx`: the Ramu logo with New thread and Search, then the places) with the hosts footer (`HostsFooter.tsx`), the list column each place draws its list into (`SectionLayout.tsx`), and back and forward. |
-| `sidebar/` | **Work**'s thread list (the host's threads by state) with its filter bar, and the Explorer, Source Control and Search panels of the workspace column, each in its own subfolder. |
+| `sidebar/` | **Threads**' thread list (the host's threads by state) with its filter bar, and the Explorer, Source Control and Search panels of the workspace column, each in its own subfolder. |
 | `needs-you/` | The Needs you page (Needs you and Learned), across every connected host. |
 | `liveView/` | Float: the live view card and the window above other apps. |
 | `palette/` | The command palette, ⌘K search across hosts and their sources (see [UI development](ui.md#command-palette)). |

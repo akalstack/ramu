@@ -1,6 +1,6 @@
 # Connectors
 
-A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Settings → Connectors and skills** (⌘7), as its **Connectors** and **MCP servers** tabs, and on the phone in **Settings → Work and tools → Connectors**:
+A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** (⌘7), near the foot of the sidebar: its list holds **Connectors**, **MCP servers** and **Skills**, each with how many it has, and the page beside it shows the one you pick with its search and **Add** actions. On the phone they are in **Settings → Work and tools → Customize**:
 
 - **Connectors** (**Services** on the phone): the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
 - **MCP servers:** servers you added and recommended hosted servers. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
@@ -53,7 +53,7 @@ Each part has its own switch on the card. Turning one off takes its tools away f
 
 The id, secret and sign-in stay in the host's credential store, and Ramu renews the sign-in before it expires. Ramu calls the vendors' own APIs (Gmail, Calendar, Drive, Docs, Sheets and Slides; Microsoft Graph) from the host; nothing goes through a Ramu server.
 
-On the phone, **Settings → Work and tools → Connectors** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.
+On the phone, **Settings → Work and tools → Customize** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.
 
 ## Suggested while a thread runs
 
@@ -63,13 +63,13 @@ Most suggestions come from the thread's agent, which calls `tool_suggest` when i
 
 A service's link in your message or a tool's input, such as a page the agent fetches, suggests its recommended MCP server without asking a model: Figma designs, Linear, Notion, Sentry, Jira and Confluence (`atlassian.net`), DeepWiki, the Stripe dashboard, the Supabase dashboard and a Vercel project.
 
-A thread shows one waiting card at a time and each tool once. A tool already added or installed, on or off, is never suggested, and neither is one you chose **Not now** for in that project. The card turns nothing on by itself. A server is added as in **Settings → Connectors and skills → MCP servers** and asks for its sign-in on the card. A skill opens its install review with this project or every project chosen. The card then says **On**, or shows what failed with its buttons to try again.
+A thread shows one waiting card at a time and each tool once. A tool already added or installed, on or off, is never suggested, and neither is one you chose **Not now** for in that project. The card turns nothing on by itself. A server is added as in **Customize → MCP servers** and asks for its sign-in on the card. A skill opens its install review with this project or every project chosen. The card then says **On**, or shows what failed with its buttons to try again.
 
-Turning a tool on works on the computer running the host. Elsewhere, the phone included, the card says so and keeps **Not now**, which hides that tool's suggestions for the project and is kept on the host. Viewer devices see the card without buttons. **Settings → Threads → Suggest tools while threads run** turns the cards off, and the agent's `tool_suggest` with them. Each tool's own switch stays in **Settings → Connectors and skills**.
+Turning a tool on works on the computer running the host. Elsewhere, the phone included, the card says so and keeps **Not now**, which hides that tool's suggestions for the project and is kept on the host. Viewer devices see the card without buttons. **Settings → Threads → Suggest tools while threads run** turns the cards off, and the agent's `tool_suggest` with them. Each tool's own switch stays in **Customize**.
 
 ## On your other hosts
 
-A skill or MCP server can be on every host you use. **Available on** in its details (**Settings → Connectors and skills → Skills** or **MCP servers**) lists your other connected hosts and whether each has it (**Installed**, **Waiting for review there**, **Not there**). Ticking a host sends it the setup. **All your hosts** also reaches hosts you connect later, including those in your [Ramu account](account.md#your-hosts). Paired hosts work the same without an account. A wiped host that comes back under the same name counts as the one you ticked.
+A skill or MCP server can be on every host you use. **Available on** in its details (**Customize → Skills** or **MCP servers**) lists your other connected hosts and whether each has it (**Installed**, **Waiting for review there**, **Not there**). Ticking a host sends it the setup. **All your hosts** also reaches hosts you connect later, including those in your [Ramu account](account.md#your-hosts). Paired hosts work the same without an account. A wiped host that comes back under the same name counts as the one you ticked.
 
 Tools travel through a desktop app connected to both hosts, or without one: a host offers its tools to the hosts its agents may use (**Linked hosts** in **Settings → Hosts and phones**, or `ramu hosts add`) when they change and every 30 minutes. That pairing only offers tools for review, never installs them.
 
