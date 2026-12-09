@@ -304,7 +304,6 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
     'review',
     'models',
     'connectors',
-    'plugins',
     'skills',
     'threads',
     'routines',

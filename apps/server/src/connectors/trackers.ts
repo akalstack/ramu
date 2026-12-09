@@ -1,12 +1,10 @@
-// Ramu's built-in Jira and Linear connectors. Each is an ordinary plugin manifest, written to a folder and read like
-// any other, so its MCP server, key and card work as every plugin's do. What is built in is the rest: checking the
-// key, reading the person's issues for Work → Issues and linking a pull request on an issue, through the service's own
-// API with the saved key and no model.
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { RAMU_EXTENSION, type BuiltInTracker } from '@ramu/shared/plugins'
+// Ramu's built-in Jira and Linear connectors: their key and MCP server, checking the key, reading the person's issues
+// for Work → Issues and linking a pull request on an issue, through the service's own API with the saved key and no
+// model.
+import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
 import type { IssueState } from '@ramu/shared/issues'
 import { readBounded } from './bounded'
+import type { ConnectorDefinition } from './definition'
 
 /** A built-in connector's saved key with its fields, as its credential slot keeps them. */
 /** The service turned the key down: later reads say to sign in again, and a key being saved says to check it. */
@@ -43,11 +41,7 @@ export interface TrackerRead {
   limit: number
 }
 
-interface Tracker {
-  /** The service's name, as Work → Issues and the cards say it. */
-  label: string
-  /** The connector's manifest, in the same layout as a connector folder's `plugin.json`. */
-  manifest: Record<string, unknown>
+interface Tracker extends ConnectorDefinition {
   /** Who the key belongs to; a key the service refuses throws a sentence the person can act on. */
   check(key: TrackerKey, fetcher: typeof fetch): Promise<string>
   issues(key: TrackerKey, fetcher: typeof fetch, read: TrackerRead): Promise<TrackerIssue[]>
@@ -199,37 +193,20 @@ export function parseLinearIssues(data: Record<string, unknown>): TrackerIssue[]
 
 const linear: Tracker = {
   label: 'Linear',
-  manifest: {
-    name: 'linear',
-    version: '1',
-    description: 'Your Linear issues in Work → Issues, pull requests linked on them, and Linear’s tools for threads.',
-    author: { name: 'Ramu' },
-    homepage: 'https://linear.app',
-    // Linear's MCP server takes the same personal API key as its GraphQL API, so one key gives both.
-    mcpServers: {
-      linear: {
-        type: 'http',
-        url: 'https://mcp.linear.app/mcp',
-        headers: { Authorization: 'Bearer ${LINEAR_API_KEY}' },
-      },
-    },
-    extensions: {
-      [RAMU_EXTENSION]: {
-        credentials: [
-          {
-            id: 'token',
-            label: 'Linear API key',
-            env: 'LINEAR_API_KEY',
-            kind: 'token',
-            page: 'https://linear.app/settings/account/security',
-            scope: 'Make a personal API key. Read and Write lets Ramu link pull requests on issues.',
-            pattern: '^lin_api_',
-          },
-        ],
-        keywords: ['issues', 'tracker', 'project management'],
-      },
-    },
+  description: 'Your Linear issues in Work → Issues, pull requests linked on them, and Linear’s tools for threads.',
+  keywords: ['issues', 'tracker', 'project management'],
+  key: {
+    id: 'token',
+    label: 'Linear API key',
+    env: 'LINEAR_API_KEY',
+    kind: 'token',
+    page: 'https://linear.app/settings/account/security',
+    scope: 'Make a personal API key. Read and Write lets Ramu link pull requests on issues.',
+    pattern: '^lin_api_',
   },
+  // Linear's MCP server takes the same personal API key as its GraphQL API, so one key gives both.
+  servers: { linear: { url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer ${LINEAR_API_KEY}' } } },
+  skills: {},
   async check(key, fetcher) {
     const data = await linearQuery(key, fetcher, 'query { viewer { name email } }', {})
     const viewer = record(data.viewer)
@@ -357,36 +334,25 @@ async function jiraSearch(key: TrackerKey, fetcher: typeof fetch, jql: string, l
 
 const jira: Tracker = {
   label: 'Jira',
-  manifest: {
-    name: 'jira',
-    version: '1',
-    description: 'Your Jira issues in Work → Issues, pull requests linked on them, and Atlassian’s tools for threads.',
-    author: { name: 'Ramu' },
-    homepage: 'https://www.atlassian.com/software/jira',
-    // Atlassian's MCP server signs in with the Atlassian account; an API token reaches it only where an organization
-    // admin allows that, so the tools take their own sign-in and the token reads issues.
-    mcpServers: { atlassian: { type: 'http', url: 'https://mcp.atlassian.com/v2/mcp' } },
-    extensions: {
-      [RAMU_EXTENSION]: {
-        credentials: [
-          {
-            id: 'token',
-            label: 'Atlassian API token',
-            env: 'JIRA_API_TOKEN',
-            kind: 'token',
-            page: 'https://id.atlassian.com/manage-profile/security/api-tokens',
-            scope: 'Jira Cloud: your site, the email you sign in with and an API token.',
-            fields: [
-              { id: 'site', label: 'Jira site, such as acme.atlassian.net', env: 'JIRA_SITE', kind: 'url' },
-              { id: 'email', label: 'Atlassian email', env: 'JIRA_EMAIL' },
-            ],
-          },
-        ],
-        accounts: [{ server: 'atlassian', label: 'Atlassian account for tools' }],
-        keywords: ['issues', 'tracker', 'atlassian', 'project management'],
-      },
-    },
+  description: 'Your Jira issues in Work → Issues, pull requests linked on them, and Atlassian’s tools for threads.',
+  keywords: ['issues', 'tracker', 'atlassian', 'project management'],
+  key: {
+    id: 'token',
+    label: 'Atlassian API token',
+    env: 'JIRA_API_TOKEN',
+    kind: 'token',
+    page: 'https://id.atlassian.com/manage-profile/security/api-tokens',
+    scope: 'Jira Cloud: your site, the email you sign in with and an API token.',
+    fields: [
+      { id: 'site', label: 'Jira site, such as acme.atlassian.net', env: 'JIRA_SITE', kind: 'url' },
+      { id: 'email', label: 'Atlassian email', env: 'JIRA_EMAIL' },
+    ],
   },
+  // Atlassian's MCP server signs in with the Atlassian account; an API token reaches it only where an organization
+  // admin allows that, so the tools take their own sign-in and the token reads issues.
+  servers: { atlassian: { url: 'https://mcp.atlassian.com/v2/mcp' } },
+  accounts: [{ server: 'atlassian', label: 'Atlassian account for tools' }],
+  skills: {},
   async check(key, fetcher) {
     const me = record(await jiraCall(key, fetcher, '/rest/api/3/myself'))
     if (!string(me.accountId)) throw new Error('Jira did not say whose token this is. Check the site address.')
@@ -421,10 +387,3 @@ const jira: Tracker = {
 }
 
 export const TRACKERS: Record<BuiltInTracker, Tracker> = { jira, linear }
-
-/** Writes a built-in connector's manifest into `dir`, ready to be read as a connector folder. */
-export function writeTrackerFolder(dir: string, name: BuiltInTracker): string {
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  writeFileSync(join(dir, 'plugin.json'), `${JSON.stringify(TRACKERS[name].manifest, null, 2)}\n`, { mode: 0o600 })
-  return dir
-}

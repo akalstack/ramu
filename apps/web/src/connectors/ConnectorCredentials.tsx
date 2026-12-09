@@ -1,10 +1,9 @@
 import { cn } from 'cn'
 import { useState } from 'react'
-import type { InstalledPlugin } from '@ramu/shared/plugins'
+import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { InlineAction } from '@/components/inline-action'
-import { Dropdown } from '../Menu'
 import { t } from '../i18n'
 import { invoke as onThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -21,8 +20,7 @@ function Problem({ children }: { children: string }) {
   )
 }
 
-/** One credential slot on a plugin's card: paste a token, sign in, or see who it belongs to. */
-/** Starts a plugin's account sign-in on its MCP connection and opens the service's page on this computer. */
+/** Starts a connector's account sign-in on its MCP connection and opens the service's page on this computer. */
 export async function startAccountSignIn(
   invoke: (method: 'mcpConnectors.signIn', connectionId: string) => Promise<{ url: string } | null>,
   connectionId: string,
@@ -38,11 +36,9 @@ export async function startAccountSignIn(
  */
 export function AccountSignIn({
   account,
-  viewOnly,
   onChanged,
 }: {
-  account: NonNullable<InstalledPlugin['accounts']>[number]
-  viewOnly: boolean
+  account: InstalledConnector['accounts'][number]
   onChanged: () => void
 }) {
   const invoke = useSettingsInvoke()
@@ -77,7 +73,7 @@ export function AccountSignIn({
           <Button
             size="sm"
             variant="ghost"
-            disabled={viewOnly || busy}
+            disabled={busy}
             onClick={() => void act(() => invoke('mcpConnectors.disconnect', connectionId))}
           >
             {t('Sign out')}
@@ -86,7 +82,7 @@ export function AccountSignIn({
           <Button
             size="sm"
             variant="secondary"
-            disabled={viewOnly || busy}
+            disabled={busy}
             onClick={() => void act(async () => setWaiting(await startAccountSignIn(invoke, connectionId)))}
           >
             {t('Sign in')}
@@ -98,24 +94,26 @@ export function AccountSignIn({
   )
 }
 
-export function Credential({
-  plugin,
+/** One key or sign-in on a connector's card: paste a token, sign in with your own client, or see whose it is. */
+export function ConnectorCredential({
+  connector,
   slot,
-  viewOnly,
+  failure,
   onChanged,
   onSignInStarted,
 }: {
-  plugin: InstalledPlugin
-  slot: InstalledPlugin['credentials'][number]
-  viewOnly: boolean
+  connector: InstalledConnector
+  slot: InstalledConnector['credentials'][number]
+  /** Why the host's last browser sign-in for this slot failed, which it reports after the browser comes back. */
+  failure: string | null
   onChanged: () => void
   /** The browser sign-in has opened: it finishes there, after this card may have closed. */
-  onSignInStarted?: () => void
+  onSignInStarted: () => void
 }) {
   const invoke = useSettingsInvoke()
   // With two or more identities, a value can be kept for one of them, splitting the slot.
   const { identities, identity } = useAccountIdentities()
-  const declared = plugin.contents.credentials.find((entry) => entry.id === slot.id)
+  const declared = connector.slots.find((entry) => entry.id === slot.id)
   const [token, setToken] = useState('')
   const [clientSecret, setClientSecret] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
@@ -140,30 +138,31 @@ export function Credential({
       setBusy(false)
     }
   }
+  const problem = error ?? failure
   // Identities that could still keep their own value beside the one for every identity.
   const free = (identities ?? []).filter((entry) => !slot.identities.includes(entry.id))
   const split =
     slot.identities.length > 0 ? (
       <ul className="m-0 flex flex-col gap-0.5 p-0">
-        {slot.identities.map((id) => (
-          <li key={id} className="flex list-none items-center gap-2 text-caption">
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="truncate">{declared.label}</span>
-              {(() => {
-                const own = identity(id)
-                return own ? <IdentityName identity={own} /> : null
-              })()}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={viewOnly || busy}
-              onClick={() => void act(() => invoke('plugins.removeCredential', plugin.id, slot.id, id))}
-            >
-              {t('Remove')}
-            </Button>
-          </li>
-        ))}
+        {slot.identities.map((id) => {
+          const own = identity(id)
+          return (
+            <li key={id} className="flex list-none items-center gap-2 text-caption">
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="truncate">{declared.label}</span>
+                {own && <IdentityName identity={own} />}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void act(() => invoke('connectors.removeCredential', connector.id, slot.id, id))}
+              >
+                {t('Remove')}
+              </Button>
+            </li>
+          )
+        })}
       </ul>
     ) : null
   if (!editing && slot.state === 'saved')
@@ -174,11 +173,10 @@ export function Credential({
           <span className="min-w-0 flex-1 truncate">
             {declared.label}: {slot.account}
           </span>
-          {declared.kind === 'token' && free.length > 0 && (
+          {declared.kind === 'token' && free[0] && (
             <Button
               size="sm"
               variant="ghost"
-              disabled={viewOnly}
               onClick={() => {
                 setForIdentity(free[0]!.id)
                 setEditing(true)
@@ -190,7 +188,6 @@ export function Credential({
           <Button
             size="sm"
             variant="ghost"
-            disabled={viewOnly}
             onClick={() => {
               setForIdentity('')
               setEditing(true)
@@ -201,8 +198,8 @@ export function Credential({
           <Button
             size="sm"
             variant="ghost"
-            disabled={viewOnly || busy}
-            onClick={() => void act(() => invoke('plugins.removeCredential', plugin.id, slot.id))}
+            disabled={busy}
+            onClick={() => void act(() => invoke('connectors.removeCredential', connector.id, slot.id))}
           >
             {t('Remove')}
           </Button>
@@ -222,16 +219,16 @@ export function Credential({
         event.preventDefault()
         if (declared.kind === 'sign-in')
           void act(async () => {
-            const { url } = await invoke('plugins.signIn', plugin.id, slot.id, {
+            const { url } = await invoke('connectors.signIn', connector.id, slot.id, {
               clientId: token.trim(),
               ...(declared.clientSecret ? { clientSecret: clientSecret.trim() } : {}),
             })
             open(url)
-            onSignInStarted?.()
+            onSignInStarted()
           })
         else
           void act(() =>
-            invoke('plugins.setCredential', plugin.id, slot.id, { token, fields }, forIdentity || undefined),
+            invoke('connectors.setCredential', connector.id, slot.id, { token, fields }, forIdentity || undefined),
           ).then(() => setForIdentity(''))
       }}
     >
@@ -265,7 +262,7 @@ export function Credential({
           placeholder={declared.kind === 'sign-in' ? t('Client id') : declared.label}
           autoComplete="off"
           value={token}
-          disabled={viewOnly || busy}
+          disabled={busy}
           onChange={(event) => setToken(event.target.value)}
         />
         {declared.kind === 'sign-in' && declared.clientSecret && (
@@ -276,35 +273,24 @@ export function Credential({
             placeholder={t('Client secret')}
             autoComplete="off"
             value={clientSecret}
-            disabled={viewOnly || busy}
+            disabled={busy}
             onChange={(event) => setClientSecret(event.target.value)}
           />
         )}
         {declared.kind === 'token' &&
-          declared.fields.map((field) =>
-            field.values ? (
-              <Dropdown
-                key={field.id}
-                label={field.label}
-                value={fields[field.id] ?? ''}
-                options={field.values.map((value) => ({ value, label: value }))}
-                onChange={(value) => setFields({ ...fields, [field.id]: value })}
-              />
-            ) : (
-              <Input
-                key={field.id}
-                className="w-full"
-                type={field.kind === 'secret' ? 'password' : 'text'}
-                aria-label={field.label}
-                placeholder={field.label}
-                value={fields[field.id] ?? ''}
-                disabled={viewOnly || busy}
-                onChange={(event) => setFields({ ...fields, [field.id]: event.target.value })}
-              />
-            ),
-          )}
+          declared.fields.map((field) => (
+            <Input
+              key={field.id}
+              className="w-full"
+              aria-label={field.label}
+              placeholder={field.label}
+              value={fields[field.id] ?? ''}
+              disabled={busy}
+              onChange={(event) => setFields({ ...fields, [field.id]: event.target.value })}
+            />
+          ))}
       </div>
-      {error && <Problem>{error}</Problem>}
+      {problem && <Problem>{problem}</Problem>}
       <div className="flex flex-wrap items-center gap-2">
         {/* A first value is for every identity; "For" appears when adding one for a single identity beside it. */}
         {declared.kind === 'token' && identities && slot.state === 'saved' && (
@@ -325,7 +311,7 @@ export function Credential({
           <Button
             size="sm"
             type="submit"
-            disabled={viewOnly || busy || !token.trim() || (!!declared.clientSecret && !clientSecret.trim())}
+            disabled={busy || !token.trim() || (!!declared.clientSecret && !clientSecret.trim())}
           >
             {declared.kind === 'sign-in' ? t('Sign in') : busy ? t('Checking…') : t('Save')}
           </Button>

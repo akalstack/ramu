@@ -127,12 +127,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {
-    section: 'plugins',
-    title: 'Plugins',
-    words: 'plugins install marketplace directory index extension package akalstack railway fly cloudflare supabase',
-  },
-  { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
-  {
     section: 'providers',
     title: 'Ramu account',
     words: 'sign in backup restore recovery code github gist your hosts pair',
@@ -467,7 +461,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Suggest tools while threads run',
     path: 'suggestTools',
     help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
-    words: 'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
+    words: 'tool tools mcp server skill recommend recommendation suggestion suggest card integration',
   },
   {
     section: 'system',

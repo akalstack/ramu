@@ -35,7 +35,6 @@ import {
   ShieldCheck,
   MonitorSmartphone,
   Plug,
-  Puzzle,
   Smartphone,
   Sparkles,
   Info,
@@ -64,7 +63,6 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   review: GitPullRequest,
   models: Layers,
   connectors: Plug,
-  plugins: Puzzle,
   skills: BookOpen,
   projects: FolderClosed,
   threads: MessageSquare,
@@ -86,8 +84,8 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 
 /**
  * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits
- * is its own page, opened from the hosts footer. Connectors, MCP servers, Plugins and Skills are one section here,
- * Connectors and skills, with a tab each, so Plugins and Skills are not pages of their own.
+ * is its own page, opened from the hosts footer. Connectors, MCP servers and Skills are one section here,
+ * Connectors and skills, with a tab each, so Skills is not a page of its own.
  */
 export const SETTINGS_SECTIONS = SETTINGS_MENU.filter(
   (entry) => entry.id !== 'usage' && !FOLDED_TOOL_PAGES.includes(entry.id),

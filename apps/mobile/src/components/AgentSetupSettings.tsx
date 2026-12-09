@@ -129,7 +129,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           <View key={`${server.key}:${index}`}>
             {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon computerId={hostId} name={server.name} />
+              <ExtensionIcon name={server.name} />
               <RowLabel
                 title={server.name}
                 help={[
@@ -159,16 +159,19 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
             />
           </Row>
         ) : null}
-        {mcp?.connections.map(({ connection, status, reason, toolCount, plugin }, index) => (
+        {mcp?.connections.map(({ connection, status, reason, toolCount, connector }, index) => (
           <View key={connection.id}>
             {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon computerId={hostId} name={connection.name} />
+              <ExtensionIcon name={connection.name} />
               <RowLabel
                 title={connection.name}
                 help={[
                   t(STATUS_LABEL[status]),
-                  plugin ? t('From the {0} plugin', { 0: plugin.name }) : null,
+                  // Built-in connectors go by a lowercase id such as jira; the service's name is that, capitalized.
+                  connector
+                    ? t('From {0}', { 0: connector.name.charAt(0).toUpperCase() + connector.name.slice(1) })
+                    : null,
                   toolCount != null ? t('{count} tools', { count: toolCount }) : null,
                   connection.providers.map(providerName).join(', '),
                   reason ?? null,
@@ -183,7 +186,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           <View key={`${server.provider}:${server.name}:${index}`}>
             {index || mcp.connections.length ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon computerId={hostId} name={server.name} />
+              <ExtensionIcon name={server.name} />
               <RowLabel
                 title={server.name}
                 help={t('Only {provider} has it, from its own settings', { provider: providerName(server.provider) })}

@@ -3,7 +3,6 @@ import { ProjectIcon } from './components/project-icon'
 import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
 import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
-import { receivePluginLink } from './plugins/pluginLinks'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
@@ -265,7 +264,7 @@ function Shell() {
   const sectionThreads = useRef(new Map<string, string | null>())
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
-    // Connectors, MCP servers, Plugins and Skills are one Settings section; ⌘8, links and commands naming Customize open it.
+    // Connectors, MCP servers and Skills are one Settings section; ⌘8, links and commands naming Customize open it.
     if (next === 'customize') return openToolSettings('connectors')
     if (next === 'usage') return setUsageOpen(true)
     const memory = sectionThreads.current
@@ -369,7 +368,7 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
-      // Plugins, Skills and MCP servers are tabs of Connectors and skills; links and commands naming them land there.
+      // Skills and MCP servers are tabs of Connectors and skills; links and commands naming them land there.
       if (detail?.section && FOLDED_TOOL_PAGES.includes(detail.section))
         return openToolSettings(detail.section as ToolSettingsSection)
       setSettingsSection(detail?.section ?? 'appearance')
@@ -391,9 +390,6 @@ function Shell() {
       offerPairLink(link)
       window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'remote' } }))
     })
-    const offPluginLink = ramu.on('plugin:link', ({ link }) => {
-      if (receivePluginLink(link)) openToolSettings('plugins')
-    })
     // A copied link to Ramu's chat, which threads replaced, opens the thread list.
     // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
     const close = () => setSettingsOpen(false)
@@ -403,7 +399,6 @@ function Shell() {
       window.removeEventListener('ramu:settings-close', close)
       off()
       offLink()
-      offPluginLink()
       window.removeEventListener('ramu:settings', open)
     }
   }, [])

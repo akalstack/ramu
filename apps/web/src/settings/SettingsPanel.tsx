@@ -81,7 +81,7 @@ export function SettingsPanel({
   const app = useAppSettings()
   const [page, showPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
   useEffect(() => showPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
-  // Connectors, MCP servers, Plugins and Skills are one section with a tab each: a search result or link naming one
+  // Connectors, MCP servers and Skills are one section with a tab each: a search result or link naming one
   // opens its tab there.
   const setPage = (section: SettingsSection, title?: string) => {
     if (section === 'connectors' && title === 'MCP servers') return openToolSettings('mcp')
@@ -102,7 +102,7 @@ export function SettingsPanel({
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: string; target?: string } | undefined>).detail
       const section = detail?.section && settingsSectionOf(detail.section)
-      // The window sends the folded pages (Plugins, Skills) to their tab of Connectors and skills.
+      // The window sends the folded pages (Skills, MCP servers) to their tab of Connectors and skills.
       if (!section || FOLDED_TOOL_PAGES.includes(section)) return
       setPage(section)
       setJump(detail.target ? { title: detail.target } : undefined)

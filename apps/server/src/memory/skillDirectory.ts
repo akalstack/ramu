@@ -1,5 +1,5 @@
-// The public skills directory at skills.sh, searched from the host so Customize can offer skills to install the way it
-// offers plugins. Results name a GitHub repository and a skill in it, which `skills.stage` installs after review.
+// The public skills directory at skills.sh, searched from the host so Customize can offer skills to install. Results
+// name a GitHub repository and a skill in it, which `skills.stage` installs after review.
 import { z } from 'zod'
 import type { DirectorySkill } from '@ramu/shared/types'
 

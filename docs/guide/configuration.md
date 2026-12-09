@@ -13,7 +13,7 @@ Settings has four groups, the same on the desktop and the phone (the phone leave
 | Group | Sections |
 | --- | --- |
 | **You** | Identities, Accounts and providers, Memory and learning, Notifications |
-| **Work and tools** | What Ramu can do, Review before pull requests, Models, Connectors (built-in services and MCP servers), Plugins, Skills, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
+| **Work and tools** | What Ramu can do, Review before pull requests, Models, Connectors (built-in services and MCP servers), Skills, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
 | **Hosts and devices** | Hosts and phones, Chat apps (desktop only), Keep working while away |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 

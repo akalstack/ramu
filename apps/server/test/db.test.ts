@@ -203,3 +203,52 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   db.close()
   expect(versionOf(path)).toBe(2010)
 })
+
+it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  const linear = {
+    id: 'c1',
+    name: 'linear',
+    source: { kind: 'built-in', location: 'ramu:built-in/linear' },
+    enabled: true,
+    installedAt: 5,
+    parts: { skills: [], mcp: { linear: 'm1' }, rule: null },
+    credentials: { token: { account: 'ada@acme.test', failed: null } },
+  }
+  const render = {
+    id: 'p2',
+    name: 'render',
+    source: { kind: 'git', location: 'https://github.com/acme/render' },
+    enabled: true,
+    parts: { skills: ['s1'], mcp: { render: 'm2' }, rule: 'r1' },
+    credentials: { token: { account: 'Render', failed: null } },
+  }
+  const insert = old.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
+  insert.run('plugins:v1', JSON.stringify({ plugins: [linear, render], indexes: [] }))
+  insert.run('plugin-credential:c1:token', '{"reference":"x"}')
+  insert.run('plugin-credential:p2:token', '{"reference":"y"}')
+  old.exec('PRAGMA user_version = 2009')
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([
+    { key: 'connectors:v1' },
+    { key: 'plugin-credential:c1:token' },
+  ])
+  const { value } = db.prepare("SELECT value FROM app_state WHERE key = 'connectors:v1'").get() as { value: string }
+  expect(JSON.parse(value)).toEqual({
+    connectors: [
+      {
+        id: 'c1',
+        name: 'linear',
+        enabled: true,
+        installedAt: 5,
+        written: '',
+        parts: { skills: [], mcp: { linear: 'm1' } },
+        credentials: { token: { account: 'ada@acme.test', failed: null } },
+      },
+    ],
+  })
+  db.close()
+})

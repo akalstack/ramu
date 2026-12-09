@@ -23,7 +23,7 @@ it('drops an unknown channel, a wrong outer shape, or a busy channel missing wha
 it('passes the channels that only say something changed, whose payload is null', () => {
   for (const channel of [
     'channels:changed',
-    'plugins:changed',
+    'connectors:changed',
     'toolSync:changed',
     'identities:changed',
     'account:changed',

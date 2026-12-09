@@ -77,8 +77,6 @@ const OWN_ASKS: Record<string, { icon: ApprovalIcon; question: string }> = {
   'ramu integrated browser': { icon: 'browser', question: 'Let this thread use the browser?' },
   'computer use': { icon: 'computer', question: 'Let this thread control this computer?' },
   'test device': { icon: 'device', question: 'Let this thread use a test device?' },
-  'platform cli': { icon: 'command', question: 'Run a platform command?' },
-  plugin: { icon: 'tool', question: 'Let this thread change a plugin?' },
   'routine check': { icon: 'command', question: 'Let this routine run checks without asking?' },
   'moving files to the trash': { icon: 'file', question: 'Move files to the trash?' },
   'opening a pull request': { icon: 'pull-request', question: 'Open a pull request?' },

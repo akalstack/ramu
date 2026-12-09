@@ -42,9 +42,7 @@ export function useToolSync() {
   }, [invoke])
   useEffect(() => {
     load()
-    const stops = (['toolSync:changed', 'plugins:changed', 'mcp:changed', 'memory:changed'] as const).map((channel) =>
-      on(channel, load),
-    )
+    const stops = (['toolSync:changed', 'mcp:changed', 'memory:changed'] as const).map((channel) => on(channel, load))
     return () => stops.forEach((stop) => stop())
   }, [load, on])
   return { status, reload: load }
@@ -332,7 +330,7 @@ export function RemoveElsewhere({ control }: { control: ReturnType<typeof useRem
   )
 }
 
-const SECTION: Record<ToolKind, 'plugins' | 'skills' | 'mcp'> = { plugin: 'plugins', skill: 'skills', mcp: 'mcp' }
+const SECTION: Record<ToolKind, 'skills' | 'mcp'> = { skill: 'skills', mcp: 'mcp' }
 
 /**
  * Sends each connected host the tools other connected hosts keep on it, when a host connects or a tool's hosts change.
@@ -349,7 +347,7 @@ export function ToolSyncDelivery() {
   const connectedKey = connected.map((computer) => computer.id).join(',')
   useEffect(() => {
     const stops = connected.flatMap((computer) =>
-      (['toolSync:changed', 'plugins:changed', 'mcp:changed', 'memory:changed'] as const).map((channel) =>
+      (['toolSync:changed', 'mcp:changed', 'memory:changed'] as const).map((channel) =>
         onHostEvent(computer.id, channel, () => setTick((value) => value + 1)),
       ),
     )

@@ -1,6 +1,3 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { ManagedSkill } from '@ramu/shared/types'
@@ -8,7 +5,7 @@ import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { HostCredentialStore } from '../src/credentials/store'
-import { PluginService } from '../src/plugins/service'
+import { ConnectorService } from '../src/connectors/service'
 import { McpConnectorService } from '../src/connectors/mcp/service'
 import { McpConnectorStorage } from '../src/connectors/mcp/storage'
 import type { ExternalMcpSession } from '../src/connectors/mcp/policy'
@@ -79,7 +76,7 @@ function fixture(fetcher: typeof fetch) {
   const state = new Map<string, unknown>()
   const vault = new Map<string, string>()
   const skills: ManagedSkill[] = []
-  let connectors: PluginService | undefined = undefined
+  let connectors: ConnectorService | undefined = undefined
   const upstream = vi.fn(async () => {
     throw new Error('A suite part never connects to a remote MCP server')
   })
@@ -91,11 +88,9 @@ function fixture(fetcher: typeof fetch) {
     (connection, session) => connectors!.suiteClient(connection, session.projectId),
   )
   cleanup.push(() => manager.close())
-  connectors = new PluginService({
+  connectors = new ConnectorService({
     getState: (key, fallback) => (state.has(key) ? (structuredClone(state.get(key)) as never) : fallback),
     setState: (key, value) => void state.set(key, structuredClone(value)),
-    dir: mkdtempSync(join(tmpdir(), 'ramu-suites-')),
-    ramuVersion: '2.0.0',
     skills: {
       list: () => skills,
       write: (skill) => {
@@ -115,8 +110,6 @@ function fixture(fetcher: typeof fetch) {
       remove: (id) => manager.remove(id),
       setSecret: (id, kind, name, value) => manager.setSecret(id, kind, name, value),
     },
-    rules: { save: () => ({}) as never, remove: () => {} },
-    projects: () => [],
     changed: () => {},
     credentials: new HostCredentialStore(async (_service, key) => ({
       setPassword: async (value) => void vault.set(key, value),
@@ -126,7 +119,6 @@ function fixture(fetcher: typeof fetch) {
     fetch: fetcher,
   })
   const service = connectors
-  cleanup.push(() => service.close())
   const handlers = registerMcpConnectorHandlers({
     getMcpConnector: () => manager,
     workspace,
@@ -153,7 +145,7 @@ describe('the built-in Google connector', () => {
   it('signs in once with the person’s own client, then gives each part its tools with sending on Ask', async () => {
     const api = googleApi()
     const h = fixture(api.fetcher)
-    const google = await h.connectors.addBuiltIn('google')
+    const google = await h.connectors.add('google')
     // One connector, one sign-in, a server per product, and its skill in the same tap.
     expect(google.credentials).toEqual([expect.objectContaining({ id: 'account', state: 'missing' })])
     expect(google.parts?.map((part) => [part.label, part.on])).toEqual([
@@ -165,7 +157,7 @@ describe('the built-in Google connector', () => {
       ['Slides', true],
     ])
     expect(h.skills.map((skill) => skill.name)).toEqual(['gmail-inbox-summary'])
-    expect(google.contents.credentials[0]).toMatchObject({ kind: 'sign-in', clientSecret: true })
+    expect(google.slots[0]).toMatchObject({ kind: 'sign-in', clientSecret: true })
 
     await expect(
       h.connectors.startSignIn(google.id, 'account', {
@@ -232,7 +224,7 @@ describe('the built-in Google connector', () => {
   it('turning Gmail off removes its tools and leaves Calendar working', async () => {
     const api = googleApi()
     const h = fixture(api.fetcher)
-    const added = await h.connectors.addBuiltIn('google')
+    const added = await h.connectors.add('google')
     const started = await h.connectors.startSignIn(added.id, 'account', {
       clientId: 'client',
       clientSecret: 'secret',
@@ -263,7 +255,7 @@ describe('the built-in Google connector', () => {
   it('gives the host’s mail watcher Gmail only while it is signed in and on', async () => {
     const api = googleApi()
     const h = fixture(api.fetcher)
-    const added = await h.connectors.addBuiltIn('google')
+    const added = await h.connectors.add('google')
     expect(await h.connectors.suiteParts(MAIL_SERVERS, null)).toEqual([])
     const started = await h.connectors.startSignIn(added.id, 'account', {
       clientId: 'client',
@@ -324,9 +316,9 @@ describe('the built-in Microsoft connector', () => {
       return json({ error: { message: 'Not mocked' } }, 404)
     })
     const h = fixture(fetcher)
-    const added = await h.connectors.addBuiltIn('microsoft')
+    const added = await h.connectors.add('microsoft')
     expect(added.parts?.map((part) => part.label)).toEqual(['Outlook', 'Calendar', 'OneDrive', 'SharePoint', 'Teams'])
-    expect(added.contents.credentials[0]).toMatchObject({ clientSecret: false })
+    expect(added.slots[0]!.clientSecret).toBeUndefined()
     const started = await h.connectors.startSignIn(added.id, 'account', {
       clientId: '00000000-0000-0000-0000-000000000000',
       redirectUri: 'http://localhost:7417/plugin/callback',

@@ -12,7 +12,7 @@ import type { ArtifactAccount, ArtifactInfo } from '@ramu/shared/artifacts'
 import { cut, list, record, string, type SuiteApi, type SuitePart } from '../connectors/suites/suite'
 import { CALENDAR_SERVERS, MAIL_SERVERS } from '../connectors/suites/watch'
 
-/** One part of a signed-in suite, as `PluginService.suiteParts` lists it, with the account it reads. */
+/** One part of a signed-in suite, as `ConnectorService.suiteParts` lists it, with the account it reads. */
 export interface PageAccountPart {
   /** The connector's id: what a grant names. */
   id: string

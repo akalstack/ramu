@@ -284,16 +284,16 @@ async function readPageFolder(ctx: HandlerContext, artifactId: string, path: str
 
 /** Every signed-in Google or Microsoft mail and calendar part, each with its connector id and account address. */
 async function accountParts(ctx: HandlerContext): Promise<PageAccountPart[]> {
-  const plugins = ctx.plugins
-  if (!plugins) throw new Error('Update this host for artifacts that read mail or calendar.')
-  const installed = plugins.list()
-  const parts = await plugins.suiteParts([...MAIL_SERVERS, ...CALENDAR_SERVERS], null)
+  const connectors = ctx.connectors
+  if (!connectors) throw new Error('Update this host for artifacts that read mail or calendar.')
+  const installed = connectors.list()
+  const parts = await connectors.suiteParts([...MAIL_SERVERS, ...CALENDAR_SERVERS], null)
   return parts.map((entry) => {
     const id = entry.source.split(':')[0]!
-    const plugin = installed.find((item) => item.id === id)
+    const connector = installed.find((item) => item.id === id)
     return {
       id,
-      account: plugin?.credentials.find((slot) => slot.account)?.account ?? entry.part.label,
+      account: connector?.credentials.find((slot) => slot.account)?.account ?? entry.part.label,
       part: entry.part,
       api: entry.api,
     }
@@ -466,7 +466,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
     /** The Google and Microsoft accounts a page may be granted for mail or calendar. */
     'artifacts.accounts': {
       args: z.tuple([]),
-      run: async () => (ctx.plugins ? pageAccounts(await accountParts(ctx)) : []),
+      run: async () => (ctx.connectors ? pageAccounts(await accountParts(ctx)) : []),
     },
     'artifacts.exists': { args: z.tuple([id]), run: (artifactId: string) => need().pages.has(artifactId) },
     'artifacts.versions': { args: z.tuple([id]), run: (artifactId: string) => need().pages.versions(artifactId) },

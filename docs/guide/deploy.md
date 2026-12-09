@@ -1,6 +1,6 @@
 # Deploying an app
 
-Agents deploy a project to a hosting platform on your own account. The app, its deployments, its database and their billing stay with the platform, and the repository stays a normal Git repository. Ramu has no code for any platform: an agent picks the platform, installs its [plugin](plugins.md) when one helps (`plugin_search`, `plugin_install`) and deploys with the plugin's MCP tools or the platform's CLI. Ramu keeps what an agent shouldn't decide alone: going to production, the migrations before it, and watching the result.
+Agents deploy a project to a hosting platform on your own account. The app, its deployments, its database and their billing stay with the platform, and the repository stays a normal Git repository. Ramu has no code for any platform: an agent picks the platform and deploys with the platform's CLI or its MCP server ([Connectors](connectors.md)). Ramu keeps what an agent shouldn't decide alone: going to production, the migrations before it, and watching the result.
 
 ## The Live card
 
@@ -33,15 +33,14 @@ On the phone the menu has the switches, **Check it daily** and **Stop running on
 
 ## Signing in to a platform
 
-The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Settings → Connectors and skills → Connectors**; the agent never sees it.
+The agent signs in the way the platform's CLI or MCP server says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)).
 
 ## Deploying
 
-Ask the project's agent to deploy. It writes the platform's own setup (`vercel.json`, `netlify.toml`, `railway.json`, `fly.toml`, `wrangler.jsonc`), commits it like any change, then deploys with the plugin's MCP tools or the platform's CLI. Ramu recognises a deploy from the action itself, the same way on every path: a command in the agent's shell (also through `npx`, `pnpm dlx`, `bunx`, a `bash -c` line or a chain with `&&`), a CLI run through `platform_cli`, or an MCP tool whose name says deploy, redeploy, rollback or promote (or creates a deployment) and isn't marked read-only.
+Ask the project's agent to deploy. It writes the platform's own setup (`vercel.json`, `netlify.toml`, `railway.json`, `fly.toml`, `wrangler.jsonc`), commits it like any change, then deploys with the platform's CLI or its MCP tools. Ramu recognises a deploy from the action itself, the same way on every path: a command in the agent's shell (also through `npx`, `pnpm dlx`, `bunx`, a `bash -c` line or a chain with `&&`) or an MCP tool whose name says deploy, redeploy, rollback or promote (or creates a deployment) and isn't marked read-only.
 
 - **Previews follow the normal rules.** `vercel deploy`, `netlify deploy`, `wrangler versions upload`, `wrangler pages deploy --branch …`, `firebase hosting:channel:deploy`, or a deploy tool whose arguments name a preview, staging or development target runs or asks like any other command in the thread's access mode.
 - **Production asks first, in every access mode.** `vercel --prod`, `vercel promote` or `rollback`, `netlify deploy --prod`, `wrangler deploy`, `railway up`, `fly deploy`, `supabase db push`, `firebase deploy`, `gcloud run deploy`, and any other deploy tool show a card naming the action. **Allow once** allows that one deploy. **Allow production deploys in this thread** allows the rest of this thread's production deploys until it ends or Ramu restarts. No saved project or user rule lets a production deploy through, and an MCP tool set to **Allow** still asks. A refusal is final for that request. The one exception is a thread [shipping](git-hosting.md#shipping-a-change) to **Live in production**: once you have allowed a project's first production deploy, its later ones run without the card unless **Deploy to production without asking again** is off for the project.
-- **Through `platform_cli`** (Fly.io), the CLI runs in the thread's checkout with the token in its environment, never in its arguments, and the token shows as `[token]` in anything the CLI prints. The CLI gets its own home folder, so your own CLI login isn't read or changed. Commands that only read (such as `status`, `logs` and `--help`) run straight away. Every other command shows a card naming it.
 
 Where Ramu sees the action:
 

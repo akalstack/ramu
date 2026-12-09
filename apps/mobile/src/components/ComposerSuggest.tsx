@@ -169,7 +169,7 @@ export function useComposerSuggest({
               description: say('Show MCP connection status'),
               kind: 'Command' as const,
               // The thread's own servers, where one is signed in, as the desktop's /mcp opens.
-              run: onMcp ?? go({ pathname: '/settings/[section]', params: { section: 'plugins' } }),
+              run: onMcp ?? go({ pathname: '/settings/[section]', params: { section: 'connectors' } }),
             },
             ...(compact
               ? [

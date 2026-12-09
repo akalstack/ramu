@@ -1,4 +1,4 @@
-import type { InstalledPlugin } from '@ramu/shared/plugins'
+import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import type { ManagedSkill } from '@ramu/shared/types'
 import type { ToolSettingsSection } from './openToolSettings'
@@ -9,22 +9,17 @@ export const learnedByRamu = (skill: ManagedSkill) =>
 
 /**
  * How many each tab of Connectors and skills holds, as its own list counts them: built-in connectors signed in,
- * MCP servers added (an identity's split copy is part of its server), plugins installed, and skills in use (a learned
+ * MCP servers added (an identity's split copy is part of its server), and skills in use (a learned
  * skill that was turned off or archived is not). A tab whose list has not loaded has no count.
  */
 export function toolTabCounts(lists: {
-  plugins?: readonly InstalledPlugin[]
+  connectors?: readonly InstalledConnector[]
   mcp?: Pick<McpConnectorManagement, 'connections'>
   skills?: readonly ManagedSkill[]
 }): Partial<Record<ToolSettingsSection, number>> {
-  const { plugins, mcp, skills } = lists
+  const { connectors, mcp, skills } = lists
   return {
-    ...(plugins
-      ? {
-          connectors: plugins.filter((entry) => entry.source.kind === 'built-in').length,
-          plugins: plugins.filter((entry) => entry.source.kind !== 'built-in').length,
-        }
-      : {}),
+    ...(connectors ? { connectors: connectors.length } : {}),
     ...(mcp ? { mcp: mcp.connections.filter((entry) => !entry.connection.split).length } : {}),
     ...(skills ? { skills: skills.filter((skill) => !learnedByRamu(skill) || skill.status === 'active').length } : {}),
   }

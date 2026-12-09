@@ -31,7 +31,7 @@ export function useHostGrants(hostId: string): [HostGrants, () => void] {
     void Promise.all([
       ask(() => store.invoke(hostId, 'computer.status')),
       ask(() => store.invoke(hostId, 'testDevices.status')),
-      ask(() => store.invoke(hostId, 'plugins.list')),
+      ask(() => store.invoke(hostId, 'connectors.list')),
       ask(() => store.invoke(hostId, 'channels.list')),
     ]).then(([computer, devices, connectors, channels]) =>
       setState({
@@ -43,16 +43,14 @@ export function useHostGrants(hostId: string): [HostGrants, () => void] {
         testDevices: devices && { enabled: devices.enabled, installed: devices.installed },
         connectors:
           connectors &&
-          connectors
-            .filter((entry) => entry.source.kind === 'built-in')
-            .map((connector) => ({
-              id: connector.id,
-              name: connector.name,
-              enabled: connector.enabled,
-              needsSignIn:
-                !!connector.accounts?.some((account) => !account.signedIn) ||
-                connector.credentials.some((credential) => credential.state !== 'saved'),
-            })),
+          connectors.map((connector) => ({
+            id: connector.id,
+            name: connector.name,
+            enabled: connector.enabled,
+            needsSignIn:
+              connector.accounts.some((account) => !account.signedIn) ||
+              connector.credentials.some((credential) => credential.state !== 'saved'),
+          })),
         channels:
           channels &&
           channels.channels.map((channel) => ({
@@ -112,7 +110,7 @@ export function GrantSettings({ host, locked }: { host: Host; locked: boolean })
     const control = grant.control
     const call = (value: boolean) =>
       control.kind === 'connector'
-        ? store.invoke(hostId, 'plugins.setEnabled', control.id, value)
+        ? store.invoke(hostId, 'connectors.setEnabled', control.id, value)
         : control.kind === 'call'
           ? store.invoke(hostId, control.method, value)
           : Promise.resolve()

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { openLink } from '../../runtime/feedback'
 import { ConnectorSettings } from '../../components/ConnectorSettings'
-import { PluginSettings } from '../../components/PluginSettings'
 import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
@@ -24,10 +23,6 @@ import { useHostSettings } from '../../runtime/useHostSettings'
 import { translate } from '@ramu/shared/i18n'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
 import { OPEN_ON_KEY, openOnOf, type OpenOn } from '../../runtime/openOn'
-import { LANGUAGE_PACK_KEY, languageName } from '../../runtime/languagePacks'
-import { usePluginLanguages } from '../../components/PluginLanguages'
-import { saveLanguagePack } from '../../storage'
-import { setEnglishOverlay } from '@ramu/shared/i18n'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import { ago, useT, useSay } from '../../i18n'
@@ -132,79 +127,20 @@ function AppearancePage() {
   )
 }
 
-/**
- * English, Indonesian and the languages the hosts' plugins add, by their own name. A chosen plugin language whose plugin
- * is gone still shows as chosen, in English meanwhile, until another is picked, as on the desktop.
- */
+/** English or Indonesian, each by its own name. */
 function LanguageChoice() {
-  const say = useSay()
-  const { c } = useTheme()
-  const { language, setLanguage, drafts, setDraft } = useStore()
-  const offered = usePluginLanguages() ?? []
-  const chosenPack = drafts[LANGUAGE_PACK_KEY] ?? ''
-  const packs = [
-    ...offered.map((pack) => ({
-      code: pack.code,
-      label: say('{name} · from the {plugin} plugin', { name: languageName(pack.code), plugin: pack.plugin }),
-      pack,
-    })),
-    ...(chosenPack && !offered.some((pack) => pack.code === chosenPack)
-      ? [
-          {
-            code: chosenPack,
-            label: say('{name} · plugin not installed', { name: languageName(chosenPack) }),
-            pack: null,
-          },
-        ]
-      : []),
-  ]
-  const choose = (next: Language) => {
-    setEnglishOverlay(null)
-    saveLanguagePack(null)
-    setDraft(LANGUAGE_PACK_KEY, '')
-    setLanguage(next)
-  }
-  if (!packs.length)
-    return (
-      <Card style={{ marginHorizontal: space.l }}>
-        <Segmented<Language>
-          style={{ margin: space.m }}
-          value={language}
-          onChange={choose}
-          options={[
-            { key: 'en', label: 'English' },
-            { key: 'id', label: 'Bahasa Indonesia' },
-          ]}
-        />
-      </Card>
-    )
-  const rows = [
-    { key: 'en', label: 'English', selected: !chosenPack && language === 'en', pick: () => choose('en') },
-    { key: 'id', label: 'Bahasa Indonesia', selected: !chosenPack && language === 'id', pick: () => choose('id') },
-    ...packs.map(({ code, label, pack }) => ({
-      key: `pack:${code}`,
-      label,
-      selected: chosenPack === code,
-      pick: () => {
-        // A plugin language falls back to English, not to Indonesian, for text it does not translate.
-        setEnglishOverlay(pack?.strings ?? null)
-        saveLanguagePack(pack)
-        setLanguage('en')
-        setDraft(LANGUAGE_PACK_KEY, code)
-      },
-    })),
-  ]
+  const { language, setLanguage } = useStore()
   return (
     <Card style={{ marginHorizontal: space.l }}>
-      {rows.map((row, index) => (
-        <View key={row.key}>
-          {index ? <Divider inset={space.l} /> : null}
-          <Row accessibilityState={{ selected: row.selected }} onPress={row.pick}>
-            <T style={{ flex: 1 }}>{row.label}</T>
-            {row.selected ? <Check size={18} color={c.accent} /> : null}
-          </Row>
-        </View>
-      ))}
+      <Segmented<Language>
+        style={{ margin: space.m }}
+        value={language}
+        onChange={setLanguage}
+        options={[
+          { key: 'en', label: 'English' },
+          { key: 'id', label: 'Bahasa Indonesia' },
+        ]}
+      />
     </Card>
   )
 }
@@ -566,7 +502,7 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
   git: 'Access tokens are added in Ramu on the host.',
 }
 
-/** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, plugins, connectors…). */
+/** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
 const SECTION_PANELS = new Set<string>([
   'account',
   'providers',
@@ -574,7 +510,6 @@ const SECTION_PANELS = new Set<string>([
   'git',
   'agent-setup',
   'connectors',
-  'plugins',
   'skills',
   'identities',
   'models',
@@ -639,7 +574,6 @@ export default function SettingsSectionPage() {
         {id === 'skills' ? <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} /> : null}
         {id === 'connectors' ? <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} /> : null}
         {id === 'connectors' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
-        {id === 'plugins' ? <PluginSettings key={`PluginSettings:${selected}`} hostId={selected} /> : null}
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}

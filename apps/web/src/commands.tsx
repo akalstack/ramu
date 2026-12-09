@@ -569,12 +569,6 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => openToolSettings('connectors'),
     },
     {
-      id: 'view.plugins',
-      title: t('Show plugins'),
-      category: t('View'),
-      run: () => openToolSettings('plugins'),
-    },
-    {
       id: 'view.skills',
       title: t('Show skills'),
       category: t('View'),

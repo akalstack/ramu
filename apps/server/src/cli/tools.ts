@@ -1,4 +1,4 @@
-// `ramu tools`: plugins, skills and MCP servers other hosts sent here, reviewed in this terminal.
+// `ramu tools`: skills and MCP servers other hosts sent here, reviewed in this terminal.
 import { confirm, isCancel, password } from '@clack/prompts'
 import { defineCommand } from 'citty'
 import { createInterface } from 'node:readline/promises'
@@ -46,7 +46,7 @@ function action(name: 'list' | 'install' | 'remove' | 'dismiss' | 'sign-in', des
 }
 
 export const toolsCommand = defineCommand({
-  meta: { name: 'tools', description: 'Plugins, skills and MCP servers your other hosts sent here to review' },
+  meta: { name: 'tools', description: 'Skills and MCP servers your other hosts sent here to review' },
   default: 'list',
   subCommands: {
     list: action('list', 'List what is waiting here (the default)'),

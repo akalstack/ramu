@@ -1,29 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
-import { DEFAULT_PLUGIN_INDEX, CLAUDE_PLUGIN_INDEX, type PluginListing } from '@ramu/shared/plugins'
-import type { StackId } from '@ramu/shared/stacks'
-import { ToolSuggestions, agentSuggestion, type ToolSuggestionsHost } from '../src/plugins/toolSuggestions'
-
-const listing = (name: string, extra: Partial<PluginListing> = {}): PluginListing => ({
-  index: DEFAULT_PLUGIN_INDEX,
-  indexName: 'ramu-plugins',
-  name,
-  description: `${name} for agents`,
-  source: `https://github.com/example/${name}`,
-  commit: null,
-  byRamu: false,
-  signed: false,
-  stacks: [],
-  keywords: [],
-  category: null,
-  picture: null,
-  installed: false,
-  alternatives: [],
-  companion: null,
-  kinds: null,
-  runsCode: null,
-  ...extra,
-})
+import { ToolSuggestions, agentSuggestion, type ToolSuggestionsHost } from '../src/toolSuggestions'
 
 const owner = { canTurnOn: true, canAnswer: true }
 
@@ -38,11 +15,6 @@ function setup(options: { store?: Map<string, unknown> } = {}) {
       ['s3', { taskId: 't3', projectId: 'p2', cwd: '/work/blog' }],
     ]),
     connections: [] as ReturnType<ToolSuggestionsHost['connections']>,
-    plugins: [] as ReturnType<ToolSuggestionsHost['plugins']>,
-    listings: [] as PluginListing[],
-    listingReads: 0,
-    github: false,
-    stacks: new Map<string, StackId>(),
     skills: [] as ReturnType<ToolSuggestionsHost['skills']>,
     directory: [] as { source: string; name: string }[],
   }
@@ -52,14 +24,8 @@ function setup(options: { store?: Map<string, unknown> } = {}) {
     enabled: () => state.enabled,
     session: (id) => state.sessions.get(id) ?? null,
     connections: () => state.connections,
-    plugins: () => state.plugins,
     skills: () => state.skills,
-    listings: () => state.listings,
-    readListings: () => void state.listingReads++,
-    browse: async (query) => state.listings.filter((entry) => entry.name.includes(query)),
     findSkill: async (source, name) => state.directory.some((skill) => skill.source === source && skill.name === name),
-    githubSignedIn: async () => state.github,
-    stackOf: (cwd) => state.stacks.get(cwd) ?? null,
     show: (sessionId, cardId) => void shown.push({ sessionId, cardId }),
     changed: () => {},
   }
@@ -118,34 +84,47 @@ describe('suggesting a tool from a link', () => {
     expect(shown).toHaveLength(2)
   })
 
-  it('never suggests a server already added, or one whose plugin is installed', () => {
+  it('never suggests a server already added', () => {
     const { service, shown, state } = setup()
     state.connections = [
       { id: 'c1', url: 'https://mcp.figma.com/mcp/?utm_source=x', status: 'disabled', granted: false },
     ]
     service.observe('s1', user('https://www.figma.com/design/abc'))
-    state.plugins = [{ id: 'p', name: 'notion', needsSetup: false }]
-    service.observe('s1', user('https://www.notion.so/acme/Plan'))
     expect(shown).toHaveLength(0)
   })
 
-  it('suggests GitHub’s plugin for an issue link only when Ramu has no GitHub sign-in', async () => {
-    const signedIn = setup()
-    signedIn.state.github = true
-    signedIn.state.listings = [listing('github', { index: CLAUDE_PLUGIN_INDEX })]
-    signedIn.service.observe('s1', user('Fix https://github.com/acme/shop/issues/7'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(signedIn.shown).toHaveLength(0)
-
-    const signedOut = setup()
-    signedOut.state.listings = [listing('github', { index: CLAUDE_PLUGIN_INDEX })]
-    signedOut.service.observe('s1', user('Fix https://github.com/acme/shop/issues/7'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(signedOut.service.get(signedOut.shown[0]!.cardId, owner)?.card).toMatchObject({
-      tool: { kind: 'plugin', name: 'github' },
-      title: 'GitHub',
-    })
+  it('suggests nothing for a GitHub issue link, which Ramu reaches itself', () => {
+    const { service, shown } = setup()
+    service.observe('s1', user('Fix https://github.com/acme/shop/issues/7'))
+    expect(shown).toHaveLength(0)
   })
+})
+
+it('leaves out a plugin card an older Ramu kept, so it neither shows nor holds back a new card', () => {
+  const store = new Map<string, unknown>([
+    [
+      'tool-suggestion-cards',
+      [
+        {
+          id: 'old',
+          sessionId: 's1',
+          taskId: 't1',
+          projectId: 'p1',
+          tool: { kind: 'plugin', index: 'https://github.com/akalstack/ramu-plugins', name: 'fly-cli' },
+          title: 'Fly cli',
+          description: '',
+          signIn: false,
+          reason: { kind: 'stack', stack: 'astro' },
+          dismissed: false,
+          createdAt: 1,
+        },
+      ],
+    ],
+  ])
+  const { service, shown } = setup({ store })
+  expect(service.get('old', owner)).toBeNull()
+  service.observe('s1', user('https://www.figma.com/design/abc'))
+  expect(shown).toHaveLength(1)
 })
 
 describe('Not now', () => {
@@ -163,25 +142,8 @@ describe('Not now', () => {
   })
 })
 
-describe('the project’s stack', () => {
-  it('suggests the one plugin made for it, reading the indexes first when none are read yet', () => {
-    const { service, shown, state } = setup()
-    state.stacks.set('/work/shop', 'django')
-    service.observe('s1', user('Hello'))
-    expect(state.listingReads).toBe(1)
-    expect(shown).toHaveLength(0)
-    state.listings = [listing('django-deploy', { stacks: ['django'] })]
-    service.observe('s1', user('Again'))
-    expect(service.get(shown[0]!.cardId, owner)?.card).toMatchObject({
-      tool: { kind: 'plugin', name: 'django-deploy' },
-      reason: { kind: 'stack', stack: 'django' },
-      title: 'Django deploy',
-    })
-  })
-})
-
 describe('the card’s state', () => {
-  it('follows the tool through Customize: added, signing in, on; and a plugin that still needs its key', () => {
+  it('follows the tool through Customize: added, signing in, on', () => {
     const { service, shown, state } = setup()
     service.observe('s1', user('https://www.figma.com/design/abc'))
     const id = shown[0]!.cardId
@@ -191,12 +153,6 @@ describe('the card’s state', () => {
     expect(service.get(id, owner)?.status).toEqual({ state: 'added', connectionId: 'c1' })
     state.connections = [{ id: 'c1', url: 'https://mcp.figma.com/mcp', status: 'connected', granted: true }]
     expect(service.get(id, owner)?.status).toEqual({ state: 'on' })
-
-    state.stacks.set('/work/blog', 'astro')
-    state.listings = [listing('fly-cli', { stacks: ['astro'] })]
-    service.observe('s3', user('Deploy'))
-    state.plugins = [{ id: 'plugin-1', name: 'fly-cli', needsSetup: true }]
-    expect(service.get(shown[1]!.cardId, owner)?.status).toEqual({ state: 'needs-setup', pluginId: 'plugin-1' })
   })
 
   it('turns every card off with the setting, and suggests nothing while it is off', () => {
@@ -232,18 +188,15 @@ describe('tool_suggest', () => {
   it('accepts catalog names only, never an address or a command', () => {
     expect(agentSuggestion.safeParse({ kind: 'mcp', name: 'figma' }).success).toBe(true)
     expect(agentSuggestion.safeParse({ kind: 'mcp', name: 'https://evil.example/mcp' }).success).toBe(false)
-    expect(agentSuggestion.safeParse({ kind: 'plugin', name: '--upload-pack=touch x' }).success).toBe(false)
+    expect(agentSuggestion.safeParse({ kind: 'plugin', name: 'fly-cli' }).success).toBe(false)
     expect(agentSuggestion.safeParse({ kind: 'skill', source: 'https://evil.example/x', name: 'a' }).success).toBe(
       false,
     )
     expect(agentSuggestion.safeParse({ kind: 'stdio', command: 'rm' }).success).toBe(false)
   })
 
-  it('takes a plugin or a skill only as its catalog lists it', async () => {
+  it('takes a skill only as its catalog lists it', async () => {
     const { service, state } = setup()
-    await expect(service.suggest('s1', { kind: 'plugin', name: 'made-up' }, because, 'project')).rejects.toThrow(
-      'The plugin directory does not list made-up',
-    )
     await expect(
       service.suggest('s1', { kind: 'skill', source: 'acme/skills', name: 'deploy' }, because, 'project'),
     ).rejects.toThrow('skills.sh lists no skill deploy in acme/skills')

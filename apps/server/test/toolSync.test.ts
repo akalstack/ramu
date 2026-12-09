@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
-import type { InstalledPlugin } from '@ramu/shared/plugins'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { toolKey } from '@ramu/shared/toolSync'
 import { registerToolSyncHandlers } from '../src/ipc/handlers/toolSync'
@@ -45,24 +44,6 @@ const repository = (remote: string) => {
   return root
 }
 
-const plugin = (overrides: Partial<InstalledPlugin> = {}): InstalledPlugin =>
-  ({
-    id: 'p1',
-    name: 'linear',
-    source: {
-      kind: 'git',
-      location: 'https://github.com/linear/plugin',
-      path: '',
-      commit: 'abc1234',
-      index: null,
-      signedBy: null,
-    },
-    scope: { kind: 'all' },
-    mcpConnections: [{ name: 'linear', id: 'c-linear' }],
-    credentials: [{ id: 'token', label: 'API key', state: 'saved', account: 'me', identities: [] }],
-    ...overrides,
-  }) as InstalledPlugin
-
 const connection = (
   id: string,
   transport: McpConnectorManagement['connections'][number]['connection']['transport'],
@@ -101,9 +82,8 @@ const sources = (workspace = appState()): ToolSources => {
   const home = process.env.HOME ?? '/home/me'
   return {
     workspace,
-    plugins: {
-      list: () => [plugin(), plugin({ id: 'p2', name: 'mine', source: { ...plugin().source, kind: 'folder' } })],
-    },
+    // Linear's built-in connector owns its server, which stays with the connector.
+    connectors: { list: () => [{ mcpConnections: [{ id: 'c-linear' }] }] },
     getMcpConnector: () => ({
       list: () =>
         ({
@@ -140,9 +120,7 @@ const sources = (workspace = appState()): ToolSources => {
 describe('tools across hosts on the server', () => {
   it('exports setup without secrets, and says what stays', () => {
     const { tools, skipped } = portableTools(sources())
-    expect(tools.map((tool) => `${tool.kind}:${tool.name}`)).toEqual(['plugin:linear', 'skill:written', 'mcp:docs'])
-    const linear = tools.find((tool) => tool.kind === 'plugin')!
-    expect(linear.kind === 'plugin' && linear.servers).toEqual({ linear: { list_issues: 'allow' } })
+    expect(tools.map((tool) => `${tool.kind}:${tool.name}`)).toEqual(['skill:written', 'mcp:docs'])
     const docs = tools.find((tool) => tool.kind === 'mcp')!
     expect(docs.kind === 'mcp' && docs.transport).toEqual({
       type: 'http',
@@ -152,7 +130,6 @@ describe('tools across hosts on the server', () => {
     expect(docs.kind === 'mcp' && docs.tools).toEqual({ search: 'allow', write: 'ask' })
     expect(JSON.stringify(tools)).not.toContain('ref-1')
     expect(skipped).toEqual([
-      { kind: 'plugin', name: 'mine', reason: 'folder' },
       { kind: 'skill', name: 'per-project', reason: 'project' },
       { kind: 'mcp', name: 'local', reason: 'folder' },
     ])
@@ -162,14 +139,13 @@ describe('tools across hosts on the server', () => {
     const laptop = portableTools(sources()).tools
     const workspace = appState()
     const empty: ToolSources = { workspace }
-    expect(receiveTools(empty, laptop, 'laptop')).toBe(3)
+    expect(receiveTools(empty, laptop, 'laptop')).toBe(2)
     expect(waitingTools(empty).map((entry) => [entry.key, entry.state, entry.from])).toEqual([
-      ['plugin:linear', 'new', 'laptop'],
       ['skill:written', 'new', 'laptop'],
       ['mcp:docs', 'new', 'laptop'],
     ])
     dismissTool(workspace, 'skill:written')
-    expect(waitingTools(empty)).toHaveLength(2)
+    expect(waitingTools(empty)).toHaveLength(1)
     // Sent again unchanged, a dismissed tool stays dismissed and waiting ones are not news; a changed one comes back.
     expect(receiveTools(empty, laptop, 'laptop')).toBe(0)
     const edited = laptop.map((tool) => (tool.kind === 'skill' ? { ...tool, content: 'New steps' } : tool))
@@ -183,22 +159,22 @@ describe('tools across hosts on the server', () => {
 
   it('drops a host choice for a tool that is no longer here', () => {
     const workspace = appState()
-    workspace.setAppState('tool-sync-availability', { 'plugin:linear': { all: true }, 'plugin:gone': { all: true } })
-    expect(toolSyncStatus(sources(workspace)).availability).toEqual({ 'plugin:linear': { all: true } })
+    workspace.setAppState('tool-sync-availability', { 'mcp:docs': { all: true }, 'plugin:gone': { all: true } })
+    expect(toolSyncStatus(sources(workspace)).availability).toEqual({ 'mcp:docs': { all: true } })
   })
 
   it('asks to remove a tool only while this host has it, and tells hosts that connect later', () => {
     const laptop = sources()
     const tools = portableTools(laptop).tools
     const home = sources()
-    expect(receiveTools(home, tools, 'laptop', true)).toBe(3)
-    expect(waitingTools(home).map((entry) => entry.state)).toEqual(['remove', 'remove', 'remove'])
+    expect(receiveTools(home, tools, 'laptop', true)).toBe(2)
+    expect(waitingTools(home).map((entry) => entry.state)).toEqual(['remove', 'remove'])
     // A host without the tool has nothing to remove.
     expect(receiveTools({ workspace: appState() }, tools, 'laptop', true)).toBe(0)
-    laptop.workspace.setAppState('tool-sync-availability', { 'plugin:linear': { all: true } })
-    expect(removeEverywhere(laptop, 'plugin:linear')).toBe(true)
-    const status = toolSyncStatus({ ...laptop, plugins: { list: () => [] } })
-    expect(Object.keys(status.removed)).toEqual(['plugin:linear'])
+    laptop.workspace.setAppState('tool-sync-availability', { 'mcp:docs': { all: true } })
+    expect(removeEverywhere(laptop, 'mcp:docs')).toBe(true)
+    const status = toolSyncStatus({ ...laptop, getMcpConnector: undefined })
+    expect(Object.keys(status.removed)).toEqual(['mcp:docs'])
     expect(status.availability).toEqual({})
     // Installed here again, it is no longer asked to be removed elsewhere.
     expect(toolSyncStatus(laptop).removed).toEqual({})
@@ -257,20 +233,14 @@ describe('tools across hosts on the server', () => {
   it('takes from another host only what is meant for this one, and tells it nothing about this host', () => {
     const laptop = sources()
     const workspace = appState()
-    setToolAvailability(laptop.workspace, 'plugin:linear', { all: true })
+    setToolAvailability(laptop.workspace, 'mcp:docs', { all: true })
     setToolAvailability(laptop.workspace, 'skill:written', { hosts: ['someone-else'] })
     const offer = toolOffer(laptop)!
-    expect(offer.tools.map((entry) => toolKey(entry.tool))).toEqual(['plugin:linear', 'skill:written'])
+    expect(offer.tools.map((entry) => toolKey(entry.tool))).toEqual(['mcp:docs', 'skill:written'])
     const reply = acceptOffer({ workspace }, offer)
     expect(reply).toEqual({ hostId: expect.any(String), hostName: expect.any(String), received: 1 })
-    expect(waitingTools({ workspace }).map((entry) => entry.key)).toEqual(['plugin:linear'])
+    expect(waitingTools({ workspace }).map((entry) => entry.key)).toEqual(['mcp:docs'])
     expect(acceptOffer({ workspace }, offer).received).toBe(0)
-    // An identity's plugin on All your hosts waits only where that identity is.
-    const work = { ...offer, tools: [{ ...offer.tools[0]!, tool: { ...offer.tools[0]!.tool, identityId: 'work' } }] }
-    const other = appState()
-    expect(acceptOffer({ workspace: other }, work).received).toBe(0)
-    const withWork = { workspace: other, identities: { settings: () => ({ identities: [{ id: 'work' }] }) } }
-    expect(acceptOffer(withWork, work).received).toBe(1)
   })
 
   it('sends a project’s skill to the host with a project on the same remote, for that project', () => {
@@ -285,32 +255,16 @@ describe('tools across hosts on the server', () => {
     expect(receiveTools({ workspace: appState() }, [project!], 'laptop')).toBe(0)
   })
 
-  it('finds the skills a thread opened and the plugin command lines it ran', () => {
+  it('finds the skills a thread opened, leaving out a connector’s own', () => {
     const events = [
       { kind: 'tool-use', toolUseId: '1', name: 'Skill', summary: '', input: '{"skill":"ramu-written"}' },
-      {
-        kind: 'tool-use',
-        toolUseId: '2',
-        name: 'Bash',
-        summary: '',
-        toolKind: 'execute',
-        input: '{"command":"linear issue list"}',
-      },
-      {
-        kind: 'tool-use',
-        toolUseId: '3',
-        name: 'Bash',
-        summary: '',
-        toolKind: 'execute',
-        input: '{"command":"echo linearity"}',
-      },
+      { kind: 'tool-use', toolUseId: '2', name: 'Skill', summary: '', input: '{"skill":"ramu-gmail-inbox-summary"}' },
     ] as AgentEvent[]
-    const used = toolsUsedIn(
-      events,
-      [{ id: 'p1', name: 'linear', contents: { cli: { binaries: ['linear'], npx: null, reads: [] } } as never }],
-      [skill({ name: 'written' }), skill({ name: 'writ' })],
-    )
-    expect([...used.skills]).toEqual(['written'])
-    expect([...used.plugins]).toEqual(['linear'])
+    const fromConnector = skill({
+      name: 'gmail-inbox-summary',
+      installation: { source: 'plugin:google', skill: 'x', cliVersion: '1', markdown: '', files: {} },
+    })
+    const used = toolsUsedIn(events, [skill({ name: 'written' }), skill({ name: 'writ' }), fromConnector])
+    expect([...used]).toEqual(['written'])
   })
 })

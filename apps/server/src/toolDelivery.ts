@@ -6,7 +6,7 @@ import { recogniseHost, toolOffer, type ToolSources } from './toolSync'
 
 /** Often enough that a host that was asleep gets the tools soon after it wakes. */
 const EVERY_MS = 30 * 60_000
-/** Changes come in bursts (a plugin installs its servers and skills); one offer follows the last of them. */
+/** Changes come in bursts (a connector adds its servers and skills); one offer follows the last of them. */
 const SETTLE_MS = 5_000
 
 const answer = z.object({

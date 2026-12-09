@@ -6,7 +6,7 @@ import { list, record, segment, string, type SuiteApi, type SuitePart } from './
 import { GMAIL } from './google'
 import { GRAPH } from './microsoft'
 
-/** One part that is on and signed in, as `PluginService.suiteParts` lists it. */
+/** One part that is on and signed in, as `ConnectorService.suiteParts` lists it. */
 export interface WatchedPart {
   source: string
   part: SuitePart

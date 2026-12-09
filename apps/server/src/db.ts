@@ -2,6 +2,7 @@
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, join } from 'node:path'
+import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
 import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
 
@@ -108,12 +109,60 @@ const MIGRATIONS: Migration[] = [
   },
   // Ramu is threads only: the main chat, its topics and the morning brief are gone. Their threads stay as ordinary
   // threads; only the tables and keys that marked them as chats go, and the brief's state with the mail it read.
-  // Abilities are gone too, so their kept live checks go with them.
-  (db) =>
+  // Abilities are gone too, so their kept live checks go with them. Plugins are gone: Ramu's built-in connectors keep
+  // their records, keys and parts under their own key.
+  (db) => {
     db.exec(
       "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key IN ('ramu-chat', 'morning-brief', 'morning-brief-accounts', 'ability-checks', 'ability-mcp-checks') OR key LIKE 'chat-cleared:%'",
-    ),
+    )
+    keepConnectors(db)
+  },
 ]
+
+/**
+ * Moves the built-in connectors out of the installed-plugin records into their own, and drops the rest: the other
+ * plugins' records and the key indexes only they used. The MCP servers, skills and rules a plugin added stay as the
+ * person's own, so nothing a thread uses disappears; the keys themselves stay in the credential store, unread.
+ */
+function keepConnectors(db: DatabaseSync) {
+  const row = db.prepare("SELECT value FROM app_state WHERE key = 'plugins:v1'").get() as { value: string } | undefined
+  let plugins: unknown[] = []
+  try {
+    const saved = row ? (JSON.parse(row.value) as { plugins?: unknown }) : null
+    plugins = Array.isArray(saved?.plugins) ? saved.plugins : []
+  } catch {
+    // An unreadable record keeps nothing.
+  }
+  const drop = db.prepare("DELETE FROM app_state WHERE key LIKE 'plugin-credential:' || ? || ':%'")
+  const connectors: unknown[] = []
+  for (const plugin of plugins) {
+    if (!plugin || typeof plugin !== 'object') continue
+    const entry = plugin as Record<string, unknown>
+    const source = entry.source as { kind?: unknown } | undefined
+    const parts = entry.parts as { skills?: unknown; mcp?: unknown } | undefined
+    if (source?.kind === 'built-in' && typeof entry.name === 'string' && isBuiltInConnector(entry.name))
+      connectors.push({
+        id: entry.id,
+        name: entry.name,
+        enabled: entry.enabled !== false,
+        installedAt: typeof entry.installedAt === 'number' ? entry.installedAt : Date.now(),
+        // Written again from this version's definition at the next start.
+        written: '',
+        parts: {
+          skills: Array.isArray(parts?.skills) ? parts.skills : [],
+          mcp: parts?.mcp && typeof parts.mcp === 'object' ? parts.mcp : {},
+        },
+        ...(Array.isArray(entry.partsOff) ? { partsOff: entry.partsOff } : {}),
+        credentials: entry.credentials && typeof entry.credentials === 'object' ? entry.credentials : {},
+      })
+    else if (typeof entry.id === 'string') drop.run(entry.id)
+  }
+  if (connectors.length)
+    db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES ('connectors:v1', ?)").run(
+      JSON.stringify({ connectors }),
+    )
+  db.exec("DELETE FROM app_state WHERE key = 'plugins:v1'")
+}
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
 

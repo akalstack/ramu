@@ -21,9 +21,9 @@ import {
   type Task,
   type TaskPullRequest,
 } from '@ramu/shared/types'
-import type { BuiltInTracker } from '@ramu/shared/plugins'
+import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
 import type { Workspace } from '../workspace/workspace'
-import type { ConnectorIssueRow } from '../plugins/service'
+import type { ConnectorIssueRow } from '../connectors/service'
 import type { ForgeTrackerRead } from '../workspace/forge/trackerIssues'
 import { ForgeError, forgeRemoteOf, issueDetails, serviceOf } from '../workspace/forge'
 import { githubInvolvedIssues, githubRepositoryIssues } from '../workspace/forge/trackerIssues'

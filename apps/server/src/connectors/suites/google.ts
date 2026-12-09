@@ -2,7 +2,7 @@
 // offer no client registration and need a client marked for agents, so Ramu calls the REST APIs with its own tools and
 // the person's own Desktop client, whose id and secret they paste once.
 import { z } from 'zod'
-import { PLUGIN_CALLBACK, RAMU_EXTENSION } from '@ramu/shared/plugins'
+import { CONNECTOR_CALLBACK } from '@ramu/shared/builtInConnectors'
 import {
   cut,
   email,
@@ -590,46 +590,34 @@ Rules:
 
 export const google: Suite = {
   label: 'Google',
-  manifest: {
-    name: 'google',
-    version: '1',
-    description:
-      'Gmail, Calendar, Drive, Docs, Sheets and Slides with one Google sign-in. Reading runs at once; sending, sharing, inviting and changing ask first. Comes with the gmail-inbox-summary skill.',
-    author: { name: 'Ramu' },
-    homepage: 'https://workspace.google.com',
-    extensions: {
-      [RAMU_EXTENSION]: {
-        credentials: [
-          {
-            id: 'account',
-            label: 'Google account',
-            env: 'GOOGLE_ACCESS_TOKEN',
-            kind: 'sign-in',
-            scope: `In Google Cloud, turn on the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs, make a Desktop app OAuth client, and paste its client id and secret. Ramu signs in at ${PLUGIN_CALLBACK}.`,
-            signIn: {
-              authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-              tokenUrl: 'https://oauth2.googleapis.com/token',
-              scopes: [
-                'openid',
-                'email',
-                `${SCOPE}gmail.modify`,
-                `${SCOPE}calendar.events`,
-                `${SCOPE}calendar.calendarlist.readonly`,
-                `${SCOPE}drive`,
-                `${SCOPE}documents`,
-                `${SCOPE}spreadsheets`,
-                `${SCOPE}presentations`,
-              ],
-              clientPage: 'https://console.cloud.google.com/auth/clients',
-              clientSecret: true,
-              // A refresh token comes only with offline access, and again on each consent.
-              params: { access_type: 'offline', prompt: 'consent' },
-            },
-            check: { request: { url: 'https://openidconnect.googleapis.com/v1/userinfo' }, identity: 'email' },
-          },
-        ],
-        keywords: ['gmail', 'mail', 'calendar', 'drive', 'docs', 'sheets', 'slides', 'workspace'],
-      },
+  description:
+    'Gmail, Calendar, Drive, Docs, Sheets and Slides with one Google sign-in. Reading runs at once; sending, sharing, inviting and changing ask first. Comes with the gmail-inbox-summary skill.',
+  keywords: ['gmail', 'mail', 'calendar', 'drive', 'docs', 'sheets', 'slides', 'workspace'],
+  key: {
+    id: 'account',
+    label: 'Google account',
+    env: 'GOOGLE_ACCESS_TOKEN',
+    kind: 'sign-in',
+    scope: `In Google Cloud, turn on the Gmail, Calendar, Drive, Docs, Sheets and Slides APIs, make a Desktop app OAuth client, and paste its client id and secret. Ramu signs in at ${CONNECTOR_CALLBACK}.`,
+    signIn: {
+      authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+      tokenUrl: 'https://oauth2.googleapis.com/token',
+      scopes: [
+        'openid',
+        'email',
+        `${SCOPE}gmail.modify`,
+        `${SCOPE}calendar.events`,
+        `${SCOPE}calendar.calendarlist.readonly`,
+        `${SCOPE}drive`,
+        `${SCOPE}documents`,
+        `${SCOPE}spreadsheets`,
+        `${SCOPE}presentations`,
+      ],
+      clientPage: 'https://console.cloud.google.com/auth/clients',
+      clientSecret: true,
+      // A refresh token comes only with offline access, and again on each consent.
+      params: { access_type: 'offline', prompt: 'consent' },
+      account: { url: 'https://openidconnect.googleapis.com/v1/userinfo', field: 'email' },
     },
   },
   parts: [

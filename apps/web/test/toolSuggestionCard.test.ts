@@ -7,7 +7,6 @@ import { ToolSuggestionCard } from '../src/views/agent/components/ToolSuggestion
 const state = vi.hoisted(() => ({
   buttons: [] as ComponentProps<'button'>[],
   view: null as unknown,
-  reviews: [] as unknown[][],
   skillReviews: [] as unknown[][],
   invoke: vi.fn(),
 }))
@@ -25,8 +24,6 @@ vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...key: unknown[]) => key
 vi.mock('../src/ipc', () => ({ ramu: { invoke: vi.fn() } }))
 vi.mock('../src/connectors/parts', () => ({ brandOf: () => null }))
 vi.mock('../src/connectors/openToolSettings', () => ({
-  openToolSettings: vi.fn(),
-  reviewPluginInstall: (...args: unknown[]) => state.reviews.push(args),
   reviewSkillInstall: (...args: unknown[]) => state.skillReviews.push(args),
 }))
 vi.mock('@/components/brand-icon', () => ({ BrandIcon: () => null }))
@@ -43,7 +40,6 @@ vi.mock('@/components/desktop-button', () => ({
 
 beforeEach(() => {
   state.buttons = []
-  state.reviews = []
   state.skillReviews = []
 })
 
@@ -53,11 +49,11 @@ const view = (overrides: Partial<ToolSuggestionView> = {}): ToolSuggestionView =
     sessionId: 'session',
     taskId: 'task',
     projectId: 'project-1',
-    tool: { kind: 'plugin', index: 'https://github.com/akalstack/ramu-plugins', name: 'fly-cli' },
-    title: 'Fly cli',
-    description: 'flyctl with your saved token',
+    tool: { kind: 'skill', source: 'acme/skills', name: 'release-notes' },
+    title: 'Release notes',
+    description: 'Drafts release notes from commits',
     signIn: false,
-    reason: { kind: 'stack', stack: 'django' },
+    reason: { kind: 'link', host: 'github.com' },
     dismissed: false,
     createdAt: 1,
   },
@@ -76,14 +72,14 @@ const labels = () => state.buttons.map((button) => String(button.children))
 it('offers both ways to turn a tool on, and Not now, on the computer running the host', () => {
   const html = render(view())
   expect(labels()).toEqual(['Not now', 'Turn on everywhere', 'Turn on for this project'])
-  expect(html).toContain('flyctl with your saved token')
-  expect(html).toContain('This project uses Django.')
+  expect(html).toContain('Drafts release notes from commits')
+  expect(html).toContain('This thread links to github.com.')
 })
 
-it('opens the plugin’s install review for this project, through Settings', () => {
+it('opens the skill’s install review for this project, through Settings', () => {
   render(view())
   state.buttons[2]!.onClick?.({} as never)
-  expect(state.reviews).toEqual([['https://github.com/akalstack/ramu-plugins', 'fly-cli', 'project-1']])
+  expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', 'project-1']])
 })
 
 it('keeps Not now on another device and says where to turn the tool on', () => {
@@ -95,7 +91,7 @@ it('keeps Not now on another device and says where to turn the tool on', () => {
 it('shows a viewer device the card without its buttons', () => {
   const html = render(view({ canAnswer: false }))
   expect(labels()).toEqual([])
-  expect(html).toContain('Fly cli')
+  expect(html).toContain('Release notes')
   expect(html).not.toContain('Change settings over an encrypted connection')
 })
 

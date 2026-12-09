@@ -27,8 +27,6 @@ import { installKeyboardIntent } from './lib/keyboardIntent'
 import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
-import { installPluginThemes } from './theme/pluginThemes'
-import { installLanguagePacks } from './plugins/pluginLanguages'
 import { installEditorTheme } from './editor/customEditorTheme'
 import { App } from './App'
 import { ArtifactWindowView } from './pages/ArtifactWindow'
@@ -105,8 +103,6 @@ function Startup() {
 installAppearance()
 installTheme()
 installThemeSync()
-installPluginThemes()
-installLanguagePacks()
 installEditorTheme()
 installFloatingScrollbars()
 installKeyboardIntent()

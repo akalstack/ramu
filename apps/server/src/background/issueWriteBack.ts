@@ -1,7 +1,6 @@
 // Links a thread's pull request on the issue the thread was started from: a Jira or Linear issue through Ramu's
-// built-in connector, or a plugin's issue through its issue source's link request. Writing to the tracker follows the
-// connector's own choice for writing on an issue: Allow links straight away, Ask shows the approval card in the thread
-// and links only once the person allows it. A plugin's link always asks.
+// built-in connector. Writing to the tracker follows the connector's own choice for writing on an issue: Allow links
+// straight away, Ask shows the approval card in the thread and links only once the person allows it.
 import type { TrackerIssueLink } from './issueIndex'
 
 const LINKED_KEY = 'tracker-issue-linked'

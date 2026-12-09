@@ -378,8 +378,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: 'suggestTools',
           title: 'Suggest tools while threads run',
           help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
-          words:
-            'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
+          words: 'tool tools mcp server skill recommend recommendation suggestion suggest card integration',
         },
         {
           kind: 'toggle',
@@ -885,11 +884,6 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
   },
   { section: 'connectors', title: 'MCP servers', words: 'shared tools external service connection skills' },
   { section: 'connectors', title: 'Services', words: 'connectors jira linear google microsoft gmail outlook sign in' },
-  {
-    section: 'plugins',
-    title: 'Installed plugins',
-    words: 'plugin marketplace index package integration service credential',
-  },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
 ]

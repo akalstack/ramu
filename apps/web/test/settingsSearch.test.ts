@@ -44,10 +44,9 @@ it('finds rows agents can change by the same titles the page shows', () => {
   })
 })
 
-it('keeps plugins, connectors and skills in Settings, under the pages that hold them', () => {
+it('keeps connectors and skills in Settings, under the pages that hold them', () => {
   const find = (query: string, title: string) =>
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
-  expect(find('marketplace', 'Plugins')).toMatchObject({ kind: 'page', section: 'plugins', label: 'Plugins' })
   expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Connectors' })
   expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
   expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Connectors' })

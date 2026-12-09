@@ -112,12 +112,9 @@ import { noteCreatedRepository } from './workspace/ci/setup'
 import { ProjectWake } from './workspace/deploy/wake'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
-import { registerPluginCliTools } from './plugins/cli'
-import { draftPluginsFolder, registerPluginTools } from './plugins/tools'
-import { acceptOffer, setToolAvailability } from './toolSync'
+import { acceptOffer } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
-import { toolKey } from '@ramu/shared/toolSync'
 import { registerCiTools } from './workspace/ci/tools'
 import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
@@ -135,7 +132,7 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
-import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
@@ -297,16 +294,10 @@ import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
-import { PluginService } from './plugins/service'
-import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
+import { CONNECTOR_ACCOUNT_PREFIX, ConnectorService } from './connectors/service'
+import { ToolSuggestions, registerSuggestTool } from './toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
-import {
-  committedStackCommand,
-  loadProjectConfig,
-  projectHeavyCommands,
-  projectOwnCommands,
-} from './workspace/projectConfig'
-import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
+import { committedStackCommand, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
 import { TRANSFER_GROUP_IDS } from '@ramu/shared/settingsTransfer'
@@ -323,7 +314,7 @@ import { execFileSync } from 'node:child_process'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
-import { isBuiltInTracker, RAMU_INDEX_KEY } from '@ramu/shared/plugins'
+import { isBuiltInTracker } from '@ramu/shared/builtInConnectors'
 import {
   NO_PROJECT,
   type AgentSessionInfo,
@@ -655,7 +646,7 @@ const nativeRequests = new Map<
   { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 >()
 /** Changes that alter which tools travel to the hosts this host added for agents. */
-const TOOL_CHANNELS = new Set(['toolSync:changed', 'plugins:changed', 'mcp:changed', 'memory:changed'])
+const TOOL_CHANNELS = new Set(['toolSync:changed', 'connectors:changed', 'mcp:changed', 'memory:changed'])
 const toolDelivery: { changed?: () => void } = {}
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
@@ -713,7 +704,7 @@ const identities = new IdentityService({
   })(),
 })
 void places.refresh().catch(() => {})
-// A MCP connector or plugin put in one identity reaches only that identity's projects.
+// A MCP connector or built-in connector put in one identity reaches only that identity's projects.
 setConnectionIdentityScope((connectionId, projectId) => {
   const connections = getMcpConnector().policy.snapshot().connections
   const connection = connections.find((entry) => entry.id === connectionId)
@@ -726,11 +717,11 @@ setConnectionIdentityScope((connectionId, projectId) => {
   )
     return false
   if (!identities.allowed(projectId, accountKey('mcp', connectionId))) return false
-  // A plugin's servers follow the identity the plugin was put in.
+  // A connector's servers follow the identity the connector was put in.
   const account = connection?.serviceAccountId
   return (
-    !account?.startsWith('plugin-') ||
-    identities.allowed(projectId, accountKey('plugin', account.slice(7).split('@')[0]!))
+    !account?.startsWith(CONNECTOR_ACCOUNT_PREFIX) ||
+    identities.allowed(projectId, accountKey('plugin', account.slice(CONNECTOR_ACCOUNT_PREFIX.length).split('@')[0]!))
   )
 })
 /** The project a task acts in, or null for No project, whose threads use the default identity. */
@@ -850,7 +841,7 @@ const recordings = new Recordings({
 })
 // With computer use on, the native helpers are ready before the first frame or click needs them.
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
-// Made once plugins and MCP connector are, below; events from before then suggest nothing.
+// Made once connectors and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
 /**
  * Build daemons a thread's work started (Gradle, Kotlin, Nx…) are stopped once the thread and the daemon have rested ten
@@ -2077,18 +2068,15 @@ const getMcpConnector = (): McpConnectorService => {
       undefined,
       () => send('mcp:changed', {}),
       undefined,
-      (connection, session): Promise<Client | null> => plugins.suiteClient(connection, session.projectId),
+      (connection, session): Promise<Client | null> => connectors.suiteClient(connection, session.projectId),
     ))
   } catch {
     throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
-const plugins: PluginService = new PluginService({
+const connectors: ConnectorService = new ConnectorService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
-  dir: join(userData, 'plugins'),
-  keysDir: join(userData, 'credentials'),
-  ramuVersion: serviceVersion,
   skills: {
     list: () => learning.skills(),
     write: (skill) => learning.write(skill),
@@ -2103,36 +2091,20 @@ const plugins: PluginService = new PluginService({
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
-  rules: {
-    save: (input) => {
-      const rule = rules.save(input)
-      ruleFiles.sync()
-      send('rules:changed', {})
-      return rule
-    },
-    remove: (id) => {
-      rules.remove(id)
-      ruleFiles.sync()
-      send('rules:changed', {})
-    },
-  },
-  projects: () => workspace.listProjects(),
   changed: () => {
     send('memory:changed', {})
-    send('plugins:changed', null)
+    send('connectors:changed', null)
   },
-  indexKey: RAMU_INDEX_KEY,
-  identityAllows: (pluginId, projectId) => identities.allowed(projectId, accountKey('plugin', pluginId)),
 })
-plugins.start()
-const issues = new IssueIndex(workspace, hostIssueSources(plugins), pullRequestIndex)
+connectors.start()
+const issues = new IssueIndex(workspace, hostIssueSources(connectors), pullRequestIndex)
 const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
-  ready: (tracker) => plugins.issueLinkReady(tracker),
+  ready: (tracker) => connectors.issueLinkReady(tracker),
   choice: (tracker) => {
     // Only built-in trackers are ever ready to link; anything else asks rather than follow a choice it has none of.
     if (!isBuiltInTracker(tracker)) return 'ask'
-    const servers = plugins.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
+    const servers = connectors.list().find((entry) => entry.name === tracker)
     return writeChoice(
       getMcpConnector().policy.snapshot().grants,
       (servers?.mcpConnections ?? []).map((server) => server.id),
@@ -2143,13 +2115,12 @@ const issueWriteBack = new IssueWriteBack({
     if (!session || !['starting', 'running'].includes(session.state)) return null
     return agents.requestPermission(session.id, subject, detail)
   },
-  link: (tracker, issue, pr) => plugins.linkPullRequest(tracker, issue, pr),
+  link: (tracker, issue, pr) => connectors.linkPullRequest(tracker, issue, pr),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   failed: (message) => console.warn(message),
 })
 pullRequestIndex.onLinked = (taskId, links) => void issueWriteBack.linked(taskId, links)
-let githubCheck: { at: number; signedIn: Promise<boolean> } | null = null
 const suggestedSkills = new SkillDirectory()
 suggestions.service = new ToolSuggestions({
   getAppState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -2178,14 +2149,6 @@ suggestions.service = new ToolSuggestions({
       return []
     }
   },
-  plugins: () =>
-    plugins.list().map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
-      needsSetup:
-        plugin.credentials.some((slot) => slot.state !== 'saved') ||
-        (plugin.accounts ?? []).some((account) => !account.signedIn),
-    })),
   skills: () =>
     learning
       .skills()
@@ -2195,35 +2158,8 @@ suggestions.service = new ToolSuggestions({
         source: skill.installation?.source ?? null,
         skill: skill.installation?.skill ?? null,
       })),
-  listings: () => plugins.listed(),
-  readListings: () => void plugins.browse().catch(() => {}),
-  browse: (query) => plugins.browse(query),
   findSkill: async (source, name) =>
     (await suggestedSkills.search(name)).some((skill) => skill.source === source && skill.skill === name),
-  githubSignedIn: () => {
-    // `gh auth token` runs a process, so one answer serves every link for a few minutes.
-    if (!githubCheck || Date.now() - githubCheck.at > 10 * 60_000)
-      githubCheck = {
-        at: Date.now(),
-        signedIn: githubToken().then(
-          (token) => !!token,
-          () => false,
-        ),
-      }
-    return githubCheck.signedIn
-  },
-  stackOf: (cwd) => {
-    try {
-      const files = readdirSync(cwd).slice(0, 500)
-      const manifests: Partial<Record<(typeof STACK_MANIFESTS)[number], string>> = {}
-      for (const name of STACK_MANIFESTS)
-        if (files.includes(name) && statSync(join(cwd, name)).size <= 256_000)
-          manifests[name] = readFileSync(join(cwd, name), 'utf8')
-      return detectStack({ configured: loadProjectConfig(cwd).config.stack?.id ?? null, files, manifests })
-    } catch {
-      return null
-    }
-  },
   // After the event that matched has been handled, so the card follows it in the thread.
   show: (sessionId, cardId) =>
     queueMicrotask(() => {
@@ -2248,7 +2184,7 @@ const account: AccountService = new AccountService({
         identities,
         memory,
         getMcpConnector,
-        plugins,
+        connectors,
         hostBrowser,
         learning,
       },
@@ -2356,10 +2292,8 @@ agents.setupOmissions = (session, settings) => {
 // dispatcher is read only when a thread starts, after it exists.
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
 const agentHosts = new AgentHostService(workspace, undefined, account)
-toolDelivery.changed = startToolDelivery(
-  { workspace, plugins, getMcpConnector, learning, identities },
-  agentHosts,
-  () => send('toolSync:changed', null),
+toolDelivery.changed = startToolDelivery({ workspace, connectors, getMcpConnector, learning }, agentHosts, () =>
+  send('toolSync:changed', null),
 ).changed
 // Routines fail over between linked hosts: this host keeps copies of the routines it stands by for, and takes one over
 // only when it and another linked host both cannot reach the host running it.
@@ -2576,7 +2510,7 @@ const connectorTriggers = new ConnectorTriggers(routines, {
       return (await githubAvailability(homedir())) === 'ready' || (await gitlabSignedIn().catch(() => false))
     if (need === 'slack') return channels.list().some((channel) => channel.kind === 'slack')
     const servers = need === 'mail' ? MAIL_SERVERS : CALENDAR_SERVERS
-    return plugins
+    return connectors
       .list()
       .some(
         (connector) =>
@@ -2608,9 +2542,13 @@ const connectorTriggers = new ConnectorTriggers(routines, {
       }
     const projectId = routine.projectId === NO_PROJECT ? null : routine.projectId
     if (rule.event === 'mail-received')
-      return newMail(await plugins.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
+      return newMail(await connectors.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
     if (rule.event === 'meeting-soon')
-      return meetingsSoon(await plugins.suiteParts(CALENDAR_SERVERS, projectId), rule.minutesBefore ?? 15, Date.now())
+      return meetingsSoon(
+        await connectors.suiteParts(CALENDAR_SERVERS, projectId),
+        rule.minutesBefore ?? 15,
+        Date.now(),
+      )
     if (rule.event === 'issue-assigned')
       return assignedIssues(
         await issues.list({ mine: true, state: 'open', tracker: rule.tracker, limit: ISSUE_PAGE_MAX }),
@@ -2751,7 +2689,7 @@ const dispatcher = createDispatcher(
   {
     workspace,
     getMcpConnector,
-    plugins,
+    connectors,
     identities,
     account,
     browser: browserBroker,
@@ -3116,7 +3054,7 @@ async function performInvoke(
     if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
     const parsed = toolOfferSchema.safeParse(args?.[0])
     if (!parsed.success) throw new Error(describeValidationError(parsed.error))
-    const accepted = acceptOffer({ workspace, plugins, getMcpConnector, learning, identities }, parsed.data)
+    const accepted = acceptOffer({ workspace, connectors, getMcpConnector, learning }, parsed.data)
     if (accepted.received) send('toolSync:changed', null)
     value = accepted
   } else if (method.startsWith('hostRoutines.')) {
@@ -3524,30 +3462,6 @@ const mcpHttp = createServer(async (req, res) => {
       cwd: () => agents.get(source.id).cwd,
       ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
     })
-  const deployProject = workspace.getTask(source.taskId).projectId
-  const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
-  registerPluginCliTools(
-    server,
-    {
-      clis: () => plugins.clis(pluginProject),
-      secret: (id, slot) => plugins.secret(id, slot, pluginProject),
-    },
-    source,
-    () => agents.get(source.id),
-    (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
-    (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
-  )
-  registerPluginTools(
-    server,
-    plugins,
-    (detail, signal) => agents.requestPermission(source.id, 'Plugin', detail, signal),
-    () => send('plugins:changed', null),
-    draftPluginsFolder,
-    (name) => {
-      setToolAvailability(workspace, toolKey({ kind: 'plugin', name }), { all: true })
-      send('toolSync:changed', null)
-    },
-  )
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)
   registerCiTools(server, source, () => agents.get(source.id))
@@ -3619,7 +3533,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub, GitLab or a plugin's), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github', 'gitlab' or 'connector:<id>' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }

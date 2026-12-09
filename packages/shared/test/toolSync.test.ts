@@ -6,6 +6,8 @@ import {
   keptOn,
   portableToolSchema,
   rehosted,
+  toolOfferSchema,
+  waitingToolsSchema,
   toolKey,
   toolState,
   type PortableTool,
@@ -14,7 +16,6 @@ import {
 } from '../src/toolSync'
 
 const here = (overrides: Partial<ToolsHere> = {}): ToolsHere => ({
-  plugins: [],
   skills: [],
   mcp: [],
   hasCommand: () => true,
@@ -22,7 +23,15 @@ const here = (overrides: Partial<ToolsHere> = {}): ToolsHere => ({
   ...overrides,
 })
 
-const linear: PortableTool = {
+const review: PortableTool = {
+  kind: 'skill',
+  name: 'review',
+  description: 'Review a diff',
+  source: 'acme/skills',
+  content: null,
+}
+/** A plugin as Ramu before 2.0 sent and kept it. */
+const olderPlugin = {
   kind: 'plugin',
   name: 'linear',
   index: 'https://github.com/akalstack/ramu-plugins',
@@ -30,7 +39,7 @@ const linear: PortableTool = {
   path: '',
   commit: 'abc1234',
   identityId: null,
-  servers: { linear: { list_issues: 'allow', create_issue: 'ask' } },
+  servers: { linear: { list_issues: 'allow' } },
 }
 
 const server = (transport: Extract<PortableTool, { kind: 'mcp' }>['transport']): PortableTool => ({
@@ -42,10 +51,23 @@ const server = (transport: Extract<PortableTool, { kind: 'mcp' }>['transport']):
 })
 
 describe('tools across hosts', () => {
-  it('compares a plugin by its pinned commit', () => {
-    expect(toolState(linear, here())).toBe('new')
-    expect(toolState(linear, here({ plugins: [{ name: 'linear', commit: 'abc1234' }] }))).toBe('same')
-    expect(toolState(linear, here({ plugins: [{ name: 'linear', commit: 'def5678' }] }))).toBe('update')
+  it('leaves out plugins an older Ramu sent or kept, keeping the rest of the list', () => {
+    const offer = toolOfferSchema.parse({
+      from: 'laptop',
+      tools: [
+        { tool: olderPlugin, availability: { all: true } },
+        { tool: review, availability: { all: true } },
+      ],
+      removed: [olderPlugin],
+    })
+    expect(offer.tools.map((entry) => entry.tool)).toEqual([review])
+    expect(offer.removed).toEqual([])
+    const waiting = waitingToolsSchema.parse([
+      { key: 'plugin:linear', tool: olderPlugin, from: 'laptop', receivedAt: 1 },
+      { key: 'skill:review', tool: review, from: 'laptop', receivedAt: 1 },
+    ])
+    expect(waiting.map((entry) => entry.key)).toEqual(['skill:review'])
+    expect(portableToolSchema.safeParse(olderPlugin).success).toBe(false)
   })
 
   it('compares an installed skill by source and a written one by its text', () => {
@@ -84,9 +106,12 @@ describe('tools across hosts', () => {
   it('never takes a secret value or a folder outside the home folder', () => {
     const stdio = server({ type: 'stdio', command: 'uvx', args: [], cwd: '/srv/docs', env: [] })
     expect(portableToolSchema.safeParse(stdio).success).toBe(false)
-    const withValue = { ...linear, servers: { linear: { list_issues: 'yes' } } }
+    const withValue = {
+      ...server({ type: 'http', url: 'https://docs.example.com/mcp', headers: [] }),
+      tools: { search: 'yes' },
+    }
     expect(portableToolSchema.safeParse(withValue).success).toBe(false)
-    expect(toolKey(linear)).toBe('plugin:linear')
+    expect(toolKey(review)).toBe('skill:review')
   })
 
   it('keeps a tool on the hosts chosen for it', () => {
@@ -101,9 +126,10 @@ describe('tools across hosts', () => {
       version: 2,
       exportedAt: 1,
       host: 'laptop',
-      groups: ['plugins', 'mcp'],
+      groups: ['plugins', 'skills', 'mcp'],
       preferences: {},
-      tools: [linear, server({ type: 'stdio', command: 'uvx', args: [], cwd: '~', env: [] })],
+      tools: [olderPlugin, review, server({ type: 'stdio', command: 'uvx', args: [], cwd: '~', env: [] })],
+      skippedTools: [{ kind: 'plugin', name: 'linear', reason: 'folder' }],
     })
     const current = {
       preferences: DEFAULT_APP_PREFERENCES,
@@ -113,8 +139,10 @@ describe('tools across hosts', () => {
       notes: [],
       tools: here({ hasCommand: () => false }),
     }
-    expect(transferChanges(current, file, ['plugins', 'mcp']).map((change) => [change.label, change.before])).toEqual([
-      ['Plugin: linear', null],
+    expect(file.groups).toEqual(['skills', 'mcp'])
+    expect(file.skippedTools).toEqual([])
+    expect(transferChanges(current, file, ['skills', 'mcp']).map((change) => [change.label, change.before])).toEqual([
+      ['Skill: review', null],
       ['MCP server: Docs', 'Not set up here'],
     ])
     expect(transferChanges(current, file, ['mcp'])).toHaveLength(1)
@@ -122,22 +150,20 @@ describe('tools across hosts', () => {
 })
 
 describe('which hosts a tool goes to', () => {
-  const home: ToolHost = { hostId: 'h2', hostName: 'home-server', identities: [], remotes: [] }
-  it('keeps an identity plugin on All your hosts to hosts with that identity, and a chosen host gets it anyway', () => {
-    const work: PortableTool = { ...linear, identityId: 'work' }
-    expect(keptOn(work, { all: true }, home)).toBe(false)
-    expect(keptOn(work, { all: true }, { ...home, identities: ['work'] })).toBe(true)
-    expect(keptOn(work, { hosts: ['h2'] }, home)).toBe(true)
-    expect(keptOn(linear, { all: true }, home)).toBe(true)
+  const home: ToolHost = { hostId: 'h2', hostName: 'home-server', remotes: [] }
+  it('keeps a tool on All your hosts everywhere, and on chosen hosts only there', () => {
+    expect(keptOn(review, { all: true }, home)).toBe(true)
+    expect(keptOn(review, { hosts: ['h2'] }, home)).toBe(true)
+    expect(keptOn(review, { hosts: ['h3'] }, home)).toBe(false)
   })
   it('sends a project tool only to hosts with a project on its remote', () => {
-    const tool: PortableTool = { ...linear, project: { remote: 'https://github.com/acme/api', name: 'api' } }
+    const tool: PortableTool = { ...review, project: { remote: 'https://github.com/acme/api', name: 'api' } }
     expect(keptOn(tool, { all: true }, home)).toBe(false)
     expect(keptOn(tool, { all: true }, { ...home, remotes: ['https://github.com/acme/api'] })).toBe(true)
   })
   it('recognises a wiped host by its name and moves the choice to its new id', () => {
     const chosen = { hosts: ['old', 'h3'], names: { old: 'home-server', h3: 'laptop' } }
-    expect(keptOn(linear, chosen, home)).toBe(true)
+    expect(keptOn(review, chosen, home)).toBe(true)
     expect(rehosted(chosen, home)).toEqual({ hosts: ['h2', 'h3'], names: { h3: 'laptop', h2: 'home-server' } })
     expect(rehosted(chosen, { ...home, hostName: 'other' })).toBeNull()
     expect(rehosted({ all: true }, home)).toBeNull()

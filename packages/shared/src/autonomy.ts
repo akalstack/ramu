@@ -38,7 +38,6 @@ export type AutonomyGroupId =
   | 'people'
   | 'merges'
   | 'publishing'
-  | 'paid'
   | 'remote-delete'
   | 'computer'
 
@@ -250,7 +249,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tools: [
       'skill_find',
       'tool_suggest',
-      'plugin_search',
       'agent_models',
       'project_list',
       'settings_find',
@@ -293,9 +291,9 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'installs',
     tier: 'undo',
-    label: 'Catalog skills and plugins',
+    label: 'Catalog skills',
     detail: 'Installs from Ramu’s catalog; anything else asks.',
-    tools: ['skill_install', 'skill_create', 'skill_update', 'plugin_install'],
+    tools: ['skill_install', 'skill_create', 'skill_update'],
   },
   {
     id: 'projects',
@@ -356,14 +354,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'ask',
     label: 'Public publishing',
     detail: 'Anything anyone with the link can see.',
-    tools: ['artifact_publish', 'plugin_create'],
-  },
-  {
-    id: 'paid',
-    tier: 'ask',
-    label: 'Paid services and fallbacks',
-    detail: 'Spends money: plugin CLIs that may bill an account, and paid overage.',
-    tools: ['platform_cli'],
+    tools: ['artifact_publish'],
   },
   {
     id: 'remote-delete',

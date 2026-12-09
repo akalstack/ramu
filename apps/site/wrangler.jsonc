@@ -1,6 +1,6 @@
 {
   // getramu.dev: the Astro build in ./dist served as static assets on Cloudflare Workers, as akalstack.com is.
-  // Deploy with `pnpm --filter @ramu/site run deploy` after `plugins:sync` when the plugin index changed.
+  // Deploy with `pnpm --filter @ramu/site run deploy`.
   "name": "ramu-site",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,

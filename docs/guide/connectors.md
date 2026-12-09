@@ -3,9 +3,9 @@
 A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Settings → Connectors and skills** (⌘7), as its **Connectors** and **MCP servers** tabs, and on the phone in **Settings → Work and tools → Connectors**:
 
 - **Connectors** (**Services** on the phone): the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
-- **MCP servers:** servers you added, recommended hosted servers, and servers a [plugin](plugins.md) added. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
+- **MCP servers:** servers you added and recommended hosted servers. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
 
-Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [channels](channels.md), in **Settings → Hosts and devices → Chat apps**. Packages from a plugin index, which bundle skills, MCP servers and more, are in [Plugins](plugins.md), next to Connectors. An MCP server a plugin added shows **From the ‹plugin› plugin** and **Open plugin** instead of **Remove** and **Edit**, since the plugin owns what it runs. **Find more** above the MCP servers opens Plugins showing only plugins that add tools. Triggers that start routines are set on the routine ([Background work](background-work.md)).
+Skills are in **Skills**, next to Connectors ([Memory and learning](memory-and-learning.md)). Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [channels](channels.md), in **Settings → Hosts and devices → Chat apps**. Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
 ## Services built into Ramu
 
@@ -21,9 +21,9 @@ Jira and Linear ship in Ramu. They are listed under **Built into Ramu** in **Ser
 
 The key is checked with the service before it's kept, and the card shows whose it is. After it, the card asks for what is left: the Atlassian sign-in for Jira's tools, then **Choose tools**, where reading runs and writing asks by default. Atlassian's MCP server takes an API token only where an organization admin allows it, so Jira's tools sign in on their own while the token reads issues.
 
-When a thread started from a Jira or Linear issue has a pull request, Ramu links the pull request on the issue: a remote link on Jira, an attachment on Linear, once per pull request. It follows the connector's choice for its comment tool in **Choose tools**: **Allow** links straight away; otherwise the thread shows an approval card, and once it is declined Ramu never asks about that pull request again. A thread that isn't running when its pull request appears is asked the next time it runs. A [plugin's issue source](plugins.md) with a `link` request gets the same link, and always asks first.
+When a thread started from a Jira or Linear issue has a pull request, Ramu links the pull request on the issue: a remote link on Jira, an attachment on Linear, once per pull request. It follows the connector's choice for its comment tool in **Choose tools**: **Allow** links straight away; otherwise the thread shows an approval card, and once it is declined Ramu never asks about that pull request again. A thread that isn't running when its pull request appears is asked the next time it runs.
 
-The switch on the card stops its issues, tools and links; **Remove** takes out the key and the sign-in. A plugin you installed yourself under the name `jira` or `linear` has to be removed first.
+The switch on the card stops its issues, tools and links; **Remove** takes out the key and the sign-in.
 
 ### Google and Microsoft
 
@@ -54,3 +54,37 @@ Each part has its own switch on the card. Turning one off takes its tools away f
 The id, secret and sign-in stay in the host's credential store, and Ramu renews the sign-in before it expires. Ramu calls the vendors' own APIs (Gmail, Calendar, Drive, Docs, Sheets and Slides; Microsoft Graph) from the host; nothing goes through a Ramu server.
 
 On the phone, **Settings → Work and tools → Connectors** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.
+
+## Suggested while a thread runs
+
+When a skill or MCP server that isn't on would clearly help a thread, a card in the thread names it, says what it does and why, and offers **Turn on for this project**, **Turn on everywhere** and **Not now**.
+
+Most suggestions come from the thread's agent, which calls `tool_suggest` when it judges a tool would help and you haven't asked for one. It names the tool as `skill_find` returned it, or a recommended MCP server, never an address or a command, and gives one sentence the card shows as **Suggested by the agent: …**. Its recommended scope is the card's main button. The agent carries on without waiting, and uses `skill_install` only when you asked for the skill. Each thread takes at most three suggestions from its agent.
+
+A service's link in your message or a tool's input, such as a page the agent fetches, suggests its recommended MCP server without asking a model: Figma designs, Linear, Notion, Sentry, Jira and Confluence (`atlassian.net`), DeepWiki, the Stripe dashboard, the Supabase dashboard and a Vercel project.
+
+A thread shows one waiting card at a time and each tool once. A tool already added or installed, on or off, is never suggested, and neither is one you chose **Not now** for in that project. The card turns nothing on by itself. A server is added as in **Settings → Connectors and skills → MCP servers** and asks for its sign-in on the card. A skill opens its install review with this project or every project chosen. The card then says **On**, or shows what failed with its buttons to try again.
+
+Turning a tool on works on the computer running the host. Elsewhere, the phone included, the card says so and keeps **Not now**, which hides that tool's suggestions for the project and is kept on the host. Viewer devices see the card without buttons. **Settings → Threads → Suggest tools while threads run** turns the cards off, and the agent's `tool_suggest` with them. Each tool's own switch stays in **Settings → Connectors and skills**.
+
+## On your other hosts
+
+A skill or MCP server can be on every host you use. **Available on** in its details (**Settings → Connectors and skills → Skills** or **MCP servers**) lists your other connected hosts and whether each has it (**Installed**, **Waiting for review there**, **Not there**). Ticking a host sends it the setup. **All your hosts** also reaches hosts you connect later, including those in your [Ramu account](account.md#your-hosts). Paired hosts work the same without an account. A wiped host that comes back under the same name counts as the one you ticked.
+
+Tools travel through a desktop app connected to both hosts, or without one: a host offers its tools to the hosts its agents may use (**Linked hosts** in **Settings → Hosts and phones**, or `ramu hosts add`) when they change and every 30 minutes. That pairing only offers tools for review, never installs them.
+
+What travels is the setup: an installed skill's source (or the text of one you wrote), a server's address or command, and which tools are on and which ask before they run. Keys, sign-ins, header and variable values, and folders never travel.
+
+A skill or server for one project goes only to hosts with a project on the same Git remote and installs there for that project. A project's `stdio` server runs in that project's folder. One whose project has no remote, or a server for several projects, stays on its host.
+
+On the receiving host the item waits under **From your other hosts** at the top of its Settings section, with a notice. **Review** opens the usual install review. Once installed, a server's tools are turned on as on the other host. A server that needs a header or variable opens its editor first and gets the other host's tools when you turn it on. One whose command this host lacks is added turned off, marked with the command to install. A server of the same name already there moves to the new address, keeping the secrets it still needs. **Dismiss** drops an item until a newer version is sent.
+
+On a host with no desktop app, `ramu tools` lists what's waiting, and `ramu tools install <name>` shows the same review in the terminal, asks before installing, and takes any key without showing it. `ramu tools remove <name>` and `ramu tools dismiss <name>` handle the rest. An OAuth server asks you to sign in after it's added, or later with `ramu tools sign-in <server>`. Open the page it prints on any device, such as your phone. A host with an HTTPS address finishes on its own. Otherwise paste the address of the page the service returns to (which won't load) into the terminal, where it isn't shown.
+
+Removing a tool offers **Also ask your other hosts to remove it**, checked when it's on other hosts. Each lists it as **Removed on ‹host›** with **Remove here** or **Keep it here**, and a host that connects later is asked then. Unticking a host in **Available on** only stops sending to it.
+
+If a host refuses what the desktop app sends (it hasn't allowed **Change settings** for this device), a notice says which host and what to allow.
+
+An agent can do the same: `skill_install` takes `hosts: "all"` when you ask for a skill on all your hosts, and the approval card says so. **Copy settings from…** and **Export settings** also carry Skills and MCP servers groups ([Moving settings](identities.md#moving-settings)). **Export tools** there saves only those two, to share with a colleague, who imports it with **Import settings** and reviews each tool as one from another host.
+
+**Continue on ‹host›** lists the skills and servers the thread used that the other host lacks, with **Install there**: the servers it called and the skills its agent opened.

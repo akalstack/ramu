@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
-import type { InstalledPlugin } from '@ramu/shared/plugins'
+import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { toolTabCounts } from '../src/connectors/toolCounts'
 
-const plugin = (kind: string) => ({ source: { kind } }) as unknown as InstalledPlugin
+const connector = (name: string) => ({ name }) as unknown as InstalledConnector
 const server = (split?: object) =>
   ({ connection: { split } }) as unknown as McpConnectorManagement['connections'][number]
 const skill = (shape: Partial<ManagedSkill>) => shape as ManagedSkill
@@ -12,7 +12,7 @@ const skill = (shape: Partial<ManagedSkill>) => shape as ManagedSkill
 it('counts each tab as its own list does', () => {
   expect(
     toolTabCounts({
-      plugins: [plugin('built-in'), plugin('git'), plugin('git')],
+      connectors: [connector('jira'), connector('google')],
       // An identity's split copy is part of its server, not a server of its own.
       mcp: { connections: [server(), server({ base: 'a', identityId: 'b' }), server()] },
       skills: [
@@ -23,7 +23,7 @@ it('counts each tab as its own list does', () => {
         skill({ changedBy: 'learning', status: 'archived' }),
       ],
     }),
-  ).toEqual({ connectors: 1, plugins: 2, mcp: 2, skills: 3 })
+  ).toEqual({ connectors: 2, mcp: 2, skills: 3 })
 })
 
 it('leaves out a tab whose list has not loaded', () => {

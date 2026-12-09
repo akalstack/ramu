@@ -1,20 +1,17 @@
 // Tools suggested while a thread runs. The thread's agent suggests most of them with `tool_suggest` when it judges a
-// plugin, skill or MCP server would help; two cheap rules add the clearest cases as events arrive, without asking a
-// model: a link a known service's tool handles, and the one listed plugin made for the project's stack. Either way a
-// thread shows at most one waiting card, never for a tool already here or one the person put off for the project.
+// skill or MCP server would help; a cheap rule adds the clearest case as events arrive, without asking a model: a link
+// a known service's tool handles. Either way a thread shows at most one waiting card, never for a tool already here or
+// one the person put off for the project.
 // The card turns nothing on: Customize's own calls do that from the person's device.
 import { randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { AgentEvent } from '@ramu/shared/types'
 import { toolKind } from '@ramu/shared/chat/agentTools'
-import { LINKED_PLUGINS, RECOMMENDED_MCP_SERVERS, serverAddress } from '@ramu/shared/mcpCatalog'
-import { PLUGIN_NAME, type PluginListing } from '@ramu/shared/plugins'
-import type { StackId } from '@ramu/shared/stacks'
+import { RECOMMENDED_MCP_SERVERS, serverAddress } from '@ramu/shared/mcpCatalog'
 import {
   AGENT_SUGGESTIONS_PER_THREAD,
   linksIn,
-  pluginForStack,
   toolForLink,
   toolKey,
   type SuggestedTool,
@@ -31,8 +28,6 @@ const MAX_CARDS = 200
 const MAX_DISMISSED = 100
 /** Sessions whose current turn is remembered. */
 const MAX_TURNS = 200
-/** How often an empty plugin list may ask for the indexes to be read. */
-const LISTINGS_RETRY_MS = 10 * 60_000
 
 export interface ToolSuggestionsHost {
   getAppState<T>(key: string, fallback: T): T
@@ -43,20 +38,10 @@ export interface ToolSuggestionsHost {
   session(sessionId: string): { taskId: string; projectId: string; cwd: string } | null
   /** MCP connector connections: each one's address, its status, and whether any agent has it. */
   connections(): { id: string; url: string | null; status: string; granted: boolean }[]
-  plugins(): { id: string; name: string; needsSetup: boolean }[]
   /** Installed skills, with the repository and skill an installed one came from. */
   skills(): { name: string; source: string | null; skill: string | null }[]
-  /** Plugin listings as the indexes were last read. */
-  listings(): PluginListing[]
-  /** Reads the indexes in the background, so a later match has listings. */
-  readListings(): void
-  /** Listings matching `query`, reading the indexes first when they are stale. */
-  browse(query: string): Promise<PluginListing[]>
   /** The skill in the skills.sh directory, when `source` lists one by that name. */
   findSkill(source: string, name: string): Promise<boolean>
-  /** Ramu already reaches GitHub through a signed-in `gh` or a saved account. */
-  githubSignedIn(): Promise<boolean>
-  stackOf(cwd: string): StackId | null
   /** Records the card's event in the thread. */
   show(sessionId: string, cardId: string): void
   changed(): void
@@ -64,17 +49,9 @@ export interface ToolSuggestionsHost {
 
 type Described = Pick<ToolSuggestionCard, 'title' | 'description' | 'signIn'>
 
-const titleOf = (name: string) =>
-  name
-    .split('-')
-    .filter(Boolean)
-    .map((word, index) => (index ? word : word.charAt(0).toUpperCase() + word.slice(1)))
-    .join(' ')
-
 /** What an agent may suggest: a tool named by a catalog, never an address or a command. */
 export const agentSuggestion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('mcp'), name: z.enum(RECOMMENDED_MCP_SERVERS.map((server) => server.name)) }),
-  z.object({ kind: z.literal('plugin'), name: z.string().regex(PLUGIN_NAME) }),
   z.object({
     kind: z.literal('skill'),
     source: z
@@ -89,11 +66,6 @@ export type AgentSuggestion = z.infer<typeof agentSuggestion>
 export class ToolSuggestions {
   /** Whether the rules already suggested something in each session's current turn. */
   private readonly turns = new Map<string, { offered: boolean }>()
-  /** Sessions whose stack was matched against listings already. */
-  private readonly stacksChecked = new Set<string>()
-  /** Sessions with an offer waiting on a check, so two links in a row make one card. */
-  private readonly offering = new Set<string>()
-  private listingsAskedAt = 0
 
   constructor(
     private readonly host: ToolSuggestionsHost,
@@ -106,7 +78,6 @@ export class ToolSuggestions {
       this.turns.set(sessionId, { offered: false })
       if (this.turns.size > MAX_TURNS) this.turns.delete(this.turns.keys().next().value!)
       this.fromLinks(sessionId, event.text)
-      this.fromStack(sessionId)
       return
     }
     // An edit's input is file contents, whose links say what the file holds rather than what the thread works with.
@@ -168,15 +139,6 @@ export class ToolSuggestions {
       const tool: SuggestedTool = { kind: 'mcp', name: input.name }
       return { tool, described: this.describe(tool)! }
     }
-    if (input.kind === 'plugin') {
-      const listing = (await this.host.browse(input.name)).find((entry) => entry.name === input.name)
-      if (!listing)
-        throw new Error(`The plugin directory does not list ${input.name}. Use a name plugin_search returned.`)
-      return {
-        tool: { kind: 'plugin', index: listing.index, name: listing.name },
-        described: this.describeListing(listing),
-      }
-    }
     if (!(await this.host.findSkill(input.source, input.name)))
       throw new Error(`skills.sh lists no skill ${input.name} in ${input.source}. Use one skill_find returned.`)
     return {
@@ -196,60 +158,26 @@ export class ToolSuggestions {
 
   private fromLinks(sessionId: string, text: string) {
     for (const url of linksIn(text)) {
-      const match = toolForLink(url)
-      if (!match) continue
-      this.offer(sessionId, match.tool, { kind: 'link', host: url.hostname }, match.unlessSignedIn)
+      const tool = toolForLink(url)
+      if (!tool) continue
+      this.offer(sessionId, tool, { kind: 'link', host: url.hostname })
       return
     }
   }
 
-  private fromStack(sessionId: string) {
-    if (this.stacksChecked.has(sessionId) || !this.host.enabled()) return
-    const session = this.host.session(sessionId)
-    if (!session) return
-    const stack = this.host.stackOf(session.cwd)
-    const listings = stack ? this.listings() : []
-    // With no listings read yet, the next message tries again.
-    if (stack && !listings.length) return
-    this.stacksChecked.add(sessionId)
-    const listing = stack ? pluginForStack(listings, stack) : null
-    if (stack && listing)
-      this.offer(sessionId, { kind: 'plugin', index: listing.index, name: listing.name }, { kind: 'stack', stack })
-  }
-
-  private listings(): PluginListing[] {
-    const listings = this.host.listings()
-    if (!listings.length && this.now() - this.listingsAskedAt > LISTINGS_RETRY_MS) {
-      this.listingsAskedAt = this.now()
-      this.host.readListings()
-    }
-    return listings
-  }
-
-  private offer(sessionId: string, tool: SuggestedTool, reason: SuggestionReason, unlessSignedIn?: 'github') {
+  private offer(sessionId: string, tool: SuggestedTool, reason: SuggestionReason) {
     // Read only once something matched: the setting is parsed with the rest of the preferences.
     if (!this.host.enabled() || !this.mayOffer(sessionId, tool)) return
-    const create = () => {
-      const session = this.host.session(sessionId)
-      const described = this.describe(tool)
-      if (!session || !described) return
-      this.turn(sessionId).offered = true
-      this.create(sessionId, session, tool, described, reason)
-    }
-    if (!unlessSignedIn) return create()
-    this.offering.add(sessionId)
-    void this.host
-      .githubSignedIn()
-      .catch(() => true)
-      .then((signedIn) => {
-        this.offering.delete(sessionId)
-        if (!signedIn && this.mayOffer(sessionId, tool)) create()
-      })
+    const session = this.host.session(sessionId)
+    const described = this.describe(tool)
+    if (!session || !described) return
+    this.turn(sessionId).offered = true
+    this.create(sessionId, session, tool, described, reason)
   }
 
   /** The rules suggest once per turn, each tool once per thread, nothing here or put off, while no card waits. */
   private mayOffer(sessionId: string, tool: SuggestedTool): boolean {
-    if (this.offering.has(sessionId) || this.turn(sessionId).offered) return false
+    if (this.turn(sessionId).offered) return false
     const session = this.host.session(sessionId)
     if (!session || !this.describe(tool) || this.installed(tool)) return false
     const key = toolKey(tool)
@@ -283,20 +211,11 @@ export class ToolSuggestions {
     return card.id
   }
 
-  /** The service's name, what it does and whether it signs in, from the catalog or its listing. */
+  /** The service's name, what it does and whether it signs in, from the catalog. */
   private describe(tool: SuggestedTool): Described | null {
-    if (tool.kind === 'mcp') {
-      const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === tool.name)
-      return server ? { title: server.title, description: server.description, signIn: server.signIn } : null
-    }
     if (tool.kind === 'skill') return { title: tool.name, description: '', signIn: false }
-    const listing = this.listings().find((entry) => entry.name === tool.name && entry.index === tool.index)
-    return listing ? this.describeListing(listing) : null
-  }
-
-  private describeListing(listing: PluginListing): Described {
-    const linked = LINKED_PLUGINS.find((entry) => entry.name === listing.name && entry.index === listing.index)
-    return { title: linked?.title ?? titleOf(listing.name), description: listing.description, signIn: false }
+    const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === tool.name)
+    return server ? { title: server.title, description: server.description, signIn: server.signIn } : null
   }
 
   /** A card still waiting on the person: not answered with Not now, and its tool not on yet. */
@@ -317,16 +236,8 @@ export class ToolSuggestions {
         .some((skill) => skill.name === tool.name || (skill.source === tool.source && skill.skill === tool.name))
       return here ? { state: 'on' } : { state: 'open' }
     }
-    const plugins = this.host.plugins()
-    if (tool.kind === 'plugin') {
-      const plugin = plugins.find((entry) => entry.name === tool.name)
-      if (!plugin) return { state: 'open' }
-      return plugin.needsSetup ? { state: 'needs-setup', pluginId: plugin.id } : { state: 'on' }
-    }
     const server = RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === tool.name)
     if (!server) return { state: 'open' }
-    // The service's own plugin brings the same server with its skills.
-    if (server.plugin && plugins.some((entry) => entry.name === server.plugin)) return { state: 'on' }
     const address = serverAddress(server.url)
     const connection = this.host
       .connections()
@@ -338,8 +249,11 @@ export class ToolSuggestions {
     return { state: 'added', connectionId: connection.id }
   }
 
+  /** Kept cards, without the plugins an older Ramu suggested, which this version cannot turn on. */
   private cards(): ToolSuggestionCard[] {
-    return this.host.getAppState<ToolSuggestionCard[]>(CARDS, [])
+    return this.host
+      .getAppState<ToolSuggestionCard[]>(CARDS, [])
+      .filter((card) => card.tool.kind === 'mcp' || card.tool.kind === 'skill')
   }
 
   private save(card: ToolSuggestionCard) {
@@ -361,7 +275,7 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
     'tool_suggest',
     {
       description:
-        'Suggest a plugin, skill or MCP server that would clearly help this thread, when the person has not asked for one. Name it as plugin_search or skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to plugin_install or skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
+        'Suggest a skill or MCP server that would clearly help this thread, when the person has not asked for one. Name a skill as skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
       inputSchema: {
         tool: agentSuggestion,
         reason: z

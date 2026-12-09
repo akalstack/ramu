@@ -11,7 +11,6 @@ import { showError } from '../runtime/toast'
 import { Overlays } from '../components/Overlays'
 import { NeedsYouBadge } from '../components/NeedsYouBadge'
 import { ModelNewsToast } from '../components/ModelNewsToast'
-import { PluginLanguages } from '../components/PluginLanguages'
 import {
   DarkTheme,
   DefaultTheme,
@@ -122,7 +121,6 @@ function Navigator() {
       <PhoneThemeSync />
       <AccountHosts />
       <WelcomeGate />
-      <PluginLanguages />
       <ToneReader />
       <StatusBar style={statusBarStyle(c.window, scheme)} />
       <ThemeBackground />

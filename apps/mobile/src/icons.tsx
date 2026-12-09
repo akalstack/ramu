@@ -173,7 +173,6 @@ import {
   Power as BasePower,
   Presentation as BasePresentation,
   Printer as BasePrinter,
-  Puzzle as BasePuzzle,
   QrCode as BaseQrCode,
   Quote as BaseQuote,
   Radar as BaseRadar,
@@ -416,7 +415,6 @@ export const Plus = themed('Plus', BasePlus)
 export const Power = themed('Power', BasePower)
 export const Presentation = themed('Presentation', BasePresentation)
 export const Printer = themed('Printer', BasePrinter)
-export const Puzzle = themed('Puzzle', BasePuzzle)
 export const QrCode = themed('QrCode', BaseQrCode)
 export const Quote = themed('Quote', BaseQuote)
 export const Radar = themed('Radar', BaseRadar)

@@ -7,7 +7,7 @@ import { CHIP_CLASS } from '@/components/button-classes'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 
-/** Where a plugin, skill or server is used: `''` for every project, else a project id or another place's value. */
+/** Where a skill or server is used: `''` for every project, else a project id. */
 export interface UseChoice {
   providers: AgentProvider[]
   place: string
@@ -16,7 +16,7 @@ export interface UseChoice {
 export const EVERY_USE: UseChoice = { providers: [...AGENT_PROVIDERS], place: '' }
 
 /**
- * Which agents use a plugin, skill or MCP server and in which projects, chosen the same way when it is installed and
+ * Which agents use a skill or MCP server and in which projects, chosen the same way when it is installed and
  * changed the same way after. Every agent and every project is the default, since most tools help everywhere and a
  * narrower choice is easy to make here later.
  */
@@ -24,17 +24,14 @@ export function UseFor({
   value,
   onChange,
   projects,
-  places = [],
   disabled,
   placeLocked,
 }: {
   value: UseChoice
   onChange: (value: UseChoice) => void
   projects: Project[]
-  /** Other places it can be used besides all projects and each project, such as an identity's projects. */
-  places?: { value: string; label: string }[]
   disabled?: boolean
-  /** Why the projects cannot be changed here, such as a plugin's skill following its plugin. */
+  /** Why the projects cannot be changed here, such as a connector's skill following its connector. */
   placeLocked?: string
 }) {
   useLanguage()
@@ -84,7 +81,7 @@ export function UseFor({
       {placeLocked ? (
         <p className="m-0 text-caption text-muted-foreground">{placeLocked}</p>
       ) : (
-        (projects.length > 0 || places.length > 0) && (
+        projects.length > 0 && (
           <div className="flex min-w-0 items-center justify-between gap-3">
             <span className="text-control text-foreground">{t('Projects')}</span>
             <Dropdown
@@ -94,7 +91,6 @@ export function UseFor({
               className="max-w-[60%] min-w-40 !bg-background"
               options={[
                 { value: '', label: t('All projects') },
-                ...places,
                 ...projects.map((project) => ({ value: project.id, label: project.name })),
               ]}
               onChange={(place) => onChange({ ...value, place })}

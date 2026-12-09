@@ -69,7 +69,7 @@ function handlers(pages: PageStore, parts: { source: string; part: SuitePart }[]
         async () => ({ message: '', provider: 'codex', model: 'm' }),
         () => DEFAULT_AGENT_SETTINGS,
       ),
-      plugins: {
+      connectors: {
         list: () => [
           { id: 'g1', credentials: [{ account: 'ana@example.com' }] },
           { id: 'm1', credentials: [{ account: 'ana@work.example.com' }] },

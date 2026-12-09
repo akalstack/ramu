@@ -779,7 +779,7 @@ export interface RamuMethods extends ArtifactMethods {
   'toolSync.compare'(
     tools: import('./toolSync').PortableTool[],
   ): { key: string; state: import('./toolSync').ToolState }[]
-  /** The plugins and MCP servers a thread on this host called, as setup another host can install. */
+  /** The skills and MCP servers a thread on this host called, as setup another host can install. */
   'toolSync.usedBy'(taskId: string): import('./toolSync').PortableTool[]
   'account.status'(): import('./account').AccountStatus
   /** Starts signing in with a code confirmed in the browser; the host waits for it and says so on `account:changed`. */
@@ -849,77 +849,49 @@ export interface RamuMethods extends ArtifactMethods {
   'identities.mismatch'(projectId: string | null): import('./identities').IdentityMismatch | null
   'identities.continueAs'(projectId: string | null): import('./identities').IdentityMismatch
   'identities.useIdentity'(taskId: string, repoId: string): { identity: string }
-  'plugins.list'(): import('./plugins').InstalledPlugin[]
-  'plugins.indexes'(): import('./plugins').PluginIndexInfo[]
-  /** The themes enabled plugins add, with their pictures. */
-  'plugins.themes'(): import('./plugins').PluginTheme[]
-  /** The languages enabled plugins add, with their translations. */
-  'plugins.languages'(): import('./plugins').PluginLanguage[]
-  /**
-   * Listed plugins across every index, matching the words in `query`. `only: 'built-in'` lists the services built into
-   * Ramu without reading any index, so Settings → Connectors and skills does not wait on the network.
-   */
-  'plugins.browse'(query?: string, only?: 'built-in'): import('./plugins').PluginListing[]
-  /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
-  'plugins.stage'(input: {
-    source: string
-    ref?: string
-    path?: string
-    index?: string
-    /** An exact commit, such as the one another host has; an index's signing key still has to sign it. */
-    commit?: string
-  }): import('./plugins').PluginReview
-  'plugins.cancel'(stageId: string): void
-  'plugins.confirm'(
-    stageId: string,
-    options: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
-  ): import('./plugins').InstalledPlugin
-  /** `commit` updates to that exact commit, such as the one another host has, instead of the newest. */
-  'plugins.updateReview'(id: string, commit?: string): import('./plugins').PluginReview
-  'plugins.checkUpdates'(): import('./plugins').InstalledPlugin[]
-  'plugins.remove'(id: string): void
-  'plugins.setEnabled'(id: string, enabled: boolean): import('./plugins').InstalledPlugin
-  /** Moves an installed plugin to other projects or agents; its keys and MCP tool choices stay. */
-  'plugins.setUse'(
-    id: string,
-    use: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
-  ): import('./plugins').InstalledPlugin
+  /** Ramu's built-in connectors added on this host (Jira, Linear, Google, Microsoft). */
+  'connectors.list'(): import('./builtInConnectors').InstalledConnector[]
+  /** The built-in connectors this version of Ramu offers, and whether each is added. */
+  'connectors.available'(): import('./builtInConnectors').ConnectorListing[]
+  /** Adds a built-in connector, ready for its key or sign-in; adding it again returns the same one. */
+  'connectors.add'(
+    name: import('./builtInConnectors').BuiltInConnector,
+  ): import('./builtInConnectors').InstalledConnector
+  /** Takes out the connector's MCP servers, skills and saved key together. */
+  'connectors.remove'(id: string): void
+  'connectors.setEnabled'(id: string, enabled: boolean): import('./builtInConnectors').InstalledConnector
+  /** Turns one product of a suite (Gmail, Teams…) on or off; the others keep working on the same sign-in. */
+  'connectors.setPart'(id: string, server: string, on: boolean): import('./builtInConnectors').InstalledConnector
   /** With `identityId`, keeps the value for that identity only, splitting the slot. */
-  'plugins.setCredential'(
+  'connectors.setCredential'(
     id: string,
     slot: string,
     value: { token: string; fields: Record<string, string> },
     identityId?: string,
-  ): import('./plugins').InstalledPlugin
-  'plugins.removeCredential'(id: string, slot: string, identityId?: string): import('./plugins').InstalledPlugin
+  ): import('./builtInConnectors').InstalledConnector
+  'connectors.removeCredential'(
+    id: string,
+    slot: string,
+    identityId?: string,
+  ): import('./builtInConnectors').InstalledConnector
   /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
-  'plugins.signIn'(id: string, slot: string, input: { clientId: string; clientSecret?: string }): { url: string }
-  'plugins.setPart'(id: string, server: string, on: boolean): import('./plugins').InstalledPlugin
-  /** Adds one of Ramu's built-in connectors (Jira, Linear) with no review, ready for its sign-in; added once. */
-  'plugins.addBuiltIn'(name: import('./plugins').BuiltInConnector): import('./plugins').InstalledPlugin
-  'plugins.addIndex'(url: string): import('./plugins').PluginIndexInfo[]
-  'plugins.removeIndex'(url: string): import('./plugins').PluginIndexInfo[]
-  /** Installs a folder as a Development plugin, reloaded when its files change. */
-  'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
-  /** What publishing a Development plugin would do: `ramu plugin check`'s problems and the GitHub account it goes to. */
-  'plugins.publishCheck'(pluginId: string): import('./plugins').PluginPublishCheck
+  'connectors.signIn'(id: string, slot: string, input: { clientId: string; clientSecret?: string }): { url: string }
+  /** Released phones read plugins here; the host has none, so the list is empty. */
+  'plugins.list'(): unknown[]
+  /** Released phones read plugin themes here; the host has none. */
+  'plugins.themes'(): unknown[]
+  /** Released phones read plugin languages here; the host has none. */
+  'plugins.languages'(): unknown[]
+  /** Released phones turn connectors on and off here, by the same id `connectors.setEnabled` takes. */
+  'plugins.setEnabled'(id: string, enabled: boolean): import('./builtInConnectors').InstalledConnector
   /**
-   * Publishes a Development plugin to Ramu's index: a public repository, a signed commit and a pull request. A stop
-   * the person can act on comes back as the plugin's `publishFailure`.
-   */
-  'plugins.publish'(pluginId: string, options?: { repoName?: string }): import('./plugins').InstalledPlugin
-  /** Makes a kept theme, as a base64 `.ramu-theme` package, into a theme-only Development plugin ready to publish. */
-  'plugins.fromTheme'(themePackage: string): import('./plugins').InstalledPlugin
-  /**
-   * A safety read by the host's maintenance model of a staged or installed skill or plugin, or an MCP server with the
+   * A safety read by the host's maintenance model of a staged or installed skill, or an MCP server with the
    * tools it listed: what it would do that the person should know before agents use it.
    */
   'tools.audit'(
     target:
       | { kind: 'skill'; stageId: string }
       | { kind: 'skill'; skillId: string }
-      | { kind: 'plugin'; stageId: string }
-      | { kind: 'plugin'; pluginId: string }
       | { kind: 'mcp'; connectionId: string; tools?: { name: string; description?: string }[] },
   ): import('./toolAudit').ToolAudit
   /**
@@ -2471,8 +2443,6 @@ export type PushEvents = {
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors and skills → Plugins opens its review. */
-  'plugin:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
@@ -2495,7 +2465,8 @@ export type PushEvents = {
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
   'channels:changed': null
-  'plugins:changed': null
+  /** A built-in connector was added, removed, signed in or changed. */
+  'connectors:changed': null
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
   /** The activity list of what agents did by themselves changed. */
@@ -2504,7 +2475,7 @@ export type PushEvents = {
   'account:changed': null
   /** The guardrail stopped an action that would act as another identity than the project's. */
   'identities:mismatch': import('./identities').IdentityMismatch
-  'plugins:signInFailed': { pluginId: string; slot: string; message: string }
+  'connectors:signInFailed': { connectorId: string; slot: string; message: string }
   /** `rejected`: the server no longer accepts this device's token, so reconnecting is pointless until it is paired again. */
   'background:connection': {
     connected: boolean

@@ -27,7 +27,7 @@ describe('brand marks', () => {
   })
 })
 
-describe('the mark beside a plugin or server', () => {
+describe('the mark beside a connector or server', () => {
   it("shows each Google and Microsoft service's own mark, not the parent company's", () => {
     expect(brandOf('gmail')).toBe('gmail')
     expect(brandOf('google-calendar')).toBe('google-calendar')

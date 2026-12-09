@@ -10,7 +10,6 @@ import {
   type TrackedIssue,
 } from '@ramu/shared/issues'
 import { forgeBrand } from '@ramu/shared/brands'
-import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { Computer } from '@ramu/shared/types'
 import { CircleDot, ExternalLink, RefreshCw, SquarePen, UserRound, UsersRound } from '@/icons'
@@ -39,7 +38,7 @@ import { PullRequestIcon, StageWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { newThreadFromIssue } from '../NewThread'
-import { reviewPluginInstall } from '../connectors/openToolSettings'
+import { addConnector } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 
@@ -327,11 +326,11 @@ function ConnectTrackers() {
           {t('Sign in once and the issues assigned to you there are listed here too.')}
         </span>
       </span>
-      <Button size="sm" variant="outline" onClick={() => reviewPluginInstall(BUILT_IN_CONNECTOR_INDEX, 'jira')}>
+      <Button size="sm" variant="outline" onClick={() => addConnector('jira')}>
         <BrandIcon brand="atlassian" size={12} />
         {t('Sign in to Jira')}
       </Button>
-      <Button size="sm" variant="outline" onClick={() => reviewPluginInstall(BUILT_IN_CONNECTOR_INDEX, 'linear')}>
+      <Button size="sm" variant="outline" onClick={() => addConnector('linear')}>
         <BrandIcon brand="linear" size={12} />
         {t('Sign in to Linear')}
       </Button>
