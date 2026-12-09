@@ -455,7 +455,6 @@ const KIND_WORDS: Record<string, string> = {
   theme: 'themes',
   tools: 'tools for agents',
   'sign-in': 'a sign-in',
-  data: 'data sources',
   rules: 'a rule',
   translation: 'translations',
 }

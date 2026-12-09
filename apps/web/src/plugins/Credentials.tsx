@@ -2,7 +2,6 @@ import { cn } from 'cn'
 import { useState } from 'react'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
-import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import { InlineAction } from '@/components/inline-action'
 import { Dropdown } from '../Menu'
@@ -120,7 +119,6 @@ export function Credential({
   const [token, setToken] = useState('')
   const [clientSecret, setClientSecret] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
-  const [sandbox, setSandbox] = useState(false)
   const [forIdentity, setForIdentity] = useState('')
   const [editing, setEditing] = useState(slot.state !== 'saved')
   const [busy, setBusy] = useState(false)
@@ -227,7 +225,6 @@ export function Credential({
             const { url } = await invoke('plugins.signIn', plugin.id, slot.id, {
               clientId: token.trim(),
               ...(declared.clientSecret ? { clientSecret: clientSecret.trim() } : {}),
-              sandbox,
             })
             open(url)
             onSignInStarted?.()
@@ -318,13 +315,6 @@ export function Credential({
             value={forIdentity}
             onChange={setForIdentity}
           />
-        )}
-        {/* A plugin saved before sign-ins said whether they have a sandbox keeps offering it. */}
-        {declared.kind === 'sign-in' && declared.sandbox !== false && (
-          <label className="flex items-center gap-2 text-caption">
-            <Checkbox checked={sandbox} onCheckedChange={(value) => setSandbox(value === true)} />
-            {t('Sandbox')}
-          </label>
         )}
         <span className="ml-auto flex items-center gap-1.5">
           {slot.state === 'saved' && (

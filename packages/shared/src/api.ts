@@ -893,11 +893,7 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./plugins').InstalledPlugin
   'plugins.removeCredential'(id: string, slot: string, identityId?: string): import('./plugins').InstalledPlugin
   /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
-  'plugins.signIn'(
-    id: string,
-    slot: string,
-    input: { clientId: string; clientSecret?: string; sandbox: boolean },
-  ): { url: string }
+  'plugins.signIn'(id: string, slot: string, input: { clientId: string; clientSecret?: string }): { url: string }
   'plugins.setPart'(id: string, server: string, on: boolean): import('./plugins').InstalledPlugin
   /** Adds one of Ramu's built-in connectors (Jira, Linear) with no review, ready for its sign-in; added once. */
   'plugins.addBuiltIn'(name: import('./plugins').BuiltInConnector): import('./plugins').InstalledPlugin
@@ -914,7 +910,6 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.publish'(pluginId: string, options?: { repoName?: string }): import('./plugins').InstalledPlugin
   /** Makes a kept theme, as a base64 `.ramu-theme` package, into a theme-only Development plugin ready to publish. */
   'plugins.fromTheme'(themePackage: string): import('./plugins').InstalledPlugin
-  'plugins.dataSources'(): { id: string; label: string; plugin: string }[]
   /**
    * A safety read by the host's maintenance model of a staged or installed skill or plugin, or an MCP server with the
    * tools it listed: what it would do that the person should know before agents use it.

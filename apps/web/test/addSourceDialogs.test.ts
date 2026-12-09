@@ -140,7 +140,7 @@ function openCard(section: typeof PluginsSection, kind: string, credentials: { s
   const plugin = {
     id: 'p1',
     name: 'linear',
-    contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [], dataSources: [] },
+    contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [] },
     source: { kind, location: 'linear' },
     scope: { kind: 'global' },
     providers: [],
@@ -189,7 +189,7 @@ describe('signing in to a service built into Ramu', () => {
   const linear = {
     id: 'b1',
     name: 'linear',
-    contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [], dataSources: [] },
+    contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [] },
     source: { kind: 'built-in', location: 'linear' },
     scope: { kind: 'all' },
     providers: [],

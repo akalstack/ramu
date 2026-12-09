@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issueBrief, issueStateOf, mentionsIssue } from '../src/issues'
 import { splitHiddenContext } from '../src/chat/visibleMessage'
-import { readRamuExtension, type PluginManifest } from '../src/plugins'
 import { WORK_TABS } from '../src/types/ui'
 
 const forge = { url: 'https://github.com/acme/api/issues/12', key: 'acme/api#12', number: 12 }
@@ -43,28 +42,5 @@ describe('issues', () => {
     expect(hidden).toContain(`Issue: ${tracker.url}`)
     expect(hidden).toContain('Status: Todo')
     expect(hidden).toContain('Slow.')
-  })
-
-  it('lets a connector data source list issues only from objects rows', () => {
-    const source = {
-      id: 'tracker',
-      label: 'Tracker',
-      credential: 'token',
-      request: { url: 'https://tracker.test/issues' },
-      issues: { key: 'key', title: 'title', url: 'url' },
-    }
-    const credentials = [{ id: 'token', label: 'Token', env: 'TOKEN', kind: 'token' }]
-    const read = (rows: unknown) =>
-      readRamuExtension(
-        {
-          name: 'tracker',
-          extensions: { 'dev.getramu': { credentials, dataSources: [{ ...source, rows }] } },
-        } as PluginManifest,
-        'plugin.json',
-      ).problems
-    expect(read({ shape: 'objects' })).toEqual([])
-    expect(read({ shape: 'series', dates: 'd', values: 'v' })).toEqual([
-      expect.objectContaining({ message: expect.stringContaining('objects shape') }),
-    ])
   })
 })

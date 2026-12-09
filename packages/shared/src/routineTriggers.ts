@@ -23,7 +23,7 @@ export type TriggerState = 'ready' | 'set-up' | 'not-watched'
 
 /** What each need asks the person to connect, in English; the editors translate it. */
 export const NEED_LABELS: Record<TriggerNeed, string> = {
-  issues: 'Needs Jira, Linear, GitHub, GitLab or a plugin that lists issues',
+  issues: 'Needs Jira, Linear, GitHub or GitLab',
   github: 'Needs a GitHub or GitLab sign-in on this host',
   mail: 'Needs the Google or Microsoft connector with mail on',
   calendar: 'Needs the Google or Microsoft connector with the calendar on',

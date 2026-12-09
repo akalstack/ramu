@@ -1,5 +1,5 @@
 // Plugins: one unit that adds a service to Ramu (skills, MCP servers, a rule, a credential, a CLI with
-// its safe commands and dashboard data sources), in the folder layout Claude Code and Codex already
+// its safe commands), in the folder layout Claude Code and Codex already
 // use, so one repository works in all three. Ramu's own fields live under `extensions["dev.getramu"]`, which other tools
 // ignore. Everything here is pure: the host, both clients, `ramu plugin check` and the index's CI validate with it.
 import { z } from 'zod'
@@ -62,7 +62,6 @@ export const PLUGIN_LIMITS = {
   mcpServers: 10,
   credentials: 4,
   fields: 6,
-  dataSources: 12,
   readPrefixes: 60,
   themes: 10,
   locales: 20,
@@ -132,7 +131,7 @@ const extraField = z.strictObject({
   id: z.string().regex(SLOT_ID),
   label: text(80),
   env: envName,
-  /** `url` values must be https and become an origin a data source or check may call. */
+  /** `url` values must be https and become an origin the slot's check may call. */
   kind: z.enum(['text', 'url', 'secret']).default('text'),
   pattern: z.string().max(300).optional(),
   placeholder: z.string().max(200).optional(),
@@ -147,7 +146,7 @@ const request = z.strictObject({
   /** An https address, or one starting with `{field.<id>}` where that field is a `url` field. */
   url: z.string().trim().min(1).max(2000),
   headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,60}$/), z.string().max(500)).default({}),
-  /** A POST body as JSON; strings in it may use `{token}`, `{field.<id>}` and `{query.<name>}`. */
+  /** A POST body as JSON; strings in it may use `{token}`, `{field.<id>}` and `{basic.<id>}`. */
   body: z.unknown().optional(),
 })
 
@@ -174,8 +173,8 @@ const credential = z
         authorizeUrl: httpsUrl,
         tokenUrl: httpsUrl,
         scopes: z.array(text(200)).max(30).default([]),
-        /** A service with a separate test environment, such as Salesforce sandboxes. */
-        sandbox: z.strictObject({ label: text(60), authorizeUrl: httpsUrl, tokenUrl: httpsUrl }).optional(),
+        /** Ignored. Older Ramu versions offered a separate test environment's sign-in here. */
+        sandbox: z.unknown().optional(),
         /** Where the person makes the client whose id they paste. */
         clientPage: httpsUrl.optional(),
         /**
@@ -188,12 +187,11 @@ const credential = z
           .record(z.string().regex(/^[a-z_]{1,40}$/), z.string().max(200))
           .refine((value) => Object.keys(value).length <= 6, 'Give at most 6 authorize parameters.')
           .default({}),
-        /** A token response field holding the address later calls go to, such as Salesforce's `instance_url`. */
-        instanceField: z
-          .string()
-          .regex(/^[a-z_]{1,40}$/)
-          .optional(),
+        /** Ignored. Older Ramu versions read the address later calls go to from this token response field. */
+        instanceField: z.unknown().optional(),
       })
+      // Manifests written for older Ramu versions may still declare these; accept and drop them so those plugins install.
+      .transform(({ sandbox: _sandbox, instanceField: _instanceField, ...signIn }) => signIn)
       .optional(),
     check: credentialCheck.optional(),
   })
@@ -231,88 +229,6 @@ const cli = z.strictObject({
   credential: z.string().regex(SLOT_ID).optional(),
 })
 
-const queryField = z.strictObject({
-  name: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/),
-  type: z.enum(['string', 'number', 'boolean', 'object']),
-  description: z.string().max(300).optional(),
-  values: z
-    .array(z.union([z.string().max(100), z.number()]))
-    .min(1)
-    .max(50)
-    .optional(),
-  default: z.union([z.string().max(500), z.number(), z.boolean()]).optional(),
-  min: z.number().optional(),
-  max: z.number().optional(),
-  maxLength: z.number().int().min(1).max(4000).default(500),
-  /** A pattern the value must match, such as `^\s*SELECT\b` for a query that only reads. */
-  pattern: z.string().max(300).optional(),
-  required: z.boolean().default(false),
-})
-
-/** How a response becomes rows. Paths are dot paths with numeric indices (`results.A.frames.0`). */
-const rows = z.discriminatedUnion('shape', [
-  /** A list of objects; each one's keys are columns. */
-  z.strictObject({ shape: z.literal('objects'), path: z.string().max(200).default('') }),
-  /** Named columns of values: names at `names` (objects with `nameKey`, or strings), values as one list per column. */
-  z.strictObject({
-    shape: z.literal('columns'),
-    names: z.string().max(200),
-    nameKey: z.string().max(60).optional(),
-    values: z.string().max(200),
-  }),
-  /** Series over dates: one row per date and series, as `date`, `series` and `value`. */
-  z.strictObject({
-    shape: z.literal('series'),
-    dates: z.string().max(200),
-    values: z.string().max(200),
-    labels: z.string().max(200).optional(),
-    /** The series name when the response gives none, such as `{query.event}`. */
-    label: z.string().max(200).optional(),
-  }),
-])
-
-const fieldPath = z.string().min(1).max(200)
-
-/**
- * A data source that lists issues, for Work → Issues: where each issue's fields are in a row, read by dot path from the
- * objects the source returns.
- */
-const issueFields = z.strictObject({
-  id: fieldPath.optional(),
-  key: fieldPath,
-  title: fieldPath,
-  url: fieldPath,
-  status: fieldPath.optional(),
-  updatedAt: fieldPath.optional(),
-  /** The tracker's project or team, matched to a Ramu project of the same name. */
-  project: fieldPath.optional(),
-  body: fieldPath.optional(),
-  /** Statuses that mean finished, compared without case; the usual words when not given. */
-  closed: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  /** The source's query asks only for the person's own issues, so every one it lists is assigned to them. */
-  assignedToMe: z.boolean().default(false),
-  /**
-   * Puts a thread's pull request on the issue it was started from, as Jira and Linear get a link: the request goes with
-   * the source's credential, and its strings may use `{query.issueKey}`, `{query.issueUrl}`, `{query.pullRequestUrl}`
-   * and `{query.pullRequestTitle}`. Ramu asks in the thread before each link.
-   */
-  link: request.optional(),
-})
-
-const dataSource = z.strictObject({
-  /** What a dashboard's table names, such as `grafana`. Unique across installed plugins. */
-  id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
-  label: text(80),
-  description: z.string().max(500).optional(),
-  credential: z.string().regex(SLOT_ID),
-  request,
-  /** POST is allowed only to an endpoint that only reads, which the author states here. */
-  readOnly: z.boolean().default(false),
-  query: z.array(queryField).max(20).default([]),
-  rows,
-  issues: issueFields.optional(),
-})
-
 const ramuExtension = z
   .strictObject({
     credentials: z.array(credential).max(PLUGIN_LIMITS.credentials).default([]),
@@ -327,14 +243,15 @@ const ramuExtension = z
     cli: cli.optional(),
     /** Ignored. Older Ramu versions mapped abilities to MCP tools here. */
     abilities: z.unknown().optional(),
-    dataSources: z.array(dataSource).max(PLUGIN_LIMITS.dataSources).default([]),
+    /** Ignored. Older Ramu versions let artifacts query these data sources. */
+    dataSources: z.unknown().optional(),
     stacks: z.array(z.enum(STACK_IDS)).max(STACK_IDS.length).default([]),
     /** Services the plugin suits, as words people search for ("deploy", "render", "analytics"). */
     keywords: z.array(text(40)).max(20).default([]),
     requires: z.strictObject({ ramu: z.string().regex(/^\d+\.\d+\.\d+(-[\w.]+)?$/) }).optional(),
     /**
      * The service's own plugin in Claude's directory, which teaches agents the service while this one connects it to
-     * Ramu (sign-in, safe commands, dashboard data). Installing either offers the other.
+     * Ramu (sign-in, safe commands). Installing either offers the other.
      */
     companion: z.string().regex(PLUGIN_NAME).optional(),
     /** The service's own plugin in the marketplace it publishes outside Claude's directory, instead of `companion`. */
@@ -355,40 +272,6 @@ const ramuExtension = z
         path: ['cli', 'credential'],
         message: `The CLI names credential ${value.cli.credential}, which no slot declares.`,
       })
-    const sources = new Set<string>()
-    value.dataSources.forEach((source, index) => {
-      const slot = slots.get(source.credential)
-      if (!slot)
-        context.addIssue({
-          code: 'custom',
-          path: ['dataSources', index, 'credential'],
-          message: `Data source ${source.id} names credential ${source.credential}, which no slot declares.`,
-        })
-      if (sources.has(source.id))
-        context.addIssue({ code: 'custom', path: ['dataSources', index], message: `${source.id} is declared twice.` })
-      sources.add(source.id)
-      if (source.request.method === 'POST' && !source.readOnly)
-        context.addIssue({
-          code: 'custom',
-          path: ['dataSources', index, 'readOnly'],
-          message: 'A POST data source must be an endpoint that only reads; set readOnly to true once it is.',
-        })
-      const problem = slot ? requestProblem(source.request, slot) : null
-      if (problem) context.addIssue({ code: 'custom', path: ['dataSources', index, 'request'], message: problem })
-      if (source.issues && source.rows.shape !== 'objects')
-        context.addIssue({
-          code: 'custom',
-          path: ['dataSources', index, 'issues'],
-          message: `${source.id} lists issues, so its rows must have the objects shape.`,
-        })
-      for (const field of source.query)
-        if (field.pattern && !validPattern(field.pattern))
-          context.addIssue({
-            code: 'custom',
-            path: ['dataSources', index, 'query'],
-            message: `${field.name}'s pattern is not a valid regular expression.`,
-          })
-    })
     value.credentials.forEach((slot, index) => {
       const problem = slot.check ? requestProblem(slot.check.request, slot) : null
       if (problem) context.addIssue({ code: 'custom', path: ['credentials', index, 'check'], message: problem })
@@ -401,8 +284,9 @@ const ramuExtension = z
           })
     })
   })
-  // Manifests written for older Ramu versions may still map abilities; accept and drop them so those plugins install.
-  .transform(({ abilities: _retired, ...extension }) => extension)
+  // Manifests written for older Ramu versions may still map abilities or declare data sources; accept and drop them so
+  // those plugins install.
+  .transform(({ abilities: _abilities, dataSources: _dataSources, ...extension }) => extension)
 
 function validPattern(pattern: string): boolean {
   try {
@@ -418,9 +302,7 @@ export function requestProblem(template: z.input<typeof request>, slot: PluginCr
   const field = /^\{field\.([a-z][a-z0-9_-]*)\}/.exec(template.url)?.[1]
   if (field) {
     const declared = slot.fields.find((entry) => entry.id === field)
-    const instance = field === 'instance' && !!slot.signIn?.instanceField
-    if (!instance && (!declared || declared.kind !== 'url'))
-      return `{field.${field}} must be a url field of ${slot.id}.`
+    if (!declared || declared.kind !== 'url') return `{field.${field}} must be a url field of ${slot.id}.`
     return /\{[^}]*\}/.test(template.url.slice(`{field.${field}}`.length).split('?')[0]!.split('/')[0]!)
       ? 'The address after the url field may not add a host.'
       : null
@@ -431,7 +313,7 @@ export function requestProblem(template: z.input<typeof request>, slot: PluginCr
   } catch {
     return `${template.url} is not an address.`
   }
-  if (url.protocol !== 'https:') return 'Data sources and checks call https addresses only.'
+  if (url.protocol !== 'https:') return 'Checks call https addresses only.'
   return /\{/.test(template.url.split('/').slice(0, 3).join('/')) ? 'The host may not come from a value.' : null
 }
 
@@ -496,15 +378,10 @@ export function pluginJsonSchema(): Record<string, unknown> {
 export type RamuExtension = z.infer<typeof ramuExtension>
 export type PluginCredential = z.infer<typeof credential>
 export type PluginCli = z.infer<typeof cli>
-export type PluginDataSource = z.infer<typeof dataSource>
-export type PluginQueryField = z.infer<typeof queryField>
-export type PluginRequest = z.infer<typeof request>
-export type PluginRows = z.infer<typeof rows>
 
 export const EMPTY_EXTENSION: RamuExtension = {
   credentials: [],
   accounts: [],
-  dataSources: [],
   stacks: [],
   keywords: [],
 }
@@ -608,7 +485,6 @@ export const indexEntry = z.object({
               credentials: z.array(z.string().max(80)).max(PLUGIN_LIMITS.credentials).optional(),
               accounts: z.array(z.string().max(80)).max(PLUGIN_LIMITS.credentials).optional(),
               cli: z.string().max(60).optional(),
-              dataSources: z.array(z.string().max(40)).max(PLUGIN_LIMITS.dataSources).optional(),
               /** How many themes it brings, the names of the languages it translates, and whether it has a rule. */
               themes: z.number().int().min(0).optional(),
               locales: z.array(z.string().max(20)).max(PLUGIN_LIMITS.locales).optional(),
@@ -728,13 +604,10 @@ export interface PluginContents {
     fields: { id: string; label: string; kind: 'text' | 'url' | 'secret'; values?: string[] }[]
     /** A sign-in that asks for the client's secret beside its id. */
     clientSecret?: boolean
-    /** A sign-in with a separate test environment to choose. Absent on plugins installed before this was kept. */
-    sandbox?: boolean
   }[]
   /** Remote servers that sign in with the service's account; absent on plugins installed before accounts existed. */
   accounts?: { server: string; label: string }[]
   cli: { binaries: string[]; npx: string | null; reads: string[] } | null
-  dataSources: { id: string; label: string; credential: string }[]
   stacks: string[]
   /** Its `themes/*.ramu-theme.json`, by the id and name they declare; absent on plugins installed before themes. */
   themes?: { id: string; name: string; file: string }[]
@@ -747,10 +620,9 @@ export interface PluginContents {
 
 /**
  * What a plugin is for, read from what it contains rather than from anything it declares: a theme, tools for agents
- * (skills, slash commands, agent definitions, MCP servers, a CLI), a service sign-in, a data source, rules or a
- * translation. One plugin can be several.
+ * (skills, slash commands, agent definitions, MCP servers, a CLI), a service sign-in, rules or a translation. One plugin can be several.
  */
-export const PLUGIN_KINDS = ['theme', 'tools', 'sign-in', 'data', 'rules', 'translation'] as const
+export const PLUGIN_KINDS = ['theme', 'tools', 'sign-in', 'rules', 'translation'] as const
 export type PluginKind = (typeof PLUGIN_KINDS)[number]
 
 /** The filters on the Plugins page, by the kind each shows. Rules ride along with tools and have no filter of their own. */
@@ -758,7 +630,6 @@ export const PLUGIN_KIND_FILTERS: { kind: PluginKind; label: string }[] = [
   { kind: 'theme', label: 'Themes' },
   { kind: 'tools', label: 'Tools' },
   { kind: 'sign-in', label: 'Sign-in' },
-  { kind: 'data', label: 'Data sources' },
   { kind: 'translation', label: 'Translations' },
 ]
 
@@ -768,7 +639,6 @@ export function pluginKinds(contents: PluginContents): PluginKind[] {
     theme: (contents.themes?.length ?? 0) > 0,
     tools: contents.skills.length > 0 || contents.mcpServers.length > 0 || !!contents.cli,
     'sign-in': contents.credentials.length > 0 || (contents.accounts?.length ?? 0) > 0,
-    data: contents.dataSources.length > 0,
     rules: !!contents.rule,
     translation: (contents.locales?.length ?? 0) > 0,
   }
@@ -807,7 +677,6 @@ export function listedKinds(adds: NonNullable<NonNullable<IndexEntry['extensions
     theme: !!adds.themes,
     tools: !!adds.skills || !!adds.mcpServers || !!adds.cli,
     'sign-in': !!adds.credentials?.length || !!adds.accounts?.length,
-    data: !!adds.dataSources?.length,
     rules: !!adds.rule,
     translation: !!adds.locales?.length,
   }
@@ -945,7 +814,7 @@ export interface PluginListing {
   alternatives: { index: string; indexName: string; source: string }[]
   /**
    * The plugin it pairs with: for Ramu's own, the service's plugin in Claude's directory that teaches agents the
-   * service; for that one, Ramu's that connects it (sign-in, safe commands, dashboard data).
+   * service; for that one, Ramu's that connects it (sign-in, safe commands).
    */
   companion: { index: string; name: string } | null
   /** What it is for, from its folder when the index holds it, else from what its entry says it adds; null if unknown. */
@@ -1049,7 +918,6 @@ export function pluginIndexEntry(
     ...(contents.credentials.length ? { credentials: contents.credentials.map((slot) => slot.label) } : {}),
     ...(contents.accounts?.length ? { accounts: contents.accounts.map((account) => account.label) } : {}),
     ...(contents.cli?.binaries[0] ? { cli: contents.cli.binaries[0] } : {}),
-    ...(contents.dataSources.length ? { dataSources: contents.dataSources.map((source) => source.id) } : {}),
     ...(contents.themes?.length ? { themes: contents.themes.length } : {}),
     ...(contents.locales?.length ? { locales: contents.locales.map((locale) => locale.code) } : {}),
     ...(contents.rule ? { rule: true } : {}),
@@ -1090,100 +958,20 @@ export function readPath(value: unknown, path: string): unknown {
   return current
 }
 
-type Cell = string | number | boolean | null
-const cell = (value: unknown): Cell =>
-  value === null || value === undefined
-    ? null
-    : typeof value === 'number' || typeof value === 'boolean'
-      ? value
-      : typeof value === 'string'
-        ? value.slice(0, 500)
-        : JSON.stringify(value).slice(0, 500)
-
 /**
- * A data source's response as rows of the columns a table asks for, at most `limit`. Object rows are read by dot path,
- * so `Account.Name` follows a relationship; columns and series rows have the names their shape gives them.
- */
-export function dataSourceRows(
-  response: unknown,
-  shape: PluginRows,
-  columns: readonly string[],
-  limit: number,
-  query: Record<string, unknown> = {},
-): Record<string, Cell>[] {
-  const pick = (entry: unknown) => Object.fromEntries(columns.map((column) => [column, cell(readPath(entry, column))]))
-  if (shape.shape === 'objects') {
-    const list = readPath(response, shape.path)
-    return Array.isArray(list) ? list.slice(0, limit).map(pick) : []
-  }
-  if (shape.shape === 'columns') {
-    const names = readPath(response, shape.names)
-    const values = readPath(response, shape.values)
-    if (!Array.isArray(names) || !Array.isArray(values)) return []
-    const fields = names.map((name) =>
-      String(
-        shape.nameKey && name && typeof name === 'object' ? (name as Record<string, unknown>)[shape.nameKey] : name,
-      ),
-    )
-    const count = Math.min(limit, Math.max(0, ...values.map((column) => (Array.isArray(column) ? column.length : 0))))
-    return Array.from({ length: count }, (_, row) =>
-      pick(Object.fromEntries(fields.map((field, index) => [field, (values[index] as unknown[] | undefined)?.[row]]))),
-    )
-  }
-  const dates = readPath(response, shape.dates)
-  const series = readPath(response, shape.values)
-  const labels = shape.labels ? readPath(response, shape.labels) : undefined
-  if (!Array.isArray(dates) || !Array.isArray(series)) return []
-  const fallback = shape.label ? fillTemplate(shape.label, { token: '', fields: {}, query }) : null
-  const out: Record<string, Cell>[] = []
-  series.forEach((values, index) => {
-    if (!Array.isArray(values)) return
-    const given = Array.isArray(labels) ? labels[index] : undefined
-    const label = given === undefined || given === null || given === 0 || given === '' ? fallback : cell(given)
-    values.forEach((value, at) => {
-      if (out.length >= limit || at >= dates.length) return
-      const point = value && typeof value === 'object' && 'value' in value ? (value as { value: unknown }).value : value
-      out.push(pick({ date: dates[at], series: label, value: point }))
-    })
-  })
-  return out
-}
-
-/**
- * Fills a template string: `{token}`, `{field.<id>}`, `{query.<name>}`, `{basic.<id>}` (HTTP Basic credentials: the
- * token and that field joined by a colon, base64-encoded), `{date.today}` and `{date.since.<name>}` (today, and the day
- * that query field's count of days back starts, as YYYYMMDD in UTC). A `:json` suffix writes the value as JSON, for a
- * value placed inside a JSON string such as Amplitude's `e={"event_type":{query.event:json}}`.
+ * Fills a template string: `{token}`, `{field.<id>}` and `{basic.<id>}` (HTTP Basic credentials: the token and that
+ * field joined by a colon, base64-encoded).
  */
 export function fillTemplate(
   template: string,
-  values: { token: string; fields: Record<string, string>; query?: Record<string, unknown>; now?: Date },
+  values: { token: string; fields: Record<string, string> },
   encode: (value: string) => string = (value) => value,
 ): string {
-  return template.replace(
-    /\{(token|field\.[a-z][a-z0-9_-]*|basic\.[a-z][a-z0-9_-]*|query\.[A-Za-z][A-Za-z0-9_]*|date\.today|date\.since\.[A-Za-z][A-Za-z0-9_]*)(:json)?\}/g,
-    (_, key: string, json?: string) => {
-      const out = (value: unknown) =>
-        encode(
-          json
-            ? JSON.stringify(value ?? null)
-            : value === undefined || value === null
-              ? ''
-              : typeof value === 'string'
-                ? value
-                : JSON.stringify(value),
-        )
-      if (key === 'token') return out(values.token)
-      if (key.startsWith('field.')) return out(values.fields[key.slice(6)] ?? '')
-      if (key.startsWith('basic.')) return base64(`${values.token}:${values.fields[key.slice(6)] ?? ''}`)
-      if (key.startsWith('date.')) {
-        const now = values.now ?? new Date()
-        const days = key === 'date.today' ? 1 : Math.max(1, Number(values.query?.[key.slice(11)]) || 1)
-        return out(new Date(now.getTime() - (days - 1) * 86_400_000).toISOString().slice(0, 10).replace(/-/g, ''))
-      }
-      return out(values.query?.[key.slice(6)])
-    },
-  )
+  return template.replace(/\{(token|field\.[a-z][a-z0-9_-]*|basic\.[a-z][a-z0-9_-]*)\}/g, (_, key: string) => {
+    if (key === 'token') return encode(values.token)
+    if (key.startsWith('field.')) return encode(values.fields[key.slice(6)] ?? '')
+    return base64(`${values.token}:${values.fields[key.slice(6)] ?? ''}`)
+  })
 }
 
 function base64(text: string): string {
@@ -1193,71 +981,13 @@ function base64(text: string): string {
   return btoa(binary)
 }
 
-/**
- * A JSON body template with every string filled; a string that is exactly `{query.x}` keeps the value's own type, and
- * a `"..."` key merges that object into its parent.
- */
-export function fillBody(
-  body: unknown,
-  values: { token: string; fields: Record<string, string>; query?: Record<string, unknown> },
-): unknown {
-  if (typeof body === 'string') {
-    const whole = /^\{query\.([A-Za-z][A-Za-z0-9_]*)\}$/.exec(body)
-    if (whole) return values.query?.[whole[1]!] ?? null
-    return fillTemplate(body, values)
-  }
+/** A JSON body template with every string filled. */
+export function fillBody(body: unknown, values: { token: string; fields: Record<string, string> }): unknown {
+  if (typeof body === 'string') return fillTemplate(body, values)
   if (Array.isArray(body)) return body.map((entry) => fillBody(entry, values))
-  if (body && typeof body === 'object') {
-    // `"...": "{query.x}"` merges an object field into this one, as Grafana takes a data source's own query fields.
-    const { '...': spread, ...rest } = body as Record<string, unknown>
-    const merged = spread === undefined ? {} : fillBody(spread, values)
-    return {
-      ...(merged && typeof merged === 'object' && !Array.isArray(merged) ? merged : {}),
-      ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, fillBody(value, values)])),
-    }
-  }
+  if (body && typeof body === 'object')
+    return Object.fromEntries(Object.entries(body).map(([key, value]) => [key, fillBody(value, values)]))
   return body
-}
-
-/** A data source's query as its fields allow, or the first problem. Unknown fields are refused, not dropped. */
-export function checkQuery(
-  fields: readonly PluginQueryField[],
-  input: Record<string, unknown>,
-): { ok: true; query: Record<string, unknown> } | { ok: false; error: string } {
-  const known = new Set(fields.map((field) => field.name))
-  const unknown = Object.keys(input).find((key) => !known.has(key) && key !== 'columns' && key !== 'id')
-  if (unknown) return { ok: false, error: `${unknown} is not a field of this data source.` }
-  const query: Record<string, unknown> = {}
-  for (const field of fields) {
-    const value = input[field.name] ?? field.default
-    if (value === undefined) {
-      if (field.required) return { ok: false, error: `${field.name} is required.` }
-      continue
-    }
-    if (field.type === 'object') {
-      if (!value || typeof value !== 'object' || Array.isArray(value))
-        return { ok: false, error: `${field.name} must be an object.` }
-      if (JSON.stringify(value).length > field.maxLength)
-        return { ok: false, error: `${field.name} is longer than ${field.maxLength} characters.` }
-    } else if (typeof value !== field.type) return { ok: false, error: `${field.name} must be a ${field.type}.` }
-    if (typeof value === 'number') {
-      if (!Number.isFinite(value)) return { ok: false, error: `${field.name} must be a number.` }
-      if (field.min !== undefined && value < field.min)
-        return { ok: false, error: `${field.name} is below ${field.min}.` }
-      if (field.max !== undefined && value > field.max)
-        return { ok: false, error: `${field.name} is above ${field.max}.` }
-    }
-    if (typeof value === 'string') {
-      if (value.length > field.maxLength)
-        return { ok: false, error: `${field.name} is longer than ${field.maxLength} characters.` }
-      if (field.pattern && !new RegExp(field.pattern, 'i').test(value))
-        return { ok: false, error: `${field.name} does not match what this data source allows.` }
-    }
-    if (field.values && !field.values.includes(value as string | number))
-      return { ok: false, error: `${field.name} must be one of ${field.values.join(', ')}.` }
-    query[field.name] = value
-  }
-  return { ok: true, query }
 }
 
 /**

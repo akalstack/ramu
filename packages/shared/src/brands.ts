@@ -46,7 +46,6 @@ export const BRAND_IDS = [
   'sharepoint',
   'teams',
   'upstash',
-  'salesforce',
 ] as const
 
 export type BrandId = (typeof BRAND_IDS)[number]

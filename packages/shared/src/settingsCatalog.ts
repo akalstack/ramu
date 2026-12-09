@@ -129,8 +129,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'plugins',
     title: 'Plugins',
-    words:
-      'plugins install marketplace directory index extension package akalstack railway fly cloudflare supabase grafana amplitude salesforce',
+    words: 'plugins install marketplace directory index extension package akalstack railway fly cloudflare supabase',
   },
   { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
   {

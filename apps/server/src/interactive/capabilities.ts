@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { DATA_SOURCE_ID } from '@ramu/shared/artifactSource'
 import type { ArtifactCapabilities } from '@ramu/shared/artifacts'
 import type { InteractiveInput } from './store'
 
@@ -70,12 +69,8 @@ export const pageCapabilitiesSchema = z
           .max(3),
       })
       .optional(),
-    services: z
-      .object({
-        purpose: z.string().trim().min(3).max(200),
-        services: z.array(z.string().regex(DATA_SOURCE_ID, 'Name a data source such as grafana.')).min(1).max(8),
-      })
-      .optional(),
+    /** Ignored. Older artifacts declared plugin data sources here; their pages keep every other capability. */
+    services: z.unknown().optional(),
     mail: z
       .object({ purpose: z.string().trim().min(3).max(200) })
       .strict()
@@ -94,6 +89,7 @@ export const pageCapabilitiesSchema = z
     if (value.runs && !value.ai)
       ctx.addIssue({ code: 'custom', message: 'Runs use a model; declare ai with its purpose' })
   })
+  .transform(({ services: _services, ...capabilities }) => capabilities)
 
 /** What an artifact once ran by itself; a routine does it now. */
 const TIMED = ['schedules', 'triggers', 'webhook', 'widget']

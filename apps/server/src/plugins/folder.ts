@@ -391,7 +391,7 @@ export function readPluginFolder(folder: string): PluginFolder {
       env: slot.env,
       page: slot.page ?? slot.signIn?.clientPage ?? null,
       scope: slot.scope ?? null,
-      ...(slot.signIn ? { clientSecret: slot.signIn.clientSecret, sandbox: !!slot.signIn.sandbox } : {}),
+      ...(slot.signIn ? { clientSecret: slot.signIn.clientSecret } : {}),
       fields: slot.fields.map((field) => ({
         id: field.id,
         label: field.label,
@@ -407,11 +407,6 @@ export function readPluginFolder(folder: string): PluginFolder {
         }
       : null,
     accounts: extension.accounts,
-    dataSources: extension.dataSources.map((source) => ({
-      id: source.id,
-      label: source.label,
-      credential: source.credential,
-    })),
     stacks: extension.stacks,
     themes: themes.themes,
     locales: locales.locales,

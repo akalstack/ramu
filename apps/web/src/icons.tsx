@@ -18,7 +18,6 @@ import {
   ArrowRightToLine as BaseArrowRightToLine,
   ArrowUp as BaseArrowUp,
   ArrowUpRight as BaseArrowUpRight,
-  BarChart3 as BaseBarChart3,
   BedDouble as BaseBedDouble,
   Bell as BaseBell,
   BellOff as BaseBellOff,
@@ -296,7 +295,6 @@ export const ArrowRightLeft = themed('ArrowRightLeft', BaseArrowRightLeft)
 export const ArrowRightToLine = themed('ArrowRightToLine', BaseArrowRightToLine)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
 export const ArrowUpRight = themed('ArrowUpRight', BaseArrowUpRight)
-export const BarChart3 = themed('ChartColumn', BaseBarChart3)
 export const BedDouble = themed('BedDouble', BaseBedDouble)
 export const Bell = themed('Bell', BaseBell)
 export const BellOff = themed('BellOff', BaseBellOff)

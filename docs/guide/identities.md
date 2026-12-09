@@ -25,7 +25,7 @@ An identity uses its own account of a kind when it has one, otherwise one that i
 Some services need a separate sign-in per identity under one setup:
 
 - **MCP connectors:** **Add account** on a server's card under **Settings → Connectors and skills → MCP servers → Advanced** adds an identity's own account on the same server, shown with that identity's chip. It gets its own sign-in or secrets, and its tools are checked and approved separately, since a work workspace can offer tools a personal one doesn't. A project of that identity uses it in place of the original. Its agent still sees one `linear` server and never chooses the account. Removing the server removes its accounts too.
-- **Plugin credentials:** **Add account** beside a saved token, or **For** in the token form, keeps a value for one identity and splits the slot. That identity's projects use their own value (in the plugin's CLI, data sources and MCP servers, which get an account for that identity). The others keep the shared one.
+- **Plugin credentials:** **Add account** beside a saved token, or **For** in the token form, keeps a value for one identity and splits the slot. That identity's projects use their own value (in the plugin's CLI and MCP servers, which get an account for that identity). The others keep the shared one.
 
 ### What follows the project's identity
 

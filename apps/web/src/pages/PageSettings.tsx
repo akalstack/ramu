@@ -41,11 +41,6 @@ export function capabilityLine(name: ArtifactCapability, page: Pick<ArtifactInfo
       return t('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
     case 'ramu':
       return t('Reads what you see in Ramu, read-only: {purpose}', { purpose: c.ramu?.purpose ?? '' })
-    case 'services':
-      return t('Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}', {
-        services: (c.services?.services ?? []).join(', '),
-        purpose: c.services?.purpose ?? '',
-      })
     case 'mail':
       return t(
         'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.',
@@ -121,11 +116,6 @@ function grantsOf(
         : false
     else if (name === 'ramu')
       grants.ramu = on ? (page.capabilities.ramu?.sources ?? []).filter((source) => chosen[`ramu:${source}`]) : false
-    // Each declared service is allowed unless its box was cleared.
-    else if (name === 'services')
-      grants.services = on
-        ? (page.capabilities.services?.services ?? []).filter((service) => chosen[`services:${service}`] !== false)
-        : false
     else if (name === 'mail' || name === 'calendar') {
       const allowed = on ? chosenAccounts(name, chosen, accounts, fresh) : []
       grants[name] = allowed.length ? allowed : false
@@ -225,19 +215,6 @@ function GrantChoices({
                 {t('Run {server}’s read-only tools without asking, so routine runs keep going', { server })}
               </label>
             ))}
-        </div>
-      )}
-      {names.includes('services') && chosen.services && (
-        <div className="ml-6 flex flex-col gap-1 text-caption">
-          {(page.capabilities.services?.services ?? []).map((service) => (
-            <label key={service} className="flex items-center gap-2">
-              <Checkbox
-                checked={chosen[`services:${service}`] !== false}
-                onCheckedChange={(checked) => setChosen({ ...chosen, [`services:${service}`]: checked === true })}
-              />
-              {service}
-            </label>
-          ))}
         </div>
       )}
       {(['mail', 'calendar'] as const)
@@ -358,12 +335,6 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
     ...Object.fromEntries(((page.grants.ai && page.grants.ai.mcp) || []).map((server) => [`ai:mcp:${server}`, true])),
     ...Object.fromEntries(
       ((page.grants.ai && page.grants.ai.mcpReads) || []).map((server) => [`ai:mcpReads:${server}`, true]),
-    ),
-    ...Object.fromEntries(
-      (page.capabilities.services?.services ?? []).map((service) => [
-        `services:${service}`,
-        !!(page.grants.services && page.grants.services.includes(service)),
-      ]),
     ),
     ...Object.fromEntries(
       (['mail', 'calendar'] as const).flatMap((kind) => {

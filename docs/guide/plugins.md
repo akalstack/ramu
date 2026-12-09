@@ -1,12 +1,12 @@
 # Plugins
 
-A plugin is a package from a plugin index, such as Ramu's own index ([akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins)). One install adds what it bundles: skills, MCP servers (which become [connectors](connectors.md)), slash commands, agent definitions, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, and tables a Page can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
+A plugin is a package from a plugin index, such as Ramu's own index ([akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins)). One install adds what it bundles: skills, MCP servers (which become [connectors](connectors.md)), slash commands, agent definitions, a rule, the credential it needs, and the CLI an agent may run with it and which of its commands are safe. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
 
 Plugins are where you browse, install, update and remove packages, in **Settings → Connectors and skills → Plugins** on the desktop (⌘7) and **Settings → Work and tools → Plugins** on the phone. What you sign in to (Jira, Linear, Google, Microsoft and MCP servers) is in [Connectors](connectors.md), next to it. A connector that came from a plugin says so.
 
 ## Installing
 
-**Plugins** lists plugins that need a key first, then what's installed, then **Recommended** (Ramu's own, signed), **Claude plugins** (Claude's plugin directory, filtered by category, a page at a time until **Show all**) and **More plugins** from other indexes. A plugin in two indexes shows once, from Ramu's index first, and its review offers the other listing with **Review that one**. Search filters all of them, and the chips above the list narrow it to what each plugin is for, with a count on each: **All**, **Themes**, **Tools** (skills, slash commands, agents, MCP servers or a CLI), **Sign-in** (a key or an account it signs in with), **Data sources** and **Translations**. Ramu reads what a plugin is for from what its folder holds, never from what it says about itself. A plugin kept in another repository than its index counts by what its index entry says it adds until you review it, and one whose entry says nothing shows under **All** only. A row opens an installed plugin's card, or a short card about one you don't have; only its **Install** (or **Sign in** for a service built into Ramu) fetches the install review, so looking adds nothing. **Add → From a GitHub address or folder** takes a Git address (GitHub, GitLab, or anywhere `git` can clone) or a folder on the host. [getramu.dev/plugins](https://getramu.dev/plugins) lists the same plugins, and **Open in Ramu** there opens the install review in the app.
+**Plugins** lists plugins that need a key first, then what's installed, then **Recommended** (Ramu's own, signed), **Claude plugins** (Claude's plugin directory, filtered by category, a page at a time until **Show all**) and **More plugins** from other indexes. A plugin in two indexes shows once, from Ramu's index first, and its review offers the other listing with **Review that one**. Search filters all of them, and the chips above the list narrow it to what each plugin is for, with a count on each: **All**, **Themes**, **Tools** (skills, slash commands, agents, MCP servers or a CLI), **Sign-in** (a key or an account it signs in with) and **Translations**. Ramu reads what a plugin is for from what its folder holds, never from what it says about itself. A plugin kept in another repository than its index counts by what its index entry says it adds until you review it, and one whose entry says nothing shows under **All** only. A row opens an installed plugin's card, or a short card about one you don't have; only its **Install** (or **Sign in** for a service built into Ramu) fetches the install review, so looking adds nothing. **Add → From a GitHub address or folder** takes a Git address (GitHub, GitLab, or anywhere `git` can clone) or a folder on the host. [getramu.dev/plugins](https://getramu.dev/plugins) lists the same plugins, and **Open in Ramu** there opens the install review in the app.
 
 Every card and plugin page says how far to trust it. **By Ramu** marks Ramu's own plugins, from its index checked against Akalstack's signing key. **By Anthropic** marks Anthropic's own plugins in Claude's directory, and **In Claude's directory** a third-party plugin Anthropic accepted there; Anthropic does not vouch for that plugin's code, so review what it runs. Every other plugin says **Community · not reviewed**. **Runs code** marks a plugin with an MCP server, a CLI or scripts its skills call. On the phone the same words follow each plugin's name.
 
@@ -15,7 +15,7 @@ Nothing is saved until you've seen the review. A plugin with only themes and tra
 - The skills, with their files, including the scripts their instructions call. Ramu never runs them itself.
 - Each MCP server with the exact command and arguments it runs, or its address.
 - A rule from the plugin's `AGENTS.md`.
-- The credentials it asks for, its CLI and the commands that run without asking, and the data sources it provides.
+- The credentials it asks for, and its CLI and the commands that run without asking.
 - Its source pinned to a commit, its license, and **Signed by ‹author›** or **Unsigned**.
 - Parts Claude Code or Codex use that Ramu doesn't (hooks, language servers, output styles, monitors and app connectors), as **Not used in Ramu**. They never run. A plugin with nothing else can't be installed, and the review says why.
 - Slash commands (`commands/*.md`) as skills of the same name, which every agent reads. `$ARGUMENTS` stands for what the person asks with them.
@@ -31,7 +31,7 @@ An installed plugin's card lists **What it added**: each MCP server, a connector
 
 Ramu checks each plugin's source once a day (and on **Check for updates**). The card shows **Update** with what changed. Updating opens the review again, and a change to an MCP server's command, a credential, the commands that run without asking, or a script asks for approval again. Nothing updates by itself.
 
-**Remove** takes out the plugin's skills, MCP servers, rule and saved credentials together. The switch on its card turns it off: the plugin and its credentials stay, but its MCP servers, skills, CLI and data sources stop until you turn it on again.
+**Remove** takes out the plugin's skills, MCP servers, rule and saved credentials together. The switch on its card turns it off: the plugin and its credentials stay, but its MCP servers, skills and CLI stop until you turn it on again.
 
 ### When an agent needs a service
 
@@ -86,7 +86,7 @@ An agent can do the same: `plugin_install` and `skill_install` take `hosts: "all
 
 Ramu hosts no plugins. A plugin is its author's Git repository or a folder. An **index** lists plugins with their source and pinned commit in `.claude-plugin/marketplace.json`, the same file Claude Code reads as a marketplace.
 
-- [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) is listed by default. Its plugins, maintained by Akalstack, are marked **By Ramu**: `fly-cli` (flyctl with your saved token, for Fly.io, which Claude's directory has no plugin for), `grafana-data`, `amplitude-data` and `salesforce-data` (data sources for Pages), `higgsfield-media` (Higgsfield's own MCP server on your Higgsfield account: its image, video, audio, upscaling and editing tools for agents, with Higgsfield's own plugin offered beside it), Meshy and Tripo (3D models) and Godot. They hold only what Ramu adds. Where the service has its own plugin in Claude's directory, Ramu's names it as its `companion`: the service's skills teach agents the service, and Ramu's short skill says how to run it here. Installing either one offers the other's review next (**Also review … next**, on by default), and each card shows **Pairs with** and whether the other is installed. Every commit in it is signed with Akalstack's key, which ships in Ramu, and an unsigned clone is refused before anything in it is read.
+- [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) is listed by default. Its plugins, maintained by Akalstack, are marked **By Ramu**: `fly-cli` (flyctl with your saved token, for Fly.io, which Claude's directory has no plugin for), `higgsfield-media` (Higgsfield's own MCP server on your Higgsfield account: its image, video, audio, upscaling and editing tools for agents, with Higgsfield's own plugin offered beside it), Meshy and Tripo (3D models) and Godot. They hold only what Ramu adds. Where the service has its own plugin in Claude's directory, Ramu's names it as its `companion`: the service's skills teach agents the service, and Ramu's short skill says how to run it here. Installing either one offers the other's review next (**Also review … next**, on by default), and each card shows **Pairs with** and whether the other is installed. Every commit in it is signed with Akalstack's key, which ships in Ramu, and an unsigned clone is refused before anything in it is read.
 - [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official), Claude's plugin directory, is listed by default too. Its plugins are their authors' (Atlassian, Notion, Figma, Stripe, Vercel, Unity and hundreds more), pinned to a commit in the directory, and reviewed like any other before they install. A listing Ramu can't fetch (one installed by running a command) is left out without hiding the rest of the index.
 - **Indexes** under **Settings → Connectors and skills → Plugins** adds any other marketplace repository, such as a company's own list. Claude Code marketplaces work as indexes too.
 - An index entry can name its author's signing key (an SSH public key or an armored GPG key). Ramu then installs only a pinned commit signed by that key, checked against that key alone. An update signed by another key asks for approval again and says so.
@@ -151,13 +151,13 @@ Ramu-only parts go under `extensions["dev.getramu"]` in the manifest, which othe
 }
 ```
 
-- `fields` are values a service needs beside the token: `text`, `secret`, or `url` (an https address, which becomes an origin the plugin's requests may call, such as a Grafana stack's address). `values` makes a field a menu.
-- `check` is one HTTPS request made with the value before it's kept. `identity` is a path in the answer naming whose it is.
-- A `sign-in` slot runs OAuth with PKCE through the person's own client, whose id they paste. `signIn` names `authorizeUrl`, `tokenUrl`, `scopes`, an optional `sandbox` pair of URLs, the `clientPage` where the client is made, and `instanceField` when the token answer names the address later calls go to (Salesforce's `instance_url`, then usable as `{field.instance}`). `clientSecret: true` asks for the client's secret beside its id, for a service whose token endpoint wants it even from an app on the person's computer (Google's), and `params` adds authorize parameters such as `access_type: offline`. The client registers `http://localhost:7417/plugin/callback`. Ramu renews the token before it expires.
+- `fields` are values a service needs beside the token: `text`, `secret`, or `url` (an https address, which becomes an origin the slot's `check` may call, such as a Grafana stack's address). `values` makes a field a menu.
+- `check` is one HTTPS request made with the value before it's kept, a GET or a POST to an https origin fixed in the template or taken from a `url` field. With no `headers`, the value goes as `Authorization: Bearer`. Templates fill `{token}`, `{field.<id>}` and `{basic.<id>}` (Basic credentials from the token and that field). `identity` is a path in the answer naming whose it is.
+- A `sign-in` slot runs OAuth with PKCE through the person's own client, whose id they paste. `signIn` names `authorizeUrl`, `tokenUrl`, `scopes` and the `clientPage` where the client is made. `clientSecret: true` asks for the client's secret beside its id, for a service whose token endpoint wants it even from an app on the person's computer (Google's), and `params` adds authorize parameters such as `access_type: offline`. The client registers `http://localhost:7417/plugin/callback`. Ramu renews the token before it expires.
 
 **Accounts** name remote MCP servers that sign in with the service's own account, with no key or client to paste: `"accounts": [{ "server": "higgsfield", "label": "Higgsfield account" }]`. After **Install**, the service's sign-in page opens in your browser and returns to Ramu. The card says **Needs** the account until then, and shows **Sign in** or **Sign out** beside it. The tokens stay in the host's OS credential store and are renewed before they expire. A sign-in for a server that isn't remote is a problem `ramu plugin check` names.
 
-Every value is kept in the host's OS credential store and reaches only that plugin's MCP servers, CLI and data sources, in their environment or request headers. It's never put in an argument, a transcript or a phone's payload, and it's replaced with `[token]` in anything the CLI prints.
+Every value is kept in the host's OS credential store and reaches only that plugin's MCP servers, CLI and credential check, in their environment or request headers. It's never put in an argument, a transcript or a phone's payload, and it's replaced with `[token]` in anything the CLI prints.
 
 **A CLI** names its `binaries`, an optional `npx` package for when none is installed, and the argument prefixes that only read:
 
@@ -167,52 +167,7 @@ Every value is kept in the host's OS credential store and reaches only that plug
 
 The agent runs it with `platform_cli` and the plugin's name. Reads run straight away, and every other command asks the person with a card naming it. Deploys need no marking. Ramu recognises them from the command itself, so a preview deploy runs without a card and a production one asks with **Allow production deploys in this thread** as its widest choice and runs the project's migrations first ([Deploying an app](deploy.md#deploying)). The CLI gets a home folder of Ramu's own, so the person's CLI login is never read or changed. `credential` names the slot that signs it in when there are several. A plugin with no credential slot runs a local tool that signs nothing in (a game engine such as Godot), so it keeps the person's own home folder, where the tool's settings live.
 
-Ramu ignores an `abilities` block in the Ramu fields, so a manifest that has one still installs.
-
-**Data sources** are tables a page artifact reads by `id` through its `services` capability, declared without code:
-
-```json
-{
-  "id": "render",
-  "label": "Render services",
-  "credential": "token",
-  "request": { "url": "https://api.render.com/v1/services?limit={query.limit}" },
-  "query": [{ "name": "limit", "type": "number", "min": 1, "max": 100, "default": 20 }],
-  "rows": { "shape": "objects", "path": "" }
-}
-```
-
-- `request` is one GET, or a POST to an endpoint that only reads (marked `"readOnly": true`), to an https origin fixed in the template or taken from a `url` field. With no `headers`, the value goes as `Authorization: Bearer`. Templates fill `{token}`, `{field.<id>}`, `{query.<name>}`, `{basic.<id>}` (Basic credentials from the token and that field), `{date.today}` and `{date.since.<name>}` (YYYYMMDD). `:json` writes a value as JSON, and in a body `"...": "{query.x}"` merges an object field in.
-- `query` declares each field a table fills in: `type` (`string`, `number`, `boolean` or `object`), `values`, `default`, `min`, `max`, `maxLength`, `pattern` (such as `^\s*select\s` for a SOQL query that only reads) and `required`. A field the source doesn't declare is refused.
-- `rows` turns the answer into rows: `objects` (a list, columns read by path, so `Account.Name` follows a relationship), `columns` (names at one path, values as one list per column, as Grafana returns frames) or `series` (dates and series, as `date`, `series` and `value`).
-
-Ramu bounds the answer's size and time, and a page reads a source only after you allow it.
-
-A data source that lists issues adds `issues`, the path of each issue's fields in an `objects` row, and its issues appear in [Issues](needs-you.md#issues):
-
-```json
-"issues": {
-  "key": "key",
-  "title": "fields.summary",
-  "url": "webUrl",
-  "status": "fields.status.name",
-  "project": "fields.project.name",
-  "updatedAt": "fields.updated",
-  "assignedToMe": true
-}
-```
-
-`key`, `title` and `url` are required, and a row without them is skipped. `status` words in `closed` (by default Done, Closed, Resolved, Canceled, Completed and Duplicate) count as closed. `project` is matched to a Ramu project with the same name or alias. `assignedToMe` says the source's query asks only for your issues. Issues are read with the query's defaults.
-
-`link` is an optional request that puts a thread's pull request on the issue the thread was started from, as Jira and Linear get one. It is sent with the source's credential to the same origins as `request`, and its templates also fill `{query.issueKey}`, `{query.issueUrl}`, `{query.pullRequestUrl}` and `{query.pullRequestTitle}`. Ramu asks in the thread before each link:
-
-```json
-"link": {
-  "method": "POST",
-  "url": "https://api.example.com/stories/{query.issueKey}/links",
-  "body": { "url": "{query.pullRequestUrl}", "title": "{query.pullRequestTitle}" }
-}
-```
+Ramu ignores `abilities` and `dataSources` blocks in the Ramu fields, and `sandbox` and `instanceField` in a `signIn`, so a manifest that has them still installs.
 
 **Stacks** (`nextjs`, `django`, `fastapi`, `go`, ...) let **New project** and a [running thread](#suggested-while-a-thread-runs) suggest the plugin, `keywords` help search find it, and `requires.ramu` names the oldest Ramu version it works with. `companion` names the service's own plugin in Claude's directory when yours only connects it to Ramu, so installing yours offers that one too. A service that publishes its plugin in its own marketplace instead is named in your index entry as `"companionFrom": { "name": "…", "index": "https://github.com/owner/repo" }`; that plugin installs through the same review, and Ramu's daily update check follows its marketplace.
 
@@ -223,7 +178,7 @@ A data source that lists issues adds `issues`, the path of each issue's fields i
 1. It runs the same check as `ramu plugin check` and shows any problems instead of going on.
 2. It asks once: **Make a public repository on ‹account› and send it to Ramu's plugin index?**
 3. It creates a public repository named after the plugin, or makes public the repository the folder already pushes to, and pushes a signed commit. The commit is signed with your own Git signing key when Git is set up to sign (SSH or GPG). Otherwise Ramu makes an SSH key for publishing, kept in its credentials folder on the host and never in the plugin, and signs with that.
-4. It forks the index and opens a pull request adding the plugin's entry: its repository pinned to the signed commit, the public signing key, and what the folder adds (skills, MCP servers, sign-ins, a CLI, data sources, themes, translations). A plugin of only themes and translations says in the pull request that it runs no code, for a light review.
+4. It forks the index and opens a pull request adding the plugin's entry: its repository pinned to the signed commit, the public signing key, and what the folder adds (skills, MCP servers, sign-ins, a CLI, themes, translations). A plugin of only themes and translations says in the pull request that it runs no code, for a light review.
 
 The card then shows **Waiting for review** with the pull request, the repository, and **Copy install link**: a `ramu://plugin/install` link that opens the install review from the repository, and from Ramu's index once it is listed. CI runs `ramu plugin check`, and a maintainer reviews the manifest, the MCP commands and how the credential is used before merging. Once the index lists it, the card says so.
 

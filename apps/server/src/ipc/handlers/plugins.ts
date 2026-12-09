@@ -139,14 +139,9 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         z.object({
           clientId: z.string().trim().min(1).max(500),
           clientSecret: z.string().trim().max(500).optional(),
-          sandbox: z.boolean(),
         }),
       ]),
-      run: async (
-        pluginId: string,
-        slot: string,
-        input: { clientId: string; clientSecret?: string; sandbox: boolean },
-      ) => {
+      run: async (pluginId: string, slot: string, input: { clientId: string; clientSecret?: string }) => {
         const plugins = admin()
         const listener = await listenForCallback({ service: plugins.list().find((p) => p.id === pluginId)?.name })
         try {
@@ -235,6 +230,5 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         return plugin
       },
     },
-    'plugins.dataSources': { args: z.tuple([]), run: () => service().dataSources() },
   }
 }

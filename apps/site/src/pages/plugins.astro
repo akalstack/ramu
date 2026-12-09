@@ -19,7 +19,6 @@ const install = (name: string) =>
 const adds = (plugin: (typeof data.plugins)[number]) =>
   [
     plugin.adds.cli ? `the ${plugin.adds.cli} CLI` : null,
-    plugin.adds.dataSources?.length ? `data from ${plugin.adds.dataSources.join(', ')}` : null,
     plugin.adds.skills ? `${plugin.adds.skills === 1 ? 'a skill' : `${plugin.adds.skills} skills`}` : null,
     plugin.adds.credentials?.length ? `asks for ${plugin.adds.credentials.join(', ')}` : null,
   ]

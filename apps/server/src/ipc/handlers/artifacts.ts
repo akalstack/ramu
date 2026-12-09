@@ -1,12 +1,9 @@
 import { mergeText } from '@ramu/shared/textMerge'
 import {
-  DATA_SOURCE_ID,
-  DATA_SOURCE_ROWS_MAX,
   DOC_MAX_SOURCE,
   pageCalendarQuery,
   pageMailQuery,
   pageMailRead,
-  pageServiceQuery,
   parseDocSource,
 } from '@ramu/shared/artifactSource'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
@@ -89,7 +86,6 @@ const field = z.enum([
 const fields = z.record(z.string().max(40), field).refine((value) => Object.keys(value).length <= 40)
 const shape = z.union([fields, z.tuple([fields])]).optional()
 const name = z.string().min(1).max(40)
-const dataSourceId = z.string().regex(DATA_SOURCE_ID)
 const json = z.unknown()
 const query = z
   .object({
@@ -134,7 +130,6 @@ const grants = z
     notify: z.boolean().optional(),
     folder: z.boolean().optional(),
     ramu: z.union([z.array(z.enum(['activity', 'threads', 'pullRequests'])).max(3), z.literal(false)]).optional(),
-    services: z.union([z.array(dataSourceId).max(8), z.literal(false)]).optional(),
     mail: z.union([z.array(z.string().min(1).max(120)).max(20), z.literal(false)]).optional(),
     calendar: z.union([z.array(z.string().min(1).max(120)).max(20), z.literal(false)]).optional(),
   })
@@ -172,12 +167,18 @@ const frameCall = z.discriminatedUnion('method', [
   z.object({ method: z.literal('folder.list'), args: z.tuple([z.string().max(400)]).or(z.tuple([])) }),
   z.object({ method: z.literal('folder.read'), args: z.tuple([z.string().min(1).max(400)]) }),
   z.object({ method: z.literal('ramu.read'), args: z.tuple([z.enum(['activity', 'threads', 'pullRequests'])]) }),
-  z.object({ method: z.literal('services.query'), args: z.tuple([pageServiceQuery]) }),
   z.object({ method: z.literal('mail.list'), args: z.tuple([pageMailQuery]) }),
   z.object({ method: z.literal('mail.read'), args: z.tuple([pageMailRead]) }),
   z.object({ method: z.literal('calendar.events'), args: z.tuple([pageCalendarQuery]) }),
 ])
 type FrameCall = z.infer<typeof frameCall>
+const FRAME_METHODS = new Set<string>(frameCall.options.map((option) => option.shape.method.value))
+
+/** A frame call checked against what this host offers; a page written for an API Ramu no longer has is told so. */
+function parseFrameCall(method: string, args: unknown[]): FrameCall {
+  if (!FRAME_METHODS.has(method)) throw new Error(`ramuContent ${method} is not available in this version of Ramu.`)
+  return frameCall.parse({ method, args })
+}
 
 /** Calls a viewer reaching the page through a share link may make; adding records only when the link allows it. */
 const SHARED_READS = new Set(['records.list', 'records.get', 'records.sum', 'files.get', 'ai.ask'])
@@ -220,8 +221,6 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
       return readPageFolder(ctx, artifactId, call.args[0], 'read')
     case 'ramu.read':
       return readRamuData(ctx, artifactId, call.args[0])
-    case 'services.query':
-      return queryDataSource(ctx, artifactId, call.args[0])
     case 'mail.list':
       return accountParts(ctx).then((parts) =>
         pageMail(grantedParts(ctx.pages!.get(artifactId), 'mail', parts, call.args[0].account), call.args[0]),
@@ -299,21 +298,6 @@ async function accountParts(ctx: HandlerContext): Promise<PageAccountPart[]> {
       api: entry.api,
     }
   })
-}
-
-/**
- * A plugin data source the page declared and the person allowed, queried with the credential saved for its plugin:
- * rows as objects of the columns it asked for, at most 5,000.
- */
-async function queryDataSource(ctx: HandlerContext, artifactId: string, spec: z.infer<typeof pageServiceQuery>) {
-  const page = ctx.pages!.get(artifactId)
-  if (!page.capabilities.services?.services.includes(spec.id))
-    throw new Error(`This artifact did not declare ${spec.id}.`)
-  if (!page.grants.services || !page.grants.services.includes(spec.id))
-    throw new Error(`This artifact is not allowed to read ${spec.id}. Allow it in Artifact settings.`)
-  if (!ctx.plugins) throw new Error('Update this host for artifacts that read data sources.')
-  const { columns, ...query } = spec
-  return ctx.plugins.query(spec.id, query, columns, DATA_SOURCE_ROWS_MAX, page.projectId)
 }
 
 /**
@@ -575,7 +559,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().max(40), z.array(json).max(4)]),
       run: (artifactId: string, method: string, args: unknown[]) => {
         need()
-        return runFrameCall(ctx, artifactId, frameCall.parse({ method, args }))
+        return runFrameCall(ctx, artifactId, parseFrameCall(method, args))
       },
     },
     'artifacts.runStart': {
@@ -781,7 +765,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
         const share = pages.resolveShare(token)
         if (!SHARED_READS.has(method) && !(share.canAdd && SHARED_WRITES.has(method)))
           throw new Error('This share link does not allow that.')
-        return runFrameCall(ctx, share.artifactId, frameCall.parse({ method, args }))
+        return runFrameCall(ctx, share.artifactId, parseFrameCall(method, args))
       },
     },
   }

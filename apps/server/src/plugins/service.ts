@@ -1,7 +1,7 @@
 // Installed plugins on this host. A plugin is read into a review first, and nothing is saved until the person confirms
 // it; then its parts go where each kind already lives (Installed skills, MCP connectors, Rules), each
 // tagged with the plugin so Remove takes them all out together. Credentials stay in the host's credential store and reach
-// only the plugin's own MCP servers, CLI and data sources. Ramu's built-in connectors (Jira, Linear, Google, Microsoft)
+// only the plugin's own MCP servers and CLI. Ramu's built-in connectors (Jira, Linear, Google, Microsoft)
 // are kept here too, as packages from the `ramu:built-in` index, so their key, servers and card work as a plugin's do;
 // people see them under Connectors, never as plugins.
 import { randomUUID } from 'node:crypto'
@@ -34,8 +34,6 @@ import {
   type BuiltInConnector,
   type BuiltInTracker,
   DEFAULT_PLUGIN_INDEX,
-  checkQuery,
-  dataSourceRows,
   fillBody,
   fillTemplate,
   readMarketplace,
@@ -110,7 +108,6 @@ export interface PluginSecret {
   clientId?: string
   /** The person's own client's secret, for a service whose token endpoint wants it (Google's). */
   clientSecret?: string
-  sandbox?: boolean
 }
 
 interface PluginRecord {
@@ -259,7 +256,7 @@ function serverAddress(url: string) {
   }
 }
 
-/** One issue a plugin's issue data source listed, as its fields map it. */
+/** One issue a built-in tracker listed. */
 export interface ConnectorIssueRow {
   id: string
   key: string
@@ -442,7 +439,7 @@ export class PluginService {
           ? `Fix ${read.contents.problems.length === 1 ? 'one problem' : `${read.contents.problems.length} problems`} first.`
           : !usable(read.contents)
             ? `Nothing in this plugin works in Ramu: it only has ${read.contents.unused.map((part) => UNUSED_PART_NAMES[part].toLowerCase()).join(', ') || 'nothing Ramu reads'}.`
-            : this.dataSourceClash(read, old?.id)
+            : null
     const stageId = randomUUID()
     const review: PluginReview = {
       stageId,
@@ -471,16 +468,6 @@ export class PluginService {
       listedAs: listing?.entry.name ?? null,
     })
     return review
-  }
-
-  private dataSourceClash(read: PluginFolder, except?: string): string | null {
-    const taken = new Map(
-      this.state()
-        .plugins.filter((plugin) => plugin.id !== except)
-        .flatMap((plugin) => plugin.extension.dataSources.map((source) => [source.id, plugin.name] as const)),
-    )
-    const clash = read.extension.dataSources.find((source) => taken.has(source.id))
-    return clash ? `${taken.get(clash.id)} already provides the data source ${clash.id}.` : null
   }
 
   review(stageId: string): PluginReview {
@@ -900,7 +887,7 @@ export class PluginService {
     values: { token: string; fields: Record<string, string> },
   ): Promise<string> {
     if (!slot.check) return slot.label
-    const response = await this.request(slot, slot.check.request, values, {})
+    const response = await this.request(slot, slot.check.request, values)
     const identity = slot.check.identity ? readPath(response, slot.check.identity) : null
     return typeof identity === 'string' && identity ? identity.slice(0, 200) : slot.label
   }
@@ -950,9 +937,8 @@ export class PluginService {
     slot: PluginCredential,
     template: { method: 'GET' | 'POST'; url: string; headers: Record<string, string>; body?: unknown },
     values: { token: string; fields: Record<string, string> },
-    query: Record<string, unknown>,
   ): Promise<unknown> {
-    const filled = { token: values.token, fields: values.fields, query }
+    const filled = { token: values.token, fields: values.fields }
     // The origin is fixed in the template or comes from a url field; every value after it is encoded.
     const lead = /^\{field\.([a-z][a-z0-9_-]*)\}/.exec(template.url)
     const rest = lead ? template.url.slice(lead[0].length) : template.url
@@ -969,7 +955,6 @@ export class PluginService {
     const allowed = new Set<string>()
     for (const field of slot.fields)
       if (field.kind === 'url' && values.fields[field.id]) allowed.add(new URL(values.fields[field.id]!).origin)
-    if (slot.signIn?.instanceField && values.fields.instance) allowed.add(new URL(values.fields.instance).origin)
     if (!lead) allowed.add(new URL(template.url.replace(/\{[^}]*\}/g, 'x')).origin)
     if (url.protocol !== 'https:' || !allowed.has(url.origin))
       throw new Error(`${slot.label} may only call the address it names.`)
@@ -1017,7 +1002,7 @@ export class PluginService {
   async startSignIn(
     pluginId: string,
     slotId: string,
-    input: { clientId: string; clientSecret?: string; sandbox: boolean; redirectUri: string },
+    input: { clientId: string; clientSecret?: string; redirectUri: string },
   ) {
     const record = this.record(pluginId)
     const slot = this.slot(record, slotId)
@@ -1030,8 +1015,7 @@ export class PluginService {
     const { createHash, randomBytes } = await import('node:crypto')
     const verifier = randomBytes(32).toString('base64url')
     const state = randomBytes(16).toString('base64url')
-    const endpoints = input.sandbox && slot.signIn.sandbox ? slot.signIn.sandbox : slot.signIn
-    const url = new URL(endpoints.authorizeUrl)
+    const url = new URL(slot.signIn.authorizeUrl)
     url.searchParams.set('response_type', 'code')
     url.searchParams.set('client_id', clientId)
     url.searchParams.set('redirect_uri', input.redirectUri)
@@ -1046,7 +1030,6 @@ export class PluginService {
       verifier,
       clientId,
       clientSecret,
-      sandbox: input.sandbox,
       redirectUri: input.redirectUri,
       expires: Date.now() + 10 * 60_000,
     })
@@ -1061,7 +1044,6 @@ export class PluginService {
       verifier: string
       clientId: string
       clientSecret: string
-      sandbox: boolean
       redirectUri: string
       expires: number
     }
@@ -1073,8 +1055,7 @@ export class PluginService {
     if (!pending || pending.expires < Date.now()) throw new Error('This sign-in expired. Start it again.')
     const record = this.record(pending.pluginId)
     const slot = this.slot(record, pending.slotId)
-    const endpoints = pending.sandbox && slot.signIn!.sandbox ? slot.signIn!.sandbox : slot.signIn!
-    const tokens = await this.tokenCall(endpoints.tokenUrl, {
+    const tokens = await this.tokenCall(slot.signIn!.tokenUrl, {
       grant_type: 'authorization_code',
       code,
       client_id: pending.clientId,
@@ -1085,7 +1066,6 @@ export class PluginService {
     const value = this.fromTokens(slot, tokens, {
       clientId: pending.clientId,
       clientSecret: pending.clientSecret,
-      sandbox: pending.sandbox,
     })
     value.account = await this.check(slot, value).catch(() => slot.label)
     await this.saved(record.id, slot.id).save(value)
@@ -1119,27 +1099,23 @@ export class PluginService {
   private fromTokens(
     slot: PluginCredential,
     tokens: Record<string, unknown>,
-    context: { clientId: string; clientSecret?: string; sandbox: boolean; previous?: PluginSecret },
+    context: { clientId: string; clientSecret?: string; previous?: PluginSecret },
   ): PluginSecret {
-    const instanceField = slot.signIn?.instanceField
-    const instance = instanceField && typeof tokens[instanceField] === 'string' ? String(tokens[instanceField]) : null
     const expiresIn = typeof tokens.expires_in === 'number' ? tokens.expires_in : Number(tokens.expires_in)
     return {
       token: String(tokens.access_token),
-      fields: { ...(context.previous?.fields ?? {}), ...(instance ? { instance: new URL(instance).origin } : {}) },
+      fields: context.previous?.fields ?? {},
       account: context.previous?.account ?? slot.label,
       refreshToken: typeof tokens.refresh_token === 'string' ? tokens.refresh_token : context.previous?.refreshToken,
-      // A token response without a lifetime (Salesforce's) is renewed hourly, the shortest session it allows.
+      // A token response without a lifetime is renewed hourly.
       expiresAt: Date.now() + (Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn * 1000 : 60 * 60_000),
       clientId: context.clientId,
       ...(context.clientSecret ? { clientSecret: context.clientSecret } : {}),
-      sandbox: context.sandbox,
     }
   }
 
   private async renew(slot: PluginCredential, value: PluginSecret): Promise<PluginSecret> {
-    const endpoints = value.sandbox && slot.signIn!.sandbox ? slot.signIn!.sandbox : slot.signIn!
-    const tokens = await this.tokenCall(endpoints.tokenUrl, {
+    const tokens = await this.tokenCall(slot.signIn!.tokenUrl, {
       grant_type: 'refresh_token',
       refresh_token: value.refreshToken!,
       client_id: value.clientId ?? '',
@@ -1148,7 +1124,6 @@ export class PluginService {
     return this.fromTokens(slot, tokens, {
       clientId: value.clientId ?? '',
       clientSecret: value.clientSecret,
-      sandbox: !!value.sandbox,
       previous: value,
     })
   }
@@ -1484,33 +1459,19 @@ export class PluginService {
   }
 
   /**
-   * Whether a pull request can be linked on a tracker's issues here: a built-in tracker signed in, or a plugin's issue
-   * source (`connector:<id>`) that declares a link request and has its credential saved.
+   * Whether a pull request can be linked on a tracker's issues here: a built-in tracker signed in. A thread started from
+   * another tracker's issue is never linked.
    */
   issueLinkReady(tracker: string): boolean {
-    if (isBuiltInTracker(tracker)) return this.trackerReady(tracker)
-    const found = this.dataSource(tracker.replace(/^connector:/, ''))
-    return !!found?.source.issues?.link && !!found.plugin.credentials[found.slot.id]?.account
+    return isBuiltInTracker(tracker) && this.trackerReady(tracker)
   }
 
-  /** Links a pull request on a tracker's issue: a built-in tracker's with its saved key, a plugin's with its link request. */
+  /** Links a pull request on a built-in tracker's issue with its saved key. */
   async linkPullRequest(tracker: string, issue: { key: string; url: string }, pr: { url: string; title: string }) {
-    if (isBuiltInTracker(tracker)) {
-      const key = await this.trackerKey(tracker)
-      if (!key) throw new Error(`${TRACKERS[tracker].label} is not signed in on this host.`)
-      return TRACKERS[tracker].linkPullRequest(key, this.fetcher, issue.key, pr)
-    }
-    const found = this.dataSource(tracker.replace(/^connector:/, ''))
-    const link = found?.source.issues?.link
-    if (!found || !link) throw new Error(`No added plugin links pull requests on ${tracker} issues.`)
-    const secret = await this.secret(found.plugin.id, found.slot.id, null)
-    if (!secret) throw new Error(`${found.slot.label} for ${found.plugin.name} is not saved on this host.`)
-    await this.request(found.slot, link, secret, {
-      issueKey: issue.key,
-      issueUrl: issue.url,
-      pullRequestUrl: pr.url,
-      pullRequestTitle: pr.title,
-    })
+    if (!isBuiltInTracker(tracker)) throw new Error(`Ramu does not link pull requests on ${tracker} issues.`)
+    const key = await this.trackerKey(tracker)
+    if (!key) throw new Error(`${TRACKERS[tracker].label} is not signed in on this host.`)
+    return TRACKERS[tracker].linkPullRequest(key, this.fetcher, issue.key, pr)
   }
 
   // ---- Development ----
@@ -1805,63 +1766,13 @@ export class PluginService {
     })
   }
 
-  /** The data source a dashboard names, with its plugin and slot. */
-  dataSource(id: string) {
-    for (const plugin of this.state().plugins) {
-      if (!plugin.enabled) continue
-      const source = plugin.extension.dataSources.find((entry) => entry.id === id)
-      if (source) return { plugin, source, slot: this.slot(plugin, source.credential) }
-    }
-    return null
-  }
-
-  /**
-   * Runs a data source's query with its plugin's saved credential: the fields are checked against what the source
-   * declares, the request goes only to the origin it names, and the rows are the columns the table asks for.
-   */
-  async query(
-    id: string,
-    input: Record<string, unknown>,
-    columns: readonly string[],
-    limit: number,
-    /** The dashboard's project, whose identity's value of the credential is used when it has one. */
-    projectId?: string | null,
-  ) {
-    const found = this.dataSource(id)
-    if (!found)
-      throw new Error(`No added plugin provides ${id}. Add its plugin in Settings → Work and tools → Plugins.`)
-    const checked = checkQuery(found.source.query, input)
-    if (!checked.ok) throw new Error(`${found.source.label}: ${checked.error}`)
-    const secret = await this.secret(found.plugin.id, found.slot.id, projectId ?? null)
-    if (!secret)
-      throw new Error(
-        `${found.slot.label} for ${found.plugin.name} is not saved on this host. Add it in Settings → Work and tools → Plugins.`,
-      )
-    const response = await this.request(found.slot, found.source.request, secret, checked.query)
-    return dataSourceRows(response, found.source.rows, columns, limit, checked.query)
-  }
-
-  /**
-   * Where Work → Issues reads issues from plugins: each signed-in built-in tracker (Jira, Linear), and enabled
-   * plugins' data sources that list issues.
-   */
-  issueSources(): { id: string; label: string; plugin: string; tracker?: BuiltInTracker }[] {
-    return [
-      // A data source's id has no colon, so a built-in tracker's never clashes with one.
-      ...BUILT_IN_TRACKERS.filter((name) => this.trackerReady(name)).map((name) => ({
-        id: `built-in:${name}`,
-        label: TRACKERS[name].label,
-        plugin: name,
-        tracker: name,
-      })),
-      ...this.state().plugins.flatMap((plugin) =>
-        plugin.enabled
-          ? plugin.extension.dataSources.flatMap((source) =>
-              source.issues ? [{ id: source.id, label: source.label, plugin: plugin.name }] : [],
-            )
-          : [],
-      ),
-    ]
+  /** Where Work → Issues reads issues from connectors: each signed-in built-in tracker (Jira, Linear). */
+  issueSources(): { id: string; label: string; tracker: BuiltInTracker }[] {
+    return BUILT_IN_TRACKERS.filter((name) => this.trackerReady(name)).map((name) => ({
+      id: `built-in:${name}`,
+      label: TRACKERS[name].label,
+      tracker: name,
+    }))
   }
 
   /** The issues a signed-in built-in tracker lists: the open ones, and the last month's finished ones when asked. */
@@ -1870,63 +1781,6 @@ export class PluginService {
     if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
     const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed })
     return issues.map((issue) => ({ ...issue, id: issue.url, closed: null }))
-  }
-
-  /**
-   * The issues an issue data source lists, at most `limit`, read with its query's defaults and the plugin's saved
-   * credential. Rows missing a key, title or web address are skipped.
-   */
-  async issues(id: string, limit: number): Promise<ConnectorIssueRow[]> {
-    const fields = this.dataSource(id)?.source.issues
-    if (!fields) throw new Error(`No added plugin lists issues as ${id}.`)
-    const paths = [
-      fields.id,
-      fields.key,
-      fields.title,
-      fields.url,
-      fields.status,
-      fields.updatedAt,
-      fields.project,
-      fields.body,
-    ].filter((path): path is string => !!path)
-    const rows = await this.query(id, {}, [...new Set(paths)], limit)
-    const text = (row: Record<string, unknown>, path: string | undefined) => {
-      const value = path ? row[path] : null
-      return value === null || value === undefined ? '' : String(value)
-    }
-    return rows.flatMap((row) => {
-      const key = text(row, fields.key)
-      const title = text(row, fields.title)
-      const url = text(row, fields.url)
-      if (!key || !title || !/^https?:\/\//.test(url)) return []
-      const updated = fields.updatedAt ? row[fields.updatedAt] : null
-      return [
-        {
-          id: text(row, fields.id) || url,
-          key,
-          title,
-          url,
-          status: text(row, fields.status),
-          updatedAt: typeof updated === 'number' ? updated : Date.parse(String(updated ?? '')) || 0,
-          project: text(row, fields.project),
-          body: text(row, fields.body),
-          closed: fields.closed ?? null,
-          assignedToMe: fields.assignedToMe,
-        },
-      ]
-    })
-  }
-
-  dataSources() {
-    return this.state().plugins.flatMap((plugin) =>
-      plugin.enabled
-        ? plugin.extension.dataSources.map((source) => ({
-            id: source.id,
-            label: source.label,
-            plugin: plugin.name,
-          }))
-        : [],
-    )
   }
 
   /** The themes enabled plugins add, read from their folders so a removed or disabled plugin's themes are gone. */

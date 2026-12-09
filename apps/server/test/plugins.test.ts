@@ -65,7 +65,8 @@ const RAMU = {
     },
   ],
   cli: { binaries: ['render'], reads: [['services', 'list'], ['whoami']] },
-  // Older Ramu versions mapped abilities here; a manifest that still does installs with the field ignored.
+  // Older Ramu versions mapped abilities and declared data sources here; a manifest that still does installs with
+  // those fields ignored.
   abilities: { web_search: { server: 'render', tool: 'search' } },
   dataSources: [
     {
@@ -193,6 +194,8 @@ describe('reading a plugin folder', () => {
     })
     expect(folder.contents).not.toHaveProperty('abilities')
     expect(folder.extension).not.toHaveProperty('abilities')
+    expect(folder.contents).not.toHaveProperty('dataSources')
+    expect(folder.extension).not.toHaveProperty('dataSources')
   })
 
   it('reads plugin.json first, then the Codex manifest', () => {
@@ -488,7 +491,6 @@ describe('credentials', () => {
         ? json({
             access_token: `at_${++issued}`,
             refresh_token: 'rt',
-            instance_url: 'https://acme.my.sf.test',
             expires_in: 1,
           })
         : json({}),
@@ -497,20 +499,19 @@ describe('credentials', () => {
     services.push(h.service)
     const root = write(temp(), {
       'plugin.json': JSON.stringify({
-        name: 'sales',
+        name: 'crm',
         extensions: {
           'dev.getramu': {
             credentials: [
               {
                 id: 'org',
-                label: 'Salesforce',
-                env: 'SF_TOKEN',
+                label: 'CRM',
+                env: 'CRM_TOKEN',
                 kind: 'sign-in',
                 signIn: {
-                  authorizeUrl: 'https://login.sf.test/authorize',
-                  tokenUrl: 'https://login.sf.test/token',
+                  authorizeUrl: 'https://login.crm.test/authorize',
+                  tokenUrl: 'https://login.crm.test/token',
                   scopes: ['api'],
-                  instanceField: 'instance_url',
                 },
               },
             ],
@@ -522,7 +523,6 @@ describe('credentials', () => {
     const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
     const started = await h.service.startSignIn(plugin.id, 'org', {
       clientId: 'client',
-      sandbox: false,
       redirectUri: 'http://localhost:7417/plugin/callback',
     })
     const url = new URL(started.url)
@@ -530,7 +530,6 @@ describe('credentials', () => {
     await h.service.completeSignIn(started.state, 'code')
     const renewed = await h.service.secret(plugin.id, 'org')
     // A one-second token is renewed on every read: never the first one again.
-    expect(renewed).toMatchObject({ fields: { instance: 'https://acme.my.sf.test' } })
     expect(renewed!.token).toBe(`at_${issued}`)
     expect(issued).toBeGreaterThan(1)
     const body = String(fetcher.mock.calls.at(-1)![1]!.body)
@@ -562,64 +561,29 @@ describe('a credential split per identity', () => {
   })
 })
 
-describe('data sources', () => {
-  it('queries only the origin the plugin names, with the fields it allows', async () => {
-    const fetcher = vi.fn<typeof fetch>(async (input) =>
-      String(input).includes('/owners')
-        ? json([{ owner: { email: 'ada@acme.test' } }])
-        : json([{ name: 'web', type: 'web_service', id: 'srv' }]),
-    )
-    const h = host(fetcher)
-    services.push(h.service)
-    const review = await h.service.stage({ source: renderPlugin({}, RAMU) })
-    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    await h.service.setCredential(plugin.id, 'token', { token: 'rnd_secret', fields: {} })
-    expect(await h.service.query('render', { limit: 5 }, ['name', 'type'], 100)).toEqual([
-      { name: 'web', type: 'web_service' },
-    ])
-    expect(String(fetcher.mock.calls.at(-1)![0])).toBe('https://api.render.test/v1/services?limit=5')
-    await expect(h.service.query('render', { limit: 500 }, ['name'], 100)).rejects.toThrow(/above 100/)
-    await expect(h.service.query('render', { host: 'evil.test' }, ['name'], 100)).rejects.toThrow(/not a field/)
-    await expect(h.service.query('grafana', {}, ['name'], 100)).rejects.toThrow(/No added plugin/)
-  })
-
-  it('lists issues from a data source that maps them, skipping rows without an address', async () => {
-    const fetcher = vi.fn<typeof fetch>(async () =>
-      json({
-        issues: [
-          {
-            key: 'ABC-1',
-            fields: { summary: 'Fix sign-in', status: { name: 'In Progress' }, project: { name: 'web' } },
-            self: 'https://acme.tracker.test/browse/ABC-1',
-            updated: '2026-11-01T10:00:00Z',
-          },
-          { key: 'ABC-2', fields: { summary: 'No address' } },
-        ],
-      }),
-    )
+describe('a plugin that declared data sources', () => {
+  it('installs with them ignored: no issue source, and no pull request linked on its issues', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'ada@acme.test' } }]))
     const h = host(fetcher)
     services.push(h.service)
     const root = write(temp(), {
       'plugin.json': JSON.stringify({
-        name: 'tracker',
+        name: 'stories',
         extensions: {
           'dev.getramu': {
             credentials: [{ id: 'token', label: 'Tracker token', env: 'TRACKER_TOKEN', kind: 'token' }],
             dataSources: [
               {
-                id: 'tracker-issues',
-                label: 'Tracker',
+                id: 'stories',
+                label: 'Stories',
                 credential: 'token',
-                request: { url: 'https://acme.tracker.test/rest/search?jql=assignee%3DcurrentUser()' },
-                rows: { shape: 'objects', path: 'issues' },
+                request: { url: 'https://api.tracker.test/stories' },
+                rows: { shape: 'objects', path: '' },
                 issues: {
-                  key: 'key',
-                  title: 'fields.summary',
-                  url: 'self',
-                  status: 'fields.status.name',
-                  project: 'fields.project.name',
-                  updatedAt: 'updated',
-                  assignedToMe: true,
+                  key: 'id',
+                  title: 'name',
+                  url: 'app_url',
+                  link: { method: 'POST', url: 'https://api.tracker.test/stories/{query.issueKey}/links' },
                 },
               },
             ],
@@ -628,85 +592,23 @@ describe('data sources', () => {
       }),
     })
     const review = await h.service.stage({ source: root })
+    expect(review.blocked).toBeNull()
     const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
     await h.service.setCredential(plugin.id, 'token', { token: 'secret', fields: {} })
-    expect(h.service.issueSources()).toEqual([{ id: 'tracker-issues', label: 'Tracker', plugin: 'tracker' }])
-    expect(await h.service.issues('tracker-issues', 50)).toEqual([
-      {
-        id: 'https://acme.tracker.test/browse/ABC-1',
-        key: 'ABC-1',
-        title: 'Fix sign-in',
-        url: 'https://acme.tracker.test/browse/ABC-1',
-        status: 'In Progress',
-        updatedAt: Date.parse('2026-11-01T10:00:00Z'),
-        project: 'web',
-        body: '',
-        closed: null,
-        assignedToMe: true,
-      },
-    ])
-    await expect(h.service.issues('render', 10)).rejects.toThrow(/lists issues/)
-  })
-
-  it('links a pull request on a plugin’s issue with its link request, and only when it declares one', async () => {
-    const fetcher = vi.fn<typeof fetch>(async () => json({ ok: true }))
-    const h = host(fetcher)
-    services.push(h.service)
-    const source = (link?: unknown) => ({
-      id: 'stories',
-      label: 'Stories',
-      credential: 'token',
-      request: { url: 'https://api.tracker.test/stories' },
-      rows: { shape: 'objects', path: '' },
-      issues: { key: 'id', title: 'name', url: 'app_url', ...(link ? { link } : {}) },
-    })
-    const plugin = async (link?: unknown) => {
-      const root = write(temp(), {
-        'plugin.json': JSON.stringify({
-          name: 'stories',
-          extensions: {
-            'dev.getramu': {
-              credentials: [{ id: 'token', label: 'Tracker token', env: 'TRACKER_TOKEN', kind: 'token' }],
-              dataSources: [source(link)],
-            },
-          },
-        }),
-      })
-      const review = await h.service.stage({ source: root })
-      return h.service.confirm(review.stageId, { scope: { kind: 'all' } })
-    }
-    const plain = await plugin()
-    await h.service.setCredential(plain.id, 'token', { token: 'secret', fields: {} })
+    expect(h.service.issueSources()).toEqual([])
     expect(h.service.issueLinkReady('connector:stories')).toBe(false)
-    await h.service.remove(plain.id)
-
-    const linking = await plugin({
-      method: 'POST',
-      url: 'https://api.tracker.test/stories/{query.issueKey}/links',
-      body: { url: '{query.pullRequestUrl}', title: '{query.pullRequestTitle}' },
-    })
-    expect(h.service.issueLinkReady('connector:stories')).toBe(false)
-    await h.service.setCredential(linking.id, 'token', { token: 'secret', fields: {} })
-    expect(h.service.issueLinkReady('connector:stories')).toBe(true)
-    await h.service.linkPullRequest(
-      'connector:stories',
-      { key: '12', url: 'https://app.tracker.test/story/12' },
-      { url: 'https://github.com/acme/api/pull/3', title: 'Faster builds' },
-    )
-    const [url, init] = fetcher.mock.calls.at(-1)!
-    expect(String(url)).toBe('https://api.tracker.test/stories/12/links')
-    expect(init).toMatchObject({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer secret' }) })
-    expect(JSON.parse(String(init!.body))).toEqual({
-      url: 'https://github.com/acme/api/pull/3',
-      title: 'Faster builds',
-    })
     await expect(
-      h.service.linkPullRequest('connector:nothing', { key: '1', url: 'https://x.test/1' }, { url: 'u', title: 't' }),
-    ).rejects.toThrow(/No added plugin links/)
+      h.service.linkPullRequest(
+        'connector:stories',
+        { key: '12', url: 'https://app.tracker.test/story/12' },
+        { url: 'https://github.com/acme/api/pull/3', title: 'Faster builds' },
+      ),
+    ).rejects.toThrow(/does not link/)
+    expect(fetcher.mock.calls.map(([url]) => String(url))).not.toContain('https://api.tracker.test/stories/12/links')
   })
 
-  it('reaches a url field’s origin only', async () => {
-    const fetcher = vi.fn<typeof fetch>(async () => json({ ok: true }))
+  it('checks a credential at a url field’s origin only', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => json({ login: 'ada' }))
     const h = host(fetcher)
     services.push(h.service)
     const root = write(temp(), {
@@ -721,21 +623,7 @@ describe('data sources', () => {
                 env: 'GRAFANA_TOKEN',
                 kind: 'token',
                 fields: [{ id: 'url', label: 'Address', env: 'GRAFANA_URL', kind: 'url' }],
-              },
-            ],
-            dataSources: [
-              {
-                id: 'grafana',
-                label: 'Grafana',
-                credential: 'sa',
-                readOnly: true,
-                request: {
-                  method: 'POST',
-                  url: '{field.url}/api/ds/query',
-                  body: { queries: [{ expr: '{query.expr}' }] },
-                },
-                query: [{ name: 'expr', type: 'string' }],
-                rows: { shape: 'objects', path: 'rows' },
+                check: { request: { url: '{field.url}/api/user' }, identity: 'login' },
               },
             ],
           },
@@ -748,10 +636,7 @@ describe('data sources', () => {
       token: 'glsa',
       fields: { url: 'https://acme.grafana.test/some/path' },
     })
-    await h.service.query('grafana', { expr: 'up' }, ['x'], 10)
-    const [url, init] = fetcher.mock.calls.at(-1)!
-    expect(String(url)).toBe('https://acme.grafana.test/api/ds/query')
-    expect(JSON.parse(String(init!.body))).toEqual({ queries: [{ expr: 'up' }] })
+    expect(String(fetcher.mock.calls.at(-1)![0])).toBe('https://acme.grafana.test/api/user')
     await expect(
       h.service.setCredential(plugin.id, 'sa', { token: 'glsa', fields: { url: 'http://acme.grafana.test' } }),
     ).rejects.toThrow(/https/)
@@ -867,9 +752,7 @@ describe('built-in Jira and Linear plugins', () => {
     expect(h.secrets).toContainEqual(
       expect.objectContaining({ kind: 'header', name: 'Authorization', value: 'Bearer lin_api_abc' }),
     )
-    expect(h.service.issueSources()).toEqual([
-      { id: 'built-in:linear', label: 'Linear', plugin: 'linear', tracker: 'linear' },
-    ])
+    expect(h.service.issueSources()).toEqual([{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' }])
     expect(await h.service.trackerIssues('linear', 50, false)).toEqual([
       expect.objectContaining({ id: 'https://linear.app/acme/issue/ENG-1', key: 'ENG-1', state: 'open' }),
     ])

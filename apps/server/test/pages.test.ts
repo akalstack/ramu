@@ -636,41 +636,19 @@ it('reads Ramu data only for the sources declared and allowed, scoped to the pag
   expect(() => read('pullRequests')).toThrow('did not declare')
 })
 
-it('queries a plugin data source only when the page declared it and the person allowed it', async () => {
+it('keeps an artifact that still declares plugin data sources, with its other capabilities and no data source call', async () => {
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { interactive, pages } = await setup()
-  const declared = { services: { purpose: 'Signups beside errors', services: ['grafana'] } }
+  const declared = { ...ledger, services: { purpose: 'Signups beside errors', services: ['grafana'] } }
+  expect(pageCapabilitiesOf({ html: html(declared) })).toEqual(ledger)
   const v = interactive.publish('s', (await interactive.preview('s', { ...input, html: html(declared) })).id, 'sv')
   const page = pages.keep('s', v.id, { projectId: 'p' })
-  const pluginQuery = vi.fn(async () => [{ Value: 3 }])
-  const methods = registerArtifactHandlers({
-    pages,
-    pageAi: new PageAi(
-      pages,
-      async () => ({ message: '', provider: 'codex', model: 'm' }),
-      () => DEFAULT_AGENT_SETTINGS,
-    ),
-    plugins: { query: pluginQuery },
-    activity: { run: (_l: string, _d: string, work: () => unknown) => work() },
-  } as never)
-  const query = (spec: Record<string, unknown>) => methods['artifacts.call']!.run(page.id, 'services.query', [spec])
-  const grafana = { id: 'grafana', datasource: 'prom1', query: { expr: 'up' }, columns: ['Value'] }
-  await expect(query(grafana)).rejects.toThrow('not allowed to read grafana')
-  await expect(query({ id: 'amplitude', event: 'Signed up', columns: ['value'] })).rejects.toThrow(
-    'did not declare amplitude',
-  )
-  expect(pluginQuery).not.toHaveBeenCalled()
-  pages.grant(page.id, { services: ['grafana'] })
-  // Allowed, the query reaches the plugin with the data source's own fields, the columns asked for and the project.
-  await expect(query(grafana)).resolves.toEqual([{ Value: 3 }])
-  expect(pluginQuery).toHaveBeenCalledWith(
-    'grafana',
-    { id: 'grafana', datasource: 'prom1', query: { expr: 'up' } },
-    ['Value'],
-    5000,
-    // The page's project, so a value of the credential kept for its identity is used.
-    'p',
-  )
+  expect(page.capabilities).toEqual(ledger)
+  expect(page.pendingGrants).not.toContain('services')
+  const methods = registerArtifactHandlers({ pages, pageAi: {} } as never)
+  expect(() =>
+    methods['artifacts.call']!.run(page.id, 'services.query', [{ id: 'grafana', columns: ['Value'] }]),
+  ).toThrow('ramuContent services.query is not available in this version of Ramu.')
 })
 
 it('opens a page to people without Ramu on its own listener that serves only that page', async () => {

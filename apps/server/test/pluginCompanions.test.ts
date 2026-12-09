@@ -92,7 +92,8 @@ it('reads what a listing is for from its folder in the index, else from what its
   const kinds = (name: string) => listings.find((listing) => listing.name === name)?.kinds
   // Its folder has an MCP server, whatever its entry would say.
   expect(kinds('sentry')).toEqual(['tools'])
-  expect(kinds('grafana-data')).toEqual(['data'])
+  // An entry that says it adds only data sources, which Ramu no longer reads, adds nothing.
+  expect(kinds('grafana-data')).toEqual([])
   // Kept in another repository and saying nothing about itself: known once reviewed.
   expect(kinds('grafana-mcp')).toBeNull()
   const trust = (name: string) => {

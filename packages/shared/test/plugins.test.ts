@@ -14,7 +14,6 @@ import {
   type PluginContents,
   readMarketplace,
   listingMatches,
-  checkQuery,
   fillBody,
   marketplaceFile,
   parseInstallLink,
@@ -23,7 +22,6 @@ import {
   pluginManifest,
   readRamuExtension,
   resolveIndexSource,
-  dataSourceRows,
   fillTemplate,
   pluginIndexEntry,
 } from '../src/plugins'
@@ -51,16 +49,7 @@ describe('plugin manifest', () => {
     const { problems } = readRamuExtension(
       manifest({
         credentials: [{ id: 'token', label: 'API key', env: 'RENDER_API_KEY', kind: 'token' }],
-        cli: { binaries: ['render'], reads: [['  ']] },
-        dataSources: [
-          {
-            id: 'render',
-            label: 'Render',
-            credential: 'missing',
-            request: { url: 'https://api.render.com/v1/services' },
-            rows: { shape: 'objects' },
-          },
-        ],
+        cli: { binaries: ['render'], reads: [['  ']], credential: 'missing' },
       }),
       'plugin.json',
     )
@@ -88,15 +77,8 @@ describe('plugin manifest', () => {
     ).not.toEqual([])
     const { problems } = readRamuExtension(
       manifest({
-        credentials: [{ id: 't', label: 'T', env: 'X_TOKEN', kind: 'token' }],
-        dataSources: [
-          {
-            id: 'x',
-            label: 'X',
-            credential: 't',
-            request: { url: 'https://{query.host}/api' },
-            rows: { shape: 'objects' },
-          },
+        credentials: [
+          { id: 't', label: 'T', env: 'X_TOKEN', kind: 'token', check: { request: { url: 'https://{token}/api' } } },
         ],
       }),
       'p',
@@ -104,7 +86,52 @@ describe('plugin manifest', () => {
     expect(problems.map((problem) => problem.message).join()).toContain('host may not come from a value')
   })
 
-  it('accepts a url field as the origin and refuses a POST that does not say it only reads', () => {
+  it('installs a manifest that still declares data sources and sandbox sign-ins, ignoring them', () => {
+    const { extension, problems } = readRamuExtension(
+      manifest({
+        credentials: [
+          {
+            id: 'crm',
+            label: 'CRM',
+            env: 'CRM_TOKEN',
+            kind: 'sign-in',
+            signIn: {
+              authorizeUrl: 'https://login.example.com/authorize',
+              tokenUrl: 'https://login.example.com/token',
+              sandbox: {
+                label: 'Sandbox',
+                authorizeUrl: 'https://test.example.com/authorize',
+                tokenUrl: 'https://test.example.com/token',
+              },
+              instanceField: 'instance_url',
+            },
+          },
+        ],
+        dataSources: [
+          {
+            id: 'crm',
+            label: 'CRM',
+            credential: 'crm',
+            request: { url: '{field.instance}/query?q={query.soql}' },
+            query: [{ name: 'soql', type: 'string' }],
+            rows: { shape: 'objects', path: 'records' },
+            issues: { key: 'Id', title: 'Name', url: 'Url' },
+          },
+        ],
+      }),
+      'plugin.json',
+    )
+    expect(problems).toEqual([])
+    expect(extension).not.toHaveProperty('dataSources')
+    expect(extension.credentials[0]?.signIn).not.toHaveProperty('sandbox')
+    expect(extension.credentials[0]?.signIn).not.toHaveProperty('instanceField')
+    expect(extension.credentials[0]?.signIn?.tokenUrl).toBe('https://login.example.com/token')
+    const schema = JSON.stringify(pluginJsonSchema())
+    expect(schema).toContain('"dataSources"')
+    expect(schema).toContain('"abilities"')
+  })
+
+  it('accepts a url field as the origin of a credential check', () => {
     const slot = {
       id: 'grafana',
       label: 'Grafana',
@@ -112,17 +139,18 @@ describe('plugin manifest', () => {
       kind: 'token',
       fields: [{ id: 'url', label: 'Address', env: 'GRAFANA_URL', kind: 'url' }],
     }
-    const source = {
-      id: 'grafana',
-      label: 'Grafana',
-      credential: 'grafana',
-      request: { method: 'POST', url: '{field.url}/api/ds/query' },
-      rows: { shape: 'objects' },
-    }
     expect(
-      readRamuExtension(manifest({ credentials: [slot], dataSources: [{ ...source, readOnly: true }] }), 'p').problems,
+      readRamuExtension(
+        manifest({ credentials: [{ ...slot, check: { request: { url: '{field.url}/api/user' } } }] }),
+        'p',
+      ).problems,
     ).toEqual([])
-    expect(readRamuExtension(manifest({ credentials: [slot], dataSources: [source] }), 'p').problems).not.toEqual([])
+    expect(
+      readRamuExtension(
+        manifest({ credentials: [{ ...slot, check: { request: { url: '{field.nope}/api/user' } } }] }),
+        'p',
+      ).problems,
+    ).not.toEqual([])
   })
 })
 
@@ -165,117 +193,20 @@ describe('indexes', () => {
   })
 })
 
-describe('data sources', () => {
-  it('turns Grafana frames into rows by column name', () => {
-    const response = {
-      results: {
-        A: {
-          frames: [
-            {
-              schema: { fields: [{ name: 'time' }, { name: 'value' }] },
-              data: {
-                values: [
-                  [1, 2],
-                  [5, 6],
-                ],
-              },
-            },
-          ],
-        },
-      },
-    }
-    const shape = {
-      shape: 'columns' as const,
-      names: 'results.A.frames.0.schema.fields',
-      nameKey: 'name',
-      values: 'results.A.frames.0.data.values',
-    }
-    expect(dataSourceRows(response, shape, ['time', 'value', 'missing'], 10)).toEqual([
-      { time: 1, value: 5, missing: null },
-      { time: 2, value: 6, missing: null },
-    ])
-  })
-
-  it('turns Amplitude series into date rows named after the event', () => {
-    const shape = {
-      shape: 'series' as const,
-      dates: 'data.xValues',
-      values: 'data.series',
-      labels: 'data.seriesLabels',
-      label: '{query.event}',
-    }
-    expect(
-      dataSourceRows(
-        { data: { xValues: ['2026-11-01', '2026-11-02'], series: [[3, 4]], seriesLabels: [0] } },
-        shape,
-        ['date', 'series', 'value'],
-        10,
-        { event: 'signup' },
-      ),
-    ).toEqual([
-      { date: '2026-11-01', series: 'signup', value: 3 },
-      { date: '2026-11-02', series: 'signup', value: 4 },
-    ])
-  })
-
-  it('reads Salesforce records by relationship path', () => {
-    expect(
-      dataSourceRows(
-        { records: [{ StageName: 'Won', Account: { Name: 'Acme' } }] },
-        { shape: 'objects', path: 'records' },
-        ['StageName', 'Account.Name'],
-        10,
-      ),
-    ).toEqual([{ StageName: 'Won', 'Account.Name': 'Acme' }])
-  })
-
-  it('fills dates and JSON values', () => {
-    const now = new Date('2026-11-09T12:00:00Z')
-    expect(fillTemplate('{date.since.days}-{date.today}', { token: '', fields: {}, query: { days: 30 }, now })).toBe(
-      '20261011-20261109',
-    )
-    expect(fillTemplate('{"event_type":{query.event:json}}', { token: '', fields: {}, query: { event: 'a"b' } })).toBe(
-      '{"event_type":"a\\"b"}',
-    )
+describe('request templates', () => {
+  it('fills a slot’s token, fields and Basic credentials', () => {
     expect(fillTemplate('Basic {basic.secret}', { token: 'key', fields: { secret: 's' } })).toBe(
       `Basic ${btoa('key:s')}`,
     )
-  })
-
-  it('checks a query against its fields', () => {
-    const fields = [
-      { name: 'soql', type: 'string' as const, pattern: '^\\s*SELECT\\b', maxLength: 4000, required: true },
-      { name: 'days', type: 'number' as const, min: 1, max: 365, default: 30, maxLength: 500, required: false },
-    ]
-    expect(checkQuery(fields, { soql: 'SELECT Id FROM Account' })).toEqual({
-      ok: true,
-      query: { soql: 'SELECT Id FROM Account', days: 30 },
-    })
-    expect(checkQuery(fields, { soql: 'DELETE Account' })).toMatchObject({ ok: false })
-    expect(checkQuery(fields, { soql: 'SELECT Id FROM Account', days: 900 })).toMatchObject({ ok: false })
-    expect(checkQuery(fields, { soql: 'SELECT 1', host: 'evil' })).toMatchObject({ ok: false })
-  })
-
-  it('merges a query object into a body', () => {
     expect(
-      fillBody(
-        { queries: [{ refId: 'A', '...': '{query.query}' }] },
-        { token: '', fields: {}, query: { query: { expr: 'up', refId: 'B' } } },
-      ),
-    ).toEqual({
-      queries: [{ expr: 'up', refId: 'A' }],
-    })
+      fillTemplate('{field.url}/me?t={token}', { token: 'a b', fields: { url: 'https://x' } }, encodeURIComponent),
+    ).toBe('https%3A%2F%2Fx/me?t=a%20b')
   })
 
-  it('keeps a whole query value as its own type in a body', () => {
-    expect(
-      fillBody(
-        { queries: [{ expr: '{query.expr}', n: '{query.n}' }], from: 'now-{query.n}h' },
-        { token: '', fields: {}, query: { expr: 'up', n: 6 } },
-      ),
-    ).toEqual({
-      queries: [{ expr: 'up', n: 6 }],
-      from: 'now-6h',
+  it('fills every string of a JSON body', () => {
+    expect(fillBody({ auth: ['{token}', 2], site: '{field.site}' }, { token: 'k', fields: { site: 'acme' } })).toEqual({
+      auth: ['k', 2],
+      site: 'acme',
     })
   })
 })
@@ -379,7 +310,6 @@ describe('what a plugin is for', () => {
     rule: null,
     credentials: [],
     cli: null,
-    dataSources: [],
     stacks: [],
     unused: [],
     requires: null,
@@ -396,11 +326,10 @@ describe('what a plugin is for', () => {
         contents({
           cli: { binaries: ['render'], npx: null, reads: [] },
           credentials: [{ id: 't', label: 'Key', kind: 'token', env: 'T', page: null, scope: null, fields: [] }],
-          dataSources: [{ id: 'd', label: 'Data', credential: 't' }],
           rule: { file: 'AGENTS.md', bytes: 10 },
         }),
       ),
-    ).toEqual(['tools', 'sign-in', 'data', 'rules'])
+    ).toEqual(['tools', 'sign-in', 'rules'])
   })
   it('runs code with an MCP server, a CLI or a skill script, and reviews lighter with only themes', () => {
     const theme = { themes: [{ id: 'dusk', name: 'Dusk', file: 'themes/dusk.ramu-theme.json' }] }

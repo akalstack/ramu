@@ -7254,7 +7254,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deploy accounts': 'Akun deploy',
   Hosting: 'Hosting',
   'App stores': 'Toko aplikasi',
-  'Dashboard data': 'Data dasbor',
   'Connect accounts in Ramu on the host computer, under Settings → Deploy. The phone never stores a token.':
     'Hubungkan akun di Ramu pada komputer host, di Pengaturan → Deploy. Ponsel tidak pernah menyimpan token.',
   '{0} {1} does not work with this Ramu release.': '{0} {1} tidak bisa dipakai dengan rilis Ramu ini.',
@@ -7379,7 +7378,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review the update to {name}': 'Tinjau pembaruan {name}',
   'Runs without asking: {commands}. Every other command asks you.':
     'Berjalan tanpa bertanya: {commands}. Perintah lain meminta izin kamu.',
-  Sandbox: 'Sandbox',
   'Scope: {scope}': 'Cakupan: {scope}',
   'Search plugins, such as render or analytics': 'Cari konektor, misalnya render atau analytics',
   'Sign in with your own client: paste its client id, then finish in the browser.':
@@ -9746,8 +9744,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Handle Slack messages I react to': 'Tangani pesan Slack yang saya beri reaksi',
   'Look into new Sentry errors': 'Periksa error Sentry baru',
   'Look into PagerDuty incidents': 'Periksa insiden PagerDuty',
-  'Needs Jira, Linear, GitHub, GitLab or a plugin that lists issues':
-    'Perlu Jira, Linear, GitHub, GitLab, atau plugin yang menampilkan issue',
+  'Needs Jira, Linear, GitHub or GitLab': 'Perlu Jira, Linear, GitHub, atau GitLab',
   'Needs a GitHub or GitLab sign-in on this host': 'Perlu masuk ke GitHub atau GitLab di host ini',
   'Needs the Google or Microsoft connector with mail on': 'Perlu konektor Google atau Microsoft dengan email aktif',
   'Needs the Google or Microsoft connector with the calendar on': 'Perlu konektor Google atau Microsoft dengan kalender aktif',
@@ -9845,8 +9842,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Plugin, skill, dan server MCP belum ditambahkan: masing-masing menunggu tinjauannya di Plugin, Skill, atau Konektor di sini, tempat kamu menambahkan kuncinya.',
   'Ramu’s plugin for it: runs its CLI with your saved sign-in, or reads its data into dashboards.':
     'Plugin Ramu untuknya: menjalankan CLI-nya dengan login yang kamu simpan, atau membaca datanya ke dasbor.',
-  'Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}':
-    'Membaca {services} dengan kredensial plugin-mu di Pengaturan, hanya-baca: {purpose}',
   'Review plugin': 'Tinjau plugin',
   'Search plugins': 'Cari plugin',
   'Search services': 'Cari layanan',
@@ -9877,7 +9872,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Theme · Pick it in Appearance.': 'Tema · Pilih di Tampilan.',
   '{names}, to pick in Settings → Appearance.': '{names}, untuk dipilih di Pengaturan → Tampilan.',
   'Sign-in': 'Login',
-  'Data sources': 'Sumber data',
   Translations: 'Terjemahan',
   'Community · not reviewed': 'Komunitas · belum ditinjau',
   'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',

@@ -165,19 +165,17 @@ describe('the built-in Google connector', () => {
       ['Slides', true],
     ])
     expect(h.skills.map((skill) => skill.name)).toEqual(['gmail-inbox-summary'])
-    expect(google.contents.credentials[0]).toMatchObject({ kind: 'sign-in', clientSecret: true, sandbox: false })
+    expect(google.contents.credentials[0]).toMatchObject({ kind: 'sign-in', clientSecret: true })
 
     await expect(
       h.connectors.startSignIn(google.id, 'account', {
         clientId: 'client.apps.googleusercontent.com',
-        sandbox: false,
         redirectUri: 'http://localhost:7417/plugin/callback',
       }),
     ).rejects.toThrow(/client secret/)
     const started = await h.connectors.startSignIn(google.id, 'account', {
       clientId: 'client.apps.googleusercontent.com',
       clientSecret: 'GOCSPX-secret',
-      sandbox: false,
       redirectUri: 'http://localhost:7417/plugin/callback',
     })
     const authorize = new URL(started.url)
@@ -238,7 +236,6 @@ describe('the built-in Google connector', () => {
     const started = await h.connectors.startSignIn(added.id, 'account', {
       clientId: 'client',
       clientSecret: 'secret',
-      sandbox: false,
       redirectUri: 'http://localhost:7417/plugin/callback',
     })
     const google = await h.connectors.completeSignIn(started.state, 'code')
@@ -271,7 +268,6 @@ describe('the built-in Google connector', () => {
     const started = await h.connectors.startSignIn(added.id, 'account', {
       clientId: 'client',
       clientSecret: 'secret',
-      sandbox: false,
       redirectUri: 'http://localhost:7417/plugin/callback',
     })
     await h.connectors.completeSignIn(started.state, 'code')
@@ -333,7 +329,6 @@ describe('the built-in Microsoft connector', () => {
     expect(added.contents.credentials[0]).toMatchObject({ clientSecret: false })
     const started = await h.connectors.startSignIn(added.id, 'account', {
       clientId: '00000000-0000-0000-0000-000000000000',
-      sandbox: false,
       redirectUri: 'http://localhost:7417/plugin/callback',
     })
     expect(new URL(started.url).searchParams.get('scope')).toContain('offline_access')

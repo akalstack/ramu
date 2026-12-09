@@ -52,7 +52,6 @@ import onedrive from '../assets/brands/onedrive.svg'
 import sharepoint from '../assets/brands/sharepoint.svg'
 import teams from '../assets/brands/teams.svg'
 import upstash from '../assets/brands/upstash.svg'
-import salesforce from '../assets/brands/salesforce.svg'
 
 /** Each brand's own mark in its own colors; a black mark has a light version for dark surfaces. */
 const MARKS: Record<BrandId, { light: string; dark?: string }> = {
@@ -99,7 +98,6 @@ const MARKS: Record<BrandId, { light: string; dark?: string }> = {
   sharepoint: { light: sharepoint },
   teams: { light: teams },
   upstash: { light: upstash },
-  salesforce: { light: salesforce },
 }
 const FALLBACKS = { git: GitBranch, cloud: Cloud, database: Database, service: Boxes }
 

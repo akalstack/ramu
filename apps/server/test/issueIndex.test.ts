@@ -94,7 +94,7 @@ beforeEach(() => {
         }),
       ],
     })),
-    connectors: vi.fn(() => [{ id: 'linear', label: 'Linear' }]),
+    connectors: vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }]),
     connectorIssues: vi.fn(async () => [
       {
         id: 'lin-1',
@@ -147,7 +147,7 @@ describe('Work → Issues', () => {
   it('merges GitHub and a connector into one list, newest first, mapping each to its project', async () => {
     const list = await index().list({ state: 'all' })
     expect(list.available).toBe(true)
-    expect(list.trackers.map((tracker) => tracker.id)).toEqual(['github', 'connector:linear'])
+    expect(list.trackers.map((tracker) => tracker.id)).toEqual(['github', 'linear'])
     expect(list.issues.map((issue) => [issue.key, issue.state, issue.projectId, issue.assignedToMe])).toEqual([
       ['ENG-4', 'open', 'web', true],
       ['ENG-5', 'closed', null, true],
@@ -185,9 +185,7 @@ describe('Work → Issues', () => {
     })
     const list = await index().list({})
     expect(list.issues.map((issue) => issue.key)).toEqual(['acme/api#12', 'other/lib#7'])
-    expect(list.errors).toEqual([
-      { tracker: 'connector:linear', message: 'Tracker token for Linear is not saved on this host.' },
-    ])
+    expect(list.errors).toEqual([{ tracker: 'linear', message: 'Tracker token for Linear is not saved on this host.' }])
   })
 
   it('reads the trackers again only after a minute or when asked', async () => {
@@ -330,21 +328,6 @@ describe('Work → Issues from the built-in Jira and Linear connectors', () => {
       name: 'Linear',
       key: 'ENG-1',
       url: 'https://linear.app/acme/issue/ENG-1',
-    })
-  })
-
-  it('remembers a plugin’s issue too, under its issue source, so its link request can link the pull request', async () => {
-    tasks = [task('t1', 'Faster builds', 'web')]
-    sources.connectors = vi.fn(() => [{ id: 'stories', label: 'Stories' }])
-    sources.connectorIssues = vi.fn(async () => [linearRow({ key: 'ST-7', url: 'https://stories.test/7' })])
-    const issues = index()
-    await issues.list({})
-    await issues.attach('t1', 'https://stories.test/7')
-    expect(trackerIssueOf(ws, 't1')).toEqual({
-      tracker: 'connector:stories',
-      name: 'Stories',
-      key: 'ST-7',
-      url: 'https://stories.test/7',
     })
   })
 })

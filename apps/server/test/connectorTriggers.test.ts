@@ -363,11 +363,10 @@ describe('a routine started before a meeting', () => {
   })
 })
 
-describe('an issue assigned in a built-in tracker or a plugin', () => {
+describe('an issue assigned in a built-in tracker or a forge', () => {
   const JIRA: IssueTracker = { id: 'jira', kind: 'jira', name: 'Jira' }
   const LINEAR: IssueTracker = { id: 'linear', kind: 'linear', name: 'Linear' }
   const GITHUB: IssueTracker = { id: 'github', kind: 'github', name: 'GitHub' }
-  const PLUGIN: IssueTracker = { id: 'connector:shortcut', kind: 'connector', name: 'Shortcut' }
   const tracked = (tracker: string, key: string, more: Partial<TrackedIssue> = {}): TrackedIssue => ({
     id: `https://${tracker}.test/${key}`,
     tracker,
@@ -386,11 +385,7 @@ describe('an issue assigned in a built-in tracker or a plugin', () => {
     pullRequests: [],
     ...more,
   })
-  const list = (
-    issues: TrackedIssue[],
-    trackers = [JIRA, LINEAR, GITHUB, PLUGIN],
-    errors: IssueList['errors'] = [],
-  ) => ({
+  const list = (issues: TrackedIssue[], trackers = [JIRA, LINEAR, GITHUB], errors: IssueList['errors'] = []) => ({
     available: true,
     trackers,
     projects: [],
@@ -399,13 +394,12 @@ describe('an issue assigned in a built-in tracker or a plugin', () => {
     errors,
   })
 
-  it("reads the person's open issues from Jira, Linear, GitHub and a plugin's issue source, each its own source", () => {
+  it("reads the person's open issues from Jira, Linear and GitHub, each its own source", () => {
     const read = assignedIssues(
       list([
         tracked('jira', 'OPS-7'),
         tracked('linear', 'ENG-1'),
         tracked('github', 'acme/app#12'),
-        tracked('connector:shortcut', 'sc-40'),
         tracked('jira', 'OPS-8', { assignedToMe: false }),
         tracked('linear', 'ENG-2', { state: 'closed' }),
       ]),
@@ -414,7 +408,6 @@ describe('an issue assigned in a built-in tracker or a plugin', () => {
       ['jira:OPS-7', 'jira', 'Jira OPS-7 · Fix OPS-7'],
       ['linear:ENG-1', 'linear', 'Linear ENG-1 · Fix ENG-1'],
       ['github:acme/app#12', 'github', 'GitHub acme/app#12 · Fix acme/app#12'],
-      ['connector:shortcut:sc-40', 'connector:shortcut', 'Shortcut sc-40 · Fix sc-40'],
     ])
     expect(read.items[0]!.fields).toEqual({
       tracker: 'Jira',
@@ -424,7 +417,7 @@ describe('an issue assigned in a built-in tracker or a plugin', () => {
       status: 'To Do',
       description: 'About OPS-7',
     })
-    expect(read.sources).toEqual(['jira', 'linear', 'github', 'connector:shortcut'])
+    expect(read.sources).toEqual(['jira', 'linear', 'github'])
   })
 
   it('keeps to the chosen tracker, and leaves out a tracker that could not be read', () => {
@@ -469,7 +462,15 @@ describe('an issue assigned in a built-in tracker or a plugin', () => {
     })
     expect(() =>
       service.save(input({ kind: 'connector', event: 'issue-assigned', tracker: 'trello' }), undefined, SAVED),
-    ).toThrow(/jira, linear, github, gitlab or connector/)
+    ).toThrow(/jira, linear, github or gitlab/)
+    // A routine saved when plugins listed issues still saves; it matches no issue.
+    expect(
+      service.save(
+        input({ kind: 'connector', event: 'issue-assigned', tracker: 'connector:stories' }),
+        undefined,
+        SAVED,
+      ).rule,
+    ).toMatchObject({ tracker: 'connector:stories' })
   })
 })
 

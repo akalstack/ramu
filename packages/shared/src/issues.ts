@@ -1,17 +1,14 @@
 // Work → Issues: issues from every connected tracker in one list. The host reads them (forges through their CLIs and
-// APIs, connectors through a data source that lists issues) with no model call; these are the shapes and the pure
+// APIs, Jira and Linear through their built-in connectors) with no model call; these are the shapes and the pure
 // rules both apps and the host share.
 import type { PullRequestSummary } from './types/forge'
 import { withHiddenContext } from './chat/visibleMessage'
 
-export type IssueTrackerKind = 'github' | 'gitlab' | 'jira' | 'linear' | 'connector'
+export type IssueTrackerKind = 'github' | 'gitlab' | 'jira' | 'linear'
 
-/**
- * One place issues come from: GitHub or GitLab through the host's sign-in, Ramu's built-in Jira or Linear connector, or
- * another connector's issue data source.
- */
+/** One place issues come from: GitHub or GitLab through the host's sign-in, or Ramu's built-in Jira or Linear connector. */
 export interface IssueTracker {
-  /** `github`, `gitlab`, `jira`, `linear`, or `connector:<data source id>`. */
+  /** `github`, `gitlab`, `jira` or `linear`. */
   id: string
   kind: IssueTrackerKind
   /** The service's name or the connector's label, for the filter and the row. */
