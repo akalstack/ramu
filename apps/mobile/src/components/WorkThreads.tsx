@@ -46,7 +46,8 @@ import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
@@ -85,7 +86,7 @@ const IDENTITY_VIEW_KEY = 'pref-device:identityView'
  */
 export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }) {
   const { c } = useTheme()
-  // The empty list's note sits in the middle of the screen, as every page's empty state does.
+  // The first read's progress line sits about where the empty list's note will.
   const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
   const t = useT()
   const router = useRouter()
@@ -715,19 +716,12 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           hosts ? null : (
             <>
               {filtering && !mine.length ? (
-                <View style={{ alignItems: 'center', padding: space.xl * 2, gap: space.m }}>
-                  <Search size={26} color={c.text3} />
-                  <T tone="text2">{t.homeNoMatch}</T>
-                  <Pressable
-                    onPress={() => {
-                      setFilter('all')
-                    }}
-                  >
-                    <T tone="accent" weight="500">
-                      {t.homeClearFilters}
-                    </T>
-                  </Pressable>
-                </View>
+                <Nothing
+                  icon={Search}
+                  title={t.homeNoMatch}
+                  detail=""
+                  action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
+                />
               ) : null}
               {filtering || mine.length ? null : sync === 'loading' ? (
                 <View
@@ -741,22 +735,11 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                   <SyncLine what="threads" />
                 </View>
               ) : (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: space.xl * 2,
-                    gap: space.m,
-                    minHeight: emptyHeight,
-                  }}
-                >
-                  {sync === 'offline' ? (
-                    <WifiOff size={28} color={c.text3} />
-                  ) : (
-                    <MessagesSquare size={28} color={c.text3} />
-                  )}
-                  <T tone="text2">{sync === 'offline' ? say('Host is offline') : t.empty}</T>
-                </View>
+                <Nothing
+                  icon={sync === 'offline' ? WifiOff : MessagesSquare}
+                  title={sync === 'offline' ? say('Host is offline') : t.empty}
+                  detail=""
+                />
               )}
             </>
           )

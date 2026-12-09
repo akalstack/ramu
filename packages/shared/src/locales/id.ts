@@ -2856,6 +2856,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Beberapa repositori punya perubahan. Klik salah satu di Source Control, lalu tekan pintasan lagi.',
   'Shortcut: {0}': 'Pintasan: {0}',
   'Show {0} more': 'Tampilkan {0} lagi',
+  'Show threads in {0}': 'Tampilkan thread di {0}',
+  'Hide threads in {0}': 'Sembunyikan thread di {0}',
+  'Hide threads': 'Sembunyikan thread',
+  '{0} done': '{0} selesai',
   'Could not load older threads. Try again': 'Thread lama tidak bisa dimuat. Coba lagi',
   'Showing the first {0}. Narrow your search to see the rest.':
     'Menampilkan {0} pertama. Persempit pencarian untuk melihat sisanya.',

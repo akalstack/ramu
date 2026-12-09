@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approvalSheetText, needsYouItemCount, triageGroups, triageItems } from '../src/runtime/needsYouItems.ts'
+import {
+  approvalSheetText,
+  needsYouItemCount,
+  needsYouModel,
+  triageGroups,
+  triageItems,
+} from '../src/runtime/needsYouItems.ts'
 import { approvalView } from '@ramu/shared/approvalCard'
 import { buildNeedsYou } from '../src/runtime/needsYou.ts'
 
@@ -96,6 +102,43 @@ test('Items in Later leave Waiting and its count until they come back', () => {
       .sort(),
     [`mac|held:${one.held.taskId}`, `mac|notice:${reminder.id}`, `mac|stranded:away:${lost.copy.taskId}`].sort(),
   )
+})
+
+test('Waiting lists every row the badge counts: a low disk and a thread waiting on an approval, on every host or one', () => {
+  const approval = {
+    count: 1,
+    approvals: 1,
+    connectors: 0,
+    requests: [{ requestId: 'r1', kind: 'approval', title: 'Allow Bash?' }],
+  }
+  const chats = [
+    // The host keeps a thread with an open approval running; the approval alone makes it wait on the person.
+    chat({ status: 'running', inputSummary: approval }),
+    chat({ status: 'running', computerId: 'mini' }),
+  ]
+  const lowDisk = { freeBytes: 14e9, totalBytes: 245e9, safeBytes: 0, critical: false }
+  const work = (id) => ({
+    learning: null,
+    quiet: null,
+    resources: id === 'mac' ? { low: null, lowDisk } : null,
+  })
+  const computers = [{ id: 'mac' }, { id: 'mini' }]
+  const of = (host) =>
+    needsYouModel({ host, chats, computers, online: () => true, work, failureSeen: () => false, now: NOW })
+  const input = (host) => ({ model: of(host), notices: {}, host, held: [], stranded: [] })
+  // The badge: every host.
+  const badge = needsYouItemCount(input(null))
+  assert.equal(badge, 2)
+  // The screen with All hosts lists the same two, the approval first.
+  const listed = triageItems(input(null))
+  assert.deepEqual(
+    listed.map((item) => (item.kind === 'row' ? item.row.kind : item.kind)),
+    ['blocker', 'low-disk'],
+  )
+  assert.equal(listed.length, badge)
+  // One host picked keeps both of its own and nothing of the other host.
+  assert.equal(triageItems(input('mac')).length, 2)
+  assert.equal(triageItems(input('mini')).length, 0)
 })
 
 test('An approval sheet shows the exact command in full, the host and folder it runs in, and why', () => {

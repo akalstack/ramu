@@ -3794,7 +3794,8 @@ for (const scenario of ['unsupported', 'folder', 'line']) {
       assert.ok(nodes(tree).some((node) => String(node.props?.children).includes('Bindings refused')))
     } else if (scenario === 'folder') {
       assert.ok(calls.every((call) => call[1] !== 'git.diff'))
-      assert.ok(nodes(tree).some((node) => node.props?.children === 'No Git in this folder'))
+      // Shown as the page's empty state.
+      assert.ok(nodes(tree).some((node) => node.type === 'Nothing' && node.props.title === 'No Git in this folder'))
       assert.equal(find(tree, 'Segmented').props.options.length, 1)
     } else {
       const list = find(tree, 'PageLegendList')
@@ -7636,7 +7637,7 @@ test('routine callbacks recheck the current host role before every RPC, includin
     react: { ...require('react'), ...hooks.react, useEffect() {} },
     './store': { useStore: () => store },
     './routineModel': routineModel,
-    './needsYou': { buildNeedsYou: () => null },
+    './needsYouItems': { needsYouModel: () => null, quietHosts: () => [] },
     '@ramu/shared/goneQuiet': { quietInput: () => ({}) },
     '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
   })
@@ -10637,7 +10638,9 @@ for (const status of ['online', 'offline', 'revoked', null]) {
     if (status === 'online' || status === 'offline') {
       assert.equal(tree.type, RamuHome)
     } else {
-      const pair = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Pair host')
+      // Pairing is the empty state's step, under its words.
+      const pair = find(tree, 'Nothing').props.action
+      assert.equal(pair.props.title, 'Pair host')
       pair.props.onPress()
       // A revoked host pairs again; a phone with none opens the welcome screen's ways to pair.
       assert.deepEqual(pushed, [status ? '/pair' : '/welcome'])

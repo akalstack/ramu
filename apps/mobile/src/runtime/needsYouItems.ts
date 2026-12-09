@@ -2,13 +2,24 @@
 // tab always say the same number. No React Native in here, so it is unit tested.
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { CheckpointCopy } from '@ramu/shared/continuation'
-import { quietFingerprint, quietTargets, type GoneQuietItem, type NotUrgentTarget } from '@ramu/shared/goneQuiet'
+import {
+  quietFingerprint,
+  quietInput,
+  quietTargets,
+  type GoneQuietItem,
+  type NotUrgentTarget,
+  type QuietSnapshot,
+} from '@ramu/shared/goneQuiet'
+import type { LearningSnapshot } from '@ramu/shared/types'
+import type { HostResources } from '@ramu/shared/resources'
 import {
   briefRowHost,
+  buildNeedsYou,
   briefRowLater,
   briefRows,
   isHostRow,
   type BriefRow,
+  type NeedsYouChat,
   type NeedsYouModel,
 } from '@ramu/shared/needsYou'
 import { approvalWhere, type ApprovalView } from '@ramu/shared/approvalCard'
@@ -22,6 +33,59 @@ import {
   type TriageGroup,
 } from '@ramu/shared/needsYouOrder'
 import type { HeldThread } from '@ramu/shared/threadCleanup'
+
+/** What a host's background work holds that Needs you reads. */
+interface HostWork {
+  learning: LearningSnapshot | null
+  resources: HostResources | null
+  quiet: QuietSnapshot | null
+}
+
+/** Each host's gone quiet snapshot, for the Needs you model. */
+export const quietHosts = (
+  computers: readonly { id: string }[],
+  state: (id: string) => Pick<HostWork, 'quiet'> | undefined,
+) =>
+  computers.flatMap((c) => {
+    const snapshot = state(c.id)?.quiet
+    return snapshot ? [{ computerId: c.id, snapshot }] : []
+  })
+
+/**
+ * Needs you's model of `host` (every host when null), from the store's threads and each host's background work. The
+ * tab's badge, the app icon and the screen all build it here, so the screen cannot leave out a row the badge counts.
+ */
+export function needsYouModel(input: {
+  host: string | null
+  chats: NeedsYouChat[]
+  computers: readonly { id: string }[]
+  /** Whether the phone reaches the host now; an unreachable host's rows are only what it last saw. */
+  online: (id: string) => boolean
+  work: (id: string) => HostWork | undefined
+  failureSeen: (chat: NeedsYouChat) => boolean
+  now: number
+}): NeedsYouModel {
+  const { computers } = input
+  return buildNeedsYou({
+    computerId: input.host,
+    chats: input.chats,
+    online: input.online,
+    reviews: computers.flatMap((c) =>
+      (input.work(c.id)?.learning?.jobs ?? []).map((job) => ({ computerId: c.id, job })),
+    ),
+    failureSeen: input.failureSeen,
+    lowMemory: computers.flatMap((c) => {
+      const low = input.work(c.id)?.resources?.low
+      return low ? [{ computerId: c.id, low }] : []
+    }),
+    lowDisk: computers.flatMap((c) => {
+      const low = input.work(c.id)?.resources?.lowDisk
+      return low ? [{ computerId: c.id, low }] : []
+    }),
+    now: input.now,
+    ...quietInput(quietHosts(computers, input.work), input.now),
+  })
+}
 
 /** Whether the person put an item in Later on its host and it has not come back yet. */
 export type LaterCheck = (host: string, key: string, fingerprint: string) => boolean
@@ -64,7 +128,8 @@ const NOTICE_PLACES: Partial<Record<NeedsYouNotice['kind'], NeedsYouPlace>> = {
  * in Later are left out here.
  */
 export function triageItems(input: {
-  model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory' | 'quiet'>
+  model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory' | 'quiet'> &
+    Partial<Pick<NeedsYouModel, 'lowDisk'>>
   notices: Readonly<Record<string, readonly NeedsYouNotice[] | undefined>>
   host: string | null
   held: readonly { host: string; held: HeldThread }[]

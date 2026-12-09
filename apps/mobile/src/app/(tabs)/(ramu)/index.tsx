@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router'
-import { View } from 'react-native'
 import { Monitor } from '../../../icons'
 import { useStore } from '../../../runtime/store'
 import { useSay, useT } from '../../../i18n'
@@ -7,7 +6,6 @@ import { Header, Screen } from '../../../components/Screen'
 import { Nothing } from '../../../components/NeedsYouParts'
 import { RamuHome } from '../../../components/RamuHome'
 import { Button } from '../../../components/ui'
-import { space } from '../../../theme'
 
 /** Where the app opens: Ramu's list of chats on every paired host, or the way to pair one. */
 export default function RamuScreen() {
@@ -21,17 +19,13 @@ export default function RamuScreen() {
   return (
     <Screen>
       <Header title={say('Chat')} back={false} />
-      <View style={{ flex: 1, justifyContent: 'center', padding: space.l }}>
-        {/* The button stays under the words: as its own row at the bottom it sat behind the floating tab bar. */}
-        <View style={{ gap: space.l }}>
-          <Nothing
-            icon={Monitor}
-            title={host ? t.revokedTitle : t.noComputer}
-            detail={host ? t.revokedHint : t.noComputerHint}
-          />
-          <Button title={t.pair} onPress={() => router.push(host ? '/pair' : '/welcome')} />
-        </View>
-      </View>
+      {/* The button stays under the words: as its own row at the bottom it sat behind the floating tab bar. */}
+      <Nothing
+        icon={Monitor}
+        title={host ? t.revokedTitle : t.noComputer}
+        detail={host ? t.revokedHint : t.noComputerHint}
+        action={<Button title={t.pair} onPress={() => router.push(host ? '/pair' : '/welcome')} />}
+      />
     </Screen>
   )
 }
