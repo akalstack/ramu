@@ -11,11 +11,18 @@ import { interactiveStorage } from '../src/interactiveStorage'
 import { claimInteractive } from '../src/interactiveLease'
 it('rejects malformed, cyclic and oversized state without trusting generated messages', () => {
   expect(readInteractiveState({ controls: [], custom: { step: 3 } })).toEqual({ controls: [], custom: { step: 3 } })
+  expect(readInteractiveState({ controls: [], custom: null, storage: { theme: 'dark' } })).toEqual({
+    controls: [],
+    custom: null,
+    storage: { theme: 'dark' },
+  })
   for (const value of [
     null,
     { controls: [] },
     { controls: [{ key: 'x', value: 4, checked: false }], custom: null },
     { controls: [], custom: 'x'.repeat(33_000) },
+    { controls: [], custom: null, storage: Object.fromEntries(Array.from({ length: 257 }, (_, i) => [`k${i}`, 'v'])) },
+    { controls: [], custom: null, storage: { ['k'.repeat(513)]: 'v' } },
     {
       controls: [
         { key: 'same', value: 'a', checked: false },
@@ -137,14 +144,17 @@ it('ships a bootstrap that parses in both page bridge modes', () => {
 })
 
 /** Runs a page's bootstrap against just enough of a window to call ramuContent and send it messages. */
-function bootPage(mode: 'host' | 'fake') {
+function bootPage(mode: 'host' | 'fake', state: Parameters<typeof interactiveHtml>[2] = null) {
   const script = /<script>([\s\S]*?)<\/script>/.exec(
-    interactiveHtml('<p>x</p>', 'i', null, undefined, undefined, mode),
+    interactiveHtml('<p>x</p>', 'i', state, undefined, undefined, mode),
   )![1]!
   const sent: { type: string; value?: unknown; requestId?: string }[] = []
   const listeners: Record<string, (event: unknown) => void> = {}
   const parent = { postMessage: (message: { type: string }) => sent.push(message) }
-  const window = {} as { ramuContent: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> }
+  const window = {} as {
+    ramuContent: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>>
+    localStorage: Storage
+  }
   const document = { hidden: false, addEventListener() {}, querySelectorAll: () => [] }
   new Function('window', 'document', 'parent', 'addEventListener', script)(
     window,
@@ -156,8 +166,35 @@ function bootPage(mode: 'host' | 'fake') {
   )
   const receive = (type: string, value?: unknown) =>
     listeners.message!({ source: parent, data: { ramuInteractive: 1, instance: 'i', type, value } })
-  return { page: window.ramuContent, sent, receive, document }
+  return { page: window.ramuContent, sent, receive, document, storage: window.localStorage }
 }
+
+it('mirrors localStorage into shared state and restores it when the page opens again', async () => {
+  vi.useFakeTimers()
+  try {
+    const first = bootPage('host')
+    first.storage.setItem('theme', 'dark')
+    await vi.advanceTimersByTimeAsync(50)
+    const saved = first.sent.findLast((message) => message.type === 'state')?.value as
+      { storage: Record<string, string> } | undefined
+    expect(saved?.storage).toEqual({ theme: 'dark' })
+
+    const reopened = bootPage('host', { controls: [], custom: null, storage: saved?.storage })
+    expect(reopened.storage.getItem('theme')).toBe('dark')
+    reopened.storage.setItem('theme', 'light')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(reopened.sent.findLast((message) => message.type === 'state')?.value).toMatchObject({
+      storage: { theme: 'light' },
+    })
+
+    // Another device saved first: the host's copy replaces this frame's storage.
+    reopened.receive('restore', { controls: [], custom: null, storage: { theme: 'sepia' } })
+    expect(reopened.storage.getItem('theme')).toBe('sepia')
+    expect(reopened.storage.length).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 it('answers mail and calendar reads with sample data in preview', async () => {
   const { page } = bootPage('fake')
