@@ -211,6 +211,10 @@ describe('progress line and next action', () => {
         true,
       ),
     ).toBe('answer')
+    // A stopped goal has no question to answer: the step is resuming it.
+    for (const status of ['blocked', 'turn-limit'] as const)
+      expect(nextAction(threadLifecycle(idle, { status }), true)).toBe('resume')
+    expect(nextAction(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' }), true)).toBe('resume')
     expect(nextAction(finished, true)).toBe('review')
     expect(nextAction(finished, false)).toBeNull()
     expect(nextAction(threadLifecycle(idle, null, verified), true)).toBe('deliver')

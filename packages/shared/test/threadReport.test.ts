@@ -307,6 +307,9 @@ describe('a report sent while nothing was committed', () => {
     expect(
       reportAsk(base, { lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'approval', requests: 1 } } }),
     ).toBe('approval')
+    expect(
+      reportAsk(base, { lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'goal-blocked' } } }),
+    ).toBeNull()
     expect(reportAsk(base)).toBeNull()
   })
 })

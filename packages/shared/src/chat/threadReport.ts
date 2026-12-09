@@ -226,7 +226,8 @@ export const REPORT_ASK_LABELS: Record<ReportAsk, string> = {
  */
 export function reportAsk(report: Report, live?: ReportLive | null): ReportAsk | null {
   const wait = live ? live.lifecycle.waiting : report.lifecycle?.waiting
-  if (wait?.on === 'person') return wait.why === 'approval' ? 'approval' : 'input'
+  // A stopped goal (blocked, paused, at its turn limit) asks nothing to answer: its thread offers Resume goal instead.
+  if (wait?.on === 'person') return wait.why === 'approval' ? 'approval' : wait.why === 'input' ? 'input' : null
   if (live) return null
   return report.outcome === 'needs-input' ? 'input' : null
 }

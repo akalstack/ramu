@@ -12,6 +12,7 @@ import {
   IdCard,
   MessageCircle,
   Pencil,
+  Play,
   Server,
   type LucideIcon,
 } from '../icons'
@@ -110,6 +111,7 @@ export function ThreadInfoSheet({
     : nextAction(lifecycle, !!chat.branch || !!chat.lifecycle?.verified || !!chat.pullRequest)
   const NEXT_ICONS: Record<NextAction, LucideIcon> = {
     answer: MessageCircle,
+    resume: Play,
     review: FileDiff,
     deliver: GitMerge,
     'open-pr': GitPullRequest,
@@ -117,6 +119,7 @@ export function ThreadInfoSheet({
   }
   const act = (action: NextAction) => {
     if (action === 'review') return onReview?.()
+    if (action === 'resume') return store.toggleGoal(chat.id)
     if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
     if (action === 'archive') return void commands.toggleArchive()
     if (action === 'deliver')

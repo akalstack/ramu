@@ -297,16 +297,18 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
 }
 
 /** The one next action a thread's header offers, the same on the desktop and the phone. */
-export type NextAction = 'answer' | 'review' | 'deliver' | 'open-pr' | 'archive'
+export type NextAction = 'answer' | 'resume' | 'review' | 'deliver' | 'open-pr' | 'archive'
 
 /**
- * What the person does next: answer what the thread asks, deliver committed work its base branch does not hold yet,
+ * What the person does next: answer an approval or question the thread asks, resume a goal that stopped (blocked,
+ * paused or at its turn limit, which has nothing to answer), deliver committed work its base branch does not hold yet,
  * review a finished change, open the pull request it delivered to, or archive work that landed. Null while it works,
  * waits in the line to deliver or waits on something else. `hasChanges` says whether the thread has work of its own to
  * review or deliver.
  */
 export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): NextAction | null {
-  if (lifecycle.waiting?.on === 'person' && lifecycle.waiting.why !== 'turn-limit') return 'answer'
+  if (lifecycle.waiting?.on === 'person')
+    return lifecycle.waiting.why === 'approval' || lifecycle.waiting.why === 'input' ? 'answer' : 'resume'
   if (lifecycle.waiting?.on === 'delivery') return null
   const openPullRequest = lifecycle.delivered?.via === 'pull-request' && !!lifecycle.delivered.url
   const resting =
@@ -325,6 +327,7 @@ export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): Nex
 /** The next action's button words. */
 export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   answer: 'Answer',
+  resume: 'Resume goal',
   review: 'Review changes',
   deliver: 'Deliver',
   'open-pr': 'Open PR',

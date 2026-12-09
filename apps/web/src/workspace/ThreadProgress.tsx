@@ -36,7 +36,7 @@ function focusAnswer() {
 }
 
 /**
- * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Review
+ * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Resume goal**, **Review
  * changes**, **Deliver**, **Open PR** or **Archive**. While it waits in a line to deliver, the line's place opens the
  * line itself.
  */
@@ -62,6 +62,15 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   const act = (next: NextAction) => {
     const label = t(NEXT_ACTION_LABELS[next])
     if (next === 'answer') return focusAnswer()
+    if (next === 'resume') {
+      const state = ws.taskUi[task.id]
+      const view =
+        state?.views.find((entry) => entry.id === state.activeAgentViewId) ??
+        state?.views.filter((entry) => entry.kind === 'agent').at(-1)
+      // Without its chat open there is no session to resume here; the message box resumes it with a reply.
+      if (view?.kind !== 'agent') return focusAnswer()
+      return run(label, () => invoke('agent.goal.control', view.sessionId, 'resume'))
+    }
     if (next === 'review') return ws.setSidebar('scm')
     if (next === 'open-pr') {
       const url = lifecycle.delivered?.url
