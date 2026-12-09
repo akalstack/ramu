@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
-import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Plus, RefreshCw, Search } from '../icons'
 import { space, useTheme } from '../theme'
@@ -108,8 +107,6 @@ export function useTabActions(
   const router = useRouter()
   if (primary === null) return null
   if (primary) return <HeaderButton {...primary} actionId="tab-primary" />
-  // iOS searches from its own tab at the bar's end.
-  if (Platform.OS === 'ios') return null
   return (
     <HeaderButton
       actionId="tab-primary"

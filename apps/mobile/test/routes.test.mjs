@@ -6,12 +6,11 @@ const app = new URL('../src/app/', import.meta.url)
 const has = (path) => existsSync(new URL(path, app))
 const source = (path) => readFileSync(new URL(path, app), 'utf8')
 
-test('the top level is five bottom tabs: Threads first, then Needs you, Pull requests, Issues and More; iOS adds Search', () => {
+test('the top level is five bottom tabs: Threads first, then Needs you, Pull requests, Issues and More', () => {
   const layout = source('(tabs)/_layout.tsx')
   const triggers = [...layout.matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(triggers, ['work', 'needs-you', 'pulls', 'issues', 'more', 'search'])
-  // Search is iOS's search-role tab, set apart at the bar's end; Android keeps five.
-  assert.match(layout, /Platform\.OS === 'ios' \? \(\s*<NativeTabs\.Trigger name="search" role="search">/)
+  // iPhone folds a sixth tab into a system list, so Search stays out of the bar.
+  assert.deepEqual(triggers, ['work', 'needs-you', 'pulls', 'issues', 'more'])
   // The threads keep their /work route, so released links still open them, under the name Threads.
   assert.ok(!layout.includes("say('Work')"))
   assert.match(layout, /<NativeTabs\.Trigger\.Label>\{say\('Threads'\)\}/)
@@ -53,9 +52,7 @@ test('the web build draws the same tabs at the bottom, not the floating pill tha
   assert.match(layout, /from 'expo-router\/js-tabs'/)
   assert.match(layout, /Platform\.OS === 'web'[\s\S]*?<WebTabs/)
   const screens = [...layout.matchAll(/JsTabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(screens, ['work', 'needs-you', 'pulls', 'issues', 'more', 'search'])
-  // The web build hides iOS's search tab and searches from each page's header.
-  assert.match(layout, /<JsTabs\.Screen name="search" options=\{\{ href: null \}\} \/>/)
+  assert.deepEqual(screens, ['work', 'needs-you', 'pulls', 'issues', 'more'])
 })
 
 test('threads open on the root stack, full screen above the tab bar', () => {

@@ -16,8 +16,8 @@ import { useSay, useT } from '../../i18n'
 
 // The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Threads (where the app opens, its route
 // still /work), Needs you, Pull requests, Issues and More, which holds Routines, Artifacts, Usage and limits, and
-// Settings; on iOS, Search sits apart at the bar's end. Each tab holds its own stack, so a thread opened from any of
-// them pushes on the root stack above the bar, full screen.
+// Settings. iPhone shows five tabs before folding the rest into a list, so Search stays in each page instead. Each tab
+// holds its own stack, so a thread opened from any of them pushes on the root stack above the bar, full screen.
 export default function TabsLayout() {
   // A chat, a thread, a sheet or Settings over the tabs: everything under it, the bar's counts included, keeps the store
   // and the background work as they were instead of following every change, and its working animations rest. Both
@@ -102,12 +102,6 @@ function Tabs({ covered }: { covered: boolean }) {
           <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
           <NativeTabs.Trigger.Label>{say('More')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        {/* iOS sets search apart at the bar's end; Android keeps five places and Search in each page's top bar. */}
-        {Platform.OS === 'ios' ? (
-          <NativeTabs.Trigger name="search" role="search">
-            <NativeTabs.Trigger.Label>{say('Search')}</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-        ) : null}
       </NativeTabs>
     </ScreenCovered>
   )
@@ -183,8 +177,6 @@ function WebTabs({
           tabBarIcon: ({ color, size }) => <Ellipsis size={size} color={color} />,
         }}
       />
-      {/* iOS's search tab; the web build searches from each page's header, as Android does. */}
-      <JsTabs.Screen name="search" options={{ href: null }} />
     </JsTabs>
   )
 }

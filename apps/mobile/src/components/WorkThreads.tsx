@@ -50,8 +50,8 @@ import { Button, Chip, ConnectionDot, Row, SectionLabel, Sheet, T } from './ui'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
-import { useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
+import { SEARCH_HEIGHT } from './ListSearch'
 import { useBulkThreadActions } from './BulkThreadActions'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
@@ -121,7 +121,6 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
   }
   const [historyLimit, setHistoryLimit] = useState(20)
   const pc = computers.find((x) => x.id === selected)
-  const actions = useTabActions()
   const selection = useThreadSelection()
   const bulk = useBulkThreadActions()
   const picked = useMemo(() => chats.filter((chat) => selection.ids.has(chat.id)), [chats, selection.ids])
@@ -566,21 +565,18 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
           scrollEdge
           collapsed={edge.scrolled}
           title={say('Threads')}
-          // New thread stands alone on the right; iOS searches from its tab, Android from Search beside it.
+          // New thread stands alone on the right; Search sits under the title. Android starts a thread from the
+          // floating button, as Material apps do.
           right={
-            <>
-              {actions}
-              {/* Android starts one from the floating button, as Material apps do. */}
-              {Platform.OS === 'android' ? null : (
-                <HeaderButton
-                  actionId="new-thread"
-                  icon={Plus}
-                  label={t.newChat}
-                  systemIcon="plus"
-                  onPress={() => router.push('/new')}
-                />
-              )}
-            </>
+            Platform.OS === 'android' ? undefined : (
+              <HeaderButton
+                actionId="new-thread"
+                icon={Plus}
+                label={t.newChat}
+                systemIcon="plus"
+                onPress={() => router.push('/new')}
+              />
+            )
           }
         />
       )}
@@ -604,6 +600,7 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
           <>
             <LargeTitle>{say('Threads')}</LargeTitle>
             {hostLine}
+            <SearchEntry label={t.search} onPress={() => router.push('/search')} />
             <WorkPinned />
             {!merged && pc?.status === 'offline' ? (
               <View
@@ -747,6 +744,36 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
       )}
     </Screen>
+  )
+}
+
+/** Search every host's threads: drawn as the app's search field, opening the search page where typing happens. */
+function SearchEntry({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="search"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        marginHorizontal: space.l,
+        marginTop: space.xs,
+        marginBottom: space.s,
+        height: SEARCH_HEIGHT,
+        paddingHorizontal: space.m,
+        borderRadius: radius.full,
+        backgroundColor: c.fill,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Search size={16} color={c.text2} />
+      <T size={font.body} tone="text3" numberOfLines={1}>
+        {label}
+      </T>
+    </Pressable>
   )
 }
 

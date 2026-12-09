@@ -25,15 +25,7 @@ type SearchRow =
   | { kind: 'more'; key: string }
 
 /** Threads on every paired computer, found by title, last message, project or computer. */
-export default function SearchRoute() {
-  return <SearchScreen />
-}
-
-/**
- * The search itself. As iOS's search tab (`inTab`) its field sits in the tab bar and the page has no Back; opened over
- * the tabs, as on Android and from a link, the field sits in a bottom toolbar on iOS.
- */
-export function SearchScreen({ inTab = false }: { inTab?: boolean }) {
+export default function SearchScreen() {
   const { c } = useTheme()
   const t = useT()
   const say = useSay()
@@ -203,7 +195,7 @@ export function SearchScreen({ inTab = false }: { inTab?: boolean }) {
   }
   return (
     <Screen>
-      <Header large back={!inTab} title={t.search} />
+      <Header large title={t.search} />
       {/* Keep search in the native navigation bar. */}
       {Platform.OS === 'web' ? null : (
         <Stack.SearchBar
@@ -219,7 +211,7 @@ export function SearchScreen({ inTab = false }: { inTab?: boolean }) {
           onCancelButtonPress={() => setQuery('')}
         />
       )}
-      {Platform.OS === 'ios' && !inTab ? (
+      {Platform.OS === 'ios' ? (
         <Stack.Toolbar placement="bottom">
           <Stack.Toolbar.SearchBarSlot />
         </Stack.Toolbar>
