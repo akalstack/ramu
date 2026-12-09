@@ -6805,6 +6805,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Set up CI…': 'Siapkan CI…',
   'Set up CI': 'Siapkan CI',
   'Set up CI for {0}': 'Siapkan CI untuk {0}',
+  'Set up with AI': 'Siapkan dengan AI',
+  'An agent will inspect the repository, write {0}, open a pull request into {1}, and fix the workflow until CI passes.':
+    'Agen akan memeriksa repositori, menulis {0}, membuka pull request ke {1}, lalu memperbaiki workflow sampai CI lolos.',
+  '{0} already has {1}. An agent can inspect it, update the workflow in a pull request, and make sure CI passes.':
+    '{0} sudah punya {1}. Agen bisa memeriksanya, memperbarui workflow lewat pull request, dan memastikan CI lolos.',
   'A pull request adds {0}. CI runs on it before you merge.':
     'Pull request menambahkan {0}. CI berjalan di pull request itu sebelum kamu merge.',
   '{0} already has {1}.': '{0} sudah punya {1}.',

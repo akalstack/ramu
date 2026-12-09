@@ -1,31 +1,44 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentSessionInfo } from '@ramu/shared/types'
-import { draftCi } from './setup'
+import { z } from 'zod'
+import { checkoutCi } from './setup'
 
-/** `ci_setup` writes the CI file into the thread's own checkout; the authenticated session picks the checkout. */
+/** `ci_setup` reads or writes the CI file in the thread's own checkout; the authenticated session picks the checkout. */
 export function registerCiTools(server: McpServer, source: AgentSessionInfo, current: () => AgentSessionInfo) {
   server.registerTool(
     'ci_setup',
     {
       description:
-        'Writes the CI workflow for this thread’s repository (.github/workflows/ci.yml, or .gitlab-ci.yml on GitLab) from its lockfile, scripts and ramu.json: a cached install, then the lint, typecheck, test and build steps it has, on pull requests and pushes to the default branch. Review the file before committing: add monorepo filters, services such as Postgres that the tests need, and environment variables (as secrets, never values). Then commit it on a branch and open a pull request. When the file exists already it is left alone and returned.',
-      inputSchema: {},
+        'Reads or writes this thread’s CI workflow file (.github/workflows/ci.yml on GitHub, .gitlab-ci.yml on GitLab). Call without content to check the hosting service, default branch, required check name (CI) and any existing workflow file. Pass content after inspecting the repository and looking up the latest stable action, runner and toolchain versions (honoring versions the repository pins, with no betas, release candidates or nightlies) to write the workflow before committing on a branch and opening a pull request.',
+      inputSchema: {
+        content: z
+          .string()
+          .trim()
+          .min(1)
+          .max(200_000)
+          .optional()
+          .describe(
+            'The full CI workflow YAML written for this repository using the latest stable action, runner and toolchain versions. Omit to inspect the target path, hosting service, default branch and any existing workflow file first.',
+          ),
+      },
     },
-    async () => {
+    async ({ content }) => {
       const session = current()
       if (session.id !== source.id || session.cwd !== source.cwd)
         throw new Error('The thread’s checkout changed. Reconnect before trying again.')
-      const { workflow, written, existing } = await draftCi(session.cwd)
+      const { forge, path, defaultBranch, requiredCheck, written, existing } = await checkoutCi(session.cwd, content)
       const result = {
-        path: workflow.path,
-        forge: workflow.forge,
-        toolchain: workflow.toolchain,
-        steps: workflow.steps,
+        path,
+        forge,
+        defaultBranch,
+        requiredCheck,
         written,
-        ...(existing === null ? { content: workflow.content } : { existing, generated: workflow.content }),
+        ...(existing !== null ? { existing } : {}),
         next: written
-          ? 'Review and adjust the file, then commit it on a branch and open a pull request.'
-          : 'The repository already has this file. Compare it with the generated one and change it only if the person asks.',
+          ? 'Commit the workflow on a branch and open a pull request with pull_request_open, then follow CI until checks pass.'
+          : existing !== null
+            ? `Read existing ${path}, verify the repository’s stack and look up the latest stable versions, then pass updated content (or edit ${path}) before opening a pull request.`
+            : `Inspect the repository’s stack, look up the latest stable action, runner and toolchain versions (no betas, release candidates or nightlies), then pass content to write ${path}.`,
       }
       return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] }
     },

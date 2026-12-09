@@ -312,7 +312,7 @@ Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 mess
 
 Threads deploy with the platform's own tools: its MCP server or its CLI in their shell. Ramu recognises a production deploy from the action itself on every path. It always asks you, with **Allow production deploys in this thread** as the widest choice, and runs the project's migrations first. A preview follows the thread's access mode. After a push, the thread is woken once when the commit's checks (the platform's deploy included) finish. See [Deploying an app](deploy.md#deploying).
 
-`ci_setup` writes a CI workflow into the thread's checkout for the agent to review and commit through a pull request. See [Set up CI](git-hosting.md#set-up-ci).
+`ci_setup` reads or writes the repository's CI workflow file (`.github/workflows/ci.yml` or `.gitlab-ci.yml`) in the thread's checkout — with no hardcoded stack template — before the agent commits on a branch and opens a pull request. See [Set up CI](git-hosting.md#set-up-ci).
 
 ## Rules and MCP
 

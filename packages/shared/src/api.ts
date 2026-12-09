@@ -34,7 +34,7 @@ import type {
 } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
-import type { CiPreview, CiSetupResult } from './ciWorkflow'
+import type { CiPreview, CiProtection, CiSetupResult } from './ciWorkflow'
 import type { VoiceBridge } from './voice/bridge'
 import type {
   McpConnectorConnection,
@@ -1892,13 +1892,18 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     place: import('./landing').FullSuitePlace | null,
   ): import('./types/ship').ShipProjectStatus
-  /** What Set up CI would add to a repository of the project, from its last fetched default branch. */
+  /** What Set up CI checks on a repository of the project, from its last fetched default branch. */
   'ci.preview'(projectId: string, repoId: string): CiPreview
   /**
-   * Commits the CI workflow on a new branch from the default branch and opens a pull request for it; `requireCi`
-   * also makes CI required before merging into the default branch (GitHub).
+   * Starts an agent thread in a worktree to set up CI and open a pull request; `requireCi` queues branch protection
+   * for when that pull request opens. Kept for compatibility with older clients.
    */
   'ci.setup'(projectId: string, repoId: string, requireCi: boolean): CiSetupResult
+  /**
+   * Queues "Require CI to pass before merging" for the pull request that `taskId` opens in `repoId`.
+   * Agents cannot change branch protection; the server applies it when the thread's pull request opens.
+   */
+  'ci.requireOnPullRequest'(taskId: string, projectId: string, repoId: string): void
   'forge.bitbucket'(check: boolean): BitbucketSummary
   /** Checks and saves a Bitbucket API token (with its account email) or access token. Host only. */
   'forge.saveBitbucket'(input: { email?: string; token: string }): BitbucketSummary
@@ -1936,7 +1941,7 @@ export interface RamuMethods extends ArtifactMethods {
     taskId: string,
     repoId: string,
     input: PullRequestInput,
-  ): ForgeStatus & { setupError?: string }
+  ): ForgeStatus & { setupError?: string; ciProtection?: CiProtection }
   /** An opening message that hands failing checks or open review comments to an agent. */
   'forge.pullRequestFeedback'(taskId: string, repoId: string, kind: PullRequestFeedbackKind): string
   /** The repository's pull requests in groups for the account in use; `force` skips the host's short cache. */

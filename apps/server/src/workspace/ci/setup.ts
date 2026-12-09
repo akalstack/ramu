@@ -1,32 +1,21 @@
-// Set up CI: the workflow for a repository from what its default branch holds, opened as a pull request from a
-// throwaway worktree so the person's checkout, branch and uncommitted work are never touched.
-import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+// Set up CI: repository checks, queued branch protection when the CI pull request opens, and reading/writing the
+// workflow file in an agent thread's checkout without any hardcoded stack template.
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import {
-  CI_MANIFESTS,
-  ciWorkflow,
-  type CiFacts,
-  type CiForge,
-  type CiPreview,
-  type CiProtection,
-  type CiSetupResult,
-  type CiWorkflow,
-  CI_CHECK,
-} from '@ramu/shared/ciWorkflow'
+import { CI_CHECK, ciPath, type CiForge, type CiPreview, type CiProtection } from '@ramu/shared/ciWorkflow'
 import { forgeRemoteOf, requireCheck } from '../forge'
 import { requirePipeline } from '../forge/gitlab'
 import { kindOfOrigin } from '../forge/route'
 import { commitBranchInfo, git, publishRemote } from '../git'
-import { existsAt, proposeFile } from '../proposeFile'
-import { loadProjectConfig } from '../projectConfig'
 
-/** Manifests larger than this are not read; a real package.json or Gemfile is far smaller. */
-const MANIFEST_LIMIT = 256 * 1024
-const BRANCH = 'ramu/set-up-ci'
+/** Whether `path` exists in the commit `ref`. */
+const existsAt = (root: string, ref: string, path: string) =>
+  git(root, ['cat-file', '-e', `${ref}:${path}`]).then(
+    () => true,
+    () => false,
+  )
 
-type Facts = Omit<CiFacts, 'defaultBranch' | 'stack'>
-
-/** The forge whose CI file fits this repository; one without a remote gets GitHub Actions, the common case. */
+/** The forge whose CI file fits this repository; one without a remote gets GitHub Actions when no remote is required. */
 async function forgeOf(root: string, remoteRequired: boolean): Promise<CiForge> {
   const remote = await forgeRemoteOf(root)
   if (!remote) {
@@ -41,51 +30,16 @@ async function forgeOf(root: string, remoteRequired: boolean): Promise<CiForge> 
   return kind
 }
 
-function stackOf(root: string): CiFacts['stack'] {
-  const stack = loadProjectConfig(root).config.stack
-  return { ...(stack?.build ? { build: stack.build } : {}), ...(stack?.test ? { test: stack.test } : {}) }
-}
-
-function generated(forge: CiForge, facts: CiFacts): CiWorkflow {
-  const workflow = ciWorkflow(forge, facts)
-  if (!workflow)
-    throw new Error(
-      'No lockfile or manifest Ramu knows is at the repository root (package.json, pyproject.toml, requirements.txt, Gemfile or go.mod).',
-    )
-  return workflow
-}
-
-/** The root of a commit and the contents of the named files there, read through Git so nothing is checked out. */
-export async function factsAt<Name extends string = (typeof CI_MANIFESTS)[number]>(
-  root: string,
-  ref: string,
-  names: readonly Name[] = CI_MANIFESTS as readonly string[] as readonly Name[],
-): Promise<{ files: string[]; manifests: Partial<Record<Name, string>> }> {
-  const files = (await git(root, ['ls-tree', '--name-only', ref])).split('\n').filter(Boolean)
-  const manifests: Partial<Record<Name, string>> = {}
-  for (const name of names) {
-    if (!files.includes(name)) continue
-    const size = Number((await git(root, ['cat-file', '-s', `${ref}:${name}`]).catch(() => '')).trim())
-    if (!size || size > MANIFEST_LIMIT) continue
-    manifests[name] = await git(root, ['cat-file', 'blob', `${ref}:${name}`])
-  }
-  return { files, manifests }
-}
-
-/** The root of a working tree, including files not committed yet. Links are not followed out of it. */
-async function factsIn(root: string): Promise<Facts> {
-  const files = await readdir(root)
-  const manifests: Facts['manifests'] = {}
-  for (const name of CI_MANIFESTS) {
-    if (!files.includes(name)) continue
-    const info = await lstat(join(root, name))
-    if (info.isFile() && info.size <= MANIFEST_LIMIT) manifests[name] = await readFile(join(root, name), 'utf8')
-  }
-  return { files, manifests }
-}
-
 /** App state listing the repositories Ramu created on a forge, where requiring CI breaks no one's habits. */
 export const CREATED_REPOSITORIES = 'created-repositories'
+
+/** App state listing CI setup threads whose next opened pull request should apply branch protection. */
+export const PENDING_CI_PROTECTION = 'ci-pending-protection'
+
+interface PendingCiProtection {
+  taskId: string
+  repoId: string
+}
 
 interface AppState {
   getAppState<T>(key: string, fallback: T): T
@@ -98,60 +52,55 @@ export function noteCreatedRepository(state: AppState, repoId: string): void {
   if (!created.includes(repoId)) state.setAppState(CREATED_REPOSITORIES, [...created, repoId].slice(-500))
 }
 
-/** What Set up CI would add, read from the last fetched default branch without asking the network. */
+/**
+ * Records that the person asked to require CI before merging when `taskId` opens its pull request in `repoId`.
+ * Agents cannot change branch protection directly; the server consumes this entry when the pull request opens.
+ */
+export function queueCiProtection(state: AppState, taskId: string, repoId: string): void {
+  const pending = state.getAppState<PendingCiProtection[]>(PENDING_CI_PROTECTION, [])
+  if (pending.some((entry) => entry.taskId === taskId && entry.repoId === repoId)) return
+  state.setAppState(PENDING_CI_PROTECTION, [...pending, { taskId, repoId }].slice(-100))
+}
+
+/**
+ * Applies queued branch protection when a CI setup thread opens or links its pull request. Returns null when nothing
+ * was queued for `(taskId, repoId)`.
+ */
+export async function applyPendingCiProtection(
+  state: AppState,
+  taskId: string,
+  repoId: string,
+  root: string,
+): Promise<CiProtection | null> {
+  const pending = state.getAppState<PendingCiProtection[]>(PENDING_CI_PROTECTION, [])
+  if (!pending.some((entry) => entry.taskId === taskId && entry.repoId === repoId)) return null
+  state.setAppState(
+    PENDING_CI_PROTECTION,
+    pending.filter((entry) => !(entry.taskId === taskId && entry.repoId === repoId)),
+  )
+  try {
+    const forge = await forgeOf(root, true)
+    const defaultBranch = (await commitBranchInfo(root)).defaultBranch ?? 'main'
+    return await protect(root, forge, defaultBranch)
+  } catch (error) {
+    return { state: 'failed', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** What Set up CI targets for a repository, read from the last fetched default branch without asking the network. */
 export async function ciPreview(root: string): Promise<Omit<CiPreview, 'requireByDefault'>> {
   const forge = await forgeOf(root, true)
+  const path = ciPath(forge)
   const defaultBranch = (await commitBranchInfo(root)).defaultBranch ?? 'main'
   const { remote } = await publishRemote(root, defaultBranch)
   const tracked = remote ? `refs/remotes/${remote}/${defaultBranch}` : null
   const ref = tracked && (await existsAt(root, tracked, '')) ? tracked : 'HEAD'
-  const workflow = generated(forge, { ...(await factsAt(root, ref)), defaultBranch, stack: stackOf(root) })
   return {
     forge,
-    path: workflow.path,
-    toolchain: workflow.toolchain,
-    steps: workflow.steps,
+    path,
     defaultBranch,
-    exists: await existsAt(root, ref, workflow.path),
+    exists: await existsAt(root, ref, path),
   }
-}
-
-/** Git refuses workflow files pushed with a token that lacks the workflow scope; say how to grant it. */
-function pushFailure(error: unknown): Error {
-  const text = error instanceof Error ? error.message : String(error)
-  if (/workflow.*scope|without `?workflow`? scope/i.test(text))
-    return new Error(
-      'GitHub refused the workflow file: the Git sign-in on this host lacks the workflow permission. Run gh auth refresh -s workflow, or give your token the Workflows permission, then try again.',
-      { cause: error },
-    )
-  return new Error('The CI branch could not be pushed. Check that this host can push to the repository.', {
-    cause: error,
-  })
-}
-
-/** Commits the workflow on a new branch from the fetched default branch and opens a pull request for it. */
-export async function setUpCi(root: string, requireCi: boolean): Promise<CiSetupResult> {
-  const forge = await forgeOf(root, true)
-  const { url, change, defaultBranch } = await proposeFile(
-    root,
-    BRANCH,
-    async (ref, defaultBranch) => {
-      const workflow = generated(forge, { ...(await factsAt(root, ref)), defaultBranch, stack: stackOf(root) })
-      return {
-        files: [{ path: workflow.path, content: workflow.content }],
-        commit: `ci: set up CI\n\nInstall with ${workflow.toolchain}, then ${workflow.steps.map((step) => step.name.toLowerCase()).join(', ') || 'install only'}.\n`,
-        title: 'Set up CI',
-        body: [
-          `Adds \`${workflow.path}\`: it installs with ${workflow.toolchain} (cached) and runs ${
-            workflow.steps.map((step) => `\`${step.run}\``).join(', ') || 'the install only'
-          } on pull requests and pushes to \`${defaultBranch}\`.`,
-          'Generated by Ramu from the repository’s lockfile and scripts. Monorepo filters and services such as a database for tests may need adding.',
-        ].join('\n\n'),
-      }
-    },
-    pushFailure,
-  )
-  return { url, path: change.files[0]!.path, protection: requireCi ? await protect(root, forge, defaultBranch) : null }
 }
 
 /** Requires the CI check before merging. The pull request is already open, so a refusal is reported, not thrown. */
@@ -165,21 +114,56 @@ async function protect(root: string, forge: CiForge, branch: string): Promise<Ci
   }
 }
 
+async function assertNotSymlink(path: string): Promise<void> {
+  const info = await lstat(path).catch(() => null)
+  if (info?.isSymbolicLink()) throw new Error('Refusing to follow a symbolic link for the CI workflow file.')
+}
+
 /**
- * The workflow for an agent's checkout, written there unless the file exists already. The agent reviews it before
- * committing, so files that are not committed yet count.
+ * Inspects or writes the CI workflow file in an agent thread's checkout. Symbolic links along the target path are
+ * never followed outside the checkout.
  */
-export async function draftCi(
+export async function checkoutCi(
   checkout: string,
-): Promise<{ workflow: CiWorkflow; written: boolean; existing: string | null }> {
+  content?: string,
+): Promise<{
+  forge: CiForge
+  path: string
+  defaultBranch: string
+  requiredCheck: string
+  written: boolean
+  existing: string | null
+}> {
   const root = (await git(checkout, ['rev-parse', '--show-toplevel'])).trim()
   const forge = await forgeOf(root, false)
+  const path = ciPath(forge)
   const defaultBranch = (await commitBranchInfo(root)).defaultBranch ?? 'main'
-  const workflow = generated(forge, { ...(await factsIn(root)), defaultBranch, stack: stackOf(root) })
-  const target = join(root, workflow.path)
+  const parts = path.split('/')
+  let current = root
+  for (const part of parts) {
+    current = join(current, part)
+    await assertNotSymlink(current)
+  }
+  const target = join(root, path)
   const existing = await readFile(target, 'utf8').catch(() => null)
-  if (existing !== null) return { workflow, written: false, existing: existing.slice(0, 20_000) }
+  if (content === undefined) {
+    return {
+      forge,
+      path,
+      defaultBranch,
+      requiredCheck: CI_CHECK,
+      written: false,
+      existing: existing !== null ? existing.slice(0, 20_000) : null,
+    }
+  }
   await mkdir(dirname(target), { recursive: true })
-  await writeFile(target, workflow.content, { flag: 'wx' })
-  return { workflow, written: true, existing: null }
+  await writeFile(target, content.endsWith('\n') ? content : `${content}\n`, 'utf8')
+  return {
+    forge,
+    path,
+    defaultBranch,
+    requiredCheck: CI_CHECK,
+    written: true,
+    existing: existing !== null ? existing.slice(0, 20_000) : null,
+  }
 }

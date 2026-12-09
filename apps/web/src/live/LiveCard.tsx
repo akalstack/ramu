@@ -212,6 +212,7 @@ export function LiveCardView({ card }: { card: LiveCard }) {
           project={{ id: card.projectId, name: card.projectName }}
           repos={repos}
           onClose={() => setSetting(null)}
+          onOpened={(taskId) => openThread(taskId)}
         />
       ) : (
         setting && (

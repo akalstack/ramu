@@ -188,21 +188,18 @@ Azure Repos remotes (`dev.azure.com`, `*.visualstudio.com` and their SSH forms) 
 
 ## Set up CI
 
-**Set up CI…** in a project's menu, or in its [Live card](deploy.md#the-live-card) menu, adds a CI workflow to a GitHub or GitLab repository: `.github/workflows/ci.yml` (GitHub Actions) or `.gitlab-ci.yml` (GitLab CI). The sheet first says what it will do, read from the default branch:
+**Set up CI…** in a project's menu, or in its [Live card](deploy.md#the-live-card) menu, starts an agent thread in a new worktree to set up `.github/workflows/ci.yml` (GitHub Actions) or `.gitlab-ci.yml` (GitLab CI) for a GitHub or GitLab repository.
 
-- **Install** with the package manager the lockfile names (npm, pnpm, Yarn, Bun, uv, pip, Bundler or Go modules), cached between runs.
-- **Then** the lint, typecheck, test and build steps the project has: its `package.json` scripts, the Python tools it declares (Ruff, mypy, pytest, or Django's tests), RuboCop and Rails or RSpec tests, or `go vet`, `go test` and `go build`. The build and test commands in `ramu.json` ([Configuration](configuration.md)) take the place of the detected ones.
-- **When:** on every pull request and on pushes to the default branch. GitHub actions are pinned to a major version, and the job can only read the repository.
+- The agent inspects the repository — its manifests, lockfiles, `ramu.json` ([Configuration](configuration.md)) build and test commands, existing scripts, monorepo layout, services the tests need, and any existing CI file — and writes or updates the workflow directly for that stack.
+- It looks up the latest stable versions of every action, runner or container image, and language or package-manager toolchain, honoring versions the repository itself pins (`.node-version`, `engines`, `packageManager`, `.python-version`, `go.mod`, `rust-toolchain` and the like) and never using betas, release candidates or nightlies.
+- The workflow runs on every pull request and on pushes to the default branch, caches dependencies, reads secrets only from repository secrets, and on GitHub pins actions to their latest stable major version with read-only `contents` permission and a `CI` job name.
+- The agent commits the workflow on a new branch, opens a pull request, and follows CI on it to fix failures until checks pass — or reports what only you can add, such as a repository secret or the `workflow` permission on the host's Git sign-in.
 
-The file arrives as a pull request from a new `ramu/set-up-ci` branch, made from the default branch on the server, so your checkout, branch and uncommitted work stay as they are. CI runs on that pull request, so you see it pass before merging. A default branch that already has the file is left alone. Pushing a workflow file to GitHub needs the `workflow` permission on the host's Git sign-in; when it is missing, Ramu says how to add it.
-
-**Require CI to pass before merging** makes the CI check required on the default branch through the repository's GitHub account, once the pull request is open; on GitLab it turns on the project's **Pipelines must succeed** merge setting and changes nothing else. It is checked by default for repositories Ramu published and unchecked for others. Existing rules are kept: a branch with required checks gets CI added, and a branch protected without required checks is left alone with a note. Changing protection needs admin access (Maintainer on GitLab), and GitHub allows it on private repositories only on paid plans; when GitHub refuses, the sheet says why and the pull request stays open. Agents cannot change branch protection.
+**Require CI to pass before merging** makes the `CI` check required on the default branch through the repository's GitHub account once the agent opens the pull request; on GitLab it turns on the project's **Pipelines must succeed** merge setting and changes nothing else. It is checked by default for repositories Ramu published and unchecked for others. Existing rules are kept: a branch with required checks gets `CI` added, and a branch protected without required checks is left alone with a note. Changing protection needs admin access (Maintainer on GitLab), and GitHub allows it on private repositories only on paid plans; when GitHub refuses, the pull request stays open and the agent reports why. Agents cannot change branch protection themselves.
 
 **Keeping the default branch green:** after a thread pushes, or merges a pull request into the default branch, Ramu follows CI on that commit and wakes the thread with the failing jobs and their logs, asking for a fix on a new branch ([After a push](deploy.md#after-a-push)). A sync that only pulls follows nothing. This works on GitHub and GitLab.
 
-A step that needs a secret reads it from the repository's GitHub Actions secrets, which you add on GitHub.
-
-Agents use `ci_setup`: it writes the same file into the thread's checkout (or returns the one already there) for the agent to adjust (monorepo filters, a database service for tests) before it commits on a branch and opens a pull request.
+Agents can also call `ci_setup` in a thread to read the repository's target workflow path, hosting service, default branch and existing workflow file, or write the workflow YAML into the checkout before committing on a branch and opening a pull request.
 
 ## Conflicts
 
