@@ -13,6 +13,7 @@ export type ToggleKey =
   | 'autoTitles'
   | 'threadsStartThreads'
   | 'threadsAnswerQuestions'
+  | 'warmHelpers'
   | 'modelPerTask'
   | 'balanceProviders'
   | 'neverPaidOverage'

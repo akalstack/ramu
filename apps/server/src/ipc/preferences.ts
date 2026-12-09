@@ -145,6 +145,7 @@ export const appPreferences = z.object({
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
   threadsAnswerQuestions: z.boolean().default(true).meta(personOnly),
   threadsPerRequest: z.number().int().min(0).max(100).default(12).meta(personOnly),
+  warmHelpers: z.boolean().default(true),
   modelPerTask: z.boolean().default(true),
   balanceProviders: z.boolean().default(true),
   neverPaidOverage: z.boolean().default(true).meta(personOnly),

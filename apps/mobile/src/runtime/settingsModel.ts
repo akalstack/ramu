@@ -339,6 +339,13 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
           words: 'agent thread start delegate host',
         },
+        {
+          kind: 'toggle',
+          path: 'warmHelpers',
+          title: 'Keep a helper ready',
+          help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
+          words: 'helper warm model @ start faster memory idle second opinion review',
+        },
       ],
     },
     {

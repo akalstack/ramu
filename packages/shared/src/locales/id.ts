@@ -3000,6 +3000,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started a thread': 'Memulai satu thread',
   'Started {0} threads': 'Memulai {0} thread',
   'Let threads start threads': 'Izinkan thread memulai thread',
+  'Keep a helper ready': 'Siapkan satu helper',
+  'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.': 'Menjaga satu agen helper per penyedia tetap berjalan dalam keadaan diam, agar helper @model berikutnya menjawab lebih cepat. Ia memakai beberapa ratus MB, dan dilepas setelah 5 menit tidak dipakai atau saat memori host ini menipis.',
   "Let agents answer their threads' questions": 'Izinkan agen menjawab pertanyaan thread-nya',
   "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.": 'Pertanyaan sebuah thread lebih dulu sampai ke thread yang memulainya, yang menjawab apa yang bisa ia putuskan dan menyisakan sisanya untuk kamu. Persetujuan dan hal yang selalu ditanyakan tetap sampai ke kamu.',
   "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.": 'Thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',

@@ -103,6 +103,11 @@ export interface AppPreferences extends WorkspaceDefaults {
   threadsAnswerQuestions: boolean
   /** How many threads agents start for one message of the person's before asking; 0 never asks. */
   threadsPerRequest: number
+  /**
+   * Keep one idle helper process per provider started for the next `@model` helper, let go after a few minutes unused
+   * or when the host runs low on memory.
+   */
+  warmHelpers: boolean
   /** Threads an agent starts without naming a model run on one sized to the task. */
   modelPerTask: boolean
   /** That model may come from another signed-in provider with more room before its window resets. */
@@ -257,6 +262,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   threadsStartThreads: true,
   threadsAnswerQuestions: true,
   threadsPerRequest: 12,
+  warmHelpers: true,
   modelPerTask: true,
   balanceProviders: true,
   neverPaidOverage: true,

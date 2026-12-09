@@ -75,6 +75,8 @@ export const codexAdapter = defineAdapter({
     blockingQuestions: true,
     // tool_search is always on in the app-server and always defers MCP tools.
     toolSearch: true,
+    // spawn_agent takes any model slug the login can run.
+    subagentModel: (modelId) => modelId,
   },
   // The ACP adapter takes no skill roots from the client, but Codex scans `.agents/skills` in the chat's folder.
   skillsLaunch: (_exportDir, cwd) => ({ linkDirs: cwd ? [join(cwd, '.agents', 'skills')] : [] }),

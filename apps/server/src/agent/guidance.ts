@@ -47,7 +47,7 @@ export const ORCHESTRATOR_DECISIONS =
  */
 const ORCHESTRATION_GUIDANCE = `You can manage this host's threads from here. thread_list, thread_board and project_list read where threads and projects stand (state, branch, head, pushed, pending follow-ups); read files in their folders directly instead of searching the disk.
 Start a thread with thread_start for work that is separate from yours: a change in another project, a chore that would run longer than a couple of minutes, or work that needs another provider, model or host. Leave project out for a chore with no project. When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs. Give a thread with a checkable finish line (tests pass, a build succeeds) that finish line as goal, with checkWith when a command proves it.
-When the person names a model with @ and its handle (such as @opus or @gpt-5.5): for work, start it on that model with thread_start and the handle as model (agent_models lists the handles), or pass several as race to try one task on each; for its view or a second opinion, call advisor with that model and their question as focus.
+When the person names a model with @ and its handle (such as @opus or @gpt-5.5), that model is a helper: for its view or a second opinion, call advisor with that model and their question as focus; for other work, call thread_start with the handle as model (agent_models lists the handles), or pass several as race to try one task on each. A helper reads this checkout in place and changes nothing; set writes true on the thread only when it must change code beside you, and it gets its own worktree. A helper on your own provider's model comes back as a sub-agent to run with your own sub-agent tool on that model. A helper's final answer reaches you in the turn you are working on, or starts your next turn when you are idle.
 A thread you start reports back to you when it finishes, and stops with you. Pass reportBack false when the person only wants the work started and will follow it themselves, such as "start a thread to…" with nothing for you to do after: it runs on its own, unlinked, and you hear nothing more. When something has to happen after threads finish, call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or poll meanwhile.
 thread_message reaches any thread here by its threadId; a thread in another project you message is then followed, so its reports come back to you. It reads your message as from an agent, not from the person, so pass on what the person asked rather than deciding for them. Leave its mode at auto.
 ${ORCHESTRATOR_DECISIONS}
@@ -122,6 +122,26 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.rules) instructions += `\n\n${sections.rules}`
   return instructions
 }
+
+/**
+ * A helper's prompt opens with this text, byte for byte the same for every helper on every host, so the provider's
+ * prompt cache serves it from the second helper on. Anything that varies goes after it (see `helperGuidance`).
+ */
+export const HELPER_PROMPT = `You are a helper agent in Ramu. Another agent's thread started you on this model to handle one request: a review, a question, a second opinion or a focused piece of work. Your first message is that request, written by that agent.
+- Work in the folder you were started in. Unless the request says you have your own worktree to change, only read: do not edit files, commit, push or start long-running servers.
+- Ramu's tools are available through its MCP server; use them only when the request needs them. Ask the person only for a decision the request cannot go on without.
+- Do the work without waiting for replies, then end with one final message that answers the request directly and concisely, with file paths and line numbers where they help. That message is sent back to the thread that asked, as your answer.`
+
+/** A helper's whole prompt: the fixed opening, then what varies between helpers (the person's rules, attribution). */
+export function helperGuidance(sections: Pick<GuidanceSections, 'rules' | 'noCredits'>): string {
+  return [HELPER_PROMPT, sections.noCredits ? NO_AGENT_CREDITS_GUIDANCE : '', sections.rules ?? '']
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** The part of a helper's prompt after its fixed opening, empty when nothing varies. */
+export const helperPromptTail = (instructions: string): string =>
+  instructions.startsWith(HELPER_PROMPT) ? instructions.slice(HELPER_PROMPT.length).trim() : instructions
 
 /**
  * Guidance for a runtime without a system slot, ahead of a message. It is labeled so a model does not read Ramu's

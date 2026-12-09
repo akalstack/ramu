@@ -148,7 +148,7 @@ import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRoutin
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { prewarm, query } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { registerQuestionTools } from './agent/questionTools'
 import { registerInlineUiTools } from './agent/inlineUiTools'
@@ -908,6 +908,14 @@ const agents = new AgentService(
         const session = agents.get(sessionId)
         if (!session.parentId) sweepDaemonsLater(session.taskId, event.state)
       } catch {}
+    // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
+    // the thread service exists.
+    if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state))
+      queueMicrotask(() => {
+        try {
+          threads.settled(sessionId)
+        } catch {}
+      })
     // A stopped or failed chat (deletion stops it first) keeps no external MCP session or local server running.
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state))
       void externalTools.closeSession(sessionId)
@@ -1045,6 +1053,8 @@ threadTitles.titleSettings = (thread) =>
 agents.providerTitle = (sessionId, title) => void threadTitles.acceptProviderTitle(sessionId, title)
 agents.onProviderTitle = agents.providerTitle
 agents.onMcpChanged = (sessionId) => send('agent:mcp', { sessionId })
+// Helpers on Claude Code take a parked process when one matches; the fake agent mode starts every helper cold.
+if (!fake) agents.prewarm = (options) => prewarm({ options })
 // Live Activities update while Ramu is closed through this host's own Apple key when it has one, else through Ramu Link
 // with the host's Ramu account; signed out with no key, the phone updates them only while Ramu is open.
 const ownApnsKey = !!liveActivityApnsConfig()

@@ -91,6 +91,12 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       />
       <ToggleRow
         {...toggleProps}
+        setting="warmHelpers"
+        title="Keep a helper ready"
+        description="Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory."
+      />
+      <ToggleRow
+        {...toggleProps}
         setting="liveViewDesktop"
         title="Float on desktop"
         description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."

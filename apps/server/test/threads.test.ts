@@ -23,7 +23,8 @@ import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
-import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
+import { isHelperThread, isReadOnlyThread } from '../src/agent/readOnlyThreads'
+import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
@@ -777,6 +778,8 @@ describe('thread_start', () => {
         { prompt: `@${modelHandle(opus)}\nReview the dueDate migration`, readOnly: true },
         { prompt: '@nobody please look at the API part' },
       ],
+      // Opus is on the caller's own provider: kept a thread here rather than its sub-agent.
+      subagent: false,
     })
     const settings = [...sessions.values()]
       .filter((entry) => entry.id.startsWith('started-'))
@@ -1403,7 +1406,8 @@ describe('Advisor', () => {
     await service.tick()
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'queue' })
+    // The advisor is a helper: its answer goes into the asking turn rather than waiting for the next one.
+    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'steer' })
     expect(submitted[0]!.text).toContain('Make the column non-null with a default.')
     expect(submitted[0]!.from).toMatchObject({ kind: 'thread-report', taskId: out.advising, outcome: 'completed' })
   })
@@ -3563,5 +3567,109 @@ describe('orchestrating threads', () => {
     expect(await tools('chat').call('thread_update', { threadId: child, reportTo: caller })).toMatchObject({
       reportTo: { threadId: caller },
     })
+  })
+})
+
+describe('Helpers on a named model', () => {
+  const helperOf = (out: { started: { threadId: string }[] }) => ws.getTask(out.started[0]!.threadId)
+  const agentOf = (taskId: string) => [...sessions.values()].find((entry) => entry.taskId === taskId)!
+
+  it("reads the asking thread's checkout in place, with no worktree or setup, even where the project defaults to worktrees", async () => {
+    checkoutDefault = 'worktree'
+    const { task } = await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Second opinion on the dueDate column' }],
+      model: 'gpt-5.5',
+    })
+    const helper = helperOf(out)
+    expect(helper.mode).toBe(task.mode)
+    expect(helper.workspaceId).toBe(task.workspaceId)
+    expect(isHelperThread(db, helper.id)).toBe(true)
+    expect(isReadOnlyThread(db, helper.id)).toBe(true)
+    expect(agentOf(helper.id).settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    expect(calls).not.toContain('tasks.setup')
+    // A thread on a model nobody named keeps the project's own checkout and is no helper.
+    const plain = helperOf(await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the column' }] }))
+    expect(plain.mode).toBe('worktree')
+    expect(isHelperThread(db, plain.id)).toBe(false)
+  })
+
+  it('gets its own worktree only when it must write code beside the asking thread', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the dueDate migration', writes: true }],
+      model: 'gpt-5.5',
+    })
+    const helper = helperOf(out)
+    expect(helper.mode).toBe('worktree')
+    expect(isHelperThread(db, helper.id)).toBe(true)
+    expect(isReadOnlyThread(db, helper.id)).toBe(false)
+    expect(calls).toContain('tasks.setup')
+  })
+
+  it("runs as the asking agent's own sub-agent on the same provider, and as a thread otherwise", async () => {
+    await callerIn(api)
+    const { call } = tools('caller')
+    // The caller runs on Claude Code, and so does Opus: nothing starts in Ramu.
+    const native = await call('thread_start', { threads: [{ prompt: 'Review the dueDate change' }], model: 'opus' })
+    expect(native).toMatchObject({
+      started: [],
+      subagents: [{ model: 'opus', prompt: 'Review the dueDate change' }],
+      subagentsNext: expect.stringContaining('sub-agent tool'),
+    })
+    expect(calls).not.toContain('tasks.create')
+    expect(await call('advisor', { model: 'opus', focus: 'Nullable?' })).toMatchObject({
+      subagents: [{ model: 'opus', prompt: expect.stringContaining('Nullable?') }],
+    })
+    expect(calls).not.toContain('tasks.create')
+    // Asked to keep it a thread, or to write code in its own worktree, it starts as a thread on that model.
+    const kept = await call('thread_start', { threads: [{ prompt: 'Review it' }], model: 'opus', subagent: false })
+    expect(agentOf(kept.started[0].threadId).settings).toMatchObject({ provider: 'claude-code', model: 'opus' })
+    const writer = await call('thread_start', { threads: [{ prompt: 'Fix it', writes: true }], model: 'opus' })
+    expect(helperOf(writer).mode).toBe('worktree')
+    // Another provider's model is always a thread.
+    expect((await call('thread_start', { threads: [{ prompt: 'Review' }], model: 'gpt-5.5' })).started).toHaveLength(1)
+  })
+
+  it("names the model each runtime's sub-agent tool takes, and none it cannot run", () => {
+    const claude = providerAdapter('claude-code').native!.subagentModel!
+    expect(claude('claude-sonnet-4-5')).toBe('sonnet')
+    expect(claude('opus[1m]')).toBe('opus')
+    expect(claude('haiku')).toBe('haiku')
+    expect(claude('default')).toBeNull()
+    expect(providerAdapter('codex').native!.subagentModel!('gpt-5.5')).toBe('gpt-5.5')
+    expect(providerAdapter('opencode').native?.subagentModel).toBeUndefined()
+  })
+
+  it('sends its final answer into the asking turn as soon as it settles, without waiting for the next pass', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Second opinion on the column' }],
+      model: 'gpt-5.5',
+    })
+    const helper = agentOf(out.started[0].threadId)
+    helper.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      helper.id,
+      JSON.stringify({ kind: 'text', text: 'Make it non-null with a default.' }),
+    )
+    service.settled(helper.id)
+    await vi.waitFor(() => expect(submitted).toHaveLength(1))
+    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'steer', from: { kind: 'thread-report' } })
+    expect(submitted[0]!.text).toContain('Make it non-null with a default.')
+    // A thread that is no helper reports with the next pass, queued for the asking turn's end as before.
+    const plain = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the column' }] })
+    const worker = agentOf(plain.started[0].threadId)
+    worker.state = 'idle'
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      worker.id,
+      JSON.stringify({ kind: 'text', text: 'Column added.' }),
+    )
+    service.settled(worker.id)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(submitted).toHaveLength(1)
+    await service.tick()
+    expect(submitted.at(-1)).toMatchObject({ id: 'caller', mode: 'queue' })
   })
 })

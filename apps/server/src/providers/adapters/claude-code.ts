@@ -125,6 +125,9 @@ export const claudeCodeAdapter = defineAdapter({
     toolSearch: true,
     blockingQuestions: true,
     backgroundCommands: true,
+    // The Agent tool takes a model family, not a full model id.
+    subagentModel: (modelId) =>
+      /\b(opus|sonnet|haiku)\b/i.exec(modelId.replace(/[-_[\]]/g, ' '))?.[1]?.toLowerCase() ?? null,
   },
   // A local plugin adds the export as `ramu-managed:<skill>` without touching ~/.claude or the project.
   skillsLaunch: (exportDir) => ({ plugins: [exportDir] }),

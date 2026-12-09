@@ -40,7 +40,7 @@ import type {
 import type { UsageService } from './providers/usage'
 import { loadHelperHistory, type HelperHistoryLoader } from './agent/helperHistory'
 import { realGoalProbes, type GoalProbes } from './agent/goalProbes'
-import type { QueryFn } from './agent/types'
+import type { PrewarmFn, QueryFn } from './agent/types'
 import { z } from 'zod'
 import { SessionStore } from './agent/sessionStore'
 import { readHelperSummaries } from './agent/helperSummaries'
@@ -185,6 +185,12 @@ export class AgentService {
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
   commandQueue?: CommandQueue
 
+  /**
+   * Starts a parked Claude Code process (the SDK's `prewarm`), so the next helper skips the start-up; set by the host,
+   * absent in tests and the fake-agent mode, where helpers start cold.
+   */
+  prewarm: PrewarmFn | undefined
+
   private providerQuery: QueryFn = (args) =>
     this.queryFn({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: claudeExecutable() } })
 
@@ -301,6 +307,10 @@ export class AgentService {
       preferences: () => this.preferences?.(),
       preferencesSource: () => this.preferences,
       providerQuery: (args) => this.providerQuery(args),
+      providerPrewarm: () => {
+        const prewarm = this.prewarm
+        return prewarm && ((options) => prewarm({ ...options, pathToClaudeCodeExecutable: claudeExecutable() }))
+      },
       providerWait: (...a) => parts.providerWaits.providerWait(...a),
       pump: (...a) => parts.pump.pump(...a),
       questionStatus: (...a) => parts.requests.questionStatus(...a),
@@ -633,6 +643,7 @@ export class AgentService {
   stopAll(preserveRecovery = false): void {
     if (!preserveRecovery) this.db.prepare('DELETE FROM agent_recovery').run()
     this.shutdown = true
+    this.parts.process.releaseSpares()
     this.parts.providerWaits.clearProviderTimers()
     this.parts.goals.clearGoalTimers()
     this.parts.analysis.cancelAnalyses()

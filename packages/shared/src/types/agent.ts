@@ -885,6 +885,11 @@ export interface McpConnection {
   sharingProjectId?: string
   /** Claude only: Ramu's question tools are in use, so Claude Code's own `AskUserQuestion` is turned off. */
   replaceQuestions?: boolean
+  /**
+   * A helper's process: Ramu's own server only (no repository, shared or connector servers, skills or plugins) and
+   * the short helper prompt in `instructions`.
+   */
+  helper?: boolean
 }
 
 export interface StartedThread {

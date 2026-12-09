@@ -63,6 +63,8 @@ export function sessionMcpServers(
   accountId?: string,
   projectId?: string | null,
 ): NormalizedMcp[] {
+  // A helper connects Ramu's own server only, which each runtime adds itself.
+  if (connection?.helper) return []
   const configDirs = connection?.mcpConfigDirs ?? []
   const repo = repoMcpServers(scope, configDirs).filter((s) => s.name !== EXTERNAL_MCP_SERVER)
   const names = new Set(repo.map((s) => s.name))

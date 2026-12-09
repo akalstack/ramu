@@ -3,6 +3,7 @@ import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { createHash, randomUUID } from 'node:crypto'
 import { withUsableLogin } from '../providers/providerBinaries'
+import { providerAdapter } from '../providers/adapters'
 import { crossHostWarning } from '@ramu/shared/identities'
 import {
   PROJECT_NAME,
@@ -80,7 +81,14 @@ import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import { isCheckRun, isReadOnlyThread, markCheckRun, markReadOnly } from '../agent/readOnlyThreads'
+import {
+  isCheckRun,
+  isHelperThread,
+  isReadOnlyThread,
+  markCheckRun,
+  markHelper,
+  markReadOnly,
+} from '../agent/readOnlyThreads'
 import { isConversationThread } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { transcriptOf } from '../agent/handoff'
@@ -179,6 +187,25 @@ const MODEL_CHOICE = {
     ),
   effort: EFFORT.optional().describe('The reasoning effort for that model.'),
 }
+
+const SUBAGENT_CHOICE = z
+  .boolean()
+  .optional()
+  .describe(
+    "false: a helper on your own provider's model starts as a separate thread instead of coming back as a sub-agent for you to run, such as when your sub-agent tool cannot take that model.",
+  )
+
+/** A helper to run as the asking agent's own sub-agent: what to pass its sub-agent tool. */
+interface NativeHelper {
+  title: string
+  /** What the runtime's sub-agent tool takes as its model. */
+  model: string
+  prompt: string
+}
+
+/** How the asking agent runs helpers that came back as its own sub-agents. */
+const NATIVE_HELPERS_NEXT =
+  "Run each now with your own sub-agent tool (Claude's Agent tool, Codex's spawn_agent), passing its model and its prompt; you may add what it needs from this conversation, since it has not seen it. It works in this checkout and only reads; it shows in this thread's transcript, and its answer is the tool's result. Nothing was started in Ramu."
 
 /** What a paired host answers to `hostThreads.models`, bounded since the other host is not trusted. */
 const HOST_MODELS = z.object({
@@ -343,6 +370,8 @@ export interface ThreadRequest {
   scope?: string[]
   /** A running thread the agent compared this with and found to be other work. */
   notDuplicateOf?: string
+  /** A helper: started on a model the asking agent named, to answer it (see `markHelper`). */
+  helper?: boolean
   /** When a running thread's scope or changed files overlap this one's scope, the person decides on a card. */
   askPerson?: boolean
 }
@@ -724,6 +753,12 @@ const thread = z.object({
     .optional()
     .describe(
       'With scope, when only the person can tell whether an overlapping running thread already does this: if one in the project changes the same files, nothing starts and the person sees a card with Open, Start anyway and Wait for it. Otherwise it starts as usual.',
+    ),
+  writes: z
+    .boolean()
+    .optional()
+    .describe(
+      "For a helper (a thread on a model you named, in this project): true when it must change code beside you; it gets its own worktree, so its work can be delivered. Leave it out for a review, a question or a second opinion: the helper reads this thread's checkout in place, with no new worktree, setup or install, and changes nothing.",
     ),
 })
 
@@ -1232,9 +1267,10 @@ export class ThreadService {
         inputSchema: {
           focus: z.string().max(4000).optional(),
           model: z.string().min(1).max(200).optional().describe('A model handle from agent_models, to ask that model.'),
+          subagent: SUBAGENT_CHOICE,
         },
       },
-      ({ focus, model }) => this.result(() => this.advise(sessionId, focus, model), true),
+      ({ focus, model, subagent }) => this.result(() => this.advise(sessionId, focus, model, subagent), true),
     )
     const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
@@ -1550,7 +1586,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. A thread on a model you name (model, or a brief line starting with @ and a handle) in this project is a helper: it reads this checkout in place, with no new worktree or setup, and changes nothing, unless its writes is true, which gives it its own worktree. A helper on your own provider's model comes back as a sub-agent for you to run with your own sub-agent tool on that model, unless subagent is false. A helper's final answer reaches the turn you are working on as soon as it finishes. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
 When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 Before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Without askPerson an overlap is never held: both threads are told about each other and the files they share.
 ${ORCHESTRATOR_DECISIONS}`,
@@ -1581,9 +1617,13 @@ ${ORCHESTRATOR_DECISIONS}`,
             .describe(
               'Only when the person asks to race: model handles (agent_models) to run one thread each on, with the same brief in its own worktree. You wake once all have reported, to compare their diffs and checks, land the best and mark the rest done. Counts against the per-request limit.',
             ),
+          subagent: SUBAGENT_CHOICE,
         },
       },
-      ({ threads: asked, request, access, host, model, effort, requestId, followUp, reportBack, race }, extra) =>
+      (
+        { threads: asked, request, access, host, model, effort, requestId, followUp, reportBack, race, subagent },
+        extra,
+      ) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
           if (
             reportBack === false &&
@@ -1612,7 +1652,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           const out = await this.startThreads(
             sessionId,
             threads,
-            { access, host, model, effort, reportBack },
+            { access, host, model, effort, reportBack, helpers: !race, subagent },
             extra.signal,
           )
           if (!followUp || host) return out
@@ -3847,6 +3887,46 @@ ${ORCHESTRATOR_DECISIONS}`,
     })
   }
 
+  /**
+   * Threads on a model the agent named (the call's model, or a brief line starting with @ and a handle) in its own
+   * project are helpers: they read the asking thread's checkout in place, with no new worktree, setup or install, unless
+   * writes asks for a worktree of their own to change code in. A thread whose checkout the agent chose keeps it.
+   */
+  private async helperRequests<T extends ThreadRequest & { writes?: boolean }>(
+    threads: T[],
+    from: Task,
+    callModel: boolean,
+  ): Promise<T[]> {
+    const models = callModel ? [] : (await this.agents.catalog()).flatMap((catalog) => catalog.models)
+    const projects = this.workspace.listProjects()
+    const sameProject = (named: string | undefined) => {
+      if (!named) return true
+      const project = projects.find(
+        (entry) => entry.id === named || entry.name.toLowerCase() === named.trim().toLowerCase(),
+      )
+      return project?.id === from.projectId
+    }
+    return threads.map((entry) => {
+      const handle = callModel ? null : BRIEF_MODEL.exec(entry.prompt)?.[1]
+      const named = callModel || (!!handle && !!findModelByHandle(models, handle))
+      const chosen =
+        entry.checkout !== undefined || entry.branch || entry.bringChanges || entry.after || entry.readOnly === false
+      if (!named || chosen || !sameProject(entry.project)) return entry
+      return entry.writes
+        ? { ...entry, helper: true, checkout: 'worktree' as const }
+        : { ...entry, helper: true, readOnly: true }
+    })
+  }
+
+  /** A read-only helper on the caller's own provider, as that runtime's sub-agent, when its tool can take the model. */
+  private nativeHelper(caller: AgentSessionInfo, entry: Planned, settings: AgentSettings): NativeHelper | null {
+    const own = caller.settings.provider
+    if (!entry.helper || !entry.readOnly || settings.provider !== own || !settings.model) return null
+    const model = providerAdapter(own).native?.subagentModel?.(settings.model)
+    if (!model) return null
+    return { title: entry.title?.trim() || clipText(entry.prompt.split('\n')[0]!, 80), model, prompt: entry.prompt }
+  }
+
   private async localModel(
     base: AgentSettings,
     handle?: string,
@@ -3975,7 +4055,12 @@ ${ORCHESTRATOR_DECISIONS}`,
    * conversation and its checkout in place, and reports its advice back. Consultations from one thread with one model
    * share a subject, so a later one continues the first while it fits.
    */
-  async advise(sessionId: string, focus?: string, model?: string): Promise<Record<string, unknown>> {
+  async advise(
+    sessionId: string,
+    focus?: string,
+    model?: string,
+    subagent?: boolean,
+  ): Promise<Record<string, unknown>> {
     const step = this.agents.advisorStep(sessionId)
     if (!step && !model)
       throw new Error('The advisor is turned off in Settings. Name a model (agent_models lists them) to ask that one.')
@@ -3984,6 +4069,28 @@ ${ORCHESTRATOR_DECISIONS}`,
     const settings = model
       ? await this.localModel(caller.settings, model)
       : await this.reviewSettings(caller.settings, step!)
+    // A model the agent named on its own provider answers as its sub-agent, which reads this checkout too.
+    const native =
+      model && subagent !== false
+        ? this.nativeHelper(
+            caller,
+            {
+              prompt: `The agent you help asks for your view${focus?.trim() ? `: ${focus.trim()}` : '.'}`,
+              title: `Advice from ${model}`,
+              helper: true,
+              readOnly: true,
+              projectId: callerTask.projectId,
+              projectName: '',
+              mode: 'current',
+            },
+            settings,
+          )
+        : null
+    if (native)
+      return {
+        subagents: [native],
+        subagentsNext: `${NATIVE_HELPERS_NEXT} Write its prompt from the question and what in this conversation it needs to answer it.`,
+      }
     const transcript = transcriptOf(this.agents.events(sessionId))
     const [planned] = await this.plan(
       [
@@ -3996,6 +4103,7 @@ ${ORCHESTRATOR_DECISIONS}`,
             focus,
           ),
           readOnly: true,
+          helper: true,
           subject: model ? `advisor:${caller.taskId}:${model}` : `advisor:${caller.taskId}`,
         },
       ],
@@ -4129,12 +4237,18 @@ ${ORCHESTRATOR_DECISIONS}`,
       model,
       effort,
       reportBack = true,
+      helpers = false,
+      subagent,
     }: {
       access?: 'edits' | 'auto' | 'full'
       host?: string
       model?: string
       effort?: z.infer<typeof EFFORT>
       reportBack?: boolean
+      /** Threads on a model the agent named start as helpers (see `helperRequests`). */
+      helpers?: boolean
+      /** false keeps a helper on the caller's own provider a thread rather than its sub-agent. */
+      subagent?: boolean
     },
     signal: AbortSignal,
   ) {
@@ -4170,11 +4284,22 @@ ${ORCHESTRATOR_DECISIONS}`,
         signal,
         { model, effort },
       )
-    const all = await this.routeModels(
-      await this.briefModels(await this.plan(threads, callerTask, settings, signal), settings, !!model),
+    const requests = helpers && reportBack ? await this.helperRequests(threads, callerTask, !!model) : threads
+    const routed = await this.routeModels(
+      await this.briefModels(await this.plan(requests, callerTask, settings, signal), settings, !!model),
       settings,
       !!model,
     )
+    // A helper on the caller's own provider runs as its own sub-agent, inline in its transcript, when that runtime's
+    // sub-agent tool can take the model; the rest start as threads.
+    const subagents: NativeHelper[] = []
+    const all = routed.filter((entry) => {
+      const native = subagent === false ? null : this.nativeHelper(caller, entry, entry.settings ?? settings)
+      if (native) subagents.push(native)
+      return !native
+    })
+    const native = subagents.length ? { subagents, subagentsNext: NATIVE_HELPERS_NEXT } : {}
+    if (!all.length) return { started: [], ...native }
     // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
     const continued: { threadId: string; why: string }[] = []
     const fresh: Planned[] = []
@@ -4207,6 +4332,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     if (!planned.length)
       return {
         started: [],
+        ...native,
         ...(continued.length ? { continued } : {}),
         ...(matched ? { matched } : {}),
         note: matched
@@ -4288,6 +4414,7 @@ ${ORCHESTRATOR_DECISIONS}`,
             : {}),
         }
       }),
+      ...native,
       ...(continued.length ? { continued } : {}),
       ...(matched ? { matched } : {}),
       ...(typical
@@ -4533,6 +4660,7 @@ ${ORCHESTRATOR_DECISIONS}`,
         if (entry.unpackCheckpoint)
           for (const binding of this.workspace.listBindings(task.id)) await unpackCheckpoint(binding.cwd)
         if (entry.readOnly) markReadOnly(this.db, task.id)
+        if (entry.helper) markHelper(this.db, task.id)
         if (entry.checkWith) markCheckRun(this.db, task.id)
         if (entry.scope?.length) saveScope(this.workspace, task.id, entry.scope)
         if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
@@ -5464,8 +5592,29 @@ ${ORCHESTRATOR_DECISIONS}`,
       .then(() => this.archiveAfterTurns())
       .finally(() => {
         this.running = null
+        if (this.reportAgain && !this.stopping) {
+          this.reportAgain = false
+          void this.tick().catch((error: unknown) => console.error('Thread report:', error))
+        }
       })
     return this.running
+  }
+
+  /** A helper settled while a pass was running; one more pass sends its answer instead of the next tick. */
+  private reportAgain = false
+
+  /**
+   * A session's turn ended. A helper's answer goes back to the thread that asked at once, rather than with the next
+   * pass a few seconds later.
+   */
+  settled(sessionId: string): void {
+    try {
+      if (!isHelperThread(this.db, this.agents.get(sessionId).taskId)) return
+    } catch {
+      return
+    }
+    if (this.running) this.reportAgain = true
+    else void this.tick().catch((error: unknown) => console.error('Thread report:', error))
   }
 
   /** Each link's thread as it stood when last checked, so an unchanged one is not looked into again. */
@@ -5612,8 +5761,11 @@ ${ORCHESTRATOR_DECISIONS}`,
         ...summary,
       }
       row.save(signature)
+      // A helper's final answer is what the asking agent waits for: it goes into the turn running now rather than
+      // waiting as an update for the next one, and starts a turn when the agent is idle, as any report does.
+      const answer = FINAL.has(outcome.status) && isHelperThread(this.db, row.targetTaskId)
       await this.agents
-        .submit(source.id, text, 'queue', [], undefined, false, from, true)
+        .submit(source.id, text, answer ? 'steer' : 'queue', [], undefined, false, from, !answer)
         .catch((error) => console.error('Thread report:', error))
       if (outcome.status === 'completed')
         await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>

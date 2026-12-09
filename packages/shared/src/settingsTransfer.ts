@@ -59,6 +59,7 @@ export const TRANSFER_GROUPS = [
       'threadsStartThreads',
       'threadsAnswerQuestions',
       'threadsPerRequest',
+      'warmHelpers',
       'modelPerTask',
       'balanceProviders',
       'neverPaidOverage',

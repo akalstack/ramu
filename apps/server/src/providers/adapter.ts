@@ -110,6 +110,12 @@ export interface NativeFeatures {
    * which would only add a second search and hide each tool's name from the runtime's approvals.
    */
   toolSearch?: boolean
+  /**
+   * The runtime's own sub-agent tool takes a model (Claude's Agent tool, Codex's spawn_agent): what that tool takes for
+   * one of the provider's catalog models, or null when it cannot run that model. A helper the agent asks for on its own
+   * provider then runs as its sub-agent, inline in its transcript, instead of as a separate thread.
+   */
+  subagentModel?: (modelId: string) => string | null
 }
 
 /** Everything that varies per provider. Shared mechanics (spawning, caching, timeouts) stay in providers.ts / providerBinaries.ts. */

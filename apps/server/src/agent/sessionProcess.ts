@@ -1,6 +1,9 @@
 import { asProcessOwner, claudeSpawn } from './processOwners'
 import { READ_ONLY_DENIED } from './permissions'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { claimSpare, spareKey, spareOptions, type ClaudeSpare } from './claudeSpare'
+import { WarmSpares } from './warmSpares'
 import { serversDigest, sessionMcpServers } from '../providers/discoveredMcp'
 import { ruleDelivery } from '@ramu/shared/rules'
 import { UPDATE_EVENT_SQL } from './eventRevision'
@@ -22,10 +25,10 @@ import type {
 } from '@ramu/shared/types'
 import { DEFAULT_INTELLIGENCE_PREFERENCES, DEFAULT_MEMORY_PREFERENCES } from '@ramu/shared/types'
 import { goalInstructions, openGoal } from './goals'
-import type { QueryFn, PendingRequest } from './types'
+import type { QueryFn, PendingRequest, PrewarmFn } from './types'
 import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
-import { isReadOnlyThread } from './readOnlyThreads'
+import { isHelperThread, isReadOnlyThread } from './readOnlyThreads'
 import {
   administratorAskHooks,
   alwaysAskHooks,
@@ -43,7 +46,7 @@ import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import { extensionsKey, projectExtensions } from './secretGuard'
-import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
+import { guidanceBlock, helperGuidance, sessionGuidance, type GuidanceSections } from './guidance'
 import {
   nativeGoalProvider,
   nativeToolSearch,
@@ -126,6 +129,8 @@ export interface SessionProcessHost
   preferences(): AppPreferences | undefined
   preferencesSource(): (() => AppPreferences) | undefined
   providerQuery: QueryFn
+  /** Starts a parked Claude Code process for the next helper; absent where helpers start cold. */
+  providerPrewarm(): PrewarmFn | undefined
   runnerFactory(provider: AgentProvider): AgentRunnerFactory
   usesRunner(provider: AgentProvider): boolean
   sessionCheckpoint(): AgentService['sessionCheckpoint']
@@ -146,6 +151,16 @@ export class SessionProcess {
 
   /** A digest of the servers each runner was launched with, to notice when its sources change under a running thread. */
   private readonly launchServers = new Map<string, string>()
+
+  /**
+   * The Ramu connection a session launches with. A helper keeps only Ramu's own server: none of the repository, shared
+   * or connector servers and skills a thread gets, so it starts in a moment and its tools are the same for every helper.
+   */
+  private connectionFor(s: AgentSessionInfo): McpConnection | undefined {
+    const connection = this.host.toolConnection()?.(s)
+    if (!connection || !isHelperThread(this.db, s.taskId)) return connection
+    return { url: connection.url, token: connection.token, helper: true }
+  }
 
   private serversNow(s: AgentSessionInfo, connection: McpConnection | undefined): string {
     return serversDigest(
@@ -241,7 +256,7 @@ export class SessionProcess {
     // Servers the person changed in Agent setup are fixed when a runner starts; the next message restarts it on the same
     // session, once no work is running, so the change reaches this thread without a new one.
     const launched = this.launchServers.get(id)
-    if (launched === undefined || launched === this.serversNow(s, this.host.toolConnection()?.(s))) return
+    if (launched === undefined || launched === this.serversNow(s, this.connectionFor(s))) return
     this.host.transitioning.add(id)
     try {
       this.halt(id)
@@ -477,7 +492,7 @@ export class SessionProcess {
     }
     const explicitGoal = takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
-    const connection = this.host.toolConnection()?.(s)
+    const connection = this.connectionFor(s)
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
     let rulesText: string | undefined
     try {
@@ -523,7 +538,12 @@ export class SessionProcess {
     this.firstMessageGuidance.delete(id)
     this.guidanceLost.delete(id)
     this.lastCompaction.delete(id)
-    if (connection) {
+    if (connection?.helper) {
+      const noCredits = this.host.preferences()?.removeAgentCredits !== false
+      connection.instructions = helperGuidance({ rules: rulesText, noCredits })
+      if (s.provider !== 'codex' && s.provider !== 'claude-code')
+        this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules, noCredits }))
+    } else if (connection) {
       const sections: GuidanceSections = {
         questions: !usesRamuQuestionTools(pins.asyncQuestions, s)
           ? 'native'
@@ -683,45 +703,87 @@ export class SessionProcess {
       cwd: s.cwd,
       projectRoots: () => projectRoots(this.db),
     })
-    const query = this.host.providerQuery({
-      prompt: input,
-      options: {
-        ...claudeLaunchOptions({
-          session: s,
-          connection,
-          advisorModel: this.host.claudeAdvisorModel(id),
-          abort,
-          canUseTool,
-          resume,
-          preferences: this.host.preferencesSource(),
-          hooks: claudeHooks(
-            ...rememberPolicyAsks(
-              policyAsks,
-              !readOnly ? alwaysAskHooks() : undefined,
-              !readOnly ? sensitiveOutwardHooks() : undefined,
-              secretGuardHooks(s.cwd),
-              chore && !readOnly ? administratorAskHooks() : undefined,
-            ),
-            readOnly ? readOnlyBashHooks() : undefined,
-            ramuFileHooks(s),
-            !readOnly && this.host.commandQueue()
-              ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
-                  projectHeavyCommands(s.cwd),
-                )
-              : undefined,
+    const options: Options = {
+      ...claudeLaunchOptions({
+        session: s,
+        connection,
+        advisorModel: this.host.claudeAdvisorModel(id),
+        abort,
+        canUseTool,
+        resume,
+        preferences: this.host.preferencesSource(),
+        hooks: claudeHooks(
+          ...rememberPolicyAsks(
+            policyAsks,
+            !readOnly ? alwaysAskHooks() : undefined,
+            !readOnly ? sensitiveOutwardHooks() : undefined,
+            secretGuardHooks(s.cwd),
+            chore && !readOnly ? administratorAskHooks() : undefined,
           ),
-        }),
-        spawnClaudeCodeProcess: claudeSpawn(id),
-        ...(readOnly ? { disallowedTools: [...READ_ONLY_DENIED, 'AskUserQuestion'] } : {}),
-      },
-    })
+          readOnly ? readOnlyBashHooks() : undefined,
+          ramuFileHooks(s),
+          !readOnly && this.host.commandQueue()
+            ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
+                projectHeavyCommands(s.cwd),
+              )
+            : undefined,
+        ),
+      }),
+      spawnClaudeCodeProcess: claudeSpawn(id),
+      ...(readOnly ? { disallowedTools: [...READ_ONLY_DENIED, 'AskUserQuestion'] } : {}),
+    }
+    // A helper's first launch takes the parked Claude Code process when one matches, and parks one for the next helper.
+    const helper = !!connection?.helper && !resume
+    const spare = helper ? this.spares.take('claude-code', spareKey(options)) : null
+    const claimed = spare ? claimSpare(spare, input, options) : null
+    const query = claimed?.query ?? this.host.providerQuery({ prompt: input, options })
     this.host.live.set(id, { query, input, abort, pending })
     if (recordUser) this.host.recordSent(id, prompt, attachments, from)
-    input.push(actualPrompt, attachments)
+    if (claimed)
+      claimed.ready.then(
+        () => {
+          if (this.host.live.get(id)?.query === query) input.push(actualPrompt, attachments)
+        },
+        () => {
+          if (this.host.live.get(id)?.query !== query) return
+          // The spare refused the claim or died before the request reached it: the same launch starts cold.
+          spare!.close()
+          const coldInput = new InputQueue()
+          const cold = this.host.providerQuery({ prompt: coldInput, options })
+          this.host.live.set(id, { query: cold, input: coldInput, abort, pending })
+          coldInput.push(actualPrompt, attachments)
+          this.host.live.get(id)!.done = this.host.pump(id, cold)
+          this.host.refreshContext(id, cold)
+        },
+      )
+    else input.push(actualPrompt, attachments)
     this.host.setState(id, resume ? 'running' : 'starting')
     this.host.live.get(id)!.done = this.host.pump(id, query)
     this.host.refreshContext(id, query)
     this.host.usageReader.refresh(query, s.settings.accountId ?? 'default')
+    if (helper) this.warmHelper(options)
+  }
+
+  /** Parked Claude Code processes for helpers: at most one, bounded by idle time, memory and the person's setting. */
+  private readonly spares = new WarmSpares<ClaudeSpare>({
+    enabled: () => !!this.host.providerPrewarm() && this.host.preferences()?.warmHelpers !== false,
+  })
+
+  /** Starts a Claude Code process shaped like this helper's launch, parked for the next helper. */
+  private warmHelper(options: Options): void {
+    const prewarm = this.host.providerPrewarm()
+    if (!prewarm) return
+    void this.spares.fill('claude-code', spareKey(options), async () => {
+      // A parked process belongs to no thread yet; the helper that claims it stops it by closing its query.
+      const shaped = spareOptions(options, claudeSpawn(`helper-spare:${randomUUID()}`))
+      const parked = await prewarm(shaped.options)
+      return { process: parked, bind: shaped.bind, close: () => parked.close() }
+    })
+  }
+
+  /** The service is stopping: parked helper processes go and none is parked again. */
+  releaseSpares(): void {
+    this.spares.close()
   }
 
   halt(id: string): void {

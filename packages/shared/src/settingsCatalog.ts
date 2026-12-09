@@ -815,6 +815,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
+    title: 'Keep a helper ready',
+    words: 'helper warm model @ start faster memory idle second opinion review',
+    path: 'warmHelpers',
+    help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
+  },
+  {
+    section: 'threads',
     title: 'Autonomy',
     words:
       'autonomy policy automatic undo ask approve approval cards by itself human in the loop project override activity undo routines settings installs',

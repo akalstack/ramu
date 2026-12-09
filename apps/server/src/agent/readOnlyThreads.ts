@@ -30,7 +30,24 @@ export function isCheckRun(db: Db, taskId: string): boolean {
   return Boolean(db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(checkRunKey(taskId)))
 }
 
+/**
+ * A helper: a thread another thread's agent started on a model it named (`@model`), to answer one request. It launches
+ * light (Ramu's own MCP server and a short fixed prompt) and its final answer goes straight back to the thread that
+ * asked.
+ */
+const helperKey = (taskId: string) => `helper-thread:${taskId}`
+
+export function markHelper(db: Db, taskId: string): void {
+  db.prepare(
+    'INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+  ).run(helperKey(taskId), 'true')
+}
+
+export function isHelperThread(db: Db, taskId: string): boolean {
+  return Boolean(db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(helperKey(taskId)))
+}
+
 /** A deleted thread leaves no marker behind. */
 export function forgetReadOnly(db: Db, taskId: string): void {
-  db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(key(taskId), checkRunKey(taskId))
+  db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?)').run(key(taskId), checkRunKey(taskId), helperKey(taskId))
 }
