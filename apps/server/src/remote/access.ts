@@ -178,19 +178,25 @@ export class RemoteAccess {
     }
     const now = this.options.now?.() ?? Date.now()
     // Bound attacker-controlled keys, and forget inactive peers so a past failure is not a permanent penalty.
-    for (const [peer, state] of this.failures) if (now - state.updatedAt > 15 * 60_000) this.failures.delete(peer)
+    for (const [key, state] of this.failures) if (now - state.updatedAt > 15 * 60_000) this.failures.delete(key)
     const from = this.options.peer?.(req) ?? { address: req.socket.remoteAddress ?? 'unknown', tunneled: false }
+    // Pairing and signed-in requests back off apart: a device still checking with a stale token or a host it was removed
+    // from fails on every try, and on the same address (this computer, a home network's router, a tunnel) it would
+    // otherwise keep a person with a fresh code from pairing. Wrong codes still back off just as fast on their own.
+    const pairs =
+      path === PAIR_PATH || path === PAIR_REQUEST_PATH || path === PAIR_REVEAL_PATH || path === PAIR_WAIT_PATH
     const peer = from.address
-    const limit = this.failures.get(peer)
+    const bucket = `${pairs ? 'pair' : 'auth'}:${peer}`
+    const limit = this.failures.get(bucket)
     if (limit && limit.until > now) {
       res.writeHead(429, { 'Retry-After': String(Math.ceil((limit.until - now) / 1000)) }).end()
       return
     }
     const rejected = (message?: string) => {
       const count = Math.min(20, (limit?.count ?? 0) + 1)
-      if (this.failures.size >= 4096 && !this.failures.has(peer))
+      if (this.failures.size >= 4096 && !this.failures.has(bucket))
         this.failures.delete(this.failures.keys().next().value!)
-      this.failures.set(peer, {
+      this.failures.set(bucket, {
         count,
         until: count >= 5 ? now + Math.min(60_000, 1000 * 2 ** (count - 5)) : 0,
         updatedAt: now,
@@ -293,7 +299,7 @@ export class RemoteAccess {
         rejected('That pairing code is wrong, already used or expired')
         return
       }
-      this.failures.delete(peer)
+      this.failures.delete(bucket)
       this.options.paired?.()
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(
         JSON.stringify({
@@ -323,7 +329,7 @@ export class RemoteAccess {
         refused()
         return
       }
-      this.failures.delete(peer)
+      this.failures.delete(bucket)
       res
         .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
         .end(JSON.stringify(renewed))
@@ -337,7 +343,7 @@ export class RemoteAccess {
       refused()
       return
     }
-    this.failures.delete(peer)
+    this.failures.delete(bucket)
     res.setHeader('X-Ramu-Device-Role', device.role)
     if (device.expiresAt !== null) res.setHeader('X-Ramu-Token-Expires', String(device.expiresAt))
     return device

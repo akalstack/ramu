@@ -40,6 +40,7 @@ export function HomeToday() {
   if (!rows.length)
     return (
       <Nothing
+        inline
         icon={CircleCheck}
         title={say('You are all caught up')}
         detail={[summary, say('Ask Ramu to start work in a project, check on your threads or change a setting.')]

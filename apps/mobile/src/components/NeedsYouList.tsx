@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Platform, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
-import { quietInput } from '@ramu/shared/goneQuiet'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import type { StatusKind } from '@ramu/shared/tokens'
@@ -24,10 +23,9 @@ import {
 import { ago, useSay, useT } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { quietHosts, useBackgroundWork } from '../runtime/backgroundWork'
-import { buildNeedsYou, needsYouTabOf, type NeedsYouChat } from '../runtime/needsYou'
-import { connectionPending } from '../runtime/hostConnection'
-import { triageGroups, type TriageItem } from '../runtime/needsYouItems'
+import { useBackgroundWork } from '../runtime/backgroundWork'
+import { needsYouTabOf } from '../runtime/needsYou'
+import { quietHosts, triageGroups, type TriageItem } from '../runtime/needsYouItems'
 import { useStranded, useTriageItems } from '../runtime/needsYouWaiting'
 import { heldDetail } from '../runtime/briefText'
 import { STANDALONE } from '../runtime/types'
@@ -79,18 +77,9 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const [allHosts, setAllHosts] = useState(true)
   const host = allHosts || store.computers.length < 2 ? null : store.selected
   const hostsOnScreen = quietHosts(store.computers, auto.of).filter((entry) => !host || entry.computerId === host)
-  const model = buildNeedsYou({
-    computerId: host,
-    chats: store.chats,
-    online: (id) => connectionPending(store.computers.find((pc) => pc.id === id)?.status),
-    reviews: store.computers.flatMap((pc) =>
-      (auto.of(pc.id).learning?.jobs ?? []).map((job) => ({ computerId: pc.id, job })),
-    ),
-    failureSeen: auto.failureSeen as (chat: NeedsYouChat) => boolean,
-    lowMemory: auto.needsYou.lowMemory,
-    ...quietInput(quietHosts(store.computers, auto.of), Date.now()),
-  })
-  const items = useTriageItems({ host, model })
+  // The same model the tab's badge counts, so Waiting lists exactly what the badge says.
+  const model = auto.needsYouOf(host)
+  const items = useTriageItems(host)
   const params = useLocalSearchParams<{ tab?: string }>()
   const [tab, setTab] = useState<Tab>(() => (params.tab ? tabOf(params.tab) : lastTab))
   const choose = (next: Tab) => {

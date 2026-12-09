@@ -16,14 +16,17 @@ import {
   FileText,
   Folder,
   FolderInput,
+  FolderOpen,
   FolderGit2,
   RefreshCw,
   GitBranch,
   ListCollapse,
   Pencil,
+  Search,
   Share2,
   Trash2,
 } from '../icons'
+import { Nothing } from '../components/NeedsYouParts'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import {
   explorerKey,
@@ -865,9 +868,11 @@ export default function Explorer() {
             }}
             ListEmptyComponent={
               !loading && online ? (
-                <T tone="text2" style={{ padding: space.l }}>
-                  {query ? t.explorerNoMatches : t.explorerNoFiles}
-                </T>
+                <Nothing
+                  icon={query ? Search : FolderOpen}
+                  title={query ? t.explorerNoMatches : t.explorerNoFiles}
+                  detail=""
+                />
               ) : undefined
             }
           />

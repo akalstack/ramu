@@ -123,6 +123,17 @@ it('returns 429 with retry timing after repeated failures and recovers after bac
   expect((await f.pair(f.devices.createCode(f.now()).code)).status).toBe(200)
 })
 
+it('a device failing with a stale token does not keep a fresh code from pairing on the same address', async () => {
+  const f = await fixture()
+  const stale = { headers: { Authorization: 'Bearer stale-token-from-a-removed-device' } }
+  for (let i = 0; i < 8; i++) expect([401, 429]).toContain((await f.request('/session', stale)).status)
+  expect((await f.request('/session', stale)).status).toBe(429)
+  expect((await f.pair(f.devices.createCode(f.now()).code)).status).toBe(200)
+  // Wrong codes still back off on their own.
+  for (let i = 0; i < 5; i++) expect((await f.pair('wrong')).status).toBe(401)
+  expect((await f.pair('wrong')).status).toBe(429)
+})
+
 it('behind a tunnel, limits each visitor on its own so one stranger cannot lock out the owner', async () => {
   const f = await fixture(undefined, undefined, true)
   const from = (ip: string) => ({ headers: { 'CF-Connecting-IP': ip } })
