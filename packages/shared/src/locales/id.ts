@@ -2345,7 +2345,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New line': 'Baris baru',
   'You wrote': 'Pesanmu',
   Quote: 'Kutip',
-  'Quote in message': 'Kutip di pesan',
   'Your comment': 'Komentarmu',
   'New comment': 'Komentar baru',
   Comment: 'Komentar',
@@ -2369,7 +2368,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Side questions about this thread': 'Pertanyaan sampingan soal thread ini',
   'Ask without interrupting the thread. Replies stay in this aside.':
     'Tanya tanpa mengganggu thread. Jawabannya tetap di sini.',
-  'Add Q&A to message': 'Tambahkan tanya jawab ke pesan',
+  'Adds this question and answer to your message in the thread. Nothing is sent.':
+    'Menambahkan pertanyaan dan jawaban ini ke pesanmu di thread. Belum ada yang dikirim.',
   'Pending questions': 'Pertanyaan menunggu jawaban',
   'The agent can keep working. You can answer later.': 'Agent bisa tetap bekerja. Kamu bisa jawab nanti.',
   'Type your answer': 'Tulis jawabanmu',

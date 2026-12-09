@@ -1308,6 +1308,13 @@ export function Composer({
     setMentions(decodeDraft('mentions', []))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [draftKey] by design; the values it reads beyond these are current as of that run
   }, [draftKey])
+  // The aside can add a passage to the thread's message while this screen remains mounted underneath it.
+  const storedText = draftKey ? store.drafts[draftKey] : undefined
+  useFocusEffect(
+    useCallback(() => {
+      if (storedText !== undefined) setText((current) => (current === storedText ? current : storedText))
+    }, [storedText]),
+  )
   // Explorer can append a reference while this screen remains mounted underneath its file preview.
   const storedContext = draftKey ? store.drafts[`${draftKey}:context`] : undefined
   useFocusEffect(

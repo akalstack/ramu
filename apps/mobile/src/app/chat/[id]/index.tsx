@@ -70,6 +70,7 @@ import { SessionCheckpointSheet, useSessionCheckpoint } from '../../../component
 import { editFromHere } from '../../../runtime/editFromHere'
 import { looseInvoke } from '../../../runtime/settingsModel'
 import { formatChatDate, needsChatDate } from '@ramu/shared/chat/chatDates'
+import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
@@ -1669,13 +1670,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
               // Quote: "> line" blocks appended to the draft, as the desktop's Quote does.
               quote: (text) => {
                 const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
-                const current = latest().drafts[key] ?? ''
-                const quoted = text
-                  .trim()
-                  .split('\n')
-                  .map((line) => `> ${line}`)
-                  .join('\n')
-                const next = current.trim() ? `${current.replace(/\s+$/, '')}\n\n${quoted}\n\n` : `${quoted}\n\n`
+                const next = withQuote(latest().drafts[key] ?? '', text)
                 store.setDraft(key, next)
                 setRestore((r) => ({ text: next, n: (r?.n ?? 0) + 1 }))
               },
