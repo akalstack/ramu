@@ -52,8 +52,9 @@ it('starts a projects folder, never the home folder itself, when there are no pr
   expect((await create({ name: 'first' })).path).toBe(join(home, 'Projects', 'first'))
 })
 
-it('accepts only a folder name and a known stack', () => {
+it('accepts only a folder name and optional parent, without a template stack', () => {
   const parse = (input: unknown) => methods['projects.create']!.args.safeParse([input]).success
+  expect(parse({ name: 'shop' })).toBe(true)
   expect(parse({ name: 'shop', stack: 'nextjs' })).toBe(true)
   expect(parse({ name: '../outside' })).toBe(false)
   expect(parse({ name: 'a/b' })).toBe(false)

@@ -1,21 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { ProjectIcon } from '../components/project-icon'
-import { STACKS, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, ListTree, Sparkles, SquareTerminal } from '@/icons'
 import { Badge } from '@/components/ui/badge'
+import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { Combobox } from '@/components/combobox'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { ownHostId } from '../hosts'
 import { errorText } from '../lib/errors'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
-import { stackName } from '../composer/newProjectDraft'
+import { newProjectRequest } from '../composer/newProjectDraft'
 import { askDelivery } from '../live/DeliveryDialogs'
 import { showThreads } from '../sidebar/threadFilters'
 import { ManageActionsDialog } from '../WindowActions'
@@ -292,7 +292,7 @@ function ProjectCardView({ row, actions, className }: { row: ProjectRow; actions
   )
 }
 
-/** Makes a new project on the store's host from one of Ramu's stacks or none, as an agent's project_create does. */
+/** Creates a named project and starts the first agent thread with the build prompt. */
 function NewProjectDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
@@ -300,22 +300,37 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const { viewOnly, canWrite } = useHostWriteAccess()
   const location = useProjectParent(host.id)
   const [name, setName] = useState('')
-  const [stack, setStack] = useState<StackId | ''>('')
+  const [brief, setBrief] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const create = async () => {
-    if (!name.trim() || busy || !canWrite()) return
+    if (!name.trim() || !brief.trim() || busy || !canWrite()) return
     setBusy(true)
     setError(null)
     try {
       const { project } = await host.invoke('projects.create', {
         name: name.trim(),
-        ...(stack ? { stack } : {}),
         ...(location.chosen ? { parent: location.chosen } : {}),
       })
+      const task = await host.invoke('tasks.create', {
+        projectId: project.id,
+        title: name.trim(),
+        mode: 'current',
+        requestId: crypto.randomUUID(),
+      })
+      const session = await host.invoke(
+        'agent.start',
+        task.id,
+        newProjectRequest({ name: name.trim() }, brief.trim(), null),
+        undefined,
+        [],
+        [],
+      )
       await ws.refresh()
+      queryClient.setQueryData(ipcQueryKeyOn(host.id, 'agent.get', session.id), session)
+      ws.openTask(task.id)
+      ws.openView(task.id, { kind: 'agent', sessionId: session.id })
       onClose()
-      // A new project asks once how its threads end, as one made from a thread does.
       askDelivery(host.id, project.id)
     } catch (e) {
       setError(errorText(e))
@@ -327,7 +342,7 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       title={t('New project')}
       confirmLabel={t('Create project')}
-      confirmDisabled={viewOnly || !name.trim()}
+      confirmDisabled={viewOnly || !name.trim() || !brief.trim()}
       busy={busy}
       error={error}
       onCancel={onClose}
@@ -347,24 +362,17 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
             if (event.key === 'Enter') void create()
           }}
         />
-        <Combobox
-          label={t('Stack')}
-          value={stack}
-          searchPlaceholder={t('Search stacks…')}
-          options={[
-            { value: '', label: t('No generator'), detail: t('An empty project the agent fills in') },
-            ...STACK_IDS.map((id) => ({
-              value: id,
-              label: stackName(id),
-              detail: t(STACKS[id].summary),
-              group: STACKS[id].framework ? t('Framework') : t('No framework'),
-            })),
-          ]}
-          onChange={(value) => setStack(value as StackId | '')}
+        <Textarea
+          value={brief}
+          maxLength={20_000}
+          aria-label={t('Describe what to build')}
+          placeholder={t('Describe what to build')}
+          onChange={(event) => setBrief(event.target.value)}
+          rows={4}
         />
         <ProjectParentField location={location} disabled={busy} />
         <p className="m-0 text-caption text-muted-foreground">
-          {t('Ramu makes the folder with the stack’s starter files, a ramu.json and a first commit.')}
+          {t('The agent asks what it needs and recommends a stack')}
         </p>
       </div>
     </Dialog>

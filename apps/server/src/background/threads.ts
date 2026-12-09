@@ -5,19 +5,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { providerAdapter } from '../providers/adapters'
 import { crossHostWarning } from '@ramu/shared/identities'
-import {
-  PROJECT_NAME,
-  STACKS,
-  STACK_IDS,
-  commandLine,
-  customStackPlan,
-  stackCheck,
-  withProjectName,
-  type CustomStack,
-  type StackId,
-  type StackPlan,
-} from '@ramu/shared/stacks'
-import { createProjectFolder, runCommand } from '../workspace/projectCreate'
+import { PROJECT_NAME } from '@ramu/shared/stacks'
+import { createProjectFolder } from '../workspace/projectCreate'
 import { committedStackCommand } from '../workspace/projectConfig'
 import { RequestReplay } from '../agent/requestReplay'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -248,37 +237,6 @@ const REQUEST_ID = z
   .optional()
   .describe('Any unique string; sending the same call again returns the first result instead of repeating it.')
 // Checked by the folder calls it goes through, as the folder browser's folders are.
-const ARGV = z.array(z.string().min(1).max(500)).min(1).max(40)
-/** A framework none of Ramu's stacks cover, looked up by the agent: its own generator and commands, with sources. */
-const CUSTOM_STACK = z
-  .object({
-    name: z.string().trim().min(1).max(60).describe('The framework, such as Tauri or SvelteKit.'),
-    summary: z
-      .string()
-      .trim()
-      .min(1)
-      .max(120)
-      .describe('One line for the person, such as "A Tauri desktop app with React".'),
-    generator: z
-      .array(ARGV)
-      .min(1)
-      .max(6)
-      .describe(
-        'The official create command as argument lists, run in order in the new empty folder (`.`), non-interactive (pass the flags that skip prompts), never through a shell; then the install step if the generator does not install.',
-      ),
-    dev: ARGV.optional(),
-    build: ARGV.optional(),
-    test: ARGV.optional(),
-    readyText: z.string().max(100).optional().describe('Text the dev server prints once it serves.'),
-    ignore: z.array(z.string().min(1).max(200)).max(40).optional(),
-    framework: z.boolean().optional().describe('False when it is the language or platform alone, with no framework.'),
-    sources: z
-      .array(z.string().url().max(2000))
-      .min(1)
-      .max(5)
-      .describe('The official documentation pages the commands came from.'),
-  })
-  .optional()
 const PARENT_FOLDER = z
   .string()
   .min(1)
@@ -1592,13 +1550,11 @@ export class ThreadService {
     server.registerTool(
       'project_create',
       {
-        description: `Create a new project from scratch when the person wants to build something that needs its own folder and repository. It makes the folder (the person can move it on the card that asks), runs the stack's official generator, and adds a .gitignore, ramu.json with the stack's commands and a first commit. Ask at most three questions first and name the stack in one line. Outside Full access the person approves first; if they decline, do not retry.
-Stack: use the framework the person names. Otherwise pick the smallest that does the job, by default no framework (static, vite-vanilla, node, go, rust or swift); a framework earns its place only for sign-in, stored data, many routed pages, SEO, or a phone or desktop app. Libraries are not stacks: add them yourself when needed. For a framework not in the list, look up its current official create command (with your own web search) and pass customStack with the documentation pages as sources; never guess flags. If the generator fails, read the error and retry once with corrected flags.
-With continue (the default) the work goes on in the new project toward a goal checked by the stack's build and tests: a thread with no project moves into it when this turn ends, and from another project a new thread starts there with the brief; either way tell the person and end your turn. If they also asked to put it live, end the brief with that, so the thread calls ship with finishLine "live" once the app builds.`,
+        description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location first; if they decline, do not retry.
+Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
+With continue (the default), a thread with no project moves into this project when the turn ends; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief and call ship with finishLine "live" once the app builds.`,
         inputSchema: {
           name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
-          stack: z.enum(STACK_IDS).optional().describe('Leave out to write the files yourself.'),
-          customStack: CUSTOM_STACK,
           brief: z
             .string()
             .min(1)
@@ -3547,17 +3503,11 @@ ${ORCHESTRATOR_DECISIONS}`,
     }
   }
 
-  /**
-   * project_create: a new folder with the stack's generator and a first commit, added as a project, then (by default)
-   * work there toward a goal checked by the stack's build and tests: a No project thread moves in itself, a thread in
-   * another project starts a linked thread with the brief.
-   */
+  /** Creates a project folder; the continuing agent chooses and scaffolds its stack from the complete prompt. */
   private async createProject(
     sessionId: string,
     input: {
       name: string
-      stack?: StackId
-      customStack?: CustomStack
       brief: string
       continue?: boolean
       parent?: string
@@ -3565,42 +3515,14 @@ ${ORCHESTRATOR_DECISIONS}`,
     signal?: AbortSignal,
   ) {
     const caller = this.agents.get(sessionId)
-    if (input.stack && input.customStack) throw new Error('Pass stack or customStack, not both.')
-    const stack: StackPlan | null = input.stack
-      ? STACKS[input.stack]
-      : input.customStack
-        ? customStackPlan(input.customStack)
-        : null
     // Full access asks once per host, until the person has said where their projects go; other modes always ask.
-    // Commands an agent found on the web always ask: the person sees them, and where they came from, before they run.
     const usual = this.workspace.newProjectParent()
     const location = { name: input.name, parent: input.parent ?? usual }
-    if (
-      caller.settings.access !== 'full' ||
-      stack?.sources ||
-      (!input.parent && !this.workspace.chosenProjectParent())
-    ) {
-      const commands = stack?.generator.map((step) => commandLine(withProjectName(step, input.name))) ?? []
+    if (caller.settings.access !== 'full' || (!input.parent && !this.workspace.chosenProjectParent())) {
       const allowed = await this.agents.requestPermission(
         sessionId,
         `creating the project ${input.name}`,
-        [
-          `Create the folder ${input.name}${stack ? ` as ${stack.summary}` : ''}, commit it and add it as a project.`,
-          commands.length ? `Runs:\n${commands.join('\n')}` : '',
-          // Ramu runs a looked-up stack's build and test itself to check the goal, so they are approved here too.
-          stack?.sources
-            ? [
-                stack.dev ? `Runs it with: ${commandLine(stack.dev)}` : '',
-                stack.build ? `Builds with: ${commandLine(stack.build)}` : '',
-                stack.test ? `Tests with: ${commandLine(stack.test)}` : '',
-                `From the framework's documentation, found on the web:\n${stack.sources.join('\n')}`,
-              ]
-                .filter(Boolean)
-                .join('\n')
-            : '',
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
+        `Create the empty folder ${input.name} and add it as a project. The agent will scaffold it from the brief.`,
         signal,
         { projectLocation: location },
       )
@@ -3611,11 +3533,9 @@ ${ORCHESTRATOR_DECISIONS}`,
     // The usual place may be a ~/Projects that does not exist yet; it is made only now that the project is wanted.
     const parent = location.parent === usual ? this.workspace.newProjectParent(true) : location.parent
     const folder = await createProjectFolder(
-      { parent, name: input.name, ...(stack ? { stack } : {}) },
+      { parent, name: input.name },
       {
         create: async (at, name) => (await this.invoke('folders.create', [at, name])) as string,
-        run: runCommand,
-        ...(signal ? { signal } : {}),
       },
     )
     const { project } = (await this.invoke('folders.addProject', [folder.path])) as {
@@ -3626,23 +3546,15 @@ ${ORCHESTRATOR_DECISIONS}`,
       projectId: project.id,
       name: project.name,
       path: folder.path,
-      stack: folder.stack ?? folder.stackName,
-      ran: folder.ran,
+      stack: null,
+      ran: [],
       ...(delivery ? { delivery } : {}),
     }
     if (input.continue === false)
       return { ...created, next: `Start work there with thread_start and project "${project.name}".` }
-    const check = stack ? stackCheck(stack) : null
-    const start = stack?.dev
-      ? `Start it with background_terminal_launch (${commandLine(stack.dev)})${stack.readyText ? `, wait for it with background_terminal_wait, ids [the returned id] and outputIncludes ["${stack.readyText}"],` : ''} and open it in the browser so the person sees it.`
-      : ''
     const brief = [
       input.brief.trim(),
-      `This project was just created${stack ? ` with ${stack.name}` : ''} and committed. ${start}`.trim(),
-      stack?.prerequisites
-        ? `It needs ${stack.prerequisites}. Check that first (such as with --version); if it is missing, tell the person how to install it instead of working around it.`
-        : '',
-      check ? `The goal is checked with: ${check}` : '',
+      `This is a new, empty project folder created for this brief. Choose a fitting, actively maintained stack; when none is named, look up current popularity and maintenance. Look up the official setup instructions and latest stable release before scaffolding (no beta, release candidate, or nightly). Scaffold the project, write ramu.json with working dev, build, test, and quickCheck commands, verify those commands, and commit the result.`,
     ]
       .filter(Boolean)
       .join('\n\n')
@@ -3650,7 +3562,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     const callerTask = this.workspace.getTask(caller.taskId)
     if (callerTask.projectId === NO_PROJECT) {
       // The tool runs inside this thread's turn, so the thread moves once the turn has ended (see moveThreads).
-      this.saveMove(sessionId, { projectId: project.id, brief, goal, ...(check ? { verify: check } : {}) })
+      this.saveMove(sessionId, { projectId: project.id, brief, goal })
       return {
         ...created,
         thread: { threadId: callerTask.id, movesHere: true },
@@ -3671,10 +3583,10 @@ ${ORCHESTRATOR_DECISIONS}`,
     const target = this.db
       .prepare('SELECT target_session_id FROM thread_links WHERE target_task_id = ?')
       .get(started.taskId) as { target_session_id: string | null } | undefined
-    // The goal is Ramu's, from the stack's own commands, so it may carry a verification command.
+    // The agent fills in the stack's commands in ramu.json while scaffolding; there is no check command yet.
     if (target?.target_session_id)
       try {
-        this.agents.setGoal(target.target_session_id, goal, true, check ?? undefined)
+        this.agents.setGoal(target.target_session_id, goal, true)
       } catch {
         // A thread whose goal could not be set still works on the brief.
       }

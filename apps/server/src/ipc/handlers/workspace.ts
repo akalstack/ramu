@@ -8,7 +8,7 @@ import { ProjectIcons } from '../../workspace/projectIcons'
 import { join } from 'node:path'
 import { PROJECT_ICON_MAX_BYTES, PROJECT_ICON_MIMES, type ProjectIconChoice } from '@ramu/shared/projectIcon'
 import { projectAgentDefaults } from '../../workspace/projectAgentDefaults'
-import { createProjectFolder, runCommand } from '../../workspace/projectCreate'
+import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
 import {
@@ -312,15 +312,16 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         z
           .object({
             name: z.string().max(100).regex(PROJECT_NAME),
+            // Kept for released phone clients; new projects are scaffolded by their first agent thread.
             stack: z.enum(STACK_IDS).optional(),
             parent: z.string().min(1).max(4096).optional(),
           })
           .strict(),
       ]),
-      run: async ({ parent, ...input }: { name: string; stack?: StackId; parent?: string }) => {
+      run: async ({ parent, stack: _legacyStack, ...input }: { name: string; stack?: StackId; parent?: string }) => {
         const folder = await createProjectFolder(
           { parent: parent ?? workspace.newProjectParent(true), ...input },
-          { create: (parent, name) => hostFolders.create(parent, name), run: runCommand },
+          { create: (parent, name) => hostFolders.create(parent, name) },
         )
         // The place the person picked is where their next project goes too, from any device or agent.
         if (parent) workspace.rememberProjectParent(await hostFolders.inspect(parent))

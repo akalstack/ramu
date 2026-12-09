@@ -87,7 +87,6 @@ import { PROJECT_NAME } from '@ramu/shared/stacks'
 import { NewProjectFields } from './composer/NewProjectFields'
 import {
   EMPTY_PROJECT_DRAFT,
-  catalogStack,
   newProjectRequest,
   ramuMakesProject,
   type NewProjectDraft,
@@ -632,7 +631,7 @@ export function NewThread({
     const namedProject = startingNew ? newProject.name.trim() : ''
     if (namedProject && !PROJECT_NAME.test(namedProject))
       throw new Error(t('Use a folder name of letters, digits, dots, dashes or underscores.'))
-    // Ramu makes the project itself only for a stack it knows; otherwise the agent recommends or looks one up.
+    // A named project starts in an empty folder; the agent scaffolds it from this prompt.
     const newName = ramuMakesProject(newProject) ? namedProject : ''
     // The agent reads this as the request to make a project; the person sees the same words in the thread.
     let agentPrompt =
@@ -849,7 +848,6 @@ export function NewThread({
         if (!made) {
           const { project: createdProject } = await host.invoke('projects.create', {
             name: newName,
-            ...(catalogStack(newProject) ? { stack: catalogStack(newProject)! } : {}),
             ...(projectParent.chosen ? { parent: projectParent.chosen } : {}),
           })
           made = madeProject.current = { name: newName, projectId: createdProject.id }
