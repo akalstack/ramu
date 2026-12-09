@@ -783,7 +783,6 @@ export class ChannelService {
     return { id: channel.id, name: `${APP_NAMES[channel.kind]} ${channel.account}` }
   }
 
-
   private promptContext(channel: SavedChannel, message: IncomingMessage, now: number, first = false): PromptContext {
     const recent = this.context(channel.id, message, now)
     const speakers = [message.sender]

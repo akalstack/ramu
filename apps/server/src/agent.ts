@@ -1,6 +1,5 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
-import { randomUUID } from 'node:crypto'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'

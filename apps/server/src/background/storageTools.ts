@@ -108,8 +108,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
           const decision = storageFreeDecision(caller, item)
           if (decision === 'allow') allowed.push(id)
           else if (decision === 'ask') asks.push(item)
-          else
-            refused.push({ id, reason: 'Ramu does not remove this from here.' })
+          else refused.push({ id, reason: 'Ramu does not remove this from here.' })
         }
         let confirmed: string[] = []
         if (asks.length) {

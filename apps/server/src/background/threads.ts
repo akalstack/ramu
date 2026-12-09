@@ -715,13 +715,13 @@ const thread = z.object({
     .max(200)
     .optional()
     .describe(
-      "After thread_start returned overlap: the threadId of the running thread you compared this with and found to be different work. It starts without being checked against that thread.",
+      'After thread_start returned overlap: the threadId of the running thread you compared this with and found to be different work. It starts without being checked against that thread.',
     ),
   askPerson: z
     .boolean()
     .optional()
     .describe(
-      "With scope, when only the person can tell whether an overlapping running thread already does this: if one in the project changes the same files, nothing starts and the person sees a card with Open, Start anyway and Wait for it. Otherwise it starts as usual.",
+      'With scope, when only the person can tell whether an overlapping running thread already does this: if one in the project changes the same files, nothing starts and the person sees a card with Open, Start anyway and Wait for it. Otherwise it starts as usual.',
     ),
 })
 
@@ -1226,29 +1226,27 @@ export class ThreadService {
         { description: ADVISOR_TOOL_DESCRIPTION, inputSchema: { focus: z.string().max(4000).optional() } },
         ({ focus }) => this.result(() => this.advise(sessionId, focus), true),
       )
-    // Any thread the person talks to manages the host for them: it reads, messages, delivers and tidies any thread here.
-    // A read-only thread only reads.
-    const manager = !isReadOnlyThread(this.db, session.taskId)
+    const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
     server.registerTool(
-        'thread_list',
-        {
-          description:
-            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only: to change a thread, the person opens it.',
-          inputSchema: {
-            project: z.string().min(1).max(200).optional(),
-            state: z.enum(['active', 'done']).optional(),
-            limit: z.number().int().min(1).max(50).optional(),
-            offset: z.number().int().min(0).max(10_000).optional().describe('Threads to skip, to page past more.'),
-            brief: briefInput.describe('Only id, title, project, state, lifecycle state and lastActiveAt.'),
-            query: z.string().trim().min(1).max(200).optional().describe('Words in the title, brief or branch.'),
-            since: sinceInput.describe('Only threads active at or after this ISO time or epoch milliseconds.'),
-            reportChars: reportCharsInput,
-          },
+      'thread_list',
+      {
+        description:
+          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only: to change a thread, the person opens it.',
+        inputSchema: {
+          project: z.string().min(1).max(200).optional(),
+          state: z.enum(['active', 'done']).optional(),
+          limit: z.number().int().min(1).max(50).optional(),
+          offset: z.number().int().min(0).max(10_000).optional().describe('Threads to skip, to page past more.'),
+          brief: briefInput.describe('Only id, title, project, state, lifecycle state and lastActiveAt.'),
+          query: z.string().trim().min(1).max(200).optional().describe('Words in the title, brief or branch.'),
+          since: sinceInput.describe('Only threads active at or after this ISO time or epoch milliseconds.'),
+          reportChars: reportCharsInput,
         },
-        ({ project, state, ...narrow }) =>
-          this.result(() => this.listThreads(session.taskId, project, state, narrow), true),
-      )
+      },
+      ({ project, state, ...narrow }) =>
+        this.result(() => this.listThreads(session.taskId, project, state, narrow), true),
+    )
     // Waiting on threads is reacting to their reports, in any thread that starts threads: without
     // thread_start or thread_message no thread reports to it, so there is nothing to follow up.
     if (this.enabled()) {
@@ -1256,7 +1254,7 @@ export class ThreadService {
         'follow_up',
         {
           description:
-            "Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.",
+            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.',
           inputSchema: {
             threadIds: z.array(z.string().min(1).max(100)).min(1).max(FOLLOW_UP_THREADS_MAX),
             note: z
@@ -1577,7 +1575,10 @@ ${ORCHESTRATOR_DECISIONS}`,
       },
       ({ threads: asked, request, access, host, model, effort, requestId, followUp, reportBack, race }, extra) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
-          if (reportBack === false && (followUp || race || host || asked.some((entry) => entry.id || entry.needs?.length)))
+          if (
+            reportBack === false &&
+            (followUp || race || host || asked.some((entry) => entry.id || entry.needs?.length))
+          )
             throw new Error(
               'reportBack false starts threads that never report here, so it takes no followUp, race, host or parts with ids.',
             )
@@ -1774,7 +1775,7 @@ ${ORCHESTRATOR_DECISIONS}`,
               const local = this.reachable(taskId, id, related)
               if (!local.length && !away.length)
                 throw new Error(
-                  `${ids.length > 1 ? `${id}: that` : 'That'} thread is not one this thread may read: a read-only thread reads only the threads related to it.`,
+                  `${ids.length > 1 ? `${id}: that` : 'That'} thread is not one this thread may read: it is not related to this one. A read-only thread, or one another thread started, reads only the threads related to it and those of its own project.`,
                 )
               chosen.push(...local)
               chosenRemote.push(...away)
@@ -1925,7 +1926,7 @@ ${ORCHESTRATOR_DECISIONS}`,
           const relation = this.related(caller.taskId).find((entry) => entry.taskId === threadId)?.relation
           const related = !!relation
           const callerTask = this.workspace.getTask(caller.taskId)
-          const manager = !isReadOnlyThread(this.db, caller.taskId)
+          const manager = this.manages(caller.taskId)
           const part = CARD_PART.exec(threadId)
           if (part) {
             await this.cardSplits(sessionId).addToBrief(caller.taskId, part[1]!, part[2]!, text)
@@ -2014,10 +2015,7 @@ ${ORCHESTRATOR_DECISIONS}`,
                 : [...(waiting.followers ?? []), caller.taskId]
             this.workspace.setAppState(key, {
               ...waiting,
-              messages: [
-                ...(waiting.messages ?? []),
-                { text, at: Date.now(), from },
-              ],
+              messages: [...(waiting.messages ?? []), { text, at: Date.now(), from }],
               ...(followers ? { followers } : {}),
             })
             this.changed()
@@ -2072,11 +2070,11 @@ ${ORCHESTRATOR_DECISIONS}`,
     const callerTask = this.workspace.getTask(caller.taskId)
     if (
       !own &&
-      isReadOnlyThread(this.db, callerTask.id) &&
+      !this.manages(callerTask.id) &&
       !this.related(caller.taskId).some((entry) => entry.taskId === taskId && entry.relation === 'started')
     )
       throw new Error(
-        `This thread may ${action.verb} only itself and the threads it started. Ask the person to ${action.verb} that one.`,
+        `This thread may ${action.verb} only itself and the threads it started. Ask the thread that started it, or the person, to ${action.verb} that one.`,
       )
     let task: Task
     try {
@@ -2390,7 +2388,8 @@ ${ORCHESTRATOR_DECISIONS}`,
    * old parent's follow-ups that wait on it are cancelled, as its reports no longer reach them.
    */
   private moveReports(caller: AgentSessionInfo, task: Task, own: boolean, reportTo: string) {
-    if (own) throw new Error('A thread does not move its own reports; the thread that started it, or another one, does.')
+    if (own)
+      throw new Error('A thread does not move its own reports; the thread that started it, or another one, does.')
     const parentId = this.resolveThread(caller.taskId, reportTo)
     if (!this.exists(parentId)) throw this.unknownThread(caller.taskId, reportTo)
     if (parentId === task.id) throw new Error('A thread cannot report to itself.')
@@ -4776,11 +4775,23 @@ ${ORCHESTRATOR_DECISIONS}`,
    * The thread thread_status was asked about: a related one, or any thread on this host for a thread the person talks
    * to. A thread this one started on another host is not here, and is looked up there instead.
    */
+  /**
+   * Whether a thread manages the host for the person: it reads, messages, delivers and tidies any thread here. Every
+   * thread the person started does; a read-only thread, and a thread another thread here started, keep to their own
+   * threads and their project's, so work handed down stays within what it was handed.
+   */
+  manages(taskId: string): boolean {
+    if (isReadOnlyThread(this.db, taskId)) return false
+    return !this.db
+      .prepare('SELECT 1 FROM thread_links WHERE target_task_id = ? AND source_task_id IS NOT NULL LIMIT 1')
+      .get(taskId)
+  }
+
   private reachable(taskId: string, threadId: string, related: { taskId: string; relation: string }[]) {
     const known = related.filter((entry) => entry.taskId === threadId)
     if (known.length || threadId === taskId) return known
     const caller = this.workspace.getTask(taskId)
-    if (isReadOnlyThread(this.db, taskId)) {
+    if (!this.manages(taskId)) {
       // Threads of one project coordinate directly, as thread_message lets them, so they may read each other too.
       const projectId = this.exists(threadId) ? this.workspace.getTask(threadId).projectId : null
       return caller.projectId !== NO_PROJECT && projectId === caller.projectId
@@ -4837,10 +4848,10 @@ ${ORCHESTRATOR_DECISIONS}`,
   private passApproval(caller: AgentSessionInfo, threadId: string, kinds: readonly ('commit' | 'push')[]): string {
     const callerTask = this.workspace.getTask(caller.taskId)
     if (
-      isReadOnlyThread(this.db, caller.taskId) &&
+      !this.manages(caller.taskId) &&
       !this.related(caller.taskId).some((entry) => entry.taskId === threadId && entry.relation === 'started')
     )
-      throw new Error('A read-only thread may pass the person’s approval only to the threads it started.')
+      throw new Error('This thread may pass the person’s approval only to the threads it started.')
     const passed = this.workspace.getAppState<ApprovalPassed | null>(`${APPROVAL_PASSED}${caller.taskId}`, null)
     const missing = kinds.filter((kind) => !passed?.kinds.includes(kind) && !this.personApproved(caller.taskId, kind))
     if (missing.length)
@@ -5583,29 +5594,15 @@ ${ORCHESTRATOR_DECISIONS}`,
         ...(due.length ? { followUps: due.map((followUp) => followUp.note) } : {}),
         ...summary,
       }
-      const report: HeldReport = {
-        key: row.key,
-        text,
-        from,
-        save: () => row.save(signature),
-        settle: outcome.status === 'completed' ? () => this.settleReported(row.targetTaskId, source.id) : null,
-      }
-      await this.send(source.id, [report])
+      row.save(signature)
+      await this.agents
+        .submit(source.id, text, 'queue', [], undefined, false, from, true)
+        .catch((error) => console.error('Thread report:', error))
+      if (outcome.status === 'completed')
+        await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>
+          console.error('Thread report:', error),
+        )
     }
-  }
-
-  /** Sends reports to a session as one message: the first report's origin carries the others as `also`. */
-  private async send(sessionId: string, reports: HeldReport[]): Promise<void> {
-    if (!reports.length) return
-    for (const report of reports) report.save()
-    const [first, ...rest] = reports
-    const text = reports.length === 1 ? first!.text : reports.map((report) => report.text).join('\n\n---\n\n')
-    const from: MessageOrigin = rest.length ? { ...first!.from, also: rest.map((report) => report.from) } : first!.from
-    await this.agents
-      .submit(sessionId, text, 'queue', [], undefined, false, from, true)
-      .catch((error) => console.error('Thread report:', error))
-    for (const report of reports)
-      await report.settle?.().catch((error: unknown) => console.error('Thread report:', error))
   }
 
   /**
@@ -5945,15 +5942,6 @@ function withLine(delivery: ReportDelivery | undefined, lifecycle: ThreadLifecyc
   if (lifecycle?.delivered?.via === 'merged') return { delivery: 'landed' }
   if (lifecycle?.delivered?.via === 'pull-request') return { delivery: 'pull-request' }
   return {}
-}
-
-/** A report on its way to the thread or chat it goes to; `save` marks it sent, `settle` moves delivered work to Done. */
-interface HeldReport {
-  key: string
-  text: string
-  from: ThreadReportOrigin
-  save: () => void
-  settle: (() => Promise<void>) | null
 }
 
 /** Work landed on the default branch, in the words reports use: "landed on main as abc1234". */

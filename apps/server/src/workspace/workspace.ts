@@ -73,7 +73,8 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
-      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL)) AS startedFrom,
+      -- A thread started with nothing to report back to (depth 0, no source) counts as the person's own.
+      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL OR l.depth > 0)) AS startedFrom,
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
     FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
   (SELECT json_group_array(json_object('id', u.id, 'note', u.note, 'threadIds', json(u.thread_ids),

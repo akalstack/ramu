@@ -10,7 +10,7 @@ const task = (id: string, extra: Partial<Task> = {}) =>
   ({ id, title: `Thread ${id}`, projectId: 'shop', status: 'idle', kind: 'thread', ...extra }) as unknown as Task
 
 const tasks: Record<string, Task> = {
-  chat: task('chat', { kind: 'ramu-chat', projectId: 'no-project', title: 'Ramu' }),
+  chat: task('chat', { projectId: 'no-project', title: 'Ramu' }),
   mine: task('mine'),
   followed: task('followed'),
   stranger: task('stranger', { projectId: 'blog' }),
@@ -102,6 +102,8 @@ function setup(states: Record<string, AgentSessionInfo['state']> = {}) {
         : id === 'mine'
           ? [{ taskId: 'chat', relation: 'starter' }]
           : [],
+    // `mine` is a read-only thread here, so it shows what a thread that manages no others may do.
+    manages: (id) => id !== 'mine',
     ownedByHost: (_device, id) => id === 'mine',
     hostName: () => 'Studio',
     remotes: () => [],
@@ -112,7 +114,7 @@ function setup(states: Record<string, AgentSessionInfo['state']> = {}) {
 }
 
 describe('resources_free', () => {
-  it("lets Ramu's chat stop idle agents of threads it started or follows without asking", async () => {
+  it('lets a thread stop idle agents of threads it started or follows without asking', async () => {
     const { tools, ask, stopIdleAgents } = setup()
     const result = await tools.free('chat', { action: 'idle_agents', threadIds: ['mine', 'followed'] }, ask)
     expect(ask).not.toHaveBeenCalled()
@@ -121,7 +123,7 @@ describe('resources_free', () => {
     expect(result.freed).toBe('600 MB')
   })
 
-  it("asks the person before Ramu's chat stops a thread it neither started nor follows", async () => {
+  it('asks the person before a thread stops one it neither started nor follows', async () => {
     const { tools, ask } = setup()
     await tools.free('chat', { action: 'idle_agents' }, ask)
     expect(ask).toHaveBeenCalledOnce()
@@ -136,7 +138,7 @@ describe('resources_free', () => {
     expect(stopIdleAgents).not.toHaveBeenCalled()
   })
 
-  it('never stops a working turn without approval, even in a thread the chat started', async () => {
+  it('never stops a working turn without approval, even in a thread it started', async () => {
     const { tools, ask, deps } = setup({ mine: 'running' })
     ask.mockResolvedValueOnce(false)
     await expect(tools.free('chat', { action: 'agent', threadId: 'mine' }, ask)).rejects.toThrow(/declined/)
@@ -144,10 +146,10 @@ describe('resources_free', () => {
     expect(deps.stopAgent).not.toHaveBeenCalled()
   })
 
-  it('lets a project thread stop only its own processes and servers', async () => {
+  it('lets a read-only thread stop only its own processes and servers', async () => {
     const { tools, ask, deps } = setup()
     await expect(tools.free('mine', { action: 'servers', threadId: 'sibling' }, ask)).rejects.toThrow(/only its own/)
-    await expect(tools.free('mine', { action: 'idle_agents' }, ask)).rejects.toThrow(/Only Ramu's chat/)
+    await expect(tools.free('mine', { action: 'idle_agents' }, ask)).rejects.toThrow(/read-only thread does not stop/)
     const result = await tools.free('mine', { action: 'servers', threadId: 'mine' }, ask)
     expect(ask).not.toHaveBeenCalled()
     expect(deps.stopServer).toHaveBeenCalledWith('mine', 4242, 5173)
@@ -177,7 +179,7 @@ describe('resources_free', () => {
 })
 
 describe('resources_status', () => {
-  it("shows Ramu's chat every thread, with what waiting threads need", async () => {
+  it('shows a managing thread every thread, with what waiting threads need', async () => {
     const { tools } = setup()
     const { hosts } = await tools.status('chat', {})
     const host = hosts[0] as ReturnType<typeof Object>
@@ -188,7 +190,7 @@ describe('resources_status', () => {
     expect(report.room.waiting[1]!.needs).toMatch(/^room for 2 more agents/)
   })
 
-  it('shows another thread its own and related threads, adding up the rest without naming them', async () => {
+  it('shows a read-only thread its own and related threads, adding up the rest without naming them', async () => {
     const { tools } = setup()
     const { hosts } = await tools.status('mine', {})
     const report = hosts[0] as {

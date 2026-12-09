@@ -1,11 +1,5 @@
 import { messageParts } from './telegram'
-import type {
-  ChannelMark,
-  ChannelTransport,
-  IncomingEvent,
-  IncomingMessage,
-  OutgoingOptions,
-} from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://discord.com/api/v10'
 /** Discord's longest message. */

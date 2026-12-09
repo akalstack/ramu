@@ -45,8 +45,7 @@ export function markConversationThread(
 /** The conversation's own thread, when it has one that still exists. */
 export function conversationThread(db: Db, place: ConversationPlace): string | null {
   const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(placeKey(place)) as
-    | { value: string }
-    | undefined
+    { value: string } | undefined
   const taskId = row ? (JSON.parse(row.value) as string) : null
   if (!taskId) return null
   return db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(taskId) ? taskId : null

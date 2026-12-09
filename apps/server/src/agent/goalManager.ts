@@ -213,11 +213,7 @@ export class GoalManager {
     const session = this.host.get(id),
       current = this.getGoal(id),
       prefs = this.goalPreferences()
-    if (session.parentId) throw new Error('Goals belong to main threads.')
-    if (!takesGoals(session))
-      throw new Error(
-        'Ramu’s chat and its topics do not use goals. Give the thread its finish line instead, or ask for a follow-up when its threads report.',
-      )
+    if (!takesGoals(session)) throw new Error('Goals belong to main threads.')
     if (!fromUser && prefs.mode === 'manual' && !current)
       throw new Error('Manual mode requires the user to start a goal with /goal.')
     if (!fromUser && current && ['paused', 'turn-limit'].includes(current.status))

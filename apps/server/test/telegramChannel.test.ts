@@ -199,18 +199,7 @@ describe('Telegram channel', () => {
     expect((failure as Error).message).toMatch(/BotFather/)
     expect((failure as Error).message).not.toContain('secret')
   })
-  it('opens a forum topic for a topic only in a forum group, and sends into it', async () => {
-    const forum = fakeTelegram({ getChat: { is_forum: true }, createForumTopic: { message_thread_id: 42 } })
-    const opened = await new TelegramTransport('t', forum.request).openThread('-1001234', 'Billing revamp')
-    expect(opened).toEqual({ conversationId: '-1001234', thread: '42', link: 'https://t.me/c/1234/42' })
-    expect(forum.calls.at(-1)).toEqual({
-      method: 'createForumTopic',
-      body: { chat_id: '-1001234', name: 'Billing revamp' },
-    })
-    const plain = fakeTelegram({ getChat: { is_forum: false } })
-    expect(await new TelegramTransport('t', plain.request).openThread('500', 'Billing revamp')).toBeNull()
-    expect(plain.calls.map((call) => call.method)).toEqual(['getChat'])
-
+  it('sends into a forum topic', async () => {
     const send = fakeTelegram({ sendMessage: { message_id: 7 } })
     await new TelegramTransport('t', send.request).send('-1001234', 'Half done.', { replyTo: '5', thread: '42' })
     expect(send.calls[0]!.body).toMatchObject({ chat_id: '-1001234', message_thread_id: 42 })

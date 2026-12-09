@@ -128,7 +128,7 @@ it('tells only threads that can watch a pull request to wait for it that way', (
   expect(sessionGuidance({ ...sections, pullRequests: true })).toContain('gh --watch')
 })
 
-it("names in Ramu's chat guidance only the thread and search tools the chat has", () => {
+it('tells a managing thread how to start, follow and hand off threads, with reportBack false for work nobody waits on', () => {
   const base: GuidanceSections = {
     questions: 'native',
     advisor: false,
@@ -136,14 +136,19 @@ it("names in Ramu's chat guidance only the thread and search tools the chat has"
     memory: undefined,
     toolSearch: false,
     learning: undefined,
-    chores: 'chat',
   }
-  const full = sessionGuidance(base)
-  expect(full).toContain('thread_start')
-  expect(full).toContain('session_search')
-  const limited = sessionGuidance({ ...base, chatTools: { threads: false, search: false } })
-  for (const tool of ['thread_start', 'thread_status', 'session_search']) expect(limited).not.toContain(tool)
-  expect(limited).toContain('call thread_offer')
+  const managing = sessionGuidance({ ...base, orchestration: true })
+  for (const text of [
+    'thread_start',
+    'reportBack false',
+    'follow_up',
+    'thread_message',
+    'thread_deliver',
+    'storage_free',
+  ])
+    expect(managing).toContain(text)
+  expect(sessionGuidance(base)).not.toContain('reportBack false')
+  expect(sessionGuidance({ ...base, chores: true })).toContain('This thread has no project')
 })
 
 it('asks every agent to describe its shell commands, so activity names the step rather than the command', () => {
@@ -158,7 +163,7 @@ it('asks every agent to describe its shell commands, so activity names the step 
   expect(sessionGuidance(sections)).toContain('Give every shell command a short description')
 })
 
-it('has threads end delivered work with thread_done, and Ramu’s chat archive only when the person asks', () => {
+it('has threads end delivered work with thread_done, and archive other threads only when the person asks', () => {
   const base: GuidanceSections = {
     questions: 'native',
     advisor: false,
@@ -172,34 +177,9 @@ it('has threads end delivered work with thread_done, and Ramu’s chat archive o
   expect(thread).toContain('call thread_done as your last step')
   expect(thread).not.toContain('thread_archive')
   expect(sessionGuidance({ ...base, done: false })).not.toContain('thread_done')
-  const chat = sessionGuidance({ ...base, chores: 'chat' })
-  expect(chat).not.toContain('call thread_done as your last step')
-  expect(chat).toContain('use thread_archive only when they ask')
-  expect(chat).toContain('You do not set goals')
-  expect(chat).toContain('follow_up')
-})
-
-it('lets Ramu’s chat use subagents for reading and research only, and sends project changes and long work to threads', () => {
-  const base: GuidanceSections = {
-    questions: 'native',
-    advisor: false,
-    goal: null,
-    memory: undefined,
-    toolSearch: false,
-    learning: undefined,
-    done: false,
-    chores: 'chat',
-  }
-  for (const chat of [
-    sessionGuidance(base),
-    sessionGuidance({ ...base, chatTools: { threads: false, search: false } }),
-  ]) {
-    expect(chat).toContain('subagents are for reading and research only')
-    expect(chat).toContain('A subagent never edits, moves or deletes files in a project')
-    expect(chat).toContain('are threads, not subagents')
-  }
-  // A thread does not get the chat's rule.
-  expect(sessionGuidance({ ...base, chores: undefined })).not.toContain('subagents are for reading')
+  const managing = sessionGuidance({ ...base, orchestration: true })
+  expect(managing).toContain('call thread_done as your last step')
+  expect(managing).toContain('use thread_archive only when they ask')
 })
 
 it('tells a thread that pushing its own branch is not delivering it, where work lands through Deliver', () => {

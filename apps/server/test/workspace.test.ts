@@ -19,8 +19,8 @@ import { createDispatcher, type Services } from '../src/ipc'
 import { NO_PROJECT, type WorktreePlanEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import * as git from '../src/workspace/git'
+import { markConversationThread } from '../src/workspace/channelThreads'
 import { Workspace } from '../src/workspace/workspace'
-import { RAMU_CHAT } from '../src/workspace/ramuFolder'
 
 function sh(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -105,28 +105,6 @@ describe('project-free thread files', () => {
       expect(existsSync(cwd)).toBe(true)
       await dispatcher.invoke('files.delete', [task.id, binding.repoId, 'keep.txt'])
       expect(existsSync(join(cwd, 'keep.txt'))).toBe(false)
-    } finally {
-      dispatcher.close()
-    }
-  })
-
-  it('moves what Files deletes in Ramu’s chat to Ramu’s trash, so it can be undone', async () => {
-    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Chat', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
-    const binding = ws.fileBindings(chat.id)[0]!
-    const file = join(binding.cwd, `made by the chat ${Date.now()}.md`)
-    writeFileSync(file, 'Notes')
-    const dispatcher = createDispatcher(
-      { userData: join(tmp, 'profile'), send: () => {}, native: async () => undefined },
-      { workspace: ws } as Services,
-    )
-    try {
-      await dispatcher.invoke('files.delete', [chat.id, binding.repoId, file.slice(binding.cwd.length + 1)])
-      expect(existsSync(file)).toBe(false)
-      const [step] = ws.trash.steps(chat.id)
-      expect(step).toMatchObject({ kind: 'trash', count: 1 })
-      await ws.trash.undo(step!.id)
-      expect(readFileSync(file, 'utf8')).toBe('Notes')
     } finally {
       dispatcher.close()
     }
@@ -774,10 +752,19 @@ describe('threads that report to a chat', () => {
       expect(workspace.getTask(started.id).reportsTo).toBe(chat.id)
       expect(workspace.getTask(followed.id).reportsTo).toBe(chat.id)
       expect(workspace.getTask(alone.id).reportsTo).toBeUndefined()
-      // After a restart only Ramu's chat and its topics still take reports.
+      // After a restart only a chat app conversation's thread still takes reports.
       db.prepare("UPDATE agent_sessions SET state = 'restored' WHERE id = 'chat'").run()
       expect(workspace.getTask(started.id).reportsTo).toBeUndefined()
-      workspace.setAppState(RAMU_CHAT, chat.id)
+      markConversationThread(
+        db,
+        chat.id,
+        { id: 'tg', name: 'Telegram @ramu_bot' },
+        {
+          channelId: 'tg',
+          conversationId: '500',
+          thread: '',
+        },
+      )
       expect(workspace.getTask(started.id).reportsTo).toBe(chat.id)
       expect(workspace.getTask(followed.id).reportsTo).toBe(chat.id)
       // A stopped chat takes no report, so the thread tells the person itself.

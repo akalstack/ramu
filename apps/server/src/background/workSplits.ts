@@ -515,7 +515,7 @@ export class WorkSplits {
   private pending(chatTaskId: string, id: string): StoredSplit {
     const split = this.all()[id]
     if (!split) throw new Error('That card is no longer on this host.')
-    if (split.chatTaskId !== chatTaskId) throw new Error('Only the chat or thread that put this card up can change it.')
+    if (split.chatTaskId !== chatTaskId) throw new Error('Only the thread that put this card up can change it.')
     if (split.state !== 'proposed' || split.parts.some((part) => part.taskId || part.replied))
       throw new Error('The person already acted on this card, so it stays as it is.')
     return split

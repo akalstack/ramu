@@ -1,10 +1,4 @@
-import type {
-  ChannelMark,
-  ChannelTransport,
-  IncomingEvent,
-  IncomingMessage,
-  OutgoingOptions,
-} from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */

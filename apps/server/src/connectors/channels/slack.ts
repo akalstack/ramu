@@ -1,12 +1,6 @@
 import type { SocketFactory } from './discord'
 import { messageParts } from './telegram'
-import type {
-  ChannelMark,
-  ChannelTransport,
-  IncomingEvent,
-  IncomingMessage,
-  OutgoingOptions,
-} from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://slack.com/api'
 /** Slack truncates longer messages; a longer reply goes out in parts. */

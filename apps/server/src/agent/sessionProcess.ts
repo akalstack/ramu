@@ -462,8 +462,7 @@ export class SessionProcess {
         )
       return
     }
-    const explicitGoal =
-      takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
+    const explicitGoal = takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.host.toolConnection()?.(s)
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
@@ -529,9 +528,7 @@ export class SessionProcess {
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: !s.parentId && isChoreThread(this.db, s.taskId),
         orchestration:
-          !s.parentId &&
-          !isReadOnlyThread(this.db, s.taskId) &&
-          this.host.preferences()?.threadsStartThreads !== false,
+          !s.parentId && !isReadOnlyThread(this.db, s.taskId) && this.host.preferences()?.threadsStartThreads !== false,
         delivery: s.parentId ? null : (this.host.deliveryInstructions()?.(s) ?? null),
       }
       connection.instructions = sessionGuidance(sections)

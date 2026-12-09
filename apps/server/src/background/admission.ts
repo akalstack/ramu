@@ -31,7 +31,8 @@ export function agentsAtWork(
   inConversation: (taskId: string) => boolean,
 ): number {
   return sessions.filter(
-    (session) => !session.parentId && ['starting', 'running'].includes(session.state) && !inConversation(session.taskId),
+    (session) =>
+      !session.parentId && ['starting', 'running'].includes(session.state) && !inConversation(session.taskId),
   ).length
 }
 
