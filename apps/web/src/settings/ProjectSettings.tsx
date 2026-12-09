@@ -4,6 +4,7 @@ import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, ListTree, Sparkles, SquareTerminal } from '@/icons'
 import { Badge } from '@/components/ui/badge'
+import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
@@ -11,8 +12,10 @@ import { t, useLanguage } from '../i18n'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { ownHostId } from '../hosts'
 import { errorText } from '../lib/errors'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { newProjectRequest } from '../composer/newProjectDraft'
 import { askDelivery } from '../live/DeliveryDialogs'
 import { showThreads } from '../sidebar/threadFilters'
 import { ManageActionsDialog } from '../WindowActions'
@@ -289,7 +292,7 @@ function ProjectCardView({ row, actions, className }: { row: ProjectRow; actions
   )
 }
 
-/** Makes an empty project folder; the agent scaffolds it when the person starts a thread there. */
+/** Creates a named project and starts the first agent thread with the build prompt. */
 function NewProjectDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
@@ -297,10 +300,11 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const { viewOnly, canWrite } = useHostWriteAccess()
   const location = useProjectParent(host.id)
   const [name, setName] = useState('')
+  const [brief, setBrief] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const create = async () => {
-    if (!name.trim() || busy || !canWrite()) return
+    if (!name.trim() || !brief.trim() || busy || !canWrite()) return
     setBusy(true)
     setError(null)
     try {
@@ -308,9 +312,25 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
         name: name.trim(),
         ...(location.chosen ? { parent: location.chosen } : {}),
       })
+      const task = await host.invoke('tasks.create', {
+        projectId: project.id,
+        title: name.trim(),
+        mode: 'current',
+        requestId: crypto.randomUUID(),
+      })
+      const session = await host.invoke(
+        'agent.start',
+        task.id,
+        newProjectRequest({ name: name.trim() }, brief.trim(), null),
+        undefined,
+        [],
+        [],
+      )
       await ws.refresh()
+      queryClient.setQueryData(ipcQueryKeyOn(host.id, 'agent.get', session.id), session)
+      ws.openTask(task.id)
+      ws.openView(task.id, { kind: 'agent', sessionId: session.id })
       onClose()
-      // A new project asks once how its threads end, as one made from a thread does.
       askDelivery(host.id, project.id)
     } catch (e) {
       setError(errorText(e))
@@ -322,7 +342,7 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       title={t('New project')}
       confirmLabel={t('Create project')}
-      confirmDisabled={viewOnly || !name.trim()}
+      confirmDisabled={viewOnly || !name.trim() || !brief.trim()}
       busy={busy}
       error={error}
       onCancel={onClose}
@@ -341,6 +361,14 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
           onKeyDown={(event) => {
             if (event.key === 'Enter') void create()
           }}
+        />
+        <Textarea
+          value={brief}
+          maxLength={20_000}
+          aria-label={t('Describe what to build')}
+          placeholder={t('Describe what to build')}
+          onChange={(event) => setBrief(event.target.value)}
+          rows={4}
         />
         <ProjectParentField location={location} disabled={busy} />
         <p className="m-0 text-caption text-muted-foreground">

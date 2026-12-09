@@ -201,7 +201,7 @@ Agents see the same figures with `storage_status` and free space with `storage_f
 
 **Settings → Projects** (or **Manage projects** in the command menu) lists every project on every linked host, grouped by host with this one first. Each row shows the project's folder, its repositories (named when there are several), how many threads are open in it, and the other names and description agents see when they choose where to work. **Folder missing** marks a project whose folder isn't there now, such as a drive that isn't mounted. A host that isn't connected shows its projects as last seen, dimmed and read only.
 
-Each host has **Add project…** (an existing folder, as from the project switcher) and **New project…** (a name and where its empty folder goes; the agent scaffolds it from a thread prompt). Each project's **⋯** has the same entries as its menu beside the project switcher, plus:
+Each host has **Add project…** (an existing folder, as from the project switcher) and **New project…** (a name, what you want to build, and where its folder goes; the agent scaffolds it and starts the first thread). Each project's **⋯** has the same entries as its menu beside the project switcher, plus:
 
 - **Show its threads** opens the **Threads** list filtered to that project and host.
 - **Manage actions…** shows, hides, orders and edits the project's window bar actions.
