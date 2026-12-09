@@ -32,6 +32,7 @@ import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
+import { DeliveryCard } from './DeliveryCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { summarizeTools, toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { attachmentPreview } from '../runtime/attachmentPreviews'
@@ -1037,6 +1038,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
     case 'work-split':
       return <SplitCard splitId={item.splitId} computerId={chat.computerId} />
+    case 'delivery':
+      return <DeliveryCard entries={item.entries} />
     case 'review-draft':
       return <ReviewDraftCard item={item} chat={chat} />
     case 'test-device-wait':

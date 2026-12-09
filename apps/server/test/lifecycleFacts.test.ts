@@ -64,20 +64,24 @@ describe('LifecycleFactsService', () => {
     ).toEqual({})
   })
 
-  it('counts work delivered once its new commits are on the remote, on its own branch or pushed to main', async () => {
+  it('counts work delivered only once its new commits are on the remote base branch, not its own pushed branch', async () => {
     const { cwd } = worktree()
     const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
-    const facts = service(cwd, [])
+    const facts = service(cwd, [], undefined, 'main')
     expect(await facts.observe({ id: 't1' }, session)).toEqual({})
     writeFileSync(join(cwd, 'b.txt'), 'b\n')
     git(cwd, 'add', '.')
     git(cwd, 'commit', '-qm', 'fix')
-    expect(await facts.observe({ id: 't1' }, session)).toEqual({})
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
+    // Pushing the thread's own branch is not delivering it: Deliver still has it to take.
+    git(cwd, 'push', '-q', 'origin', 'HEAD:ramu/fix')
+    git(cwd, 'fetch', '-q', 'origin')
+    expect(await facts.observe({ id: 't1' }, session)).toEqual({ undelivered: { commits: 1 } })
     git(cwd, 'push', '-q', 'origin', 'HEAD:main')
     git(cwd, 'fetch', '-q', 'origin')
     const head = git(cwd, 'rev-parse', 'HEAD').trim()
     expect(await facts.observe({ id: 't1' }, session)).toEqual({
-      delivered: { via: 'pushed', commit: head.slice(0, 12), branch: 'ramu/fix' },
+      delivered: { via: 'pushed', commit: head.slice(0, 12), branch: 'main' },
     })
   })
 

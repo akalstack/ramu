@@ -8,6 +8,7 @@ import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import type { LiveCard } from '@ramu/shared/types/deploy'
+import type { DeliveryEntry } from '@ramu/shared/ship'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
   applyInlineUi,
@@ -604,6 +605,11 @@ export class AgentService {
   /** A thread an agent marked done, as a card with Undo where it was asked. */
   threadDone(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'thread-done' }>, 'kind'>): void {
     this.record(sessionId, { kind: 'thread-done', ...note })
+  }
+
+  /** A step of delivering the thread, kept in its transcript so the delivery reads there after a reload or elsewhere. */
+  deliveryStep(sessionId: string, deliveryId: string, entry: DeliveryEntry): void {
+    this.record(sessionId, { kind: 'delivery', deliveryId, entries: [entry] })
   }
 
   /** A request split across projects appears where it was asked as one card, read from the host by id. */

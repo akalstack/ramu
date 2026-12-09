@@ -37,7 +37,10 @@ export interface LifecycleDelivery {
   number?: number
   /** The delivered commit, short, for pushed or landed work. */
   commit?: string
-  /** The thread's branch for pushed work; the default branch it landed on for merged work without a pull request. */
+  /**
+   * The base branch pushed work reached (a push of the thread's own branch is not delivered); the default branch it
+   * landed on for merged work without a pull request.
+   */
   branch?: string
 }
 

@@ -1,5 +1,5 @@
 import { translate } from '@ramu/shared/i18n'
-import { deliveryChoices } from '@ramu/shared/ship'
+import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { createHash, randomUUID } from 'node:crypto'
 import { withUsableLogin } from '../providers/providerBinaries'
@@ -77,7 +77,7 @@ import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
-import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
+import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
@@ -476,6 +476,8 @@ interface DeliverAfterTurn {
   sessionId: string
   userSeq: number
   mode?: 'pr' | 'merge' | 'push'
+  /** Who asked; older wishes lack it and were the thread's own. */
+  by?: DeliveryRequester
 }
 
 /** How the refusals name what was asked: archiving the thread, or marking it done. */
@@ -530,7 +532,7 @@ const DONE_ACTION: ThreadAction = {
   ramuChat: 'Ramu’s chat and its topics are not marked done; the person closes a topic.',
 }
 
-const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
+const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. In a project that lands work on main through Deliver, delivered means landed on main: pushing the thread's own branch is not delivering it, and Ramu moves a thread to Done itself once it lands, so a thread there in line or with work main lacks is not marked done. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches the thread or chat that follows this one. Archiving is left to the person and Ramu's cleanup, which archives done threads later. Ramu's chat may mark any thread here done, and a thread may mark the threads it started done. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
 
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. Ramu’s chat manages this host, so it may message any thread here by threadId (from thread_list); it then follows that thread, whose reports come back to it, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
 
@@ -847,7 +849,7 @@ export class ThreadService {
   }
 
   /** The host's line to deliver, for `thread_deliver` and `thread_board`; set once the host has it. */
-  ship?: Pick<ShipService, 'deliver' | 'deliveryLine'>
+  ship?: Pick<ShipService, 'deliver' | 'deliveryLine' | 'deliveryPlace' | 'doneHold'>
 
   /** What the host's delivery line knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -1831,7 +1833,12 @@ ${ORCHESTRATOR_DECISIONS}`,
       ({ threadId, mode }) =>
         result(async () => {
           if (!this.ship) throw new Error('This host cannot deliver threads.')
-          const { task, own } = this.archivable(sessionId, threadId, DELIVER_ACTION)
+          const { caller, task, own } = this.archivable(sessionId, threadId, DELIVER_ACTION)
+          const by: DeliveryRequester = own
+            ? 'thread'
+            : this.workspace.getTask(caller.taskId).kind === 'ramu-chat'
+              ? 'ramu-chat'
+              : 'parent'
           const main = this.mainSession(task.id)
           // A thread at work delivers once its turn ends, whoever asked: its own agent, or the thread that started it.
           if (main && ['starting', 'running'].includes(main.state)) {
@@ -1839,13 +1846,14 @@ ${ORCHESTRATOR_DECISIONS}`,
               sessionId: main.id,
               userSeq: this.lastUserSeq(main.id),
               ...(mode ? { mode } : {}),
+              by,
             } satisfies DeliverAfterTurn)
             return own
               ? {
                   threadId: task.id,
                   queued: true,
                   next: 'Delivers when this turn ends; end your turn.',
-                  note: 'It is delivered as the person’s Deliver does, along the project’s deliver mode, with the same checks: what goes back to this thread (a conflict, failing checks, or a delivery that cannot start) arrives as a message. A later message from the person keeps it from delivering. A thread_done in this turn waits for the delivery to start.',
+                  note: 'It is delivered as the person’s Deliver does, along the project’s deliver mode, with the same checks: what goes back to this thread (a conflict, failing checks, or a delivery that cannot start) arrives as a message. A later message from the person keeps it from delivering. Landing on main moves it to Done by itself, so do not call thread_done for it.',
                 }
               : {
                   threadId: task.id,
@@ -1854,7 +1862,7 @@ ${ORCHESTRATOR_DECISIONS}`,
                   note: 'Delivered as the person’s Deliver does, with the same checks; what goes back (a conflict, failing checks, a delivery that cannot start) reaches that thread as a message. In merge and push mode, work it left uncommitted is committed as it lands. A message from the person to it, or a turn that fails or is stopped, keeps it from delivering.',
                 }
           }
-          const delivered = await this.ship.deliver(task.id, mode)
+          const delivered = await this.ship.deliver(task.id, mode, by)
           return {
             threadId: task.id,
             mode: delivered.mode,
@@ -2192,6 +2200,18 @@ ${ORCHESTRATOR_DECISIONS}`,
       }
     }
     if (own) {
+      // Where work lands through the line, done means landed on main: pushing its own branch is not delivering it.
+      const hold = await this.ship?.doneHold(task.id)
+      if (hold === 'delivering')
+        return {
+          marking: false,
+          threadId: task.id,
+          note: 'Not marked done: this thread is in the line to land on main, and Ramu moves it to Done once it lands. If it goes back with a conflict or failing checks, it stays open for you to fix. End your turn now with a short final message.',
+        }
+      if (hold === 'undelivered')
+        throw new Error(
+          'Not marked done: this project lands work on main through Deliver, and this thread’s branch has work main does not have yet. Pushing its own branch does not deliver it. End your turn: Ramu delivers it when its goal is verified, or call thread_deliver if the person asked to deliver it; it moves to Done once it lands.',
+        )
       this.afterTurn(caller.id, task.id, true)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
       return {
@@ -2544,6 +2564,8 @@ ${ORCHESTRATOR_DECISIONS}`,
         await this.deliverAfterTurn(taskId, wish)
         continue
       }
+      // A thread that joined the line this turn moves to Done once it lands, not before.
+      if (wish.done && (await this.ship?.doneHold(taskId).catch(() => null)) === 'delivering') continue
       try {
         await this.invoke(wish.done ? 'tasks.done' : 'tasks.archive', [taskId, true])
         this.changed()
@@ -2557,7 +2579,7 @@ ${ORCHESTRATOR_DECISIONS}`,
   private async deliverAfterTurn(taskId: string, wish: DeliverAfterTurn): Promise<void> {
     try {
       if (!this.ship) throw new Error('This host cannot deliver threads.')
-      await this.ship.deliver(taskId, wish.mode)
+      await this.ship.deliver(taskId, wish.mode, wish.by ?? 'thread')
       this.changed()
     } catch (error) {
       this.cancelArchive(taskId)
@@ -5022,7 +5044,8 @@ ${ORCHESTRATOR_DECISIONS}`,
           task.id !== chatTaskId &&
           !isRamuChat(task) &&
           task.status !== 'archived' &&
-          (state === 'done' ? !!task.doneAt : !task.doneAt),
+          // A thread in the line to land lists as active, delivering, until it lands.
+          (state === 'done') === shownDone({ doneAt: task.doneAt, delivery: this.ship?.deliveryPlace(task.id) }),
       )
       .filter((task) => after === undefined || task.lastActiveAt >= after)
       .filter((task) => !query || this.threadMatches(task, query.toLowerCase()))

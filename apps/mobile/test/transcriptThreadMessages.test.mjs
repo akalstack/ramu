@@ -61,3 +61,21 @@ test('a sent answer keeps its questions and answers, as on the desktop, even wit
   assert.ok(sent, 'the answer is drawn by the answered note, not a bare divider')
   assert.equal(parseAnswerMessage(sent.raw ?? sent.text)?.requestId, 'q-1')
 })
+
+test('a delivery draws as one card where it started, with every step since, as on the desktop', () => {
+  const step = (deliveryId, entry) => ({ kind: 'delivery', deliveryId, entries: [entry] })
+  const items = transcript([
+    step('d1', { step: 'requested', by: 'thread', at: 1 }),
+    { kind: 'text', text: 'Delivering now.', at: 2 },
+    step('d1', { step: 'queued', position: 2, at: 3 }),
+    step('d1', { step: 'landed', branch: 'main', commit: 'abc1234def', pushed: true, at: 4 }),
+  ])
+  assert.deepEqual(
+    items.map((item) => item.kind),
+    ['delivery', 'text'],
+  )
+  assert.deepEqual(
+    items[0].entries.map((entry) => entry.step),
+    ['requested', 'queued', 'landed'],
+  )
+})
