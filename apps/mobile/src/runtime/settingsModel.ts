@@ -324,14 +324,11 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.',
           words: 'thread title name rename automatic ai',
         },
-        {
-          kind: 'text',
-          path: 'hostDescription',
-          title: 'Describe this host',
-          help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
-          words: 'host description continue another computer gpu office',
-          maxLength: 80,
-        },
+      ],
+    },
+    {
+      title: 'Starting threads',
+      rows: [
         {
           kind: 'toggle',
           path: 'threadsStartThreads',
@@ -345,6 +342,14 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Keep a helper ready',
           help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
           words: 'helper warm model @ start faster memory idle second opinion review',
+        },
+        {
+          kind: 'text',
+          path: 'hostDescription',
+          title: 'Describe this host',
+          help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
+          words: 'host description continue another computer gpu office',
+          maxLength: 80,
         },
       ],
     },
@@ -406,7 +411,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   ],
   models: [
     {
-      title: 'Model selection',
+      title: 'Choosing a model',
       rows: [
         {
           kind: 'choice',
@@ -432,6 +437,28 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Tell me about new models',
           help: 'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.',
           words: 'new model notification notice announce',
+        },
+      ],
+    },
+    {
+      // The desktop's group of the same name, on its Models page.
+      title: 'Models for Ramu’s own work',
+      rows: [
+        {
+          kind: 'work-model',
+          path: 'intelligence.maintenanceModel',
+          alsoSets: ['commitModel', 'titleModel', 'asideModel'],
+          title: 'Background model',
+          help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
+          words: 'background model cheap tokens learning cleanup maintenance account',
+        },
+        {
+          kind: 'work-model',
+          path: 'titleModel',
+          advanced: true,
+          title: 'Title model',
+          help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
+          words: 'thread title name rename automatic ai model account login',
         },
       ],
     },
@@ -669,22 +696,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Maximum daily learning reviews. Each one uses model tokens.',
           words: 'maximum daily limit tokens learning',
           options: choice([1, 3, 5, 10, 20], (n) => count(Number(n))),
-        },
-        {
-          kind: 'work-model',
-          path: 'titleModel',
-          advanced: true,
-          title: 'Title model',
-          help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
-          words: 'thread title name rename automatic ai model account login',
-        },
-        {
-          kind: 'work-model',
-          path: 'intelligence.maintenanceModel',
-          alsoSets: ['commitModel', 'titleModel', 'asideModel'],
-          title: 'Background model',
-          help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
-          words: 'background model cheap tokens learning cleanup maintenance account',
         },
         {
           kind: 'work-model',

@@ -104,8 +104,8 @@ function AppearancePage() {
           value={openOnOf(drafts[OPEN_ON_KEY])}
           onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? value : '')}
           options={[
-            { key: 'threads', label: say('Threads') },
             { key: 'last', label: say('Where you left off') },
+            { key: 'threads', label: say('Threads') },
           ]}
         />
       </Card>

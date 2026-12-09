@@ -7,7 +7,8 @@ import { SETTINGS_FORM_CLASS } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 import { AutonomySettings } from './AutonomySettings'
 
-export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
+/** Settings → Threads: sending messages, how threads start other threads, and what happens while agents work. */
+export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
   const toggleProps = { draft, onChange, busy }
   const setIntelligence = (intelligence: typeof draft.intelligence) => onChange({ ...draft, intelligence })
   return (
@@ -42,21 +43,7 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         title="Include open tabs as context"
         description="Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included."
       />
-      <SettingsGroupTitle>{t('While agents work')}</SettingsGroupTitle>
-      <SettingsRow setting="hostDescription" className="settings-stack">
-        <SettingsLabel
-          title={t('Describe this host')}
-          help={t(
-            'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
-          )}
-        />
-        <Input
-          aria-label={t('Describe this host')}
-          maxLength={80}
-          value={draft.hostDescription}
-          onChange={(event) => onChange({ ...draft, hostDescription: event.target.value })}
-        />
-      </SettingsRow>
+      <SettingsGroupTitle>{t('Starting threads')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}
         setting="threadsStartThreads"
@@ -95,6 +82,21 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         title="Keep a helper ready"
         description="Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory."
       />
+      <SettingsRow setting="hostDescription" className="settings-stack">
+        <SettingsLabel
+          title={t('Describe this host')}
+          help={t(
+            'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
+          )}
+        />
+        <Input
+          aria-label={t('Describe this host')}
+          maxLength={80}
+          value={draft.hostDescription}
+          onChange={(event) => onChange({ ...draft, hostDescription: event.target.value })}
+        />
+      </SettingsRow>
+      <SettingsGroupTitle>{t('While agents work')}</SettingsGroupTitle>
       <ToggleRow
         {...toggleProps}
         setting="liveViewDesktop"
@@ -129,8 +131,6 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
 
       <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
       <SettingsAdvanced>
-        <SettingsGroupTitle>{t('Thread history')}</SettingsGroupTitle>
-
         <SettingsRow setting="cleanupArchivedDays">
           <SettingsLabel
             title={t('Delete archived threads after')}

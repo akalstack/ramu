@@ -30,7 +30,7 @@ import { SettingsThreadContext } from './settingsField'
 import { AccessSettings, ProviderFallbackSettings } from './AccessSettings'
 import { EnvironmentSettings, useProviderEnvironment } from './EnvironmentSettings'
 import { AppearanceSettings } from './AppearanceSettings'
-import { ChatsSettings } from './ChatsSettings'
+import { ThreadsSettings } from './ThreadsSettings'
 import { GHOST_BUTTON_CLASS, RESET_KEYS, SETTINGS_FORM_CLASS } from './constants'
 import { EditorSettings } from './EditorSettings'
 import { BrowserSettings } from './BrowserSettings'
@@ -350,7 +350,7 @@ export function SettingsPanel({
                 {page === 'review' && <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />}
                 {page === 'threads' && (
                   <>
-                    <ChatsSettings {...draftProps} />
+                    <ThreadsSettings {...draftProps} />
                     <div className={SETTINGS_FORM_CLASS}>
                       <VoiceSettings />
                     </div>

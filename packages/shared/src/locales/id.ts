@@ -1320,6 +1320,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reviews per day': 'Tinjauan per hari',
   'Save automatically': 'Simpan otomatis',
   'Sending messages': 'Mengirim pesan',
+  'Starting threads': 'Memulai thread',
+  'Choosing a model': 'Memilih model',
   'Token efficiency': 'Efisiensi token',
   'Caps background reviews to limit token use.': 'Membatasi tinjauan latar belakang agar pemakaian token terkendali.',
   'Review now': 'Tinjau sekarang',
