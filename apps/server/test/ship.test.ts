@@ -674,6 +674,32 @@ describe('delivering every finished thread', () => {
     expect(texts().at(-1)).toContain('Ramu delivered')
   })
 
+  it('keeps a thread in line without handing it anything when only main is in the way, and tries again later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+      const reason = 'main itself needs attention: they conflict in readme.md'
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: { kind: 'wait', reason } }))
+      await ship.goalCompleted('session')
+      await settle()
+      expect(enqueue).not.toHaveBeenCalled()
+      expect(marked).toEqual([])
+      expect(ship.deliveryReturn('task')).toBeNull()
+      expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+      expect(noted().slice(-2)).toMatchObject([{ step: 'blocked', reason }, { step: 'queued' }])
+      // Not before its time comes round.
+      await settle()
+      expect(landBatch).toHaveBeenCalledTimes(1)
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('d00d') }))
+      vi.setSystemTime(Date.now() + 61_000)
+      await settle()
+      expect(landBatch).toHaveBeenCalledTimes(2)
+      expect(texts().at(-1)).toContain('Ramu delivered')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('lands threads waiting in one repository as one batch, and hands back only the one at fault', async () => {
     ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
     const second = { ...session, id: 'second', taskId: 'task2' }

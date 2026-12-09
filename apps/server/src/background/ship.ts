@@ -85,6 +85,9 @@ const CI_TIMEOUT = 90 * 60_000
 const CI_NO_CHECKS = 5 * 60_000
 /** Files that tell a repository runs CI on pushes, as each Git host names them. */
 const CI_FILES = ['.github/workflows', '.gitlab-ci.yml', 'azure-pipelines.yml', 'bitbucket-pipelines.yml']
+/** How long a line waits before trying again when main moved or needs attention, doubling each try up to the cap. */
+const WAIT_FIRST = 60_000
+const WAIT_CAP = 30 * 60_000
 
 /** A thread waiting in its repositories' line to land on main. */
 interface QueueEntry {
@@ -100,6 +103,8 @@ interface QueueEntry {
   returned?: { at: number; started: boolean }
   /** Times the thread was handed a fix; past the project's check-fixing rounds the person is asked. */
   returns: number
+  /** Main moved under it or needs attention itself: it stays in line and tries again after `until`. */
+  waiting?: { until: number; reason: string; tries: number }
   /** Names this time in line, so its steps in the thread's transcript read as one delivery. Older entries lack it. */
   deliveryId?: string
 }
@@ -824,7 +829,13 @@ export class ShipService implements ShipRounds {
         )
       else if (state === 'idle' && entry.returned.started) {
         this.clearReturn(entry.taskId)
-        const again: QueueEntry = { ...entry, returned: undefined, at: Date.now(), deliveryId: randomUUID() }
+        const again: QueueEntry = {
+          ...entry,
+          returned: undefined,
+          waiting: undefined,
+          at: Date.now(),
+          deliveryId: randomUUID(),
+        }
         this.saveQueue([...queue.filter((candidate) => candidate !== entry), again])
         this.noteQueued(again, true)
       }
@@ -915,6 +926,7 @@ export class ShipService implements ShipRounds {
     }
     for (const entry of waiting) {
       if (this.steps.has(entry.taskId)) continue
+      if (entry.waiting && entry.waiting.until > Date.now()) continue
       const lanes = this.lanes(entry)
       if (lanes.some((lane) => this.landing.has(lane))) continue
       // First come, first served: an earlier thread in any of its repositories goes first.
@@ -1239,6 +1251,24 @@ export class ShipService implements ShipRounds {
     this.report(entry, run, results)
   }
 
+  /**
+   * Keeps a thread in line when nothing is wrong with its branch, only with main, so it is not handed work it cannot
+   * do; it tries again later, less often the longer main stays stuck.
+   */
+  private hold(entry: QueueEntry, reason: string): void {
+    const current = this.queue().find((candidate) => candidate.sessionId === entry.sessionId)
+    if (!current) return
+    const tries = (current.waiting?.tries ?? 0) + 1
+    const until = Date.now() + Math.min(WAIT_CAP, WAIT_FIRST * 2 ** (tries - 1))
+    if (current.waiting?.reason !== reason) this.note(entry, { step: 'blocked', reason })
+    this.saveQueue(
+      this.queue().map((candidate) =>
+        candidate.sessionId === entry.sessionId ? { ...candidate, waiting: { until, reason, tries } } : candidate,
+      ),
+    )
+    this.noteQueued({ ...current, waiting: { until, reason, tries } })
+  }
+
   /** Tells a thread how its landing went, and keeps it in line for a fix or lets it go. */
   private report(entry: QueueEntry, run: ShipRun, results: Landing[], how: { batch?: boolean } = {}): void {
     const leave = () => this.saveQueue(this.queue().filter((candidate) => candidate.sessionId !== entry.sessionId))
@@ -1284,6 +1314,10 @@ export class ShipService implements ShipRounds {
       return
     }
     const result = failed.result
+    if (result.kind === 'wait') {
+      this.hold(entry, result.reason)
+      return
+    }
     // Work that went back to the thread is not done, even if something marked it done while it waited in line.
     void this.reopen(entry.taskId)
     if (result.kind === 'blocked') {
