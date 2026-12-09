@@ -33,7 +33,6 @@ import {
   ArrowDown,
   CircleArrowUp,
   Folder,
-  FolderGit2,
   GitBranch,
   GitFork,
   GitCompareArrows,
@@ -958,8 +957,6 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   }
   const live = git?.chatId === chat.id ? git : undefined
   const branch = live?.branch ?? chat.branch
-  // A thread on the project's own checkout shares it with every other such thread.
-  const sharedCheckout = chat.mode === 'current' && !!branch
   // The thread's state in the one status language, first in the header's line, as on the desktop.
   const headerStatus = chat.pending
     ? null
@@ -1221,7 +1218,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   const hostName = computer?.name ?? tr('Host unavailable')
   const hostStatus =
     computer?.status === 'online' ? tr('Online') : computer?.status === 'connecting' ? tr('Connecting…') : tr('Offline')
-  const severalHosts = shown.computers.length > 1
+  const hostOnline = computer?.status === 'online'
   const submenus: Record<string, import('../../../components/Screen').HeaderMenuAction['submenu']> = {
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
@@ -1413,58 +1410,30 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
             title={chat.title}
             subtitle={
               chat.projectId !== STANDALONE ? (
-                // The one line that tells threads apart: the project, then the host when there is more than one, else where
-                // its changes land: its own worktree's branch, or the shared checkout other threads may also change. The
-                // rest (identity, branch, model, origin) is in the details the title opens.
+                // One short line: the thread's state and its project. Branch, host, checkout, model and origin are in the
+                // details the title opens; the host is named here only while it is not reachable, since that blocks work.
                 <View
                   accessible
                   accessibilityLabel={
-                    severalHosts
-                      ? tr('Project {0} on {1}', { 0: project ?? '', 1: hostName })
-                      : sharedCheckout
-                        ? tr('Project {0}, shared checkout', { 0: project ?? '' })
-                        : branch
-                          ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
-                          : tr('Project {0}', { 0: project ?? '' })
+                    hostOnline
+                      ? tr('Project {0}', { 0: project ?? '' })
+                      : tr('Project {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
                   }
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
                 >
                   {headerGlyph}
-                  {chat.startedFrom ? <GitFork size={11} color={c.text2} /> : null}
                   {projectEntry ? <ProjectIcon project={projectEntry} size={14} /> : null}
                   <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {project}
                   </T>
-                  {severalHosts ? (
+                  {hostOnline ? null : (
                     <>
-                      <Monitor size={11} color={c.text2} />
+                      <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
                       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                         {hostName}
                       </T>
                     </>
-                  ) : sharedCheckout ? (
-                    <>
-                      <FolderGit2 size={11} color={c.text2} />
-                      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                        {tr('Shared checkout')}
-                      </T>
-                    </>
-                  ) : branch ? (
-                    <>
-                      <GitBranch size={11} color={c.text2} />
-                      <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                        {branch}
-                      </T>
-                      {live?.changed ? (
-                        <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
-                          {tr('{0} changed', { 0: live.changed })}
-                        </T>
-                      ) : null}
-                    </>
-                  ) : null}
-                  <View accessible accessibilityLabel={`${hostName} · ${hostStatus}`}>
-                    <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
-                  </View>
+                  )}
                 </View>
               ) : (
                 <View
