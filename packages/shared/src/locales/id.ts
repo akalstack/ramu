@@ -1575,6 +1575,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Same as above': 'Sama seperti di atas',
   'Raise limit': 'Naikkan batas',
   'Resume goal': 'Lanjutkan goal',
+  'Reply to continue the goal': 'Balas untuk melanjutkan goal',
   'Clear goal': 'Hapus goal',
   'Clear this goal?': 'Hapus goal ini?',
   'The thread stops working toward it on its own. Its messages and changes stay; start another with /goal.':

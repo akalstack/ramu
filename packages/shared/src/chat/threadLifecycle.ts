@@ -26,6 +26,13 @@ export type LifecycleWait =
   /** Its place in its repository's line to deliver, and the step under way once it is first. */
   | { on: 'delivery'; position: number; step?: DeliveryStep }
 
+/**
+ * Whether a wait asks something of the person. A goal they paused waits for them too, but on their own choice: it
+ * shows as paused with Resume, and nothing counts it as needing them.
+ */
+export const asksPerson = (wait: LifecycleWait | undefined | null): boolean =>
+  wait?.on === 'person' && wait.why !== 'goal-paused'
+
 /** How a run that no longer works ended. */
 export type LifecycleOutcome = 'finished' | 'failed' | 'stopped'
 
@@ -253,7 +260,7 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
       return { label: 'Verified', tone: 'good' }
     case 'waiting':
       if (!wait) return { label: 'Waiting', tone: 'quiet' }
-      if (wait.on === 'person') return { label: PERSON_LABELS[wait.why], tone: 'person' }
+      if (wait.on === 'person') return { label: PERSON_LABELS[wait.why], tone: asksPerson(wait) ? 'person' : 'quiet' }
       if (wait.on === 'thread')
         return wait.title
           ? { label: 'Waiting on "{0}"', values: { 0: wait.title }, tone: 'quiet' }
@@ -297,18 +304,26 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
 }
 
 /** The one next action a thread's header offers, the same on the desktop and the phone. */
-export type NextAction = 'answer' | 'resume' | 'review' | 'deliver' | 'open-pr' | 'archive'
+export type NextAction = 'answer' | 'reply' | 'continue' | 'resume' | 'review' | 'deliver' | 'open-pr' | 'archive'
+
+const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextAction> = {
+  approval: 'answer',
+  input: 'answer',
+  // A blocked goal waits on an answer or an outside change: a message to the thread says it and resumes the goal.
+  'goal-blocked': 'reply',
+  'turn-limit': 'continue',
+  'goal-paused': 'resume',
+}
 
 /**
- * What the person does next: answer an approval or question the thread asks, resume a goal that stopped (blocked,
- * paused or at its turn limit, which has nothing to answer), deliver committed work its base branch does not hold yet,
+ * What the person does next: answer an approval or question the thread asks, reply to a blocked goal, continue a goal
+ * at its turn limit, resume one they paused, deliver committed work its base branch does not hold yet,
  * review a finished change, open the pull request it delivered to, or archive work that landed. Null while it works,
  * waits in the line to deliver or waits on something else. `hasChanges` says whether the thread has work of its own to
  * review or deliver.
  */
 export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): NextAction | null {
-  if (lifecycle.waiting?.on === 'person')
-    return lifecycle.waiting.why === 'approval' || lifecycle.waiting.why === 'input' ? 'answer' : 'resume'
+  if (lifecycle.waiting?.on === 'person') return PERSON_NEXT[lifecycle.waiting.why]
   if (lifecycle.waiting?.on === 'delivery') return null
   const openPullRequest = lifecycle.delivered?.via === 'pull-request' && !!lifecycle.delivered.url
   const resting =
@@ -327,6 +342,8 @@ export function nextAction(lifecycle: ThreadLifecycle, hasChanges: boolean): Nex
 /** The next action's button words. */
 export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   answer: 'Answer',
+  reply: 'Reply',
+  continue: 'Continue',
   resume: 'Resume goal',
   review: 'Review changes',
   deliver: 'Deliver',

@@ -111,6 +111,8 @@ export function ThreadInfoSheet({
     : nextAction(lifecycle, !!chat.branch || !!chat.lifecycle?.verified || !!chat.pullRequest)
   const NEXT_ICONS: Record<NextAction, LucideIcon> = {
     answer: MessageCircle,
+    reply: MessageCircle,
+    continue: Play,
     resume: Play,
     review: FileDiff,
     deliver: GitMerge,
@@ -119,14 +121,15 @@ export function ThreadInfoSheet({
   }
   const act = (action: NextAction) => {
     if (action === 'review') return onReview?.()
-    if (action === 'resume') return store.toggleGoal(chat.id)
+    if (action === 'resume' || action === 'continue') return store.toggleGoal(chat.id)
     if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
     if (action === 'archive') return void commands.toggleArchive()
     if (action === 'deliver')
       void store
         .invoke(chat.computerId, 'threads.deliver', chat.taskId)
         .catch((error: unknown) => showError(error as string, { again: true }))
-    // Answer: the sheet closes onto the thread, where the question waits.
+    // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message
+    // resumes a blocked goal.
   }
   const line = chat.delivery
     ? store.chats

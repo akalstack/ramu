@@ -66,7 +66,7 @@ export function chatTarget(chat: NeedsYouChat, kind: 'blocker' | 'failure' | 'pu
 
 /** Why a thread is waiting on the person, in the order a person would act on it. */
 export type NeedsYouBlockerKind =
-  'approval' | 'connector' | 'question' | 'verification-failed' | 'goal-blocked' | 'turn-limit' | 'goal-paused'
+  'approval' | 'connector' | 'question' | 'verification-failed' | 'goal-blocked' | 'turn-limit'
 
 export interface NeedsYouBlocker {
   kind: NeedsYouBlockerKind
@@ -80,7 +80,8 @@ export interface NeedsYouBlocker {
 
 /**
  * What a waiting thread needs from the person: the first of an open request (approval before connector sign-in before a
- * question), a failed completion check, a blocked goal, the turn limit or a pause. Null when nothing is asked of them.
+ * question), a failed completion check, a blocked goal or the turn limit. Null when nothing is asked of them; a goal the
+ * person paused waits on their own choice, so it is not asked of them either.
  * Derived from the same fields `buildNeedsYou` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
  */
 export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
@@ -101,7 +102,6 @@ export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
     return { kind: 'verification-failed', ...detail }
   if (goal?.status === 'blocked') return { kind: 'goal-blocked', ...detail }
   if (goal?.status === 'turn-limit') return { kind: 'turn-limit' }
-  if (goal?.status === 'paused' && !goalContinues(goal)) return { kind: 'goal-paused' }
   return chat.status === 'needs-input' ? { kind: 'question', count: 1 } : null
 }
 
@@ -112,7 +112,6 @@ const BLOCKER_ORDER: NeedsYouBlockerKind[] = [
   'verification-failed',
   'goal-blocked',
   'turn-limit',
-  'goal-paused',
 ]
 
 /**
@@ -146,7 +145,6 @@ const TALLY_PHRASES: Record<NeedsYouBlockerKind, string> = {
   'verification-failed': '{0} failed a goal check',
   'goal-blocked': '{0} are blocked',
   'turn-limit': '{0} reached the turn limit',
-  'goal-paused': '{0} are paused',
 }
 
 /** The tally as one line, each phrase translated by the caller's own `translate` (they register the same sources). */
@@ -233,8 +231,7 @@ export function buildNeedsYou(input: {
       chat.status === 'needs-input' ||
       !!chat.inputSummary?.count ||
       goal?.status === 'blocked' ||
-      goal?.status === 'turn-limit' ||
-      (goal?.status === 'paused' && !goalContinues(goal))
+      goal?.status === 'turn-limit'
     )
   }
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt

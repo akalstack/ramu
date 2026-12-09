@@ -416,7 +416,9 @@ export class GoalManager {
       reason:
         report.status === 'limited'
           ? `${providerName(driver.provider)} reached its token budget for this goal. Resume to allow more, or raise this goal's limit.`
-          : `${providerName(driver.provider)} paused its own goal${report.reason ? `: ${report.reason}` : '.'} Send a message or resume the goal to continue.`,
+          : report.status === 'blocked'
+            ? `${providerName(driver.provider)} says the goal is blocked${report.reason ? `: ${report.reason}` : '.'} Reply with what it needs to continue.`
+            : `${providerName(driver.provider)} paused its own goal${report.reason ? `: ${report.reason}` : '.'} Reply or resume the goal to continue.`,
       updatedAt: Date.now(),
     })
   }
@@ -437,11 +439,12 @@ export class GoalManager {
     }
     void driver.control.clear().catch(() => {})
     if (own || report.status !== 'active' || !goal || goal.status !== 'active') return
+    // Blocked rather than paused: the person did not stop it, so it waits in Needs you until they reply or resume it.
     this.saveGoal(id, {
       ...goal,
-      status: 'paused',
-      pausedBy: 'user',
-      reason: `${providerName(driver.provider)} started a goal of its own that Ramu did not set. Ramu cleared it and paused this goal; resume it to continue.`,
+      status: 'blocked',
+      pausedBy: undefined,
+      reason: `${providerName(driver.provider)} started a goal of its own that Ramu did not set. Ramu cleared it and stopped this goal; reply or resume it to continue.`,
       updatedAt: Date.now(),
     })
   }
@@ -451,9 +454,9 @@ export class GoalManager {
     this.releaseNative(id, true)
     this.saveGoal(id, {
       ...goal,
-      status: 'paused',
-      pausedBy: 'user',
-      reason: `${reason} Ramu stopped it and paused the goal; resume it to continue.`,
+      status: 'blocked',
+      pausedBy: undefined,
+      reason: `${reason} Ramu stopped it; reply or resume the goal to continue.`,
       updatedAt: Date.now(),
     })
   }

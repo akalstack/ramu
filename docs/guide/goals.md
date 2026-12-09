@@ -75,4 +75,6 @@ When two continuations in a row change nothing, the goal stops as **No progress*
 
 ## Paused or waiting
 
-**Goal paused** means you paused it. It never resumes by itself. A pause you undo within two minutes, before the agent does anything, leaves no line in the thread, and a goal you reword before work starts shows once as **Goal set** with its final wording. **Limit reached · resumes …** means a provider limit. The goal continues at the reset, unless auto-resume is off.
+**Goal paused** means you paused it. It never resumes by itself, and since it waits on your own choice it stays out of **Needs you**: the thread's header offers **Resume goal**. A pause you undo within two minutes, before the agent does anything, leaves no line in the thread, and a goal you reword before work starts shows once as **Goal set** with its final wording. **Limit reached · resumes …** means a provider limit. The goal continues at the reset, unless auto-resume is off.
+
+**Goal blocked** means the agent, or the provider's own `/goal` loop, stopped because it needs an answer or an outside change, or Ramu stopped a loop that misbehaved. It waits in **Needs you** with the reason and a reply box, and the header offers **Reply**: your message goes to the thread and resumes the goal. A goal **at its turn limit** waits there too, with **Continue**, which starts a fresh count, and **Mark done**.

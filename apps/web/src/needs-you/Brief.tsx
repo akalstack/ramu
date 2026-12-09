@@ -14,6 +14,7 @@ import { lowMemoryDetail } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
+import { Textarea } from '@/components/ui/textarea'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -48,8 +49,6 @@ export function blockerLabel(blocker: NeedsYouBlocker): string {
       return blocker.reason ? t('Goal blocked: {0}', { 0: blocker.reason }) : t('Goal blocked')
     case 'turn-limit':
       return t('Goal reached its turn limit')
-    case 'goal-paused':
-      return t('Goal paused')
   }
 }
 
@@ -125,6 +124,15 @@ function BriefRowView({
   // In the detail pane the open question or form is the whole step: it shows the request once, with its own options,
   // Send and Dismiss, so nothing beside it repeats them.
   const answering = detail && !!request
+  // A goal's own stops: a blocked goal resumes when the person's reply reaches the thread; one at its turn limit
+  // continues with a fresh count or finishes with the thread.
+  const goal =
+    row.kind === 'blocker' && row.chat.sessionId
+      ? { sessionId: row.chat.sessionId, taskId: row.chat.taskId, kind: row.blocker.kind }
+      : null
+  const goalSession = goal?.sessionId ?? null
+  const blockedGoal = goal?.kind === 'goal-blocked'
+  const atTurnLimit = goal?.kind === 'turn-limit'
   const actions =
     viewOnly || answering ? null : row.kind === 'failure' ? (
       <>
@@ -166,6 +174,28 @@ function BriefRowView({
     ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
       <Button size="xs" disabled={!online} onClick={open}>
         {t('Request review')}
+      </Button>
+    ) : goal && atTurnLimit ? (
+      <>
+        <Button
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => invoke('agent.goal.control', goal.sessionId, 'resume'))}
+        >
+          {t('Continue')}
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => finishThreads(invoke, [goal.taskId]))}
+        >
+          {t('Mark done')}
+        </Button>
+      </>
+    ) : blockedGoal && !detail ? (
+      <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
+        {expanded ? t('Hide') : t('Reply')}
       </Button>
     ) : request?.kind === 'approval' ? (
       <Button
@@ -233,7 +263,57 @@ function BriefRowView({
       actions={actions || null}
     >
       {expanded && request && <PendingInput sessionId={request.sessionId} taskId={content.taskId} />}
+      {expanded && blockedGoal && !viewOnly && (
+        <GoalReply sessionId={goalSession!} disabled={disabled} onSent={(sent) => run(() => sent)} />
+      )}
     </NeedsYouRow>
+  )
+}
+
+/**
+ * The reply a blocked goal waits for, sent to its thread as the person's message, which resumes the goal there. The
+ * agent's reason is the row's line above it, so the box asks nothing of its own.
+ */
+function GoalReply({
+  sessionId,
+  disabled,
+  onSent,
+}: {
+  sessionId: string
+  disabled: boolean
+  onSent: (sent: Promise<unknown>) => void
+}) {
+  const { invoke } = useHost()
+  const [text, setText] = useState('')
+  const send = () => {
+    const message = text.trim()
+    if (!message || disabled) return
+    onSent(invoke('agent.submit', sessionId, message, 'queue', [], []).then(() => setText('')))
+  }
+  return (
+    <div className="mt-2 flex max-w-[560px] flex-col gap-2">
+      <Textarea
+        className="min-h-[64px] resize-y"
+        rows={2}
+        maxLength={100_000}
+        value={text}
+        placeholder={t('Reply to continue the goal')}
+        aria-label={t('Reply to continue the goal')}
+        disabled={disabled}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            send()
+          }
+        }}
+      />
+      <div>
+        <Button size="sm" disabled={disabled || !text.trim()} onClick={send}>
+          {t('Send')}
+        </Button>
+      </div>
+    </div>
   )
 }
 

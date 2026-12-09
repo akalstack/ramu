@@ -49,7 +49,8 @@ it('keeps unfinished goals out of Completed between turns and offers held goals 
   })
   const result = buildNeedsYou({ chats, now })
   expect(result.running.map((item) => item.taskId)).toEqual(['active', 'limit'])
-  expect(result.waiting.map((item) => item.taskId)).toEqual(['paused', 'blocked', 'turn-limit'])
+  // A goal the person paused waits on their own choice, so it is neither waiting on them nor completed.
+  expect(result.waiting.map((item) => item.taskId)).toEqual(['blocked', 'turn-limit'])
   expect(result.completed.map((item) => item.taskId)).toEqual(['completed'])
 })
 
@@ -306,7 +307,8 @@ it('says what a waiting thread needs: requests first (approval, connector, quest
     needsYouBlocker({ ...base, goalState: { status: 'blocked', verificationFailed: true, reason: 'tests failed' } }),
   ).toEqual({ kind: 'verification-failed', reason: 'tests failed' })
   expect(needsYouBlocker({ ...base, goalState: { status: 'turn-limit' } })).toEqual({ kind: 'turn-limit' })
-  expect(needsYouBlocker({ ...base, goalState: { status: 'paused' } })).toEqual({ kind: 'goal-paused' })
+  // A goal the person paused waits on their own choice, not on them.
+  expect(needsYouBlocker({ ...base, goalState: { status: 'paused', pausedBy: 'user' } })).toBeNull()
 })
 
 it('gives no blocker for a thread that is not waiting, and a generic question when only the status says so', () => {
@@ -471,7 +473,7 @@ it('marks each Brief row by how serious it is, the same on every device', () => 
     mark: 'goal',
     tone: 'bad',
   })
-  expect(look({ kind: 'blocker', chat: chat('host'), blocker: { kind: 'goal-paused' } }).tone).toBe('warn')
+  expect(look({ kind: 'blocker', chat: chat('host'), blocker: { kind: 'turn-limit' } }).tone).toBe('warn')
 })
 
 it('leads Learned with reviews waiting for Apply on the hosts in scope, and counts them on the tab', () => {

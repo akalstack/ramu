@@ -3,7 +3,7 @@ import { ordinal, type TranslationValues } from '../i18n'
 import type { DeliveryPlace } from '../ship'
 import { checkLabelParts, claimLine, WORK_CHECK_LABELS, type WorkCheck } from '../workCards'
 import type { StatusKind } from '../tokens'
-import { landedLine, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
+import { asksPerson, landedLine, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
 type Say = (text: string, values?: TranslationValues) => string
@@ -143,7 +143,7 @@ export function shortReport(reported: Report, say: Say): ShortReport {
  */
 export function reportNeedsYou(report: Report): boolean {
   if (report.outcome === 'failed' || report.outcome === 'cancelled' || report.outcome === 'needs-input') return true
-  if (report.lifecycle?.state === 'waiting' && report.lifecycle.waiting?.on === 'person') return true
+  if (report.lifecycle?.state === 'waiting' && asksPerson(report.lifecycle.waiting)) return true
   return (report.checks ?? []).some((check) => check.verdict === 'failed')
 }
 
@@ -243,7 +243,7 @@ export interface ReportLive {
 export function reportState(report: Report, live?: ReportLive | null): ReportState {
   const lifecycle = live?.lifecycle
   if (lifecycle) {
-    if (lifecycle.waiting?.on === 'person') return 'needs-you'
+    if (asksPerson(lifecycle.waiting)) return 'needs-you'
     if (lifecycle.state === 'running' && !lifecycle.outcome) return 'working'
     if (lifecycle.state === 'waiting' || lifecycle.state === 'queued') return 'waiting'
   }

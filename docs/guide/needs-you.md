@@ -84,7 +84,7 @@ Choosing an issue shows it beside the list: its key, status, project, descriptio
 It has three tabs:
 
 - **Waiting** lists what waits on you in four groups, most urgent first:
-  - **Decide**: questions, approvals and connector sign-ins, threads held by cleanup, goals that are blocked, paused or at their turn limit, a host low on memory or [disk space](working-with-agents.md#disk-space), and reminders that are due.
+  - **Decide**: questions, approvals and connector sign-ins, threads held by cleanup, goals that are blocked (with the reason and a reply box that resumes the goal) or at their turn limit (with **Continue** and **Mark done**), but not goals you paused yourself, a host low on memory or [disk space](working-with-agents.md#disk-space), and reminders that are due.
   - **Failed**: failed threads you haven't opened and goals that failed their check, threads stuck on an offline host, and live apps that are down.
   - **Ready for review**: pull requests waiting on you (replies ready to send, ready to merge, in conflict, or with nobody asked to review), and what a [pinned page](artifacts.md#pinned-pages) raised.
   - **Gone quiet**: what started and then stalled ([below](#gone-quiet-later-and-learned)).

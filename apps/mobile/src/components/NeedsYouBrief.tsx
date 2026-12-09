@@ -2,7 +2,7 @@ import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pul
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, TextInput, View } from 'react-native'
 import {
   CircleAlert,
   GitMerge,
@@ -145,29 +145,46 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       () => invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, false, undefined, 'once'),
       `answer:${request.requestId}`,
     )
+  const markDone = (
+    <Button
+      kind="secondary"
+      title={say('Mark done')}
+      disabled={off}
+      onPress={() =>
+        act(
+          { doneAt: Date.now() },
+          async () => {
+            const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
+            if (!finish) throw new ActionCancelled()
+            await invoke(hostId, 'tasks.done', ...finish(taskId))
+          },
+          'done',
+        )
+      }
+    />
+  )
   const failureActions = (
     <>
       <Button title={say('Retry')} disabled={off} onPress={() => run(() => retryThread(invoke, { hostId, taskId }))} />
+      {markDone}
+    </>
+  )
+  // A goal at its turn limit continues with a fresh count or finishes with the thread; a blocked one waits for a reply.
+  const goalKind = row.kind === 'blocker' ? row.blocker.kind : null
+  const turnLimitActions = (
+    <>
       <Button
-        kind="secondary"
-        title={say('Mark done')}
-        disabled={off}
-        onPress={() =>
-          act(
-            { doneAt: Date.now() },
-            async () => {
-              const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
-              if (!finish) throw new ActionCancelled()
-              await invoke(hostId, 'tasks.done', ...finish(taskId))
-            },
-            'done',
-          )
-        }
+        title={say('Continue')}
+        disabled={off || !chat}
+        onPress={() => chat && run(async () => store.toggleGoal(chat.id))}
       />
+      {markDone}
     </>
   )
   const actions = viewOnly ? null : row.kind === 'failure' ? (
     failureActions
+  ) : goalKind === 'turn-limit' ? (
+    turnLimitActions
   ) : row.kind === 'low-memory' ? (
     row.memory.low.idleThreads.length ? (
       <Button
@@ -227,7 +244,45 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     go,
     allow,
     deny,
+    goalKind,
+    run,
   }
+}
+
+/**
+ * The reply a blocked goal waits for, sent to its thread as the person's message, which resumes the goal there. The
+ * agent's reason is the line above it, so the box asks nothing of its own.
+ */
+function GoalReply({ disabled, send }: { disabled: boolean; send: (text: string) => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const [text, setText] = useState('')
+  const message = text.trim()
+  return (
+    <View style={{ gap: space.s }}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={100_000}
+        editable={!disabled}
+        placeholder={say('Reply to continue the goal')}
+        accessibilityLabel={say('Reply to continue the goal')}
+        placeholderTextColor={c.text3}
+        style={{
+          color: c.text,
+          fontSize: font.body,
+          backgroundColor: c.raised2,
+          borderRadius: radius.m,
+          paddingHorizontal: space.l,
+          paddingVertical: space.m,
+          minHeight: 96,
+          textAlignVertical: 'top',
+        }}
+      />
+      <Button title={say('Send')} disabled={disabled || !message} onPress={() => send(message)} />
+    </View>
+  )
 }
 
 /**
@@ -252,6 +307,8 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     viewOnly,
     allow,
     deny,
+    goalKind,
+    run,
   } = useBriefRow(row, acted)
   const permission =
     request?.kind === 'approval'
@@ -331,6 +388,8 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
         </View>
       ) : request && chat ? (
         <InputRequests chat={chat} />
+      ) : goalKind === 'goal-blocked' && chat && !viewOnly ? (
+        <GoalReply disabled={off} send={(text) => run(() => store.send(chat.id, text, 'queue'))} />
       ) : actions ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
       ) : null}

@@ -36,7 +36,8 @@ function focusAnswer() {
 }
 
 /**
- * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Resume goal**, **Review
+ * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Reply**,
+ * **Continue**, **Resume goal**, **Review
  * changes**, **Deliver**, **Open PR** or **Archive**. While it waits in a line to deliver, the line's place opens the
  * line itself.
  */
@@ -61,8 +62,9 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   }
   const act = (next: NextAction) => {
     const label = t(NEXT_ACTION_LABELS[next])
-    if (next === 'answer') return focusAnswer()
-    if (next === 'resume') {
+    // A blocked goal resumes when the person's message reaches the thread, so Reply starts at the message box.
+    if (next === 'answer' || next === 'reply') return focusAnswer()
+    if (next === 'resume' || next === 'continue') {
       const state = ws.taskUi[task.id]
       const view =
         state?.views.find((entry) => entry.id === state.activeAgentViewId) ??
