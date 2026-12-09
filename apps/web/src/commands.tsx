@@ -533,7 +533,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Open computer'),
       category: t('View'),
       keys: 'mod+alt+m',
-      run: () => taskId && void openComputer(invoke as never, taskId),
+      run: () => taskId && void openComputer(hostInvoke as never, ws, taskId),
       when: hasTask,
     },
     {

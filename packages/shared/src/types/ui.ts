@@ -48,6 +48,11 @@ export type ViewDescriptor =
   | { kind: 'artifact'; id: string; artifactId: string; title: string }
   /** An integrated-browser tab of this computer's desktop app. The page itself lives in the shell; `url` is where a restored tab reopens. */
   | { kind: 'browser'; id: string; url?: string; tabId?: string; profileId?: string }
+  /**
+   * The thread's computer or test device, live, with its controls. One of each per workspace, like the browser: each
+   * thread sees its own screen in it, and a tab whose screen has ended says so until the thread has one again.
+   */
+  | { kind: 'screen'; id: string; screen: 'computer' | 'device' }
   /** Without a repoId the terminal starts where the task's agent runs (the workspace). */
   /** A project action's terminal carries its name and command; the command runs once, right after `runAt`, and not again when the view is restored. */
   | {

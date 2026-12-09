@@ -800,7 +800,7 @@ function Shell() {
             key: 'computer',
             label: <PlaceItem icon={<Monitor aria-hidden />} label={t('Open computer')} keys="mod+alt+m" />,
             onSelect: () => {
-              if (ui.activeTaskId) void openComputer(hostInvoke as never, ui.activeTaskId)
+              if (ui.activeTaskId) void openComputer(hostInvoke as never, ws, ui.activeTaskId)
             },
           },
         ]}

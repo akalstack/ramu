@@ -33,6 +33,8 @@ import {
   Plus,
   Maximize2,
   Minimize2,
+  Monitor,
+  Smartphone,
   SquareTerminal,
   X,
 } from '@/icons'
@@ -56,6 +58,8 @@ import { ConflictView } from '../views/ConflictView'
 import { DiffView } from '../views/DiffView'
 import { FileView } from '../views/FileView'
 import { BrowserView } from '../views/BrowserView'
+import { ScreenView } from '../chat/ComputerActivity'
+import { useDeviceName, type ThreadScreen } from '../chat/screenTabs'
 import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
@@ -561,7 +565,11 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     const shown = editorView?.id === v.id && visible
                     const repoId = 'repoId' in v ? v.repoId : undefined
                     const binding = repoId ? ws.binding(workspaceId, repoId) : undefined
-                    const ready = v.kind === 'review' || v.kind === 'browser' || binding?.setupState === 'ready'
+                    const ready =
+                      v.kind === 'review' ||
+                      v.kind === 'browser' ||
+                      v.kind === 'screen' ||
+                      binding?.setupState === 'ready'
                     return (
                       <div
                         key={v.id}
@@ -583,6 +591,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                               )}
                               {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                               {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
+                              {v.kind === 'screen' && <ScreenView taskId={taskId} screen={v.screen} visible={shown} />}
                               {v.kind === 'git' && binding && (
                                 <GitDetailsView taskId={workspaceId} view={v} binding={binding} />
                               )}
@@ -898,7 +907,11 @@ function FileTab({
         onClick={activate}
         onAuxClick={(event) => event.button === 1 && close([view])}
       >
-        <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
+        {view.kind === 'screen' ? (
+          <ScreenIcon screen={view.screen} />
+        ) : (
+          <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
+        )}
         {view.kind === 'terminal' ? (
           <span className="tab-title truncate">
             {view.title ?? (view.repoId ? repoName(view.repoId) : t('Workspace'))}
@@ -906,7 +919,7 @@ function FileTab({
             {(terminalGroup?.terminalIds.length ?? 0) > 1 ? ` · ${terminalGroup!.terminalIds.length}` : ''}
           </span>
         ) : (
-          <ViewLabel view={view} all={tabs} repoName={repoName} />
+          <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
         )}
         {ws.dirty[view.id] && (
           <span
@@ -944,16 +957,39 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
 
+function ScreenIcon({ screen }: { screen: ThreadScreen }) {
+  return screen === 'device' ? <Smartphone size={13} className="kind" /> : <Monitor size={13} className="kind" />
+}
+
+/** The test device, with its model once the thread's device has been read. */
+function DeviceLabel({ taskId }: { taskId: string }) {
+  useLanguage()
+  const { id: host } = useHost()
+  const model = useDeviceName(host, taskId)
+  return (
+    <>
+      {t('Test device')}
+      {model && (
+        <span className="tab-repo text-muted-foreground text-caption" title={model}>
+          {model}
+        </span>
+      )}
+    </>
+  )
+}
+
 function basename(p: string): string {
   return p.split('/').pop() || p
 }
 
 /** File name, plus the repository when another open file has the same name. */
 function ViewLabel({
+  taskId,
   view: v,
   all,
   repoName,
 }: {
+  taskId: string
   view: ViewDescriptor
   all: ViewDescriptor[]
   repoName: (repoId?: string) => string
@@ -964,6 +1000,7 @@ function ViewLabel({
   if (v.kind === 'artifact') return <>{v.title}</>
   if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
+  if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review')
     return (
       <>

@@ -33,6 +33,9 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'browser':
       // Several tabs are allowed, like terminals.
       return `browser:${crypto.randomUUID()}`
+    case 'screen':
+      // One computer tab and one test device tab, which show the thread on screen's own.
+      return `screen:${v.screen}`
     case 'terminal':
       // Several terminals per repository are allowed.
       return `terminal:${crypto.randomUUID()}`

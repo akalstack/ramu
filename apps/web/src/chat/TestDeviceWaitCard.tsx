@@ -5,14 +5,17 @@ import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
+import { useWorkspaceActions } from '../workspace/workspace'
+import { openScreen } from './screenTabs'
 
 /** How often a waiting thread's place is read again; a queue moves when another thread lets a device go. */
 const POLL_MS = 3000
 
-/** A thread waiting in line for a test device: its place, Stop waiting, and the device once it comes. */
+/** A thread waiting in line for a test device: its place, Stop waiting, and the device's tab once it comes. */
 export function TestDeviceWaitCard({ taskId, platform }: { taskId: string; platform: TestPlatform }) {
   useLanguage()
   const { invoke } = useHost()
+  const { openView } = useWorkspaceActions()
   const [place, setPlace] = useState<TestDevicePlace | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -56,6 +59,11 @@ export function TestDeviceWaitCard({ taskId, platform }: { taskId: string; platf
       <span className="min-w-0 flex-1 truncate text-caption" role="status">
         {place ? detail : t('Getting a device ready')}
       </span>
+      {place?.state === 'held' && (
+        <Button variant="ghost" size="xs" onClick={() => openScreen({ openView }, taskId, 'device')}>
+          {t('Open test device')}
+        </Button>
+      )}
       {waiting && (
         <Button
           variant="ghost"

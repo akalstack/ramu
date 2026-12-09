@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => void)[],
   viewer: true,
   invoke: vi.fn(),
+  openView: vi.fn(),
 }))
 vi.mock('../src/settings/DevicePermissions', () => ({ PermissionNeeded: 'permission', useMayUse: () => true }))
 vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
@@ -39,7 +40,20 @@ vi.mock('react', async () => ({
 }))
 vi.mock('../src/chat/openActionPlace', () => ({ takeWaitingScreen: () => false }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host', invoke: state.invoke }) }))
-vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: () => () => {} }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useHostRuntime: () => ({ on: () => () => {} }),
+  useWorkspaceActions: () => ({ openView: state.openView }),
+}))
+vi.mock('../src/chat/screenTabs', async () => ({
+  ...(await vi.importActual<typeof import('../src/chat/screenTabs')>('../src/chat/screenTabs')),
+  useScreenShowing: () => false,
+}))
+vi.mock('@/components/ui/empty', () => ({
+  Empty: 'Empty',
+  EmptyHeader: 'div',
+  EmptyMedia: 'div',
+  EmptyTitle: 'h3',
+}))
 vi.mock('../src/composer/useHostWriteAccess', () => {
   const canWrite = () => !state.viewer
   return { useHostWriteAccess: () => ({ viewOnly: state.viewer, canWrite }) }
@@ -59,7 +73,7 @@ vi.mock('@/components/ui/dialog', () => ({
   DialogHeader: 'div',
   DialogTitle: 'h3',
 }))
-import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../src/chat/ComputerActivity'
+import { ComputerActivity, ComputerGrantDialog, ScreenView, useComputerActivity } from '../src/chat/ComputerActivity'
 type Node = { type?: unknown; props: Record<string, any> }
 const nodes = (value: unknown): Node[] =>
   !value || typeof value !== 'object'
@@ -96,9 +110,33 @@ const flush = async () => {
   state.effects.splice(0).forEach((run) => run())
   for (let i = 0; i < 10; i++) await Promise.resolve()
 }
+/** Each screen's ⋯ menu, drawn in place. */
+const stopMenus = (tree: Node[]) =>
+  tree
+    .filter((node) => typeof node.type === 'function' && node.type.name === 'StopMenu')
+    .map((node) => (node.type as (props: Record<string, unknown>) => Node)(node.props))
+const RenderTab = (screen: 'computer' | 'device' = 'computer', visible = true) => {
+  state.cursor = 0
+  return ScreenView({ taskId: 'task', screen, visible }) as Node | null
+}
+/** The screen's workspace tab once it has read the thread's screens, drawn on its own from then on. */
+const tabViewer = async () => {
+  RenderTab()
+  await flush()
+  const viewer = RenderTab()!
+  expect((viewer.type as { name: string }).name).toBe('Viewer')
+  for (const slot of state.slots) slot?.cleanup?.()
+  state.slots = []
+  state.effects = []
+  return () => {
+    state.cursor = 0
+    return (viewer.type as (props: Record<string, unknown>) => unknown)(viewer.props)
+  }
+}
 beforeEach(() => {
   vi.useFakeTimers()
   ;(window.addEventListener as ReturnType<typeof vi.fn>).mockClear()
+  state.openView.mockReset()
   state.slots = []
   state.effects = []
   state.viewer = true
@@ -123,20 +161,21 @@ it('loads a granted viewer session without administrative reads and offers only 
   for (const label of ['Take control', 'Give control to agent', 'Stop computer use', 'Revoke access'])
     expect(tree.some((node) => node.props.children === label)).toBe(false)
 })
-it('keeps frame viewing but removes input and handoff controls inside the viewer', async () => {
+it('opens the screen’s workspace tab from the tray row instead of drawing it there', async () => {
   RenderActivity()
   await flush()
-  nodes(RenderActivity())
-    .find((node) => node.props.children === 'View computer')!
-    .props.onClick()
-  const viewer = nodes(RenderActivity()).find((node) => typeof node.type === 'function' && node.type.name === 'Viewer')!
-  for (const slot of state.slots) slot?.cleanup?.()
-  state.slots = []
-  state.effects = []
-  const RenderViewer = () => {
-    state.cursor = 0
-    return (viewer.type as (props: Record<string, unknown>) => unknown)(viewer.props)
-  }
+  const tree = nodes(RenderActivity())
+  expect(tree.some((node) => typeof node.type === 'function' && node.type.name === 'Viewer')).toBe(false)
+  tree.find((node) => node.props.children === 'View computer')!.props.onClick()
+  // The small picture opens the same tab.
+  tree.find((node) => node.props.label === 'Open {0}')!.props.onOpen()
+  expect(state.openView.mock.calls).toEqual([
+    ['task', { kind: 'screen', screen: 'computer' }],
+    ['task', { kind: 'screen', screen: 'computer' }],
+  ])
+})
+it('keeps frame viewing but removes input and handoff controls inside the viewer', async () => {
+  const RenderViewer = await tabViewer()
   RenderViewer()
   await flush()
   const tree = nodes(RenderViewer())
@@ -153,7 +192,7 @@ it('refuses a retained stop action after viewer access is confirmed', async () =
   RenderActivity()
   await flush()
   // Stopping the agent lives in the computer's ⋯ menu.
-  const menu = nodes(RenderActivity()).find((node) => node.type === 'Menu')!
+  const menu = stopMenus(nodes(RenderActivity()))[0]!
   const stop = menu.props.items.find((item: { key: string }) => item.key === 'stop-agent')
   state.viewer = true
   RenderActivity()
@@ -215,9 +254,7 @@ it('shows the computer and the test device at once, each with a Stop that names 
     'Computer',
     'Test device',
   ])
-  const stops = tree
-    .filter((node) => node.type === 'Menu')
-    .map((node) => node.props.items.find((item: { key: string }) => item.key === 'revoke'))
+  const stops = stopMenus(tree).map((node) => node.props.items.find((item: { key: string }) => item.key === 'revoke'))
   expect(stops.map((item) => item.label)).toEqual(['Stop computer use', 'Stop using test device'])
   stops[1].onSelect()
   await flush()
@@ -235,9 +272,48 @@ it('opens the computer, never the test device, from the Computer button', async 
   await flush()
   askToOpen()
   const drawn = Render()
-  // The device keeps its own row; the button offers the computer, which is not shared yet.
-  expect(nodes(drawn.tray).some((node) => typeof node.type === 'function' && node.type.name === 'Viewer')).toBe(false)
+  // The device keeps its own row and tab; the button offers the computer, which is not shared yet.
+  expect(state.openView).not.toHaveBeenCalled()
   expect((drawn.dialog as Node).props.open).toBe(true)
+  await flush()
+  nodes(Render().dialog)
+    .find((node) => node.props.children === 'Allow main display')!
+    .props.onClick()
+  await flush()
+  // Shared, it opens as the computer's tab beside the thread.
+  expect(state.openView).toHaveBeenCalledWith('task', { kind: 'screen', screen: 'computer' })
+})
+
+it('draws the test device in its tab, and says so when a restored tab’s device has ended', async () => {
+  state.viewer = false
+  onHost({ task: device })
+  // Hidden, the tab reads nothing.
+  expect(RenderTab('device', false)).toBeNull()
+  await flush()
+  expect(state.invoke).not.toHaveBeenCalled()
+  state.slots = []
+  RenderTab('device')
+  await flush()
+  const viewer = RenderTab('device')!
+  expect((viewer.type as { name: string }).name).toBe('Viewer')
+  expect(viewer.props.taskId).toBe('test-device:task')
+  // The thread's computer tab has nothing to show.
+  for (const slot of state.slots) slot?.cleanup?.()
+  state.slots = []
+  RenderTab('computer')
+  await flush()
+  const empty = nodes(RenderTab('computer'))
+  expect(empty.some((node) => node.props.children === 'This thread is not using the computer.')).toBe(true)
+  expect(empty.some((node) => node.props.children === 'Share the computer')).toBe(true)
+  // The device stopped: its tab stays and says so instead of showing a stale screen.
+  for (const slot of state.slots) slot?.cleanup?.()
+  state.slots = []
+  onHost({})
+  RenderTab('device')
+  await flush()
+  const ended = nodes(RenderTab('device'))
+  expect(ended.some((node) => node.props.children === 'This thread is not using a test device.')).toBe(true)
+  expect(ended.some((node) => node.props.children === 'Share the computer')).toBe(false)
 })
 
 it('sends a click refused for a stale picture once more while this device controls the screen, showing nothing', async () => {
@@ -261,19 +337,7 @@ it('sends a click refused for a stale picture once more while this device contro
         throw new Error('Control changed since this action was prepared. Observe the screen again.')
     }
   })
-  RenderActivity()
-  await flush()
-  nodes(RenderActivity())
-    .find((node) => node.props.children === 'View computer')!
-    .props.onClick()
-  const viewer = nodes(RenderActivity()).find((node) => typeof node.type === 'function' && node.type.name === 'Viewer')!
-  for (const slot of state.slots) slot?.cleanup?.()
-  state.slots = []
-  state.effects = []
-  const RenderViewer = () => {
-    state.cursor = 0
-    return (viewer.type as (props: Record<string, unknown>) => unknown)(viewer.props)
-  }
+  const RenderViewer = await tabViewer()
   RenderViewer()
   await flush()
   // Control left this device and came back before the picture caught up.
