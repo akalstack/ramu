@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { artifactNoticeEntries, reminderEntries, snoozeChoices } from '../src/runtime/reminders.ts'
-import { briefItemDetail, cleanupLine, heldDetail } from '../src/runtime/briefText.ts'
+import { briefItemMeta, cleanupLine, heldDetail } from '../src/runtime/briefText.ts'
 import { routineReminder, snoozeUntil } from '../../../packages/shared/src/reminders.ts'
 
 const english = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]))
@@ -45,9 +45,9 @@ test('Snooze offers an hour, tomorrow morning and next week, as the desktop does
 
 test('the brief says what each thread needs or how it ended, and what cleanup did', () => {
   const item = (kind, blocker) => ({ taskId: 't', title: 't', project: null, at: 1, kind, blocker })
-  assert.equal(briefItemDetail(item('failed'), english), 'Failed')
-  assert.equal(briefItemDetail(item('waiting', 'approval'), english), 'Needs approval')
-  assert.equal(briefItemDetail(item('waiting'), english), 'Has a question')
+  assert.equal(briefItemMeta(item('failed'), english), 'Failed')
+  assert.equal(briefItemMeta(item('waiting', 'approval'), english), 'Needs approval')
+  assert.equal(briefItemMeta(item('waiting'), english), 'Has a question')
   const week = { archived: 3, deleted: 2, worktrees: 4, bytes: 0, undoable: 3, lowDisk: false }
   assert.match(cleanupLine(week, english), /^Cleaned 5 threads, 4 worktrees, /)
   assert.match(cleanupLine({ ...week, lowDisk: true }, english), /cleanup ran sooner\.$/)

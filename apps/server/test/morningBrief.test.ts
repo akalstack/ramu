@@ -140,3 +140,21 @@ it('reads the chosen accounts before the brief goes out and counts their mail an
   expect(fake.sent[0]!.brief.accounts?.items).toEqual([reply])
   expect(briefLine(fake.sent[0]!.brief)).toContain('1 email to answer')
 })
+
+it('gives finished rows their outcome from the thread’s latest message and leaves out what the host archived', async () => {
+  const fake = fakeHost()
+  fake.host.threads = async () => [task('fixed'), task('old-chat', { status: 'ready-for-review' })]
+  fake.host.results = () =>
+    new Map([
+      ['fixed', at(4, 23)],
+      ['old-chat', at(4, 22)],
+    ])
+  fake.host.archived = () => new Set(['old-chat'])
+  fake.host.reply = (taskId) => (taskId === 'fixed' ? 'The login bug is fixed. Tests pass.' : null)
+  const briefs = new MorningBriefs(fake.host)
+  await briefs.tick(at(5, 8))
+  const brief = fake.sent[0]!.brief
+  expect(brief.finished.items.map((item) => [item.taskId, item.outcome])).toEqual([
+    ['fixed', 'The login bug is fixed. Tests pass.'],
+  ])
+})

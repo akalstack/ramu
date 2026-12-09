@@ -760,3 +760,7 @@ button.chat-activity-row:hover {
   margin-bottom: auto;
   padding-bottom: 12vh;
 }
+/* With the morning brief the start is tall; the box sits lower so the brief and the things to ask stay in view. */
+.agent-main:has(.ramu-start .morning-brief) > .composer-dock {
+  padding-bottom: 3vh;
+}

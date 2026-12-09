@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { BriefAlert } from '@ramu/shared/morningBrief'
-import { combineBriefs } from '@ramu/shared/combinedBrief'
+import { briefSummary, combineBriefs } from '@ramu/shared/combinedBrief'
 import { Button } from '@/components/desktop-button'
-import { CalendarClock, ChevronRight, CircleAlert, Sunrise, Undo2, X } from '@/icons'
+import { CalendarClock, ChevronRight, CircleAlert, CircleCheck, Sunrise, Undo2, X } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -16,7 +16,7 @@ import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouList, NeedsYouMark, NeedsYouRow } from '../needs-you/NeedsYouParts'
-import { briefItemDetail, cleanupLine } from './briefText'
+import { briefItemMeta, cleanupLine } from './briefText'
 import { showThreads } from '../sidebar/threadFilters'
 import { BriefAccountsPart } from './BriefAccountsPart'
 import { showPullRequest } from '../git/PullRequestsPage'
@@ -42,21 +42,19 @@ export function useCombinedBrief(hosts: string[]) {
   )
 }
 
-/** The brief's one line: "3 finished, 2 running, across 2 hosts". */
+/** The brief's one line: "1 needs you · 3 finished since yesterday · 2 running", and how many hosts it covers. */
 export function briefLine(card: NonNullable<ReturnType<typeof combineBriefs>>) {
-  const summary = [
-    card.finishedCount ? t('{0} finished', { 0: card.finishedCount }) : '',
-    card.runningCount ? t('{0} running', { 0: card.runningCount }) : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
+  const summary = briefSummary(card)
+    .map((part) => t(part.label, part.values))
+    .join(' · ')
   return card.hosts > 1 && summary ? t('{0}, across {1} hosts', { 0: summary, 1: card.hosts }) : summary
 }
 
 /**
- * Today's morning brief from every host in `hosts`, as one compact card: a line of what finished and what runs, a few
- * of the newest finished threads with the rest in the Done list, what needs a fix, the mail and meetings of the
- * accounts the person chose, today's routines and one line of what cleanup did. Every fact is the hosts'; only the
+ * Today's morning brief from every host in `hosts`, as one compact card as wide as the chat: one line of counts, then
+ * what needs the person first (threads waiting on them and what needs a fix), the mail and meetings of the accounts the
+ * person chose, a few of the newest finished threads each with its outcome, today's routines and one line of what
+ * cleanup did. Every fact is the hosts'; only the
  * mail's reasons and reply drafts are written by a model. Absent before a brief goes out and once it is put away,
  * which puts it away on every host.
  */
@@ -70,8 +68,8 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
   const [busy, setBusy] = useState(false)
   const card = useCombinedBrief(hosts)
   if (!card) return null
-  // Rows name their host only when there is more than one to tell apart.
-  const many = computers.length > 1
+  // Rows name their host only when the card's rows come from more than one.
+  const many = card.hosts > 1
   const hostName = (host: string) => (many ? computers.find((computer) => computer.id === host)?.name : undefined)
   const act = (work: () => Promise<unknown>) => {
     setBusy(true)
@@ -121,7 +119,7 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
   return (
     <section
       aria-label={t('Morning brief')}
-      className="flex flex-col gap-3 rounded-(--radius-m) border border-(--line) bg-surface p-4"
+      className="morning-brief flex w-full min-w-0 flex-col gap-3 rounded-(--radius-m) border border-(--line) bg-surface p-4 text-left"
     >
       <header className="flex items-center gap-2">
         <NeedsYouMark tone="ok">
@@ -129,7 +127,7 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
         </NeedsYouMark>
         <div className="flex min-w-0 flex-1 flex-col">
           <h2 className="m-0 truncate text-body font-medium">{t('Morning brief')}</h2>
-          {line && <p className="m-0 truncate text-caption text-muted-foreground">{line}</p>}
+          {line && <p className="m-0 text-caption text-muted-foreground">{line}</p>}
         </div>
         {!viewOnly && (
           <Button
@@ -146,6 +144,27 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
           </Button>
         )}
       </header>
+      {card.waiting.length > 0 && (
+        <NeedsYouList label={t('Needs you')}>
+          {card.waiting.map(({ host, item }) => (
+            <NeedsYouRow
+              key={`${host}:${item.taskId}`}
+              mark={
+                <NeedsYouMark tone={item.kind === 'waiting' ? 'warn' : item.kind === 'failed' ? 'bad' : undefined}>
+                  <CircleAlert />
+                </NeedsYouMark>
+              }
+              title={item.title}
+              wrapTitle
+              meta={briefItemMeta(item, hostName(host))}
+              at={item.at}
+              onOpen={() => select(host, { kind: 'task', taskId: item.taskId })}
+            />
+          ))}
+        </NeedsYouList>
+      )}
+      {card.waitingCount > card.waiting.length &&
+        link(t('All {0} in Needs you', { 0: card.waitingCount }), () => ws.showSection('needs-you', null))}
       {card.alerts.length > 0 && (
         <NeedsYouList label={t('Needs a fix')}>
           {card.alerts.map(({ host, alert }) => (
@@ -180,12 +199,19 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
         />
       ))}
       {card.finished.length > 0 && (
-        <NeedsYouList label={t('Finished since the last brief')}>
+        <NeedsYouList label={t('Finished since yesterday')}>
           {card.finished.map(({ host, item }) => (
             <NeedsYouRow
               key={`${host}:${item.taskId}`}
+              mark={
+                <NeedsYouMark tone="ok">
+                  <CircleCheck />
+                </NeedsYouMark>
+              }
               title={item.title}
-              meta={[briefItemDetail(item), item.project, hostName(host)].filter(Boolean).join(' · ')}
+              wrapTitle
+              meta={briefItemMeta(item, hostName(host))}
+              metaTitle={item.outcome}
               at={item.at}
               onOpen={() => select(host, { kind: 'task', taskId: item.taskId })}
             />
@@ -195,8 +221,9 @@ export function MorningBriefCard({ hosts }: { hosts: string[] }) {
       {(card.finishedCount > card.finished.length || card.runningCount > 0) && (
         // The lists themselves are in Threads, filtered, rather than repeated here.
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {/* Finished threads are both waiting for review and done, so the full list is every thread's. */}
           {card.finishedCount > card.finished.length &&
-            link(t('All {0} finished in Done', { 0: card.finishedCount }), () => showThreads({ status: 'done' }))}
+            link(t('All {0} finished in Threads', { 0: card.finishedCount }), () => showThreads({ status: 'all' }))}
           {card.runningCount > 0 &&
             link(t('{0} running in Threads', { 0: card.runningCount }), () => showThreads({ status: 'active' }))}
         </div>

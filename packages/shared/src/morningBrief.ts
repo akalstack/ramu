@@ -3,6 +3,7 @@ import { buildNeedsYou, needsYouBlocker, type NeedsYouBlockerKind, type NeedsYou
 import type { CleanupWeek } from './threadCleanup'
 import { noticeAction, type NeedsYouNotice, type NoticeAction } from './chat/notices'
 import type { BriefAccounts } from './briefAccounts'
+import type { LifecycleDelivery } from './chat/threadLifecycle'
 
 // The morning brief: at the time the person chose, the host gathers what finished, what waits on them, what runs and
 // today's routines from its own state. Every fact comes from the host, never from a model.
@@ -16,6 +17,13 @@ export const briefTimes = (current: string) =>
   BRIEF_TIMES.includes(current) || current === 'off' ? BRIEF_TIMES : [...BRIEF_TIMES, current].sort()
 /** Rows each part of the card shows; the counts say how many more there are. */
 export const BRIEF_ITEMS = 5
+/**
+ * How far back what finished is news: from the brief before, but never more than a day before this one, so a person who
+ * skipped a few days gets the last day rather than a stale pile.
+ */
+export const BRIEF_WINDOW = 86_400_000
+/** The longest outcome line a row carries; the row cuts it shorter to fit. */
+const OUTCOME_CHARS = 200
 
 /** Minutes after midnight for a brief time, or null when the brief is off or the value is not a time. */
 export function briefMinutes(value: string): number | null {
@@ -49,6 +57,10 @@ export interface BriefItem {
   kind: 'finished' | 'failed' | 'waiting' | 'pull-request' | 'running'
   /** What a waiting thread needs from the person. */
   blocker?: NeedsYouBlockerKind
+  /** A finished thread's outcome in its own words: the first sentence of its latest message. */
+  outcome?: string
+  /** Where a finished thread's work went: its pull request, merged or pushed. */
+  delivered?: LifecycleDelivery
 }
 
 /**
@@ -81,7 +93,7 @@ export interface MorningBrief {
   day: string
   /** When it went out. */
   at: number
-  /** When the brief before it went out; what finished is counted from here. */
+  /** What finished is counted from: the brief before, or a day before this one when that was longer ago. */
   since: number
   finished: BriefPart
   /** What the host saw that needs the person, newest first, each with its fix. */
@@ -150,8 +162,19 @@ export function assembleBrief(input: {
   /** The host's notices; those about something that needs the person become the brief's alerts. */
   notices?: NeedsYouNotice[]
   accounts?: BriefAccounts | null
+  /**
+   * Threads the host marked archived, even where a later result reset their status (an old main chat kept for its
+   * history is one): they are put away, not news.
+   */
+  archived?: ReadonlySet<string>
+  /** A thread's latest message, read only for the finished rows the card shows. */
+  reply?: (taskId: string) => string | null
 }): MorningBrief {
-  const tasks = input.tasks.filter((task) => task.kind !== 'ramu-chat')
+  // Ramu's chat and its topics are where the person talks, not work that finished; what was put away is not news.
+  const tasks = input.tasks.filter(
+    (task) => task.kind !== 'ramu-chat' && task.status !== 'archived' && !input.archived?.has(task.id),
+  )
+  const since = Math.max(input.since, input.at - BRIEF_WINDOW)
   const byId = new Map(tasks.map((task) => [task.id, task]))
   const project = (task: Task) => input.projects.find((entry) => entry.id === task.projectId)?.name ?? null
   const item = (taskId: string, kind: BriefItem['kind'], at: number, blocker?: NeedsYouBlockerKind): BriefItem => {
@@ -178,16 +201,21 @@ export function assembleBrief(input: {
   const running = model.running.map((chat) => item(chat.taskId, 'running', chat.lastActiveAt))
   const finished = tasks
     .flatMap((task) => {
-      const at = Math.max(input.results.get(task.id) ?? 0, task.doneAt ?? 0)
-      return task.status !== 'archived' &&
-        at > input.since &&
-        at <= input.now &&
-        !waitingIds.has(task.id) &&
-        !runningIds.has(task.id)
+      // When its agent last finished a turn. Marking it done later (by hand or by cleanup) is not new work, and a
+      // thread that never finished a turn has nothing to report.
+      const at = input.results.get(task.id) ?? 0
+      return at > since && at <= input.now && !waitingIds.has(task.id) && !runningIds.has(task.id)
         ? [item(task.id, 'finished', at)]
         : []
     })
     .sort((a, b) => b.at - a.at)
+  const finishedPart = part(finished)
+  finishedPart.items = finishedPart.items.map((entry) => {
+    const task = byId.get(entry.taskId)!
+    const outcome = outcomeLine(input.reply?.(entry.taskId) ?? '')
+    const delivered = task.lifecycle?.delivered ?? pullRequestDelivery(task.pullRequest)
+    return { ...entry, ...(outcome ? { outcome } : {}), ...(delivered ? { delivered } : {}) }
+  })
   const end = new Date(input.now)
   end.setHours(24, 0, 0, 0)
   const routines = input.routines
@@ -218,8 +246,8 @@ export function assembleBrief(input: {
   return {
     day: input.day,
     at: input.at,
-    since: input.since,
-    finished: part(finished),
+    since,
+    finished: finishedPart,
     alerts,
     waiting: part(waiting),
     running: part(running),
@@ -227,6 +255,48 @@ export function assembleBrief(input: {
     cleanup: input.cleanup,
     accounts: input.accounts ?? null,
   }
+}
+
+/** An open or merged pull request is where the work went, for a host that has not read the thread's lifecycle. */
+function pullRequestDelivery(pr: Task['pullRequest']): LifecycleDelivery | undefined {
+  if (!pr || pr.state === 'closed') return undefined
+  return { via: pr.state === 'merged' ? 'merged' : 'pull-request', url: pr.url, number: pr.number }
+}
+
+/**
+ * A thread's outcome in one line from its latest message: the first sentence of its first paragraph, without Markdown,
+ * since agents open their final message with what got done. Empty when it said nothing.
+ */
+export function outcomeLine(text: string): string {
+  const prose = text.replace(/```[\s\S]*?(```|$)/g, '\n')
+  const paragraph =
+    prose
+      .split(/\n\s*\n/)
+      // A heading alone ("## Done", "Summary:") says nothing yet; the paragraph under it does.
+      .filter((block) => !/^\s*(#{1,6}\s[^\n]*\n?\s*)+$/.test(block))
+      .map((block) =>
+        block
+          .split('\n')
+          .map((line) => line.replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '').trim())
+          .filter(Boolean)
+          .join(' '),
+      )
+      .find((block) => block && !/^[^.!?]{0,40}:$/.test(block)) ?? ''
+  const plain = paragraph
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|\*|`)(?=\S)([^]*?\S)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim()
+  // Its first sentence, and the next while that alone is too short to say much ("Both changes work.").
+  const sentences = plain.match(/.+?(?:[.!?](?=\s+[A-Z(“"'`])|$)/g) ?? []
+  let sentence = ''
+  for (const next of sentences) {
+    sentence = sentence ? `${sentence} ${next.trim()}` : next.trim()
+    if (sentence.length >= 40) break
+  }
+  if (sentence.length <= OUTCOME_CHARS) return sentence
+  const cut = sentence.slice(0, OUTCOME_CHARS - 1)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), OUTCOME_CHARS / 2)).trimEnd()}…`
 }
 
 /** The brief as one line for its notice, in English like every notice the host writes; the card itself is translated. */
@@ -238,8 +308,8 @@ export function briefLine(brief: MorningBrief): string {
     fixes ? `${fixes} to fix` : '',
     replies ? `${replies} ${replies === 1 ? 'email' : 'emails'} to answer` : '',
     meetings ? `${meetings} ${meetings === 1 ? 'meeting' : 'meetings'} to check` : '',
-    brief.finished.count ? `${brief.finished.count} finished` : '',
     brief.waiting.count ? `${brief.waiting.count} ${brief.waiting.count === 1 ? 'waits' : 'wait'} on you` : '',
+    brief.finished.count ? `${brief.finished.count} finished` : '',
     brief.running.count ? `${brief.running.count} running` : '',
     brief.routines.length
       ? `${brief.routines.length} ${brief.routines.length === 1 ? 'routine' : 'routines'} today`
@@ -254,11 +324,9 @@ export function briefLine(brief: MorningBrief): string {
  */
 export const briefAlerts = (brief: MorningBrief) => brief.alerts.filter((alert) => alert.kind !== 'incident')
 
-/**
- * Whether the card has anything to show. What waits on the person is listed live right below the card on Needs you,
- * so the card leaves it out and does not count it.
- */
+/** Whether the card has anything to show. */
 export const briefEmpty = (brief: MorningBrief) =>
+  !brief.waiting.count &&
   !brief.finished.count &&
   !briefAlerts(brief).length &&
   !brief.running.count &&
