@@ -21,7 +21,8 @@ export function ListDetail({
 }) {
   const open = detail !== null && detail !== undefined && detail !== false
   return (
-    <div className="flex min-h-0 flex-1">
+    // min-w-0: a wide detail (a content-sized reply box, a long word) shrinks into the page instead of widening it.
+    <div className="flex min-h-0 min-w-0 flex-1">
       <section
         aria-label={label}
         className={cn(
