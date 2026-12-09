@@ -7,12 +7,22 @@ import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { ComputerUpdate, RemoteServers, SavedServer } from './remoteServers'
 import type { SshComputers } from './sshComputers'
 import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { networkInterfaces } from 'node:os'
 
 export const LOCAL = 'local'
 const COUNT_DELAY_MS = 800
 const SSH_RETRY_MS = 20_000
 /** Rotate a paired computer's token weekly, well inside the host's default 30-day window. */
 export const RENEW_EVERY_MS = 7 * 24 * 60 * 60_000
+
+export function networkSignature(interfaces: ReturnType<typeof networkInterfaces>): string {
+  return Object.values(interfaces)
+    .flatMap((addresses) => addresses ?? [])
+    .filter((address) => !address.internal)
+    .map((address) => `${address.family}:${address.address}:${address.netmask}`)
+    .sort()
+    .join('|')
+}
 
 interface Live {
   status: ComputerStatus
@@ -24,6 +34,7 @@ interface Live {
 }
 export interface ComputerDeps {
   servers: RemoteServers
+  networkInterfaces?: typeof networkInterfaces
   deviceName: string
   localName: () => string
   /** The local server: a unix socket path. */
@@ -73,16 +84,34 @@ export class ComputerRegistry {
   private readonly counts = new Map<string, AbortController>()
   private readonly countAgain = new Set<string>()
   private stopped = false
+  private networkTimer: ReturnType<typeof setInterval> | undefined
+  private networkSignature = ''
 
   constructor(private readonly deps: ComputerDeps) {}
 
   start() {
+    this.networkSignature = this.readNetworkSignature()
+    this.networkTimer ??= setInterval(() => {
+      const next = this.readNetworkSignature()
+      if (next === this.networkSignature) return
+      this.networkSignature = next
+      for (const id of this.live.keys()) {
+        this.routeTimes.delete(`upgrade:${id}`)
+        this.upgradeMisses.delete(id)
+      }
+      this.upgradeConnected()
+    }, 2_000)
     for (const server of this.deps.servers.list()) this.connect(server.id)
+  }
+
+  private readNetworkSignature() {
+    return networkSignature((this.deps.networkInterfaces ?? networkInterfaces)())
   }
 
   stop() {
     this.stopped = true
     clearInterval(this.upgradeTimer)
+    clearInterval(this.networkTimer)
     for (const timer of this.timers.values()) clearTimeout(timer)
     for (const count of this.counts.values()) count.abort()
     this.counts.clear()
@@ -198,7 +227,7 @@ export class ComputerRegistry {
           } else if (!payload.connected) {
             // A host that answered on another protocol is reachable where it is; only an update changes it.
             if (!payload.rejected && !payload.paused && !payload.outdated)
-              this.routeWork('try', id, 60_000, (host) => this.tryRoutes(host))
+              this.routeWork('try', id, 3_000, (host) => this.tryRoutes(host))
             this.clearCount(id)
             live.running = 0
             live.needsInput = 0
@@ -375,7 +404,7 @@ export class ComputerRegistry {
           url: server.url,
           routes: this.deps.servers.routesOf(server.id),
           ...(server.routeMode === 'manual' ? { routeMode: 'manual' as const } : {}),
-          ...(server.plainLan ? { plainLan: true } : {}),
+          ...(server.plainLan !== undefined ? { plainLan: server.plainLan } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
           status: live?.status ?? 'offline',
           enabled: server.enabled,
@@ -607,7 +636,7 @@ export class ComputerRegistry {
   async reviewAddress(
     id: string,
     address: string,
-    /** `manual`: the person chose it, so it is kept; `allowPlain`: they allowed this host's unencrypted local network. */
+    /** `manual` keeps the chosen route; `allowPlain` enables this host's direct unencrypted LAN route. */
     choice: { manual?: boolean; allowPlain?: boolean } = {},
   ): Promise<'moved' | 'unchanged' | 'mismatch' | 'unsupported' | 'unreachable' | 'insecure'> {
     if (id === LOCAL) throw new Error('This host has no address to review')
@@ -665,9 +694,9 @@ export class ComputerRegistry {
   }
 
   /**
-   * Moves a connected host to a faster route when one proves it is the same host: the local network over a VPN over
-   * the internet. Not while the person keeps a route they chose; off an encrypted route only to another encrypted one,
-   * or to the local network once they allowed it for this host. Short checks, so an absent LAN costs little.
+   * Moves a connected host to the fastest route that proves its identity. Not while the person keeps a route they chose;
+   * an unset LAN preference permits a direct route, while false chooses an encrypted route. Short checks keep an absent
+   * LAN from delaying other routes.
    */
   private async upgradeRoute(id: string) {
     const saved = this.deps.servers.get(id)
@@ -675,7 +704,12 @@ export class ComputerRegistry {
     const deviceId = this.deps.servers.deviceIdOf(id)
     if (!saved?.hostId || !endpoint || !deviceId || saved.ssh || saved.routeMode === 'manual') return
     if (this.live.get(id)?.status !== 'connected') return
-    const routes = upgradeRoutes(saved.url, this.deps.servers.routesOf(id), saved.plainLan)
+    // An unset preference allows the identity-verified private LAN route; a saved false remains an explicit opt-out.
+    const learned = this.deps.servers.routesOf(id)
+    const routes =
+      saved.plainLan === false && !routeEncrypted(saved.url)
+        ? learned.filter(routeEncrypted).sort((a, b) => routeSpeed(a) - routeSpeed(b))
+        : upgradeRoutes(saved.url, learned, saved.plainLan !== false)
     if (routes.length) this.upgradeMisses.set(id, (this.upgradeMisses.get(id) ?? 0) + 1)
     for (const route of routes) {
       if (this.stopped || this.deps.servers.get(id)?.url !== saved.url) return
@@ -701,7 +735,9 @@ export class ComputerRegistry {
 
   /** When the saved address stops answering, try the learned ones, fastest first; each must prove it is this host. */
   private async tryRoutes(id: string) {
-    const routes = [...this.deps.servers.routesOf(id)].sort((a, b) => routeSpeed(a) - routeSpeed(b))
+    const routes = [...this.deps.servers.routesOf(id)]
+      .filter((route) => routeEncrypted(route) || routeSpeed(route) === 0)
+      .sort((a, b) => routeSpeed(a) - routeSpeed(b))
     for (const route of routes) {
       if (this.stopped || !this.deps.servers.get(id)) return
       if ((await this.reviewAddress(id, route).catch(() => 'unreachable')) === 'moved') return
@@ -751,6 +787,10 @@ export class ComputerRegistry {
     }
     // Handing the route back looks for a faster one now rather than within the minute.
     if (changes.routeMode === 'auto' && before?.routeMode === 'manual') {
+      this.routeTimes.delete(`upgrade:${id}`)
+      this.routeWork('upgrade', id, 60_000, (host) => this.upgradeRoute(host))
+    }
+    if (changes.plainLan !== undefined && changes.plainLan !== before?.plainLan) {
       this.routeTimes.delete(`upgrade:${id}`)
       this.routeWork('upgrade', id, 60_000, (host) => this.upgradeRoute(host))
     }

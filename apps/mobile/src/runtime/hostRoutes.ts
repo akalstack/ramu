@@ -1,27 +1,22 @@
 import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
-import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
 
-/** The routes Automatic may use: all of them, but the unencrypted local network only once it is allowed. */
+/** Automatic may use encrypted routes and, when enabled, unencrypted routes on the host's local network. */
 export function automaticRoutes(routes: string[], allowPlain: boolean): string[] {
-  return routes.filter((route) => allowPlain || routeEncrypted(route))
+  return routes.filter((route) => routeEncrypted(route) || (allowPlain && routeSpeed(route) === 0))
 }
 
-/**
- * Whether Automatic may use the unencrypted local network for a host: the person allowed it, or already reached the
- * host that way, so leaving the network for Ramu Link brings it back on the local network when home again.
- */
+/** An unset preference defaults to the verified local network; only explicit false keeps Automatic encrypted. */
 export function plainAllowed(host: { address: string; plainLan?: boolean }): boolean {
-  return !!host.plainLan || !routeEncrypted(host.address)
+  return host.plainLan !== false || !routeEncrypted(host.address)
 }
 
-/**
- * The unencrypted local routes to offer for a host on an encrypted route (Ramu Link) whose local network the person has
- * not decided on yet, fastest first. Without that answer Automatic leaves them out, so the phone stays on Ramu Link at
- * home; probing them asks only for the host's identity, which sends no credential, so the question comes when it helps.
- */
-export function plainRoutesToOffer(host: { address: string; routes?: string[]; plainLan?: boolean }): string[] {
-  if (host.plainLan !== undefined || !routeEncrypted(host.address)) return []
-  return upgradeRoutes(host.address, host.routes ?? [], true).filter((route) => !routeEncrypted(route))
+/** Expo keeps the same Wi-Fi state when moving between access points; include the assigned IP in the change key. */
+export function networkIdentityKey(
+  state: { type?: string; isConnected?: boolean | null; isInternetReachable?: boolean | null },
+  ip: string,
+): string {
+  return `${state.type}:${state.isConnected}:${state.isInternetReachable}:${ip}`
 }
 
 /** Keep the previous working route as well: a VPN may disappear while the phone returns to Wi-Fi. */
@@ -57,7 +52,7 @@ export async function findHostRoute(input: {
   routes: string[]
   /** Direct discovery also checks the saved address itself. */
   includeCurrent?: boolean
-  /** Candidates were already filtered for consent (`upgradeRoutes`), so an http route may follow an https one. */
+  /** Candidates were already filtered by Automatic's encrypted/local-route preference. */
   allowDowngrade?: boolean
   /** Wait briefly for a preferred route instead of letting a faster LAN reply hide it. */
   prefer?: (address: string) => boolean
@@ -134,8 +129,8 @@ export { verifyHost }
 
 /**
  * Keep a working saved/manual choice. When it fails, try the others by the Automatic order: the fastest route that
- * answers, the local network, then a VPN, then Ramu Link, with the unencrypted local network only where it is allowed
- * (`allowPlain`). `forgotten` means no route proved itself and the saved address, the last one that did, says it no
+ * answers, the local network, then a VPN, then Ramu Link, with plain HTTP limited to local-network routes and gated by
+ * `allowPlain`. `forgotten` means no route proved itself and the saved address, the last one that did, says it no
  * longer has this device paired.
  */
 export async function chooseHostRoute(
@@ -159,7 +154,7 @@ export async function chooseHostRoute(
   if (current || input.signal.aborted) return current
   const other = await findHostRoute({
     ...input,
-    routes: automaticRoutes(learnedRoutes([...input.routes, ...learned]), !!input.allowPlain),
+    routes: automaticRoutes(learnedRoutes([...input.routes, ...learned]), input.allowPlain !== false),
     includeCurrent: false,
     allowDowngrade: true,
     rank: routeSpeed,

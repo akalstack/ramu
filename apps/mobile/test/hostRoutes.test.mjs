@@ -8,7 +8,7 @@ import {
   chooseHostRoute,
   automaticRoutes,
   plainAllowed,
-  plainRoutesToOffer,
+  networkIdentityKey,
 } from '../src/runtime/hostRoutes.ts'
 import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
 const lan = 'http://192.168.1.3:7788'
@@ -69,6 +69,12 @@ test('suspension cancels outstanding route probes and ignores late answers', asy
 
 test('returning from VPN retains the previous route for the next network change', () => {
   assert.deepEqual(rememberRoutes(vpn, [lan], [vpn]), [vpn, lan])
+})
+
+test('network identity changes across Wi-Fi addresses even when connection state is identical', () => {
+  const wifi = { type: 'WIFI', isConnected: true, isInternetReachable: true }
+  assert.notEqual(networkIdentityKey(wifi, '192.168.1.20'), networkIdentityKey(wifi, '10.0.0.20'))
+  assert.equal(networkIdentityKey(wifi, '192.168.1.20'), networkIdentityKey(wifi, '192.168.1.20'))
 })
 
 test('route probing has a deadline even when a platform fetch never settles', async (t) => {
@@ -273,7 +279,7 @@ test('outside, with only Ramu Link answering, the phone moves to Ramu Link', asy
   assert.equal(result.address, link)
 })
 
-test('from Ramu Link, the unencrypted local network is left out until it is allowed', async () => {
+test('from Ramu Link, the verified local network is allowed unless explicitly disabled', async () => {
   const link = 'https://mac.link.ramu.app'
   const seen = []
   await chooseHostRoute({
@@ -285,12 +291,14 @@ test('from Ramu Link, the unencrypted local network is left out until it is allo
       return { state: 'unreachable' }
     },
   })
-  assert.deepEqual(seen.sort(), [link, vpn].sort())
-  assert.equal(plainAllowed({ address: link }), false)
+  assert.deepEqual(seen.sort(), [link, lan, vpn].sort())
+  assert.equal(plainAllowed({ address: link }), true)
+  assert.equal(plainAllowed({ address: link, plainLan: false }), false)
   assert.equal(plainAllowed({ address: link, plainLan: true }), true)
   // Already reaching the host on the local network counts as allowing it.
   assert.equal(plainAllowed({ address: lan }), true)
   assert.deepEqual(automaticRoutes([lan, vpn, link], false), [vpn, link])
+  assert.deepEqual(automaticRoutes([lan, 'http://example.com:7788', vpn, link], true), [lan, vpn, link])
 })
 
 test('a reachable identity endpoint that cannot carry the app teaches the VPN fallback', async () => {
@@ -349,19 +357,7 @@ test('only the saved address can say the pairing is gone, and a proven route sti
   assert.equal(moved.address, vpn)
 })
 
-test('on Ramu Link with the local network undecided, the plain local routes are offered, fastest first', () => {
-  const link = 'https://ramu-abc.akalstack.com'
-  const routes = [link, vpn, 'http://example.com:7788', lan]
-  assert.deepEqual(plainRoutesToOffer({ address: link, routes }), [lan])
-  // Answered either way, or already on a plain route: nothing to ask.
-  assert.deepEqual(plainRoutesToOffer({ address: link, routes, plainLan: false }), [])
-  assert.deepEqual(plainRoutesToOffer({ address: link, routes, plainLan: true }), [])
-  assert.deepEqual(plainRoutesToOffer({ address: lan, routes: [link, vpn] }), [])
-  // A host that names no local route has nothing to offer.
-  assert.deepEqual(plainRoutesToOffer({ address: link, routes: [link, vpn] }), [])
-})
-
-test('declining the local network keeps Automatic on encrypted routes; allowing it lets Automatic reach home', async () => {
+test('an explicit encrypted-only preference keeps Automatic off LAN; enabling LAN lets it reach home', async () => {
   const link = 'https://ramu-abc.akalstack.com'
   const tried = []
   const choose = (plainLan) =>

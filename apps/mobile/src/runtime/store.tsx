@@ -128,7 +128,7 @@ import {
   rememberRoutes,
   developmentHostRoute,
   plainAllowed,
-  plainRoutesToOffer,
+  networkIdentityKey,
 } from './hostRoutes'
 import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
@@ -256,8 +256,8 @@ export interface Store extends State {
   ): Promise<string>
   /** Moves a saved host to a new address only after that address proves it is the host this phone paired with. */
   /**
-   * Moves a host to another address after proving it is the same host. `allowPlain` records the person's consent to
-   * this host's unencrypted local network; a move by hand also keeps the phone on that route (`routeMode: manual`).
+   * Moves a host to another address after proving it is the same host. `allowPlain` records whether Automatic may use
+   * this host's unencrypted LAN; a move by hand also keeps the phone on that route (`routeMode: manual`).
    */
   reviewAddress(
     id: string,
@@ -266,10 +266,11 @@ export interface Store extends State {
     options?: { allowPlain?: boolean },
   ): Promise<ReviewAddressResult>
   /**
-   * Back to picking the fastest route on its own, checking for a faster one now. `allowPlain` records the person's
-   * answer about this host's unencrypted local network; absent leaves it as it was.
+   * Back to picking the fastest route on its own, checking now. `allowPlain` records whether this host's unencrypted
+   * LAN is enabled; absent leaves the saved preference as it was.
    */
   automaticRoute(id: string, allowPlain?: boolean): void
+  setPlainLan(id: string, enabled: boolean): void
   probeHosts: ReachableHostProbe
   /** Turns a host's connection off without forgetting it, or back on. */
   setConnected(id: string, on: boolean): Promise<void>
@@ -1619,15 +1620,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * Moves a connected host to a faster route when one answers: the local network over a VPN over the internet, as
-   * often as once a minute. Kept off while the person chose a route by hand; from an encrypted route it moves to the
-   * unencrypted local network only once the person allowed that for this host.
+   * Moves a connected host to the fastest verified route. An unset LAN preference allows local routing; `false` keeps
+   * the host on encrypted routes. Kept off while the person chose a route by hand.
    */
   async function upgradeRoute(id: string) {
     const computer = ref.current.computers.find((c) => c.id === id)
     if (!computer?.deviceId || computer.routeMode === 'manual' || computer.status !== 'online') return
-    const candidates = upgradeRoutes(computer.address, computer.routes ?? [], plainAllowed(computer))
-    if (!candidates.length) return void offerLocalNetwork(id)
+    // An unset preference allows the identity-verified LAN route. `false` also moves off LAN to the best encrypted route.
+    const learned = computer.routes ?? []
+    const candidates =
+      computer.plainLan === false && !routeEncrypted(computer.address)
+        ? learned.filter(routeEncrypted).sort((a, b) => routeSpeed(a) - routeSpeed(b))
+        : upgradeRoutes(computer.address, learned, computer.plainLan !== false)
+    if (!candidates.length) return
     if (!due(`upgrade:${id}`, 60_000)) return
     const token = await readToken(id)
     if (!token) return
@@ -1671,69 +1676,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void connect(moved, true).catch(report)
   }
 
-  const offering = useRef(new Set<string>())
-  /**
-   * From an encrypted route, Automatic uses the unencrypted local network only once the person allows it, so without
-   * asking, a phone next to its host would stay on Ramu Link. When the host's local route proves itself (identity only,
-   * no credential sent), ask once per host; either answer is kept, so the question does not come back.
-   */
-  async function offerLocalNetwork(id: string) {
-    const computer = ref.current.computers.find((c) => c.id === id)
-    if (!computer?.deviceId || computer.routeMode === 'manual' || computer.status !== 'online') return
-    const routes = plainRoutesToOffer(computer)
-    if (!routes.length || offering.current.has(id) || !due(`offer:${id}`, 60_000)) return
-    const token = await readToken(id)
-    if (!token) return
-    offering.current.add(id)
-    const found = await findHostRoute({
-      address: computer.address,
-      routes,
-      allowDowngrade: true,
-      signal: AbortSignal.timeout(6000),
-      verify: (address, signal) =>
-        verifyHost({
-          fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
-          baseUrl: address,
-          deviceId: computer.deviceId!,
-          token,
-          expectedHostId: computer.hostId,
-          challenge: operationKey(),
-          signal,
-        }),
-    }).catch(() => null)
-    const current = ref.current.computers.find((c) => c.id === id)
-    if (
-      !found ||
-      !active.current ||
-      !current ||
-      current.plainLan !== undefined ||
-      current.routeMode === 'manual' ||
-      current.deviceId !== computer.deviceId
-    ) {
-      offering.current.delete(id)
-      return
-    }
-    const say = (text: string, values?: Record<string, string>) => translate(ref.current.language, text, values)
-    const decide = (allow?: boolean) => {
-      offering.current.delete(id)
-      if (allow !== undefined) automaticRoute(id, allow)
-    }
-    Alert.alert(
-      say('Use the local network for {0}?', { 0: current.name }),
-      say('This phone is on the same network as {0}.', { 0: current.name }) +
-        '\n\n' +
-        say(
-          'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-        ),
-      [
-        { text: say('Encrypted routes only'), onPress: () => decide(false) },
-        { text: say('Use local network'), onPress: () => decide(true) },
-      ],
-      { onDismiss: () => decide() },
-    )
-  }
-
-  /** Back to Automatic. `allowPlain` records the person's answer about this host's unencrypted local network. */
+  /** Back to Automatic and optionally update whether its direct unencrypted LAN route is enabled. */
   function automaticRoute(id: string, allowPlain?: boolean) {
     change((s) => ({
       ...s,
@@ -1745,6 +1688,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }))
     routeTimes.current.delete(`upgrade:${id}`)
     void upgradeRoute(id)
+  }
+
+  function setPlainLan(id: string, enabled: boolean) {
+    const computer = ref.current.computers.find((c) => c.id === id)
+    if (!computer || computer.plainLan === enabled) return
+    change((s) => ({
+      ...s,
+      computers: s.computers.map((c) => (c.id === id ? { ...c, plainLan: enabled } : c)),
+    }))
+    routeTimes.current.delete(`upgrade:${id}`)
+    if (computer.routeMode !== 'manual' && computer.status === 'online') void upgradeRoute(id)
   }
 
   /**
@@ -2126,10 +2080,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
     // Joining or leaving a Wi-Fi or VPN changes which route answers; check them now, not at the next minute's poll.
     let network: string | null = null
+    let networkRequest = 0
     const networkChange = Network.addNetworkStateListener((state) => {
-      const next = `${state.type}:${state.isConnected}:${state.isInternetReachable}`
-      if (network !== null && next !== network && active.current && state.isConnected) void recheckRoutes()
-      network = next
+      const request = ++networkRequest
+      // Expo reports Wi-Fi to Wi-Fi as the same state. Include the device address so a new LAN is rechecked too.
+      void Network.getIpAddressAsync()
+        .catch(() => '')
+        .then((ip) => {
+          if (request !== networkRequest) return
+          const next = networkIdentityKey(state, ip)
+          const changed = network !== null && next !== network
+          network = next
+          if (changed && active.current && state.isConnected) void recheckRoutes()
+        })
     })
     const poll = setInterval(() => {
       if (active.current)
@@ -2436,6 +2399,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     reviewAddress: reviewAddressFor,
     automaticRoute,
+    setPlainLan,
     probeHosts: (signal, found) => {
       const computers = ref.current.computers
       return probeReachableHosts({

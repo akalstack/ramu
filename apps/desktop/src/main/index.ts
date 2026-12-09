@@ -1827,6 +1827,7 @@ async function main() {
     if (method === 'computers.update') {
       if (typeof args[0] !== 'string' || !args[1] || typeof args[1] !== 'object' || Array.isArray(args[1]))
         throw new Error('Invalid host settings')
+      if ('plainLan' in args[1] && typeof args[1].plainLan !== 'boolean') throw new Error('Invalid host settings')
       computers.update(args[0], args[1] as Parameters<typeof computers.update>[1])
       return computers.list(self)
     }

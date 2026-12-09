@@ -4,11 +4,58 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RuntimeEndpoint } from '@ramu/contracts'
-import { ComputerRegistry, LOCAL, upgradeWait, type ComputerDeps } from '../src/main/computers'
+import { ComputerRegistry, LOCAL, networkSignature, upgradeWait, type ComputerDeps } from '../src/main/computers'
 import { RemoteServers } from '../src/main/remoteServers'
 import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
 
 const dirs: string[] = []
+
+it('detects address changes across Wi-Fi networks and ignores loopback interfaces', () => {
+  const interfaces = (address: string) =>
+    ({
+      en0: [{ family: 'IPv4', address, netmask: '255.255.255.0', internal: false }],
+      lo0: [{ family: 'IPv4', address: '127.0.0.1', netmask: '255.0.0.0', internal: true }],
+    }) as unknown as ReturnType<typeof import('node:os').networkInterfaces>
+  expect(networkSignature(interfaces('192.168.1.8'))).not.toBe(networkSignature(interfaces('10.0.0.8')))
+  expect(networkSignature(interfaces('192.168.1.8'))).toBe(networkSignature(interfaces('192.168.1.8')))
+})
+
+it('rechecks a verified LAN route as soon as a desktop interface changes', async () => {
+  const { servers, streams, registry, deps } = setup()
+  let address = '192.168.1.8'
+  let lanAvailable = false
+  deps.networkInterfaces = () =>
+    ({
+      en0: [{ family: 'IPv4', address, netmask: '255.255.255.0', internal: false }],
+    }) as unknown as ReturnType<typeof import('node:os').networkInterfaces>
+  const saved = await servers.add('https://studio.example', 'Studio', 'tok', Date.now(), undefined, {
+    deviceId: 'dev1',
+    hostId: HOST,
+  })
+  servers.setRoutes(saved.id, ['http://192.168.1.9:7788'])
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input).startsWith('http://192.168.1.9') && !lanAvailable) throw new Error('LAN unavailable')
+    const challenge = new URL(String(input)).searchParams.get('challenge')!
+    return Response.json({
+      hostId: HOST,
+      proof: hostProof(deviceProofKey('tok'), HOST, challenge),
+      routes: ['http://192.168.1.9:7788'],
+    })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  registry.start()
+  streams.get('https://studio.example')!('background:connection', { connected: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(servers.get(saved.id)?.url).toBe('https://studio.example')
+  address = '10.0.0.8'
+  lanAvailable = true
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(fetcher).toHaveBeenCalled()
+  expect(servers.get(saved.id)?.url).toBe('http://192.168.1.9:7788')
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
 beforeEach(() => {
   vi.useFakeTimers()
 })
@@ -552,6 +599,41 @@ it('leaves an encrypted route for the local network only with consent, and keeps
   registry.update(secure.id, { routeMode: 'auto' })
   expect(servers.get(secure.id)?.routeMode).toBeUndefined()
   expect(servers.get(secure.id)?.plainLan).toBe(true)
+  vi.unstubAllGlobals()
+})
+
+it('moves from LAN to an encrypted route when the person disables local networking', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const vpn = 'http://100.99.1.2:7788'
+  const link = 'https://studio.link.ramu.app'
+  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  servers.setRoutes(saved.id, [vpn, link])
+  answeringAs(HOST, 'tok', [vpn, link])
+  registry.start()
+  streams.get(lan)!('background:connection', { connected: true })
+  registry.update(saved.id, { plainLan: false })
+  expect(registry.list(LOCAL).computers.find((computer) => computer.id === saved.id)?.plainLan).toBe(false)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(servers.get(saved.id)?.url).toBe(vpn)
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('tries a verified VPN route immediately after a LAN connection drops', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const vpn = 'http://100.99.1.2:7788'
+  const link = 'https://studio.link.ramu.app'
+  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  servers.setRoutes(saved.id, [link, vpn])
+  answeringAs(HOST, 'tok', [link, vpn])
+  registry.start()
+  streams.get(lan)!('background:connection', { connected: true })
+  streams.get(lan)!('background:connection', { connected: false, waiting: 'network' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(servers.get(saved.id)?.url).toBe(vpn)
+  registry.stop()
   vi.unstubAllGlobals()
 })
 

@@ -57,6 +57,7 @@ function harness(os, reviewAddress, host = computer) {
   const module = { exports: {} }
   const alerts = []
   const automatic = []
+  const plainLan = []
   const mocks = {
     react,
     'react/jsx-runtime': require('react/jsx-runtime'),
@@ -64,6 +65,7 @@ function harness(os, reviewAddress, host = computer) {
       Platform: { OS: os },
       View: 'View',
       TextInput: 'TextInput',
+      Switch: 'Switch',
       Pressable: 'Pressable',
       Alert: { alert: (...args) => alerts.push(args) },
     },
@@ -76,6 +78,7 @@ function harness(os, reviewAddress, host = computer) {
         reviewAddress,
         retry: (id) => retries.push(id),
         automaticRoute: (id, allowPlain) => automatic.push([id, !!allowPlain]),
+        setPlainLan: (id, enabled) => plainLan.push([id, enabled]),
       }),
     },
     '../i18n': { useT: () => copy, useSay: () => (text) => text, fill: (text, value) => text.replace('{0}', value) },
@@ -111,6 +114,7 @@ function harness(os, reviewAddress, host = computer) {
     retries,
     alerts,
     automatic,
+    plainLan,
     dispose() {
       cleanups.splice(0).forEach((cleanup) => cleanup?.())
     },
@@ -122,7 +126,7 @@ const find = (tree, type, check = () => true) => nodes(tree).find((node) => node
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 for (const os of ['ios', 'android']) {
-  test(`${os}: from Ramu Link, the local network asks once and Automatic hands the choice back`, async () => {
+  test(`${os}: from Ramu Link, Automatic allows the verified local network without a consent prompt`, async () => {
     const calls = []
     const linked = {
       ...computer,
@@ -146,14 +150,10 @@ for (const os of ['ios', 'android']) {
       find(h.render(), 'Pressable', (props) =>
         nodes(props.children?.[0]).some((node) => node.props?.children === 'Automatic'),
       )
-    // Still on Ramu Link without leave to use the local network, Automatic asks whether it may.
+    // Automatic itself is immediate; the separate switch controls its LAN preference.
     automaticRow().props.onPress()
-    assert.equal(h.alerts.length, 2)
-    h.alerts[1][2][0].onPress()
-    assert.deepEqual(h.automatic, [[linked.id, false]], 'encrypted routes only')
-    automaticRow().props.onPress()
-    h.alerts[2][2][1].onPress()
-    assert.deepEqual(h.automatic.at(-1), [linked.id, true], 'the local network too')
+    assert.equal(h.alerts.length, 1)
+    assert.deepEqual(h.automatic, [[linked.id, false]])
     h.dispose()
   })
 
@@ -164,6 +164,15 @@ for (const os of ['ios', 'android']) {
     ).props.onPress()
     assert.equal(h.alerts.length, 0)
     assert.deepEqual(h.automatic, [[computer.id, false]])
+    h.dispose()
+  })
+
+  test(`${os}: the Host address switch can disable its verified plain LAN route`, () => {
+    const h = harness(os, async () => 'moved', { ...computer, plainLan: true })
+    const setting = find(h.render(), 'Switch', (props) => props.accessibilityLabel === 'Use local network')
+    assert.equal(setting.props.value, true)
+    setting.props.onValueChange(false)
+    assert.deepEqual(h.plainLan, [[computer.id, false]])
     h.dispose()
   })
 
