@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link2, Radar } from '@/icons'
-import { parsePairInput } from '@ramu/contracts'
+import { findPairLink, normalizePairCode, parsePairInput } from '@ramu/contracts'
 import type { Computer } from '@ramu/shared/types'
 import { isSshTarget } from '@ramu/shared/hostTarget'
 import {
@@ -49,8 +49,9 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
   }, [])
   const ssh = isSshTarget(text, aliases)
   const wslOffered = aliases.some((alias) => alias.startsWith('wsl:'))
-  // A pasted link or address fills the code and name; they stay editable.
-  const read = (value: string) => {
+  // A pasted link or address fills the code and name; they stay editable. A link pasted with other text keeps the link.
+  const read = (typed: string) => {
+    const value = findPairLink(typed) ?? typed
     setText(value)
     setError(null)
     setAlternates([])
@@ -59,7 +60,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
       const parsed = parsePairInput(value)
       setAddress(parsed.url)
       setAlternates(parsed.alternates ?? [])
-      if (parsed.code) setCode(parsed.code)
+      if (parsed.code) setCode(normalizePairCode(parsed.code))
       if (parsed.name) setName((current) => current || parsed.name!)
     } catch (reason) {
       setAddress('')
@@ -236,7 +237,12 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
                     spellCheck={false}
                     value={code}
                     disabled={busy}
-                    onChange={(event) => setCode(event.target.value)}
+                    onChange={(event) => {
+                      // The host's pairing link pasted here fills the whole form, as in the field above.
+                      const link = findPairLink(event.target.value)
+                      if (link) read(link)
+                      else setCode(normalizePairCode(event.target.value))
+                    }}
                   />
                 )}
                 <Input

@@ -18,7 +18,7 @@ The iOS and Android app for a Ramu host. The host runs your agents, providers, G
       - **Scan QR code** pairs the moment it reads the host's code. The phone's own camera works too: the code opens getramu.dev, which opens the app (or its store page first). The host's address and code stay after `#` in that link, so the site never receives them.
       - **Sign in with your Ramu account** adds the hosts that let your account's devices in, from anywhere, and returns to the setup once one is added. A host that can't be added says why, such as choosing **This network** or **Anywhere** there.
       - **Find a computer nearby** lists hosts on the same network. Allow the phone on the host when both screens show the same six-digit number.
-      - **Enter address and code** types them by hand.
+      - **Enter address and code** types them by hand. The host's pairing link pasted into either field fills in both, and **Paste link or code** pastes what the host's **Copy link** or **Copy code** copied.
       - **No Ramu on a computer yet?** shares the download link.
    3. **Connected:** names the host and how the phone reaches it. When it works only at home, **Reach it from anywhere** turns on [Ramu Link](../../docs/guide/remote-hosts.md#ramu-link) on that host (it needs the **settings** permission, which the step can request). When Ramu Link is full, the step says the host is on the waitlist and what to set up on the computer instead. A phone not signed in to the Ramu account is offered that too.
    4. **Notifications:** why they matter, then the system prompt, or **Not now**.

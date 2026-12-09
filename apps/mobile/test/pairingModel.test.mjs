@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { encodePairLink, encodePairWebLink } from '../../../packages/contracts/src/index.ts'
-import { pairProblem, pairedName, readScan, showWelcome } from '../src/runtime/pairingModel.ts'
+import { pairCodeIn, pairProblem, pairedName, readPaste, readScan, showWelcome } from '../src/runtime/pairingModel.ts'
 
 const http = (url) => url.startsWith('http:')
 const soon = () => Date.now() + 60_000
@@ -21,6 +21,24 @@ test('plain HTTP or a missing code goes to review, and an old or foreign code sa
   const old = encodePairWebLink({ url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: Date.now() - 1 })
   assert.deepEqual(readScan(old, http), { kind: 'expired' })
   assert.deepEqual(readScan('WIFI:S:home;T:WPA;P:secret;;', http), { kind: 'invalid' })
+})
+
+test('a link pasted into the address or code field reads as a scan; anything else stays as typed', () => {
+  const offer = { url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: soon() }
+  assert.deepEqual(readPaste(encodePairWebLink(offer), http), { kind: 'pair', offer })
+  assert.deepEqual(readPaste(`AB${encodePairLink(offer)}`, http), { kind: 'pair', offer })
+  const plain = encodePairWebLink({ url: 'http://192.168.1.4:7788', code: 'ABCDE-FGHJK' })
+  assert.equal(readPaste(plain, http)?.kind, 'review')
+  const old = encodePairLink({ ...offer, expiresAt: Date.now() - 1 })
+  assert.deepEqual(readPaste(old, http), { kind: 'expired' })
+  for (const typed of ['https://studio.local:7788', 'ABCDE-FGHJK', 'studio.local'])
+    assert.equal(readPaste(typed, http), null)
+})
+
+test('a pasted code is read however it is spaced or cased, and other text is not a code', () => {
+  for (const text of ['ABCDE-FGHJK', ' abcde fghjk\n', 'abcdeFGHJK']) assert.equal(pairCodeIn(text), 'ABCDEFGHJK')
+  for (const text of ['hello world!', '10010-10010', 'https://studio.local:7788', 'ABCDE-FGHJK-LMNOP', ''])
+    assert.equal(pairCodeIn(text), null)
 })
 
 test('pairing failures read as what to do next, never as a bare status', () => {

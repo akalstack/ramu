@@ -32,11 +32,33 @@ import {
   PAIR_PAGE,
   encodePairLink,
   encodePairWebLink,
+  findPairLink,
+  normalizePairCode,
   pairAtFirstReachable,
   parsePairInput,
   parseSshTarget,
 } from '../src'
 describe('pairing links', () => {
+  it('finds a pasted pairing link in any field, and leaves addresses and codes being typed alone', () => {
+    const web = encodePairWebLink({ url: 'http://100.64.0.7:7788', code: 'K7QM2-X9RTD' })
+    const app = encodePairLink({ url: 'http://100.64.0.7:7788', code: 'K7QM2-X9RTD' })
+    expect(findPairLink(web)).toBe(web)
+    expect(findPairLink(`  ${app}\n`)).toBe(app)
+    expect(findPairLink('https://studio.local:7788#K7QM2-X9RTD')).toBe('https://studio.local:7788#K7QM2-X9RTD')
+    // Pasted beside what the field already held, or inside a message.
+    expect(findPairLink(`K7Q${web}`)).toBe(web)
+    expect(findPairLink(`https://old.local${web}`)).toBe(web)
+    expect(findPairLink(`Pair with this: ${web} (10 minutes)`)).toBe(web)
+    // An expired link is still the link, so the form can say it expired.
+    const old = encodePairWebLink({ url: 'http://h:1', code: 'K7QM2-X9RTD', expiresAt: Date.now() - 1 })
+    expect(findPairLink(old)).toBe(old)
+    for (const typed of ['https://studio.local:7788', 'https://stu', '100.64.0.7:7788', 'K7QM2-X9RTD', 'k7qm2', ''])
+      expect(findPairLink(typed)).toBeNull()
+  })
+  it('reads a code however it is spaced or cased, as the host does', () => {
+    for (const code of ['K7QM2-X9RTD', 'k7qm2 x9rtd', ' K7QM2X9RTD ', 'k7qm2-x9rtd-extra'])
+      expect(normalizePairCode(code)).toBe('K7QM2X9RTD')
+  })
   it('puts the offer after # on getramu.dev/pair, so any camera opens it and the site never sees it', () => {
     const soon = Date.now() + 60_000
     const link = encodePairWebLink({

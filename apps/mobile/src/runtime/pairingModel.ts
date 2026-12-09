@@ -1,6 +1,6 @@
 // Pure rules for pairing a phone: what a scanned code leads to, how a failure reads, and when the welcome screen shows.
 // No React Native imports, so Node tests cover them.
-import { parsePairInput, type PairInput } from '@ramu/contracts'
+import { findPairLink, normalizePairCode, parsePairInput, type PairInput } from '@ramu/contracts'
 
 /** The phone's choice to look around before pairing, kept in its drafts so the welcome screen stays away. */
 export const WELCOME_DISMISSED = 'welcome-dismissed'
@@ -31,6 +31,21 @@ export function readScan(data: string, needsConsent: (url: string) => boolean, n
   }
   if (offer.code && !needsConsent(offer.url)) return { kind: 'pair', offer: { ...offer, code: offer.code } }
   return { kind: 'review', offer }
+}
+
+/**
+ * What text typed or pasted into the address or code field leads to when it holds a pairing link: the same as scanning
+ * that link. Null for anything else, which the field keeps as typed.
+ */
+export function readPaste(text: string, needsConsent: (url: string) => boolean, now = Date.now()): ScanResult | null {
+  const link = findPairLink(text)
+  return link ? readScan(link, needsConsent, now) : null
+}
+
+/** The code in pasted text that is only a pairing code, however it is spaced or cased; null for any other text. */
+export function pairCodeIn(text: string): string | null {
+  const value = text.trim()
+  return /^[A-Z2-9]{5}[\s-]?[A-Z2-9]{5}$/i.test(value) ? normalizePairCode(value) : null
 }
 
 export type PairProblem =

@@ -2173,6 +2173,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Copy as Markdown': 'Salin sebagai Markdown',
   Cut: 'Potong',
   Paste: 'Tempel',
+  'Paste link or code': 'Tempel tautan atau kode',
+  'Copy the pairing link or code on the host first.': 'Salin dulu tautan atau kode pemasangan di host.',
   'Copy path': 'Salin lokasi',
   'Copy paths': 'Salin lokasi',
   'Copy Relative Path': 'Salin lokasi relatif',
