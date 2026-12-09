@@ -24,7 +24,7 @@ import { originOfSection } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
-import { Ellipsis, Folder, Hash, MessageSquare, MessagesSquare, Monitor, Plus } from '@/icons'
+import { ChevronDown, Ellipsis, Folder, Hash, MessageSquare, MessagesSquare, Monitor, Plus } from '@/icons'
 import { TopicIcon } from './TopicSettings'
 import { t, useLanguage } from '../i18n'
 import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -35,7 +35,6 @@ import { Row } from '@/components/list-row'
 import { SearchField } from '@/components/search-field'
 import { openThread } from '../navigation/openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
-import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
 import { isMainChat, isRamuChat, mainChatTitle, threadsOfTopic } from '@ramu/shared/workThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { isChannelTopic, listLayout } from '@ramu/shared/topicList'
@@ -56,6 +55,10 @@ import { moveHost, ramuHosts } from './hostGroups'
 import { deviceStorage } from '../deviceStorage'
 import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { useSidebarExpansion } from '../sidebar/projects/sidebarExpansion'
+import { Collapse } from '../sidebar/projects/Collapse'
+import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
+import { chatThreadList, chatThreadsKey, chatThreadsOpen, unfoldsForThread } from './chatFold'
 
 /** Each linked channel's app on this host, so a topic a chat-app group talks to shows that app's mark. */
 function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelKind> {
@@ -191,6 +194,7 @@ type HostCounts = ReturnType<typeof topicNeedsYou>
  * gives it the main chat's actions, on the host on screen.
  */
 function MainChatRow({
+  fold,
   name,
   waiting,
   unread,
@@ -198,6 +202,7 @@ function MainChatRow({
   menu,
   onOpen,
 }: {
+  fold: ChatFold
   /** The name the person gave it, if any. */
   name?: string | null
   waiting: boolean
@@ -210,7 +215,8 @@ function MainChatRow({
   const items = menu?.items ?? []
   const context = useContextMenu(t('Main chat options'), items)
   return (
-    <div className={cn(CHAT_ROW_CLASS, 'group/main')}>
+    <div className={cn(CHAT_ROW_CLASS, 'group/main', fold.className)}>
+      {fold.toggle}
       <Row
         height="nav"
         lead={<MessageSquare size={15} strokeWidth={1.6} />}
@@ -288,31 +294,38 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
     (entry) => matches(entry.title, query) || chatThreads(source.tasks, entry, all, query).length > 0,
   )
   const chat = (entry: RamuTopic) => (
-    <div key={entry.id}>
-      <div className={CHAT_ROW_CLASS}>
-        <Row
-          height="nav"
-          lead={
-            <TopicIcon goal={false}>
-              {entry.icon ? (
-                <span className="text-[13px] leading-none">{entry.icon}</span>
-              ) : isChannelTopic(entry) ? (
-                <MessagesSquare />
-              ) : (
-                <Hash />
-              )}
-            </TopicIcon>
-          }
-          title={entry.title}
-          meta={(counts.topics[entry.id] ?? 0) > 0 ? <StatusGlyph status="needs-you" size={12} /> : undefined}
-          className="hover:bg-(--row-hover)"
-          onClick={() => open(entry.id)}
-        />
-      </div>
-      <div className={THREADS_UNDER_CLASS}>
-        <ChatThreads source={source} host={host.id} chat={entry} topics={all} query={query} onOpen={openTask} />
-      </div>
-    </div>
+    <ChatSection
+      key={entry.id}
+      source={source}
+      host={host.id}
+      chat={entry}
+      topics={all}
+      query={query}
+      onOpen={openTask}
+      head={(fold) => (
+        <div className={cn(CHAT_ROW_CLASS, fold.className)}>
+          {fold.toggle}
+          <Row
+            height="nav"
+            lead={
+              <TopicIcon goal={false}>
+                {entry.icon ? (
+                  <span className="text-[13px] leading-none">{entry.icon}</span>
+                ) : isChannelTopic(entry) ? (
+                  <MessagesSquare />
+                ) : (
+                  <Hash />
+                )}
+              </TopicIcon>
+            }
+            title={entry.title}
+            meta={(counts.topics[entry.id] ?? 0) > 0 ? <StatusGlyph status="needs-you" size={12} /> : undefined}
+            className="hover:bg-(--row-hover)"
+            onClick={() => open(entry.id)}
+          />
+        </div>
+      )}
+    />
   )
   const channels = visible.filter(isChannelTopic)
   return (
@@ -334,12 +347,22 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
         )
       }
     >
-      <div>
-        <MainChatRow name={mainChatTitle(source.tasks)} waiting={counts.main > 0} onOpen={() => open(null)} />
-        <div className={THREADS_UNDER_CLASS}>
-          <ChatThreads source={source} host={host.id} chat={null} topics={all} query={query} onOpen={openTask} />
-        </div>
-      </div>
+      <ChatSection
+        source={source}
+        host={host.id}
+        chat={null}
+        topics={all}
+        query={query}
+        onOpen={openTask}
+        head={(fold) => (
+          <MainChatRow
+            fold={fold}
+            name={mainChatTitle(source.tasks)}
+            waiting={counts.main > 0}
+            onOpen={() => open(null)}
+          />
+        )}
+      />
       {visible.filter((entry) => !isChannelTopic(entry)).map(chat)}
       {channels.length > 0 && (
         <>
@@ -441,46 +464,47 @@ function HostChats({
     const entry = byId.get(id)!
     const kind = entry.channels.map((binding) => kinds.get(binding.channelId)).find(Boolean)
     return (
-      <div key={entry.id}>
-        <div className={CHAT_ROW_CLASS}>
-          <TopicRow
-            topic={entry}
-            draggable={!viewOnly}
-            depth={depth}
-            icon={
-              <TopicIcon goal={ws.task(entry.taskId)?.goalState?.status === 'active'}>
-                {kind ? (
-                  <BrandIcon brand={kind} size={13} />
-                ) : entry.icon ? (
-                  <span className="text-[13px] leading-none">{entry.icon}</span>
-                ) : isChannelTopic(entry) ? (
-                  <MessagesSquare />
-                ) : (
-                  <Hash />
-                )}
-              </TopicIcon>
-            }
-            status={topicStatus(entry)}
-            active={ws.task(entry.taskId)?.lastActiveAt}
-            attention={(counts.topics[entry.id] ?? 0) > 0}
-            unread={unread(entry)}
-            selected={onRamu && topic?.id === entry.id && !threadOpen}
-            onOpen={() => {
-              if (!dragged.current) openChat(entry.id)
-            }}
-          />
-        </div>
-        <div className={THREADS_UNDER_CLASS} style={{ marginLeft: depth * 14 }}>
-          <ChatThreads
-            source={{ store: ws, tasks: ws.tasks, projects: ws.projects }}
-            chat={entry}
-            topics={topics}
-            query={query}
-            selected={onRamu ? ws.ui.activeTaskId : null}
-            onOpen={(taskId) => openTask(taskId, entry)}
-          />
-        </div>
-      </div>
+      <ChatSection
+        key={entry.id}
+        source={{ store: ws, tasks: ws.tasks, projects: ws.projects }}
+        chat={entry}
+        topics={topics}
+        query={query}
+        indent={depth * 14}
+        selected={onRamu ? ws.ui.activeTaskId : null}
+        onOpen={(taskId) => openTask(taskId, entry)}
+        head={(fold) => (
+          <div className={cn(CHAT_ROW_CLASS, fold.className)}>
+            {fold.toggle}
+            <TopicRow
+              topic={entry}
+              draggable={!viewOnly}
+              depth={depth}
+              icon={
+                <TopicIcon goal={ws.task(entry.taskId)?.goalState?.status === 'active'}>
+                  {kind ? (
+                    <BrandIcon brand={kind} size={13} />
+                  ) : entry.icon ? (
+                    <span className="text-[13px] leading-none">{entry.icon}</span>
+                  ) : isChannelTopic(entry) ? (
+                    <MessagesSquare />
+                  ) : (
+                    <Hash />
+                  )}
+                </TopicIcon>
+              }
+              status={topicStatus(entry)}
+              active={ws.task(entry.taskId)?.lastActiveAt}
+              attention={(counts.topics[entry.id] ?? 0) > 0}
+              unread={unread(entry)}
+              selected={onRamu && topic?.id === entry.id && !threadOpen}
+              onOpen={() => {
+                if (!dragged.current) openChat(entry.id)
+              }}
+            />
+          </div>
+        )}
+      />
     )
   }
   return (
@@ -502,26 +526,25 @@ function HostChats({
           icon={many ? Monitor : undefined}
           actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}
         >
-          <div>
-            <MainChatRow
-              name={mainChatTitle(ws.tasks)}
-              waiting={counts.main > 0}
-              unread={!!mainTask && ws.unread.has(mainTask.id)}
-              menu={mainMenu}
-              selected={onRamu && !topic && !threadOpen}
-              onOpen={() => openChat(null)}
-            />
-            <div className={THREADS_UNDER_CLASS}>
-              <ChatThreads
-                source={{ store: ws, tasks: ws.tasks, projects: ws.projects }}
-                chat={null}
-                topics={topics}
-                query={query}
-                selected={onRamu ? ws.ui.activeTaskId : null}
-                onOpen={(taskId) => openTask(taskId, null)}
+          <ChatSection
+            source={{ store: ws, tasks: ws.tasks, projects: ws.projects }}
+            chat={null}
+            topics={topics}
+            query={query}
+            selected={onRamu ? ws.ui.activeTaskId : null}
+            onOpen={(taskId) => openTask(taskId, null)}
+            head={(fold) => (
+              <MainChatRow
+                fold={fold}
+                name={mainChatTitle(ws.tasks)}
+                waiting={counts.main > 0}
+                unread={!!mainTask && ws.unread.has(mainTask.id)}
+                menu={mainMenu}
+                selected={onRamu && !topic && !threadOpen}
+                onOpen={() => openChat(null)}
               />
-            </div>
-          </div>
+            )}
+          />
           {/* A topic dragged out of a channel group lands here even while the host has no other topic. */}
           <DropArea id="top">
             <SortableContext items={layout.top.map(topicKey)} strategy={verticalListSortingStrategy}>
@@ -572,24 +595,35 @@ function chatThreads(tasks: Task[], chat: RamuTopic | null, topics: RamuTopic[],
   return own.filter((task) => !isRamuChat(task) && matches(task.title, query))
 }
 
-/**
- * The threads a chat looks after, under its row: what needs the person leads, then what runs, then what is finished, so
- * every thread of the chat is one look away. Archived threads stay out (Work lists them). A thread belongs to one chat,
- * so its reports go to one place. Opening one keeps Ramu's page around it, so the chat is one click back. Each row is
- * the app's one thread row, with its menu, renaming and actions.
- */
-/** How many threads a chat lists before the rest wait behind Show more. */
-const CHAT_THREADS_SHOWN = 5
+/** What a chat's row gets from its section: the chevron that folds its threads, and the classes that make room for it. */
+interface ChatFold {
+  /** Laid over the row's icon, so the row needs a positioned box (a sticky one is). */
+  toggle: ReactNode
+  /** Hides the row's icon wherever the chevron shows in its place. */
+  className: string
+}
 
-function ChatThreads({
+/**
+ * A chat's row with the threads it looks after under it: what needs the person leads, then what runs, then what is
+ * finished and not yet done, so the chat's live work is one look away. Done threads wait behind one quiet "N done" row
+ * that lists them until the list is next loaded; archived threads stay out (Work lists them). A thread belongs
+ * to one chat, so its reports go to one place. Opening one keeps Ramu's page around it, so the chat is one click back.
+ * Each row is the app's one thread row, with its menu, renaming and actions. A chevron over the chat's icon folds its
+ * threads away; the choice is kept per chat and host, and the row's needs-you mark rolls up its threads either way.
+ */
+function ChatSection({
+  head,
   source,
   host,
   chat,
   topics,
   query,
+  indent = 0,
   selected = null,
   onOpen,
 }: {
+  /** The chat's own row. */
+  head: (fold: ChatFold) => ReactNode
   /** The host's threads and projects, and its store once loaded (another host's lists from its overview until then). */
   source: { store: WorkspaceApi | null; tasks: Task[]; projects: Project[] }
   /** Another host's chat: its rows act through that host. */
@@ -597,47 +631,106 @@ function ChatThreads({
   chat: RamuTopic | null
   topics: RamuTopic[]
   query: string
+  /** How far the threads sit in from the list's edge, under a topic in a folder. */
+  indent?: number
   /** The thread on screen, when it is this host's. */
   selected?: string | null
   onOpen: (taskId: string) => void
 }) {
   useLanguage()
+  const scoped = useHost()
+  const tree = useSidebarExpansion(host ?? scoped.id)
+  const key = chatThreadsKey(chat?.id ?? null)
+  const expanded = tree.isExpanded(key)
   const own = chatThreads(source.tasks, chat, topics, query).filter((task) => task.status !== 'archived')
-  const live = chatThreadGroups(own).flatMap((group) => group.threads)
-  const listed = new Set(live.map((task) => task.id))
-  const shown = [...live, ...own.filter((task) => !listed.has(task.id)).sort((a, b) => b.lastActiveAt - a.lastActiveAt)]
+  const ownIds = own.map((task) => task.id)
   const [more, setMore] = useState(false)
-  // A chat lists its first few threads; the rest wait behind one row, so a busy chat doesn't push the others away. A
-  // filter, or the thread on screen further down, shows them all.
-  const all = more || !!query.trim() || shown.slice(CHAT_THREADS_SHOWN).some((task) => task.id === selected)
-  const hidden = all ? 0 : Math.max(0, shown.length - CHAT_THREADS_SHOWN)
+  const [doneOpen, setDoneOpen] = useState(false)
+  const [moreDone, setMoreDone] = useState(false)
+  const list = chatThreadList(own, { query, selected, moreLive: more, doneOpen, moreDone })
+  const filtering = !!query.trim()
+  // A thread opened from elsewhere unfolds its chat, so it shows in the list; the person can fold it again after.
+  const unfold = unfoldsForThread(expanded, selected, ownIds)
+  useEffect(() => {
+    if (unfold) tree.setExpanded(key, true)
+    // Only when another thread comes on screen, so folding the chat while its thread is open stays folded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected])
+  const open = chatThreadsOpen(expanded, query)
+  const label = chat ? chat.title : t('Main chat')
+  const threadsId = `chat-threads-${host ?? scoped.id}-${chat?.id ?? 'main'}`
+  const fold: ChatFold =
+    own.length === 0
+      ? { toggle: null, className: '' }
+      : {
+          toggle: (
+            <SidebarDisclosureButton
+              className="chat-fold absolute top-1/2 z-[1] size-[18px] -translate-y-1/2 justify-center p-0"
+              style={{ left: 8 + indent }}
+              aria-expanded={open}
+              aria-controls={threadsId}
+              aria-label={open ? t('Hide threads in {0}', { 0: label }) : t('Show threads in {0}', { 0: label })}
+              title={open ? t('Hide threads') : t('Show threads')}
+              onClick={() => tree.setExpanded(key, !open)}
+            >
+              <ChevronDown size={12} aria-hidden className={cn('transition-transform', !open && '-rotate-90')} />
+            </SidebarDisclosureButton>
+          ),
+          // The chevron takes the icon's place while the row is pointed at or focused, and stays while folded.
+          className: open
+            ? '[&_.chat-fold]:opacity-0 [&:hover_.chat-fold]:opacity-100 [&:focus-within_.chat-fold]:opacity-100 [&:hover_.row-lead]:invisible [&:focus-within_.row-lead]:invisible'
+            : '[&_.row-lead]:invisible',
+        }
+  const thread = (task: Task) => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      projectName={task.projectId === NO_PROJECT ? undefined : threadProjectName(source.projects, task.projectId)}
+      hideHost
+      chat={{ selected: selected === task.id, open: () => onOpen(task.id) }}
+    />
+  )
+  // A busy chat lists its first few threads and the rest wait behind one row, so it doesn't push the others away.
+  const quiet = (title: string, onClick: () => void, opens?: boolean) => (
+    <Row
+      height="nav"
+      title={title}
+      aria-expanded={opens}
+      className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
+      onClick={onClick}
+    />
+  )
   const rows = (
     <>
-      {shown.slice(0, hidden ? CHAT_THREADS_SHOWN : undefined).map((task) => (
-        <TaskRow
-          key={task.id}
-          task={task}
-          projectName={task.projectId === NO_PROJECT ? undefined : threadProjectName(source.projects, task.projectId)}
-          hideHost
-          chat={{ selected: selected === task.id, open: () => onOpen(task.id) }}
-        />
-      ))}
-      {(hidden > 0 || (more && shown.length > CHAT_THREADS_SHOWN && !query.trim())) && (
-        <Row
-          height="nav"
-          title={hidden ? t('Show {0} more', { 0: hidden }) : t('Show less')}
-          className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
-          onClick={() => setMore(!more)}
-        />
-      )}
+      {list.live.map(thread)}
+      {list.liveHidden > 0
+        ? quiet(t('Show {0} more', { 0: list.liveHidden }), () => setMore(true))
+        : list.liveFolds && quiet(t('Show less'), () => setMore(false))}
+      {/* While filtering, the done matches list with the rest, so the row that folds them has nothing to do. */}
+      {list.doneCount > 0 &&
+        !filtering &&
+        quiet(t('{0} done', { 0: list.doneCount }), () => setDoneOpen(!list.doneOpen), list.doneOpen)}
+      {list.done.map(thread)}
+      {list.doneHidden > 0
+        ? quiet(t('Show {0} more', { 0: list.doneHidden }), () => setMoreDone(true))
+        : list.doneFolds && quiet(t('Show less'), () => setMoreDone(false))}
     </>
   )
-  return host ? (
-    <HostScope host={host} store={source.store}>
-      {rows}
-    </HostScope>
-  ) : (
-    <>{rows}</>
+  return (
+    <div>
+      {head(fold)}
+      <div style={indent ? { marginLeft: indent } : undefined}>
+        <Collapse open={open} id={threadsId} className={THREADS_UNDER_CLASS}>
+          {host ? (
+            <HostScope host={host} store={source.store}>
+              {rows}
+            </HostScope>
+          ) : (
+            rows
+          )}
+        </Collapse>
+      </div>
+    </div>
   )
 }
 
