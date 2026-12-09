@@ -3683,6 +3683,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Remove attachment': 'Hapus lampiran',
   'Add review comment': 'Tambah komentar review',
   Undo: 'Undo',
+  'You won’t be told about this kind again': 'Anda tidak akan diberi tahu soal jenis ini lagi',
+  'Turn it back on in Settings → Notifications.': 'Nyalakan lagi di Pengaturan → Notifikasi.',
   'Switch back to {0}': 'Kembali ke {0}',
   'Go back to the previous model and settings': 'Kembali ke model dan pengaturan sebelumnya',
   Redo: 'Ulangi',

@@ -269,14 +269,44 @@ export function Notifications() {
         host === hostId ? dismissHost(id) : void invokerFor(host)('notices.dismiss', id).catch(() => {}),
     })
   // The host that raised a notice decides where its kind goes, so muting is saved there.
+  const setMuted = (kind: NoticeKind, muted: boolean) =>
+    invoke('settings.app.get').then((saved) => {
+      const current = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved.notifications }
+      if (current.muted.includes(kind) === muted) return false
+      const next = muted ? [...current.muted, kind] : current.muted.filter((entry) => entry !== kind)
+      return invoke('settings.app.set', { ...saved, notifications: { ...current, muted: next } }).then(() => true)
+    })
+  // Muting says where it can be undone, so a kind silenced by mistake is not lost for good.
   const mute = (kind: NoticeKind) =>
-    void invoke('settings.app.get')
-      .then((saved) => {
-        const current = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved.notifications }
-        if (current.muted.includes(kind)) return
-        return invoke('settings.app.set', { ...saved, notifications: { ...current, muted: [...current.muted, kind] } })
+    void setMuted(kind, true)
+      .then((changed) => {
+        if (!changed) return
+        const id = `muted:${kind}`
+        notify.add<AppToastData>({
+          id,
+          title: t('You won’t be told about this kind again'),
+          description: t('Turn it back on in Settings → Notifications.'),
+          type: 'info',
+          timeout: TOAST_MS.input,
+          data: {
+            secondary: {
+              label: t('Settings'),
+              onClick: () => {
+                notify.close(id)
+                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'notifications' } }))
+              },
+            },
+          },
+          actionProps: {
+            children: t('Undo'),
+            onClick: () => {
+              notify.close(id)
+              void setMuted(kind, false).catch((reason) => notifyError(errorText(reason)))
+            },
+          },
+        })
       })
-      .catch((reason) => notifyError(reason))
+      .catch((reason) => notifyError(errorText(reason)))
   const shownNotices = useRef<NeedsYouNotice[]>([])
   // A reminder done or snoozed here leaves the host's list, which closes its toast and its row everywhere.
   const settleReminder = (work: () => Promise<void>) =>
