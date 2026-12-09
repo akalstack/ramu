@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combineBriefs, COMBINED_FINISHED_ROWS } from '../src/combinedBrief'
+import { briefSummary, combineBriefs, COMBINED_FINISHED_ROWS, COMBINED_WAITING_ROWS } from '../src/combinedBrief'
 import type { BriefItem, MorningBrief } from '../src/morningBrief'
 
 const item = (taskId: string, at: number): BriefItem => ({ taskId, title: taskId, project: null, at, kind: 'finished' })
@@ -62,6 +62,43 @@ describe('combineBriefs', () => {
       lowDisk: true,
       undoHosts: ['mac'],
     })
+  })
+
+  it('puts what needs the person first and says every count in one line', () => {
+    const waits = (taskId: string, kind: BriefItem['kind'], at: number): BriefItem => ({ ...item(taskId, at), kind })
+    const check = { id: 'check:1', kind: 'check' as const, title: 'CI', body: '', at: 0, action: 'fix' as const }
+    const card = combineBriefs([
+      {
+        host: 'mac',
+        brief: brief('2026-12-09', {
+          waiting: { items: [waits('pr', 'pull-request', 1), waits('asks', 'waiting', 5)], count: 2 },
+          finished: { items: [item('a', 5)], count: 3 },
+          running: { items: [], count: 2 },
+          alerts: [check, { ...check, id: 'usage', kind: 'usage' as const, action: 'usage' as const }],
+        }),
+      },
+      {
+        host: 'mini',
+        brief: brief('2026-12-09', {
+          waiting: { items: [waits('broke', 'failed', 2), waits('asks-too', 'waiting', 9)], count: 2 },
+        }),
+      },
+    ])!
+    // Questions and approvals first, oldest first, then failures, then pull requests.
+    expect(card.waiting.map((entry) => entry.item.taskId)).toEqual(
+      ['asks', 'asks-too', 'broke', 'pr'].slice(0, COMBINED_WAITING_ROWS),
+    )
+    expect(card.waitingCount).toBe(4)
+    expect(briefSummary(card)).toEqual([
+      { label: '{0} need you', values: { 0: 4 } },
+      { label: '{0} to fix', values: { 0: 1 } },
+      { label: '{0} finished since yesterday', values: { 0: 3 } },
+      { label: '{0} running', values: { 0: 2 } },
+    ])
+    const one = combineBriefs([
+      { host: 'mac', brief: brief('2026-12-09', { waiting: { items: [waits('asks', 'waiting', 1)], count: 1 } }) },
+    ])!
+    expect(briefSummary(one)).toEqual([{ label: '{0} needs you', values: { 0: 1 } }])
   })
 
   it('is absent when no host has anything to show', () => {

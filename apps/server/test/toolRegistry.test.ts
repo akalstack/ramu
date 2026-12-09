@@ -1,9 +1,9 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { z } from 'zod'
-import { ToolRegistry } from '../src/agent/toolRegistry'
+import { HEARTBEAT_MS, ToolRegistry } from '../src/agent/toolRegistry'
 
 it('defers optional schemas, discovers newly registered tools and validates invocation through real MCP', async () => {
   const server = new McpServer({ name: 'ramu', version: 'test' })
@@ -159,4 +159,40 @@ it('refuses a second tool under a name already registered', () => {
   expect(() =>
     registry.server.registerTool('review_reply', { description: 'Change review reply', inputSchema: {} }, tool),
   ).toThrow(/already registered/)
+})
+
+it('tells a client that asked for progress that a long call is still waiting, and stops when it returns', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const server = new McpServer({ name: 'ramu', version: 'test' })
+  const registry = new ToolRegistry(server, false)
+  let answer: (() => void) | undefined
+  registry.server.registerTool(
+    'request_action',
+    { description: 'Wait for the person', inputSchema: {} },
+    () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ content: [{ type: 'text', text: 'done' }] })
+      }),
+  )
+  const client = new Client({ name: 'test', version: '1' })
+  const [left, right] = InMemoryTransport.createLinkedPair()
+  await Promise.all([server.connect(left), client.connect(right)])
+  try {
+    const beats: number[] = []
+    const call = client.callTool({ name: 'request_action', arguments: {} }, undefined, {
+      onprogress: ({ progress }) => beats.push(progress),
+      resetTimeoutOnProgress: true,
+    })
+    await vi.waitFor(() => expect(answer).toBeDefined())
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 2)
+    await vi.waitFor(() => expect(beats).toEqual([1, 2]))
+    answer!()
+    expect((await call).content).toEqual([{ type: 'text', text: 'done' }])
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 2)
+    expect(beats).toEqual([1, 2])
+  } finally {
+    vi.useRealTimers()
+    await client.close()
+    await server.close()
+  }
 })

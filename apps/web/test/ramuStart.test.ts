@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   needsYou: 0,
   waiting: [] as { computerId: string; taskId: string; topic?: { id: string; title: string } }[],
   topics: [] as { id: string; taskId: string; title: string; threadIds: string[]; instructions?: string }[],
+  brief: false,
 }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -23,7 +24,10 @@ vi.mock('../src/needs-you/useNeedsYouItems', () => ({
   }),
 }))
 // The brief reads its host on its own; the start's own layout is what these tests check.
-vi.mock('../src/ramu/MorningBriefCard', () => ({ MorningBriefCard: () => null }))
+vi.mock('../src/ramu/MorningBriefCard', () => ({
+  MorningBriefCard: () => null,
+  useCombinedBrief: (hosts: string[]) => (state.brief && hosts.length ? {} : null),
+}))
 vi.mock('../src/ramu/topics', () => ({ useRamuTopics: () => ({ data: state.topics }) }))
 const { ChatFacts, RamuStart } = await import('../src/ramu/RamuStart')
 
@@ -46,6 +50,18 @@ it('opens Everything on what is going on and things to ask', () => {
   expect(html).toContain('2 need you')
   expect(html).toContain('1 working')
   expect(html).toContain('1 ready for review')
+  expect(html).toContain('What needs me right now?')
+})
+
+it('leaves the counts to the morning brief’s own line while the brief shows', () => {
+  state.needsYou = 2
+  state.tasks = [{ id: 'a', status: 'running' }] as Partial<Task>[]
+  state.topics = []
+  state.brief = true
+  const html = render('chat')
+  state.brief = false
+  expect(html).not.toContain('need you')
+  expect(html).not.toContain('working')
   expect(html).toContain('What needs me right now?')
 })
 

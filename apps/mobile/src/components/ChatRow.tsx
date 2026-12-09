@@ -31,14 +31,12 @@ import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { StatusGlyph } from './StatusGlyph'
-import { needsYouBlocker } from '@ramu/shared/needsYou'
-import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { Divider, Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
 import { Monitor, Smartphone } from '../icons'
-import { useAppLanguage, useStoreValue } from '../runtime/store'
+import { useStoreValue } from '../runtime/store'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
@@ -106,8 +104,8 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
 /**
  * A chat in a full-width list, as the standard 60pt two-line row, as the desktop's Work rows read: its title, then where
  * it stands as a coloured word (Working, Needs input…) just before its age, so a list scans down one column of states;
- * under it what it is on (a question, a command, a branch), then its project and host, with its small marks and agents
- * at the end. The latest reply is read in the thread, and by VoiceOver here. `divider` draws the inset hairline above it.
+ * under it its project and host, then its branch or a wait for the host, with its small marks and agents at the end.
+ * What the agent is on and what it said are read in the thread. `divider` draws the inset hairline above it.
  */
 export const ChatRow = memo(function ChatRow({
   chat,
@@ -126,7 +124,6 @@ export const ChatRow = memo(function ChatRow({
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
   const strings = useT()
-  const language = useAppLanguage()
   useMinute()
   const { screens } = useComputerUse(chat.computerId, chat.taskId)
   // Unread, shared with the desktop: the computer keeps a "finished" notice until the chat is opened on any device.
@@ -163,7 +160,6 @@ export const ChatRow = memo(function ChatRow({
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
-  const blocker = status && WAITING.has(status.kind) ? needsYouBlocker(chat) : null
   const tone = status ? toneOf(status.kind) : 'text2'
   // Where it stands, as a coloured word at the end of the title line before its age; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
@@ -174,19 +170,14 @@ export const ChatRow = memo(function ChatRow({
       : shortText!
   const wordTone = chat.pending ? 'text2' : working ? 'run' : tone
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
-  // What it is on, first on the line under the title: what it asks of you, the command or file the agent is on, a wait
-  // in its own words, when a limit retries, else its branch.
+  // After where it runs: a wait for the host in its own words, when a limit retries, else its branch. What the agent is
+  // on and what it asks are read in the thread, so the line keeps room for the project and host.
   const detail =
-    (status && WAITING.has(status.kind)
-      ? chat.inputSummary?.requests[0]?.title ||
-        (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : null)
-      : status && (status.kind === 'waiting' || status.kind === 'checks')
-        ? fullText!
-        : status?.kind === 'limit' && chat.waitingUntil
-          ? say('retries in {0}', { 0: until(chat.waitingUntil) })
-          : working
-            ? chat.step?.detail || (chat.step?.label ? say(chat.step.label) : null)
-            : null) || branch
+    (status && (status.kind === 'waiting' || status.kind === 'checks')
+      ? fullText!
+      : status?.kind === 'limit' && chat.waitingUntil
+        ? say('retries in {0}', { 0: until(chat.waitingUntil) })
+        : null) || branch
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
   // Its place in its repository's line to deliver, or the step under way, in the lifecycle chip's words.
@@ -195,10 +186,6 @@ export const ChatRow = memo(function ChatRow({
       ? say(chat.delivery.step ? DELIVERY_STEP_LABELS[chat.delivery.step] : 'Delivering')
       : say('In line to deliver · {2}', { 2: ordinal(chat.delivery.position) })
     : null
-  // Without a state to report, the reply says what the thread came to, which is what a person scans the list for; a
-  // thread at work with nothing said yet shows its step.
-  const reply =
-    word || detail !== branch ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
   // Where it runs: the project, then the host when there are several. A host that cannot be reached says so beside its
   // name.
   const hostName = useStoreValue(({ computers }) =>
@@ -256,12 +243,11 @@ export const ChatRow = memo(function ChatRow({
           accessibilityLabel={[
             chat.title,
             fullText ?? (chat.pending ? word : null),
-            detail || null,
-            reply || null,
             !online ? strings.threadOffline : null,
+            where,
+            detail || null,
             prLabel,
             delivery,
-            where,
             allAgents.map((provider) => providerNames[provider]).join(', '),
           ]
             .filter(Boolean)
@@ -338,7 +324,7 @@ export const ChatRow = memo(function ChatRow({
                 </T>
               )}
             </View>
-            {/* One line under the title: what the thread is on, then its project and host. */}
+            {/* One line under the title: its project and host, then its branch or a wait. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 {/* [project icon] project · [topic] · what it is on (the branch) · host. */}

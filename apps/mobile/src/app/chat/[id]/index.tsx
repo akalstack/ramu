@@ -64,7 +64,6 @@ import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { foldTurns, rowsShowRun } from '../../../runtime/turns'
-import { isOpenRequest } from '../../../runtime/threadActivity'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
@@ -123,6 +122,7 @@ import {
   ApprovalsAboveComposer,
   MessageMenuProvider,
   TranscriptListRow,
+  TurnStarting,
   type ItemMeta,
 } from '../../../components/Transcript'
 import { AsideNotice } from '../../../components/AsideNotice'
@@ -1060,6 +1060,19 @@ export function ChatView({
     chat.status !== 'failed' &&
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
+  const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly))
+  // Until the host reports the new turn its top is drawn here, so the "Working for…" row arriving with the host's copy
+  // takes the same place instead of adding a row and moving the chat. It counts from the host's time for the message
+  // once that is here, as the turn's own row will; before, it says only Working, so the count does not jump back. The
+  // line under it then only says what the agent does, as it will once the turn is in.
+  const turnStart: { since?: number } | undefined =
+    turnCounts || lastShowsWork
+      ? undefined
+      : going.length
+        ? {}
+        : newest?.kind === 'user' && (running || turnStarting)
+          ? { since: newest.at }
+          : undefined
   // A message on its way is a row of the list, as T3 Code does it, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
@@ -1114,20 +1127,11 @@ export function ChatView({
         ])
       : pageRows
   shownRows.current = listRows
-  // The "Approval needed" pill points at the request's own card, lit up as a find's match is, rather than a copy of it.
+  // An approval comes up as its own sheet, the same one Needs you and a notification open; a question opens in the
+  // activity row's sheet, answered there without losing the place in the transcript.
   const showRequest = () => {
-    // An approval comes up as its sheet, the same one Needs you and a notification open.
-    if (pendingApproval(chat)) {
-      setApproving(true)
-      return true
-    }
-    // The transcript holds the other requests.
-    const index = pageRows.findIndex((row) => isOpenRequest(row) && row.kind !== 'permission')
-    if (index < 0) return chat.items.some((item) => item.kind === 'permission' && item.decision === undefined)
-    toTop(index, false)
-    const at = Date.now()
-    setFound({ id: pageRows[index]!.id, at })
-    setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
+    if (!pendingApproval(chat)) return false
+    setApproving(true)
     return true
   }
   shownKeys.current = listRows.map(rowKey)
@@ -1970,12 +1974,18 @@ export function ChatView({
                       // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
                       lastShowsWork ? null : (
                         <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                          {turnStart ? (
+                            // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
+                            <View style={{ marginTop: 2 }}>
+                              <TurnStarting since={turnStart.since} computerId={chat.computerId} />
+                            </View>
+                          ) : null}
                           <WorkingLine
                             inline
-                            timed={!turnCounts}
+                            timed={!turnCounts && !turnStart}
                             chat={chat}
                             // Only a message going out now: one in doubt or waiting for a host says so on its own row.
-                            sending={pending.some((item) => outboxDelivering(item, !offline, viewOnly))}
+                            sending={going.length > 0}
                             starting={turnStarting}
                           />
                         </View>

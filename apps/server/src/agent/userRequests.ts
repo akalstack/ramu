@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { matchesCommand, PermissionApprovals } from './permissionApprovals'
 import type {
+  ActionPlace,
   AgentEvent,
   AgentQuestion,
   AgentSessionInfo,
@@ -1038,6 +1039,23 @@ export class UserRequests {
   /** Wakes whoever waits on this request now that it is resolved. */
   notifyWaiters(id: string, requestId: string): void {
     for (const notify of [...(this.questionWaiters.get(`${id}:${requestId}`) ?? [])]) notify()
+  }
+
+  /**
+   * Ends the action cards (`request_action`) nobody can act on any more: the call that asked has returned, the turn has
+   * ended, or the browser, computer or device it points at was closed. Each says why, and the call still waiting, if
+   * any, returns cancelled. `match` limits it to cards that open such a place.
+   */
+  endActions(id: string, reason: string, match?: (place: ActionPlace) => boolean): void {
+    for (const request of this.openQuestions(id)) {
+      if (request.responseMode !== 'ramu') continue
+      const place = request.questions.find((question) => question.open)?.open
+      if (!place || (match && !match(place))) continue
+      this.host.record(id, { kind: 'question-state', requestId: request.requestId, reason })
+      const waiters = this.questionWaiters.get(`${id}:${request.requestId}`)
+      if (waiters?.size) for (const cancel of [...waiters]) cancel(true)
+      else this.host.record(id, { kind: 'request-resolved', requestId: request.requestId, outcome: 'cancelled' })
+    }
   }
 
   /** Cancels every wait on this chat's questions. */

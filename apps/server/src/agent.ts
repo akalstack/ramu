@@ -280,6 +280,7 @@ export class AgentService {
       setupOmissions: () => this.setupOmissions,
       noteRoute: (...a) => parts.router.noteRoute(...a),
       notifyWaiters: (...a) => parts.requests.notifyWaiters(...a),
+      endActions: (...a) => parts.requests.endActions(...a),
       onContext: () => this.onContext,
       onEvent: (...a) => this.onEvent(...a),
       orderOf: (...a) => parts.router.orderOf(...a),
@@ -1616,6 +1617,9 @@ export class AgentService {
     return this.parts.requests.replyElicitation(...args)
   }
 
+  endActions(...args: Parameters<UserRequests['endActions']>) {
+    return this.parts.requests.endActions(...args)
+  }
   openQuestions(...args: Parameters<UserRequests['openQuestions']>) {
     return this.parts.requests.openQuestions(...args)
   }

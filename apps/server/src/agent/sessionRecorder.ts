@@ -39,7 +39,7 @@ export interface SessionRecorderHost
     Pick<MessageDispatcher, 'dispatchQueued' | 'dispatchSteering' | 'wakeWorkspaceQueue' | 'workspaceQueue'>,
     Pick<GoalManager, 'getGoal' | 'saveGoal' | 'scheduleGoal' | 'turnEnded' | 'cancelQuickCheck'>,
     Pick<SessionRegistry, 'draining' | 'finalizing' | 'live' | 'pendingEditors' | 'runners'>,
-    Pick<UserRequests, 'notifyWaiters' | 'applySavedPermission'>,
+    Pick<UserRequests, 'notifyWaiters' | 'applySavedPermission' | 'endActions'>,
     Pick<
       SessionStore,
       'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'helperSummary' | 'list' | 'requestEvents'
@@ -51,6 +51,9 @@ export interface SessionRecorderHost
 }
 
 /** Persists events and state transitions: appends or updates log entries, tracks running tools, and reacts to a session changing state. */
+/** Ramu's `request_action` tool as each provider names it (`mcp__ramu__request_action`, `ramu.request_action`…). */
+const ACTION_TOOL = /(?:^|__|[./:])request_action$/
+
 /** How soon after the person asks to stop a turn its result still counts as that stop. */
 const STOP_RESULT_MS = 60_000
 
@@ -61,6 +64,8 @@ export class SessionRecorder {
   ) {}
 
   readonly activeTools = new Map<string, Set<string>>()
+  /** The main agent's `request_action` calls still running, by session: their cards end when the last one returns. */
+  private actionCalls = new Map<string, Set<string>>()
 
   /** What allowing each guarded request lets through for its thread, by request id, until it is answered. */
   private readonly guardGrants = new Map<string, { cwd: string; grants: string[] }>()
@@ -352,7 +357,16 @@ export class SessionRecorder {
       const tools = this.activeTools.get(id) ?? new Set<string>()
       tools.add(recorded.toolUseId)
       this.activeTools.set(id, tools)
+      if (ACTION_TOOL.test(recorded.name))
+        this.actionCalls.set(id, (this.actionCalls.get(id) ?? new Set()).add(recorded.toolUseId))
     } else if (recorded.kind === 'tool-result' && !recorded.running) {
+      // An agent's client can give up on a long wait (Claude Code after five silent minutes) without Ramu hearing of it,
+      // which left the card asking the person to act for nobody. Once the call has returned, its card ends.
+      const calls = this.actionCalls.get(id)
+      if (calls?.delete(recorded.toolUseId) && !calls.size) {
+        this.actionCalls.delete(id)
+        queueMicrotask(() => this.host.endActions(id, 'The agent stopped waiting for this.'))
+      }
       const tools = this.activeTools.get(id)
       tools?.delete(recorded.toolUseId)
       if (!tools?.size) {
@@ -361,6 +375,10 @@ export class SessionRecorder {
           void this.host.dispatchSteering(id)
         })
       }
+    } else if (recorded.kind === 'result') {
+      // A finished turn waits on nothing, so a card asking the person to act in it is over too.
+      this.actionCalls.delete(id)
+      queueMicrotask(() => this.host.endActions(id, 'The turn ended before this was done.'))
     }
     const event: AgentEvent = recorded.at ? recorded : { ...recorded, at: Date.now() }
     // Compaction updates retain their first timeline position, including late token readings.
