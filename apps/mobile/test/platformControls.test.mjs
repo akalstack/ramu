@@ -6490,9 +6490,9 @@ for (const os of ['ios', 'android']) {
     host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
-    // Offline is on the line that says where the thread runs, after its host, so the host's state is not mistaken for
+    // Offline is on the line that says where the thread runs, in its host part after the host, so the host's state is not mistaken for
     // the thread's.
-    assert.ok(nodes(tree).some((node) => / · Offline$/.test(node.props?.children)))
+    assert.ok(nodes(tree).some((node) => /(^| · )Offline$/.test(node.props?.children)))
     // A thread handed from Claude to Codex keeps both agents, the leading one last.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(nodes(tree).some((node) => JSON.stringify(node.props?.agents) === '["claude-code","codex"]'))
@@ -6519,21 +6519,21 @@ for (const os of ['ios', 'android']) {
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
-    // The second line says where it runs, the project, then its branch.
+    // The second line says where it runs, the project, then its branch, then its host.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
-    assert.ok(says('main') && says('ramu ·'))
+    assert.ok(says('main') && says('ramu'))
     // Two lines, also before the first reply: no placeholder line for a reply that has not come.
     assert.ok(!says('No replies yet'))
     // With several hosts each row names its own after the project, as the desktop's rows do, and says when it cannot be
     // reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: placed })
-    assert.ok(says('ramu · mac-mini ·'))
+    assert.ok(says('ramu') && says('mac-mini'))
     host = 'offline'
     tree = ChatRow({ chat: placed })
-    assert.ok(says('ramu · mac-mini · Offline ·'))
+    assert.ok(says('mac-mini · Offline'))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
     hosts = []

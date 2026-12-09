@@ -59,6 +59,7 @@ export function AgentHeader({
   inspectorOpen,
   onToggleInspector,
   goal,
+  newThread,
 }: {
   history?: React.ReactNode
   sessionId: string
@@ -95,6 +96,8 @@ export function AgentHeader({
   onToggleInspector?: () => void
   /** The thread's goal chip, beside its title. */
   goal?: React.ReactNode
+  /** The main chat's New thread button, at the row's end. */
+  newThread?: React.ReactNode
 }) {
   useLanguage()
   const host = useHost()
@@ -224,6 +227,7 @@ export function AgentHeader({
           {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
         </Button>
       )}
+      {newThread}
       {onToggleInspector && (
         <Button
           variant="ghost"

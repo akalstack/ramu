@@ -686,7 +686,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
             }}
           >
             <Briefcase size={15} aria-hidden="true" />
-            {t('Work')}
+            {t('Threads')}
           </Button>
           <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
           <h1 className="m-0 text-control font-semibold text-foreground">{t('Resources')}</h1>

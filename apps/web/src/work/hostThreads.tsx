@@ -4,7 +4,7 @@ import { rememberHostRows, useHostOverviews } from '../workspace/hostOverview'
 import { HostScope, useWorkspacesOf } from '../workspace/workspace'
 import { hostRows } from '../sidebar/hostRows'
 import { TaskRow } from '../sidebar/projects/TaskRow'
-import { sidebarThreads, threadProjectName } from '../sidebar/projects/threadLists'
+import { sidebarThreads, threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 
 /** Every host's threads and projects: from its store once loaded, else from its last known overview. */
 export function useHostThreads(computers: readonly Pick<Computer, 'id'>[]) {
@@ -41,14 +41,25 @@ export type HostThreads = ReturnType<typeof useHostThreads>[number]
 export function MergedRow({
   task,
   source,
+  hideProjectIcon = false,
   ...row
-}: { task: Task; source: HostThreads } & Pick<
+}: {
+  task: Task
+  source: HostThreads
+  /** The list is of one project, so its icon on every row would repeat. */
+  hideProjectIcon?: boolean
+} & Pick<
   ComponentProps<typeof TaskRow>,
   'depth' | 'hideAgents' | 'subthreads' | 'onOpen' | 'hidePin' | 'earlierRuns' | 'wide'
 >) {
   return (
     <HostScope host={source.host} store={source.store}>
-      <TaskRow task={task} projectName={threadProjectName(source.projects, task.projectId)} {...row} />
+      <TaskRow
+        task={task}
+        projectName={threadProjectName(source.projects, task.projectId)}
+        projectIcon={hideProjectIcon ? undefined : threadProjectIcon(source.projects, task.projectId)}
+        {...row}
+      />
     </HostScope>
   )
 }

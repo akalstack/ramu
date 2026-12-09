@@ -8,6 +8,8 @@ import { t, useLanguage } from '../i18n'
 import { Menu } from '../Menu'
 import { GHOST_ICON_BUTTON_CLASS } from '@/components/button-classes'
 import { useWorkspace } from '../workspace/workspace'
+import { useHost } from '../workspace/HostProvider'
+import { NewThreadMenu } from '../work/NewThreadMenu'
 import { ChatFacts } from './RamuStart'
 import { useTopicMenu } from './TopicTabs'
 import { showTopicDetails, TopicIcon, TopicMark, useTopicDetails } from './TopicSettings'
@@ -20,6 +22,7 @@ import { showTopicDetails, TopicIcon, TopicMark, useTopicDetails } from './Topic
 export function TopicHeader({ topic }: { topic: RamuTopic }) {
   useLanguage()
   const ws = useWorkspace()
+  const host = useHost()
   const { items, dialogs } = useTopicMenu(topic)
   const details = useTopicDetails()
   const open = details?.topicId === topic.id
@@ -65,6 +68,9 @@ export function TopicHeader({ topic }: { topic: RamuTopic }) {
       )}
       <span className="flex-1" />
       <ChatFacts topic={topic} />
+      <NewThreadMenu
+        defaultProject={project && { host: project.host ?? host.id, projectId: project.id, name: project.name }}
+      />
       <Button
         variant="ghost"
         size="icon-xs"

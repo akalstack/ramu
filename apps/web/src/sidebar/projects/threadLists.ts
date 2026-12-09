@@ -19,6 +19,12 @@ export function sidebarThreads(tasks: Task[]) {
 export const threadProjectName = (projects: Project[], projectId: string) =>
   projectId === NO_PROJECT ? t('No project') : projects.find((project) => project.id === projectId)?.name
 
+/** The project whose icon a row shows before its name; none for a thread outside any project or an unknown one. */
+export const threadProjectIcon = (projects: Project[], projectId: string) => {
+  const project = projectId === NO_PROJECT ? undefined : projects.find((p) => p.id === projectId)
+  return project && { id: project.id, name: project.name }
+}
+
 /** The window's own host keeps its plain keys, so a person's saved tree survives; other hosts are namespaced. */
 export const sidebarTreeKey = (host: string, own: string, key: string) => (host === own ? key : `host:${host}:${key}`)
 

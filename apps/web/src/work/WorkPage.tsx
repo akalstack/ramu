@@ -1,18 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { NO_PROJECT, type Computer } from '@ramu/shared/types'
+import { NO_PROJECT } from '@ramu/shared/types'
 import { listedThreads } from '@ramu/shared/threadList'
 import { groupByWork, workSummary } from '@ramu/shared/workGroups'
 import { needsYouThreadKeys } from '@ramu/shared/countBadges'
 import { pullRequestNeedsYou } from '@ramu/shared/pullRequests'
-import { Briefcase, FolderOpen, Plus } from '@/icons'
+import { Briefcase, FolderOpen } from '@/icons'
 import { PageHeader } from '@/components/page-header'
 import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
-import { Menu, type MenuEntry } from '../Menu'
+import { NewThreadMenu } from './NewThreadMenu'
 import { useComputers, useScopedHosts } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
-import { useHostThreads, type HostThreads } from './hostThreads'
+import { useHostThreads } from './hostThreads'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { useNeedsYouModel } from '../needs-you/useNeedsYou'
 import { useOpenPullRequestRows } from '../git/PullRequestsPage'
@@ -88,7 +88,7 @@ export function WorkPage({ shown }: { shown: boolean }) {
         title={
           <>
             <Briefcase size={16} className="flex-none text-muted-foreground" aria-hidden />
-            <h1 className="m-0 flex-none text-body font-semibold text-foreground">{t('Work')}</h1>
+            <h1 className="m-0 flex-none text-body font-semibold text-foreground">{t('Threads')}</h1>
             {summary && <span className="ml-1 min-w-0 truncate text-control text-muted-foreground">{summary}</span>}
           </>
         }
@@ -105,7 +105,7 @@ export function WorkPage({ shown }: { shown: boolean }) {
               </Button>
             )}
             <StopIdleAgents figures={figures} />
-            <NewThreadMenu sources={sources} computers={computers} />
+            <NewThreadMenu />
           </>
         }
       />
@@ -135,57 +135,5 @@ export function WorkPage({ shown }: { shown: boolean }) {
         </div>
       </div>
     </div>
-  )
-}
-
-/** New thread in a chosen project, on the host the project is on, with no Ramu turn. */
-function NewThreadMenu({ sources, computers }: { sources: HostThreads[]; computers: Computer[] }) {
-  useLanguage()
-  const { activeHost, select } = useHostSelection()
-  const many = computers.length > 1
-  const reachable = (id: string) => computers.find((computer) => computer.id === id)?.status === 'connected'
-  const items: MenuEntry[] = [
-    ...sources.flatMap((source): MenuEntry[] =>
-      source.projects.length && reachable(source.host)
-        ? [
-            ...(many
-              ? [
-                  {
-                    key: `heading:${source.host}`,
-                    heading: computers.find((computer) => computer.id === source.host)?.name ?? source.host,
-                  },
-                ]
-              : []),
-            ...source.projects.map((entry) => ({
-              key: `${source.host}:${entry.id}`,
-              label: entry.name,
-              onSelect: () => select(source.host, { kind: 'new', projectId: entry.id }),
-            })),
-          ]
-        : [],
-    ),
-    { key: 'separator', separator: true },
-    {
-      key: 'none',
-      label: t('No project'),
-      onSelect: () => select(activeHost, { kind: 'new', projectId: NO_PROJECT }),
-    },
-  ]
-  return (
-    <Menu
-      standard
-      label={t('New thread')}
-      align="end"
-      items={items}
-      menuClassName="max-h-[60vh] overflow-auto"
-      // The mockup's small secondary button, as New routine is: cn keeps a text size only written as a length.
-      className="flex h-6 min-h-6 items-center gap-1.5 rounded-(--radius-chip) bg-hover px-2 text-[length:var(--font-caption)] font-medium text-foreground hover:bg-fill-hover"
-      icon={
-        <>
-          <Plus size={13} aria-hidden />
-          {t('New thread')}
-        </>
-      }
-    />
   )
 }
