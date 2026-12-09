@@ -1,32 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Globe, Plug, type LucideIcon } from '@/icons'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { invokeUncachedOn } from '../ipc'
 import { useHostRuntime } from '../workspace/workspace'
+import { ListRow, SectionList } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
 import { SkillsSection } from './SkillsSection'
 import { ProviderFound } from './ProviderFound'
-import { ToolTabsContext } from './parts'
 import { toolTabCounts } from './toolCounts'
 import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
 
-/** Its tabs: what agents sign in to first (Connectors, then MCP servers as the other kind of connection), then Skills. */
+/** Its sections: what agents sign in to first (Connectors, then MCP servers as the other kind of connection), then Skills. */
 const PAGES: { id: ToolSettingsSection; label: string; Icon: LucideIcon }[] = [
   { id: 'connectors', label: 'Connectors', Icon: Plug },
   { id: 'mcp', label: 'MCP servers', Icon: Globe },
   { id: 'skills', label: 'Skills', Icon: BookOpen },
 ]
 const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
-/** The lists the tab counts are taken from. */
+/** The lists the counts are taken from. */
 const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get'] as const
 
 /**
- * Each tab's count, from the lists the tabs themselves read. They are read again when the host says connectors or servers
- * changed, and on each tab switch, since a tab's own changes (a skill added) are made through its own calls.
+ * Each section's count, from the lists the sections themselves read. They are read again when the host says connectors
+ * or servers changed, and on each switch, since a section's own changes (a skill added) are made through its own calls.
  */
 function useTabCounts(page: ToolSettingsSection) {
   const { id: hostId } = useHost()
@@ -56,7 +55,7 @@ function useTabCounts(page: ToolSettingsSection) {
       offMcp()
     }
   }, [on, refresh])
-  // Only a tab switch reads them again here; mounting already read them.
+  // Only a switch reads them again here; mounting already read them.
   const shown = useRef(page)
   useEffect(() => {
     if (shown.current === page) return
@@ -67,11 +66,11 @@ function useTabCounts(page: ToolSettingsSection) {
 }
 
 /**
- * Settings' Connectors and skills: what agents reach beyond their own model, one tab at a time. A segmented control
- * with each tab's count picks Connectors, MCP servers or Skills, on the same line as that tab's search and Add
- * actions; each shows what is installed and what to add, opening on whatever a link asked for.
+ * Customize: what agents reach beyond their own model. The list column holds Connectors, MCP servers and Skills with
+ * each one's count; the center shows the chosen one under its title, with its search and Add actions, opening on
+ * whatever a link asked for.
  */
-export function CustomizeSection() {
+export function CustomizePage() {
   useLanguage()
   const target = useToolSettingsTarget(ALL)
   const [page, setPage] = useState<ToolSettingsSection>(() => target?.section ?? 'connectors')
@@ -79,43 +78,46 @@ export function CustomizeSection() {
     if (target) setPage(target.section)
   }, [target])
   const counts = useTabCounts(page)
-  // A link's target applies only on the page it named; choosing another page from the list starts that page clean.
+  // A link's target applies only on the section it named; choosing another from the list starts that one clean.
   const asked = target?.section === page ? target : null
   const item = asked?.item ? { id: asked.item } : null
   const add = useMemo(() => (asked?.addConnector ? { name: asked.addConnector } : null), [asked])
-  const tabs = (
-    <SegmentedControl
-      aria-label={t('Connectors and skills')}
-      value={[page]}
-      onValueChange={(values) => values[0] && setPage(values[0] as ToolSettingsSection)}
-    >
-      {PAGES.map(({ id, label, Icon }) => (
-        <SegmentedItem key={id} value={id}>
-          <Icon size={13} aria-hidden="true" />
-          {t(label)}
-          {counts[id] !== undefined && (
-            <span className="text-micro font-medium text-(--text-3) tabular-nums">{counts[id]}</span>
-          )}
-        </SegmentedItem>
-      ))}
-    </SegmentedControl>
-  )
   return (
-    <ToolTabsContext.Provider value={tabs}>
-      <div className="@container flex w-full min-w-0 flex-col">
-        {page === 'connectors' && <BuiltInConnectors open={item} add={add} />}
-        {page === 'mcp' && <McpSection open={item} />}
-        {page === 'skills' && (
-          <>
-            <SkillsSection
-              onOpenConnectors={() => setPage('connectors')}
-              open={item}
-              install={asked?.installSkill ?? null}
-            />
-            <ProviderFound kind="skills" />
-          </>
-        )}
+    <>
+      <SectionList label={t('Customize')} title={t('Customize')}>
+        {PAGES.map(({ id, label, Icon }) => (
+          <ListRow
+            key={id}
+            icon={<Icon aria-hidden="true" />}
+            title={t(label)}
+            trailing={
+              counts[id] !== undefined && (
+                <span className="flex-none text-caption text-muted-foreground tabular-nums">{counts[id]}</span>
+              )
+            }
+            selected={page === id}
+            onClick={() => setPage(id)}
+          />
+        ))}
+      </SectionList>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
+          <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
+            {page === 'connectors' && <BuiltInConnectors open={item} add={add} />}
+            {page === 'mcp' && <McpSection open={item} />}
+            {page === 'skills' && (
+              <>
+                <SkillsSection
+                  onOpenConnectors={() => setPage('connectors')}
+                  open={item}
+                  install={asked?.installSkill ?? null}
+                />
+                <ProviderFound kind="skills" />
+              </>
+            )}
+          </div>
+        </div>
       </div>
-    </ToolTabsContext.Provider>
+    </>
   )
 }

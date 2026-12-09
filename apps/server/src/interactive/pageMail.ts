@@ -88,9 +88,7 @@ export function grantedParts(
     (entry) => servers.includes(entry.part.server) && granted.includes(entry.id) && (!account || entry.id === account),
   )
   if (!found.length)
-    throw new Error(
-      `No allowed account has its ${kind} on. Sign in or turn it on in Settings → Work and tools → Connectors.`,
-    )
+    throw new Error(`No allowed account has its ${kind} on. Sign in or turn it on in Customize → Connectors.`)
   return found
 }
 

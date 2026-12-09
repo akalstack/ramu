@@ -10,7 +10,7 @@ import type { ConnectorDefinition } from './definition'
 /** The service turned the key down: later reads say to sign in again, and a key being saved says to check it. */
 export class KeyRefused extends Error {
   constructor(readonly service: string) {
-    super(`${service} refused the saved key. Sign in again in Settings → Connectors and skills.`)
+    super(`${service} refused the saved key. Sign in again in Customize → Connectors.`)
   }
 }
 

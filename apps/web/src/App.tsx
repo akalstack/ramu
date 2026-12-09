@@ -130,7 +130,8 @@ import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { TaskPane } from './workspace/TaskPane'
-import { FOLDED_TOOL_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
+import { openToolSettings, toolPageOf } from './connectors/openToolSettings'
+import { CustomizePage } from './connectors/CustomizePage'
 import {
   isWorkspaceCtx,
   worktreeCtx,
@@ -263,8 +264,6 @@ function Shell() {
   const sectionThreads = useRef(new Map<string, string | null>())
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
-    // Connectors, MCP servers and Skills are one Settings section; ⌘8, links and commands naming Customize open it.
-    if (next === 'customize') return openToolSettings('connectors')
     if (next === 'usage') return setUsageOpen(true)
     const memory = sectionThreads.current
     if (section === 'threads' || section === 'needs-you')
@@ -288,12 +287,6 @@ function Shell() {
     if (section !== 'usage') return
     ws.setSidebar(sectionSidebar('threads'))
     setUsageOpen(true)
-  }, [section, ws])
-  // A window saved on Customize, which is now a Settings section, opens on Threads with that section over it.
-  useEffect(() => {
-    if (section !== 'customize') return
-    ws.setSidebar(sectionSidebar('threads'))
-    openToolSettings('connectors')
   }, [section, ws])
   // A window saved on Ramu's chat, which threads replaced, opens on Threads with the thread it had open.
   useEffect(() => {
@@ -367,9 +360,9 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
-      // Skills and MCP servers are tabs of Connectors and skills; links and commands naming them land there.
-      if (detail?.section && FOLDED_TOOL_PAGES.includes(detail.section))
-        return openToolSettings(detail.section as ToolSettingsSection)
+      // Connectors, MCP servers and Skills are the Customize place; links and commands naming them as Settings land there.
+      const toolPage = toolPageOf(detail?.section, detail?.target)
+      if (toolPage) return openToolSettings(toolPage)
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
@@ -980,6 +973,9 @@ function Shell() {
                   </SectionMount>
                   <SectionMount section="artifacts" active={section === 'artifacts'}>
                     <PagesPage />
+                  </SectionMount>
+                  <SectionMount section="customize" active={section === 'customize'}>
+                    <CustomizePage />
                   </SectionMount>
                   {startProject && !panes.has(startContext!) && (
                     <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />

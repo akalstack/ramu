@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronRight } from '@/icons'
 import { brandOf } from '@ramu/shared/brands'
 import { cn } from 'cn'
@@ -150,13 +150,7 @@ export function SectionTitle({
   )
 }
 
-/**
- * The tabs of Connectors and skills, drawn at the start of each tab's header line so the tabs, the search and the Add
- * actions share one row.
- */
-export const ToolTabsContext = createContext<ReactNode>(null)
-
-/** The page's tabs, search and Add actions on one line, then what it is for. */
+/** A Customize section's title and what it is for, then its search with the Add actions beside it. */
 export function ToolSettingsHeader({
   title,
   description,
@@ -173,16 +167,15 @@ export function ToolSettingsHeader({
   actions?: ReactNode
 }) {
   useLanguage()
-  const tabs = useContext(ToolTabsContext)
   return (
-    <header className="flex flex-col gap-1 pb-1.5">
-      {/* The settings section or tab already names it on screen. */}
-      <h2 className="sr-only">{title}</h2>
-      <div className="flex min-h-9 items-center gap-2">
-        {tabs}
-        <span className="min-w-0 flex-1" />
+    <header className="flex flex-col gap-4 pb-2">
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 text-heading font-semibold text-foreground">{title}</h1>
+        <p className="m-0 text-control text-muted-foreground">{description}</p>
+      </div>
+      <div className="flex min-h-8 items-center gap-2">
         <SearchInput
-          className="h-7! w-[220px] min-w-[120px] shrink border-transparent! bg-transparent! shadow-[inset_0_0_0_1px_var(--line)]!"
+          className="h-8! min-w-[120px] flex-1 border-transparent! bg-transparent! shadow-[inset_0_0_0_1px_var(--line)]!"
           aria-label={placeholder}
           placeholder={placeholder}
           value={query}
@@ -190,9 +183,8 @@ export function ToolSettingsHeader({
           onChange={(event) => onQuery(event.target.value)}
           onClear={() => onQuery('')}
         />
-        <div className="flex flex-none items-center gap-1.5">{actions}</div>
+        {actions && <div className="flex flex-none items-center gap-1.5">{actions}</div>}
       </div>
-      <p className="m-0 text-caption text-(--text-3)">{description}</p>
     </header>
   )
 }

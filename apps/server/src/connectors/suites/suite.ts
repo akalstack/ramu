@@ -116,7 +116,7 @@ export function suiteApi(suite: Suite, token: () => Promise<string>, fetcher: ty
     }
     const text = await readBounded(response, MAX_ANSWER)
     if (response.status === 401)
-      throw new Error(`${suite.label} refused the sign-in. Sign in again in Settings → Work and tools → Connectors.`)
+      throw new Error(`${suite.label} refused the sign-in. Sign in again in Customize → Connectors.`)
     if (!response.ok) {
       // The vendor's own sentence says what to do, such as an API to turn on for the person's client.
       const said = (() => {

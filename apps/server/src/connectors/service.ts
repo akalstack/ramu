@@ -774,7 +774,7 @@ export class ConnectorService {
   private suiteApi(record: ConnectorRecord, suite: Suite, projectId: string | null): SuiteApi {
     const token = async () => {
       const secret = await this.secret(record, projectId)
-      if (!secret) throw new Error(`Sign in to ${suite.label} in Settings → Work and tools → Connectors first.`)
+      if (!secret) throw new Error(`Sign in to ${suite.label} in Customize → Connectors first.`)
       return secret.token
     }
     return suiteApi(suite, token, this.fetcher)

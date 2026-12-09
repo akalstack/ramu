@@ -325,6 +325,8 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
     assert.equal(section.label, SETTINGS_MENU.find((entry) => entry.id === section.id).label)
   assert.equal(sectionById('remote').label, 'Paired computers')
   assert.equal(sectionById('appearance').label, 'Appearance')
+  // The connectors page reads Customize, as the desktop's place does, and keeps its `connectors` route.
+  assert.equal(sectionById('connectors').label, 'Customize')
   assert.ok(
     searchSettings('aturan', null, (text) => (text === 'Rules and environment' ? 'Aturan dan lingkungan' : text))
       .length > 0,

@@ -103,7 +103,7 @@ function ShareRow({
 }) {
   const from = t('From {places}', { places: fromText(sources) })
   return (
-    // One 36px row, as every list in Connectors and skills: where it comes from is on the reach text's hover.
+    // One 36px row, as every list in Customize: where it comes from is on the reach text's hover.
     <div className="settings-row -mx-2 flex h-9 min-w-0 items-center gap-2.5 rounded-(--radius-row) px-2 whitespace-nowrap hover:bg-hover">
       {icon && (
         <span
@@ -286,9 +286,9 @@ function Skills({
 }
 
 /**
- * In Settings → Connectors and skills → Skills and → MCP servers, beneath Ramu's own: what each agent's own folders and config and each
+ * In Customize → Skills and → MCP servers, beneath Ramu's own: what each agent's own folders and config and each
  * project declare, with the one switch that gives an item to every provider and account, for every project or as an
- * exception for one. Changes apply at once, as the rest of Settings → Connectors and skills does.
+ * exception for one. Changes apply at once, as the rest of Customize does.
  */
 export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
   useLanguage()

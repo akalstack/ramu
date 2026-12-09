@@ -36,7 +36,7 @@ const needsSetup = (connector: InstalledConnector) =>
   connector.accounts.some((account) => !account.signedIn)
 
 /**
- * Settings → Connectors and skills → Connectors: the services built into Ramu (Jira, Linear, Google, Microsoft), signed
+ * Customize → Connectors: the services built into Ramu (Jira, Linear, Google, Microsoft), signed
  * in to here with nothing to install or review.
  */
 export function BuiltInConnectors({
@@ -199,7 +199,7 @@ export function BuiltInConnectors({
   return (
     <div className="flex flex-col">
       <ToolSettingsHeader
-        title={t('Services')}
+        title={t('Connectors')}
         description={t('Services built into Ramu. Sign in once and threads and routines can use them.')}
         query={query}
         onQuery={setQuery}

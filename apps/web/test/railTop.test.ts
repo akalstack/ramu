@@ -33,6 +33,16 @@ it('tops the rail with Ramu’s mark, then New thread and Search with their shor
   expect(html).toMatch(/title="New thread \(mod\+n\)"/)
 })
 
+it('keeps Customize at the rail’s foot, after the work places, with its ⌘7', () => {
+  const html = render()
+  const artifacts = html.search(/aria-label="Artifacts \(mod\+6\)"/)
+  const customize = html.search(/aria-label="Customize \(mod\+7\)"/)
+  expect(artifacts).toBeGreaterThan(-1)
+  expect(customize).toBeGreaterThan(artifacts)
+  expect(customize).toBeGreaterThan(html.indexOf('aria-label="Setup"'))
+  expect(html).toContain('data-place="customize"')
+})
+
 it('no longer offers Ramu’s chat among the places', () => {
   expect(render()).not.toContain('Ramu’s chat')
 })

@@ -69,7 +69,7 @@ const SECTION_COMMANDS: Partial<Record<Section, { id: string; title: string }>> 
   issues: { id: 'view.issues', title: 'Show issues' },
   routines: { id: 'view.routines', title: 'Show routines' },
   artifacts: { id: 'view.artifacts', title: 'Show Docs' },
-  customize: { id: 'view.customize', title: 'Open connectors and skills' },
+  customize: { id: 'view.customize', title: 'Show Customize' },
   usage: { id: 'view.usage', title: 'Show usage' },
 }
 
@@ -544,7 +544,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => taskId && ws.toggleRightPanel(taskId),
       when: hasTask,
     },
-    // ⌘1…⌘7 follow the sidebar's places from the top; ⌘8 opens Connectors and skills in Settings and ⌘9 Usage.
+    // ⌘1…⌘6 follow the sidebar's work places from the top, ⌘7 opens Customize at its foot and ⌘8 Usage.
     ...SECTIONS.flatMap((section, index) => {
       const command = SECTION_COMMANDS[section]
       return command

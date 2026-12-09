@@ -209,7 +209,7 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
   }
   if (added.connectHere && transport.type === 'stdio') {
     io.print(
-      `Added ${tool.name} turned off: install ${transport.command} here, then turn it on in Settings → Work and tools → Connectors → MCP servers.`,
+      `Added ${tool.name} turned off: install ${transport.command} here, then turn it on in Customize → MCP servers.`,
     )
     return
   }

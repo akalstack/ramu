@@ -11,7 +11,7 @@ import { RowLabel } from './SettingRows'
 import { Card, Divider, Row, SectionLabel, T } from './ui'
 
 /**
- * Settings → Connectors on the phone: the services built into Ramu (Jira, Linear, Google, Microsoft) the host is signed
+ * Settings → Customize on the phone: the services built into Ramu (Jira, Linear, Google, Microsoft) the host is signed
  * in to, with what each still needs, and the servers and skills other hosts sent it to review, read-only: adding,
  * signing in, pasting a credential and removing stay on the host, which keeps the credentials.
  */
@@ -84,7 +84,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
               title={t('No services signed in yet')}
-              help={t('Sign in to Jira, Linear, Google or Microsoft in Settings → Connectors and skills on the host.')}
+              help={t('Sign in to Jira, Linear, Google or Microsoft in Customize → Connectors on the host.')}
             />
           </Row>
         ) : null}

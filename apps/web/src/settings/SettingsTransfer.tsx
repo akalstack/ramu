@@ -33,7 +33,7 @@ interface Review {
  * Copy settings from a paired host, or export and import them as a file: appearance, models, agent
  * defaults, Git and commit style, notifications, rules, identities, everywhere notes, and skills and MCP servers
  * as their setup. Paths, credentials, account tokens and workspace state never move. Every value that would change is
- * listed before **Copy**; tools then wait in Settings → Connectors and skills → Skills or MCP servers for their own
+ * listed before **Copy**; tools then wait in Customize → Skills or MCP servers for their own
  * review here.
  */
 export function SettingsTransfer() {
@@ -50,7 +50,7 @@ export function SettingsTransfer() {
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
-  /** A file someone imports with Import settings: tools in it wait in Settings → Connectors and skills → Skills or MCP servers for a review, as from a host. */
+  /** A file someone imports with Import settings: tools in it wait in Customize → Skills or MCP servers for a review, as from a host. */
   const download = async (groups: TransferGroup[], kind: 'settings' | 'tools') => {
     const exported = await host.invoke('settingsTransfer.export', groups)
     const link = document.createElement('a')

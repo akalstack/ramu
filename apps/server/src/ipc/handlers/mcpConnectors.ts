@@ -97,9 +97,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           const current = manager.policy.snapshot().connections.find((entry) => entry.id === connectionId)
           const { id: _id, hostId: _host, revision: _revision, ...kept } = current ?? ({} as McpConnectorConnection)
           if (!current || canonical({ ...kept, enabled: input.enabled }) !== canonical(input))
-            throw new Error(
-              `This server comes from the ${connector} connector. Change it in Settings → Work and tools → Connectors.`,
-            )
+            throw new Error(`This server comes from the ${connector} connector. Change it in Customize → Connectors.`)
         }
         return manager.save(input, connectionId)
       },
@@ -246,9 +244,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
       run: async (id: string) => {
         const connector = connectorOf(id)
         if (connector)
-          throw new Error(
-            `This server comes from the ${connector} connector. Remove it in Settings → Work and tools → Connectors.`,
-          )
+          throw new Error(`This server comes from the ${connector} connector. Remove it in Customize → Connectors.`)
         await admin().remove(id)
         // An imported server stops replacing the declared copy: give back the sharing it displaced.
         const workspace = ctx.workspace

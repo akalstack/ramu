@@ -563,8 +563,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'MCP connectors': 'Konektor MCP',
   'Agent setup for this thread': 'Pengaturan agent untuk thread ini',
   'Checking agent setup…': 'Memeriksa pengaturan agent…',
-  'Change these in Settings → Connectors and skills. A running thread keeps what it started with.':
-    'Ubah di Pengaturan → Konektor dan skill. Thread yang sedang berjalan tetap memakai yang diterimanya saat mulai.',
+  'Change these in Customize. A running thread keeps what it started with.':
+    'Ubah di Kustomisasi. Thread yang sedang berjalan tetap memakai yang diterimanya saat mulai.',
   'Rules: about {0} tokens ({1} of {2} characters).': 'Aturan: sekitar {0} token ({1} dari {2} karakter).',
   'Nothing from Agent setup applies to this thread.': 'Tidak ada Pengaturan agent yang berlaku untuk thread ini.',
   'Manual rule: kept in Settings, not sent on its own.':
@@ -589,13 +589,11 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Disalin ke ekspor skill login ini untuk thread baru. Ramu tidak bisa melihat apakah model membaca skill.',
   'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.':
     'Sudah diperiksa dan disetujui untuk login ini. Tool yang disetujui masuk ke thread lewat server shared_mcp, dan setiap panggilan minta izin dulu.',
-  'Review access for this login in Settings → Connectors and skills → MCP servers.':
-    'Tinjau akses untuk login ini di Pengaturan → Konektor dan skill → Server MCP.',
-  'Sign in to the service in Settings → Connectors and skills → MCP servers.':
-    'Login ke layanan di Pengaturan → Konektor dan skill → Server MCP.',
+  'Review access for this login in Customize → MCP servers.':
+    'Tinjau akses untuk login ini di Kustomisasi → Server MCP.',
+  'Sign in to the service in Customize → MCP servers.': 'Login ke layanan di Kustomisasi → Server MCP.',
   'This connection cannot be used from this provider.': 'Koneksi ini tidak dapat dipakai dari provider ini.',
-  'Check this connection in Settings → Connectors and skills → MCP servers.':
-    'Periksa koneksi ini di Pengaturan → Konektor dan skill → Server MCP.',
+  'Check this connection in Customize → MCP servers.': 'Periksa koneksi ini di Kustomisasi → Server MCP.',
   'Rules are too large to send to this runtime': 'Aturan terlalu besar untuk dikirim ke runtime ini',
   'Not available after this switch: {0}': 'Tidak tersedia setelah peralihan ini: {0}',
   'Review access': 'Tinjau akses',
@@ -2529,7 +2527,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every project. Choose one to see its own servers and skills, or to make an exception.':
     'Semua proyek. Pilih satu untuk melihat server dan skill miliknya, atau untuk membuat pengecualian.',
   'This project only': 'Hanya proyek ini',
-  'Change sharing in Settings → Connectors and skills on the host.': 'Ubah pembagian di Pengaturan → Konektor dan skill di host.',
+  'Change sharing in Customize on the host.': 'Ubah pembagian di Kustomisasi di host.',
   'Ramu connections': 'Koneksi Ramu',
   'The quoted message is not in the loaded turns.': 'Pesan yang dikutip tidak ada di giliran yang dimuat.',
   'Live view. Drag, or use the arrow keys, to move it.':
@@ -4379,8 +4377,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Another tool': 'Alat lain',
   'In a new thread on this host, ask: "Use the {0} skill to import my memories from" and name the tool. Then enter the path it gives you above.':
     'Di thread baru di host ini, minta: "Pakai skill {0} untuk mengimpor memoriku dari" lalu sebutkan alatnya. Kemudian masukkan path yang diberikannya di atas.',
-  'The {0} skill is turned off. Turn it on in Settings → Connectors and skills → Skills to use it.':
-    'Skill {0} dimatikan. Nyalakan di Pengaturan → Konektor dan skill → Skill untuk memakainya.',
+  'The {0} skill is turned off. Turn it on in Customize → Skills to use it.':
+    'Skill {0} dimatikan. Nyalakan di Kustomisasi → Skill untuk memakainya.',
   'Add a skill that has an agent turn memories from tools such as mem0, Letta or agentmemory into a file you can review here. It uses your model.':
     'Tambahkan skill agar agent mengubah memori dari alat seperti mem0, Letta, atau agentmemory menjadi file yang bisa kamu tinjau di sini. Ini memakai modelmu.',
   'Add the skill': 'Tambahkan skill',
@@ -6116,7 +6114,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Overwrite: 'Timpa',
   'Keep editing': 'Lanjut mengedit',
   'No shared servers yet': 'Belum ada server bersama',
-  'Add one in Settings → Connectors and skills on the host.': 'Tambahkan di Pengaturan → Konektor dan skill di host.',
+  'Add one in Customize on the host.': 'Tambahkan di Kustomisasi di host.',
   '{count} tools': '{count} alat',
   'Only {provider} has it, from its own settings': 'Hanya {provider} yang memilikinya, dari pengaturannya sendiri',
   'Add servers, sign in and approve their tools on the host. It keeps the credentials.':
@@ -8001,8 +7999,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A script: agents may be told to run it. Read it before you copy it.':
     'Skrip: agen mungkin diminta menjalankannya. Baca dulu sebelum menyalinnya.',
   'Always allow': 'Selalu izinkan',
-  'Always allow lets this tool run without asking. Change it back in Settings → Connectors and skills.':
-    'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Pengaturan → Konektor dan skill.',
+  'Always allow lets this tool run without asking. Change it back in Customize.':
+    'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Kustomisasi.',
   'Choose tools': 'Pilih tool',
   'Choose which tools ask before they run': 'Pilih tool mana yang bertanya sebelum berjalan',
   'Its MCP servers': 'Server MCP-nya',
@@ -9569,8 +9567,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Masuk sekali, dan issue yang ditugaskan kepadamu di sana juga tampil di sini.',
   'Sign in to Jira': 'Masuk ke Jira',
   'Sign in to Linear': 'Masuk ke Linear',
-  'To list Jira or Linear issues here, sign in to them in Settings → Connectors and skills on the computer running Ramu.':
-    'Untuk menampilkan issue Jira atau Linear di sini, masuk ke keduanya di Pengaturan → Konektor dan skill pada komputer yang menjalankan Ramu.',
+  'To list Jira or Linear issues here, sign in to them in Customize → Connectors on the computer running Ramu.':
+    'Untuk menampilkan issue Jira atau Linear di sini, masuk ke keduanya di Kustomisasi → Konektor pada komputer yang menjalankan Ramu.',
   'Down': 'Mati',
   'Up': 'Aktif',
   'Not checked yet': 'Belum diperiksa',
@@ -9800,8 +9798,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'From {0} · review it in Skills on the host': 'Dari {0} · tinjau di Skill di host',
   'No services signed in yet': 'Belum ada layanan yang masuk',
   'Services are signed in to on the host, which keeps the sign-in.': 'Login ke layanan dilakukan di host, yang menyimpan loginnya.',
-  'Sign in to Jira, Linear, Google or Microsoft in Settings → Connectors and skills on the host.':
-    'Masuk ke Jira, Linear, Google, atau Microsoft di Pengaturan → Konektor dan skill di host.',
+  'Sign in to Jira, Linear, Google or Microsoft in Customize → Connectors on the host.':
+    'Masuk ke Jira, Linear, Google, atau Microsoft di Kustomisasi → Konektor di host.',
   'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',
   'Send suggested message': 'Kirim pesan yang disarankan',
   'Edit suggested message': 'Sunting pesan yang disarankan',
@@ -9962,7 +9960,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Topic name': 'Nama topik',
   'Same as the main chat': 'Sama seperti chat utama',
   'No projects on this host yet': 'Belum ada proyek di host ini',
-  'Show Customize': 'Tampilkan Sesuaikan',
+  'Show Customize': 'Tampilkan Kustomisasi',
   'Show skills': 'Tampilkan skill',
   'Services built into Ramu': 'Layanan bawaan Ramu',
   'Tools from other servers': 'Alat dari server lain',
@@ -10217,8 +10215,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.':
     'Membaca emailmu, hanya baca: {purpose}. Ia melihat pengirim, subjek dan cuplikan, serta isi pesan saat membukanya; ia tidak pernah mengirim.',
   'Reads your calendar events, read-only: {purpose}': 'Membaca acara kalendermu, hanya baca: {purpose}',
-  'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.':
-    'Belum ada akun Google atau Microsoft yang masuk dengan fitur ini aktif. Tambahkan di Pengaturan → Kerja dan alat → Konektor.',
+  'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.':
+    'Belum ada akun Google atau Microsoft yang masuk dengan fitur ini aktif. Tambahkan di Kustomisasi → Konektor.',
   'Updated just now': 'Baru diperbarui',
   'Updated {time} ago': 'Diperbarui {time} lalu',
   'Refresh now': 'Muat ulang sekarang',
@@ -10378,9 +10376,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} hosts': '{0} host',
   '{0} of {1} online': '{0} dari {1} online',
   Docs: 'Dokumen',
-  'Connectors and skills': 'Konektor dan skill',
   'Show Docs': 'Tampilkan Dokumen',
-  'Open connectors and skills': 'Buka konektor dan skill',
   'Answer in the thread': 'Jawab di thread',
   Inspector: 'Inspektur',
   'Close inspector': 'Tutup inspektur',

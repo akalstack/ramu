@@ -263,8 +263,7 @@ export class ExternalSessionTools {
     let entry =
       recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
     if (!entry) entry = (await this.list(source, signal)).find((item) => item.name === name)
-    if (!entry)
-      throw new Error('Unknown or unapproved external tool. Review access in Settings → Connectors and skills.')
+    if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Customize → MCP servers.')
     return this.gateway(source).invoke(
       entry.connectionId,
       entry.catalogRevision,

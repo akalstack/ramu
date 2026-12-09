@@ -8,7 +8,7 @@ export const learnedByRamu = (skill: ManagedSkill) =>
   !skill.installation && !(skill.changedBy === 'user' && !skill.sourceSessionId)
 
 /**
- * How many each tab of Connectors and skills holds, as its own list counts them: built-in connectors signed in,
+ * How many each section of Customize holds, as its own list counts them: built-in connectors signed in,
  * MCP servers added (an identity's split copy is part of its server), and skills in use (a learned
  * skill that was turned off or archived is not). A tab whose list has not loaded has no count.
  */

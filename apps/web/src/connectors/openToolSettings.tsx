@@ -4,8 +4,8 @@ import type { BuiltInConnector } from '@ramu/shared/builtInConnectors'
 
 export type ToolSettingsSection = 'connectors' | 'skills' | 'mcp'
 
-/** Asks Settings' Connectors and skills, when it is mounted, to open on a target. */
-const IN_SETTINGS_EVENT = 'ramu:tool-settings-target'
+/** Asks the Customize place, when it is mounted, to open on a target. */
+const IN_CUSTOMIZE_EVENT = 'ramu:tool-settings-target'
 /**
  * What a link to Connectors, MCP servers or Skills asks for: a section, and optionally one built-in connector, MCP
  * server or skill in it opened on its details.
@@ -20,26 +20,32 @@ export interface ToolSettingsTarget {
   installSkill?: { source: string; skill: string; projectId?: string }
 }
 
-// The target asked for before the section was first shown; it takes it when it mounts.
+// The target asked for before the place was first shown; it takes it when it mounts.
 let pending: ToolSettingsTarget | null = null
 
-/** The Settings section that holds Connectors, MCP servers and Skills, one tab each. */
-export const TOOLS_SETTINGS_SECTION = 'connectors'
-/** The Settings pages links, saved commands and the phone's shared menu name that are tabs of the one section. */
-export const FOLDED_TOOL_PAGES: readonly string[] = ['skills', 'mcp']
-
 /**
- * Opens Settings' Connectors and skills on the tab that holds a target: Connectors, MCP servers or Skills.
- * The tab takes the target when the section is already showing, or as it first opens.
+ * The Customize section a Settings link names, or null for any other Settings section. Connectors, MCP servers and
+ * Skills were Settings sections, and links, saved commands, search results and the phone's shared menu still name
+ * them so: `connectors` with the target "MCP servers" is the MCP servers search result.
  */
-function show(target: ToolSettingsTarget) {
-  pending = target
-  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: TOOLS_SETTINGS_SECTION } }))
-  window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_SETTINGS_EVENT, { detail: target }))
+export function toolPageOf(section: string | undefined, target?: string): ToolSettingsSection | null {
+  if (section === 'connectors') return target === 'MCP servers' ? 'mcp' : 'connectors'
+  return section === 'skills' || section === 'mcp' ? section : null
 }
 
 /**
- * The latest target asked for one of `sections` while the section is mounted: the one waiting when it first opened,
+ * Opens the Customize place on the section that holds a target: Connectors, MCP servers or Skills, closing Settings
+ * if a link inside it asked. The section takes the target when the place is already mounted, or as it first opens.
+ */
+function show(target: ToolSettingsTarget) {
+  pending = target
+  window.dispatchEvent(new CustomEvent('ramu:settings-close'))
+  window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'customize' }))
+  window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_CUSTOMIZE_EVENT, { detail: target }))
+}
+
+/**
+ * The latest target asked for one of `sections` while the place is mounted: the one waiting when it first opened,
  * then each one asked for after. A new object each time, so asking for the same one again reopens it.
  */
 export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]): ToolSettingsTarget | null {
@@ -56,8 +62,8 @@ export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]):
       pending = null
       setTarget({ ...next })
     }
-    window.addEventListener(IN_SETTINGS_EVENT, take)
-    return () => window.removeEventListener(IN_SETTINGS_EVENT, take)
+    window.addEventListener(IN_CUSTOMIZE_EVENT, take)
+    return () => window.removeEventListener(IN_CUSTOMIZE_EVENT, take)
   }, [key])
   return target
 }

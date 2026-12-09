@@ -4,11 +4,23 @@ import { RAIL_SECTIONS, SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { CalendarClock, CircleDot, FileText, GitPullRequest, Inbox, Briefcase, Search, SquarePen } from '@/icons'
+import {
+  Blocks,
+  CalendarClock,
+  CircleDot,
+  FileText,
+  GitPullRequest,
+  Inbox,
+  Briefcase,
+  Search,
+  SquarePen,
+} from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 
-type Place = (typeof RAIL_SECTIONS)[number]
+/** Customize sits at the rail's foot, above Usage and the hosts, since it sets up the work rather than holding it. */
+const FOOT_PLACES = ['customize'] as const
+type Place = (typeof RAIL_SECTIONS)[number] | (typeof FOOT_PLACES)[number]
 
 /** Ramu's mark: the stem in the text colour, the dot in Ramu's violet. */
 function RamuMark({ size }: { size: number }) {
@@ -29,6 +41,7 @@ const PLACES: Partial<Record<Place, { label: string; Icon: ComponentType<{ size?
     issues: { label: 'Issues', Icon: CircleDot },
     routines: { label: 'Routines', Icon: CalendarClock },
     artifacts: { label: 'Artifacts', Icon: FileText },
+    customize: { label: 'Customize', Icon: Blocks },
   }
 
 /** What the places say beside their names: threads at work, what waits on the person, pull requests waiting. */
@@ -71,8 +84,9 @@ export function AppSidebar({
     <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
       <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
         <RailTop onNewThread={onNewThread} onSearch={onSearch} />
-        <PlaceIcons current={current} counts={counts} onPlace={onPlace} />
+        <PlaceIcons places={RAIL_SECTIONS} label={t('Places')} current={current} counts={counts} onPlace={onPlace} />
         <span className="flex-1" />
+        <PlaceIcons places={FOOT_PLACES} label={t('Setup')} current={current} counts={counts} onPlace={onPlace} />
         {footer}
       </div>
       {!collapsed && (
@@ -110,18 +124,22 @@ function RailTop({ onNewThread, onSearch }: { onNewThread: () => void; onSearch:
  * on Needs you; threads at work and pull requests waiting as a quiet dot.
  */
 function PlaceIcons({
+  places,
+  label,
   current,
   counts,
   onPlace,
 }: {
+  places: readonly Place[]
+  label: string
   current: Section | null
   counts: PlaceCounts
   onPlace: (place: Place) => void
 }) {
   useLanguage()
   return (
-    <div role="list" aria-label={t('Places')} className="flex flex-col items-center gap-1">
-      {RAIL_SECTIONS.map((place) => {
+    <div role="list" aria-label={label} className="flex flex-col items-center gap-1">
+      {places.map((place) => {
         const shown = PLACES[place]
         if (!shown) return null
         const { label, Icon } = shown

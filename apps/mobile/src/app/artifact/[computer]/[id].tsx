@@ -1004,7 +1004,7 @@ export default function PageScreen() {
                           .map((account) => account.label)
                           .join(', ')
                       : say(
-                          'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.',
+                          'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.',
                         )}
                   </T>
                 ) : null}

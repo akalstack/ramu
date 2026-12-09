@@ -237,9 +237,7 @@ function GrantChoices({
                 ))
               ) : (
                 <span className="text-muted-foreground">
-                  {t(
-                    'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.',
-                  )}
+                  {t('No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.')}
                 </span>
               )}
             </div>
