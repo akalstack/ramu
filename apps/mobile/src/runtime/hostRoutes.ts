@@ -1,5 +1,5 @@
 import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
-import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
 
 /** Automatic may use encrypted routes and, when enabled, unencrypted routes on the host's local network. */
 export function automaticRoutes(routes: string[], allowPlain: boolean): string[] {
@@ -52,7 +52,7 @@ export async function findHostRoute(input: {
   routes: string[]
   /** Direct discovery also checks the saved address itself. */
   includeCurrent?: boolean
-  /** Candidates were already filtered for consent (`upgradeRoutes`), so an http route may follow an https one. */
+  /** Candidates were already filtered by Automatic's encrypted/local-route preference. */
   allowDowngrade?: boolean
   /** Wait briefly for a preferred route instead of letting a faster LAN reply hide it. */
   prefer?: (address: string) => boolean
