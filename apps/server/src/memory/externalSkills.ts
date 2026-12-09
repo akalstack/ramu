@@ -11,6 +11,7 @@ import {
   type ManagedSkill,
   type SkillInstallPreview,
   type SkillCopyUpdate,
+  type SkillHelper,
 } from '@ramu/shared/types'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { ToolAuditFile, ToolCleanup } from '@ramu/shared/toolAudit'
@@ -18,7 +19,8 @@ import type { LearningService } from './learning'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
-import { readSkillFolder, skillMetadata } from './skillFiles'
+import { checkedSkillHelper, helperFields, readSkillFolder, skillHelperFrontmatter, skillMetadata } from './skillFiles'
+import { agentSettings } from '../ipc/schemas'
 import { toolKey } from '@ramu/shared/toolSync'
 import { setToolAvailability } from '../toolSync'
 import { containsSecret } from '@ramu/shared/secrets'
@@ -48,7 +50,12 @@ export const skillInstallInput = z.object({
   updatingId: z.string().max(100).optional(),
 })
 type Input = z.infer<typeof skillInstallInput>
-type AuthoredSkillInput = { name: string; description: string; content: string; projectId: string | null }
+type AuthoredSkillInput = {
+  name: string
+  description: string
+  content: string
+  projectId: string | null
+} & SkillHelper
 type Staged = {
   preview: SkillInstallPreview
   files: Record<string, string>
@@ -226,8 +233,10 @@ export class ExternalSkills {
     const providers = old ? old.providers : chosen && chosen.length < AGENT_PROVIDERS.length ? chosen : undefined
     if (this.learning.skills().some((s) => s.name === preview.name && s.projectId === projectId && s.id !== old?.id))
       throw new Error('A skill with this name already exists in that scope.')
-    const { content } = skillMetadata(preview.markdown),
+    const { content, metadata } = skillMetadata(preview.markdown),
       now = Date.now()
+    // A new install runs as its SKILL.md asks; an update keeps how the person set it to run, as it keeps its agents.
+    const helper = old ? helperFields(old) : skillHelperFrontmatter(metadata)
     const skill: ManagedSkill = {
       id: old?.id ?? randomUUID(),
       projectId,
@@ -252,6 +261,7 @@ export class ExternalSkills {
         files,
       },
       ...(providers ? { providers } : {}),
+      ...helper,
     }
     this.learning.write(skill)
     this.staged.delete(id)
@@ -304,6 +314,7 @@ export class ExternalSkills {
       sourceSessionId: '',
       sourceSeq: 0,
       changedBy: 'user',
+      ...helperFields(input),
       ...extras,
     }
     this.learning.write(skill)
@@ -335,7 +346,13 @@ export class ExternalSkills {
     }
     const bundle = source.installation ?? source.bundle
     return this.createAuthored(
-      { name: chosen, description: source.description, content: source.content, projectId: source.projectId },
+      {
+        name: chosen,
+        description: source.description,
+        content: source.content,
+        projectId: source.projectId,
+        ...helperFields(source),
+      },
       {
         copiedFrom: { id: source.id, revision: source.revision },
         ...(source.providers ? { providers: [...source.providers] } : {}),
@@ -345,7 +362,11 @@ export class ExternalSkills {
   }
 
   /** Saves a new revision of a skill the person created or copied, refusing if it changed since they opened it. */
-  edit(id: string, changes: { description?: string; content?: string }, expectedRevision: number): ManagedSkill {
+  edit(
+    id: string,
+    changes: { description?: string; content?: string; helper?: SkillHelper },
+    expectedRevision: number,
+  ): ManagedSkill {
     const skill = this.authored(id)
     if (skill.revision !== expectedRevision)
       throw new Error('This skill changed since you opened it. Reload and try again.')
@@ -354,7 +375,14 @@ export class ExternalSkills {
     if (!description || description.length > 4000)
       throw new Error('Describe when to use the skill in 1 to 4000 characters.')
     if (!content || content.length > 24_000) throw new Error('Instructions must be 1 to 24,000 characters.')
-    const next = { ...skill, description, content, revision: skill.revision + 1, updatedAt: Date.now() }
+    const { model: _model, effort: _effort, readOnly: _readOnly, ...rest } = skill
+    const next: ManagedSkill = {
+      ...(changes.helper ? { ...rest, ...helperFields(changes.helper) } : skill),
+      description,
+      content,
+      revision: skill.revision + 1,
+      updatedAt: Date.now(),
+    }
     this.learning.write(next)
     return next
   }
@@ -695,7 +723,37 @@ export class ExternalSkills {
       status: s.status,
       revision: s.revision,
       ...(s.installation ? { source: s.installation.source } : {}),
+      ...helperFields(s),
     })
+    // How a skill runs when a message names it with @ and its name, checked against this host's models.
+    const helperInput = {
+      model: z
+        .string()
+        .trim()
+        .min(1)
+        .max(120)
+        .optional()
+        .describe(
+          'As a helper (@ and its name): a model handle from agent_models to run on; "inherit" runs on the asking thread\'s.',
+        ),
+      effort: z
+        .enum([...agentSettings.shape.effort.unwrap().options, 'inherit'])
+        .optional()
+        .describe('As a helper: an effort that model takes; "inherit" keeps the asking thread\'s.'),
+      readOnly: z
+        .boolean()
+        .optional()
+        .describe('As a helper: true when it only reads and changes nothing, such as a reviewer; false lifts it.'),
+    }
+    const checkHelper = async (input: { model?: string; effort?: string; readOnly?: boolean }) =>
+      checkedSkillHelper(
+        input,
+        input.model && input.model.toLowerCase() !== 'inherit'
+          ? (await agents.catalog()).flatMap((catalog) => catalog.models)
+          : [],
+      )
+    const helperLine = (helper: SkillHelper) =>
+      `**Runs as a helper on:** ${helper.model ?? "the asking thread's model"}${helper.effort ? `, ${helper.effort} effort` : ''}${helper.readOnly ? ', read-only' : ''}`
     server.registerTool(
       'skill_find',
       {
@@ -797,7 +855,7 @@ export class ExternalSkills {
       'skill_create',
       {
         description:
-          'Write a new skill of the person\'s own, when they asked for one ("save this as a skill"): a name, when to use it, and the instructions. A skill is a procedure of several steps that will recur; a single fact or preference belongs in memory (memory_save). Check skill_find first: when a skill covers the same task, change it with skill_update instead of writing a near-duplicate. Ask the user scope when omitted, then show the text and wait for user approval. Learning never changes it; change it later with skill_update. For a skill that exists elsewhere use skill_install.',
+          'Write a new skill of the person\'s own, when they asked for one ("save this as a skill"): a name, when to use it, and the instructions. A skill is a procedure of several steps that will recur; a single fact or preference belongs in memory (memory_save). Check skill_find first: when a skill covers the same task, change it with skill_update instead of writing a near-duplicate. Ask the user scope when omitted, then show the text and wait for user approval. Learning never changes it; change it later with skill_update. For a skill that exists elsewhere use skill_install. A message or brief line starting with @ and the skill\'s name runs it as a helper: model, effort and readOnly say how (as the person asked, such as "a reviewer on Opus that only reads"); left out, the helper follows the asking thread.',
         inputSchema: {
           name: z
             .string()
@@ -807,12 +865,14 @@ export class ExternalSkills {
           description: z.string().trim().min(1).max(1000).describe('When to use the skill.'),
           content: z.string().trim().min(1).max(8000).describe('The instructions, as Markdown without frontmatter.'),
           scope: z.enum(['user', 'project']).optional(),
+          ...helperInput,
         },
       },
-      (input, extra) =>
+      ({ model, effort, readOnly, ...input }, extra) =>
         result(async () => {
           if (containsSecret(`${input.description}\n${input.content}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
+          const helper = await checkHelper({ model, effort, readOnly })
           const scope =
             input.scope ??
             (await ask(
@@ -834,19 +894,20 @@ export class ExternalSkills {
               ['Add', 'Cancel'],
               extra.signal,
               [
-                `**When to use:** ${input.description}  \n**Scope:** ${user ? 'all projects' : 'this project'}`,
+                `**When to use:** ${input.description}  \n**Scope:** ${user ? 'all projects' : 'this project'}${Object.keys(helper).length ? `  \n${helperLine(helper)}` : ''}`,
                 codeFence(input.content, 'markdown'),
               ].join('\n\n'),
             )) !== 'Add'
           )
             return { cancelled: true }
-          const skill = this.create({ ...input, projectId })
+          const skill = this.create({ ...input, projectId, ...helper })
           return {
             id: skill.id,
             name: skill.name,
             description: skill.description,
             projectId: skill.projectId,
             status: skill.status,
+            ...helperFields(skill),
           }
         }),
     )
@@ -854,7 +915,7 @@ export class ExternalSkills {
       'skill_update',
       {
         description:
-          "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between this project and all projects, after the person confirms. Never edit SKILL.md files in Ramu's data folder directly.",
+          "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between this project and all projects, after the person confirms. model, effort and readOnly change how the skill runs as a helper when a message names it with @ and its name, on the skill itself, after the person approves; they may come with new text. Never edit SKILL.md files in Ramu's data folder directly.",
         inputSchema: {
           id: z.string().min(1).max(200),
           description: z.string().trim().min(1).max(1000).optional().describe('When to use the skill.'),
@@ -889,13 +950,23 @@ export class ExternalSkills {
             .enum(['user', 'project'])
             .optional()
             .describe('Move an installed skill: user for all projects, project for this project.'),
+          ...helperInput,
         },
       },
-      ({ id, description, content, expectedRevision, fix, reason, fromSource, scope }, extra) =>
+      (
+        { id, description, content, expectedRevision, fix, reason, fromSource, scope, model, effort, readOnly },
+        extra,
+      ) =>
         result(async () => {
-          const ways = [!!fix, !!fromSource, scope !== undefined, !fix && (description ?? content) !== undefined]
-          if (ways.filter(Boolean).length !== 1)
-            throw new Error('Make one change per call: new text, fix, fromSource or scope.')
+          const helperAsked = model !== undefined || effort !== undefined || readOnly !== undefined
+          const ways = [
+            !!fix,
+            !!fromSource,
+            scope !== undefined,
+            !fix && ((description ?? content) !== undefined || helperAsked),
+          ]
+          if (ways.filter(Boolean).length !== 1 || (helperAsked && (fix || fromSource)))
+            throw new Error('Make one change per call: new text or how it runs as a helper, fix, fromSource or scope.')
           if (fromSource) {
             accessible(id)
             return approve(await this.update(id, sessionId), extra.signal)
@@ -922,6 +993,28 @@ export class ExternalSkills {
           const skill = visible(id)
           if (expectedRevision !== undefined && expectedRevision !== skill.revision)
             throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_find.`)
+          const helper = helperAsked
+            ? await checkHelper({
+                model: model ?? skill.model,
+                effort: effort ?? skill.effort,
+                readOnly: readOnly ?? skill.readOnly,
+              })
+            : undefined
+          // How a skill runs as a helper is the person's setting on it, which a source update or learning keeps, so
+          // it changes on the skill itself rather than on a copy.
+          if (helper && description === undefined && content === undefined) {
+            if (
+              (await ask(
+                `Change how ${skill.name} runs as a helper?`,
+                ['Save', 'Cancel'],
+                extra.signal,
+                helperLine(helper),
+              )) === 'Cancel'
+            )
+              return { cancelled: true }
+            this.learning.setHelper(skill.id, helper)
+            return { id: skill.id, name: skill.name, revision: skill.revision + 1, ...helper }
+          }
           const own = kind(skill) === 'yours'
           // Only what changes, so a long skill is reviewed by its changed lines rather than read again in full.
           const shown = [
@@ -931,6 +1024,7 @@ export class ExternalSkills {
             content !== undefined && content.trim() !== skill.content.trim()
               ? `**Instructions**\n\n${markdownDiff(skill.content, content)}`
               : null,
+            helper ? helperLine(helper) : null,
           ]
             .filter(Boolean)
             .join('\n\n')
@@ -947,11 +1041,12 @@ export class ExternalSkills {
           )
             return { cancelled: true }
           const target = own ? skill : this.fork(skill.id)
-          const next = this.edit(target.id, { description, content }, target.revision)
+          const next = this.edit(target.id, { description, content, helper }, target.revision)
           return {
             id: next.id,
             name: next.name,
             revision: next.revision,
+            ...helperFields(next),
             ...(own ? {} : { copiedFrom: skill.id }),
           }
         }),

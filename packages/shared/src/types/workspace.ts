@@ -1,6 +1,7 @@
 import type { BranchChoice, BranchNamingIntent } from '../workspaceDefaults'
 import type { ChatGoal } from './goal'
 import type { WorkModel } from '../providers/workModel'
+import type { SkillHelper } from './intelligence'
 import type { AgentProvider, AgentSessionState, AgentSettings, ThreadHelperSummary, ThreadInputSummary } from './agent'
 export type CheckoutMode = 'current' | 'worktree'
 
@@ -269,12 +270,12 @@ export interface ChatFollowUp {
 export interface TaskChannel {
   id: string
   name: string
-}
   /**
    * The owner's direct-message thread with the app, kept while the app is linked: it can't be done, archived or
    * deleted, and `/clear` starts it over. A group's, Slack thread's or forum topic's thread is an ordinary one.
    */
   kept?: true
+}
 
 export interface ThreadOrigin {
   groupId: string
@@ -406,7 +407,8 @@ export type SaveResult = { ok: true; hash: string } | { ok: false; reason: 'chan
 export const NO_PROJECT = 'no-project'
 /** New thread's Auto choice: no project yet; the first prompt picks one. Never stored on a thread. */
 export const AUTO_PROJECT = 'auto-project'
-export interface SkillInfo {
+/** A skill a thread can use; its `SkillHelper` fields say how it runs when a message names it with `@name`. */
+export interface SkillInfo extends SkillHelper {
   name: string
   description: string
   path: string

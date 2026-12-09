@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
-import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
+import type { AgentModel, DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import type { ToolAudit } from '@ramu/shared/toolAudit'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
@@ -27,6 +27,7 @@ import {
   type LearnedStatus,
 } from './LearnedSkills'
 import { learnedByRamu } from './toolCounts'
+import { helperFields, SkillHelperChoice, skillHelperSummary, useHostModels } from './SkillHelperChoice'
 
 const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -82,6 +83,7 @@ export function SkillsSection({
   const [elsewhere, setElsewhere] = useState(false)
   const [learnedStatus, setLearnedStatus] = useState<LearnedStatus>('active')
   const { status: sync, reload: reloadSync } = useToolSync()
+  const models = useHostModels()
   const load = useCallback(async () => {
     const snapshot = await invoke('learning.get')
     setSkills(snapshot.skills)
@@ -187,6 +189,11 @@ export function SkillsSection({
           {scopeOf(skill) && <Badge variant="outline">{scopeOf(skill)}</Badge>}
           {skill.status !== 'active' && <Badge variant="outline">{t('Off')}</Badge>}
           {skill.pinned && learnedByRamu(skill) && <Badge variant="outline">{t('Pinned')}</Badge>}
+          {skillHelperSummary(skill, models) && (
+            <Badge variant="outline" title={t('As a helper')}>
+              {skillHelperSummary(skill, models)}
+            </Badge>
+          )}
         </>
       }
       onOpen={() => setOpenId(skill.id)}
@@ -356,13 +363,21 @@ export function SkillsSection({
         />
       )}
       {open && learnedByRamu(open) && (
-        <LearnedSkillDetail skill={open} projects={projects} busy={busy} act={act} onClose={() => setOpenId(null)} />
+        <LearnedSkillDetail
+          skill={open}
+          projects={projects}
+          models={models}
+          busy={busy}
+          act={act}
+          onClose={() => setOpenId(null)}
+        />
       )}
       {open && !learnedByRamu(open) && (
         <SkillDetail
           skill={open}
           sync={sync}
           projects={projects}
+          models={models}
           busy={busy}
           onClose={() => setOpenId(null)}
           onOpenConnectors={onOpenConnectors}
@@ -448,6 +463,7 @@ function SkillDetail({
   skill,
   sync,
   projects,
+  models,
   busy,
   onClose,
   onOpenConnectors,
@@ -458,6 +474,7 @@ function SkillDetail({
   skill: ManagedSkill
   sync: ReturnType<typeof useToolSync>['status']
   projects: Project[]
+  models: AgentModel[]
   busy: string | null
   onClose: () => void
   onOpenConnectors: () => void
@@ -558,6 +575,12 @@ function SkillDetail({
               if (next.place !== (skill.projectId ?? '')) await invoke('skills.move', skill.id, next.place || null)
             })
           }
+        />
+        <SkillHelperChoice
+          value={helperFields(skill)}
+          models={models}
+          disabled={busy !== null}
+          onChange={(helper) => void act('helper', () => invoke('skills.setHelper', skill.id, helper))}
         />
         <SafetyCheck target={{ kind: 'skill', skillId: skill.id }} />
         {!skill.installation && <SkillHistory skill={skill} busy={busy} act={act} />}

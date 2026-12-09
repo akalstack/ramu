@@ -6,14 +6,16 @@ import {
   type MemoryCopy,
   type MemoryImportTool,
   type MemoryInput,
+  type SkillHelper,
 } from '@ramu/shared/types'
 import { MEMORY_COPY_LIMIT } from '@ramu/shared/personalMemory'
 import { discoverSkills } from '../../context'
 import { memoryCopySchema, memoryInputSchema } from '../../memory/memory'
 import { importSources, importableSkills, MAX_IMPORT_NOTES, previewImport } from '../../memory/memoryImport'
 import { need } from '../helpers'
-import { id, providerId } from '../schemas'
+import { agentSettings, id, providerId } from '../schemas'
 import { SkillDirectory } from '../../memory/skillDirectory'
+import { checkedSkillHelper } from '../../memory/skillFiles'
 
 /** One directory per host, so its popular list is fetched once a day. */
 const skillDirectory = new SkillDirectory()
@@ -26,6 +28,7 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   learning,
   managedSkills,
   externalSkills,
+  agents,
 }) => ({
   'skills.importable': { args: z.tuple([]), run: () => importableSkills() },
   'skills.availability': { args: z.tuple([]), run: () => need(externalSkills).availability() },
@@ -114,6 +117,20 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   'skills.setProviders': {
     args: z.tuple([id, z.array(providerId).min(1).max(5)]),
     run: (skillId: string, providers: AgentProvider[]) => need(learning).setProviders(skillId, providers),
+  },
+  'skills.setHelper': {
+    args: z.tuple([
+      id,
+      z.object({
+        model: z.string().min(1).max(120).optional(),
+        effort: agentSettings.shape.effort.unwrap().optional(),
+        readOnly: z.boolean().optional(),
+      }),
+    ]),
+    run: async (skillId: string, helper: SkillHelper) => {
+      const models = helper.model || helper.effort ? (await agents.catalog()).flatMap((catalog) => catalog.models) : []
+      need(learning).setHelper(skillId, checkedSkillHelper(helper, models))
+    },
   },
   'skills.list': {
     args: z.tuple([id]),

@@ -743,6 +743,8 @@ export interface RamuMethods extends ArtifactMethods {
   'skills.move'(id: string, projectId: string | null): void
   /** Which providers' exports carry a managed skill. Applies to new threads. */
   'skills.setProviders'(id: string, providers: import('./types').AgentProvider[]): void
+  /** How a managed skill runs as a helper when named with `@name`; each field left out follows the asking thread. */
+  'skills.setHelper'(id: string, helper: import('./types').SkillHelper): void
   'skills.remove'(id: string): void
   /** This host's portable settings in the chosen groups; never paths, credentials or workspace state. */
   'settingsTransfer.export'(

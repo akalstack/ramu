@@ -4,21 +4,77 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Command, FileText, Sparkles } from '../icons'
-import type { SkillInfo } from '@ramu/shared/types'
+import type { AgentProvider, ProviderCatalog, SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
+import { modelHandle } from '@ramu/shared/chat/modelChoice'
+import { skillHelperLabel } from '@ramu/shared/chat/skillHelper'
+import { modelLabel } from '@ramu/shared/providers/modelLabel'
+import type { TranslationValues } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { workHref } from '../runtime/places'
+import { ProviderIcon } from './Logos'
 import { T, tap } from './ui'
 
 export interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model'
   insertion?: string
   file?: { repoId: string; path: string }
+  /** A model's provider, whose mark the row shows. */
+  provider?: AgentProvider
   run?: () => void
+}
+
+/**
+ * What `@` and a name asks as a helper: the host's models by handle, then its skills, each run with the rest of the
+ * message. A model's handle wins over a skill of the same name, so that skill is left out. Nothing until a letter is typed,
+ * so `@` alone still lists files first.
+ */
+export function helperChoices(
+  query: string,
+  catalogs: readonly ProviderCatalog[],
+  skills: readonly SkillInfo[],
+  say: (text: string, values?: TranslationValues) => string,
+): Choice[] {
+  if (!query) return []
+  const models = catalogs.flatMap((catalog) => catalog.models)
+  const handles = new Set<string>()
+  const modelChoices: Choice[] = []
+  for (const model of models) {
+    const handle = modelHandle(model)
+    if (model.isLegacy || handles.has(handle)) continue
+    handles.add(handle)
+    if (!handle.includes(query)) continue
+    modelChoices.push({
+      id: `model:${handle}`,
+      label: `@${handle}`,
+      description: `${modelLabel(model).name} · ${say('Ask this model as a helper')}`,
+      kind: 'Model',
+      insertion: `@${handle} `,
+      provider: model.provider,
+    })
+  }
+  const skillChoices = skills
+    .filter((skill) => !handles.has(skill.name) && skill.name.toLowerCase().includes(query))
+    .map((skill): Choice => {
+      const runs = skillHelperLabel(skill, models, say)
+      return {
+        id: `helper:${skill.path}`,
+        label: `@${skill.name}`,
+        description: [
+          runs ? say('Runs as a helper on {0}', { 0: runs }) : say('Runs as a helper on the thread’s model'),
+          skill.readOnly ? say('Only reads') : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        kind: skill.learned ? 'Learned skill' : 'Skill',
+        insertion: `@${skill.name} `,
+      }
+    })
+  return [...modelChoices, ...skillChoices]
 }
 
 interface Loaded {
@@ -171,6 +227,13 @@ export function useComposerSuggest({
               // The thread's own servers, where one is signed in, as the desktop's /mcp opens.
               run: onMcp ?? go({ pathname: '/settings/[section]', params: { section: 'connectors' } }),
             },
+            {
+              id: 'clear',
+              label: '/clear',
+              description: say('Start this thread over; the earlier conversation is kept under Archived'),
+              kind: 'Command' as const,
+              insertion: '/clear',
+            },
             ...(compact
               ? [
                   {
@@ -227,13 +290,6 @@ export function useComposerSuggest({
         run: goTab('/settings'),
       },
       ...(store.appPreferences[computerId]?.memory.enabled === false
-            {
-              id: 'clear',
-              label: '/clear',
-              description: say('Start this thread over; the earlier conversation is kept under Archived'),
-              kind: 'Command' as const,
-              insertion: '/clear',
-            },
         ? []
         : [
             {
@@ -275,6 +331,7 @@ export function useComposerSuggest({
     const options: Choice[] =
       mode === '@'
         ? [
+            ...helperChoices(query, store.catalogs[computerId] ?? [], data?.skills ?? [], say),
             ...(data?.files ?? []).map((file) => ({
               id: `${file.repoId}:${file.path}`,
               label: `${names[file.repoId] ?? ''}${names[file.repoId] ? '/' : ''}${file.path}`,
@@ -297,8 +354,8 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, the host's models, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
+  }, [mode, query, data, chatId, compact, computerId, store.catalogs[computerId], store.language, offersSecret])
 
   return {
     // `$` is ordinary text unless a skill matches, so it never shows an empty picker.
@@ -357,7 +414,9 @@ export function SuggestionList({
               backgroundColor: pressed ? c.pressed : 'transparent',
             })}
           >
-            {choice.kind === 'File' ? (
+            {choice.provider ? (
+              <ProviderIcon provider={choice.provider} size={15} />
+            ) : choice.kind === 'File' ? (
               <FileText size={15} color={c.text2} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />

@@ -51,6 +51,10 @@ import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts
 import * as places from '../src/runtime/places.ts'
 import * as workThreads from '../../../packages/shared/src/workThreads.ts'
 import * as startMark from '../../../packages/shared/src/startMark.ts'
+import * as modelChoice from '../../../packages/shared/src/chat/modelChoice.ts'
+import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.ts'
+import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
+import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -123,6 +127,19 @@ const storeHooks = (mock) => {
     : mock
 }
 
+/** The shared rules a skill's helper settings and `@` suggestions read, used as they are. */
+const helperModules = {
+  '@ramu/shared/chat/modelChoice': modelChoice,
+  get '@ramu/shared/chat/skillHelper'() {
+    return load('../../../packages/shared/src/chat/skillHelper.ts', 'ios', {
+      '@ramu/shared/chat/modelChoice': modelChoice,
+      '@ramu/shared/chat/helperPresentation': helperPresentation,
+    })
+  },
+  '@ramu/shared/providers/modelLabel': modelLabels,
+  '@ramu/shared/providers/providers': providerNames,
+  '@ramu/shared/search/matchWords': matchWords,
+}
 function load(file, os, given = {}, globals = {}) {
   const overrides = Object.fromEntries(
     Object.entries(given).map(([id, mock]) => [
@@ -2283,6 +2300,7 @@ test('file suggestions qualify cached catalogs by host even when scope and repos
   const calls = []
   const store = {
     appPreferences: {},
+    catalogs: {},
     isOnline: () => true,
     mayUse: () => true,
     invoke: async (host, method) => {
@@ -3158,7 +3176,13 @@ test('the account row keeps its place for a model with one login, and then has n
 
 test('/secret is offered where the phone can send, and choosing it opens the sheet in place of the typed command', async () => {
   const hooks = hookHarness()
-  const store = { appPreferences: {}, isOnline: () => true, mayUse: () => true, invoke: async () => [] }
+  const store = {
+    appPreferences: {},
+    catalogs: {},
+    isOnline: () => true,
+    mayUse: () => true,
+    invoke: async () => [],
+  }
   const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
@@ -3178,6 +3202,99 @@ test('/secret is offered where the phone can send, and choosing it opens the she
     false,
   )
   hooks.dispose()
+})
+
+test('@ and a few letters offer the host’s models, then its skills as helpers, then files', async () => {
+  const hooks = hookHarness()
+  const model = (provider, id, name, efforts = ['low', 'high'], extra = {}) => ({
+    provider,
+    id,
+    name,
+    efforts,
+    isDefault: false,
+    ...extra,
+  })
+  const store = {
+    appPreferences: {},
+    catalogs: {
+      a: [
+        {
+          provider: 'claude-code',
+          models: [
+            model('claude-code', 'claude-opus-5-5', 'Opus 5.5'),
+            model('claude-code', 'claude-opus-4', 'Opus 4', ['high'], { isLegacy: true }),
+          ],
+        },
+      ],
+    },
+    isOnline: () => true,
+    mayUse: () => true,
+    invoke: async (_host, method) => {
+      if (method === 'files.all') return [{ repoId: 'r', path: 'docs/opus-notes.md' }]
+      if (method === 'skills.list')
+        return [
+          {
+            name: 'opus-reviewer',
+            description: 'Reviews',
+            path: '/s/1',
+            model: 'opus-5.5',
+            effort: 'high',
+            readOnly: true,
+          },
+          { name: 'opus-5.5', description: 'Shadowed by the model', path: '/s/2' },
+          { name: 'opus-notes', description: 'Notes', path: '/s/3' },
+        ]
+      if (method === 'tasks.bindings') return [{ repoId: 'r', repoName: 'app' }]
+      return []
+    },
+  }
+  const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+    ...helperModules,
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+  })
+  let props = { computerId: 'a', scope: 'task', text: '@opus', caret: 5 }
+  const render = () => hooks.render(() => useComposerSuggest(props))
+  render()
+  await settle()
+  const choices = render().choices
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(choices.map((choice) => [choice.kind, choice.label]))),
+    [
+      ['Model', '@opus-5.5'],
+      ['Skill', '@opus-reviewer'],
+      ['Skill', '@opus-notes'],
+      ['File', 'app/docs/opus-notes.md'],
+    ],
+    'a legacy model and a skill named like a model are left out; a model handle wins',
+  )
+  assert.equal(choices[0].insertion, '@opus-5.5 ')
+  assert.equal(choices[0].provider, 'claude-code')
+  assert.equal(choices[1].description, 'Runs as a helper on Opus 5.5 · High · Only reads')
+  assert.equal(choices[2].description, 'Runs as a helper on the thread’s model')
+  props = { ...props, text: '@', caret: 1 }
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(render().choices.map((choice) => choice.kind))),
+    ['File'],
+    '@ alone still lists files',
+  )
+  hooks.dispose()
+})
+
+test('a managed skill’s helper model, effort and read-only switch save to the host, an effort the new model lacks dropped', async () => {
+  const { nextHelper, helperSummary } = load('components/ManagedSkills.tsx', 'ios', helperModules)
+  const models = [
+    { provider: 'claude-code', id: 'claude-opus-5-5', name: 'Opus 5.5', efforts: ['low', 'high', 'max'] },
+    { provider: 'codex', id: 'gpt-5.5', name: 'GPT-5.5', efforts: ['low', 'high'] },
+  ]
+  const say = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values?.[key] ?? ''))
+  const skill = { model: 'opus-5.5', effort: 'max', readOnly: true }
+  assert.equal(helperSummary(skill, models, say), 'Opus 5.5 · Max · Read-only helper')
+  assert.equal(helperSummary({}, models, say), '', 'a skill that follows the thread says nothing')
+  const next = (change) => JSON.parse(JSON.stringify(nextHelper(skill, change, models)))
+  assert.deepEqual(next({ model: 'gpt-5.5' }), { model: 'gpt-5.5', readOnly: true })
+  assert.deepEqual(next({ model: null }), { effort: 'max', readOnly: true })
+  assert.deepEqual(next({ effort: null, readOnly: false }), { model: 'opus-5.5' })
 })
 
 test('a credential in the draft waits for the person: saved securely, sent anyway, or sent while steering', async () => {
@@ -12551,6 +12668,7 @@ for (const readOnly of [false, true]) {
 const hostStore = (answers, calls) => ({
   language: 'en',
   computers: [{ id: 'host', access: 'full' }],
+  catalogs: {},
   isOnline: () => true,
   invoke: async (_host, method, ...args) => {
     calls.push([method, ...args])
@@ -13127,7 +13245,18 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
     calls,
   )
   store.computers = [{ id: 'host', access: 'full', status: 'online' }]
+  store.catalogs = {
+    host: [
+      {
+        provider: 'claude-code',
+        models: [
+          { provider: 'claude-code', id: 'claude-opus-5-5', name: 'Opus 5.5', efforts: ['high'], isDefault: true },
+        ],
+      },
+    ],
+  }
   const { ManagedSkills } = load('components/ManagedSkills.tsx', 'ios', {
+    ...helperModules,
     react: hooks.react,
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
     '@ramu/shared/skillControls': skillControls,
@@ -13151,11 +13280,34 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
   assert.equal(find(render(), 'RowLabel').props.description, 'Ships it')
   assert.equal(find(render(), 'RowLabel').props.help, 'Used 3 times, last 2h')
   openSkill()
-  // An active skill offers Pin, Disable and Archive, not Unpin or Restore.
+  // How it runs as a helper comes first; an active skill offers Pin, Disable and Archive, not Unpin or Restore.
   assert.deepEqual(
     options().map((node) => node.props.title),
-    ['Pin', 'Disable', 'Archive', 'History'],
+    ['Model', 'Effort', 'Only reads', 'Pin', 'Disable', 'Archive', 'History'],
   )
+  assert.equal(option('Model').props.help, 'Inherit')
+  // The model list is one level down: Inherit, then the host's models.
+  option('Model').props.onPress()
+  assert.deepEqual(
+    options().map((node) => node.props.title),
+    ['Inherit', 'Opus 5.5'],
+  )
+  calls.length = 0
+  option('Opus 5.5').props.onPress()
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['skills.setHelper', 'sk1', { model: 'opus-5.5' }],
+    ['learning.get'],
+  ])
+  openSkill()
+  calls.length = 0
+  option('Only reads').props.onPress()
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['skills.setHelper', 'sk1', { readOnly: true }],
+    ['learning.get'],
+  ])
+  openSkill()
   calls.length = 0
   option('Pin').props.onPress()
   await settle()

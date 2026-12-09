@@ -124,6 +124,8 @@ import { AutonomyActivity } from './agent/autonomyActivity'
 import { autonomyTier, cleanOverrides, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
+import { folderHelperSkill, helperFields } from './memory/skillFiles'
+import { discoverSkills } from './context'
 import { SettingsStore } from './settings/settingsStore'
 import { McpConnectorStorage } from './connectors/mcp/storage'
 import { McpConnectorService } from './connectors/mcp/service'
@@ -261,9 +263,9 @@ import { removeDelivered } from './background/delivery'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
+import { ThreadClear } from './background/threadClear'
 import { TelegramTransport } from './connectors/channels/telegram'
 import { DiscordTransport } from './connectors/channels/discord'
-import { ThreadClear } from './background/threadClear'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
@@ -2323,6 +2325,13 @@ const threads = new ThreadService(
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 threads.admission = admission
 threads.hostResources = () => resources.host()
+// The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
+threads.skillNamed = (taskId, name) => {
+  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name)
+  if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
+  const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
+  return found ? folderHelperSkill(found.path, found.name) : null
+}
 threads.lifecycleFacts = lifecycleFacts
 threads.deliveries = {
   delivered: (taskId) => {
@@ -2377,6 +2386,10 @@ threads.useSplits(workSplits)
 // routines' is, so a channel's limit reads like a routine's.
 const channelLanguage = () =>
   workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'
+// `/clear` from a thread's message box or a chat app starts the thread over, as a coding agent's own CLI does.
+const threadClear = new ThreadClear(workspace, agents, () => send('workspace:changed', {}))
+agents.threadCommand = (sessionId, text) =>
+  threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
 const channelBridge = new ChatBridge(
   db,
   workspace,
@@ -2384,12 +2397,9 @@ const channelBridge = new ChatBridge(
   async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
   notices,
   (sessions, since) => routines.meter.usd(sessions, since),
+  threadClear,
 )
 const channels = new ChannelService(
-// `/clear` from a thread's message box or a chat app starts the thread over, as a coding agent's own CLI does.
-const threadClear = new ThreadClear(workspace, agents, () => send('workspace:changed', {}))
-agents.threadCommand = (sessionId, text) =>
-  threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
   channelBridge,
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
@@ -2397,7 +2407,6 @@ agents.threadCommand = (sessionId, text) =>
     if (kind === 'whatsapp')
       // The linked device's keys stay in the profile, apart from app state and settings, and go when it is unlinked.
       return new WhatsAppTransport(join(userData, 'whatsapp', channel.id), channel.pairing, channelLanguage)
-  threadClear,
     const token = secret?.token ?? ''
     if (kind === 'slack') return new SlackTransport(token, secret?.appToken ?? '')
     return kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)

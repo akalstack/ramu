@@ -3,7 +3,8 @@ import { errorText } from '../lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { FileContext, SkillInfo } from '@ramu/shared/types'
+import type { FileContext, ProviderCatalog, SkillInfo } from '@ramu/shared/types'
+import { helperMentions } from './helperMentions'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { readBuffer, readSelection } from '../editor/editorBuffers'
@@ -22,7 +23,7 @@ interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model'
   insertion?: string
   file?: { repoId: string; path: string }
   action?: () => void
@@ -52,7 +53,8 @@ export function useComposerSuggestions(
   const { preferences } = useAppSettings()
   const { invoke } = useHost()
   const [files, setFiles] = useState<{ repoId: string; path: string }[]>([]),
-    [skills, setSkills] = useState<SkillInfo[]>([])
+    [skills, setSkills] = useState<SkillInfo[]>([]),
+    [catalogs, setCatalogs] = useState<ProviderCatalog[]>([])
   const [loading, setLoading] = useState(false),
     [loadError, setLoadError] = useState<string | null>(null)
   const [selected, setSelected] = useState(0),
@@ -81,14 +83,26 @@ export function useComposerSuggestions(
     setLoading(true)
     setLoadError(null)
     // A skills failure must not hide files (and slash commands need no file scan).
+    const loadSkills = () =>
+      invoke('skills.list', scope).then((skills) => {
+        if (!disposed) setSkills(skills)
+      })
     const request =
       mode === '@'
-        ? invoke('files.all', scope).then((files) => {
-            if (!disposed) setFiles(files)
-          })
-        : invoke('skills.list', scope).then((skills) => {
-            if (!disposed) setSkills(skills)
-          })
+        ? Promise.all([
+            invoke('files.all', scope).then((files) => {
+              if (!disposed) setFiles(files)
+            }),
+            // Models and skills `@` can ask as helpers; without them, files still list.
+            invoke('agent.catalog').then(
+              (catalogs) => {
+                if (!disposed) setCatalogs(catalogs)
+              },
+              () => {},
+            ),
+            loadSkills().catch(() => {}),
+          ])
+        : loadSkills()
     void request
       .then(undefined, (e) => {
         if (!disposed) setLoadError(errorText(e))
@@ -241,6 +255,13 @@ export function useComposerSuggestions(
       ...(chat
         ? [
             {
+              id: 'clear',
+              label: '/clear',
+              description: t('Start this thread over; the earlier conversation is kept under Archived'),
+              kind: 'Command' as const,
+              insertion: '/clear',
+            },
+            {
               id: 'mcp',
               label: '/mcp',
               description: t('Show MCP connection status'),
@@ -254,13 +275,6 @@ export function useComposerSuggestions(
                     label: '/compact',
                     description: t('Summarize the conversation to free up context'),
                     kind: 'Command' as const,
-            {
-              id: 'clear',
-              label: '/clear',
-              description: t('Start this thread over; the earlier conversation is kept under Archived'),
-              kind: 'Command' as const,
-              insertion: '/clear',
-            },
                     insertion: '/compact',
                   },
                 ]
@@ -285,6 +299,7 @@ export function useComposerSuggestions(
     const options: Choice[] =
       mode === '@'
         ? [
+            ...helperMentions(query, catalogs, skills, t),
             ...files.map((file): Choice => ({
               id: `${file.repoId}:${file.path}`,
               label: `${repoName(file.repoId)}/${file.path}`,
@@ -311,6 +326,7 @@ export function useComposerSuggestions(
     query,
     files,
     skills,
+    catalogs,
     ws,
     invoke,
     language,

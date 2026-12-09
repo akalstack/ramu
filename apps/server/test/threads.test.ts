@@ -18,6 +18,7 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { ThreadService, briefOf, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
+import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
 import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
@@ -360,8 +361,8 @@ const inConversation = (taskId: string) =>
     taskId,
     { id: 'tg', name: 'Telegram' },
     { channelId: 'tg', conversationId: '1', thread: '' },
-  )
     true,
+  )
 
 const callerIn = async (project: Project, access: AgentSettings['access'] = 'full') => {
   const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode: 'current' })
@@ -3674,5 +3675,95 @@ describe('Helpers on a named model', () => {
     expect(submitted).toHaveLength(1)
     await service.tick()
     expect(submitted.at(-1)).toMatchObject({ id: 'caller', mode: 'queue' })
+  })
+
+  describe('a skill named with @', () => {
+    const briefOfThread = (threadId: string) =>
+      (events.get(agentOf(threadId).id)![0] as { text: string }).text as string
+    beforeEach(() => {
+      const skills: Record<string, HelperSkill> = {
+        reviewer: {
+          name: 'reviewer',
+          content: 'Check each changed line.',
+          model: 'gpt-5.5',
+          effort: 'low',
+          readOnly: true,
+        },
+        tidy: { name: 'tidy', content: 'Tidy the imports.' },
+        'opus-5.5': { name: 'opus-5.5', content: 'A skill named like a model.' },
+        stale: { name: 'stale', content: 'Old model.', model: 'gemini-9', effort: 'max' },
+      }
+      service.skillNamed = (_taskId, name) => skills[name] ?? null
+    })
+
+    it("starts a read-only helper on the skill's model and effort, briefed with its instructions", async () => {
+      await callerIn(api)
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: '@reviewer check the dueDate change' }],
+      })
+      const helper = helperOf(out)
+      expect(isHelperThread(db, helper.id)).toBe(true)
+      expect(isReadOnlyThread(db, helper.id)).toBe(true)
+      expect(agentOf(helper.id).settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'low' })
+      expect(helper.title).toBe('reviewer: check the dueDate change')
+      const brief = briefOfThread(helper.id)
+      expect(brief).toContain('Check each changed line.')
+      expect(brief).toContain('check the dueDate change')
+      expect(brief).not.toContain('@reviewer')
+      expect(out.skills).toEqual([
+        expect.objectContaining({ skill: 'reviewer', effort: 'low', readOnly: true, model: 'Codex gpt-5.5' }),
+      ])
+      // A read-only skill's helper never writes.
+      await expect(
+        tools('caller').call('thread_start', { threads: [{ prompt: 'Fix it', skill: 'reviewer', writes: true }] }),
+      ).rejects.toThrow('only reads')
+    })
+
+    it("inherits the asking thread's model where the skill names none, and falls back from one not signed in", async () => {
+      const { session: caller } = await callerIn(api)
+      caller.settings = { ...caller.settings, provider: 'codex', model: 'gpt-5.5', effort: 'high' }
+      // On the asking thread's own model it is that runtime's sub-agent, briefed with the skill.
+      const native = await tools('caller').call('thread_start', { threads: [{ prompt: 'Tidy up', skill: 'tidy' }] })
+      expect(native).toMatchObject({
+        started: [],
+        subagents: [{ model: 'gpt-5.5', prompt: expect.stringContaining('Tidy the imports.') }],
+      })
+      const tidy = await tools('caller').call('thread_start', {
+        threads: [{ prompt: 'Tidy up', skill: 'tidy' }],
+        subagent: false,
+      })
+      // Inherited, not sized to the task: no routing.
+      expect(agentOf(helperOf(tidy).id).settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
+      expect(tidy.started[0].routing).toBeUndefined()
+      expect(isReadOnlyThread(db, helperOf(tidy).id)).toBe(true)
+      const stale = await tools('caller').call('thread_start', {
+        threads: [{ prompt: '@stale\nLook again' }],
+        subagent: false,
+      })
+      expect(agentOf(helperOf(stale).id).settings).toMatchObject({
+        provider: 'codex',
+        model: 'gpt-5.5',
+        effort: 'high',
+      })
+      expect(stale.skills[0].note).toContain('gemini-9 is not signed in')
+      expect(stale.skills[0].note).toContain('no max effort')
+    })
+
+    it('lets a model handle win over a skill of the same name, and refuses a skill that is not here', async () => {
+      await callerIn(api)
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: `@${modelHandle(opus)}\nReview the migration` }],
+        subagent: false,
+      })
+      expect(out.skills).toBeUndefined()
+      expect(briefOfThread(out.started[0].threadId)).not.toContain('A skill named like a model.')
+      expect(agentOf(out.started[0].threadId).settings.model).toBe('opus')
+      await expect(
+        tools('caller').call('thread_start', { threads: [{ prompt: 'Go', skill: 'missing' }] }),
+      ).rejects.toThrow('No active skill here is named missing')
+      // An @ that is neither a model nor a skill stays text.
+      const plain = await tools('caller').call('thread_start', { threads: [{ prompt: '@nobody look at it' }] })
+      expect(plain.skills).toBeUndefined()
+    })
   })
 })

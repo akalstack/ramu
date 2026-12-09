@@ -1,6 +1,17 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  Inherit: 'Ikuti thread',
+  'As a helper': 'Sebagai helper',
+  'Writing @ and this skill’s name runs it as a helper. Inherit follows the thread that asks.':
+    'Menulis @ dan nama skill ini menjalankannya sebagai helper. Ikuti thread memakai pengaturan thread yang meminta.',
+  'Only reads': 'Hanya membaca',
+  'The helper reads the thread’s checkout and changes nothing.': 'Helper membaca checkout thread dan tidak mengubah apa pun.',
+  'Runs as a helper on the thread’s model': 'Berjalan sebagai helper pada model thread',
+  'Runs as a helper on {0}': 'Berjalan sebagai helper pada {0}',
+  'Read-only helper': 'Helper hanya baca',
+  'Ask this model as a helper': 'Tanya model ini sebagai helper',
+  'Run this skill as a helper': 'Jalankan skill ini sebagai helper',
   'New on {0}': 'Baru di {0}',
   'New…': 'Baru…',
   'Unattended starts wait for room': 'Mulai tanpa pengawasan menunggu ruang',
@@ -9747,6 +9758,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reactions in {0}': 'Reaksi di {0}',
   'Stopped.': 'Dihentikan.',
   'Nothing from here is running.': 'Tidak ada yang berjalan dari sini.',
+  'Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.':
+    'Sudah dibersihkan. Kita mulai dari awal di sini; percakapan sebelumnya disimpan di Ramu pada Diarsipkan.',
+  'Nothing to clear here yet.': 'Belum ada yang perlu dibersihkan di sini.',
+  'Write to me as you would in Ramu. Commands:\n/clear — start this conversation over; the earlier one is kept in Ramu under Archived\nstop — stop what is running here\n/help — this list':
+    'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — mulai ulang percakapan ini; yang sebelumnya disimpan di Ramu pada Diarsipkan\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
   'A reaction does not answer this one. Reply in words, or decide in the app.':
     'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
   '“{0}” is done.': '“{0}” selesai.',
@@ -9758,11 +9774,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Kept as separate pull requests': 'Disimpan sebagai pull request terpisah',
   'Fallback settings': 'Pengaturan fallback',
   'Fallback continues the thread when a usage limit is reached.':
-  'Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.':
-    'Sudah dibersihkan. Kita mulai dari awal di sini; percakapan sebelumnya disimpan di Ramu pada Diarsipkan.',
-  'Nothing to clear here yet.': 'Belum ada yang perlu dibersihkan di sini.',
-  'Write to me as you would in Ramu. Commands:\n/clear — start this conversation over; the earlier one is kept in Ramu under Archived\nstop — stop what is running here\n/help — this list':
-    'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — mulai ulang percakapan ini; yang sebelumnya disimpan di Ramu pada Diarsipkan\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
     'Fallback melanjutkan thread saat batas pemakaian tercapai.',
   'Plan usage. {0}': 'Pemakaian paket. {0}',
   '1 skill from a turned-off connector is hidden.': '1 skill dari konektor yang dimatikan disembunyikan.',

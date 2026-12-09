@@ -66,7 +66,8 @@ it('loads file suggestions without requiring skills and preserves full paths on 
     throw new Error('Skills unavailable')
   })
   const suggestions = await load('@')
-  expect(state.invoke).toHaveBeenCalledExactlyOnceWith('files.all', 'task')
+  // `@` also asks for the models and skills it can run as helpers; their failure leaves the files listed.
+  expect(state.invoke.mock.calls.filter(([method]) => method === 'files.all')).toEqual([['files.all', 'task']])
   expect(suggestions.loadError).toBeNull()
   expect(suggestions.choices).toHaveLength(1)
   expect(suggestions.choose(suggestions.choices[0]!).value).toBe(`@"project/${path}" `)

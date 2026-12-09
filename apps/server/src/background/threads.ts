@@ -100,6 +100,14 @@ import { ORCHESTRATOR_DECISIONS } from '../agent/guidance'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
+import {
+  BRIEF_MENTION,
+  mentionedSkill,
+  skillBrief,
+  skillSettings,
+  withoutMention,
+  type HelperSkill,
+} from './skillHelpers'
 import { autonomyTier, cleanOverrides } from '@ramu/shared/autonomy'
 import { RUNAWAY_MESSAGES, RUNAWAY_STARTS, recentSent, runaway, sentKey, type Sent } from './loopGuard'
 import { outgoingFindings, redactKnownSecrets } from '../agent/secretGuard'
@@ -374,6 +382,8 @@ export interface ThreadRequest {
   helper?: boolean
   /** When a running thread's scope or changed files overlap this one's scope, the person decides on a card. */
   askPerson?: boolean
+  /** Its own model, named in its brief with @, by a skill it runs or picked for its size and room, instead of the call's. */
+  settings?: AgentSettings
 }
 
 interface Planned extends ThreadRequest {
@@ -390,8 +400,6 @@ interface Planned extends ThreadRequest {
   openBranch?: { repoId: string; branch: string; fetchRef?: string }
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
-  /** Its own model, named in its brief with @ or picked for its size and room, instead of the call's. */
-  settings?: AgentSettings
   routing?: StartRouting
 }
 
@@ -469,12 +477,19 @@ const routed = (entry: Planned, settings: AgentSettings) => {
   }
 }
 
+/** A thread that runs a skill as a helper, as thread_start reports it: what it runs on, and why when it fell back. */
+interface SkillRun {
+  skill: string
+  title: string
+  model: string
+  effort?: string
+  readOnly?: true
+  note?: string
+}
+
 /** What the starter of a race does once every racer has reported. */
 const RACE_FOLLOW_UP =
   'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports give their checks. Land the best one (deliver it, or merge its branch as the project delivers), mark the others done with thread_update, and tell the person in a few lines which won and why.'
-
-/** A model named in a brief: @ and its handle at the start of a line. */
-const BRIEF_MODEL = /(?:^|\n)[ \t]*@([\w.:-]+)/
 
 /** How far back a new start's usage estimate looks at the threads agents started here. */
 const TYPICAL_WINDOW_MS = 30 * 24 * 3_600_000
@@ -768,6 +783,14 @@ const thread = z.object({
     .describe(
       "For a helper (a thread on a model you named, in this project): true when it must change code beside you; it gets its own worktree, so its work can be delivered. Leave it out for a review, a question or a second opinion: the helper reads this thread's checkout in place, with no new worktree, setup or install, and changes nothing.",
     ),
+  skill: z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .max(64)
+    .optional()
+    .describe(
+      "Run an active skill (skill_find lists them) as a helper, as when the person writes @ and its name: its instructions open the prompt, and it starts on the skill's model and effort (this thread's where the skill names none) and only reads when the skill says so.",
+    ),
 })
 
 /**
@@ -809,6 +832,8 @@ export class ThreadService {
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
   hostResources?: () => Pick<HostResources, 'memory' | 'load'>
+  /** The active skill a thread can run as a helper by its name, as its project and checkout see it. */
+  skillNamed?: (taskId: string, name: string) => HelperSkill | null
   /** What a thread's lifecycle state needs from Git and its transcript; set once the host has it. */
   lifecycleFacts?: Pick<LifecycleFactsService, 'observe'>
 
@@ -1594,7 +1619,7 @@ With continue (the default) the work goes on in the new project toward a goal ch
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. A thread on a model you name (model, or a brief line starting with @ and a handle) in this project is a helper: it reads this checkout in place, with no new worktree or setup, and changes nothing, unless its writes is true, which gives it its own worktree. A helper on your own provider's model comes back as a sub-agent for you to run with your own sub-agent tool on that model, unless subagent is false. A helper's final answer reaches the turn you are working on as soon as it finishes. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. A thread on a model you name (model, a brief line starting with @ and a handle, or a skill) in this project is a helper: it reads this checkout in place, with no new worktree or setup, and changes nothing, unless its writes is true, which gives it its own worktree. A helper on your own provider's model comes back as a sub-agent for you to run with your own sub-agent tool on that model, unless subagent is false. A helper's final answer reaches the turn you are working on as soon as it finishes. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. @ and an active skill's name that is no model's handle (such as @reviewer), or skill with its name, runs that skill as a helper: its instructions open the brief, it starts on the skill's model and effort (this thread's for what the skill leaves out, or when its model isn't signed in here; skills in the result says which), and it only reads when the skill is read-only; a model handle wins over a skill of the same name. When the person writes @ and a skill's name, start that helper with the rest of their message as the brief. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
 When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 Before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Without askPerson an overlap is never held: both threads are told about each other and the files they share.
 ${ORCHESTRATOR_DECISIONS}`,
@@ -1640,10 +1665,15 @@ ${ORCHESTRATOR_DECISIONS}`,
             throw new Error(
               'reportBack false starts threads that never report here, so it takes no followUp, race, host or parts with ids.',
             )
+          const parts = asked.some((entry) => entry.id || entry.needs?.length)
+          if ((race || parts || host) && asked.some((entry) => entry.skill))
+            throw new Error(
+              'A skill runs as a helper of this thread on this host: leave skill out of a race, parts or a start on another host.',
+            )
           const threads = race ? await this.raceThreads(asked, race, { host, model }) : asked
           if (race) followUp = followUp ? `${RACE_FOLLOW_UP}\n\n${followUp}` : RACE_FOLLOW_UP
           // Threads named by id are parts of one request, planned together on one card.
-          if (threads.some((entry) => entry.id || entry.needs?.length)) {
+          if (parts) {
             const card = await this.proposeParts(
               sessionId,
               threads,
@@ -1657,12 +1687,15 @@ ${ORCHESTRATOR_DECISIONS}`,
                 }
               : card
           }
-          const out = await this.startThreads(
+          const skilled =
+            race || host ? { threads, skills: [] } : await this.skillThreads(sessionId, threads, { access, model })
+          const started = await this.startThreads(
             sessionId,
-            threads,
+            skilled.threads,
             { access, host, model, effort, reportBack, helpers: !race, subagent },
             extra.signal,
           )
+          const out = skilled.skills.length ? { ...started, skills: skilled.skills } : started
           if (!followUp || host) return out
           const ids = out.started.flatMap((entry) =>
             'taskId' in entry && entry.taskId && !('error' in entry && entry.error) ? [entry.taskId] : [],
@@ -3837,12 +3870,68 @@ ${ORCHESTRATOR_DECISIONS}`,
    * A brief that starts a line with @ and a model handle (such as "@opus" or "@gpt-5.5") runs on that model, unless the
    * call named one for every thread. A handle that names no signed-in model is left as text.
    */
+  /**
+   * Threads that run a skill as a helper: named with skill, or by a brief's first line starting with @ and a name that
+   * is an active skill's and no model's. The skill's instructions open the brief without its @name; the thread starts on
+   * the skill's model and effort (the call's model when it names one, else this thread's for whatever the skill leaves
+   * out) and only reads when the skill says so. `skills` says what each runs on, and why it fell back when it did.
+   */
+  private async skillThreads<T extends z.infer<typeof thread>>(
+    sessionId: string,
+    threads: T[],
+    call: { access?: AgentSettings['access']; model?: string },
+  ): Promise<{ threads: (T & Pick<ThreadRequest, 'settings'>)[]; skills: SkillRun[] }> {
+    const caller = this.agents.get(sessionId)
+    const lookup = (name: string) => this.skillNamed?.(caller.taskId, name) ?? null
+    const mentions = !call.model && threads.some((entry) => !entry.skill && BRIEF_MENTION.test(entry.prompt))
+    if (!threads.some((entry) => entry.skill) && !mentions) return { threads, skills: [] }
+    const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
+    const base = { ...caller.settings, ...(call.access ? { access: call.access } : {}) }
+    const skills: SkillRun[] = []
+    const out = threads.map((entry) => {
+      let found: { skill: HelperSkill; mention?: string } | null = null
+      if (entry.skill) {
+        const skill = lookup(entry.skill)
+        if (!skill) throw new Error(`No active skill here is named ${entry.skill}; skill_find lists them.`)
+        found = { skill }
+      } else if (!call.model) found = mentionedSkill(entry.prompt, models, lookup)
+      if (!found) return entry
+      const { skill, mention } = found
+      if (skill.readOnly && (entry.writes || entry.readOnly === false))
+        throw new Error(`The skill ${skill.name} only reads, so its helper cannot change code; leave out writes.`)
+      const resolved = call.model ? null : skillSettings(skill, models, base)
+      const prompt = skillBrief(skill, entry.prompt, mention)
+      const asked = withoutMention(entry.prompt, mention).split('\n')[0]?.trim()
+      const title = entry.title?.trim() || clipText(asked ? `${skill.name}: ${asked}` : skill.name, 80)
+      const runs = resolved?.settings
+      skills.push({
+        skill: skill.name,
+        title,
+        model:
+          call.model ?? (runs?.model ? `${providerName(runs.provider)} ${runs.model}` : providerName(base.provider)),
+        ...(runs?.effort ? { effort: runs.effort } : {}),
+        ...(skill.readOnly ? { readOnly: true as const } : {}),
+        ...(resolved?.note ? { note: resolved.note } : {}),
+      })
+      return {
+        ...entry,
+        prompt,
+        title,
+        ...(skill.readOnly ? { readOnly: true } : {}),
+        ...(runs ? { settings: runs } : {}),
+      }
+    })
+    return { threads: out, skills }
+  }
+
   private async briefModels(planned: Planned[], base: AgentSettings, callModel: boolean): Promise<Planned[]> {
     if (callModel) return planned
     const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
     return Promise.all(
       planned.map(async (entry) => {
-        const handle = BRIEF_MODEL.exec(entry.prompt)?.[1]
+        // A skill's helper already has its model, and its instructions may start lines with @ of their own.
+        if (entry.settings) return entry
+        const handle = BRIEF_MENTION.exec(entry.prompt)?.[1]
         if (!handle || !findModelByHandle(models, handle)) return entry
         return { ...entry, settings: await this.localModel(base, handle) }
       }),
@@ -3896,9 +3985,10 @@ ${ORCHESTRATOR_DECISIONS}`,
   }
 
   /**
-   * Threads on a model the agent named (the call's model, or a brief line starting with @ and a handle) in its own
-   * project are helpers: they read the asking thread's checkout in place, with no new worktree, setup or install, unless
-   * writes asks for a worktree of their own to change code in. A thread whose checkout the agent chose keeps it.
+   * Threads on a model the agent named (the call's model, a brief line starting with @ and a handle, or a skill run as a
+   * helper) in its own project are helpers: they read the asking thread's checkout in place, with no new worktree, setup
+   * or install, unless writes asks for a worktree of their own to change code in. A thread whose checkout the agent
+   * chose keeps it.
    */
   private async helperRequests<T extends ThreadRequest & { writes?: boolean }>(
     threads: T[],
@@ -3915,8 +4005,8 @@ ${ORCHESTRATOR_DECISIONS}`,
       return project?.id === from.projectId
     }
     return threads.map((entry) => {
-      const handle = callModel ? null : BRIEF_MODEL.exec(entry.prompt)?.[1]
-      const named = callModel || (!!handle && !!findModelByHandle(models, handle))
+      const handle = callModel || entry.settings ? null : BRIEF_MENTION.exec(entry.prompt)?.[1]
+      const named = callModel || !!entry.settings || (!!handle && !!findModelByHandle(models, handle))
       const chosen =
         entry.checkout !== undefined || entry.branch || entry.bringChanges || entry.after || entry.readOnly === false
       if (!named || chosen || !sameProject(entry.project)) return entry
@@ -4238,7 +4328,7 @@ ${ORCHESTRATOR_DECISIONS}`,
   /** Starts threads in one call, not as parts of a card: thread_start without ids, and branches_combine. */
   private async startThreads(
     sessionId: string,
-    threads: z.infer<typeof thread>[],
+    threads: (z.infer<typeof thread> & Pick<ThreadRequest, 'settings'>)[],
     {
       access,
       host,
