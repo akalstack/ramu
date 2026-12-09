@@ -78,7 +78,7 @@ it('says how many hosts are online, and which are not', () => {
   expect(render()).toContain('aria-label="Hosts: 2 hosts, 1 of 2 online"')
 })
 
-it('lists each host with its state, and usage only for the ones it can reach', () => {
+it('lists each host with its state, leaving plan usage to Usage and limits', () => {
   state.computers = [computer('local', 'MacBook', 'connected', 2), computer('cloud', 'ramu-cloud', 'offline')]
   state.usage = [{ provider: 'claude-code', window: 'weekly', usedPercent: 40, status: 'ok', updatedAt: 0 }]
   const html = render()
@@ -86,8 +86,7 @@ it('lists each host with its state, and usage only for the ones it can reach', (
   expect(html).toContain('2 running')
   expect(html).toContain('ramu-cloud')
   expect(html).toContain('offline')
-  expect(html.match(/>40%</g)).toHaveLength(1)
-  expect(html).toContain('role="img" aria-label="Claude Weekly 40%"')
+  expect(html).not.toContain('40%')
 })
 
 it('says what waits on the person first, in the need colour', () => {

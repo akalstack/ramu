@@ -1,12 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Computer } from '@ramu/shared/types'
-import { providerName } from '@ramu/shared/providers/providers'
-import { usagePercent, usageTone } from '@ramu/shared/usage/presentation'
+import { usageTone } from '@ramu/shared/usage/presentation'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { DeviceIcon } from '@/components/device-icon'
-import { MeterTrack, USAGE_FILL } from '@/components/meter'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Gauge, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
 import { formatKeys } from '../commands'
@@ -14,20 +12,16 @@ import { t, useLanguage } from '../i18n'
 import { invoke } from '../ipc'
 import { timeAgo } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
-import { useVisibleUsage, windowLabel, usageStatusText } from '../settings/Usage'
+import { useVisibleUsage } from '../settings/Usage'
 import { providerPeaks } from '../usage/UsageSection'
 import { activityText, hostRoute, StatusDot, statusText, useComputers } from '../workspace/computers'
-import { HostProvider } from '../workspace/HostProvider'
-import { ownHostId } from '../hosts'
-
-const TONE_TEXT = { ok: 'text-foreground', warn: 'text-need', bad: 'text-bad' } as const
 
 const openSettings = (section: string) =>
   window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
 
 /**
  * The sidebar's foot: where the work runs. Its pill says how many hosts are online and opens one popover with each
- * host's status and plan usage, the paired phones and Connect a phone, managing hosts, and Settings (with the account
+ * host's status, the paired phones and Connect a phone, managing hosts, and Settings (with the account
  * signed in). Settings also keeps its own gear beside the pill, since it is opened often. Usage and limits is the rail's
  * gauge above the pill, so a limit coming up is one click and one glance away.
  */
@@ -126,15 +120,9 @@ export function HostsFooter({
             <span className="ml-auto font-normal">{state}</span>
           </Heading>
           {(hosts ?? []).map((computer) => (
-            <HostProvider key={computer.id} hostId={computer.id}>
-              <HostRow computer={computer} />
-            </HostProvider>
+            <HostRow key={computer.id} computer={computer} />
           ))}
-          {!hosts && (
-            <HostProvider hostId={ownHostId()}>
-              <HostRow computer={null} />
-            </HostProvider>
-          )}
+          {!hosts && <HostRow computer={null} />}
           <Separator />
           <Heading>{t('Phones')}</Heading>
           <Phones open={open} onPhone={close(() => openSettings('remote'))} />
@@ -209,8 +197,8 @@ function Separator() {
 }
 
 /**
- * One host: its name (and "this host" for this computer) with its status dot, what it is doing and its route, then a
- * 4px meter for each provider's fullest plan window as that host reads it.
+ * One host: its name (and "this host" for this computer) with its status dot, what it is doing and its route. Plan usage
+ * is in Usage and limits, which lists each sign-in once with the hosts it is used on.
  */
 function HostRow({ computer }: { computer: Computer | null }) {
   useLanguage()
@@ -251,43 +239,6 @@ function HostRow({ computer }: { computer: Computer | null }) {
         {waiting && rest && ' · '}
         {rest}
       </div>
-      {connected && <HostUsage />}
-    </div>
-  )
-}
-
-/** The host's plan usage: each provider's fullest window, as that host reads it, two to a line. */
-function HostUsage() {
-  const peaks = providerPeaks(useVisibleUsage())
-  if (!peaks.length) return null
-  return (
-    <div className="mt-[3px] grid grid-cols-2 gap-x-3.5 gap-y-1.5 pl-6">
-      {peaks.map(({ provider, peak }) => {
-        const percent = usagePercent(peak)
-        const tone = usageTone(peak)
-        return (
-          <div
-            key={provider}
-            className="flex min-w-0 flex-col gap-[3px]"
-            title={[providerName(provider), windowLabel(peak), usageStatusText(peak)].filter(Boolean).join(' · ')}
-          >
-            <div className="flex min-w-0 items-baseline gap-[5px] text-caption whitespace-nowrap text-(--text-2)">
-              <span className="min-w-0 truncate">{providerName(provider)}</span>
-              <span className="flex-none text-(--text-3)">{windowLabel(peak, true)}</span>
-              <span className={cn('ml-auto flex-none font-medium tabular-nums', TONE_TEXT[tone])}>
-                {percent === null ? usageStatusText(peak) : `${percent}%`}
-              </span>
-            </div>
-            {percent !== null && (
-              <MeterTrack
-                total={100}
-                label={`${providerName(provider)} ${windowLabel(peak)} ${percent}%`}
-                parts={[{ key: 'used', value: percent, className: USAGE_FILL[tone] }]}
-              />
-            )}
-          </div>
-        )
-      })}
     </div>
   )
 }
