@@ -6472,11 +6472,11 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
     find(tree, 'Row').props.onPress()
     assert.deepEqual(JSON.parse(JSON.stringify(destination)), { pathname: '/chat/[id]', params: { id: 'a:t' } })
-    // A finished thread with nothing to report is a two-line row: its reply is read in the thread, and by VoiceOver.
+    // A finished thread with nothing to report is a two-line row of where it runs: its reply is read in the thread.
     const reply = 'Fixed the login bug and added a test.'
     tree = ChatRow({ chat: { ...chat, inputSummary: undefined, lastReply: reply } })
     assert.ok(!nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
+    assert.doesNotMatch(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
     // What the thread needs from the person comes first; its reply waits.
     tree = ChatRow({ chat: { ...chat, lastReply: reply } })
     assert.ok(!nodes(tree).some((node) => node.props?.children === reply))
@@ -6508,7 +6508,7 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
+    assert.doesNotMatch(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
     const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
@@ -6516,22 +6516,22 @@ for (const os of ['ios', 'android']) {
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
-    // The second line says what it is on (with nothing else to say, its branch), then where it runs: the project.
+    // The second line says where it runs, the project, then its branch.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
-    assert.ok(says('main') && says('· ramu'))
+    assert.ok(says('main') && says('ramu ·'))
     // Two lines, also before the first reply: no placeholder line for a reply that has not come.
     assert.ok(!says('No replies yet'))
     // With several hosts each row names its own after the project, as the desktop's rows do, and says when it cannot be
     // reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: placed })
-    assert.ok(says('· ramu · mac-mini'))
+    assert.ok(says('ramu · mac-mini ·'))
     host = 'offline'
     tree = ChatRow({ chat: placed })
-    assert.ok(says('· ramu · mac-mini · Offline'))
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /main, .*ramu · mac-mini · Offline/)
+    assert.ok(says('ramu · mac-mini · Offline ·'))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
     hosts = []
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
@@ -6697,6 +6697,32 @@ test('a thread shows an Aside pill only while it has one, and says when an answe
   assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Aside', false])
 })
 
+test('a steer is not counted as queued: it waits in the transcript, as on the desktop', () => {
+  const hooks = hookHarness()
+  const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
+    '../runtime/threadActivity': {
+      mobileThreadActivity: () => ({
+        model: { primary: 'queue', secondary: [], counts: { active: 0 } },
+        requests: [],
+        groups: [],
+        helpers: [],
+      }),
+    },
+  })
+  const queue = [
+    { id: 'q1', text: 'later', mode: 'queue' },
+    { id: 's1', text: 'now', mode: 'steer' },
+  ]
+  const tree = hooks.render(() => ThreadActivity({ chat: { computerId: 'a', queue } }))
+  const labels = nodes(tree)
+    .map((node) => node.props?.label)
+    .filter(Boolean)
+  assert.ok(labels.includes('1 queued'), JSON.stringify(labels))
+  hooks.dispose()
+})
+
 test('mobile composer tools remain reachable in a horizontal row without a generic Working action', () => {
   const hooks = hookHarness()
   const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
@@ -6737,7 +6763,7 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
   hooks.dispose()
 })
 
-test("Approval needed points at the thread's own request card, and opens the sheet only when there is none", () => {
+test("a request chip opens the thread's approval sheet when it has one, else the requests in a sheet over the thread", () => {
   for (const found of [true, false]) {
     const hooks = hookHarness()
     const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
@@ -6768,6 +6794,8 @@ test("Approval needed points at the thread's own request card, and opens the she
     pill.props.onPress()
     assert.equal(asked, 1)
     assert.equal(find(draw(), 'Sheet').props.open, !found)
+    // A drawer over the thread, not a screen that hides it.
+    assert.equal(find(draw(), 'Sheet').props.presentation, 'sheet')
     hooks.dispose()
   }
 })

@@ -12,6 +12,7 @@ import {
   type StartedThread,
 } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
+import { answerMessage } from '@ramu/shared/chat/questions'
 import { Workspace } from '../src/workspace/workspace'
 import { choreThread } from '../src/workspace/ramuFolder'
 import { RamuChat, guardMainChat } from '../src/background/ramuChat'
@@ -203,6 +204,10 @@ describe('topics', () => {
     const topic = await topics.create({ title: 'New topic' })
     const session = sessions.find((entry) => entry.taskId === topic.taskId)!
     const user = (text: string): AgentEvent => ({ kind: 'user', text, at: 0 })
+    // The answer to its setup question is not the subject; the person's next message names it.
+    topics.observe(session.id, user(answerMessage('r1', [{ question: 'What is this topic about?', answer: 'Skip' }])))
+    expect(topics.get(topic.id).title).toBe('New topic')
+    expect(topics.get(topic.id).icon).toBeUndefined()
     topics.observe(session.id, user('Fix the crash on the release build\nIt happens on launch'))
     expect(topics.get(topic.id)).toMatchObject({ title: 'Fix the crash on the release build', icon: '🐛' })
     expect(ws.getTask(topic.taskId).title).toBe('Fix the crash on the release build')

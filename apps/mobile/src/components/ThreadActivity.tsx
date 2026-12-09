@@ -78,6 +78,8 @@ export function ThreadActivity({
   // Opening the app or changing networks reconnects first; only a host that did not answer is offline.
   const connecting = store.computers?.find((host) => host.id === chat.computerId)?.status === 'connecting'
   const activity = mobileThreadActivity(chat, online)
+  // As the desktop's tray: a steer waits in the transcript after the latest tool call, so only queued messages count.
+  const queued = chat.queue.filter((message) => message.mode !== 'steer')
   const [opened, setOpened] = useState<ActivityKind | 'more' | null>(null)
   // Reached from the "N more" list, so the sheet has a way back to it instead of only closing.
   const [fromMore, setFromMore] = useState(false)
@@ -98,7 +100,7 @@ export function ThreadActivity({
             : kind === 'goal'
               ? !!chat.goal
               : kind === 'queue'
-                ? !!chat.queue.length
+                ? !!queued.length
                 : activity.model.primary === 'provider' || activity.model.secondary.includes('provider')
   // A sheet whose last item went (the last question answered, the goal cleared, the queue sent) closes by itself,
   // rather than staying open on nothing.
@@ -124,7 +126,7 @@ export function ThreadActivity({
       // starts and ends; the sheet each opens says what is going on.
       helpers: say(roster.chip.text, { 0: roster.chip.count }),
       goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word)}` : say('Goal'),
-      queue: say('{0} queued', { 0: chat.queue.length }),
+      queue: say('{0} queued', { 0: queued.length }),
       more: say('More activity'),
     })[kind]
   /** One line under a row in the overview: what is waiting there, in the thread's own words. */
@@ -132,7 +134,7 @@ export function ThreadActivity({
     kind === 'goal'
       ? (chat.goal?.objective ?? null)
       : kind === 'queue'
-        ? (chat.queue[0]?.text ?? null)
+        ? (queued[0]?.text ?? null)
         : kind === 'input'
           ? say('Answer so the agent can continue')
           : kind === 'provider'
@@ -191,8 +193,8 @@ export function ThreadActivity({
         </View>
       </OverflowRow>
       <Sheet
-        // Short summaries open as a sheet over the thread; long lists and answers get the full screen.
-        presentation={opened === 'helpers' || opened === 'input' ? 'screen' : 'sheet'}
+        // Summaries and questions open as a sheet over the thread; the agents' long list gets the full screen.
+        presentation={opened === 'helpers' ? 'screen' : 'sheet'}
         open={opened !== null}
         onClose={() => setOpened(null)}
         onBack={fromMore && opened !== null && opened !== 'more' ? () => setOpened('more') : undefined}
@@ -257,7 +259,7 @@ export function ThreadActivity({
             {opened === 'goal' ? (
               <ClampedText text={chat.goal?.objective ?? ''} />
             ) : (
-              <T>{chat.queue.map((q) => q.text).join('\n\n')}</T>
+              <T>{queued.map((q) => q.text).join('\n\n')}</T>
             )}
           </View>
         ) : null}
@@ -274,7 +276,7 @@ export function ThreadActivity({
         {online && opened === 'queue' ? (
           <GoalQueueTray
             goal={null}
-            queue={chat.queue}
+            queue={queued}
             paused={chat.queuePaused}
             onRemove={online ? (message) => store.removeQueued(chat.id, message) : undefined}
             // Sending, steering and editing take the message out to the thread or the message box, so the sheet steps

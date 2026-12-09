@@ -57,6 +57,31 @@ const ALIASES: Record<string, string> = {
   artifact:
     'interactive page visual chart simulation calculator diagram prototype playground explorer walkthrough visualize tracker dashboard',
 }
+/** How often a call still running tells its client it is alive, well inside Claude Code's five silent minutes. */
+export const HEARTBEAT_MS = 60_000
+type ProgressExtra = {
+  _meta?: { progressToken?: string | number }
+  sendNotification?: (notification: {
+    method: 'notifications/progress'
+    params: { progressToken: string | number; progress: number }
+  }) => Promise<void>
+}
+/**
+ * A wait for the person (a question, an approval, a command to finish) can run for hours with nothing to say. A client
+ * that asked for progress hears of it each minute, so it does not give up on a call that is still waiting.
+ */
+function heartbeat(extra: ProgressExtra | undefined): NodeJS.Timeout | undefined {
+  const token = extra?._meta?.progressToken
+  const send = extra?.sendNotification
+  if (token === undefined || !send) return undefined
+  let progress = 0
+  const timer = setInterval(() => {
+    progress += 1
+    void send({ method: 'notifications/progress', params: { progressToken: token, progress } }).catch(() => {})
+  }, HEARTBEAT_MS)
+  timer.unref?.()
+  return timer
+}
 const reply = (value: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
 /** A request-local catalog built from the same registrations as direct MCP tools.
@@ -138,10 +163,15 @@ export class ToolRegistry {
     }
   }
   private async run(name: string, handler: Entry['handler'], args: unknown, extra: unknown): Promise<CallToolResult> {
-    await this.hooks.before?.(name, args, (extra as { signal?: AbortSignal } | undefined)?.signal)
-    const result = await handler(args as never, extra as never)
-    if (!result.isError) this.hooks.after?.(name, args, result)
-    return result
+    const beat = heartbeat(extra as ProgressExtra | undefined)
+    try {
+      await this.hooks.before?.(name, args, (extra as { signal?: AbortSignal } | undefined)?.signal)
+      const result = await handler(args as never, extra as never)
+      if (!result.isError) this.hooks.after?.(name, args, result)
+      return result
+    } finally {
+      clearInterval(beat)
+    }
   }
   /** Adds tool_search and tool_invoke; only a deferred catalog needs them, since otherwise every tool is listed. */
   expose() {

@@ -13,6 +13,7 @@ import {
   TOPIC_INSTRUCTIONS_MAX,
 } from '@ramu/shared/types'
 import { isPlaceholderTopicName, suggestTopicEmoji, topicNameFrom } from '@ramu/shared/topicEmoji'
+import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import type { AgentService } from '../agent'
 import { transcriptOf } from '../agent/handoff'
 import type { Db } from '../db'
@@ -226,8 +227,10 @@ export class RamuTopics {
    * + New topic gave it. Either can be changed afterwards.
    */
   observe(sessionId: string, event: AgentEvent): void {
-    // Ramu's own first message is not the person naming the subject.
+    // Ramu's own first message is not the person naming the subject, nor is an answer to the topic's setup question,
+    // which reads "Answer to your earlier question…": the next message the person writes names it.
     if (event.kind !== 'user' || event.agentId || !event.text.trim() || event.from?.kind === 'ramu') return
+    if (parseAnswerMessage(event.text)) return
     let taskId: string
     try {
       taskId = this.agents.get(sessionId).taskId
