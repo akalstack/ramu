@@ -5789,8 +5789,8 @@ ${ORCHESTRATOR_DECISIONS}`,
 
   /**
    * The remote branch the thread's base tracks (such as `origin/main`) when it already holds the thread's head commit,
-   * read from the remote-tracking ref a push updates, with no fetch. Saves Ramu's chat checking for itself on every
-   * report. Only meaningful once the branch has commits of its own: before that its head is the base's own commit.
+   * read from the remote-tracking ref a push updates, with no fetch. Saves the thread it reports to checking for itself on
+   * every report. Only meaningful once the branch has commits of its own: before that its head is the base's own commit.
    */
   private async landedOn(taskId: string): Promise<string | null> {
     const binding = this.workspace

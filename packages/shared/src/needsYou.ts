@@ -1,4 +1,4 @@
-import type { ChatGoal, LearningJob, TaskTopic, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
+import type { ChatGoal, LearningJob, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
 import { waitingReviews } from '@ramu/shared/learningReviews'
 import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
 import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
@@ -35,8 +35,6 @@ export interface NeedsYouChat {
   pending?: boolean
   /** The thread's pull request; its stage can need the person (replies to send, ready to merge). */
   pullRequest?: TaskPullRequest | null
-  /** The topic of Ramu's chat the thread works in, which its row names. */
-  topic?: TaskTopic | null
   /** The thread's project, which a Not urgent rule can be about. */
   projectId?: string
 }
@@ -377,25 +375,6 @@ export function buildNeedsYou(input: {
   }
 }
 export type NeedsYouModel = ReturnType<typeof buildNeedsYou>
-
-/**
- * What needs the person on one host, per tab of Ramu's page: the threads of each topic, and the rest for the main chat.
- * Each thread counts once, as the badge counts it; Needs you itself still lists them all.
- */
-export function topicNeedsYou(
-  model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests'>,
-  computerId: string,
-): { main: number; topics: Record<string, number> } {
-  const seen = new Set<string>()
-  const counts = { main: 0, topics: {} as Record<string, number> }
-  for (const chat of [...model.waiting, ...model.failed, ...model.pullRequests]) {
-    if (chat.computerId !== computerId || seen.has(chat.taskId)) continue
-    seen.add(chat.taskId)
-    if (chat.topic) counts.topics[chat.topic.id] = (counts.topics[chat.topic.id] ?? 0) + 1
-    else counts.main++
-  }
-  return counts
-}
 
 export interface NeedsYouLowMemory {
   computerId: string

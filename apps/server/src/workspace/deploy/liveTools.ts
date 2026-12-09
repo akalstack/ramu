@@ -21,7 +21,7 @@ export function registerLiveTools(
   cards: Pick<LiveCards, 'card' | 'cards'>,
   projects: {
     list(): RoutingCandidate[]
-    /** The conversation's own project, or null for a thread with none, such as Ramu's chat. */
+    /** The conversation's own project, or null for a thread with none. */
     current(): string | null
   },
   shown: (card: LiveCard) => void,

@@ -1326,9 +1326,9 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.checkpoints'(): import('./continuation').CheckpointCopy[]
   /** Continues another host's thread here from its last checkpoint; that host's copy stops once it is back. */
   'threads.continueFromCheckpoint'(taskId: string): StartedThread
-  /** Stops Ramu's chat (or one topic, when named) following a thread it messaged; its reports no longer go there. */
+  /** Stops a thread (or every thread, when none is named) following a thread it messaged; its reports no longer go there. */
   'threads.unfollow'(threadId: string, followerTaskId?: string): void
-  /** Cancels a follow-up Ramu's chat or a topic waits on. */
+  /** Cancels a follow-up a thread waits on. */
   'threads.cancelFollowUp'(followUpId: string): { cancelled: boolean }
   /** Labels the original thread once its continuation has started. */
   'threads.noteContinued'(taskId: string, event: import('./continuation').ContinuedEvent): void
@@ -1454,16 +1454,6 @@ export interface RamuMethods extends ArtifactMethods {
     removeWorktrees: boolean,
     review?: import('./chat/taskRemoval').TaskRemovalReview,
   ): void
-  /** Today's morning brief from the host's state; null before it goes out, once put away, or with the brief off. */
-  'threads.brief'(): import('./morningBrief').MorningBrief | null
-  /** Puts the day's brief card away on every device. */
-  'threads.dismissBrief'(day: string): void
-  /** Keeps the person's edit to a reply the brief drafted. */
-  'threads.briefDraft'(itemId: string, draft: string): void
-  /** Puts one mail or meeting row of the brief away for the day. */
-  'threads.briefDone'(itemId: string): void
-  /** Hands the reply, as edited, to Ramu's chat to send; its send tool asks the person first. */
-  'threads.briefSend'(itemId: string, draft: string): { taskId: string }
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
   /** What has gone quiet on the host (pull requests, sent mail, waiting threads), its learned rules and its Later list. */
@@ -1863,11 +1853,9 @@ export interface RamuMethods extends ArtifactMethods {
   'deploy.setUptime'(projectId: string, enabled: boolean): UptimeStatus
   /** Saves the project's live address, which the uptime watch checks; null forgets it. */
   'deploy.setLiveAddress'(projectId: string, address: string | null): UptimeStatus
-  /** This host's Ramu chat and the Ramu folder it works in; created on first call, and again after it was deleted. */
-  'ramuChat.get'(): import('./types/workspace').RamuChatInfo
   /** A thread's card in the chat that started it, from host state; a thread on another host says where it lives. */
   'threads.card'(threadId: string): import('./workCards').WorkCardAnswer
-  /** A request Ramu's chat split across projects, as its card shows it, from host state. */
+  /** A request a thread split across projects, as its card shows it, from host state. */
   'threads.split'(splitId: string): import('./workCards').WorkSplit
   /** The split card's Start all, Edit, Remove, Reply, Start anyway and Stop. */
   'threads.splitAction'(splitId: string, action: import('./workCards').WorkSplitAction): import('./workCards').WorkSplit
@@ -1907,84 +1895,7 @@ export interface RamuMethods extends ArtifactMethods {
     threadId: string,
     change: { projectId?: string; settings?: AgentSettings },
   ): import('./workCards').WorkCard
-  /** Names the main chat on every device; an empty name gives it back "Main chat". */
-  'ramuChat.rename'(name: string): void
-  /**
-   * Begins a new provider session for Ramu's chat, or for a topic's own chat given its thread; its next message carries
-   * the last few exchanges.
-   */
-  'ramuChat.startFresh'(topicTaskId?: string): import('./types/workspace').RamuChatInfo
-  /**
-   * Clears Ramu's chat, or a topic's own chat given its thread: a running turn stops, the conversation moves to an
-   * archived thread that session_search still finds, and the chat starts over. Name, settings and followed threads stay.
-   */
-  'ramuChat.clear'(topicTaskId?: string): import('./types/workspace').RamuChatCleared
-  /** Brings back the conversation the newest clear put away, with anything said since after it. */
-  'ramuChat.undoClear'(topicTaskId?: string): void
-  /** The open topics of Ramu's chat on this host, in the order the person arranged them, then oldest first. */
-  'ramuChat.topics'(): import('./types/workspace').RamuTopic[]
-  /** Makes a topic with its own chat; threads named move into it, and their projects join it. */
-  'ramuChat.topicCreate'(input: {
-    title: string
-    projectIds?: string[]
-    threadIds?: string[]
-    /** Instructions the topic starts with; a topic made with them gets only a light first message. */
-    instructions?: string
-  }): import('./types/workspace').RamuTopic
-  /** A card of what an agent set on a topic, or null once it is gone. */
-  'ramuChat.topicChangeCard'(cardId: string): import('./topicChanges').TopicChangeCard | null
-  /** Puts back what the card changed; refused once the person changed one of its fields since. */
-  'ramuChat.topicChangeUndo'(cardId: string): import('./topicChanges').TopicChangeCard
-  /**
-   * Changes a topic's settings: its name, projects (the first is its default), instructions, icon, or model (null runs it
-   * on the main chat's). Ramu's main chat is not a topic, so it is never renamed or closed this way.
-   */
-  'ramuChat.topicUpdate'(
-    topicId: string,
-    change: {
-      title?: string
-      projectIds?: string[]
-      projects?: import('./types/workspace').TopicProject[]
-      instructions?: string
-      icon?: string | null
-      model?: import('./types/workspace').TopicModel | null
-    },
-  ): import('./types/workspace').RamuTopic
-  /**
-   * **Move to a topic** on a message in Ramu's main chat: a new topic whose chat carries the conversation from that
-   * message on, and a line left in the main chat linking to it.
-   */
-  'ramuChat.topicFromMessage'(sessionId: string, seq: number, title: string): import('./types/workspace').RamuTopic
-  /** Closes a topic: its chat is archived, its threads keep running, and the main chat gets one line about it. */
-  'ramuChat.topicClose'(topicId: string): import('./types/workspace').RamuTopic
-  /** Undoes `ramuChat.topicClose`: the topic lists again as it was. */
-  'ramuChat.topicReopen'(topicId: string): import('./types/workspace').RamuTopic
-  /** Moves threads into a topic, or back to the main chat with null. */
-  'ramuChat.topicMove'(taskIds: string[], topicId: string | null): import('./types/workspace').RamuTopic | null
-  /** The folders of Ramu's list on this host, in order. */
-  'ramuChat.topicFolders'(): import('./types/workspace').TopicFolder[]
-  /** Makes a folder at the end of Ramu's list, holding the topics named. */
-  'ramuChat.folderCreate'(title: string, topicIds?: string[]): import('./types/workspace').TopicFolder
-  'ramuChat.folderRename'(folderId: string, title: string): import('./types/workspace').TopicFolder
-  /** Removes a folder; its topics move back to the top level and stay open. */
-  'ramuChat.folderDelete'(folderId: string): void
-  /** Saves the order of folders and topics, and each topic's folder, after the person drags in Ramu's list. */
-  'ramuChat.topicArrange'(layout: import('./types/workspace').TopicLayout): void
-  /** Sends a chat-app group or thread bound to a topic to another topic, or to the main chat with null. */
-  'ramuChat.topicBind'(
-    binding: { channelId: string; conversationId: string; thread: string },
-    topicId: string | null,
-  ): void
-  /** **Start this as a thread** under a message: starts the offered message as a thread, whose card shows in that chat. */
-  'ramuChat.startOffered'(sessionId: string, offerId: string): StartedThread
-  /** Which thread an offer started, once it did. */
-  'ramuChat.offerState'(offerId: string): { taskId: string | null }
-  /**
-   * Starts a thread in a project straight from Ramu's message box, on the model and access shown there, with no turn of
-   * Ramu's chat; it shows in the chat as a card. Given a topic, the thread is that topic's and its card shows there.
-   */
-  'ramuChat.startThread'(projectId: string, prompt: string, topicId?: string): { taskId: string; sessionId: string }
-  /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
+  /** Chat apps linked to this host, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
   /**
    * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host
@@ -2591,8 +2502,6 @@ export type PushEvents = {
   'pair:link': { link: string }
   /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors and skills → Plugins opens its review. */
   'plugin:link': { link: string }
-  /** A `ramu://topic/everything` link: this host's main chat opens. */
-  'chat:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */

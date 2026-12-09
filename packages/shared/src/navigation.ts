@@ -9,13 +9,9 @@
 export type NavOrigin =
   { kind: 'needs-you' } | { kind: 'ramu'; topicId: string | null } | { kind: 'threads' } | { kind: 'none' }
 
-/**
- * A thread to open. One that is itself a Ramu conversation (the main chat or a topic's chat) carries `conversation`
- * with its topic, null for the main chat, because its home is Ramu's chat rather than the thread list.
- */
+/** A thread to open. */
 export interface NavThread {
   taskId: string
-  conversation?: { topicId: string | null }
 }
 
 /** What the center's header adds above the thread. */
@@ -25,21 +21,18 @@ export type NavHeader =
   /** "<topic or Main chat> › <thread>", whose first part returns to that chat. */
   | { kind: 'breadcrumb'; topicId: string | null }
   /** A quiet link to the thread's home, for a thread opened from Needs you. */
-  | { kind: 'show-in'; home: 'threads' | 'chat' }
+  | { kind: 'show-in'; home: 'threads' }
 
-export type NavPlacement =
-  /** A Ramu conversation is only ever shown as Ramu's chat, so no thread header stands over another section's list. */
-  | { center: 'ramu-chat'; topicId: string | null }
-  | { center: 'thread'; section: 'needs-you' | 'ramu' | 'threads'; header: NavHeader }
+export interface NavPlacement {
+  center: 'thread'
+  section: 'needs-you' | 'ramu' | 'threads'
+  header: NavHeader
+}
 
-export function placeThread({ thread, origin }: { thread: NavThread; origin: NavOrigin }): NavPlacement {
+/** Where it was opened from decides the list beside a thread and the way back. */
+export function placeThread({ origin }: { thread: NavThread; origin: NavOrigin }): NavPlacement {
   if (origin.kind === 'needs-you')
-    return {
-      center: 'thread',
-      section: 'needs-you',
-      header: { kind: 'show-in', home: thread.conversation ? 'chat' : 'threads' },
-    }
-  if (thread.conversation) return { center: 'ramu-chat', topicId: thread.conversation.topicId }
+    return { center: 'thread', section: 'needs-you', header: { kind: 'show-in', home: 'threads' } }
   if (origin.kind === 'ramu')
     return { center: 'thread', section: 'ramu', header: { kind: 'breadcrumb', topicId: origin.topicId } }
   return { center: 'thread', section: 'threads', header: { kind: 'thread' } }

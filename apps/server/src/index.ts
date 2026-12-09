@@ -1,4 +1,3 @@
-import { chatLabel } from '@ramu/shared/workThreads'
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
@@ -1354,7 +1353,7 @@ const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
     try {
-      return chatLabel(workspace.getTask(taskId), { mainChat: 'Main chat' })
+      return workspace.getTask(taskId).title
     } catch {
       return 'Thread'
     }
@@ -2857,9 +2856,6 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices,
     noticeFixes,
-    // Each host's brief is its own event, so linked hosts' briefs on the same day are not taken for one.
-    notifyBrief: (id, title, body) =>
-      void mobilePush.deliverBrief({ id: `${id}:${hostId}`, key: id, title, body }).catch(() => {}),
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
     workSplits,

@@ -254,16 +254,15 @@ it('raises no system notification while the person is using Ramu on their phone'
   }
 })
 
-it("names Ramu's main chat Main chat with its host while several are linked, and its click opens that chat", async () => {
+it("names a chat app's conversation thread like any thread, after its host, and its click opens it", async () => {
   system.supported = true
   system.shown.length = 0
   const send = vi.fn()
   const reveal = vi.fn()
   const invoke = vi.fn(async (method: string) => {
     if (method === 'notifications.elsewhere') return false
-    if (method === 'agent.get') return { id: 's1', taskId: 'main', title: 'Ramu' }
-    // An older host still titles its main chat "Ramu".
-    if (method === 'tasks.list') return [{ id: 'main', title: 'Ramu', kind: 'ramu-chat' }]
+    if (method === 'agent.get') return { id: 's1', taskId: 'main', title: 'Telegram' }
+    if (method === 'tasks.list') return [{ id: 'main', title: 'Telegram @ramu_bot' }]
     return null
   })
   const window = {
@@ -280,7 +279,6 @@ it("names Ramu's main chat Main chat with its host while several are linked, and
     send,
     invoke,
     label: () => 'Ahmads-mini-m4',
-    hostName: () => 'Ahmads-mini-m4',
     reveal,
     preferences: async () => ({ notifications: DEFAULT_NOTIFICATION_PREFERENCES }) as never,
   })
@@ -289,7 +287,7 @@ it("names Ramu's main chat Main chat with its host while several are linked, and
   await flush()
   await flush()
   expect(system.shown).toHaveLength(1)
-  expect(created.at(-1)).toMatchObject({ title: 'Main chat · Ahmads-mini-m4' })
+  expect(created.at(-1)).toMatchObject({ title: 'Ahmads-mini-m4 · Telegram @ramu_bot' })
   system.shown[0]!.emit('click')
   expect(reveal).toHaveBeenCalledWith({ taskId: 'main', sessionId: 's1' })
   // Shown again for the next turn, then read on any device: the host's list drops the notice and the banner closes.
@@ -309,8 +307,8 @@ it('raises no system notification about a conversation the window shows, even wi
   let shown = true
   const invoke = vi.fn(async (method: string) => {
     if (method === 'notifications.elsewhere') return false
-    if (method === 'agent.get') return { id: 's1', taskId: 'main', title: 'Main chat' }
-    if (method === 'tasks.list') return [{ id: 'main', title: 'Main chat', kind: 'ramu-chat' }]
+    if (method === 'agent.get') return { id: 's1', taskId: 'main', title: 'Fix login' }
+    if (method === 'tasks.list') return [{ id: 'main', title: 'Fix login' }]
     return null
   })
   const window = {

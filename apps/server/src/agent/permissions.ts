@@ -180,7 +180,7 @@ export function secretGuardHooks(cwd: string): NonNullable<Options['hooks']> {
 }
 
 /**
- * Ramu's chat and threads with no project run `sudo` and `doas` only after the person sees the exact command, at every
+ * Threads with no project run `sudo` and `doas` only after the person sees the exact command, at every
  * access level, Full access included: such a command can change the whole computer, not just the files of a chore.
  */
 export function administratorAskHooks(): NonNullable<Options['hooks']> {

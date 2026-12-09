@@ -1,7 +1,7 @@
 // The one thread list's filters and groups over every host's threads. Apart from
 // workThreads because it needs NO_PROJECT at runtime, which the phone's node tests cannot load.
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
-import { isRamuChat, threadState, threadsOfTopic, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
+import { threadState, type HostThread, type ThreadStateKey } from '@ramu/shared/workThreads'
 
 /** Which threads the thread list shows by state: open ones, finished (done) ones, archived ones, or all three. */
 export type ThreadStatusFilter = 'active' | 'done' | 'archived' | 'all'
@@ -40,17 +40,15 @@ export interface ListedThreads {
 
 /**
  * The threads of every host given, with or without a project, as the one thread list shows them under its project
- * filter and, beside a Ramu topic, only that topic's threads. Ramu's own chats are never rows.
+ * filter.
  */
 export function listedThreads(
   sources: readonly ThreadSource[],
   filters: Pick<ThreadFilters, 'project'>,
-  topic: { threadIds: readonly string[] } | null = null,
 ): ListedThreads {
   const listed: ListedThreads = { active: [], done: [], archived: [] }
   for (const source of sources)
-    for (const task of threadsOfTopic(source.tasks, topic)) {
-      if (isRamuChat(task)) continue
+    for (const task of source.tasks) {
       if (filters.project !== null && threadProjectKey(source, task) !== filters.project) continue
       const thread = { host: source.host, task }
       if (task.status === 'archived') listed.archived.push(thread)

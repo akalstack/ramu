@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NO_PROJECT, type Task } from '../src/types'
-import {
-  chatLabel,
-  isMainChat,
-  isRamuChat,
-  nestUnderParents,
-  oneAgentForAll,
-  parentThreadId,
-  threadStarter,
-  threadsOfTopic,
-} from '../src/workThreads'
+import { nestUnderParents, oneAgentForAll, parentThreadId, threadStarter } from '../src/workThreads'
 import { listedCounts, listedThreads } from '../src/threadList'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
@@ -21,21 +12,20 @@ const from = (taskId: string | null, host?: string) => ({
   ...(host ? { host } : {}),
 })
 
-const chat = task('chat', { kind: 'ramu-chat' })
 const mine = task('mine', { lastActiveAt: 5 })
 const review = task('review', { startedFrom: from('mine'), lastActiveAt: 9 })
-const fromChat = task('fromChat', { startedFrom: from('chat'), lastActiveAt: 7 })
+const fromGone = task('fromGone', { startedFrom: from('deleted'), lastActiveAt: 7 })
 const orphan = task('orphan', { startedFrom: from(null), lastActiveAt: 3 })
 const nightly = task('nightly', { routineId: 's1', lastActiveAt: 4 })
 const nightlyHelper = task('helper', { startedFrom: from('nightly'), lastActiveAt: 6 })
 const otherHost = task('elsewhere', { startedFrom: from('far', 'other'), lastActiveAt: 1 })
-const all = [chat, mine, review, fromChat, orphan, nightly, nightlyHelper, otherHost]
+const all = [mine, review, fromGone, orphan, nightly, nightlyHelper, otherHost]
 const lookup = (id: string) => all.find((entry) => entry.id === id)
 
 describe('who started a thread', () => {
-  it('names the person, Ramu or the routine', () => {
+  it('names the person, Ramu (for a starter that is gone) or the routine', () => {
     expect(threadStarter(mine, lookup)).toEqual({ kind: 'you' })
-    expect(threadStarter(fromChat, lookup)).toEqual({ kind: 'ramu' })
+    expect(threadStarter(fromGone, lookup)).toEqual({ kind: 'ramu' })
     expect(threadStarter(orphan, lookup)).toEqual({ kind: 'ramu' })
     expect(threadStarter(nightly, lookup)).toEqual({ kind: 'routine', routineId: 's1' })
   })
@@ -49,11 +39,6 @@ describe('who started a thread', () => {
     const a = task('a', { startedFrom: from('b') })
     const b = task('b', { startedFrom: from('a') })
     expect(threadStarter(a, (id) => (id === 'a' ? a : id === 'b' ? b : undefined))).toEqual({ kind: 'ramu' })
-  })
-
-  it('knows the chat itself', () => {
-    expect(isRamuChat(chat)).toBe(true)
-    expect(isRamuChat(mine)).toBe(false)
   })
 })
 
@@ -118,36 +103,6 @@ describe('oneAgentForAll', () => {
   })
 })
 
-describe('threadsOfTopic', () => {
-  const tasks = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
-  it('lists every thread for Everything', () => {
-    expect(threadsOfTopic(tasks, null).map((task) => task.id)).toEqual(['a', 'b', 'c'])
-  })
-  it('lists only the threads a topic started or holds, in list order', () => {
-    expect(threadsOfTopic(tasks, { threadIds: ['c', 'a', 'gone'] }).map((task) => task.id)).toEqual(['a', 'c'])
-  })
-  it('lists nothing for a topic with no threads', () => {
-    expect(threadsOfTopic(tasks, { threadIds: [] })).toEqual([])
-  })
-})
-
-describe('chatLabel', () => {
-  const main = { kind: 'ramu-chat', title: 'Ramu' } as Task
-  const topic = { kind: 'ramu-chat', title: 'Launch', topic: { id: 'tp', title: 'Launch' } } as Task
-  const thread = { title: 'Fix login' } as Task
-  it('calls the main chat by its name, whatever an older host titled it, and a topic by its topic', () => {
-    expect(chatLabel(main, { mainChat: 'Main chat' })).toBe('Main chat')
-    expect(chatLabel(topic, { mainChat: 'Main chat' })).toBe('Launch')
-    expect(isMainChat(main)).toBe(true)
-    expect(isMainChat(topic)).toBe(false)
-  })
-  it('names the host after a Ramu chat when one is given, and leaves other threads as titled', () => {
-    expect(chatLabel(main, { mainChat: 'Main chat', host: 'Ahmads-mini-m4' })).toBe('Main chat · Ahmads-mini-m4')
-    expect(chatLabel(topic, { mainChat: 'Main chat', host: 'Studio' })).toBe('Launch · Studio')
-    expect(chatLabel(thread, { mainChat: 'Main chat', host: 'Studio' })).toBe('Fix login')
-  })
-})
-
 describe('listedThreads', () => {
   // The case behind a count that disagreed: with every host shown, a thread on another host with no project went
   // missing from the list while Work's own overview counted it.
@@ -156,7 +111,6 @@ describe('listedThreads', () => {
     projects: [{ id: 'p', name: 'ramu' }],
     tasks: [
       task('a', { status: 'ready-for-review', lastActiveAt: 3 }),
-      task('chat', { kind: 'ramu-chat', status: 'ready-for-review' }),
       task('b', { status: 'needs-input' }),
       task('old', { status: 'idle', doneAt: 5 }),
       task('gone', { status: 'archived', lastActiveAt: 1 }),
@@ -186,12 +140,5 @@ describe('listedThreads', () => {
     const none = listedThreads([mac, mini], { project: NO_PROJECT })
     expect(ids(none.active)).toEqual(['mini:connect'])
     expect(ids(none.done)).toEqual(['mini:older'])
-  })
-
-  it("lists only a topic's own threads beside it", () => {
-    expect(ids(listedThreads([mac, mini], { project: null }, { threadIds: ['b', 'c'] }).active)).toEqual([
-      'mac:b',
-      'mini:c',
-    ])
   })
 })

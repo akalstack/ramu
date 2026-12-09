@@ -8,7 +8,6 @@ import {
   finishedSince,
   needsYouBlocker,
   needsYouTabOf,
-  topicNeedsYou,
   type NeedsYouChat,
   isHostRow,
 } from '../src/needsYou'
@@ -114,7 +113,6 @@ it('counts only reachable hosts, keeping an offline host’s last known rows apa
   expect(briefRows(model).map((row) => (isHostRow(row) ? 'memory' : row.chat.taskId))).toEqual(['same'])
   expect(model.lowMemory).toEqual([])
   expect(briefRows(model.offline).map((row) => (isHostRow(row) ? '' : row.chat.taskId))).toEqual(['same', 'pr'])
-  expect(topicNeedsYou(model, 'b')).toEqual({ main: 0, topics: {} })
   // Running threads still list from what was last seen; only what asks for the person must be live.
   expect(model.running.map((item) => item.taskId)).toEqual(['running'])
   expect(model.empty).toBe(false)
@@ -501,20 +499,4 @@ it('leads Learned with reviews waiting for Apply on the hosts in scope, and coun
   const scoped = buildNeedsYou({ chats: [], reviews, computerId: 'a', now })
   expect(scoped.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
   expect(buildNeedsYou({ chats: [], now }).learnedCount).toBe(0)
-})
-
-it('counts what needs the person per topic of Ramu’s page, each thread once, while Needs you keeps them all', () => {
-  const billing = { id: 'billing', title: 'Billing revamp' }
-  const model = buildNeedsYou({
-    chats: [
-      { ...chat('host', 'approval'), topic: billing },
-      { ...chat('host', 'failed'), status: 'failed', topic: billing },
-      { ...chat('host', 'topic chat'), topic: billing },
-      chat('host', 'main'),
-      { ...chat('other', 'elsewhere'), topic: billing },
-    ],
-  })
-  expect(model.needsYou).toBe(5)
-  expect(topicNeedsYou(model, 'host')).toEqual({ main: 1, topics: { billing: 3 } })
-  expect(topicNeedsYou(model, 'other')).toEqual({ main: 0, topics: { billing: 1 } })
 })

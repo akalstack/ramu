@@ -7,7 +7,7 @@ import type { AppPreferences } from './types'
 
 export type GrantPreferences = Pick<
   AppPreferences,
-  'browserControl' | 'threadsStartThreads' | 'keepAwake' | 'defaultAccess' | 'morningBrief' | 'notifications'
+  'browserControl' | 'threadsStartThreads' | 'keepAwake' | 'defaultAccess' | 'notifications'
 >
 
 /** What the host said about the grants that are not preferences; null while it has not said, or cannot. */
@@ -46,8 +46,6 @@ export interface Grant {
   /** It is on, but cannot work until the person does something: the group's top says so. */
   attention?: string
 }
-
-const BRIEF_DEFAULT = '08:00'
 
 /** Every grant, in the order the page lists them: what reaches the person's machine first, then what reaches others. */
 export function ramuGrants(input: GrantInput): Grant[] {
@@ -151,17 +149,6 @@ export function ramuGrants(input: GrantInput): Grant[] {
     },
     section: 'notifications',
     target: 'Muted notifications',
-  })
-  const brief = preferences.morningBrief !== 'off'
-  grants.push({
-    id: 'morning-brief',
-    title: 'Morning brief',
-    detail: brief ? 'Every day at {0}' : 'Off',
-    ...(brief ? { values: { 0: preferences.morningBrief } } : {}),
-    state: brief ? 'on' : 'off',
-    control: { kind: 'setting', path: 'morningBrief', on: BRIEF_DEFAULT, off: 'off' },
-    section: 'notifications',
-    target: 'Morning brief',
   })
   const connectors = input.connectors
   if (connectors && !connectors.length)

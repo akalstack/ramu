@@ -23,7 +23,6 @@ describe('What Ramu can do', () => {
       'access',
       'keep-working',
       'notifications',
-      'morning-brief',
       'connectors',
       'channels',
     ])
@@ -53,14 +52,12 @@ describe('What Ramu can do', () => {
     expect(byId(grants, 'test-devices')).toMatchObject({ state: 'setup', section: 'devices' })
   })
 
-  it('switches notifications and the morning brief without touching other muted kinds', () => {
+  it('switches notifications without touching other muted kinds', () => {
     const preferences = {
       ...DEFAULT_APP_PREFERENCES,
-      morningBrief: 'off',
       notifications: { ...DEFAULT_APP_PREFERENCES.notifications, muted: ['check' as const] },
     }
     const grants = ramuGrants(input({ preferences }))
-    expect(grantSettingEdit(byId(grants, 'morning-brief'), true)).toEqual(['morningBrief', '08:00'])
     expect(grantSettingEdit(byId(grants, 'notifications'), false)).toEqual([
       'notifications.muted',
       ['check', 'done', 'failed', 'input'],

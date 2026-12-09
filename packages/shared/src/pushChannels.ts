@@ -66,7 +66,6 @@ export const WINDOW_PUSH_CHANNELS = [
   'navigate:history',
   'pair:link',
   'plugin:link',
-  'chat:link',
   'updates:changed',
   'notify:inapp',
   'notify:open',

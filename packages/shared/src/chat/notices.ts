@@ -1,6 +1,6 @@
 /**
  * A chat that finished, failed or is waiting on someone, a provider plan nearing its limit (`usage`, which opens
- * Usage), the morning brief (`brief`, which opens Ramu), or something the host saw on the person's pull requests
+ * Usage), a routine's reminder (`reminder`), or something the host saw on the person's pull requests
  * (`check`, `review`, which open `url`), a live app that stopped answering (`incident`, which opens its thread and
  * offers Fix it), or what a pinned artifact sent with its notify capability (`artifact`, which opens the artifact). The host keeps these until a person acts on them, on any device.
  */
@@ -13,7 +13,7 @@ export interface NeedsYouNotice {
   /** Empty for a notice about no thread. */
   taskId: string
   sessionId: string
-  kind: 'done' | 'input' | 'failed' | 'usage' | 'reminder' | 'brief' | 'check' | 'review' | 'incident' | 'artifact'
+  kind: 'done' | 'input' | 'failed' | 'usage' | 'reminder' | 'check' | 'review' | 'incident' | 'artifact'
   /** The routine a `reminder` came from, for **Done** and **Snooze**. */
   routineId?: string
   title: string

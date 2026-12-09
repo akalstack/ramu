@@ -62,9 +62,7 @@ const DOMAINS = new Set([
   'resources',
   // That host's disk and what Ramu holds on it; Free up space removes only what the person confirmed there.
   'storage',
-  // That host's own Ramu chat, its topics and folders, and the chat-app channels its topics talk to: Ramu's list
-  // shows and opens every connected host's chats, whose agent works on that host.
-  'ramuChat',
+  // The chat-app channels linked to that host, whose conversation threads work there.
   'channels',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */

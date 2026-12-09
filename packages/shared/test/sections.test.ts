@@ -54,7 +54,7 @@ describe('sections', () => {
   })
 
   it('makes ⌘N start what the section holds', () => {
-    expect(newActionOf('ramu')).toBe('topic')
+    expect(newActionOf('ramu')).toBe('thread')
     expect(newActionOf('routines')).toBe('routine')
     expect(newActionOf('threads')).toBe('thread')
     expect(newActionOf('pulls')).toBe('thread')

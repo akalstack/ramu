@@ -19,7 +19,6 @@ const NOW = 100 * DAY
 const thread = (id: string, fields: Partial<CleanupThread> = {}): CleanupThread => ({
   id,
   projectId: 'p',
-  ramuChat: false,
   archived: false,
   createdAt: 0,
   lastActiveAt: 0,
@@ -93,7 +92,7 @@ describe('done by itself', () => {
     ])
   })
 
-  it('never touches a running, pinned, kept or Ramu chat thread, nor one it marked done before', () => {
+  it('never touches a running, pinned or kept thread, nor one it marked done before', () => {
     const merged = { pullRequests: ['merged' as const] }
     expect(
       doneByItself(
@@ -101,7 +100,6 @@ describe('done by itself', () => {
           thread('busy', { ...merged, outcome: 'busy' }),
           thread('pinned', { ...merged, pinned: true }),
           thread('kept', { ...merged, kept: true }),
-          thread('ramu', { ...merged, ramuChat: true }),
           thread('reopened', { ...merged, autoDone: true }),
         ],
         NOW,

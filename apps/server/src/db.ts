@@ -22,8 +22,8 @@ CREATE TABLE IF NOT EXISTS ramu_topic_threads (task_id TEXT PRIMARY KEY, topic_i
 CREATE TABLE IF NOT EXISTS ramu_topic_channels (channel_id TEXT NOT NULL, conversation_id TEXT NOT NULL, thread TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, topic_id TEXT REFERENCES ramu_topics(id) ON DELETE SET NULL, link TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (channel_id, conversation_id, thread));`
 
 /**
- * Threads Ramu's chat (or a topic) follows without having started them: it messaged them, so their reports come back to
- * it as from threads it started. A thread has one starter but can have several followers.
+ * Threads a thread follows without having started them: it messaged them, so their reports come back to it as from
+ * threads it started. A thread has one starter but can have several followers.
  */
 const THREAD_FOLLOWERS = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (follower_task_id, target_task_id));
 CREATE INDEX IF NOT EXISTS thread_followers_target ON thread_followers(target_task_id);`
@@ -43,7 +43,7 @@ ALTER TABLE ramu_topics ADD COLUMN position INTEGER;
 ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(id) ON DELETE SET NULL;`
 
 /**
- * Follow-ups Ramu's chat (or a topic) waits on: a note it gets back once each named thread has sent its final report.
+ * Follow-ups a thread waits on: a note it gets back once each named thread has sent its final report.
  * `reported` lists the threads that already have.
  */
 const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
@@ -106,11 +106,11 @@ const MIGRATIONS: Migration[] = [
     )
     if (!has) db.exec(TOPIC_WELCOMED)
   },
-  // Ramu is threads only: the main chat and its topics are gone. Their threads stay as ordinary threads; only the
-  // tables and the key that marked them as chats go.
+  // Ramu is threads only: the main chat, its topics and the morning brief are gone. Their threads stay as ordinary
+  // threads; only the tables and keys that marked them as chats go, and the brief's state with the mail it read.
   (db) =>
     db.exec(
-      "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key = 'ramu-chat' OR key LIKE 'chat-cleared:%'",
+      "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key IN ('ramu-chat', 'morning-brief', 'morning-brief-accounts') OR key LIKE 'chat-cleared:%'",
     ),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */

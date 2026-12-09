@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs'
+import { mkdirSync, realpathSync, rmdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
 import type { Db } from '../db'
 
@@ -107,19 +107,6 @@ export function projectRoots(db: Db): string[] {
       return []
     }
   })
-}
-
-/** A path with symbolic links resolved as far as it exists, so a file not yet written is placed where it will land. */
-export function realTarget(path: string): string {
-  let existing = resolve(path)
-  const rest: string[] = []
-  while (!existsSync(existing)) {
-    const parent = dirname(existing)
-    if (parent === existing) return resolve(path)
-    rest.unshift(basename(existing))
-    existing = parent
-  }
-  return join(realpathSync(existing), ...rest)
 }
 
 /** True when `target` is `root` or inside it. */

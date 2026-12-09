@@ -42,7 +42,7 @@ function assertOpen(workspace: { getTask(id: string): { status: string } }, task
 }
 
 /**
- * Who a new thread's opening brief comes from when another thread or Ramu's chat started it, so the thread shows the
+ * Who a new thread's opening brief comes from when another thread started it (or an earlier host's main chat), so the thread shows the
  * brief as that thread's message rather than as the person's. A message so marked never sets a goal.
  */
 const startedBy = z
@@ -465,7 +465,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         ctx.pullRequestWatches?.stopForSession(s)
         const taskId = agents.get(s).taskId
         const result = await agents.stopAndWait(s)
-        // Threads it started stop with it; Ramu's chat's threads are the person's and keep going.
+        // Threads it started stop with it.
         await ctx.threads?.stopChildren(taskId).catch(() => {})
         return result
       },

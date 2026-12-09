@@ -12,7 +12,6 @@ it.each([
   'agent.dismissQuestion',
   'settings.app.snapshot',
   'routines.list',
-  'threads.brief',
   'threads.held',
   'reviews.get',
   'computer.session',

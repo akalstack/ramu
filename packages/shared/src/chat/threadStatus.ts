@@ -268,16 +268,6 @@ export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLi
 }
 
 /**
- * What the row of a chat (the main chat or a topic) says under its name: a short live state while it works, waits its
- * turn or needs the person, or null so the row shows when it was last active. A chat is an ongoing conversation, so
- * it never reads Finished or Stopped; its unseen replies show as the row's unread dot instead.
- */
-export function chatRowStatus(task: LifecycleTask, goal?: GoalLike | null): ThreadStatus | null {
-  const status = threadStatus(task, false, goal)
-  return !status || status.kind === 'finished' || status.kind === 'stopped' ? null : status
-}
-
-/**
  * How much a status asks of the person, for marks that carry a tinted background (Needs you's round marks): amber while
  * it waits on them or on a usage limit, red when it failed, quiet otherwise. The same scale as the sidebar's dots.
  */

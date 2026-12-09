@@ -187,3 +187,19 @@ it('finds a streamed reply’s row and a tool call’s rows through indexes, not
     ).toMatch(/agent_events_tool/)
   db.close()
 })
+
+it('drops the main chat’s and the morning brief’s state when Ramu becomes threads only, keeping the rest', () => {
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  old.exec(
+    "INSERT INTO app_state (key, value) VALUES ('ramu-chat', '{}'), ('chat-cleared:t1', '{}'), ('morning-brief', '{}'), ('morning-brief-accounts', '{}'), ('model-preferences', '{}')",
+  )
+  // The profile as it stood before the last migration ran.
+  old.exec('PRAGMA user_version = 2009')
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
+  db.close()
+  expect(versionOf(path)).toBe(2010)
+})

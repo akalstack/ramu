@@ -108,7 +108,7 @@ export interface Services {
   learning?: LearningService
   memory?: MemoryService
   threads?: import('../background/threads').ThreadService
-  /** Requests across projects that Ramu's chat split into parts. */
+  /** Requests across projects that a thread split into parts. */
   workSplits?: import('../background/workSplits').WorkSplits
   rules?: RuleStore
   /** Claude Code's copies of path rules; synced whenever rules or a project's repositories change. */
@@ -117,8 +117,6 @@ export interface Services {
   notices?: NeedsYouNotices
   /** **Fix it** on a notice about a failing check or a live app that is down. */
   noticeFixes?: import('../background/noticeFixes').NoticeFixes
-  /** Sends the morning brief to paired phones, as a reminder's push goes. */
-  notifyBrief?: (id: string, title: string, body: string) => void
   /** Sends something the host saw for itself (what has gone quiet) to paired phones, as its failing checks go. */
   notifyAlert?: (alert: {
     id: string

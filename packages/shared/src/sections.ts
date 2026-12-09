@@ -46,9 +46,9 @@ export function sectionForDigit(digit: number): Section | null {
   return SECTIONS[digit - 1] ?? null
 }
 
-/** What ⌘N starts in a section: a topic in Ramu, a routine in Routines, a thread everywhere else. */
-export function newActionOf(section: Section): 'topic' | 'routine' | 'thread' {
-  return section === 'ramu' ? 'topic' : section === 'routines' ? 'routine' : 'thread'
+/** What ⌘N starts in a section: a routine in Routines, a thread everywhere else. */
+export function newActionOf(section: Section): 'routine' | 'thread' {
+  return section === 'routines' ? 'routine' : 'thread'
 }
 
 /**
