@@ -3377,9 +3377,14 @@ test('a quote and a tagged file sit inline in the message box, and one backspace
     )
   const field = () => find(render(), 'TextInput')
   const chip = (text) => nodes(field()).find((node) => node.type === 'Text' && node.props.children === text)
-  // The quote is its first words on a line of its own, the file reference keeps its text; both are chips.
+  // The quote is a filled chip of its first words on a line of its own; the file reference keeps its text and reads as
+  // a link with no fill, its @ quieter in place of an icon.
   assert.ok(chip('“The passage in full”\n').props.style.backgroundColor)
-  assert.ok(chip('@src/a.ts').props.style.backgroundColor)
+  const reference = nodes(field()).find(
+    (node) => node.type === 'Text' && [node.props.children].flat().includes('src/a.ts'),
+  )
+  assert.ok(reference && !reference.props.style.backgroundColor)
+  assert.ok(chip('@') && !chip('@').props.style.backgroundColor)
   // No box of quotes above the field: the quote's chip there shows only with the caret on it.
   assert.equal(nodes(render()).filter((node) => node.props?.icon === 'Quote').length, 0)
   const shown = '“The passage in full”\nAbout @src/a.ts now'

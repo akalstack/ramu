@@ -1786,20 +1786,22 @@ export function Composer({
               {fieldParts(field.text, field.atoms).map((part, index) =>
                 typeof part === 'string' ? (
                   <MarkdownText key={index} source={part} />
-                ) : (
-                  <Text
-                    key={index}
-                    style={
-                      part.kind === 'quote'
-                        ? { color: c.text2, backgroundColor: c.fill }
-                        : {
-                            color: c.accent,
-                            backgroundColor: c.accentSoft,
-                            fontWeight: REFERENCE_APPEARANCE.fontWeight,
-                          }
-                    }
-                  >
+                ) : part.kind === 'quote' ? (
+                  <Text key={index} style={{ color: c.text2, backgroundColor: c.fill }}>
                     {field.text.slice(part.start, part.end)}
+                  </Text>
+                ) : (
+                  // A reference reads as the transcript draws it, a link in the accent with no fill. A text field can't
+                  // hold an icon, so its @, $ or / is drawn quieter in its place.
+                  <Text key={index} style={{ color: c.accent, fontWeight: REFERENCE_APPEARANCE.fontWeight }}>
+                    {/^[@$/]/.test(field.text[part.start] ?? '')
+                      ? [
+                          <Text key="sigil" style={{ color: c.text3 }}>
+                            {field.text[part.start]}
+                          </Text>,
+                          field.text.slice(part.start + 1, part.end),
+                        ]
+                      : field.text.slice(part.start, part.end)}
                   </Text>
                 ),
               )}
