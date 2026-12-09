@@ -5,6 +5,8 @@ import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
+import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
+import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
 import * as questionOptions from '../../../packages/shared/src/questionOptions.ts'
 import * as rowSharing from '../src/runtime/shareRows.ts'
 import * as threadCopyStorage from '../src/storage/threadCopies.ts'
@@ -177,6 +179,8 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
     '@ramu/shared/chat/questions': questions,
+    '@ramu/shared/chat/resolvedApprovals': resolvedApprovals,
+    '@ramu/shared/chat/resolvedRequests': resolvedRequests,
     '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
@@ -5931,6 +5935,295 @@ test('a tool group and a single tool open with the same animation, and a group k
   const other = { ...tools[0], id: 'other', detail: 'other contents' }
   assert.equal(find(view.block(other), 'Collapse').props.open, false)
   assert.equal(find(view.block(single), 'Collapse').props.open, true)
+})
+
+test('mobile resolved approval rows expand on tap, copy the full target, and render inside a folded tool row', () => {
+  const copied = []
+  const forgotten = []
+  const openMemory = new Map()
+  const openContext = Object.assign(() => {}, {
+    get: (key) => openMemory.get(key),
+    set: (key, value) => openMemory.set(key, value),
+  })
+  const hooks = hookHarness()
+  const react = require('react')
+  const component = load('components/Transcript.tsx', 'ios', {
+    react: {
+      ...react,
+      memo: (fn) => fn,
+      useState: hooks.react.useState,
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+      useRef: (initial) => ({ current: initial }),
+      useEffect() {},
+      useContext: (ctx) => {
+        if (ctx === undefined) return undefined
+        return openContext
+      },
+    },
+    '../runtime/feedback': {
+      copyText: (text) => {
+        copied.push(text)
+        return Promise.resolve()
+      },
+      openLink() {},
+    },
+    '../runtime/store': {
+      useStore: () => ({
+        chats: [{ id: 'chat-1', computerId: 'host', sessionId: 's' }],
+        computers: [{ id: 'host', access: 'owner' }],
+        decide() {},
+        forgetApproval: (...args) => forgotten.push(args),
+        invoke: async () => null,
+        refresh() {},
+      }),
+      useAppLanguage: () => 'en',
+      useStoreValue: () => true,
+      useLatestStore: () => () => ({}),
+    },
+    './ui': new Proxy({ tap() {}, SHEET_SETTLE_MS: 400 }, { get: (ui, key) => (key in ui ? ui[key] : String(key)) }),
+    './Motion': {
+      ActivityText: 'ActivityText',
+      Arrive: 'Arrive',
+      Collapse: 'Collapse',
+      Disclosure: 'Disclosure',
+      Shimmer: 'Shimmer',
+    },
+  })
+  const renderBlock = (item) => {
+    const slot = component.TranscriptItemView({
+      item,
+      chat: { id: 'chat-1', computerId: 'host', taskId: 't1', sessionId: 's', status: 'idle', items: [] },
+    })
+    const blockEl = nodes(slot).find((node) => typeof node.type === 'function' && node.type.name === 'TranscriptBlock')
+    const inner = hooks.render(() => blockEl.type(blockEl.props))
+    if (typeof inner?.type === 'function') return hooks.render(() => inner.type(inner.props))
+    return inner
+  }
+
+  // 1. Standalone resolved approval (including older cached item shape and full detail).
+  const fullPath = '/Volumes/Drive/Projects/akalstack/ramu/apps/mobile/src/components/Transcript.tsx'
+  const standaloneItem = {
+    kind: 'permission',
+    id: 'perm-1',
+    toolName: 'Read',
+    title: 'Allow Read?',
+    command: `Path is outside workspace\n${fullPath}`,
+    view: {
+      icon: 'file',
+      question: { text: 'Allow Read?' },
+      subject: null,
+      facts: [],
+      summary: null,
+      details: null,
+      reason: null,
+      label: fullPath,
+    },
+    decision: 'deny',
+    outcome: 'denied',
+    fullAccess: { reason: 'Sensitive path' },
+  }
+  const slotTree = renderBlock(standaloneItem)
+  const cardEl = nodes(slotTree).find((node) => node.type?.name === 'PermissionCard') ?? slotTree
+  let cardTree = typeof cardEl.type === 'function' ? hooks.render(() => cardEl.type(cardEl.props)) : cardEl
+  const row = find(cardTree, 'ResolvedRow')
+  assert.equal(row.props.open, false)
+  assert.match(row.props.label, /^Denied · /)
+  row.props.onOpenChange(true)
+  cardTree = typeof cardEl.type === 'function' ? hooks.render(() => cardEl.type(cardEl.props)) : cardEl
+  assert.equal(find(cardTree, 'ResolvedRow').props.open, true)
+  const detailEl = nodes(cardTree).find((node) => node.type?.name === 'ResolvedApprovalDetailView')
+  const detailTree = hooks.render(() => detailEl.type(detailEl.props))
+  const detailTexts = nodes(detailTree)
+    .filter((node) => node.type === 'T')
+    .map((node) => [].concat(node.props.children).flat().filter(Boolean).join(''))
+    .join(' | ')
+  assert.match(detailTexts, /Denied/)
+  assert.match(detailTexts, /Read/)
+  assert.match(detailTexts, /Transcript\.tsx/)
+  assert.match(detailTexts, /Path is outside workspace/)
+  assert.match(detailTexts, /Full access still asks: Sensitive path\./)
+  const copyBtn = nodes(detailTree).find(
+    (node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Copy path',
+  )
+  assert.ok(copyBtn)
+  copyBtn.props.onPress()
+  assert.deepEqual(copied, [fullPath])
+
+  // 2. Folded tool row shows Allowed mark and embeds approval detail + Forget inside its expanded Collapse.
+  const foldedTool = {
+    kind: 'tool',
+    id: 'tu-1',
+    tool: 'execute',
+    source: { name: 'Bash', kind: 'execute', summary: 'pnpm test' },
+    verb: 'Ran',
+    subject: 'pnpm test',
+    status: 'completed',
+    approval: {
+      id: 'perm-2',
+      toolName: 'Bash',
+      title: 'Allow Bash?',
+      detail: 'Runs workspace tests\npnpm test',
+      approvalCommand: 'pnpm test',
+      outcome: 'allowed-project',
+      pattern: 'Bash(pnpm test:*)',
+      saved: 'project',
+    },
+  }
+  let toolTree = renderBlock(foldedTool)
+  assert.equal(find(toolTree, 'Collapse').props.open, false)
+  const rowTexts = nodes(toolTree)
+    .filter((node) => node.type === 'T')
+    .map((node) => [].concat(node.props.children).flat().filter(Boolean).join(''))
+    .join(' | ')
+  assert.match(rowTexts, /Allowed/)
+  find(toolTree, 'Pressable').props.onPress()
+  toolTree = renderBlock(foldedTool)
+  assert.equal(find(toolTree, 'Collapse').props.open, true)
+  const sectionEl = nodes(toolTree).find((node) => node.type?.name === 'ToolApprovalSection')
+  assert.ok(sectionEl)
+  const embeddedDetailEl = hooks.render(() => sectionEl.type(sectionEl.props))
+  const embeddedTree = hooks.render(() => embeddedDetailEl.type(embeddedDetailEl.props))
+  const embeddedTexts = nodes(embeddedTree)
+    .filter((node) => node.type === 'T')
+    .map((node) => [].concat(node.props.children).flat().filter(Boolean).join(''))
+    .join(' | ')
+  assert.match(embeddedTexts, /Allowed for this project/)
+  assert.match(embeddedTexts, /Bash\(pnpm test:\*\)/)
+  assert.match(embeddedTexts, /Runs workspace tests/)
+  const forgetBtn = nodes(embeddedTree).find(
+    (node) =>
+      node.type === 'Pressable' && nodes(node).some((child) => child.type === 'T' && child.props.children === 'Forget'),
+  )
+  assert.ok(forgetBtn)
+  forgetBtn.props.onPress()
+  assert.deepEqual(JSON.parse(JSON.stringify(forgotten)), [['chat-1', 'perm-2', 'project']])
+})
+
+test('mobile settled forms, secrets and questions are one row that opens to their detail, never a secret value', () => {
+  const openMemory = new Map()
+  const openContext = Object.assign(() => {}, {
+    get: (key) => openMemory.get(key),
+    set: (key, value) => openMemory.set(key, value),
+  })
+  const hooks = hookHarness()
+  const react = require('react')
+  const component = load('components/Transcript.tsx', 'ios', {
+    react: {
+      ...react,
+      memo: (fn) => fn,
+      useState: hooks.react.useState,
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+      useRef: (initial) => ({ current: initial }),
+      useEffect() {},
+      useContext: (ctx) => (ctx === undefined ? undefined : openContext),
+    },
+    '../runtime/store': {
+      useStore: () => ({ chats: [{ id: 'chat-1', computerId: 'host', sessionId: 's' }], computers: [] }),
+      useAppLanguage: () => 'en',
+      useStoreValue: () => true,
+      useLatestStore: () => () => ({}),
+    },
+    './ui': new Proxy({ tap() {}, SHEET_SETTLE_MS: 400 }, { get: (ui, key) => (key in ui ? ui[key] : String(key)) }),
+    './Motion': { ActivityText: 'ActivityText', Arrive: 'Arrive', Collapse: 'Collapse', Disclosure: 'Disclosure' },
+  })
+  const rowOf = (item) => {
+    const slot = component.TranscriptItemView({
+      item,
+      chat: { id: 'chat-1', computerId: 'host', taskId: 't1', sessionId: 's', status: 'idle', items: [] },
+    })
+    let tree = nodes(slot).find((node) => typeof node.type === 'function' && node.type.name === 'TranscriptBlock')
+    while (tree && typeof tree.type === 'function') {
+      const at = tree
+      tree = hooks.render(() => at.type(at.props))
+    }
+    return find(tree, 'ResolvedRow')
+  }
+  const textOf = (tree) =>
+    nodes(tree)
+      .flatMap((node) => [node.props?.label, ...(node.type === 'T' ? [node.props.children].flat(Infinity) : [])])
+      .filter((part) => typeof part === 'string')
+      .join(' | ')
+
+  const form = rowOf({
+    kind: 'elicitation',
+    id: 'e1',
+    outcome: 'answered',
+    answers: { team: 'eng' },
+    request: {
+      requestId: 'e1',
+      serverName: 'Linear',
+      message: 'Pick the team',
+      mode: 'form',
+      fields: [
+        {
+          id: 'team',
+          label: 'Team',
+          type: 'string',
+          required: true,
+          options: [{ value: 'eng', label: 'Engineering' }],
+        },
+      ],
+    },
+  })
+  assert.equal(form.props.label, 'Submitted · Linear: Pick the team')
+  assert.equal(form.props.open, false)
+  assert.match(textOf(form.props.children), /Sent \| Team: Engineering/)
+  form.props.onOpenChange(true)
+  assert.equal(openMemory.get('elicitation:e1'), true)
+
+  const secret = rowOf({
+    kind: 'secret',
+    id: 'k1',
+    outcome: 'declined',
+    request: {
+      kind: 'secret-request',
+      requestId: 'k1',
+      label: 'Vercel token',
+      reason: 'Deploys the preview',
+      envName: 'VERCEL_TOKEN',
+      url: 'https://vercel.com/account/tokens',
+    },
+  })
+  assert.equal(secret.props.label, 'Declined · Vercel token')
+  const secretText = textOf(secret.props.children)
+  assert.match(secretText, /Deploys the preview/)
+  assert.match(secretText, /VERCEL_TOKEN/)
+  assert.match(secretText, /vercel\.com\/account\/tokens/)
+  assert.ok(!nodes(secret.props.children).some((node) => node.type === 'TextInput'))
+
+  const question = rowOf({
+    kind: 'question',
+    id: 'q1',
+    outcome: 'answered',
+    questions: [{ id: 'target', question: 'Which target?', options: [], multiSelect: false }],
+    answers: { target: 'Staging' },
+  })
+  assert.equal(question.props.label, 'Asked a question · Answered · Which target?')
+  assert.ok(nodes(question.props.children).some((node) => node.type?.name === 'QuestionHistoryEntry'))
+})
+
+test('the phone’s settled row toggles open on tap and announces its state', () => {
+  const hooks = hookHarness()
+  const { ResolvedRow } = load('components/ResolvedRow.tsx', 'ios', {
+    react: { ...require('react'), useState: hooks.react.useState },
+    './ui': { T: 'T', tap() {} },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+  })
+  const props = { icon: 'icon', label: 'Applied · Change a setting: Reduce motion', action: 'Undo', children: 'detail' }
+  let tree = hooks.render(() => ResolvedRow(props))
+  const press = find(tree, 'Pressable')
+  assert.equal(press.props.accessibilityRole, 'button')
+  assert.equal(press.props.accessibilityLabel, props.label)
+  assert.equal(press.props.accessibilityState.expanded, false)
+  assert.equal(find(tree, 'Collapse').props.open, false)
+  // The action stays on the line beside the toggle, outside what opens.
+  assert.ok(nodes(tree).some((node) => [node.props?.children].flat().includes('Undo') && node.type === 'View'))
+  press.props.onPress()
+  tree = hooks.render(() => ResolvedRow(props))
+  assert.equal(find(tree, 'Pressable').props.accessibilityState.expanded, true)
+  assert.equal(find(tree, 'Collapse').props.open, true)
 })
 
 for (const os of ['ios', 'android']) {

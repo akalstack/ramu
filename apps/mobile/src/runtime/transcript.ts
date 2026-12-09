@@ -9,10 +9,16 @@ import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
-import type { Chat, ToolKind, TranscriptItem } from './types'
+import type { Chat, ToolKind, TranscriptItem, TranscriptToolApproval } from './types'
 import type { OutboxItem } from './store'
 import { parseTaskMessage, parseTaskReport, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import { requestOutcomes, questionState } from '@ramu/shared/chat/questions'
+import {
+  approvalOutcome,
+  matchResolvedApprovals,
+  requestResolutions,
+  type MatchedApproval,
+} from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
@@ -81,7 +87,27 @@ function pendingTextBlocks(events: AgentEvent[]): Set<number> {
  * The row of each call that has its result, which nothing later changes. Most of a long thread is such rows, and reading
  * their input and output again was most of the work of showing one new line.
  */
-const settledTools = new WeakMap<AgentEvent, { result: AgentEvent; item: TranscriptItem }>()
+const settledTools = new WeakMap<AgentEvent, { result: AgentEvent; approvalKey: string; item: TranscriptItem }>()
+
+function toToolApproval(matched: MatchedApproval): TranscriptToolApproval {
+  const e = matched.event
+  const info = approvalOutcome(matched.outcome, matched.pattern)
+  return {
+    id: e.requestId,
+    toolName: e.toolName,
+    title: e.title,
+    detail: e.detail,
+    ...(e.approvalCommand ? { approvalCommand: e.approvalCommand } : {}),
+    ...(e.brief ? { brief: e.brief } : {}),
+    ...(e.approvalFullAccess ? { fullAccess: e.approvalFullAccess } : {}),
+    ...(e.approvalReviewRule ? { reviewRule: e.approvalReviewRule } : {}),
+    ...(e.outward ? { outward: e.outward } : {}),
+    ...(e.cwd ? { cwd: e.cwd } : {}),
+    outcome: matched.outcome,
+    ...(matched.pattern ? { pattern: matched.pattern } : {}),
+    ...(info.savedScope ? { saved: info.savedScope } : {}),
+  }
+}
 
 export function transcript(events: AgentEvent[], seqs?: number[], completeBlocksOnly = false): TranscriptItem[] {
   const pending = completeBlocksOnly ? pendingTextBlocks(events) : new Set<number>()
@@ -95,6 +121,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   // arrives while a call is still running.
   const movedOn = events.findLastIndex((event) => !event.agentId && ['text', 'result', 'error'].includes(event.kind))
   const resolved = requestOutcomes(events)
+  const resolutions = requestResolutions(events)
   const answers = new Map<string, Record<string, string>>()
   const results = new Map<string, Extract<AgentEvent, { kind: 'tool-result' }>>()
   const helperEvents = new Map<string, AgentEvent[]>()
@@ -127,6 +154,15 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       helperEvents.set(e.agentId, own)
     }
   }
+  const visibleTools = new Set<string>()
+  for (const e of events) {
+    if (e.agentId || e.kind !== 'tool-use') continue
+    const result = results.get(`:${e.toolUseId}`)
+    const failedCall = result ? result.isError : e.status === 'failed'
+    if (ramuToolHasOwnUi(e) && !failedCall) continue
+    visibleTools.add(e.toolUseId)
+  }
+  const { byToolUseId: toolApprovals, folded: foldedApprovals } = matchResolvedApprovals(events, visibleTools)
   events.forEach((e, index) => {
     if (pending.has(index)) return
     if (e.agentId && e.kind !== 'agent') return
@@ -303,8 +339,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       })
     else if (e.kind === 'tool-use') {
       const result = results.get(`:${e.toolUseId}`)
+      const matched = toolApprovals.get(e.toolUseId)
+      const approvalKey = matched ? `${matched.event.requestId}:${matched.outcome}:${matched.pattern ?? ''}` : ''
       const known = settledTools.get(e)
-      if (result && known?.result === result) {
+      if (result && known?.result === result && known.approvalKey === approvalKey) {
         items.push(known.item)
         positions.set(known.item, index)
         return
@@ -351,6 +389,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         input: toolInputText(e.input, kind === 'execute'),
         output: toolOutput(result?.content ?? e.content, result?.summary),
         ...toolImages(result?.content ?? e.content, file),
+        ...(matched ? { approval: toToolApproval(matched) } : {}),
       })
     } else if (e.kind === 'question')
       items.push({
@@ -367,28 +406,34 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         grouping: e.grouping,
       })
     // A request allowed on its own (a saved rule, full access) left nothing to decide; the tool row stands for it.
+    // A resolved approval matched to a tool call folds onto that tool row so consecutive tool work stays one group.
     else if (
       e.kind === 'permission-request' &&
       latestPermissions.get(e.requestId) === index &&
-      resolved.get(e.requestId) !== 'allowed-auto'
-    )
+      resolved.get(e.requestId) !== 'allowed-auto' &&
+      !foldedApprovals.has(e)
+    ) {
+      const resolution = resolutions.get(e.requestId)
+      const outcome = resolution?.outcome
       items.push({
         kind: 'permission',
         id: e.requestId,
+        toolName: e.toolName,
+        ...(e.toolUseId ? { toolUseId: e.toolUseId } : {}),
         title: e.title,
         command: e.detail,
+        ...(e.approvalCommand ? { approvalCommand: e.approvalCommand } : {}),
+        ...(e.brief ? { brief: e.brief } : {}),
         view: approvalView(e),
         ...(e.cwd ? { cwd: e.cwd } : {}),
-        decision: resolved.has(e.requestId)
-          ? /allow|approv/.test(resolved.get(e.requestId)!)
-            ? 'allow'
-            : 'deny'
-          : undefined,
-        ...(resolved.get(e.requestId) === 'allowed-project'
+        decision: outcome ? (/allow|approv/.test(outcome) ? 'allow' : 'deny') : undefined,
+        ...(outcome ? { outcome } : {}),
+        ...(resolution?.pattern ? { pattern: resolution.pattern } : {}),
+        ...(outcome === 'allowed-project'
           ? { saved: 'project' as const }
-          : resolved.get(e.requestId) === 'allowed-user'
+          : outcome === 'allowed-user'
             ? { saved: 'user' as const }
-            : resolved.get(e.requestId) === 'allowed-destination'
+            : outcome === 'allowed-destination'
               ? { saved: 'destination' as const }
               : {}),
         ...(e.outward ? { outward: e.outward } : {}),
@@ -402,8 +447,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(e.projectLocation ? { projectLocation: e.projectLocation } : {}),
         ...(e.hostLink ? { hostLink: e.hostLink } : {}),
       })
-    else if (e.kind === 'elicitation')
-      items.push({ kind: 'elicitation', id: e.requestId, request: e, outcome: resolved.get(e.requestId) })
+    } else if (e.kind === 'elicitation')
+      items.push({
+        kind: 'elicitation',
+        id: e.requestId,
+        request: e,
+        outcome: resolved.get(e.requestId),
+        ...(answers.has(e.requestId) ? { answers: answers.get(e.requestId) } : {}),
+      })
     else if (e.kind === 'secret-request')
       items.push({ kind: 'secret', id: e.requestId, request: e, outcome: resolved.get(e.requestId) })
     else if (e.kind === 'goal' && e.goal?.status === 'completed')
@@ -502,7 +553,9 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     }
     if (e.kind === 'tool-use') {
       const result = results.get(`:${e.toolUseId}`)
-      if (result && items.length === before + 1) settledTools.set(e, { result, item: items[before]! })
+      const matched = toolApprovals.get(e.toolUseId)
+      const approvalKey = matched ? `${matched.event.requestId}:${matched.outcome}:${matched.pattern ?? ''}` : ''
+      if (result && items.length === before + 1) settledTools.set(e, { result, approvalKey, item: items[before]! })
     }
   })
   // A thread held at a provider's usage limit, as the desktop shows it: only while nothing has happened since.

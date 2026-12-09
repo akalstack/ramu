@@ -2,6 +2,7 @@ import { t, useLanguage } from '../i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight, ShieldQuestion } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
 import { questionKey, questionAnswer, type QuestionRequest, type QuestionState } from '@ramu/shared/chat/questions'
 
 export function QuestionRow({
@@ -49,79 +50,75 @@ export function QuestionRow({
           ? t('Answered')
           : t('Cancelled')
   return (
-    <div
-      className="question-row [&:is(button).pending]:flex-row [&:is(button).pending]:items-center [&:is(button).pending]:gap-2 [&:is(button).pending]:w-full [&:is(button).pending]:h-auto [&:is(button).pending]:bg-raised [&:is(button).pending]:text-foreground [&:is(button).pending]:font-normal [&:is(button).pending]:text-left [&:is(button).pending]:whitespace-normal [&:is(button).pending:hover]:[border-color:var(--line-2)] [&_.caret]:flex-none [&_.caret]:text-muted-foreground flex flex-col gap-1.5 m-[8px_0] p-[8px_12px] [border:1px_solid_transparent] rounded-(--radius-m) text-control bg-fill"
-      data-question-request={request.requestId}
+    <ResolvedRequestRow
+      openKey={`question:${request.requestId}`}
+      data={{ 'data-question-request': request.requestId }}
+      className="question-row"
+      icon={<ShieldQuestion size={13} />}
+      text={`${count} · ${outcome}${status.reason ? `: ${status.reason}` : ''}${summary ? ` · ${summary}` : ''}`}
     >
-      <div className="question-row-head [&_>_svg]:text-muted-foreground flex items-center gap-1.5">
-        <ShieldQuestion size={13} />
-        <strong>{count}</strong>
-        <span className="muted text-muted-foreground" aria-hidden="true">
-          ·
-        </span>
-        <span className="muted text-muted-foreground">
-          {outcome}
-          {status.reason ? `: ${status.reason}` : ''}
-        </span>
-      </div>
-      <dl className="question-row-answers flex flex-col gap-3 m-0">
-        {request.questions.map((q) => {
-          const answer = questionAnswer(status.answers, questionKey(q))
-          const selected = new Set(answer ? (q.multiSelect ? answer.split(', ') : [answer]) : [])
-          return (
-            <Collapsible key={questionKey(q)} className="flex flex-col gap-1.5 min-w-0">
-              <dt className="text-muted-foreground">
-                {q.options.length > 0 ? (
-                  <CollapsibleTrigger
-                    render={<Button variant="ghost" />}
-                    className="flex items-start justify-between gap-2 -mx-2 w-[calc(100%+16px)] h-auto px-2 py-1 text-left whitespace-normal font-normal"
-                  >
-                    <span>{q.question}</span>
-                    <ChevronRight className="mt-0.5 flex-none text-muted-foreground [[data-open]_>_&]:rotate-90" />
-                  </CollapsibleTrigger>
-                ) : (
-                  q.question
-                )}
-              </dt>
-              <dd className="flex flex-col gap-2 m-0">
-                {q.options.length > 0 && (
-                  <CollapsibleContent>
-                    <ul className="flex flex-col gap-1.5 m-0 p-0 list-none">
-                      {q.options.map((option) => (
-                        <li key={option.label}>
-                          <label className="flex items-start gap-2">
-                            <input
-                              type={q.multiSelect ? 'checkbox' : 'radio'}
-                              checked={selected.has(option.label)}
-                              disabled
-                              readOnly
-                              className="flex-none mt-0.5"
-                            />
-                            <span className={selected.has(option.label) ? 'text-foreground' : 'text-muted-foreground'}>
-                              {option.label}
-                              {option.description && (
-                                <span className="block text-caption text-muted-foreground">{option.description}</span>
-                              )}
-                            </span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  </CollapsibleContent>
-                )}
-                {answer ? (
-                  <div className="flex flex-col gap-1 mt-1 rounded-(--radius-s) bg-raised px-3 py-2">
-                    <span className="text-caption text-muted-foreground">{t('Answer')}</span>
-                    <p className="m-0 whitespace-pre-wrap wrap-anywhere font-semibold text-foreground">{answer}</p>
-                  </div>
-                ) : (
-                  <p className="m-0 text-muted-foreground">{t('No answer')}</p>
-                )}
-              </dd>
-            </Collapsible>
-          )
-        })}
-      </dl>
-    </div>
+      <ResolvedSection first>
+        <dl className="question-row-answers flex flex-col gap-3 m-0">
+          {request.questions.map((q) => {
+            const answer = questionAnswer(status.answers, questionKey(q))
+            const selected = new Set(answer ? (q.multiSelect ? answer.split(', ') : [answer]) : [])
+            return (
+              <Collapsible key={questionKey(q)} className="flex flex-col gap-1.5 min-w-0">
+                <dt className="text-muted-foreground">
+                  {q.options.length > 0 ? (
+                    <CollapsibleTrigger
+                      render={<Button variant="ghost" />}
+                      className="flex items-start justify-between gap-2 -mx-2 w-[calc(100%+16px)] h-auto px-2 py-1 text-left whitespace-normal font-normal"
+                    >
+                      <span>{q.question}</span>
+                      <ChevronRight className="mt-0.5 flex-none text-muted-foreground [[data-open]_>_&]:rotate-90" />
+                    </CollapsibleTrigger>
+                  ) : (
+                    q.question
+                  )}
+                </dt>
+                <dd className="flex flex-col gap-2 m-0">
+                  {q.options.length > 0 && (
+                    <CollapsibleContent>
+                      <ul className="flex flex-col gap-1.5 m-0 p-0 list-none">
+                        {q.options.map((option) => (
+                          <li key={option.label}>
+                            <label className="flex items-start gap-2">
+                              <input
+                                type={q.multiSelect ? 'checkbox' : 'radio'}
+                                checked={selected.has(option.label)}
+                                disabled
+                                readOnly
+                                className="flex-none mt-0.5"
+                              />
+                              <span
+                                className={selected.has(option.label) ? 'text-foreground' : 'text-muted-foreground'}
+                              >
+                                {option.label}
+                                {option.description && (
+                                  <span className="block text-caption text-muted-foreground">{option.description}</span>
+                                )}
+                              </span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </CollapsibleContent>
+                  )}
+                  {answer ? (
+                    <div className="flex flex-col gap-1 mt-1 rounded-(--radius-s) bg-raised px-3 py-2">
+                      <span className="text-caption text-muted-foreground">{t('Answer')}</span>
+                      <p className="m-0 whitespace-pre-wrap wrap-anywhere font-semibold text-foreground">{answer}</p>
+                    </div>
+                  ) : (
+                    <p className="m-0 text-muted-foreground">{t('No answer')}</p>
+                  )}
+                </dd>
+              </Collapsible>
+            )
+          })}
+        </dl>
+      </ResolvedSection>
+    </ResolvedRequestRow>
   )
 }

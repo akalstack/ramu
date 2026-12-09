@@ -94,7 +94,7 @@ import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
 import { useJsonDraft } from '../composer/useJsonDraft'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { toBlocks } from './agent/lib/blocks'
+import { matchedApprovalsOf, toBlocks } from './agent/lib/blocks'
 import { toTurns } from './agent/lib/turns'
 import {
   completedGoalsByTurn,
@@ -102,6 +102,7 @@ import {
   pageTurnDate,
   questionStatesOf,
   askedQuestionsOf,
+  resolutionsOf,
   toolResultsOf,
   nextTurnDate,
   openingLanded,
@@ -330,6 +331,8 @@ export const AgentView = memo(function AgentView({
   }, [searchesAll, loadEarlierWork, setError])
 
   const outcomes = useMemo(() => outcomesOf(events), [events])
+  const resolutions = useMemo(() => resolutionsOf(events), [events])
+  const toolApprovals = useMemo(() => matchedApprovalsOf(events), [events])
   const questionStates = useMemo(() => questionStatesOf(events), [events])
   const askedQuestions = useMemo(() => askedQuestionsOf(events), [events])
   const interactive = useMemo(
@@ -1066,6 +1069,9 @@ export const AgentView = memo(function AgentView({
   // The turns get handlers that stay the same, and the same context while nothing in it changed, so this view drawn
   // again for something else does not draw every turn again.
   const onBackground = useHandler(backgroundTool)
+  const onForgetApproval = useHandler((requestId: string, scope: 'project' | 'user' | 'destination') =>
+    host.invoke('agent.forgetPermission', view.sessionId, requestId, scope).then(() => undefined),
+  )
   const onStopTask = useHandler(runStopTask)
   const onOpenQuestion = useHandler(openQuestion)
   const onReviewAccess = useHandler(() => setMcpOpen(true))
@@ -1081,6 +1087,8 @@ export const AgentView = memo(function AgentView({
     blocks,
     results,
     outcomes,
+    resolutions,
+    toolApprovals,
     questionStates,
     askedQuestions,
     interactive,
@@ -1099,6 +1107,7 @@ export const AgentView = memo(function AgentView({
     hasSourceSeq: !!view.sourceSeq,
     eventSequences,
     onBackground: session?.provider === 'claude-code' && live ? onBackground : undefined,
+    onForgetApproval: viewOnly ? undefined : onForgetApproval,
     claimArrival,
     freshArrival,
     onOpenAgent: setOpenAgent,

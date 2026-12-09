@@ -355,6 +355,7 @@ export function createCanUseTool({
         record({
           kind: 'permission-request',
           requestId,
+          ...(toolUseID ? { toolUseId: toolUseID } : {}),
           toolName,
           title: title ?? `Allow ${toolName}?`,
           detail: [fullAccessAsk ? '' : decisionReason, summarizeInput(toolInput)].filter(Boolean).join('\n'),

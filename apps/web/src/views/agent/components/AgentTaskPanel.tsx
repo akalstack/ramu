@@ -32,7 +32,8 @@ import { Composer } from '../../../composer/Composer'
 import type { QuestionState } from '@ramu/shared/chat/questions'
 import type { InteractiveRevision, InteractiveUpdate } from '@ramu/shared/interactiveRevisions'
 import type { ToolResult, TranscriptContext } from '../types'
-import { toBlocks } from '../lib/blocks'
+import { matchedApprovalsOf, toBlocks } from '../lib/blocks'
+import { resolutionsOf } from '../lib/derive'
 import { toTurns } from '../lib/turns'
 import { HelperIcon, RoleTag, TaskStatusIcon, taskMeta } from './TaskStatus'
 import { ActivityText } from '../../../chat/ActivityText'
@@ -193,6 +194,8 @@ export function AgentTaskPanel({
     ],
   )
   const own = useMemo(() => toBlocks(thread), [thread])
+  const toolApprovals = useMemo(() => matchedApprovalsOf(thread), [thread])
+  const resolutions = useMemo(() => resolutionsOf(thread), [thread])
   const turns = useMemo(() => toTurns(own, thread), [own, thread])
   useEffect(() => {
     if (!task || !pending.length) return
@@ -208,6 +211,8 @@ export function AgentTaskPanel({
       taskId,
       blocks: own,
       results,
+      resolutions,
+      toolApprovals,
       liveText: null,
       live,
       working: running,
@@ -229,7 +234,23 @@ export function AgentTaskPanel({
       onOpenQuestion: nothing,
       onReviewAccess: nothing,
     }),
-    [sessionId, cwd, taskId, own, turns, results, live, running, offline, status, onSelect, readOnly, onStop],
+    [
+      sessionId,
+      cwd,
+      taskId,
+      own,
+      turns,
+      results,
+      resolutions,
+      toolApprovals,
+      live,
+      running,
+      offline,
+      status,
+      onSelect,
+      readOnly,
+      onStop,
+    ],
   )
   // Each turn is a row of the list, so only those near the view are drawn; it opens at the end and follows the
   // helper's output while the reader stays there.

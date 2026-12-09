@@ -104,6 +104,7 @@ import {
   SquareTerminal,
   Wrench,
   X,
+  KeyRound,
   Target,
   Play,
   CirclePause,
@@ -142,8 +143,15 @@ import {
   type LucideIcon,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import {
+  approvalOutcome,
+  resolvedApprovalDetail,
+  type ResolvedApprovalInput,
+} from '@ramu/shared/chat/resolvedApprovals'
+import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
 import type { ApprovalFact } from '@ramu/shared/types'
-import { FactChip, RequestCard, RequestCode, RequestDetails, RequestDone } from './RequestCard'
+import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
+import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
 import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -157,7 +165,14 @@ import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { accountName } from '@ramu/shared/providers/providers'
-import { providerNames, type Chat, type NoteIcon, type ToolKind, type TranscriptItem } from '../runtime/types'
+import {
+  providerNames,
+  type Chat,
+  type NoteIcon,
+  type ToolKind,
+  type TranscriptItem,
+  type TranscriptToolApproval,
+} from '../runtime/types'
 import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { Markdown, MarkdownThumbnail, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
@@ -974,7 +989,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'checkout-clash':
       return <CheckoutClashCard path={item.path} taskId={item.taskId} chat={chat} />
     case 'tool':
-      return <ToolRow item={item} alone live={Boolean(meta?.streaming)} />
+      return <ToolRow item={item} chatId={chat.id} alone live={Boolean(meta?.streaming)} />
     case 'tools':
       return <ToolGroup item={item} chat={chat} live={Boolean(meta?.streaming)} />
     case 'plan':
@@ -2225,7 +2240,7 @@ function ToolGroup({
             ) : entry.kind === 'note' ? (
               <CommandNote key={entry.id} command={entry.command!} repeats={entry.repeats} chat={chat} />
             ) : (
-              <ToolRow key={entry.id} item={entry} />
+              <ToolRow key={entry.id} item={entry} chatId={chat.id} />
             ),
           )}
         </View>
@@ -2321,10 +2336,12 @@ function LiveLine({ thought = '' }: { thought?: string }) {
 /** `alone`: a row of its own in the transcript, as tall as the group it may become; inside a group it is compact. */
 function ToolRow({
   item,
+  chatId,
   alone = false,
   live = false,
 }: {
   item: Extract<TranscriptItem, { kind: 'tool' }>
+  chatId?: string
   alone?: boolean
   /** The newest row of a running turn. */
   live?: boolean
@@ -2354,8 +2371,10 @@ function ToolRow({
     diffs.length ||
     item.file ||
     item.ramu?.facts.length ||
-    images.length,
+    images.length ||
+    item.approval,
   )
+  const approvalInfo = item.approval ? approvalOutcome(item.approval.outcome, item.approval.pattern) : null
   const I = toolIcons[item.tool]
   const running = item.status === 'in_progress'
   const failed = item.status === 'failed'
@@ -2410,6 +2429,24 @@ function ToolRow({
             {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
           </T>
         ) : null}
+        {approvalInfo ? (
+          <View
+            accessibilityLabel={say(approvalInfo.label)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+          >
+            {approvalInfo.state === 'allowed' ? (
+              <Check size={12} color={c.ok} />
+            ) : (
+              <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
+            )}
+            <T
+              size={font.caption}
+              tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
+            >
+              {say(approvalInfo.markLabel)}
+            </T>
+          </View>
+        ) : null}
         {failed ? <CircleX size={13} color={c.bad} accessibilityLabel={say('Failed')} /> : null}
         {movable ? (
           <Pressable
@@ -2436,6 +2473,7 @@ function ToolRow({
       ) : null}
       <Collapse open={open}>
         <>
+          {item.approval ? <ToolApprovalSection approval={item.approval} chatId={chatId} /> : null}
           {/* Opened, a file tool shows where the file lives and opens it; an edit shows its diff instead of raw input. */}
           {filePath ? (
             <Pressable
@@ -2560,10 +2598,11 @@ function AnsweredNote({ requestId, body }: { requestId: string; body: string }) 
   )
 }
 
+/** An answered question, as on the desktop: one line with how it ended, opening to each question and its answer. */
 function QuestionHistory({ item }: { item: QuestionItem }) {
   const { c } = useTheme()
-  const language = useAppLanguage()
-  const t = (text: string) => translate(language, text)
+  const say = useSay()
+  const [open, setOpen] = useRememberedOpen(`question:${item.id}`)
   const outcome =
     item.outcome === 'dismissed'
       ? 'Dismissed'
@@ -2572,20 +2611,26 @@ function QuestionHistory({ item }: { item: QuestionItem }) {
         : item.outcome === 'cancelled'
           ? 'Cancelled'
           : 'Answered'
+  const count =
+    item.questions.length === 1 ? say('Asked a question') : say('Asked {0} questions', { 0: item.questions.length })
+  const summary = item.questions[0]?.question
   return (
-    <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
-      <T size={font.control} tone="text2">
-        {t('Asked a question')} · {t(outcome)}
-        {item.reason ? `: ${item.reason}` : ''}
-      </T>
-      {item.questions.map((question) => (
-        <QuestionHistoryEntry
-          key={question.id ?? question.question}
-          question={question}
-          answer={item.answers?.[question.id ?? question.question]}
-        />
-      ))}
-    </Card>
+    <ResolvedRow
+      icon={<MessageCircleQuestion size={14} color={c.text2} />}
+      label={`${count} · ${say(outcome)}${item.reason ? `: ${item.reason}` : ''}${summary ? ` · ${summary}` : ''}`}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
+        {item.questions.map((question) => (
+          <QuestionHistoryEntry
+            key={question.id ?? question.question}
+            question={question}
+            answer={item.answers?.[question.id ?? question.question]}
+          />
+        ))}
+      </Card>
+    </ResolvedRow>
   )
 }
 
@@ -3000,12 +3045,190 @@ function QuestionActions({ state, onDone }: { state: QuestionAnswer; onDone?: ()
   )
 }
 
+/** Expanded detail for a resolved approval, shared by standalone rows and approvals folded into a tool row. */
+function ResolvedApprovalDetailView({
+  request,
+  outcome,
+  pattern,
+  embedded = false,
+  onForget,
+}: {
+  request: ResolvedApprovalInput
+  outcome: string | undefined
+  pattern?: string
+  embedded?: boolean
+  onForget?: () => void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const detail = resolvedApprovalDetail(request, outcome, pattern)
+  const allowed = detail.outcome.state === 'allowed'
+  const denied = detail.outcome.state === 'denied'
+  const targetLabel = detail.targetKind === 'command' ? 'Command' : detail.targetKind === 'path' ? 'Path' : 'Input'
+  const copyAriaLabel =
+    detail.targetKind === 'command' ? 'Copy command' : detail.targetKind === 'path' ? 'Copy path' : 'Copy input'
+  const hasReasons = detail.reasons.length > 0 || !!detail.fullAccess || !!detail.reviewRule
+  return (
+    <View
+      style={{
+        marginTop: embedded ? 4 : 0,
+        marginBottom: embedded ? 4 : 0,
+        padding: space.s + 2,
+        backgroundColor: c.code,
+        borderRadius: radius.s,
+        gap: space.s,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: space.s,
+          flexWrap: 'wrap',
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 1 }}>
+          {embedded ? (
+            <T size={font.caption} weight="600" tone="text2">
+              {say('Approval')}
+            </T>
+          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {allowed ? <Check size={12} color={c.ok} /> : <X size={12} color={denied ? c.bad : c.text2} />}
+            <T size={font.caption} weight="600" tone={allowed ? 'ok' : denied ? 'bad' : 'text2'}>
+              {say(detail.outcome.detailLabel)}
+            </T>
+          </View>
+          {detail.outcome.pattern ? (
+            <T size={font.caption} mono tone="text" copyable={detail.outcome.pattern}>
+              {detail.outcome.pattern}
+            </T>
+          ) : null}
+          {detail.toolName ? (
+            <T size={font.caption} tone="text2">
+              {`· ${detail.toolName}`}
+            </T>
+          ) : null}
+        </View>
+        {embedded && onForget ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => {
+              tap()
+              onForget()
+            }}
+          >
+            <T size={font.caption} tone="accent">
+              {say('Forget')}
+            </T>
+          </Pressable>
+        ) : null}
+      </View>
+      {detail.target ? (
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s }}>
+            <T size={font.caption} weight="600" tone="text2">
+              {say(targetLabel)}
+            </T>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={say(copyAriaLabel)}
+              hitSlop={8}
+              onPress={() => {
+                tap()
+                void copyText(detail.target!)
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+            >
+              <Copy size={12} color={c.text2} />
+              <T size={font.caption} tone="text2">
+                {say('Copy')}
+              </T>
+            </Pressable>
+          </View>
+          <T size={font.caption} mono tone="text" copyable={detail.target} selectable>
+            {detail.target}
+          </T>
+        </View>
+      ) : null}
+      {hasReasons ? (
+        <View style={{ gap: 4 }}>
+          <T size={font.caption} weight="600" tone="text2">
+            {say('Reason')}
+          </T>
+          {detail.reasons.map((reason, index) => (
+            <T key={index} size={font.caption} tone="text2" selectable>
+              {reason}
+            </T>
+          ))}
+          {detail.fullAccess ? (
+            <T size={font.caption} tone="text2">
+              {detail.fullAccess.reason
+                ? say('Full access still asks: {0}.', { 0: detail.fullAccess.reason.replace(/\.$/, '') })
+                : say('Full access still asks before this.')}
+            </T>
+          ) : null}
+          {detail.reviewRule ? (
+            <T size={font.caption} tone="text2">
+              {`${say('Always ask')}: ${detail.reviewRule}`}
+            </T>
+          ) : null}
+        </View>
+      ) : null}
+      {!embedded && request.outward ? (
+        <View style={{ gap: 4 }}>
+          <T size={font.caption} weight="600" tone="text2">
+            {`${request.outward.destination}${request.outward.recipients.length ? ` → ${request.outward.recipients.join(', ')}` : ''}`}
+          </T>
+          {request.outward.content && request.outward.content.trim() !== detail.target ? (
+            <T size={font.caption} mono tone="text2" copyable={request.outward.content} selectable>
+              {request.outward.content}
+            </T>
+          ) : null}
+        </View>
+      ) : null}
+      {!embedded && detail.extraDetails ? (
+        <T size={font.caption} mono={detail.extraDetails.kind === 'code'} tone="text2" selectable>
+          {detail.extraDetails.text}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
+/** Approval section embedded inside an expanded tool row; reads `forgetApproval` only when rendered. */
+function ToolApprovalSection({ approval, chatId }: { approval: TranscriptToolApproval; chatId?: string }) {
+  const { forgetApproval } = useStore()
+  return (
+    <ResolvedApprovalDetailView
+      request={{
+        toolName: approval.toolName,
+        title: approval.title,
+        detail: approval.detail,
+        approvalCommand: approval.approvalCommand,
+        brief: approval.brief,
+        approvalFullAccess: approval.fullAccess,
+        approvalReviewRule: approval.reviewRule,
+        outward: approval.outward,
+        cwd: approval.cwd,
+      }}
+      outcome={approval.outcome}
+      pattern={approval.pattern}
+      embedded
+      onForget={chatId && approval.saved ? () => forgetApproval(chatId, approval.id, approval.saved!) : undefined}
+    />
+  )
+}
+
 function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'permission' }>; chatId: string }) {
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
   const { decide, forgetApproval } = store
   const router = useRouter()
+  const [open, setOpen] = useRememberedOpen(`approval:${item.id}`)
   // A new project's folder: what the host proposed until the person picks another.
   const [parent, setParent] = useState(item.projectLocation?.parent ?? null)
   const chat = store.chats.find((entry) => entry.id === chatId)
@@ -3024,25 +3247,30 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
       .then(() => store.refresh(chat.computerId))
       .catch((reason: unknown) => setProblem(reason instanceof Error ? reason.message : String(reason)))
   }
-  if (item.decision) {
-    const allowed = item.decision === 'allow'
+  const resolvedOutcome =
+    item.outcome ??
+    (item.decision === 'allow'
+      ? item.saved
+        ? `allowed-${item.saved}`
+        : 'allowed'
+      : item.decision === 'deny'
+        ? 'denied'
+        : undefined)
+  if (resolvedOutcome) {
+    const outcomeInfo = approvalOutcome(resolvedOutcome, item.pattern)
+    const allowed = outcomeInfo.state === 'allowed'
+    const denied = outcomeInfo.state === 'denied'
     const what = item.outward
       ? `${item.outward.destination}${item.outward.recipients.length ? ` → ${item.outward.recipients.join(', ')}` : ''}`
       : view.subject
         ? `${question.replace(/\?$/, '')}: ${view.subject}`
         : view.label
     return (
-      <RequestDone
-        icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={c.bad} />}
-        text={`${
-          item.saved === 'project'
-            ? say('Allowed for this project')
-            : item.saved === 'user'
-              ? say('Allowed for this user')
-              : item.saved === 'destination'
-                ? say('Allowed for this destination')
-                : say(allowed ? 'Allowed' : 'Denied')
-        } · ${what}`}
+      <ResolvedRow
+        icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={denied ? c.bad : c.text2} />}
+        label={`${say(outcomeInfo.label)} · ${what}`}
+        open={open}
+        onOpenChange={setOpen}
         action={
           item.saved ? (
             <Pressable
@@ -3058,7 +3286,23 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             </Pressable>
           ) : null
         }
-      />
+      >
+        <ResolvedApprovalDetailView
+          request={{
+            toolName: item.toolName,
+            title: item.title,
+            detail: item.command,
+            approvalCommand: item.approvalCommand,
+            brief: item.brief,
+            approvalFullAccess: item.fullAccess,
+            approvalReviewRule: item.reviewRule,
+            outward: item.outward,
+            cwd: item.cwd,
+          }}
+          outcome={resolvedOutcome}
+          pattern={item.pattern}
+        />
+      </ResolvedRow>
     )
   }
   // Saved approvals and wider grants sit behind one quiet Always allow…, as on the desktop.
@@ -3606,12 +3850,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
   const [answers, setAnswers] = useState<Record<string, string>>(() =>
     Object.fromEntries(item.request.fields.map((f) => [f.id, f.defaultValue ?? ''])),
   )
-  if (item.outcome)
-    return (
-      <T tone="text2">
-        {item.request.message} · {item.outcome}
-      </T>
-    )
+  if (item.outcome) return <ResolvedElicitation item={item} />
   return (
     <Card style={{ padding: space.m, gap: space.m }}>
       <T weight="600">{item.request.serverName}</T>
@@ -3667,23 +3906,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
   const several = fields.length > 1
   const [secrets, setSecrets] = useState<string[]>(() => fields.map(() => ''))
   const filled = fields.every((_, index) => !!secrets[index]?.trim())
-  if (item.outcome)
-    return (
-      <T tone="text2">
-        {item.request.label} ·{' '}
-        {item.outcome === 'saved'
-          ? say('Saved for this thread')
-          : item.outcome === 'saved-env'
-            ? several
-              ? say('Saved, some kept for later threads')
-              : say('Saved and kept as {0}', { 0: item.request.envName ?? '' })
-            : item.outcome === 'declined'
-              ? say('Declined')
-              : item.outcome === 'timed_out'
-                ? say('Timed out')
-                : say('Cancelled')}
-      </T>
-    )
+  if (item.outcome) return <ResolvedSecret item={item} />
   return (
     <Card style={{ padding: space.m, gap: space.m }}>
       <T weight="600">{item.request.label}</T>
@@ -3742,6 +3965,101 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
         />
       </View>
     </Card>
+  )
+}
+
+/** A settled MCP form, as on the desktop: how it ended, opening to the full message and what was sent. */
+function ResolvedElicitation({ item }: { item: Extract<TranscriptItem, { kind: 'elicitation' }> }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const [open, setOpen] = useRememberedOpen(`elicitation:${item.id}`)
+  const ended = elicitationOutcome(item.outcome)
+  const sent = item.outcome === 'answered' ? elicitationAnswers(item.request, item.answers) : []
+  return (
+    <ResolvedRow
+      icon={ended.done ? <Check size={14} color={c.ok} /> : <X size={14} color={c.text2} />}
+      label={`${say(ended.text, ended.values)} · ${item.request.serverName}: ${item.request.message}`}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <ResolvedBox>
+        <ResolvedPart label={item.request.serverName}>
+          <T size={font.caption} tone="text2" selectable>
+            {item.request.message}
+          </T>
+        </ResolvedPart>
+        {item.request.mode === 'url' && item.request.url ? (
+          <ResolvedPart label={say('Web page')}>
+            <T size={font.caption} mono tone="text2" copyable={item.request.url} selectable>
+              {item.request.url}
+            </T>
+          </ResolvedPart>
+        ) : null}
+        {item.request.mode === 'form' && item.request.fields.length ? (
+          <ResolvedPart label={sent.length ? say('Sent') : say('Fields')}>
+            {(sent.length
+              ? sent
+              : item.request.fields.map((field) => ({ label: field.label, value: '', translate: false }))
+            ).map((entry) => (
+              <T key={entry.label} size={font.caption} tone="text2" selectable>
+                {entry.value ? `${entry.label}: ${entry.translate ? say(entry.value) : entry.value}` : entry.label}
+              </T>
+            ))}
+          </ResolvedPart>
+        ) : null}
+        <ResolvedPart label={say('Outcome')}>
+          <T size={font.caption} tone="text2">
+            {say(ended.text, ended.values)}
+          </T>
+        </ResolvedPart>
+      </ResolvedBox>
+    </ResolvedRow>
+  )
+}
+
+/** A settled secret request, as on the desktop: how it ended, opening to what was asked and why, never the values. */
+function ResolvedSecret({ item }: { item: Extract<TranscriptItem, { kind: 'secret' }> }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const [open, setOpen] = useRememberedOpen(`secret:${item.id}`)
+  const ended = secretOutcome(item.request, item.outcome)
+  return (
+    <ResolvedRow
+      icon={ended.done ? <KeyRound size={14} color={c.ok} /> : <X size={14} color={c.text2} />}
+      label={`${say(ended.text, ended.values)} · ${item.request.label}`}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <ResolvedBox>
+        <ResolvedPart label={say('Reason')}>
+          <T size={font.caption} tone="text2" selectable>
+            {item.request.reason}
+          </T>
+        </ResolvedPart>
+        {secretFields(item.request).map((field, index) => (
+          <ResolvedPart key={index} label={field.label}>
+            {field.envName ? (
+              <T size={font.caption} tone="text2">
+                {`${say('Environment variable')}: `}
+                <T size={font.caption} mono tone="text">
+                  {field.envName}
+                </T>
+              </T>
+            ) : null}
+            {field.url ? (
+              <T size={font.caption} mono tone="text2" copyable={field.url} selectable>
+                {field.url}
+              </T>
+            ) : null}
+          </ResolvedPart>
+        ))}
+        <ResolvedPart label={say('Outcome')}>
+          <T size={font.caption} tone="text2">
+            {say(ended.text, ended.values)}
+          </T>
+        </ResolvedPart>
+      </ResolvedBox>
+    </ResolvedRow>
   )
 }
 
@@ -3969,7 +4287,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
           {Array.isArray(work) ? (
             work.map((step) =>
               step.kind === 'tool' ? (
-                <ToolRow key={step.id} item={step} />
+                <ToolRow key={step.id} item={step} chatId={chat.id} />
               ) : step.kind === 'thinking' ? (
                 <ThinkingRow key={step.id} text={step.text} live={false} />
               ) : null,

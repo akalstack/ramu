@@ -6,7 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Button } from '@/components/desktop-button'
 import { useHost } from '../../../workspace/HostProvider'
 import { t, useLanguage } from '../../../i18n'
-import { toBlocks } from '../lib/blocks'
+import { matchedApprovalsOf, toBlocks } from '../lib/blocks'
 import { toolResultsOf } from '../lib/derive'
 import { CARET_CLASS, DISCLOSURE_ROW_CLASS, TOOL_DISCLOSURE_PANEL_CLASS, TOOL_ICON_CLASS } from '../styles'
 import { ThinkingRow } from './ThinkingRow'
@@ -45,6 +45,7 @@ export function EarlierWork({
     }
   }
   const results = Array.isArray(work) ? toolResultsOf(work) : null
+  const approvals = Array.isArray(work) ? matchedApprovalsOf(work) : undefined
   return (
     <Collapsible
       open={open}
@@ -70,9 +71,13 @@ export function EarlierWork({
                   key={tool.toolUseId}
                   tools={[tool]}
                   results={results}
+                  approvals={approvals}
                   cwd={cwd}
                   active={false}
                   taskId={taskId}
+                  onForgetApproval={(requestId, scope) =>
+                    invoke('agent.forgetPermission', sessionId, requestId, scope).then(() => undefined)
+                  }
                 />
               ))
             ) : block.event.kind === 'thinking' ? (

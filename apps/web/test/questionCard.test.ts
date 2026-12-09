@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { QuestionRequest, QuestionState } from '@ramu/shared/chat/questions'
 import { QuestionDock, QuestionRow } from '../src/chat/QuestionCard'
+import { OpenRows } from '../src/views/agent/lib/openRows'
 
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
@@ -47,7 +48,8 @@ const request: QuestionRequest = {
     },
   ],
 } as QuestionRequest
-const render = (answer?: string, multiSelect = false) => {
+/** A settled question is one line; `rowOpen` opens it, as the reader would, to its questions and answers. */
+const render = (answer?: string, multiSelect = false, rowOpen = true) => {
   const status: QuestionState = {
     answers: answer ? { target: answer } : {},
     drafts: { target: 'Create a new Epic' },
@@ -55,13 +57,25 @@ const render = (answer?: string, multiSelect = false) => {
     outcome: answer ? 'answered' : 'dismissed',
   }
   return renderToStaticMarkup(
-    createElement(QuestionRow, {
-      request: { ...request, questions: request.questions.map((q) => ({ ...q, multiSelect })) },
-      status,
-      pending: false,
-    }),
+    createElement(
+      OpenRows.Provider,
+      { value: new Map([['question:jira', rowOpen]]) },
+      createElement(QuestionRow, {
+        request: { ...request, questions: request.questions.map((q) => ({ ...q, multiSelect })) },
+        status,
+        pending: false,
+      }),
+    ),
   )
 }
+
+it('settles to one closed line saying how it ended and what it asked, like a tool row', () => {
+  const html = render('Create under a Story', false, false)
+  expect(html).toContain('Asked a question · Answered · Which Jira target?')
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).toContain('data-question-request="jira"')
+  expect(html).not.toContain('>Answer</span>')
+})
 
 it('keeps all offered options and descriptions with the chosen option checked and the answer below', () => {
   state.expanded = true
@@ -98,7 +112,7 @@ it('does not present an unsent draft as the user’s submitted choice', () => {
   expect(html).not.toContain('>Answer</span>')
 })
 
-it('starts collapsed with the question and submitted answer visible and an accessible expansion control', () => {
+it('opened, lists each question with its answer, options collapsed behind an accessible control', () => {
   const html = render('Create under a Story')
   expect(html).toContain('Which Jira target?')
   expect(html).toMatch(/font-semibold text-foreground[^>]*>Create under a Story<\/p>/)

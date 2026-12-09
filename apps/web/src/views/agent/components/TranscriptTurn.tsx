@@ -65,11 +65,13 @@ function TranscriptBlock({
             tools={b.tools}
             entries={toolEntries}
             results={ctx.results}
+            approvals={ctx.toolApprovals}
             cwd={ctx.cwd}
             active={ctx.busyAgent && !finished}
             live={isLiveToolGroup(b, ctx.statusGroup, turn.items)}
             taskId={ctx.taskId}
             onBackground={ctx.onBackground}
+            onForgetApproval={ctx.onForgetApproval}
           />
         ) : b.event.kind === 'goal' ? (
           ctx.goalNotes.has(b.event) ? (
@@ -85,7 +87,11 @@ function TranscriptBlock({
           />
         ) : (
           <EventRow
-            event={relativize(b.event, ctx.cwd)}
+            event={
+              b.event.kind === 'permission-request' && ctx.outcomes.has(b.event.requestId)
+                ? b.event
+                : relativize(b.event, ctx.cwd)
+            }
             taskId={ctx.taskId}
             sessionId={ctx.sessionId}
             cwd={ctx.cwd}
@@ -97,6 +103,7 @@ function TranscriptBlock({
             }
             fresh={ctx.freshArrival?.(b.event)}
             outcomes={ctx.outcomes}
+            resolutions={ctx.resolutions}
             questionStates={ctx.questionStates}
             askedQuestions={ctx.askedQuestions}
             interactive={ctx.interactive}
@@ -178,6 +185,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     finished,
     ctx.outcomes,
     ctx.results,
+    ctx.toolApprovals,
   )
   const parts = split.map((part, index) => ({ ...part, ...shown[index]! }))
   const folded = parts.flatMap((part) => part.folded)

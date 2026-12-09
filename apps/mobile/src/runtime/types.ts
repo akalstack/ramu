@@ -45,6 +45,23 @@ export interface Computer {
 export type ToolKind = 'read' | 'edit' | 'search' | 'execute' | 'think' | 'fetch' | 'other'
 export type ToolStatus = 'in_progress' | 'completed' | 'failed'
 
+/** A resolved approval folded onto the tool call it belongs to. */
+export interface TranscriptToolApproval {
+  id: string
+  toolName: string
+  title: string
+  detail: string
+  approvalCommand?: string
+  brief?: import('@ramu/shared/types').ApprovalBrief
+  fullAccess?: { reason?: string }
+  reviewRule?: string
+  outward?: import('@ramu/shared/outwardActions').OutwardAction
+  cwd?: string
+  outcome: string
+  pattern?: string
+  saved?: 'project' | 'user' | 'destination'
+}
+
 export interface TranscriptTool {
   kind: 'tool'
   id: string
@@ -80,6 +97,8 @@ export interface TranscriptTool {
   images?: { uri: string; alt?: string }[]
   /** One of Ramu's own tools: what it did in words, and the few facts that matter, never the raw JSON. */
   ramu?: { done: string; running: string; subject?: string; facts: { label: string; value: string }[] }
+  /** A resolved approval belonging to this tool call, folded into this row so consecutive tools stay one group. */
+  approval?: TranscriptToolApproval
 }
 
 export type TranscriptItem = (
@@ -200,13 +219,25 @@ export type TranscriptItem = (
   | {
       kind: 'permission'
       id: string
+      /** Tool name as reported by the provider or Ramu. Absent in items cached by older app versions. */
+      toolName?: string
+      /** Matching tool call id when the host reported it. */
+      toolUseId?: string
       title: string
       command: string
+      /** Full unclipped command when present. */
+      approvalCommand?: string
+      /** Structured brief from the host, keeping unclipped command/path/details for expanded view. */
+      brief?: import('@ramu/shared/types').ApprovalBrief
       /** What the card shows: the question, the item's name, its facts, summary and details. */
       view: import('@ramu/shared/approvalCard').ApprovalView
       /** The folder the agent works in. */
       cwd?: string
       decision?: 'allow' | 'deny'
+      /** Raw resolution outcome ('allowed', 'allowed-thread', 'allowed-project', 'denied', 'cancelled', 'expired'…). */
+      outcome?: string
+      /** Saved command pattern when one was recorded at resolution time. */
+      pattern?: string
       /** Where an approval was saved, so it can be forgotten. */
       saved?: 'project' | 'user' | 'destination'
       /** Sending, commenting, pushing, publishing, paying or deleting, in full, with Ramu's own checks. */
@@ -230,7 +261,14 @@ export type TranscriptItem = (
       /** A host the agent named that is not linked yet; a computer links it, then Continue lets the agent go on. */
       hostLink?: { name: string }
     }
-  | { kind: 'elicitation'; id: string; request: import('@ramu/shared/types').AgentElicitation; outcome?: string }
+  | {
+      kind: 'elicitation'
+      id: string
+      request: import('@ramu/shared/types').AgentElicitation
+      outcome?: string
+      /** What was sent for each field once the form was submitted. */
+      answers?: Record<string, string>
+    }
   | {
       kind: 'secret'
       id: string

@@ -2,9 +2,11 @@ import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
-import { ExternalLink } from '@/icons'
+import { Check, ExternalLink, X } from '@/icons'
 import type { AgentElicitation, ElicitationAction } from '@ramu/shared/types'
 import type { QuestionState } from '@ramu/shared/chat/questions'
+import { elicitationAnswers, elicitationOutcome } from '@ramu/shared/chat/resolvedRequests'
+import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { REQUEST_CARD_CLASS } from '../views/agent/styles'
@@ -52,8 +54,7 @@ export function ElicitationCard({
       setBusy(false)
     }
   }
-  const outcome =
-    status.outcome === 'answered' ? t('Submitted') : status.outcome === 'declined' ? t('Declined') : t('Cancelled')
+  if (!pending) return <ResolvedElicitation request={request} status={status} />
   return (
     <div
       className={`${REQUEST_CARD_CLASS} elicitation-card [&_pre]:text-muted-foreground`}
@@ -62,9 +63,7 @@ export function ElicitationCard({
     >
       <div className="elicitation-heading flex items-center justify-between gap-3">
         <strong>{request.serverName}</strong>
-        <span className="muted text-muted-foreground small text-caption">
-          {pending ? t('Waiting for your input') : outcome}
-        </span>
+        <span className="muted text-muted-foreground small text-caption">{t('Waiting for your input')}</span>
       </div>
       <p>{request.message}</p>
       {request.mode === 'url' ? (
@@ -205,5 +204,50 @@ export function ElicitationCard({
         </div>
       )}
     </div>
+  )
+}
+
+/** A settled MCP form: one line with how it ended, opening to the full message and what was sent for each field. */
+function ResolvedElicitation({ request, status }: { request: AgentElicitation; status: QuestionState }) {
+  const outcome = elicitationOutcome(status.outcome)
+  const answers = status.outcome === 'answered' ? elicitationAnswers(request, status.answers) : []
+  return (
+    <ResolvedRequestRow
+      openKey={`elicitation:${request.requestId}`}
+      data={{ 'data-elicitation-request': request.requestId, 'data-question-request': request.requestId }}
+      icon={outcome.done ? <Check size={13} className="text-ok" /> : <X size={13} />}
+      text={`${t(outcome.text, outcome.values)} · ${request.serverName}: ${request.message}`}
+    >
+      <ResolvedSection label={request.serverName} first>
+        <p className={RESOLVED_TEXT_CLASS}>{request.message}</p>
+      </ResolvedSection>
+      {request.mode === 'url' && request.url && (
+        <ResolvedSection label={t('Web page')}>
+          <p className={`${RESOLVED_TEXT_CLASS} font-mono select-text`}>{request.url}</p>
+        </ResolvedSection>
+      )}
+      {request.mode === 'form' && request.fields.length > 0 && (
+        <ResolvedSection label={answers.length ? t('Sent') : t('Fields')}>
+          <dl className="m-0 flex flex-col gap-1">
+            {(answers.length
+              ? answers
+              : request.fields.map((field) => ({ label: field.label, value: '', translate: false }))
+            ).map((entry) => (
+              <div key={entry.label} className="flex min-w-0 flex-wrap gap-x-1.5">
+                <dt className="text-muted-foreground">{entry.label}</dt>
+                {entry.value && (
+                  <dd className="m-0 min-w-0 text-foreground [overflow-wrap:anywhere] select-text">
+                    {entry.translate ? t(entry.value) : entry.value}
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
+        </ResolvedSection>
+      )}
+      <ResolvedSection label={t('Outcome')}>
+        <p className={RESOLVED_TEXT_CLASS}>{t(outcome.text, outcome.values)}</p>
+      </ResolvedSection>
+    </ResolvedRequestRow>
   )
 }

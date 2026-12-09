@@ -1036,6 +1036,7 @@ class AcpSession implements AgentRunner {
         this.emit({
           kind: 'permission-request',
           requestId: id,
+          ...(typeof p.toolCall?.toolCallId === 'string' ? { toolUseId: p.toolCall.toolCallId } : {}),
           toolName: p.toolCall?._meta?.claudeCode?.toolName || p.toolCall?.kind || 'Plan',
           title: p.toolCall?.title || p.name || 'Approve plan?',
           ...(m.method === 'session/request_permission' &&
