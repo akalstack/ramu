@@ -1,4 +1,5 @@
 import { copyText, failed } from '../runtime/feedback'
+import { shownDone } from '@ramu/shared/chat/threadDone'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
@@ -217,7 +218,8 @@ export function useChatCommands(chat: Chat) {
     viewOnly,
     pinned: chat.pinnedAt !== null,
     archived: chat.status === 'archived',
-    done: !!chat.doneAt,
+    // A thread still delivering reads as delivering, so it offers Mark done rather than Reopen.
+    done: shownDone(chat),
     togglePin: () =>
       change(
         { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
@@ -225,7 +227,7 @@ export function useChatCommands(chat: Chat) {
         'pin',
       ),
     toggleDone: async () => {
-      if (chat.doneAt) {
+      if (shownDone(chat)) {
         await change({ doneAt: null }, () => latest().invoke(chat.computerId, 'tasks.done', chat.taskId, false), 'done')
         return
       }

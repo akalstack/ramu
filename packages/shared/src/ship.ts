@@ -293,6 +293,34 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
 /** What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing. */
 export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing'
 
+/** Who asked to deliver a thread: the person, the thread itself, Ramu's chat, the thread that started it, or Ramu once its goal was verified. */
+export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'parent' | 'auto'
+
+/**
+ * One step of a delivery as the thread's transcript keeps it, in order. A delivery's entries share an id; the newest
+ * entry is what it does now, and the ones before it are finished.
+ */
+export type DeliveryEntry = DeliveryNote & { at: number }
+
+/** A delivery step as it is noted, before the time it happened is added. */
+export type DeliveryNote =
+  | { step: 'requested'; by: DeliveryRequester }
+  /** Joined its repository's line; `again` after it was handed a fix. */
+  | { step: 'queued'; position: number; again?: boolean }
+  /** Landing with other threads in one batch, by their titles. */
+  | { step: 'merging'; with?: string[] }
+  | { step: 'regenerating' | 'ci' | 'bisecting' | 'landing' }
+  /** A check under way, named by its command when known. */
+  | { step: 'checking'; command?: string }
+  /** How a check ended, with the end of its log when it failed. */
+  | { step: 'check'; command: string; ok: boolean; output?: string }
+  | { step: 'landed'; branch: string; commit: string; pushed: boolean; settled?: string[] }
+  /** Went back to the thread: a conflict in `files`, or the failing `command`. */
+  | { step: 'returned'; reason: 'conflict' | 'checks'; files?: string[]; command?: string }
+  | { step: 'blocked'; reason: string }
+  /** Landed, so Ramu moved the thread to Done. */
+  | { step: 'done' }
+
 /** Where a thread waits in its repository's line to deliver, as the thread shows it. */
 export interface DeliveryPlace {
   /** 1 is delivering now. */

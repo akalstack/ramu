@@ -144,6 +144,8 @@ export type TranscriptItem = (
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   /** A request Ramu's chat split across projects; the card is read from the host by id. */
   | { kind: 'work-split'; id: string; splitId: string }
+  /** A delivery through the repository's line: every step so far, shown as one card where it started. */
+  | { kind: 'delivery'; id: string; entries: import('@ramu/shared/ship').DeliveryEntry[] }
   | { kind: 'review-draft'; id: string; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   | { kind: 'test-device-wait'; id: string; platform: import('@ramu/shared/testDevices').TestPlatform }
   /** A finished recording of the thread's test device or a browser tab. */

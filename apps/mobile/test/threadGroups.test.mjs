@@ -48,3 +48,18 @@ test('identities to filter by span the shown hosts by id, from two of them, and 
   assert.equal(identityOfProject(snapshots, 'c', 'c:p'), undefined)
   assert.equal(identityOfProject(snapshots, 'a', 'no-project'), undefined)
 })
+
+test('a thread still delivering stays with the open threads, even when it was marked done', () => {
+  const { open, done } = splitDone([
+    { id: 'delivering', doneAt: 10, delivery: { position: 1, state: 'landing', step: 'checking' } },
+    { id: 'landed', doneAt: 20, delivery: null },
+  ])
+  assert.deepEqual(
+    open.map((thread) => thread.id),
+    ['delivering'],
+  )
+  assert.deepEqual(
+    done.map((thread) => thread.id),
+    ['landed'],
+  )
+})
