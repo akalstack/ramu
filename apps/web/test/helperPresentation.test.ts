@@ -56,6 +56,25 @@ it('keeps helper details available without offering Stop to a viewer', () => {
   expect(html).not.toContain('Stop agent A')
 })
 
+it('names the model and effort a helper runs on beside it, and nothing when they are not known', () => {
+  connection.offline = false
+  const row = (task: AgentTask) =>
+    renderToStaticMarkup(createElement(AgentTaskRow, { task, live: true, onOpen() {}, onStop() {} }))
+  expect(
+    row({
+      agentId: 'a',
+      name: 'Map auth',
+      status: 'running',
+      agentType: 'Explore',
+      model: 'claude-opus-5-5',
+      effort: 'high',
+    }),
+  ).toContain('Explore · Opus 5.5 · High')
+  const unknown = row({ agentId: 'b', name: 'Map auth', status: 'running' })
+  expect(unknown).not.toContain(' · ')
+  expect(unknown).not.toContain('Unknown')
+})
+
 it('shows several agents as one closed line that says how they stand', () => {
   connection.offline = false
   const tasks: AgentTask[] = [

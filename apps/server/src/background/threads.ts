@@ -459,7 +459,15 @@ interface HeldMessage {
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
 
-const routed = (entry: Planned) => (entry.routing ? { routing: entry.routing } : {})
+/** Why Ramu picked a started thread's model, and the model and effort it starts on, for its row on the card. */
+const routed = (entry: Planned, settings: AgentSettings) => {
+  const own = entry.settings ?? settings
+  return {
+    ...(entry.routing ? { routing: entry.routing } : {}),
+    ...(own.model ? { model: own.model } : {}),
+    ...(own.effort ? { effort: own.effort } : {}),
+  }
+}
 
 /** What the starter of a race does once every racer has reported. */
 const RACE_FOLLOW_UP =
@@ -4702,7 +4710,7 @@ ${ORCHESTRATOR_DECISIONS}`,
             title,
             projectName: entry.projectName,
             note: WAITING_FOR_THREAD,
-            ...routed(entry),
+            ...routed(entry, options.settings),
           })
           continue
         }
@@ -4723,12 +4731,12 @@ ${ORCHESTRATOR_DECISIONS}`,
             note: [WAITING_FOR_ROOM, this.waitingFor(task.id)?.detail, await this.offloadHint(entry.projectName)]
               .filter(Boolean)
               .join(' '),
-            ...routed(entry),
+            ...routed(entry, options.settings),
           })
           continue
         }
         await this.launch(task.id, start)
-        started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry) })
+        started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry, options.settings) })
       } catch (error) {
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
       }

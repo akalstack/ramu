@@ -3,6 +3,7 @@ import {
   helperActions,
   helperActive,
   helperElapsed,
+  helperModelLabel,
   helperResult,
   helperRole,
   helperStatusLabel,
@@ -76,8 +77,8 @@ export function HelperAvatar({
 
 /**
  * A helper as one quiet line, in the transcript where the main agent started it and in the agents panel: its avatar
- * with a status dot, its name, what it is doing or came back with, how long it has run, and Stop while it works. The
- * rest (host, model, effort, changes, fallbacks) is in the row's tooltip and its own panel. `wrap` lets a long name and
+ * with a status dot, its name, the model and effort it runs on when known, what it is doing or came back with, how long
+ * it has run, and Stop while it works. The rest (provider, changes, fallbacks) is in the row's tooltip and its own panel. `wrap` lets a long name and
  * result take a second line, for the panel's narrow column.
  */
 export function AgentTaskRow({
@@ -112,8 +113,11 @@ export function AgentTaskRow({
         : reportPreview(task.summary ?? '') || translate(helperStatusLabel(task))
       : result || translate(status === 'completed' ? 'Finished' : helperStatusLabel(task))
   const { role, detail: kind } = helperRole(task)
-  // A run of agents already says they are agents; only a type (Explore) or another kind of helper is named.
-  const tag = role === 'subagent' ? kind : translate(helperRole(task).label)
+  // A run of agents already says they are agents; only a type (Explore) or another kind of helper is named, then the
+  // model and effort it runs on when its provider said.
+  const tag = [role === 'subagent' ? kind : translate(helperRole(task).label), helperModelLabel(task, translate)]
+    .filter(Boolean)
+    .join(' · ')
   const tooltip = [
     task.name,
     `${offline ? `${translate('Last known')} · ` : ''}${translate(helperStatusLabel(task))}`,
@@ -146,7 +150,7 @@ export function AgentTaskRow({
             <span className={cn('min-w-0 font-medium text-foreground', wrap ? 'line-clamp-2' : 'truncate')}>
               {task.name}
             </span>
-            {tag && <span className="flex-none text-caption text-muted-foreground">{tag}</span>}
+            {tag && <span className="min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground">{tag}</span>}
           </span>
           <span className={cn('min-w-0 text-caption', tone, wrap ? 'line-clamp-2' : 'flex-1 truncate')}>
             <ActivityText active={status === 'running' && working && !waiting}>

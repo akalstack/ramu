@@ -17,10 +17,10 @@ import {
   helperActions,
   helperActive,
   helperMessageNotice,
+  helperModelLabel,
   helperStatusLabel,
   type HelperNoticeReason,
 } from '@ramu/shared/chat/helperPresentation'
-import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { transcript } from '../../../runtime/transcript'
@@ -155,8 +155,7 @@ export default function AgentScreen() {
   // What it runs on, beside its state; no tool or token counts, as the thread's own turns show none.
   const subtitle = [
     `${!online ? `${say('Last known')} · ` : ''}${say(helperStatusLabel(task))}`,
-    task.model ? modelDisplayName(task.model) : undefined,
-    task.effort,
+    helperModelLabel(task, say),
   ]
     .filter(Boolean)
     .join(' · ')

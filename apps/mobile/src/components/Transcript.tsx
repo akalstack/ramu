@@ -148,6 +148,7 @@ import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
+import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
@@ -1128,6 +1129,10 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
                     status ? say(status.label) : '',
                     thread.projectName,
                     thread.host ? say('on {0}', { '0': thread.host }) : '',
+                    helperModelLabel(
+                      { name: live?.title || thread.title, model: thread.model, effort: thread.effort },
+                      say,
+                    ),
                     thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
                   ]
                     .filter(Boolean)

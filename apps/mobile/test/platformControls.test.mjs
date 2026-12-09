@@ -6991,6 +6991,17 @@ test('several agents in the transcript start as one closed line, and a finished 
   const finished = nodes(tree).find((node) => node.props?.helper?.name === 'Find the bug')
   const row = card.render(() => finished.type(finished.props))
   assert.equal(row.props.accessibilityLabel, 'Find the bug, Completed, Found it: a stale cache. · 49s')
+  // The model and effort it ran on lead that line when its provider said them.
+  const named = card.render(() =>
+    finished.type({
+      ...finished.props,
+      helper: { ...finished.props.helper, model: 'claude-opus-5-5', effort: 'high' },
+    }),
+  )
+  assert.equal(
+    named.props.accessibilityLabel,
+    'Find the bug, Completed, Opus 5.5 · High · Found it: a stale cache. · 49s',
+  )
   card.dispose()
 })
 
@@ -11852,7 +11863,6 @@ test('a helper reads as a thread: its task as the first message, its work folded
     'expo-router': { useLocalSearchParams: () => ({ id: 'chat', agent: 'a' }) },
     'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
     '@ramu/shared/chat/agentTasks': agentTasksModule,
-    '@ramu/shared/providers/modelLabel': { modelDisplayName: (name) => name },
     '../../../runtime/transcript': { transcript: helperRows },
     '../../../runtime/turns': turnsModule,
     '../../../runtime/viewerAccess': { canWriteHost: () => true, VIEW_ONLY_WRITE_NOTICE: {} },
@@ -11897,7 +11907,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
       ['tool', undefined],
     ],
   )
-  assert.equal(find(tree, 'Header').props.subtitle, 'Working · sonnet')
+  assert.equal(find(tree, 'Header').props.subtitle, 'Working · Sonnet')
   // No loading dots, tool count or token count anywhere on the screen.
   assert.ok(!nodes(tree).some((node) => node.type === 'LoadingDots'))
   assert.ok(!texts(tree).some((text) => typeof text === 'string' && /tokens|tools/.test(text)))

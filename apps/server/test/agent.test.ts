@@ -35,6 +35,7 @@ import {
 import { fakeCodex, fakeQuery as demoQuery } from '../src/providers/fakeAgent'
 import { USER_MESSAGE_PREAMBLE } from '../src/agent/agentInstructions'
 import { answerMessage } from '@ramu/shared/chat/questions'
+import { latestTasks } from '@ramu/shared/chat/agentTasks'
 
 /** Minimal stand-in for the SDK: echoes each user message, asks permission once for the first one. */
 function fakeQuery(calls: Options[]): QueryFn {
@@ -639,6 +640,56 @@ describe('AgentService', () => {
       agentId: 'helper',
       provider: 'claude-code',
     })
+    svc.stopAll()
+  })
+
+  it('records the model a Claude sub-agent runs on, from its Agent call and then its own replies', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const reply = (uuid: string, model: string) =>
+      ({
+        type: 'assistant',
+        uuid,
+        parent_tool_use_id: 'spawn',
+        message: { id: uuid, model, content: [{ type: 'text', text: `Reply ${uuid}` }] },
+      }) as unknown as SDKMessage
+    const query: QueryFn = () => {
+      async function* run(): AsyncGenerator<SDKMessage> {
+        yield { type: 'system', subtype: 'init', session_id: 'provider-1', model: 'fake', cwd } as SDKMessage
+        yield {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: {
+            content: [
+              { type: 'tool_use', id: 'spawn', name: 'Agent', input: { description: 'Map auth', model: 'sonnet' } },
+            ],
+          },
+        } as unknown as SDKMessage
+        yield {
+          type: 'system',
+          subtype: 'task_started',
+          task_id: 'helper',
+          tool_use_id: 'spawn',
+          description: 'Map auth',
+          task_type: 'local_agent',
+        } as unknown as SDKMessage
+        await gate
+        yield reply('one', 'claude-sonnet-5-5')
+        yield reply('two', '<synthetic>')
+        yield { type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 } as SDKMessage
+      }
+      return Object.assign(run(), { interrupt: async () => undefined }) as unknown as Query
+    }
+    const svc = new AgentService(db, () => {}, query)
+    const chat = svc.start('t', scopeOf(cwd), 'Helpers', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    const helper = () => latestTasks(svc.events(chat.id)).find((task) => task.agentId === 'helper')
+    await until(() => !!helper())
+    expect(helper()).toMatchObject({ model: 'sonnet' })
+    release()
+    await until(() => svc.events(chat.id).some((event) => event.kind === 'result'))
+    expect(helper()).toMatchObject({ model: 'claude-sonnet-5-5' })
     svc.stopAll()
   })
 

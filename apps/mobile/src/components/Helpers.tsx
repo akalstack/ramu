@@ -9,6 +9,7 @@ import {
   helperCounts,
   helperElapsed,
   helperGroupStartsOpen,
+  helperModelLabel,
   helperResult,
   helperRole,
   helperRoster,
@@ -81,8 +82,9 @@ export function HelperTime({ task, online }: { task: AgentTask; online: boolean 
 }
 
 /**
- * One helper as a compact row: its model's icon, its name and how it stands on the first line; what it is doing or
- * the first line of its report, and how long it has run, on one muted line under the name. A sub-agent's role is left
+ * One helper as a compact row: its model's icon, its name and how it stands on the first line; the model and effort it
+ * runs on when known, what it is doing or the first line of its report, and how long it has run, on one muted line
+ * under the name. A sub-agent's role is left
  * to the group, which already says these are agents; only its type (Explore) or another kind of helper is named.
  * Tapping it opens the agent.
  */
@@ -105,6 +107,7 @@ function HelperRow({
   const { role, label, detail } = helperRole(helper)
   const facts = [
     role === 'subagent' ? detail && translate(language, detail) : translate(language, label),
+    helperModelLabel(helper, (text, values) => translate(language, text, values)),
     helper.status === 'running'
       ? reportPreview(helper.summary ?? '')
       : helperResult(helper) || (helper.status === 'completed' ? say('Finished') : undefined),

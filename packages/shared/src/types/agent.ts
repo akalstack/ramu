@@ -906,6 +906,9 @@ export interface StartedThread {
   note?: string
   /** The model Ramu picked for it when the agent named none: its name, the task's size and why that provider. */
   routing?: StartRouting
+  /** The model and effort it starts on, when its settings name them rather than the provider's defaults. */
+  model?: string
+  effort?: ReasoningEffort | null
   /** Tokens a thread an agent started here typically used over the last 30 days, when enough such threads finished. */
   estimate?: number
 }

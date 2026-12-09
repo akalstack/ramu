@@ -491,6 +491,7 @@ export class CursorSession implements AgentRunner {
         name: String(args.description || prompt.split('\n')[0]!.slice(0, 80) || 'Sub-agent'),
         ...(type && type.kind && type.kind !== 'unspecified' ? { agentType: String(type.name ?? type.kind) } : {}),
         ...(prompt ? { prompt } : {}),
+        ...(typeof args.model === 'string' && args.model ? { model: args.model } : {}),
         status: message.status === 'running' ? 'running' : message.status === 'error' ? 'failed' : 'completed',
         ...(report ? { summary: report } : {}),
       })

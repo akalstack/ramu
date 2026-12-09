@@ -170,6 +170,22 @@ it('shows OpenCode sub-agent calls as task cards and ignores them for other prov
   ).toBe(false)
 })
 
+it('keeps the model a sub-agent call asks for, but not a stand-in for the thread’s own', () => {
+  const agent = (model: string) =>
+    new AcpEvents(['task'])
+      .consume({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call',
+        name: 'task',
+        status: 'in_progress',
+        rawInput: { description: 'Review', prompt: 'review it', model },
+      })
+      .find((e) => e.kind === 'agent')
+  expect(agent('gpt-5.5')).toMatchObject({ model: 'gpt-5.5' })
+  expect(agent('inherit')).not.toHaveProperty('model')
+  expect(agent('default')).not.toHaveProperty('model')
+})
+
 it('recognises Cursor sub-agents by the tool named in their input', () => {
   const decoder = new AcpEvents(['task', 'subagent'])
   const call = decoder.consume({

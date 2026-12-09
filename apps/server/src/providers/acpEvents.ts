@@ -167,6 +167,7 @@ export class AcpEvents {
       typeof rawType === 'object'
         ? Object.keys(rawType ?? {}).find((key) => !['unspecified', 'custom'].includes(key))
         : rawType
+    const model = text(input.model)
     const now = Date.now()
     // The report arrives wrapped as <subagent sessionID=… state=…>…</subagent>.
     const report = contentSummary(call.content ?? [])
@@ -193,6 +194,8 @@ export class AcpEvents {
       canStop: status === 'running',
       name: text(input.description)?.trim() || before?.name || fallbackName || 'Sub-agent',
       ...(text(type) ? { agentType: type } : {}),
+      // The model the call asked for; `default` and `inherit` say only that it runs on the thread's own.
+      ...(model && !['default', 'inherit'].includes(model) ? { model } : {}),
       ...(prompt ? { prompt } : {}),
       ...(report && !launcherDone ? { summary: report } : {}),
       ...(status === 'failed' ? { error: (launcherDone ? launch?.report : report) || 'The sub-agent failed' } : {}),

@@ -182,8 +182,11 @@ export class ClaudeStreamPump {
   /** Agent tool calls in flight, by session and tool use id: what the main agent asked for, so the task it starts gets a name. */
   readonly agentCalls = new Map<
     string,
-    Map<string, { name?: string; description?: string; prompt?: string; subagentType?: string }>
+    Map<string, { name?: string; description?: string; prompt?: string; subagentType?: string; model?: string }>
   >()
+
+  /** The model each sub-agent was last recorded on, by session and agent, so its replies update it only on a change. */
+  private readonly agentModels = new Map<string, string>()
 
   async pump(id: string, query: Query): Promise<void> {
     const textStream = new ClaudeTextStream()
@@ -336,6 +339,7 @@ export class ClaudeStreamPump {
         // Sub-agent output is kept, marked with its agent, for that agent's own transcript.
         const agentId = msg.parent_tool_use_id ? this.claudeAgentId(id, msg) : undefined
         const tag = agentId ? { agentId } : {}
+        if (agentId) this.noteAgentModel(id, agentId, msg.message.model)
         for (const [index, block] of msg.message.content.entries()) {
           if (block.type === 'text' && block.text.trim())
             this.host.record(
@@ -388,6 +392,8 @@ export class ClaudeStreamPump {
                 description: str(input.description),
                 prompt: str(input.prompt),
                 subagentType: str(input.subagent_type),
+                // A family (`sonnet`) or a full id; `inherit` says only that it runs on the thread's model.
+                model: str(input.model) === 'inherit' ? undefined : str(input.model),
               })
               this.agentCalls.set(id, calls)
             }
@@ -462,6 +468,20 @@ export class ClaudeStreamPump {
     )
   }
 
+  /**
+   * A sub-agent's replies name the model that wrote them, which is what it runs on even when the Agent call named
+   * none or only a family. Only a sub-agent already recorded is updated, so a stray reply starts no helper row.
+   */
+  private noteAgentModel(id: string, agentId: string, model: unknown): void {
+    // Claude Code marks replies it wrote itself, such as an API error, as `<synthetic>`.
+    if (typeof model !== 'string' || !model || model.startsWith('<')) return
+    const key = `${id}:${agentId}`
+    if (this.agentModels.get(key) === model) return
+    if (!latestTasks(this.host.eventsOfKinds(id, ['agent'])).some((task) => task.agentId === agentId)) return
+    this.agentModels.set(key, model)
+    this.host.updateTask(id, agentId, { model })
+  }
+
   private handleTask(id: string, msg: SDKMessage): void {
     const m = msg as unknown as Record<string, any>
     if (m.type !== 'system' || typeof m.task_id !== 'string') return
@@ -476,6 +496,7 @@ export class ClaudeStreamPump {
         toolUseId: m.tool_use_id,
         name: m.description || call?.description || (agent ? 'Agent' : 'Background task'),
         agentType: m.subagent_type ?? call?.subagentType,
+        ...(agent && call?.model ? { model: call.model } : {}),
         taskType: m.task_type,
         status: 'running',
         background: !!m.is_backgrounded,
@@ -516,6 +537,7 @@ export class ClaudeStreamPump {
       const summary = isHandbackNote(m.summary)
         ? (handbackReport(this.host.eventsOfKinds(id, ['tool-use']), agentId) ?? '')
         : m.summary || undefined
+      this.agentModels.delete(`${id}:${agentId}`)
       this.host.updateTask(id, agentId, { status, summary, endedAt: Date.now(), ...usage })
     }
   }

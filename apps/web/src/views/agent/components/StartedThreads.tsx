@@ -41,6 +41,7 @@ import {
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import type {
   MessageOrigin,
   StartedThread,
@@ -182,10 +183,15 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                 .filter(Boolean)
                 .join(' · ')
             : ''
-          const where = [thread.projectName, thread.host ? t('on {0}', { '0': thread.host }) : '']
+          const name = task?.title || thread.title
+          const where = [
+            thread.projectName,
+            thread.host ? t('on {0}', { '0': thread.host }) : '',
+            helperModelLabel({ name, model: thread.model, effort: thread.effort }, t),
+          ]
             .filter(Boolean)
             .join(' · ')
-          // One line: what it is doing (or what went wrong), then where it runs; the model is on hover.
+          // One line: what it is doing (or what went wrong), then where it runs and on what; why that model is on hover.
           const reason = thread.error ? (
             <span className="text-bad">{thread.error}</span>
           ) : (
@@ -202,7 +208,7 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                     label={null}
                   />
                 }
-                title={task?.title || thread.title}
+                title={name}
                 reason={reason || undefined}
                 meta={where || undefined}
                 tooltip={[task ? t('Open thread') : '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
