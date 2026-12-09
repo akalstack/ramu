@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   REPORT_STATES,
+  reportAsk,
   reportCheckSummary,
+  reportCommit,
   reportChecks,
   reportDelivery,
   reportNeedsYou,
@@ -254,5 +256,57 @@ describe('the report card', () => {
     ).toEqual({
       message: 'It Needs a token to go on.',
     })
+  })
+})
+
+describe('a report sent while nothing was committed', () => {
+  // As an older host sent it for a branch with no commits of its own: the base's head as "landed", never pushed.
+  const waiting: ThreadReportOrigin = {
+    ...base,
+    title: 'Fix the Morning brief card',
+    outcome: 'needs-input',
+    branch: 'fix/morning-brief-chat-start-card',
+    commit: '65d5afb66fcc',
+    pushed: false,
+    landed: 'origin/main',
+    checks: [{ command: 'npx vitest run test/morningBrief.test.ts', verdict: 'running' }],
+    lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'approval', requests: 1 } },
+  }
+
+  it('claims neither landed work nor the base commit as its own', () => {
+    expect(reportDelivery(waiting, say)).toBeNull()
+    expect(reportCommit(waiting)).toBeNull()
+    expect(shortReport(waiting, say).points).toEqual([])
+    expect(shortReport(waiting, say).link).toBeUndefined()
+    // A report that says where its work is keeps its commit.
+    expect(reportCommit({ ...waiting, delivery: 'landed', pushed: true })).toBe('65d5afb66fcc')
+    expect(reportCommit({ ...waiting, delivery: 'none', pushed: true })).toBeNull()
+  })
+
+  it('names a check that neither passed nor failed instead of counting it as not known', () => {
+    expect(reportCheckSummary(waiting, say)).toEqual({ text: 'tests still running', tone: 'muted' })
+    expect(
+      reportCheckSummary(
+        {
+          ...base,
+          checks: [
+            { command: 'pnpm typecheck', verdict: 'passed' },
+            { command: 'pnpm test', verdict: 'stale' },
+            { command: 'pnpm lint', verdict: 'stale' },
+          ],
+        },
+        say,
+      ),
+    ).toEqual({ text: '1 check passed · 2 checks ran before the last edit', tone: 'warn' })
+  })
+
+  it('asks for the approval to be reviewed, and nothing once the live thread no longer waits', () => {
+    expect(reportAsk(waiting)).toBe('approval')
+    expect(reportAsk({ ...waiting, lifecycle: undefined })).toBe('input')
+    expect(reportAsk(waiting, { lifecycle: { state: 'running' } })).toBeNull()
+    expect(
+      reportAsk(base, { lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'approval', requests: 1 } } }),
+    ).toBe('approval')
+    expect(reportAsk(base)).toBeNull()
   })
 })

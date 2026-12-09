@@ -56,18 +56,22 @@ const card = (extra: Partial<WorkCard> = {}): WorkCard => ({
 const render = (value: WorkCard) =>
   renderToStaticMarkup(createElement(WorkCardView, { card: value, onChanged: () => {} }))
 
-const rows = (html: string) => html.split('h-[30px]').length - 1
+/** The card's lines under its header, each a CardLine. */
+const rows = (html: string) => html.split('min-h-5').length - 1
 
-it('leads with a header: where it runs, Reply, Stop and Open, and holds its step and checks lines empty before anything measured it', () => {
+it('leads with a header naming its project, and Reply, one Stop and Open thread in its action row, with no empty lines', () => {
   const html = render(card())
   expect(html).toContain('Fix red CI on main')
-  expect(html).toContain('MacBook · ramu')
-  for (const action of ['Reply', 'Stop', 'Open']) expect(html).toContain(action)
+  expect(html).toMatch(/<header.*>ramu<.*<\/header>/)
+  // The host is this one, so it is named only on hover.
+  expect(html).toContain('title="Ramu · Work · MacBook"')
+  const actions = html.slice(html.indexOf('data-card-actions'))
+  for (const action of ['Reply', 'Stop', 'Open thread']) expect(actions).toContain(action)
+  expect(html.match(/>Stop</g)).toHaveLength(1)
   expect(html).toContain('data-status="running"')
-  expect(html).not.toContain('h-full bg-(--run)')
-  // The strip keeps its height: the step and checks lines are drawn, empty and hidden, until there is something to say.
-  expect(rows(html)).toBe(2)
-  expect(html.match(/aria-hidden="true"><\/p>/g)?.length).toBe(2)
+  expect(html).not.toContain('h-full rounded-full bg-(--run)')
+  // Nothing measured and no step yet: no lines at all, rather than empty ones held for later.
+  expect(rows(html)).toBe(0)
 })
 
 it('once stopped, shows what it left and its checks in one line each, with no Stop', () => {

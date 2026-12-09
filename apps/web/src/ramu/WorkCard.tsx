@@ -32,6 +32,7 @@ import {
   Target,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
+import { CardActions, CardBody, CardHeader, CardLine, TranscriptCard } from '../chat/TranscriptCard'
 import { cn } from 'cn'
 import { AgentControls } from '../chat/AgentControls'
 import { notifyError } from '../chat/Notifications'
@@ -41,7 +42,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { t, useLanguage } from '../i18n'
 import { invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
-import { Menu, timeAgo } from '../Menu'
+import { Menu } from '../Menu'
 import { PendingApprovals } from '../needs-you/PendingInput'
 import { StartedThreadsActions, ThreadsStartedCard } from '../views/agent/components/StartedThreads'
 import { useComputers } from '../workspace/computers'
@@ -87,11 +88,12 @@ export function StartedThreadsEvent({ threads, taskId }: { threads: StartedThrea
       })}
       {shown.length > 0 && (
         <>
-          <div className="flex min-h-7 items-center gap-2 text-caption text-muted-foreground">
+          {/* Each card has its own Stop; Undo, which stops them and marks them done, belongs to the start itself. */}
+          <div className="mt-2 -mb-1 flex min-h-7 items-center gap-2 px-1 text-caption text-muted-foreground">
             <span className="min-w-0 flex-1 truncate">
               {shown.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': shown.length })}
             </span>
-            <StartedThreadsActions threads={shown} />
+            <StartedThreadsActions threads={shown} stop={false} />
           </div>
           <WorkCards threads={shown} />
         </>
@@ -124,27 +126,25 @@ export function WorkCards({ threads }: { threads: StartedThread[] }) {
   )
 }
 
-/** What the strip says before its host answers, or when it cannot be read: the header alone, at the strip's height. */
+/** What the card says before its host answers, or when it cannot be read: its header and one line. */
 function CardShell({ thread, note }: { thread: StartedThread; note?: string }) {
   useLanguage()
-  const where = [thread.host, thread.projectName].filter(Boolean).join(' · ')
+  const where = [thread.projectName, thread.host].filter(Boolean).join(' · ')
   return (
-    <section
-      className="overflow-hidden rounded-(--radius-m) bg-surface text-control shadow-[inset_0_0_0_1px_var(--line-2)]"
-      aria-label={thread.title}
-      data-work-card=""
-    >
-      <header className="flex h-10 min-w-0 items-center gap-2 px-3.5">
-        <StatusGlyph status={thread.error ? 'failed' : 'idle'} />
-        <strong className="min-w-0 flex-initial truncate font-semibold">{thread.title}</strong>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">{where}</span>
-      </header>
-      {/* The step and checks lines are held here too, so the strip keeps its height when the card arrives. */}
-      <p className={cn(STRIP_ROW, 'm-0', thread.error ? 'text-bad' : 'text-muted-foreground')}>
-        <span className="min-w-0 flex-1 truncate">{thread.error ?? note}</span>
-      </p>
-      <EmptyLine />
-    </section>
+    <TranscriptCard label={thread.title} className="my-0" data-work-card="">
+      <CardHeader
+        icon={<StatusGlyph status={thread.error ? 'failed' : 'idle'} label={null} />}
+        title={thread.title}
+        meta={where || undefined}
+      />
+      {(thread.error ?? note) && (
+        <CardBody>
+          <CardLine tone={thread.error ? 'bad' : 'muted'}>
+            <span className="min-w-0 truncate">{thread.error ?? note}</span>
+          </CardLine>
+        </CardBody>
+      )}
+    </TranscriptCard>
   )
 }
 
@@ -209,13 +209,11 @@ function useLiveCard(hostId: string, card: WorkCard): Pick<WorkCard, 'state' | '
   return { state: task.status, hold: task.hold ?? null, working: task.status === 'running' }
 }
 
-/** The strip's rows: a fixed 30px each, at most three, so the strip never grows (DIRECTION.md change #5). */
-const STRIP_ROW = 'flex h-[30px] min-w-0 items-center gap-2 border-t border-(--line) px-3.5 text-caption'
-
 /**
- * One thread as a fixed live strip in Ramu's chat, acting on the host it runs on: a header with its glyph, title, host
- * and project, time, Reply, Stop and Open; a progress hairline; then at most three lines, the goal, the current step and
- * the checks. A question or approval it waits on takes those lines' place and is answered here, as in the thread.
+ * One thread as a thread card in Ramu's chat, acting on the host it runs on: the sidebar's glyph, its title, project
+ * and host, and the time; a progress hairline when something was measured; then the goal, the current step and the
+ * checks, each only when it has something to say. A question or approval it waits on takes those lines' place and is
+ * answered here, as in the thread. Its actions (Start now, Reply, Stop, More) lead the action row, Open thread ends it.
  */
 export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: () => void }) {
   useLanguage()
@@ -243,14 +241,17 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
   // waits for and whether it works come from the store when it has the thread, so the strip never offers to start a
   // thread that already runs.
   const live = useLiveCard(host.id, card)
-  const task = useWorkspaceTask(host.id, card.taskId)
   const action = roomAction({ status: live.state, hold: live.hold })
   // Waiting its turn on the screen, or for room, says more than the thread's stored state; a running thread does not wait.
   const waiting = live.hold && (live.hold.kind !== 'room' || action) ? holdStatus(live.hold) : null
   const glyph = cardGlyph({ ...card, state: live.state, working: live.working })
   const progress = cardProgress({ ...card, state: live.state })
-  const where = [card.host, card.project.name || t('No project')].join(' · ')
-  const who = [ownerLabel(card.owner), card.identity?.name].filter(Boolean).join(' · ')
+  const task = useWorkspaceTask(host.id, card.taskId)
+  // Project and branch, as every thread card says where it works; the host only when it is another one.
+  const where = [card.project.name || t('No project'), task?.branch, host.isLocal ? '' : card.host]
+    .filter(Boolean)
+    .join(' · ')
+  const who = [ownerLabel(card.owner), card.identity?.name, card.host].filter(Boolean).join(' · ')
   const at = task?.lastActiveAt ?? card.lastActiveAt
   const asks = card.waiting?.requests ?? []
   const approvals = [...new Set(asks.filter((ask) => ask.kind === 'approval').map((ask) => ask.sessionId))]
@@ -267,23 +268,90 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
         ]
       : []),
   ]
+  const lines =
+    panel === 'reply' || (asks.length > 0 && !viewOnly) ? null : (
+      <StripLines card={card} working={live.working} waiting={waiting ? t(waiting.full, waiting.values) : null} />
+    )
   return (
-    <section
-      className="overflow-hidden rounded-(--radius-m) bg-surface text-control shadow-[inset_0_0_0_1px_var(--line-2)]"
-      aria-label={card.job}
-      data-work-card=""
-      data-status={glyph}
-    >
-      <header className="flex h-10 min-w-0 items-center gap-2 pr-1.5 pl-3.5">
-        <StatusGlyph status={glyph} label={waiting ? t(waiting.full, waiting.values) : undefined} />
-        <strong className="min-w-0 flex-initial truncate font-semibold" title={card.job}>
-          {card.job}
-        </strong>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground" title={who || undefined}>
-          {where}
-        </span>
-        {at !== undefined && (
-          <span className="flex-none text-caption text-muted-foreground tabular-nums">{timeAgo(at)}</span>
+    <TranscriptCard label={card.job} className="my-0" data-work-card="" data-status={glyph}>
+      <CardHeader
+        icon={<StatusGlyph status={glyph} label={waiting ? t(waiting.full, waiting.values) : undefined} />}
+        title={<span title={card.job}>{card.job}</span>}
+        meta={<span title={who || undefined}>{where}</span>}
+        at={at}
+      />
+      {/* The hairline only says what something measured: turns against the goal's limit, or the checks that passed. */}
+      {progress !== null && (
+        <div className="mx-3 mb-1.5 h-0.5 rounded-full bg-(--line)" aria-hidden="true">
+          <div className="h-full rounded-full bg-(--run)" style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+      {panel === 'reply' && card.sessionId ? (
+        <ReplyForm
+          host={card.host}
+          online={online}
+          busy={busy}
+          onCancel={() => setPanel(null)}
+          onSend={(text) =>
+            act(() => host.invoke('agent.submit', card.sessionId!, text, 'queue'), t('Reply')).then((sent) => {
+              if (sent) setPanel(null)
+              return sent
+            })
+          }
+        />
+      ) : asks.length > 0 && !viewOnly ? (
+        <div className="flex flex-col gap-1.5 px-1.5 pb-2">
+          {questions.slice(0, approvals.length ? 1 : 2).map((ask) => (
+            <AskRow
+              key={ask.requestId}
+              ask={ask}
+              busy={busy || !online}
+              onAnswer={(key, option) =>
+                void act(
+                  () => host.invoke('agent.replyQuestion', ask.sessionId, ask.requestId, { [key]: option }),
+                  t('Answer'),
+                )
+              }
+              onReply={() => setPanel('reply')}
+              onOpen={() => ws.openTask(card.taskId)}
+            />
+          ))}
+          {approvals.map((sessionId) => (
+            <PendingApprovals key={sessionId} sessionId={sessionId} elsewhere />
+          ))}
+        </div>
+      ) : (
+        lines
+      )}
+      {panel === 'change' && card.changeable && (
+        <ChangePanel
+          card={card}
+          busy={busy}
+          onCancel={() => setPanel(null)}
+          onApply={(change) =>
+            void act(() => host.invoke('threads.changeCard', card.taskId, change), t('Change')).then((done) => {
+              if (done) setPanel(null)
+            })
+          }
+        />
+      )}
+      <CardActions>
+        {!viewOnly && action && (
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={busy || !online}
+            title={t('Starts it now, even though this host is busy.')}
+            onClick={() =>
+              void act(
+                () => host.invoke('threads.startNow', card.taskId),
+                action === 'continue' ? t('Continue now') : t('Start now'),
+              )
+            }
+          >
+            <Play data-icon="inline-start" />
+            {action === 'continue' ? t('Continue now') : t('Start now')}
+          </Button>
         )}
         {!viewOnly && card.sessionId && card.state !== 'archived' && (
           <Button
@@ -306,99 +374,26 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
             {t('Stop')}
           </Button>
         )}
-        {!viewOnly && action && (
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={busy || !online}
-            title={t('Starts it now, even though this host is busy.')}
-            onClick={() =>
-              void act(
-                () => host.invoke('threads.startNow', card.taskId),
-                action === 'continue' ? t('Continue now') : t('Start now'),
-              )
-            }
-          >
-            <Play data-icon="inline-start" />
-            {action === 'continue' ? t('Continue now') : t('Start now')}
-          </Button>
-        )}
         {!viewOnly && more.length > 0 && (
           <Menu label={t('More actions')} align="end" icon={<MoreHorizontal size={14} />} items={more} />
         )}
-        <Button variant="outline" size="xs" onClick={() => ws.openTask(card.taskId)}>
-          {t('Open')}
+        <Button
+          variant="ghost"
+          size="xs"
+          className="ml-auto font-normal text-muted-foreground"
+          onClick={() => ws.openTask(card.taskId)}
+        >
+          {t('Open thread')}
           <ChevronRight data-icon="inline-end" />
         </Button>
-      </header>
-      {/* The hairline only says what something measured: turns against the goal's limit, or the checks that passed. */}
-      <div className="h-0.5 bg-(--line)" aria-hidden="true">
-        {progress !== null && <div className="h-full bg-(--run)" style={{ width: `${Math.round(progress * 100)}%` }} />}
-      </div>
-      {panel === 'reply' && card.sessionId ? (
-        <ReplyForm
-          host={card.host}
-          online={online}
-          busy={busy}
-          onCancel={() => setPanel(null)}
-          onSend={(text) =>
-            act(() => host.invoke('agent.submit', card.sessionId!, text, 'queue'), t('Reply')).then((sent) => {
-              if (sent) setPanel(null)
-              return sent
-            })
-          }
-        />
-      ) : asks.length > 0 && !viewOnly ? (
-        <>
-          {questions.slice(0, approvals.length ? 1 : 2).map((ask) => (
-            <AskRow
-              key={ask.requestId}
-              ask={ask}
-              busy={busy || !online}
-              onAnswer={(key, option) =>
-                void act(
-                  () => host.invoke('agent.replyQuestion', ask.sessionId, ask.requestId, { [key]: option }),
-                  t('Answer'),
-                )
-              }
-              onReply={() => setPanel('reply')}
-              onOpen={() => ws.openTask(card.taskId)}
-            />
-          ))}
-          {approvals.map((sessionId) => (
-            <div key={sessionId} className="border-t border-(--line) p-2">
-              <PendingApprovals sessionId={sessionId} elsewhere />
-            </div>
-          ))}
-        </>
-      ) : (
-        <StripLines card={card} working={live.working} waiting={waiting ? t(waiting.full, waiting.values) : null} />
-      )}
-      {panel === 'change' && card.changeable && (
-        <ChangePanel
-          card={card}
-          busy={busy}
-          onCancel={() => setPanel(null)}
-          onApply={(change) =>
-            void act(() => host.invoke('threads.changeCard', card.taskId, change), t('Change')).then((done) => {
-              if (done) setPanel(null)
-            })
-          }
-        />
-      )}
-    </section>
+      </CardActions>
+    </TranscriptCard>
   )
 }
 
-/** A held line: the strip keeps its step and checks lines while they have nothing to say, so it never changes height. */
-function EmptyLine() {
-  return <p className={cn(STRIP_ROW, 'm-0')} aria-hidden="true" />
-}
-
 /**
- * The strip's three lines: the goal, what the thread does now (or what it left), and its checks. The step and checks
- * lines are always drawn, empty when there is nothing to say, so a turn ending or the first check arriving moves
- * nothing beneath the strip.
+ * The card's lines: the goal, what the thread does now (or what it left), and its checks, each only when it has
+ * something to say.
  */
 function StripLines({ card, working, waiting }: { card: WorkCard; working: boolean; waiting: string | null }) {
   useLanguage()
@@ -406,104 +401,79 @@ function StripLines({ card, working, waiting }: { card: WorkCard; working: boole
   const quickFailed = !!goal?.quick && goal.quick.outcome.kind !== 'passed' && goal.quick.outcome.kind !== 'skipped'
   const unseen = card.unobserved.length
   const model = card.settings ? [card.settings.model, card.settings.access].filter(Boolean).join(' · ') : ''
+  const step = working && card.step
+  const left = !working && !waiting && (card.files.length > 0 || card.deploy)
+  const checks = card.checks.length > 0 || unseen > 0
+  if (!goal && !step && !waiting && !left && !checks) return null
   return (
-    <>
+    <CardBody>
       {goal && (
-        <p
-          className={cn(
-            STRIP_ROW,
-            'm-0',
-            goal.status === 'blocked' || goal.checked === false ? 'text-need' : 'text-muted-foreground',
-          )}
+        <CardLine
+          icon={<Target />}
+          tone={goal.status === 'blocked' || goal.checked === false ? 'warn' : 'muted'}
+          title={goal.objective}
         >
-          <Target size={13} className="flex-none" aria-hidden="true" />
           <span className="flex-none text-foreground">{t('Goal')}</span>
-          <span className="min-w-0 flex-1 truncate" title={goal.objective}>
-            {goal.objective}
-          </span>
-          <span className="flex-none">
-            {goal.status === 'active' ? '' : t(WORK_GOAL_LABELS[goal.status])}
-            {quickFailed && <span className="text-need"> · {t('Quick check failed')}</span>}
-          </span>
-        </p>
+          <span className="min-w-0 flex-1 truncate">{goal.objective}</span>
+          {goal.status !== 'active' && <span className="flex-none">{t(WORK_GOAL_LABELS[goal.status])}</span>}
+          {quickFailed && <span className="flex-none text-need">{t('Quick check failed')}</span>}
+        </CardLine>
       )}
-      {working && card.step ? (
-        <p className={cn(STRIP_ROW, 'm-0 text-muted-foreground')} role="status">
-          <SquareTerminal size={13} className="flex-none" aria-hidden="true" />
-          <span className="flex-none">{t(card.step.label)}</span>
-          {card.step.detail && (
-            <span className="min-w-0 flex-1 truncate font-mono text-foreground" title={card.step.detail}>
-              {card.step.detail}
+      {step ? (
+        <CardLine icon={<SquareTerminal />} title={card.step!.detail ?? undefined}>
+          <span className="flex-none">{t(card.step!.label)}</span>
+          {card.step!.detail && (
+            <span className="min-w-0 flex-1 truncate font-mono text-foreground">{card.step!.detail}</span>
+          )}
+        </CardLine>
+      ) : waiting ? (
+        <CardLine>
+          <span className="min-w-0 truncate">{waiting}</span>
+        </CardLine>
+      ) : left && card.files.length > 0 ? (
+        // What a stopped thread left: its files, or the deploy it asked about.
+        <CardLine icon={<FileDiff />} title={card.files.map((file) => file.path).join('\n')}>
+          <span className="flex-none">
+            {card.files.length === 1 ? t('1 file changed') : t('{count} files changed', { count: card.files.length })}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-mono">
+            {card.files
+              .slice(0, 3)
+              .map((file) => file.path)
+              .join(', ')}
+          </span>
+        </CardLine>
+      ) : left ? (
+        <CardLine icon={<Rocket />}>
+          <span className="min-w-0 truncate">{t(WORK_DEPLOY_LABELS[card.deploy!])}</span>
+        </CardLine>
+      ) : null}
+      {checks && (
+        <CardLine
+          icon={<CircleCheck />}
+          title={card.checks
+            .slice(-CHECKS_SHOWN)
+            .map((check) => `${t(WORK_CHECK_LABELS[check.verdict])}: ${check.command}`)
+            .join('\n')}
+        >
+          <span className="flex-none">{t('Checks')}</span>
+          {checkSummary(card.checks).map((part) => (
+            <span key={part.verdict} className={cn('min-w-0 shrink truncate', CHECK_TONE[part.verdict])}>
+              {t(part.label, { 0: part.count })}
+            </span>
+          ))}
+          {unseen > 0 && (
+            <span
+              className="min-w-0 shrink truncate text-need"
+              title={card.unobserved.map((claim) => t(claimLine(claim), { 0: claim.text })).join('\n')}
+            >
+              {unseen === 1 ? t('1 claim not seen') : t('{0} claims not seen', { 0: unseen })}
             </span>
           )}
-        </p>
-      ) : waiting ? (
-        <p className={cn(STRIP_ROW, 'm-0 text-muted-foreground')} role="status">
-          <span className="min-w-0 flex-1 truncate">{waiting}</span>
-        </p>
-      ) : (
-        // What a stopped thread left, held until the turn ends: its files, or the deploy it asked about.
-        !working &&
-        (card.files.length > 0 || card.deploy) && (
-          <p className={cn(STRIP_ROW, 'm-0 text-muted-foreground')}>
-            {card.files.length > 0 ? (
-              <>
-                <FileDiff size={13} className="flex-none" aria-hidden="true" />
-                <span className="flex-none">
-                  {card.files.length === 1
-                    ? t('1 file changed')
-                    : t('{count} files changed', { count: card.files.length })}
-                </span>
-                <span
-                  className="min-w-0 flex-1 truncate font-mono"
-                  title={card.files.map((file) => file.path).join('\n')}
-                >
-                  {card.files
-                    .slice(0, 3)
-                    .map((file) => file.path)
-                    .join(', ')}
-                </span>
-              </>
-            ) : (
-              <>
-                <Rocket size={13} className="flex-none" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{t(WORK_DEPLOY_LABELS[card.deploy!])}</span>
-              </>
-            )}
-          </p>
-        )
+          {model && <span className="ml-auto min-w-0 max-w-[35%] truncate">{model}</span>}
+        </CardLine>
       )}
-      {!(working && card.step) && !waiting && (working || (card.files.length === 0 && !card.deploy)) && <EmptyLine />}
-      {card.checks.length === 0 && unseen === 0 && <EmptyLine />}
-      {(card.checks.length > 0 || unseen > 0) && (
-        <p className={cn(STRIP_ROW, 'm-0')}>
-          <CircleCheck size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
-          <span className="flex-none text-muted-foreground">{t('Checks')}</span>
-          <span
-            className="flex min-w-0 flex-1 items-center gap-2 truncate"
-            title={card.checks
-              .slice(-CHECKS_SHOWN)
-              .map((check) => `${t(WORK_CHECK_LABELS[check.verdict])}: ${check.command}`)
-              .join('\n')}
-          >
-            {checkSummary(card.checks).map((part) => (
-              <span key={part.verdict} className={cn('min-w-0 shrink truncate', CHECK_TONE[part.verdict])}>
-                {t(part.label, { 0: part.count })}
-              </span>
-            ))}
-            {unseen > 0 && (
-              <span
-                className="min-w-0 shrink truncate text-need"
-                title={card.unobserved.map((claim) => t(claimLine(claim), { 0: claim.text })).join('\n')}
-              >
-                {unseen === 1 ? t('1 claim not seen') : t('{0} claims not seen', { 0: unseen })}
-              </span>
-            )}
-          </span>
-          {model && <span className="min-w-0 max-w-[35%] truncate text-muted-foreground">{model}</span>}
-        </p>
-      )}
-    </>
+    </CardBody>
   )
 }
 
@@ -523,7 +493,7 @@ function AskRow({
 }) {
   useLanguage()
   return (
-    <div className="flex min-h-[38px] min-w-0 items-center gap-2 border-t border-(--line) bg-(--need-wash) px-3.5 py-1 text-control">
+    <div className="flex min-h-[34px] min-w-0 items-center gap-2 rounded-(--radius-s) bg-(--need-wash) px-1.5 py-1 text-control">
       <span className="flex-none font-medium text-need">{t('Asks')}</span>
       <span className="min-w-0 flex-1 truncate" title={ask.title}>
         {ask.title}
@@ -597,7 +567,7 @@ function ReplyForm({
     void onSend(text.trim()).then((sent) => sent && setText(''))
   }
   return (
-    <form className="flex flex-col gap-1 border-t border-(--line) p-2" onSubmit={submit}>
+    <form className="flex flex-col gap-1 px-3 pb-2" onSubmit={submit}>
       <div className="flex items-center gap-2">
         <Input
           value={text}
@@ -645,7 +615,7 @@ function ChangePanel({
     </div>
   )
   return (
-    <div className="flex flex-col gap-2 border-t border-(--line) p-2.5">
+    <div className="flex flex-col gap-2 px-3 pb-2.5">
       {row(
         t('Project'),
         <Menu

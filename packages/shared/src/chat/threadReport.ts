@@ -2,6 +2,7 @@ import type { ReportDelivery, ThreadReportOrigin, ThreadReportOutcome } from '..
 import { ordinal, type TranslationValues } from '../i18n'
 import type { DeliveryPlace } from '../ship'
 import { checkLabelParts, claimLine, WORK_CHECK_LABELS, type WorkCheck } from '../workCards'
+import type { StatusKind } from '../tokens'
 import { landedLine, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
@@ -50,6 +51,26 @@ export interface ShortReport {
   notes: string[]
 }
 
+/**
+ * A report as far as its Git facts hold. An older host read a branch with no commits of its own by its base's head, so
+ * its report says the work landed, with the base's commit, while also saying it was never pushed. Work that landed was
+ * pushed, so such a report says nothing about where its work is or which commit is its own.
+ */
+function gitFacts(report: Report): Report {
+  if (report.delivery || !report.landed || report.pushed !== false) return report
+  const facts = { ...report }
+  delete facts.landed
+  delete facts.commit
+  delete facts.pushed
+  return facts
+}
+
+/** The thread's own commit, for the card to name; null when it committed nothing or the report cannot say. */
+export function reportCommit(report: Report): string | null {
+  const facts = gitFacts(report)
+  return facts.commit && facts.delivery !== 'none' ? facts.commit : null
+}
+
 const landedPoint = (commit: string, line: ReturnType<typeof landedLine>, say: Say) =>
   line ? { line: say(line.label, line.values), commit } : null
 
@@ -60,7 +81,8 @@ const DOUBTFUL_CHECKS: ReadonlySet<WorkCheck['verdict']> = new Set(['masked', 'n
  * The short form of a report: the result line from its lifecycle state, the pull request or commit, the points that
  * matter (pushed or not, checks passed or failed), and every warning folded into `notes`.
  */
-export function shortReport(report: Report, say: Say): ShortReport {
+export function shortReport(reported: Report, say: Say): ShortReport {
+  const report = gitFacts(reported)
   const lifecycle = report.lifecycle
   const chip = report.outcome === 'completed' && lifecycle ? lifecycleChip(lifecycle) : null
   const result =
@@ -180,6 +202,35 @@ export const REPORT_STATES: Record<ReportState, { label: string; tone: ReportTon
   waiting: { label: 'Waiting', tone: 'muted' },
 }
 
+/** Each card state as the sidebar's status glyph draws it, so a thread looks the same in the chat and the list. */
+export const REPORT_GLYPHS: Record<ReportState, StatusKind> = {
+  'needs-you': 'needs-you',
+  working: 'running',
+  done: 'done',
+  failed: 'failed',
+  waiting: 'idle',
+}
+
+/** What the person is asked for: an approval to review, or a question to answer. */
+export type ReportAsk = 'approval' | 'input'
+
+/** The action each ask is offered as, as English translation keys. */
+export const REPORT_ASK_LABELS: Record<ReportAsk, string> = {
+  approval: 'Review request',
+  input: 'Answer',
+}
+
+/**
+ * What the thread asks of the person now: from its live state where known, so a report whose wait has passed offers
+ * nothing, else from what the report said when it was sent.
+ */
+export function reportAsk(report: Report, live?: ReportLive | null): ReportAsk | null {
+  const wait = live ? live.lifecycle.waiting : report.lifecycle?.waiting
+  if (wait?.on === 'person') return wait.why === 'approval' ? 'approval' : 'input'
+  if (live) return null
+  return report.outcome === 'needs-input' ? 'input' : null
+}
+
 /** What the card knows of the thread now, where it runs on this host; a report from elsewhere has only its own. */
 export interface ReportLive {
   lifecycle: ThreadLifecycle
@@ -226,10 +277,11 @@ const DELIVERY_TONE: Record<ReportDelivery, ReportTone> = {
  * `pushed`; one without any of these has no line.
  */
 export function reportDelivery(
-  report: Report,
+  reported: Report,
   say: Say,
   live?: ReportLive | null,
 ): { state: ReportDelivery; text: string; tone: ReportTone } | null {
+  const report = gitFacts(reported)
   const delivered = live?.lifecycle.delivered
   const place = live?.delivery
   const state: ReportDelivery | undefined = place
@@ -306,9 +358,17 @@ export function reportChecks(report: Report, say: Say): ReportCheck[] {
   }))
 }
 
+/** Checks that neither passed nor failed, said by what they are: one by its name, several by how many. */
+const OPEN_CHECKS: Record<Exclude<WorkCheck['verdict'], 'passed' | 'failed'>, { one: string; many: string }> = {
+  running: { one: '{0} still running', many: '{0} checks still running' },
+  stale: { one: '{0} ran before the last edit', many: '{0} checks ran before the last edit' },
+  masked: { one: '{0} gave no result', many: '{0} checks gave no result' },
+  'no-tests': { one: '{0} ran no tests', many: '{0} checks ran no tests' },
+}
+
 /**
  * The card's one line about checks: a failure names the check ("typecheck failed", or how many failed), otherwise how
- * many passed, with any whose result is not known counted after it. Null without checks.
+ * many passed, then each kind of check that did neither in words ("tests still running"). Null without checks.
  */
 export function reportCheckSummary(report: Report, say: Say): { text: string; tone: ReportTone } | null {
   const checks = report.checks ?? []
@@ -317,12 +377,19 @@ export function reportCheckSummary(report: Report, say: Say): { text: string; to
   if (failed.length === 1) return { text: say('{0} failed', { 0: checkTitle(failed[0]!, say) }), tone: 'bad' }
   if (failed.length) return { text: say('{0} checks failed', { 0: failed.length }), tone: 'bad' }
   const passed = checks.filter((check) => check.verdict === 'passed').length
-  const other = checks.length - passed
+  const open = (Object.keys(OPEN_CHECKS) as (keyof typeof OPEN_CHECKS)[])
+    .map((verdict) => ({ verdict, each: checks.filter((check) => check.verdict === verdict) }))
+    .filter((group) => group.each.length)
   const parts = [
     passed ? (passed === 1 ? say('1 check passed') : say('{0} checks passed', { 0: passed })) : '',
-    other ? say('{0} not known', { 0: other }) : '',
+    ...open.map(({ verdict, each }) =>
+      each.length === 1
+        ? say(OPEN_CHECKS[verdict].one, { 0: checkTitle(each[0]!, say) })
+        : say(OPEN_CHECKS[verdict].many, { 0: each.length }),
+    ),
   ].filter(Boolean)
-  return { text: parts.join(' · '), tone: passed ? 'good' : 'muted' }
+  const doubtful = open.some((group) => group.verdict !== 'running')
+  return { text: parts.join(' · '), tone: doubtful ? 'warn' : passed ? 'good' : 'muted' }
 }
 
 /**
