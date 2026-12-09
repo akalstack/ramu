@@ -55,7 +55,7 @@ export const PROVIDERS: Provider[] = [
   },
 ]
 
-/** Hosting agents deploy to with each platform's own CLI or plugin, and the Git hosts Ramu works with itself. */
+/** Hosting agents deploy to with each platform's own CLI or MCP server, and the Git hosts Ramu works with itself. */
 export const SERVICES = [
   { name: 'Vercel', logo: vercelLogo, role: 'Hosting' },
   { name: 'Netlify', logo: netlifyLogo, role: 'Hosting' },

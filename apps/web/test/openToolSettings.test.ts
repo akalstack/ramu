@@ -1,0 +1,40 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { openToolSettings, toolPageOf, useToolSettingsTarget } from '../src/connectors/openToolSettings'
+
+let events: { type: string; detail: unknown }[]
+
+beforeEach(() => {
+  events = []
+  const target = new EventTarget()
+  for (const type of ['ramu:settings-close', 'ramu:section', 'ramu:tool-settings-target'])
+    target.addEventListener(type, (event) => events.push({ type, detail: (event as CustomEvent).detail }))
+  vi.stubGlobal('window', target)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+it('sends the old Settings sections for connectors, MCP servers and skills to Customize', () => {
+  expect(toolPageOf('connectors')).toBe('connectors')
+  expect(toolPageOf('connectors', 'Services')).toBe('connectors')
+  // The MCP servers search result names the connectors section with its own title.
+  expect(toolPageOf('connectors', 'MCP servers')).toBe('mcp')
+  expect(toolPageOf('mcp')).toBe('mcp')
+  expect(toolPageOf('skills')).toBe('skills')
+  for (const other of ['git', 'appearance', 'customize', undefined]) expect(toolPageOf(other)).toBeNull()
+})
+
+it('closes Settings and opens the Customize place on the asked section', () => {
+  openToolSettings('mcp', 'linear')
+  expect(events).toEqual([
+    { type: 'ramu:settings-close', detail: null },
+    { type: 'ramu:section', detail: 'customize' },
+    { type: 'ramu:tool-settings-target', detail: { section: 'mcp', item: 'linear' } },
+  ])
+})
+
+it('hands a target asked before Customize was shown to the place as it first opens', () => {
+  openToolSettings('skills')
+  const Probe = () => createElement('span', null, useToolSettingsTarget(['connectors', 'mcp', 'skills'])?.section)
+  expect(renderToStaticMarkup(createElement(Probe))).toBe('<span>skills</span>')
+})

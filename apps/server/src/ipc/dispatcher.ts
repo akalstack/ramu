@@ -11,7 +11,7 @@ import type { RuntimeHost, Services } from './types'
  * cleanup holds for commits not pushed is read again from it.
  */
 const WORKSPACE_MUTATIONS =
-  /^(git\.push|projects\.(create|addFolder|rename|setRouting|setIcon|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control)|ramuChat\.(get|topicCreate|topicUpdate|topicClose|topicReopen|topicMove|topicArrange|folderCreate|folderRename|folderDelete|startOffered))$/
+  /^(git\.push|projects\.(create|addFolder|rename|setRouting|setIcon|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control))$/
 
 /** Methods that change only a thread's own row: clients re-read the thread list, not every project and repository. */
 const THREAD_ROW_MUTATIONS = /^(tasks\.(rename|pin|done|archive)|git\.push)$/

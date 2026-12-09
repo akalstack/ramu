@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  asksPerson,
   boardColumns,
   landedLine,
   lifecycleChip,
@@ -211,6 +212,14 @@ describe('progress line and next action', () => {
         true,
       ),
     ).toBe('answer')
+    // A blocked goal waits on a reply, which resumes it; one at its turn limit continues; a paused one resumes.
+    expect(nextAction(threadLifecycle(idle, { status: 'blocked' }), true)).toBe('reply')
+    expect(nextAction(threadLifecycle(idle, { status: 'turn-limit' }), true)).toBe('continue')
+    expect(nextAction(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' }), true)).toBe('resume')
+    // The person's own pause is not asked of them: its chip is quiet, a blocked goal's is not.
+    expect(asksPerson(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' }).waiting)).toBe(false)
+    expect(lifecycleChip(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' })).tone).toBe('quiet')
+    expect(asksPerson(threadLifecycle(idle, { status: 'blocked' }).waiting)).toBe(true)
     expect(nextAction(finished, true)).toBe('review')
     expect(nextAction(finished, false)).toBeNull()
     expect(nextAction(threadLifecycle(idle, null, verified), true)).toBe('deliver')

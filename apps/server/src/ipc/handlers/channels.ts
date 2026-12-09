@@ -45,7 +45,7 @@ const update = z
   })
   .strict()
 
-/** Chat apps linked to Ramu's chat. Who may talk there decides what runs, so only the host itself changes them. */
+/** Chat apps linked to this host. Who may talk there decides what runs, so only the host itself changes them. */
 export const registerChannelHandlers: RegisterHandlers = (ctx) => {
   const service = (): ChannelService => {
     if (!ctx.channels) throw new Error('Update this host to link chat apps.')

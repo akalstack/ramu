@@ -36,6 +36,8 @@ export interface BrowserTabInfo {
   paused: boolean
   /** The person handed this tab back while no agent run was active; the thread's next run takes it over. */
   released?: boolean
+  /** When the person at the computer showing the page last clicked it while it was not theirs to use. */
+  blockedAt?: number
   /** Set aside while the host was low on memory; it loads its page again when used or shown. */
   resting?: boolean
   /** The page is laid out at the controlling phone's screen size; it returns to the default when control changes. */

@@ -35,9 +35,9 @@ const later = z.object({
 
 /** Gone quiet, Later and learned rules in Needs you: the host's own state and a few mail headers, no model call. */
 export const registerGoneQuietHandlers: RegisterHandlers = (ctx) => {
-  const { host, workspace, agents, memory, plugins, pullRequestIndex, loadPreferences, notifyAlert } = ctx
+  const { host, workspace, agents, memory, connectors, pullRequestIndex, loadPreferences, notifyAlert } = ctx
   const { threadSummaries } = threadOps(ctx)
-  const parts = () => plugins?.suiteParts(MAIL_SERVERS, null) ?? Promise.resolve([])
+  const parts = () => connectors?.suiteParts(MAIL_SERVERS, null) ?? Promise.resolve([])
   const quiet = new GoneQuiet({
     preferences: () => ({ ...DEFAULT_QUIET_UNTIL_NEEDED, ...loadPreferences().notifications.quietUntilNeeded }),
     threads: async () => {

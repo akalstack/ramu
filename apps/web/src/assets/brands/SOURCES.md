@@ -46,6 +46,5 @@ Brand marks for forges, hosting platforms, databases and services, in each brand
 | `sharepoint.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
 | `teams.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
 | `upstash.svg` | SVGL | https://upstash.com |
-| `salesforce.svg` | SVGL | https://www.salesforce.com/company/legal/intellectual/ |
 
 After adding or changing a file here, add it to `BRAND_IDS` in `packages/shared/src/brands.ts` and run `node apps/mobile/scripts/gen-assets.mjs`.

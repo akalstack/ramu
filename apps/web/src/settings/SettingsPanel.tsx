@@ -19,8 +19,6 @@ import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } fro
 import { GoalSettings } from './GoalSettings'
 import { MemoryBrowser, MemorySettings } from './MemorySettings'
 import { AdvisorSettings, PullRequestReviewSettings } from './FallbackSettings'
-import { AbilitySettings } from './AbilitySettings'
-import { MediaSettings } from './MediaSettings'
 import { DevicesAccessSettings } from './access/DevicesAccess'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
 import { updateCachedModelSets } from '../models/modelSetsCache'
@@ -32,7 +30,7 @@ import { SettingsThreadContext } from './settingsField'
 import { AccessSettings, ProviderFallbackSettings } from './AccessSettings'
 import { EnvironmentSettings, useProviderEnvironment } from './EnvironmentSettings'
 import { AppearanceSettings } from './AppearanceSettings'
-import { ChatsSettings } from './ChatsSettings'
+import { ThreadsSettings } from './ThreadsSettings'
 import { GHOST_BUTTON_CLASS, RESET_KEYS, SETTINGS_FORM_CLASS } from './constants'
 import { EditorSettings } from './EditorSettings'
 import { BrowserSettings } from './BrowserSettings'
@@ -49,8 +47,7 @@ import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
-import { FOLDED_TOOL_PAGES, openToolSettings, type ToolSettingsSection } from '../connectors/openToolSettings'
-import { CustomizeSection } from '../connectors/CustomizeSection'
+import { openToolSettings, toolPageOf } from '../connectors/openToolSettings'
 import { ChannelsSection } from '../connectors/ChannelsSection'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { RoutineSettings } from './RoutineSettings'
@@ -83,18 +80,18 @@ export function SettingsPanel({
   const app = useAppSettings()
   const [page, showPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
   useEffect(() => showPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
-  // Connectors, MCP servers, Plugins and Skills are one section with a tab each: a search result or link naming one
-  // opens its tab there.
+  // Connectors, MCP servers and Skills are the Customize place: a search result or link naming one closes Settings
+  // and opens it there.
   const setPage = (section: SettingsSection, title?: string) => {
-    if (section === 'connectors' && title === 'MCP servers') return openToolSettings('mcp')
-    if (!FOLDED_TOOL_PAGES.includes(section)) return showPage(section)
-    openToolSettings(section as ToolSettingsSection)
+    const toolPage = toolPageOf(section, title)
+    if (toolPage) return openToolSettings(toolPage)
+    showPage(section)
   }
   // The row to scroll to; a new object each time, so the same link pressed twice scrolls twice.
   const [jump, setJump] = useState<{ title: string } | undefined>(undefined)
   useEffect(() => setJump(initialTarget ? { title: initialTarget } : undefined), [initialTarget])
   const openAt = (section: SettingsSection, title: string) => {
-    setPage(section)
+    setPage(section, title)
     setJump({ title })
   }
   const openWorkModels = () => openAt('models', WORK_MODELS_TITLE)
@@ -104,8 +101,8 @@ export function SettingsPanel({
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: string; target?: string } | undefined>).detail
       const section = detail?.section && settingsSectionOf(detail.section)
-      // The window sends the folded pages (Plugins, Skills) to their tab of Connectors and skills.
-      if (!section || FOLDED_TOOL_PAGES.includes(section)) return
+      // The window sends Connectors, MCP servers and Skills to the Customize place.
+      if (!section || toolPageOf(section)) return
       setPage(section)
       setJump(detail.target ? { title: detail.target } : undefined)
     }
@@ -290,7 +287,6 @@ export function SettingsPanel({
                     {scope.primaryId === scope.currentId && <SettingsTransfer />}
                     <SettingsGroupTitle>{t('Providers')}</SettingsGroupTitle>
                     <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} />
-                    <MediaSettings onOpenAbilities={() => openAt('models', 'Abilities')} />
                   </>
                 )}
                 {page === 'remote' && <DevicesAccessSettings {...draftProps} />}
@@ -302,7 +298,6 @@ export function SettingsPanel({
                   />
                 )}
                 {page === 'chat-apps' && <ChannelsSection />}
-                {page === 'connectors' && <CustomizeSection />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'notifications' && <NotificationSettings {...draftProps} />}
                 {page === 'identities' && <IdentitySettings />}
@@ -353,7 +348,7 @@ export function SettingsPanel({
                 {page === 'review' && <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />}
                 {page === 'threads' && (
                   <>
-                    <ChatsSettings {...draftProps} />
+                    <ThreadsSettings {...draftProps} />
                     <div className={SETTINGS_FORM_CLASS}>
                       <VoiceSettings />
                     </div>
@@ -382,14 +377,6 @@ export function SettingsPanel({
                 {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
                 {page === 'models' && <ThreadModelSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
-                {page === 'models' && (
-                  <AbilitySettings
-                    value={appDraft}
-                    onChange={setAppDraft}
-                    busy={busy}
-                    onOpenMedia={() => openAt('providers', 'Media')}
-                  />
-                )}
                 {page === 'models' && (
                   <ToggleRow
                     {...draftProps}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pageServiceQuery, parseDocSource } from '../src/artifactSource'
+import { parseDocSource } from '../src/artifactSource'
 import { artifactKind, editableSource } from '../src/artifacts'
 
 it('reads a doc and says what is wrong with one that does not fit', () => {
@@ -20,18 +20,4 @@ it('lets the person type into a doc only', () => {
   const files = [{ path: 'document.md', content: '# Plan' }]
   expect(editableSource({ reference: { kind: 'doc' }, files })).toBe('# Plan')
   expect(editableSource({ reference: {}, files })).toBeNull()
-})
-
-it('takes a page query to any connector data source, with its own fields and the columns it wants', () => {
-  const query = (fields: Record<string, unknown>) => pageServiceQuery.parse({ columns: ['Time', 'Value'], ...fields })
-  expect(query({ id: 'grafana', datasource: 'prom', query: { expr: 'sum(up)' } })).toEqual({
-    id: 'grafana',
-    datasource: 'prom',
-    query: { expr: 'sum(up)' },
-    columns: ['Time', 'Value'],
-  })
-  expect(() => query({ id: 'Grafana!' })).toThrow('Name a data source such as grafana.')
-  expect(() =>
-    query({ id: 'grafana', ...Object.fromEntries(Array.from({ length: 22 }, (_, n) => [`f${n}`, n])) }),
-  ).toThrow('at most 20 fields')
 })

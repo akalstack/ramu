@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { z } from 'zod'
 import { join } from 'node:path'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -592,4 +593,93 @@ it('refuses oversized source instructions without truncating or changing the cop
   service.confirm((await service.update(original.id)).id)
   expect(() => service.copyUpdate(copy.id)).toThrow('instruction limit')
   expect(learning.skills().find((skill) => skill.id === copy.id)).toEqual(copy)
+})
+
+it('installs a skill running as its SKILL.md asks, keeps the person’s choice on update, and exports the file as it came', async () => {
+  writeFileSync(
+    join(source, 'SKILL.md'),
+    '---\nname: fixture\ndescription: A reusable test skill\nmodel: gpt-5.5\neffort: high\nread-only: true\n---\nReview it.\n',
+  )
+  const installed = service.confirm((await stage()).id)
+  expect(installed).toMatchObject({ model: 'gpt-5.5', effort: 'high', readOnly: true })
+  // Providers read their own `model` key, so the export is the SKILL.md as installed, with nothing of Ramu's added.
+  const exported = readFileSync(
+    join(learning.exportDir(null, 'claude-code', root)!, 'skills/ramu-fixture/SKILL.md'),
+    'utf8',
+  )
+  expect(exported).toContain('model: gpt-5.5')
+  expect(exported).not.toContain('readOnly')
+  expect(learning.catalog(null)[0]).toMatchObject({ model: 'gpt-5.5', effort: 'high', readOnly: true })
+  learning.setHelper(installed.id, { effort: 'low' })
+  service.confirm((await service.update(installed.id)).id)
+  const updated = learning.skills().find((skill) => skill.id === installed.id)!
+  expect(updated.effort).toBe('low')
+  expect(updated.model).toBeUndefined()
+  expect(updated.readOnly).toBeUndefined()
+  // A copy runs the same way.
+  expect(service.fork(installed.id)).toMatchObject({ effort: 'low' })
+})
+
+it('lets skill_create and skill_update set how a skill runs as a helper, checked against this host’s models', async () => {
+  type Handler = (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => Promise<any>
+  const tools: Record<string, { handler: Handler; schema: Record<string, z.ZodType> }> = {}
+  let answers: string[] = []
+  const details: (string | undefined)[] = []
+  vi.spyOn(ws, 'projectIdOf').mockReturnValue('no-project')
+  const agents = {
+    get: () => ({ taskId: 'task', cwd: root }),
+    catalog: async () => [
+      {
+        provider: 'codex',
+        models: [{ provider: 'codex', id: 'gpt-5.5', name: 'GPT-5.5', efforts: ['low', 'high'], isDefault: true }],
+      },
+    ],
+    askQuestion: async (_session: string, input: { questions: { detail?: string }[] }) => {
+      details.push(input.questions[0]!.detail)
+      return { answers: { choice: answers.shift() } }
+    },
+  } as unknown as AgentService
+  service.register(
+    {
+      registerTool: (name: string, def: { inputSchema: Record<string, z.ZodType> }, handler: Handler) =>
+        (tools[name] = { handler, schema: def.inputSchema }),
+    } as never,
+    agents,
+    'session',
+  )
+  const call = async (tool: string, args: Record<string, unknown>) => {
+    const reply = await tools[tool]!.handler(z.object(tools[tool]!.schema).parse(args), {})
+    return reply.isError ? { error: reply.content[0].text as string } : JSON.parse(reply.content[0].text)
+  }
+  const input = { name: 'reviewer', description: 'Review a change', content: 'Read every line.', scope: 'user' }
+  // The schema bounds what an agent can pass.
+  expect(z.object(tools.skill_create!.schema).safeParse({ ...input, effort: 'turbo' }).success).toBe(false)
+  expect(z.object(tools.skill_create!.schema).safeParse({ ...input, model: 'x'.repeat(121) }).success).toBe(false)
+  expect((await call('skill_create', { ...input, model: 'gemini-3' })).error).toContain('Name a model from: gpt-5.5')
+  expect((await call('skill_create', { ...input, model: 'gpt-5.5', effort: 'max' })).error).toContain('takes low, high')
+
+  answers = ['Add']
+  const made = await call('skill_create', { ...input, model: 'GPT-5.5', effort: 'high', readOnly: true })
+  expect(made).toMatchObject({ model: 'gpt-5.5', effort: 'high', readOnly: true })
+  expect(details.at(-1)).toContain('**Runs as a helper on:** gpt-5.5, high effort, read-only')
+
+  // Changing only how it runs as a helper changes the skill itself, after approval.
+  answers = ['Save']
+  expect(await call('skill_update', { id: made.id, model: 'inherit', readOnly: false })).toMatchObject({
+    id: made.id,
+    effort: 'high',
+  })
+  const saved = learning.skills().find((skill) => skill.id === made.id)!
+  expect(saved).toMatchObject({ effort: 'high', revision: 2 })
+  expect(saved.model).toBeUndefined()
+  expect(saved.readOnly).toBeUndefined()
+  // It still comes with new text, but not with a fix or an update from source.
+  answers = ['Save']
+  expect(await call('skill_update', { id: made.id, content: 'Read twice.', readOnly: true })).toMatchObject({
+    readOnly: true,
+    revision: 3,
+  })
+  expect((await call('skill_update', { id: made.id, fromSource: true, effort: 'low' })).error).toContain(
+    'one change per call',
+  )
 })

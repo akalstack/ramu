@@ -36,8 +36,8 @@ export interface Services {
   hostBrowser?: import('../browser/hostBrowser').HostBrowser
   browser?: import('../browser/desktopBroker').DesktopBrowserBroker
   getMcpConnector?: () => import('../connectors/mcp/service').McpConnectorService
-  /** Installed plugins, their credentials and the indexes they are listed in. */
-  plugins?: import('../plugins/service').PluginService
+  /** Ramu's built-in connectors: Jira, Linear, Google and Microsoft, with their keys and sign-ins. */
+  connectors?: import('../connectors/service').ConnectorService
   /** Work, personal and client identities, and which one each project acts as. */
   identities?: import('../identities/service').IdentityService
   /** The optional Ramu account: sign-in, sealed settings backups and Your hosts. */
@@ -51,14 +51,10 @@ export interface Services {
   uptime?: import('../workspace/deploy/uptime').UptimeWatches
   /** Each project's Live card, from host state. */
   liveCards?: import('../workspace/deploy/liveCards').LiveCards
-  /** The person's own API keys for media services. */
-  mediaAccounts?: import('../media/mediaAccounts').MediaAccounts
   localApps?: import('../workspace/deploy/localApp').LocalApps
   /** Each project's production database address, which a production deploy's migrations run against. */
   migrations?: import('../workspace/deploy/migrations').ProductionMigrations
   pageAi?: import('../interactive/pageAi').PageAi
-  /** Abilities: live checks per provider and calls routed to a provider that has one. */
-  abilities?: import('../agent/abilities').AbilityService
   /** Sends a page's notification to paired phones and this host's desktop. */
   notifyPage?: (page: import('@ramu/shared/artifacts').ArtifactInfo, title: string, body: string) => void
   /** Pages opened to people without Ramu, each on its own listener and tunnel. */
@@ -92,16 +88,7 @@ export interface Services {
   connectorTriggers?: import('../background/connectorTriggers').ConnectorTriggers
   pullRequestWatches?: PullRequestWatchService
   ship?: import('../background/ship').ShipService
-  /** This host's Ramu chat. */
-  ramuChat?: import('../background/ramuChat').RamuChat
-  /** Topics of Ramu's chat: topic chats beside it. */
-  ramuTopics?: import('../background/ramuTopics').RamuTopics
-  topicChanges?: import('../background/topicChanges').TopicChanges
-  /** Starts the main chat's first message once the app's own setup is done. */
-  welcomeMainChat?: () => void
-  /** Names the main chat the way chat_update does; an empty name gives it back "Main chat". */
-  renameMainChat?: (name: string) => void
-  /** Chat apps linked to Ramu's chat. */
+  /** Chat apps linked to this host, each conversation with a thread of its own. */
   channels?: import('../connectors/channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests
   pullRequestIndex?: import('../background/pullRequestIndex').PullRequestIndex
@@ -113,11 +100,11 @@ export interface Services {
   pullRequestWrites?: import('../background/pullRequestWrites').PullRequestWrites
   settingsChanges?: import('../settings/settingsChanges').SettingsChanges
   /** Tools suggested in threads from what they do. */
-  toolSuggestions?: import('../plugins/toolSuggestions').ToolSuggestions
+  toolSuggestions?: import('../toolSuggestions').ToolSuggestions
   learning?: LearningService
   memory?: MemoryService
   threads?: import('../background/threads').ThreadService
-  /** Requests across projects that Ramu's chat split into parts. */
+  /** Requests across projects that a thread split into parts. */
   workSplits?: import('../background/workSplits').WorkSplits
   rules?: RuleStore
   /** Claude Code's copies of path rules; synced whenever rules or a project's repositories change. */
@@ -126,8 +113,6 @@ export interface Services {
   notices?: NeedsYouNotices
   /** **Fix it** on a notice about a failing check or a live app that is down. */
   noticeFixes?: import('../background/noticeFixes').NoticeFixes
-  /** Sends the morning brief to paired phones, as a reminder's push goes. */
-  notifyBrief?: (id: string, title: string, body: string) => void
   /** Sends something the host saw for itself (what has gone quiet) to paired phones, as its failing checks go. */
   notifyAlert?: (alert: {
     id: string

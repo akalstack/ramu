@@ -21,9 +21,9 @@ import {
   type Task,
   type TaskPullRequest,
 } from '@ramu/shared/types'
-import type { BuiltInTracker } from '@ramu/shared/plugins'
+import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
 import type { Workspace } from '../workspace/workspace'
-import type { ConnectorIssueRow } from '../plugins/service'
+import type { ConnectorIssueRow } from '../connectors/service'
 import type { ForgeTrackerRead } from '../workspace/forge/trackerIssues'
 import { ForgeError, forgeRemoteOf, issueDetails, serviceOf } from '../workspace/forge'
 import { githubInvolvedIssues, githubRepositoryIssues } from '../workspace/forge/trackerIssues'
@@ -48,9 +48,9 @@ export interface IssueSources {
   repository(root: string, service: ForgeTracker): Promise<(ForgeTrackerRead & { name: string | null }) | null>
   /** Open GitHub issues anywhere that involve the account a checkout signs in with. */
   involved(root: string): Promise<ForgeTrackerRead | null>
-  /** Connectors that list issues; `tracker` marks Ramu's built-in Jira and Linear. */
-  connectors(): { id: string; label: string; tracker?: BuiltInTracker }[]
-  /** A connector's issues; `closed` adds a built-in tracker's recently finished ones. */
+  /** Ramu's built-in Jira and Linear connectors that are signed in. */
+  connectors(): { id: string; label: string; tracker: BuiltInTracker }[]
+  /** A connector's issues; `closed` adds its recently finished ones. */
   connectorIssues(id: string, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
 }
 
@@ -77,7 +77,7 @@ const trackerIssueKey = (taskId: string) => `tracker-issue:${taskId}`
 
 /** A built-in tracker's issue a thread was started from, for linking its pull request there. */
 export interface TrackerIssueLink {
-  /** `jira`, `linear`, or `connector:<id>` for a plugin's issue source. */
+  /** `jira` or `linear`. */
   tracker: string
   /** The tracker's name as Work → Issues shows it, for the approval card. */
   name?: string
@@ -85,7 +85,7 @@ export interface TrackerIssueLink {
   url: string
 }
 
-/** The tracker issue a thread was started from (Jira, Linear or a plugin's), or null. */
+/** The tracker issue a thread was started from (Jira or Linear), or null. */
 export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId: string): TrackerIssueLink | null {
   return workspace.getAppState<TrackerIssueLink | null>(trackerIssueKey(taskId), null)
 }
@@ -93,8 +93,7 @@ export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId
 /** The host's own sources: GitHub and GitLab through the forge sign-ins, and the installed connectors. */
 export function hostIssueSources(
   connectors: {
-    issueSources(): { id: string; label: string; tracker?: BuiltInTracker }[]
-    issues(id: string, limit: number): Promise<ConnectorIssueRow[]>
+    issueSources(): { id: string; label: string; tracker: BuiltInTracker }[]
     trackerIssues(name: BuiltInTracker, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
   } | null,
 ): IssueSources {
@@ -123,7 +122,9 @@ export function hostIssueSources(
     connectorIssues: (id, limit, closed) => {
       if (!connectors) return Promise.reject(new Error('Connectors are unavailable.'))
       const tracker = connectors.issueSources().find((source) => source.id === id)?.tracker
-      return tracker ? connectors.trackerIssues(tracker, limit, closed) : connectors.issues(id, limit)
+      return tracker
+        ? connectors.trackerIssues(tracker, limit, closed)
+        : Promise.reject(new Error(`${id} is not signed in on this host.`))
     },
   }
 }
@@ -337,8 +338,8 @@ export class IssueIndex {
       )
     }
     for (const source of this.sources.connectors()) {
-      const tracker = source.tracker ?? `connector:${source.id}`
-      trackers.set(tracker, { id: tracker, kind: source.tracker ?? 'connector', name: source.label })
+      const tracker = source.tracker
+      trackers.set(tracker, { id: tracker, kind: tracker, name: source.label })
       try {
         for (const row of await this.sources.connectorIssues(source.id, ISSUES_PER_TRACKER, closed))
           add({

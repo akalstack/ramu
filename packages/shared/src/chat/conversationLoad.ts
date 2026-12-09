@@ -1,6 +1,6 @@
 /**
- * What a conversation pane shows in place of its messages, the same on the desktop and the phone for a thread, Ramu's
- * chat and a topic. Rows already on screen always win: a kept or cached copy is shown at once and refreshed behind it.
+ * What a thread's conversation pane shows in place of its messages, the same on the desktop and the phone. Rows already
+ * on screen always win: a kept or cached copy is shown at once and refreshed behind it.
  */
 export type ConversationLoad = 'ready' | 'loading' | 'empty' | 'offline' | 'error'
 

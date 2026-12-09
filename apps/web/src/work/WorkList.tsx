@@ -1,4 +1,3 @@
-import { useQueries } from '@tanstack/react-query'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import {
@@ -11,7 +10,6 @@ import {
   GitMerge,
   GitPullRequest,
   LoaderCircle,
-  X,
   type LucideIcon,
 } from '@/icons'
 import { BOARD_LABELS, boardColumns, type BoardColumn } from '@ramu/shared/chat/threadLifecycle'
@@ -24,8 +22,6 @@ import type { Task } from '@ramu/shared/types'
 import { DropOverlay } from '@/components/drop-overlay'
 import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useWorkspace } from '../workspace/workspace'
 import { useAddProject } from '../workspace/addProject'
@@ -40,7 +36,6 @@ import type { ThreadListRow } from '../sidebar/projects/ThreadList'
 import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
 import { workSections, type WorkSection } from '../sidebar/projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from '../sidebar/projects/sidebarExpansion'
-import { selectTopic, useRamuTopics, useSelectedTopic } from '../ramu/topics'
 import { clearThreadFilters, isFiltered, useThreadFilters } from '../sidebar/threadFilters'
 import { useHostsIdentities } from '../workspace/identities'
 import { BoardRow } from '../sidebar/ThreadBoard'
@@ -55,7 +50,7 @@ const BOARD_ICONS: Record<BoardColumn, LucideIcon> = {
   verified: CircleCheck,
   delivered: GitMerge,
 }
-const LABELS: Record<WorkSection['key'], string> = { pinned: 'Pinned', ...WORK_GROUP_LABELS }
+const LABELS: Record<WorkSection['key'], string> = { pinned: 'Pinned', ...WORK_GROUP_LABELS, 'chat-apps': 'Chat apps' }
 // Each group keeps the key its state had in the thread list before, so a group the person closed stays closed.
 const SECTION_KEYS: Partial<Record<WorkSection['key'], string>> = {
   pinned: 'section:pinned',
@@ -82,16 +77,10 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
   const scoped = useScopedHosts()
   const all = useHostThreads(scoped)
   const computers = useComputers()?.computers ?? []
-  // Beside one of Ramu's topics the list follows it, on the host the topic lives on, until its chip is cleared.
-  const topicId = useSelectedTopic(host.id)
-  const topic = useRamuTopics(host.id, !!topicId && host.status !== 'offline').data?.find(
-    (entry) => entry.id === topicId,
-  )
-  const topicOf = useTopicsOfThreads(all.map((source) => source.host))
   const identitiesOf = useHostsIdentities(all.map((source) => source.host))
   const identityOf = (source: HostThreads, task: Task) =>
     identitiesOf(source.host)?.projects.find((entry) => entry.projectId === task.projectId)?.identityId
-  const sources = (topic ? all.filter((source) => source.host === host.id) : all).map((source) =>
+  const sources = all.map((source) =>
     filters.identity === null && !query
       ? source
       : {
@@ -103,7 +92,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
           ),
         },
   )
-  const listed = listedThreads(sources, filters, topic ?? null)
+  const listed = listedThreads(sources, filters)
   const sourceOf = new Map<string, HostThreads>()
   for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
   const showAll = (key: WorkGroupKey) => !tree.isExpanded(`preview:state:${key}`)
@@ -121,15 +110,14 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
   const showArchived = filters.status === 'archived' || filters.status === 'all'
   // Pull requests waiting on the person land as threads do, so they join Ready to land under the same filters.
   const scopedIds = new Set(scoped.map((entry) => entry.id))
-  const landing =
-    showActive && !topic
-      ? pullRequests.filter(
-          (row) =>
-            scopedIds.has(row.host) &&
-            (filters.project === null || row.projectName === filters.project) &&
-            (!query || matchesWords(`${row.pr.title} ${row.projectName}`, query)),
-        )
-      : []
+  const landing = showActive
+    ? pullRequests.filter(
+        (row) =>
+          scopedIds.has(row.host) &&
+          (filters.project === null || row.projectName === filters.project) &&
+          (!query || matchesWords(`${row.pr.title} ${row.projectName}`, query)),
+      )
+    : []
   const shown =
     landing.length && !sections.some((section) => section.key === 'landing') ? withLanding(sections) : sections
   // One agent on every thread would put the same mark on every row.
@@ -143,7 +131,7 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
         source={source}
         hideAgents={hideAgents}
         hideProjectIcon={filters.project !== null}
-        wide={{ topic: topic ? undefined : topicOf.get(`${source.host}:${task.id}`) }}
+        wide
         {...extra}
       />
     ) : null
@@ -167,20 +155,6 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
       onDrop={folders.onDrop}
     >
       {folders.folderOver && <DropOverlay label={t('Drop to add as a project')} />}
-      {topic && (
-        <div className="mb-1 flex min-h-7 items-center gap-1 rounded-(--radius-s) bg-fill pl-2 text-caption text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{t('Threads in {0}', { 0: topic.title })}</span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('Show all threads')}
-            title={t('Show all threads')}
-            onClick={() => selectTopic(host.id, null)}
-          >
-            <X />
-          </Button>
-        </div>
-      )}
       <ThreadSelectionScope>
         {empty && (
           <div className="empty-tasks flex flex-col items-start gap-1 px-2 py-3 text-caption text-muted-foreground">
@@ -306,27 +280,8 @@ export function WorkList({ query, pullRequests }: { query: string; pullRequests:
 /** The sections with an empty Ready to land in its place, for pull requests waiting when no thread is ready. */
 function withLanding(sections: WorkSection[]): WorkSection[] {
   const landing: WorkSection = { key: 'landing', rows: [], total: 0, hidden: 0 }
-  const idle = sections.findIndex((section) => section.key === 'idle')
+  const idle = sections.findIndex((section) => section.key === 'idle' || section.key === 'chat-apps')
   return idle < 0 ? [...sections, landing] : [...sections.slice(0, idle), landing, ...sections.slice(idle)]
-}
-
-/** Each thread's topic (its name, and its emoji when it has one) on every listed host, by `host:taskId`, for its row. */
-function useTopicsOfThreads(hosts: string[]): Map<string, { title: string; icon?: string }> {
-  const results = useQueries({
-    queries: hosts.map((host) => ({
-      queryKey: ipcQueryKeyOn(host, 'ramuChat.topics'),
-      queryFn: () => queryInvokerFor(host)('ramuChat.topics'),
-      staleTime: 30_000,
-      retry: false,
-    })),
-  })
-  const icons = new Map<string, { title: string; icon?: string }>()
-  results.forEach((result, index) => {
-    for (const topic of result.data ?? [])
-      for (const taskId of topic.threadIds)
-        icons.set(`${hosts[index]}:${taskId}`, { title: topic.title, icon: topic.icon })
-  })
-  return icons
 }
 
 /** A pull request waiting on the person, in Ready to land: laid out as Work's thread rows, opening the pull request. */

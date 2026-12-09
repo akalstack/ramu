@@ -21,8 +21,9 @@ export const SETTINGS_MENU = [
   { id: 'workflows', label: 'What Ramu can do', group: 'Work and tools', phone: true },
   { id: 'review', label: 'Review before pull requests', group: 'Work and tools', phone: true },
   { id: 'models', label: 'Models', group: 'Work and tools', phone: true },
-  { id: 'connectors', label: 'Connectors', group: 'Work and tools', phone: true },
-  { id: 'plugins', label: 'Plugins', group: 'Work and tools', phone: true },
+  // The desktop's Customize place (Connectors, MCP servers, Skills) under its old id, which links still name. The
+  // desktop leaves it and Skills out of its menu and opens them on the sidebar; the phone keeps them here.
+  { id: 'connectors', label: 'Customize', group: 'Work and tools', phone: true },
   { id: 'skills', label: 'Skills', group: 'Work and tools', phone: true },
   // Every host's projects in one list, with their menus' actions. The phone manages a project from its own menu.
   { id: 'projects', label: 'Projects', group: 'Work and tools', phone: false },

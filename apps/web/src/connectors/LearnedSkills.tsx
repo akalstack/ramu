@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DateTime } from 'luxon'
 import { BookOpen } from '@/icons'
-import type { ManagedSkill, Project } from '@ramu/shared/types'
+import type { AgentModel, ManagedSkill, Project } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { SKILL_ACTION_LABELS, skillActions } from '@ramu/shared/skillControls'
 import { Button } from '@/components/desktop-button'
@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
+import { helperFields, SkillHelperChoice } from './SkillHelperChoice'
 
 export const LEARNED_STATUSES = ['active', 'disabled', 'archived', 'all'] as const
 export type LearnedStatus = (typeof LEARNED_STATUSES)[number]
@@ -72,12 +73,14 @@ export function SkillHistory({ skill, busy, act }: { skill: ManagedSkill; busy: 
 export function LearnedSkillDetail({
   skill,
   projects,
+  models,
   busy,
   act,
   onClose,
 }: {
   skill: ManagedSkill
   projects: Project[]
+  models: AgentModel[]
   busy: string | null
   act: Act
   onClose: () => void
@@ -132,6 +135,12 @@ export function LearnedSkillDetail({
             </Button>
           ))}
         </div>
+        <SkillHelperChoice
+          value={helperFields(skill)}
+          models={models}
+          disabled={busy !== null}
+          onChange={(helper) => void act('helper', () => invoke('skills.setHelper', skill.id, helper))}
+        />
         <SkillHistory skill={skill} busy={busy} act={act} />
       </div>
     </Dialog>

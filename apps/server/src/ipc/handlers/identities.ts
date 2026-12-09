@@ -21,14 +21,11 @@ const author = identitySchema.shape.gitAuthor
 
 /** Every account connected on this host that an identity can hold. Names only; never a credential. */
 export async function identityAccounts(
-  ctx: Pick<HandlerContext, 'loadPreferences' | 'mediaAccounts' | 'getMcpConnector' | 'plugins' | 'hostBrowser'>,
+  ctx: Pick<HandlerContext, 'loadPreferences' | 'getMcpConnector' | 'connectors' | 'hostBrowser'>,
 ): Promise<IdentityAccountOption[]> {
   const options: IdentityAccountOption[] = []
-  // The slow lookups run together. Account names barely change, so a recent `gh auth status` is good enough here.
-  const [forge, media] = await Promise.all([
-    connectionSummary(false, 2 * 60_000).catch(() => null),
-    ctx.mediaAccounts?.list(false).catch(() => []) ?? [],
-  ])
+  // Account names barely change, so a recent `gh auth status` is good enough here.
+  const forge = await connectionSummary(false, 2 * 60_000).catch(() => null)
   const binaries = ctx.loadPreferences().providerBinaries
   for (const provider of AGENT_PROVIDERS) {
     const config = binaries[provider]
@@ -62,14 +59,6 @@ export async function identityAccounts(
       label: `${account.host} · ${account.login} (gh)`,
       email: null,
     })
-  for (const account of media)
-    if (account.connected)
-      options.push({
-        key: accountKey('media', account.service),
-        kind: 'media',
-        label: `${account.name} · ${account.account ?? ''}`.replace(/ · $/, ''),
-        email: null,
-      })
   if (ctx.getMcpConnector)
     for (const connection of ctx.getMcpConnector().policy.snapshot().connections)
       options.push({
@@ -78,11 +67,11 @@ export async function identityAccounts(
         label: `MCP · ${connection.name}`,
         email: null,
       })
-  for (const plugin of ctx.plugins?.list() ?? [])
+  for (const connector of ctx.connectors?.list() ?? [])
     options.push({
-      key: accountKey('plugin', plugin.id),
+      key: accountKey('plugin', connector.id),
       kind: 'plugin',
-      label: `Plugin · ${plugin.name}`,
+      label: `Connector · ${connector.label}`,
       email: null,
     })
   try {

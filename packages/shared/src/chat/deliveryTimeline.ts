@@ -53,6 +53,7 @@ const REQUESTED: Record<DeliveryRequester, string> = {
   person: 'You asked to deliver',
   thread: 'The thread asked to deliver',
   'ramu-chat': 'Ramu’s chat asked to deliver',
+  other: 'Another thread asked to deliver',
   parent: 'The thread that started it asked to deliver',
   auto: 'Goal verified, so Ramu is delivering',
 }

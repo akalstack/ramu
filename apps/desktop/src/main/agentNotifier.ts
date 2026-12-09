@@ -2,7 +2,6 @@ import { t } from './localization'
 import { Notification, type BrowserWindow } from 'electron'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { quietUntil } from '@ramu/shared/chat/noticeRouting'
-import { chatLabel, isRamuChat } from '@ramu/shared/workThreads'
 import type { AgentSessionInfo, AgentSessionState, AppPreferences, ChatGoal, Task } from '@ramu/shared/types'
 
 export type AgentNotice = {
@@ -31,8 +30,6 @@ export function createAgentNotifier(options: {
   invoke: (method: string, args?: unknown[]) => Promise<unknown>
   /** Name shown before the chat title when this is not the computer the app runs on. */
   label?: () => string
-  /** This computer's name while more than one is linked, which follows the name of Ramu's chat or one of its topics. */
-  hostName?: () => string | undefined
   /**
    * Whether the window shows the person this conversation right now. They are reading it, so no system notification
    * tells them about it, even while another app has the focus.
@@ -99,10 +96,7 @@ export function createAgentNotifier(options: {
         taskId: session.taskId,
         ...(question ? { requestId: question.slice('question:'.length), requestSessionId: sessionId } : {}),
         kind,
-        title:
-          task && isRamuChat(task)
-            ? chatLabel(task, { mainChat: t('Main chat'), host: options.hostName?.() })
-            : [options.label?.(), task?.title || session.title || t('Thread')].filter(Boolean).join(' · '),
+        title: [options.label?.(), task?.title || session.title || t('Thread')].filter(Boolean).join(' · '),
         body: t(body ?? COPY[kind]),
       }
       const win = options.window

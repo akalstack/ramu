@@ -1,4 +1,4 @@
-import { isAbilityToolCall, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
@@ -59,8 +59,6 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     }
     // Background commands use their Bash row.
     if (event.kind === 'agent' && event.taskType === 'local_bash') continue
-    // An ability row stands for its call.
-    if (event.kind === 'tool-use' && isAbilityToolCall(event)) continue
     // Questions, goals, routines and sub-agents have their own place in the chat; a failed call stays, since nothing else shows it.
     if (
       event.kind === 'tool-use' &&

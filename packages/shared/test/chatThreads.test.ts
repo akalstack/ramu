@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { chatThreadGroups, chatThreadLine, chatThreadSummary } from '../src/chat/chatThreads'
-import { chatRowStatus } from '../src/chat/threadStatus'
 import type { Task } from '../src/types/workspace'
 
 const NOW = 10 * 24 * 60 * 60 * 1000
@@ -159,18 +158,5 @@ describe('chatThreadLine', () => {
     })
     expect(chatThreadLine(task('t', { status: 'failed' }))?.label).toBe('Failed')
     expect(chatThreadLine(task('t'))).toBeNull()
-  })
-})
-
-describe('chatRowStatus', () => {
-  it('never calls a chat finished or stopped, so its row shows when it was last active', () => {
-    expect(chatRowStatus(task('chat'))).toBeNull()
-    expect(chatRowStatus(task('chat', { executionState: 'stopped' }))).toBeNull()
-  })
-
-  it('says what a chat does while it works or needs the person, its goal included', () => {
-    expect(chatRowStatus(task('chat', { status: 'running' }))?.short).toBe('Working')
-    expect(chatRowStatus(task('chat', { status: 'needs-input' }))?.short).toBe('Needs input')
-    expect(chatRowStatus(task('chat'), { status: 'active' })?.short).toBe('Goal')
   })
 })

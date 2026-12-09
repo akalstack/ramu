@@ -25,9 +25,9 @@ const followUpOf = (row: Row): ChatFollowUp => ({
 })
 
 /**
- * Follow-ups in Ramu's chat and its topics: a note the chat leaves itself for when a set of threads have all sent their
- * final report. Nothing runs on a timer: the report that completes the set carries the note, so the chat wakes once,
- * with every thread's outcome in, and acts on it.
+ * Follow-ups: a note a thread leaves itself for when a set of threads it started have all sent their final report.
+ * Nothing runs on a timer: the report that completes the set carries the note, so the thread wakes once, with every
+ * thread's outcome in, and acts on it.
  */
 export class FollowUps {
   constructor(

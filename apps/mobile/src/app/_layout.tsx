@@ -11,7 +11,6 @@ import { showError } from '../runtime/toast'
 import { Overlays } from '../components/Overlays'
 import { NeedsYouBadge } from '../components/NeedsYouBadge'
 import { ModelNewsToast } from '../components/ModelNewsToast'
-import { PluginLanguages } from '../components/PluginLanguages'
 import {
   DarkTheme,
   DefaultTheme,
@@ -39,7 +38,7 @@ import { BackgroundWorkProvider } from '../runtime/backgroundWork'
 import { NeedsYouWaitingProvider } from '../runtime/needsYouWaiting'
 import { WELCOME_DISMISSED, showWelcome } from '../runtime/pairingModel'
 import { ONBOARDING_STEP, resumesOnboarding } from '../runtime/onboardingModel'
-import { OPEN_ON_KEY, openOnOf, placeToKeep, placeToOpen } from '../runtime/openOn'
+import { OPEN_ON_KEY, isStartPath, openOnOf, placeToKeep, placeToOpen } from '../runtime/openOn'
 import { readLastPlace, saveLastPlace } from '../storage'
 
 // Deep links (and notification taps) into a sheet or chat still get the tabs underneath,
@@ -66,15 +65,16 @@ function WelcomeGate() {
     checked.current = true
     const hosts = store.computers.length
     // A first run left part way after pairing (before notifications or done) resumes where it was.
-    const resuming = resumesOnboarding(store.drafts[ONBOARDING_STEP], hosts) && path === '/'
-    const welcome = resuming || showWelcome({ hosts, dismissed: store.drafts[WELCOME_DISMISSED] === 'yes', path })
+    const resuming = resumesOnboarding(store.drafts[ONBOARDING_STEP], hosts) && isStartPath(path)
+    const welcome =
+      resuming || showWelcome({ hosts, dismissed: store.drafts[WELCOME_DISMISSED] === 'yes', start: isStartPath(path) })
     const place = welcome ? null : placeToOpen({ openOn, saved: readLastPlace(), path, hosts })
     if (!welcome && !place) return
     const frame = requestAnimationFrame(() => (place ? router.navigate(place as Href) : router.push('/welcome')))
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, when the saved state has loaded
   }, [store.ready])
-  // Kept only once the start above was decided, so the Chat tab every launch begins on does not replace the saved place.
+  // Kept only once the start above was decided, so the threads tab every launch begins on does not replace the saved place.
   useEffect(() => {
     if (openOn !== 'last' || !checked.current) return
     const place = placeToKeep(path)
@@ -121,7 +121,6 @@ function Navigator() {
       <PhoneThemeSync />
       <AccountHosts />
       <WelcomeGate />
-      <PluginLanguages />
       <ToneReader />
       <StatusBar style={statusBarStyle(c.window, scheme)} />
       <ThemeBackground />
@@ -146,8 +145,6 @@ function Navigator() {
               animation: arrivalAnimation((route.params as { started?: string } | undefined)?.started),
             })}
           />
-          <Stack.Screen name="topic/[key]" />
-          <Stack.Screen name="topic-draft" />
           <Stack.Screen name="chat/[id]/changes" />
           <Stack.Screen name="chat/[id]/file" />
           <Stack.Screen name="chat/[id]/aside" />
@@ -169,6 +166,7 @@ function Navigator() {
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pair" options={{ presentation: 'modal' }} />
           <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+          <Stack.Screen name="settings/index" />
           <Stack.Screen name="settings/[section]" />
         </Stack>
       </NavigationThemeProvider>

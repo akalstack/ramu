@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { defaultSearchDirs, defineAdapter, LONG_CONTEXT_TOKENS, npmLatest, runCli, selfUpdate } from '../adapter'
+import { defaultSearchDirs, defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
 
 export const opencodeAdapter = defineAdapter({
   id: 'opencode',
@@ -50,13 +50,6 @@ export const opencodeAdapter = defineAdapter({
   native: {
     toolScripts: true,
     toolSearch: true,
-    // OpenCode runs models from many providers, so each ability is checked on the model that suits it (the largest
-    // context for long documents, else the default) and offered only when that sample passes.
-    abilities: [
-      { ability: 'web_search', via: { tool: 'websearch' } },
-      { ability: 'long_context', via: { contextWindow: LONG_CONTEXT_TOKENS } },
-      { ability: 'vision', via: { input: 'image' } },
-    ],
   },
   // OpenCode's `skills` setting lists extra folders; it travels in the inline config, not the user's config files.
   skillsLaunch: (exportDir) => ({ configPaths: [join(exportDir, 'skills')] }),

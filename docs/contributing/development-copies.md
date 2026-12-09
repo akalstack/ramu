@@ -20,7 +20,7 @@ The installed app's service takes its profile back from a development copy, or f
 | `ramu serve` from a checkout | **Ramu Dev**, unless `RAMU_USER_DATA` is set |
 | `RAMU_USER_DATA=/path pnpm dev` | That folder |
 
-Only the installed Ramu's profile uses the **Ramu folder** in your home folder (`~/Ramu`, where Ramu's chat and threads with no project keep their files) and `~/Ramu Plugins`. Every other profile, and any run with `RAMU_FAKE_AGENT=1` or `RAMU_E2E_HEADLESS=1`, keeps them inside the profile as `<profile>/Ramu` and `<profile>/Ramu Plugins`, so test runs and screenshot scripts never add folders to your real `~/Ramu`. `RAMU_FOLDER=/path` chooses the Ramu folder explicitly, for any profile.
+Only the installed Ramu's profile uses the **Ramu folder** in your home folder (`~/Ramu`, where threads with no project keep their files). Every other profile, and any run with `RAMU_FAKE_AGENT=1` or `RAMU_E2E_HEADLESS=1`, keeps it inside the profile as `<profile>/Ramu`, so test runs and screenshot scripts never add folders to your real `~/Ramu`. `RAMU_FOLDER=/path` chooses the Ramu folder explicitly, for any profile.
 
 A development build refuses the installed Ramu's own profile, even when a terminal inside Ramu passes `RAMU_USER_DATA` on. To use that profile anyway, quit the installed Ramu first and start the build with `RAMU_ALLOW_INSTALLED_PROFILE=1`.
 

@@ -51,7 +51,7 @@ function runsElevated(command: string, depth: number): boolean {
   })
 }
 
-/** Why a command asks every time in Ramu's chat and chore threads: it runs with administrator rights. */
+/** Why a command asks every time in threads with no project: it runs with administrator rights. */
 export function administratorCommand(command: string): string | null {
   return runsElevated(command, 0) ? 'Runs with administrator rights' : null
 }

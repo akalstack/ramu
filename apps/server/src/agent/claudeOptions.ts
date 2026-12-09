@@ -1,5 +1,6 @@
-import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk'
+import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY, type CanUseTool, type Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionInfo, AppPreferences, McpConnection } from '@ramu/shared/types'
+import { HELPER_PROMPT, helperPromptTail } from './guidance'
 import { claudeMcpServers, claudeMcpEnvironment } from '../providers/claudeMcp'
 import { providerAdapter } from '../providers/adapters'
 import { providerEnvironment } from '../providers/providerBinaries'
@@ -23,6 +24,15 @@ function claudeSharedServers(
         : { command: server.transport.command, args: server.transport.args, env: server.env },
     ]),
   )
+}
+
+/**
+ * A helper's system prompt as blocks: the fixed opening, the boundary that ends what Claude may cache across sessions,
+ * then what varies. A warm spare is started with the first two and gets the rest when it is claimed.
+ */
+export function helperSystemPrompt(instructions: string): string[] {
+  const tail = helperPromptTail(instructions)
+  return [HELPER_PROMPT, SYSTEM_PROMPT_DYNAMIC_BOUNDARY, ...(tail ? [tail] : [])]
 }
 
 /** What building a chat's Claude options needs from the service. */
@@ -59,18 +69,35 @@ export function claudeLaunchOptions({
   const plugins = connection?.skillsDir
     ? (providerAdapter('claude-code').skillsLaunch?.(connection.skillsDir).plugins ?? [])
     : []
+  const ramu: NonNullable<Options['mcpServers']> = connection
+    ? {
+        ramu: {
+          type: 'http' as const,
+          url: connection.url,
+          headers: { Authorization: `Bearer ${connection.token}` },
+        },
+      }
+    : {}
   return {
     cwd: s.cwd,
-    ...(connection
+    ...(connection?.helper
       ? {
-          systemPrompt: {
-            type: 'preset' as const,
-            preset: 'claude_code' as const,
-            append: connection.instructions!,
-          },
+          // A short prompt of its own, cached across helpers up to the boundary; only Ramu's server, whatever the
+          // user, project or plugins configure.
+          systemPrompt: helperSystemPrompt(connection.instructions ?? HELPER_PROMPT),
+          mcpServers: ramu,
+          strictMcpConfig: true,
         }
-      : {}),
-    ...(connection
+      : connection
+        ? {
+            systemPrompt: {
+              type: 'preset' as const,
+              preset: 'claude_code' as const,
+              append: connection.instructions!,
+            },
+          }
+        : {}),
+    ...(connection && !connection.helper
       ? {
           mcpServers: {
             ...(claudeMcpServers(s, connection.mcpConfigDirs, env) as NonNullable<Options['mcpServers']>),
@@ -84,11 +111,7 @@ export function claudeLaunchOptions({
                   },
                 }
               : {}),
-            ramu: {
-              type: 'http' as const,
-              url: connection.url,
-              headers: { Authorization: `Bearer ${connection.token}` },
-            },
+            ...ramu,
           },
         }
       : {}),

@@ -6,6 +6,8 @@ import WebSocket from 'ws'
 const TAG = { touch: 0x03, button: 0x04, key: 0x06, scroll: 0x0b } as const
 /** HID usage for Return. */
 const RETURN_USAGE = 0x28
+/** How long a tap holds the screen, about as long as a finger does. */
+const TAP_HOLD_MS = 60
 
 export type DeviceButton = 'home' | 'back' | 'app_switcher' | 'lock'
 
@@ -32,6 +34,7 @@ export class DeviceInput {
     private readonly token: string,
     private readonly connect: (url: string, token: string) => WebSocket = (address, secret) =>
       new WebSocket(address, { headers: { authorization: `Bearer ${secret}` } }),
+    private readonly wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   ) {}
 
   private open(): Promise<WebSocket> {
@@ -65,12 +68,12 @@ export class DeviceInput {
     for (const message of messages) socket.send(message)
   }
 
-  tap(at: Fraction) {
+  /** A finger held as briefly as a real tap: controls such as switches ignore a touch that ends as it begins. */
+  async tap(at: Fraction) {
     const point = { x: clamp(at.x), y: clamp(at.y) }
-    return this.send(
-      inputMessage(TAG.touch, { type: 'begin', ...point }),
-      inputMessage(TAG.touch, { type: 'end', ...point }),
-    )
+    await this.send(inputMessage(TAG.touch, { type: 'begin', ...point }))
+    await this.wait(TAP_HOLD_MS)
+    await this.send(inputMessage(TAG.touch, { type: 'end', ...point }))
   }
 
   /** A finger drawn from one point to another in a few steps, so lists and sliders follow it. */
@@ -101,9 +104,17 @@ export class DeviceInput {
   }
 
   enter() {
+    return this.key(RETURN_USAGE)
+  }
+
+  /** A key as a hardware keyboard presses it: modifiers down, the key down and up, then the modifiers up. */
+  key(usage: number, modifiers: readonly number[] = []) {
+    const press = (type: 'down' | 'up', code: number) => inputMessage(TAG.key, { type, usage: code })
     return this.send(
-      inputMessage(TAG.key, { type: 'down', usage: RETURN_USAGE }),
-      inputMessage(TAG.key, { type: 'up', usage: RETURN_USAGE }),
+      ...modifiers.map((code) => press('down', code)),
+      press('down', usage),
+      press('up', usage),
+      ...[...modifiers].reverse().map((code) => press('up', code)),
     )
   }
 

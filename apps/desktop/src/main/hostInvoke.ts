@@ -25,7 +25,7 @@ const DOMAINS = new Set([
   'computer',
   'reviews',
   'skills',
-  'plugins',
+  'connectors',
   'identities',
   'settingsTransfer',
   'toolSync',
@@ -47,7 +47,6 @@ const DOMAINS = new Set([
   'threads',
   'deploy',
   'ci',
-  'abilities',
   'toolSuggestions',
   'testDevices',
   'ship',
@@ -62,9 +61,7 @@ const DOMAINS = new Set([
   'resources',
   // That host's disk and what Ramu holds on it; Free up space removes only what the person confirmed there.
   'storage',
-  // That host's own Ramu chat, its topics and folders, and the chat-app channels its topics talk to: Ramu's list
-  // shows and opens every connected host's chats, whose agent works on that host.
-  'ramuChat',
+  // The chat-app channels linked to that host, whose conversation threads work there.
   'channels',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
@@ -110,7 +107,7 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
 /** Operations the Settings window may run on a chosen host through `computers.settings.invoke`. */
 export const isSettingsActionAllowed = (operation: unknown): operation is string =>
   typeof operation === 'string' &&
-  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|plugins\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|livePullRequests|setLivePullRequests|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|abilities\.(check|checks|mcpTools|mediaAccounts|saveMediaKey|removeMediaKey)$|diagnostics\.(export|clear)$|telemetry\.(status|preview)$|testDevices\.status$|resources\.host$)/.test(
+  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|connectors\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|livePullRequests|setLivePullRequests|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|diagnostics\.(export|clear)$|telemetry\.(status|preview)$|testDevices\.status$|resources\.host$)/.test(
     operation,
   )
 

@@ -4,7 +4,7 @@ import { font, space } from '../theme'
 import { T } from './ui'
 
 /**
- * Title with its explanation underneath; the left half of every settings row. A list entry (a skill, a plugin) passes
+ * Title with its explanation underneath; the left half of every settings row. A list entry (a skill, a server) passes
  * its own `description`, cut to two lines so one long entry cannot fill the screen, and its states as `help`, kept
  * whole on the line below.
  */

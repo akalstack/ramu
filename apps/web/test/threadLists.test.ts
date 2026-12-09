@@ -39,6 +39,23 @@ it('gathers done threads from all projects, pinned threads and projectless threa
   ])
 })
 
+it('gathers idle chat app conversations under Chat apps, after the other sections', () => {
+  const channel = { id: 'c1', name: 'WhatsApp' }
+  const tasks = [
+    task('idle'),
+    task('chat', { projectId: NO_PROJECT, channel }),
+    task('asking', { projectId: NO_PROJECT, channel, status: 'needs-input' }),
+    // A thread a Can ask sender started in a project is ordinary work.
+    task('in-project', { channel, lastActiveAt: 2 }),
+  ]
+  const result = sections(tasks)
+  expect(Object.keys(result)).toEqual(['needs-you', 'idle', 'chat-apps'])
+  expect(result['needs-you']).toEqual(['asking'])
+  expect(result.idle).toEqual(['in-project', 'idle'])
+  expect(result['chat-apps']).toEqual(['chat'])
+  expect(Object.keys(sections([task('chat', { projectId: NO_PROJECT, channel })]))).toEqual(['chat-apps'])
+})
+
 it('returns reopened threads to active lists and supports old threads without doneAt', () => {
   const result = sidebarThreads([task('reopened', { doneAt: null }), task('legacy')])
   expect(result.active.map((entry) => entry.id)).toEqual(['reopened', 'legacy'])
@@ -128,16 +145,6 @@ it('reads a shared section as closed from its own key or any host namespace, and
   expect(sharedSectionKeys(['host:mini:section:done', 'host:mini:host'], 'section:done')).toEqual([
     'host:mini:section:done',
   ])
-})
-
-it('never lists Ramu’s chat with threads, open, done or archived', () => {
-  const chat = (status: Task['status'], doneAt: number | null = null) =>
-    task(`chat-${status}-${doneAt}`, { projectId: NO_PROJECT, kind: 'ramu-chat', status, doneAt })
-  const tasks = [task('loose', { projectId: NO_PROJECT }), chat('idle'), chat('idle', 5), chat('archived')]
-  const { active, done } = sidebarThreads(tasks)
-  expect(active.map((entry) => entry.id)).toEqual(['loose'])
-  expect(done).toEqual([])
-  expect(sections(active).idle).toEqual(['loose'])
 })
 
 it('keeps a thread that is still delivering with the open threads, even when it was marked done', () => {

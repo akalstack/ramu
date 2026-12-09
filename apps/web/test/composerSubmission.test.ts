@@ -19,8 +19,6 @@ const state = vi.hoisted(() => ({
   voicePhase: 'idle',
   voiceStop: vi.fn(),
   invoke: vi.fn(),
-  target: null as { thread: { host: string; taskId: string }; text: string } | null,
-  direct: vi.fn(),
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -95,13 +93,10 @@ vi.mock('../src/composer/ComposerSuggestions', () => ({
     hydrate: () => state.context,
     repoName: () => 'Repo',
     clearPinned: state.cleared,
-    threadTarget: () => state.target,
   }),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ task: () => undefined }) }))
 vi.mock('../src/workspace/useOpenFileLink', () => ({ useOpenFileLink: () => () => {} }))
-vi.mock('../src/ramu/useRamuMentions', () => ({ useRamuMentions: () => ({ threads: [] }) }))
-vi.mock('@ramu/shared/ramuMentions', () => ({ sendToRunningThread: state.direct, refuseFilesWithMention: () => {} }))
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
 import { Composer } from '../src/composer/Composer'
 
@@ -178,8 +173,6 @@ beforeEach(() => {
   state.pinned = [{ repoId: 'repo', path: 'login.ts' }]
   state.cleared.mockClear()
   state.invoke.mockReset()
-  state.target = null
-  state.direct.mockReset()
   vi.stubGlobal('requestAnimationFrame', () => 0)
 })
 afterEach(() => {
@@ -422,29 +415,4 @@ it('sends commit SHAs, UUIDs and code without asking', async () => {
   await settled()
   expect(submit).toHaveBeenCalledTimes(1)
   expect(guardOf(RenderComposer(submit, { value }))).toBeUndefined()
-})
-
-it('sends a message naming a running thread straight into it, with no Ramu turn', async () => {
-  const submit = vi.fn(async () => {})
-  const changed = vi.fn()
-  state.target = { thread: { host: 'mini', taskId: 't1' }, text: 'use the release scheme' }
-  send(RenderComposer(submit, { threadMentions: true, onChange: changed }))
-  await settled()
-  expect(state.direct).toHaveBeenCalledWith(
-    state.target.thread,
-    'use the release scheme',
-    expect.any(Function),
-    expect.any(Function),
-  )
-  expect(submit).not.toHaveBeenCalled()
-  expect(changed).toHaveBeenCalledWith('')
-})
-
-it('leaves a thread mention to the agent outside Ramu’s message box', async () => {
-  const submit = vi.fn(async () => {})
-  state.target = { thread: { host: 'mini', taskId: 't1' }, text: 'use the release scheme' }
-  send(RenderComposer(submit))
-  await settled()
-  expect(state.direct).not.toHaveBeenCalled()
-  expect(submit).toHaveBeenCalled()
 })

@@ -190,7 +190,7 @@ export function WorkLive({ host }: { host: string | null }) {
   )
 }
 
-/** The card as Ramu's chat shows it: what the agent read, then read again from the host while it is on screen. */
+/** The card as a thread shows it: what the agent read, then read again from the host while it is on screen. */
 export function LiveChatCard({ host, card }: { host: string; card: LiveCard }) {
   const store = useStore()
   const [current, setCurrent] = useState(card)

@@ -1,5 +1,5 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
-import { FOLDED_TOOL_PAGES } from '../connectors/openToolSettings'
+import { toolPageOf } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
 import { SettingsScopeContext, isCurrentEnvironmentSection } from './SettingsScope'
@@ -15,7 +15,6 @@ import { openFoldAround } from '@/components/settings-row'
 import {
   Archive,
   Bell,
-  Blocks,
   BookOpen,
   MessageSquare,
   MessagesSquare,
@@ -35,7 +34,6 @@ import {
   ShieldCheck,
   MonitorSmartphone,
   Plug,
-  Puzzle,
   Smartphone,
   Sparkles,
   Info,
@@ -64,7 +62,6 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   review: GitPullRequest,
   models: Layers,
   connectors: Plug,
-  plugins: Puzzle,
   skills: BookOpen,
   projects: FolderClosed,
   threads: MessageSquare,
@@ -86,16 +83,12 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 
 /**
  * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits
- * is its own page, opened from the hosts footer. Connectors, MCP servers, Plugins and Skills are one section here,
- * Connectors and skills, with a tab each, so Plugins and Skills are not pages of their own.
+ * is its own page, opened from the hosts footer. Connectors, MCP servers and Skills are the sidebar's Customize place,
+ * so search results naming them open it there.
  */
-export const SETTINGS_SECTIONS = SETTINGS_MENU.filter(
-  (entry) => entry.id !== 'usage' && !FOLDED_TOOL_PAGES.includes(entry.id),
-).map((entry) => ({
-  ...entry,
-  ...(entry.id === 'connectors' ? { label: 'Connectors and skills' } : {}),
-  Icon: entry.id === 'connectors' ? Blocks : SECTION_ICONS[entry.id],
-}))
+export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => entry.id !== 'usage' && !toolPageOf(entry.id)).map(
+  (entry) => ({ ...entry, Icon: SECTION_ICONS[entry.id] }),
+)
 export type SettingsSection = SettingsMenuId
 
 function ResultIcon({ result }: { result: SettingsSearchResult }) {

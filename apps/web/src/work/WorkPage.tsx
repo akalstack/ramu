@@ -4,7 +4,7 @@ import { listedThreads } from '@ramu/shared/threadList'
 import { groupByWork, workSummary } from '@ramu/shared/workGroups'
 import { needsYouThreadKeys } from '@ramu/shared/countBadges'
 import { pullRequestNeedsYou } from '@ramu/shared/pullRequests'
-import { Briefcase, FolderOpen } from '@/icons'
+import { FolderOpen, MessagesSquare } from '@/icons'
 import { PageHeader } from '@/components/page-header'
 import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/desktop-button'
@@ -87,7 +87,7 @@ export function WorkPage({ shown }: { shown: boolean }) {
       <PageHeader
         title={
           <>
-            <Briefcase size={16} className="flex-none text-muted-foreground" aria-hidden />
+            <MessagesSquare size={16} className="flex-none text-muted-foreground" aria-hidden />
             <h1 className="m-0 flex-none text-body font-semibold text-foreground">{t('Threads')}</h1>
             {summary && <span className="ml-1 min-w-0 truncate text-control text-muted-foreground">{summary}</span>}
           </>

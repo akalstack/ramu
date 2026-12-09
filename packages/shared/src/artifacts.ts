@@ -39,11 +39,6 @@ export interface ArtifactCapabilities {
   /** Figures the person already sees in Ramu, read-only, each source granted on its own. */
   ramu?: { purpose: string; sources: RamuDataSource[] }
   /**
-   * Data sources of installed plugins (by id, such as `grafana`) the page's code queries with the credentials saved
-   * for those plugins, read-only, each granted on its own.
-   */
-  services?: { purpose: string; services: string[] }
-  /**
    * Mail of the person's Google and Microsoft accounts, read-only: headers and snippets of a search, and one message's
    * text when the page asks for it. Each account is granted on its own.
    */
@@ -60,8 +55,7 @@ export interface ArtifactCapabilities {
 /** Ramu's own figures an artifact may read: token activity by day, thread titles and states, and pull requests. */
 export type RamuDataSource = 'activity' | 'threads' | 'pullRequests'
 
-export type ArtifactCapability =
-  'records' | 'ai' | 'camera' | 'notify' | 'folder' | 'ramu' | 'services' | 'mail' | 'calendar'
+export type ArtifactCapability = 'records' | 'ai' | 'camera' | 'notify' | 'folder' | 'ramu' | 'mail' | 'calendar'
 
 /** What the person allowed. A capability the artifact declares and is not granted fails with a clear error. */
 export interface ArtifactGrants {
@@ -74,8 +68,6 @@ export interface ArtifactGrants {
   folder?: boolean
   /** The Ramu data sources allowed, or false when the person said no. */
   ramu?: RamuDataSource[] | false
-  /** The data sources allowed, by id, or false when the person said no. */
-  services?: string[] | false
   /** The mail accounts allowed, by connector id, or false when the person said no. */
   mail?: string[] | false
   /** The calendar accounts allowed, by connector id, or false when the person said no. */
@@ -284,7 +276,6 @@ export function declaredCapabilities(capabilities: ArtifactCapabilities): Artifa
   if (capabilities.notify) list.push('notify')
   if (capabilities.folder) list.push('folder')
   if (capabilities.ramu?.sources.length) list.push('ramu')
-  if (capabilities.services?.services.length) list.push('services')
   if (capabilities.mail) list.push('mail')
   if (capabilities.calendar) list.push('calendar')
   return list

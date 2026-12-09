@@ -12,5 +12,4 @@ it('offers the writing and background models as single settings, so the phone ca
   expect(paths).toContain('commitModel')
   expect(paths).toContain('intelligence.maintenanceModel')
   expect(paths).toContain('modelCatalogLookups')
-  expect(paths).toContain('hostDescription')
 })

@@ -12,8 +12,7 @@ export interface Alert {
 
 /**
  * Opens what an alert is about, the same way from a system notification, its toast and its row in the inbox: brings its
- * host on screen and shows the conversation on its own screen (Ramu's chat and topics on the Ramu page, a thread in
- * Threads) at the request it asks about, then clears its notice on that host, which takes its banner, its row and the
+ * host on screen and shows its thread in Threads at the request it asks about, then clears its notice on that host, which takes its banner, its row and the
  * unread mark with it on every device.
  */
 export function openAlert(

@@ -7,7 +7,7 @@ import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '
 import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import { describeRamuTool, isAbilityToolCall, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem } from './types'
 import type { OutboxItem } from './store'
@@ -189,8 +189,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...noteTitle('Routine created: {0}', { 0: e.routine.name }),
         ...(e.routine.state === 'paused' ? { detail: 'Paused', detailIsCopy: true as const } : {}),
       })
-    else if (e.kind === 'topic-moved')
-      items.push({ kind: 'note', id, topicId: e.topicId, ...noteTitle('Moved to the topic “{0}”.', { 0: e.title }) })
     else if (e.kind === 'thread-archived')
       items.push({
         kind: 'note',
@@ -211,13 +209,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       })
     else if (e.kind === 'thread-room-started')
       items.push({ kind: 'note', id, ...noteTitle('“{0}” started.', { 0: e.title }) })
-    else if (e.kind === 'topic-closed')
-      items.push({
-        kind: 'note',
-        id,
-        ...noteTitle('Closed the topic “{0}”.', { 0: e.title }),
-        ...(e.threads.length ? { detail: e.threads.map((thread) => thread.title).join('\n') } : {}),
-      })
     else if (e.kind === 'user')
       items.push({
         kind: 'user',
@@ -257,8 +248,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'inline-ui') {
       if (!e.surface.deleted && cards.get(e.surface.surfaceId) === e.surface)
         items.push({ kind: 'inline-ui', id, surface: e.surface })
-    } else if (e.kind === 'ability') items.push({ kind: 'ability', id, call: e.call })
-    else if (e.kind === 'threads-started') items.push({ kind: 'threads', id, threads: e.threads })
+    } else if (e.kind === 'threads-started') items.push({ kind: 'threads', id, threads: e.threads })
     else if (e.kind === 'live') items.push({ kind: 'live', id, card: e.card })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'work-split') items.push({ kind: 'work-split', id, splitId: e.splitId })
@@ -271,7 +261,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'test-device-wait') items.push({ kind: 'test-device-wait', id, platform: e.platform })
     else if (e.kind === 'recording') items.push({ kind: 'recording', id, recording: e.recording })
     else if (e.kind === 'settings-change') items.push({ kind: 'settings-change', id, cardId: e.cardId })
-    else if (e.kind === 'topic-change') items.push({ kind: 'topic-change', id, cardId: e.cardId })
     else if (e.kind === 'tool-suggestion') items.push({ kind: 'tool-suggestion', id, cardId: e.cardId })
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
@@ -323,8 +312,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       const failedCall = result ? result.isError : e.status === 'failed'
       // As on desktop, a question, goal, routine or sub-agent call has its own place in the chat; a failed one stays.
       if (ramuToolHasOwnUi(e) && !failedCall) return
-      // An ability call's own row stands for it, refusals included.
-      if (isAbilityToolCall(e)) return
       const call = ramuTool(e)
       const ramu = call ? describeRamuTool(call, result?.summary) : undefined
       // As on desktop, file tools say only the file's name (and an edit its +/- lines) until opened.

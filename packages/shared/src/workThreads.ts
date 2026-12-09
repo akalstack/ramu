@@ -14,35 +14,6 @@ export interface HostThread {
   task: Task
 }
 
-/** Ramu's chat is a thread under the hood, but it is the Ramu page, never a row in a thread list. */
-export const isRamuChat = (task: Pick<Task, 'kind'>) => task.kind === 'ramu-chat'
-
-/** Ramu's main chat: the one Ramu chat that is no topic's. */
-export const isMainChat = (task: Pick<Task, 'kind' | 'topic'>) => isRamuChat(task) && !task.topic
-
-/**
- * What a chat is called where it is announced: a notification, Needs you, the inbox. Ramu's main chat is `mainChat`
- * whatever its host titled it (an older host calls it "Ramu"), and a topic's chat is its topic. Both live on one host,
- * so `host` (given when more than one host is linked) follows their name. Any other thread keeps its title.
- */
-/** Names the main chat had by default; any other title is one the person gave it. */
-const DEFAULT_MAIN_CHAT_TITLES = new Set(['Main chat', 'Ramu'])
-
-/** The main chat's own name when the person gave it one, else null so the caller shows the translated default. */
-export function mainChatTitle(tasks: Pick<Task, 'kind' | 'topic' | 'title'>[]): string | null {
-  const main = tasks.find((task) => isRamuChat(task) && !task.topic)
-  return main && !DEFAULT_MAIN_CHAT_TITLES.has(main.title) ? main.title : null
-}
-
-export function chatLabel(
-  task: Pick<Task, 'kind' | 'topic' | 'title'>,
-  { mainChat, host }: { mainChat: string; host?: string },
-): string {
-  if (!isRamuChat(task)) return task.title
-  const name = task.topic ? task.topic.title || task.title : (mainChatTitle([task]) ?? mainChat)
-  return host ? `${name} · ${host}` : name
-}
-
 /** The id of the thread that started `task` on the same host, if any; another host's thread is listed apart. */
 export const parentThreadId = (task: Pick<Task, 'startedFrom'>) =>
   task.startedFrom && !task.startedFrom.host && task.startedFrom.taskId ? task.startedFrom.taskId : undefined
@@ -57,8 +28,7 @@ const parentOf = (task: Task, lookup: (taskId: string) => Task | undefined) => {
 }
 
 /**
- * Who started `task`: a routine's run, a channel's Can ask sender, Ramu (its chat, or an agent whose thread is gone), or
- * the person. A thread another thread started belongs to whoever started that one, so a review sits with the work it
+ * Who started `task`: a routine's run, a channel's Can ask sender, Ramu (an agent whose thread is gone), or the person. A thread another thread started belongs to whoever started that one, so a review sits with the work it
  * reviews.
  */
 export function threadStarter(task: Task, lookup: (taskId: string) => Task | undefined): ThreadStarter {
@@ -70,7 +40,6 @@ export function threadStarter(task: Task, lookup: (taskId: string) => Task | und
     if (!current.startedFrom) return { kind: 'you' }
     const parent = parentOf(current, lookup)
     if (!parent || seen.has(parent.id)) return { kind: 'ramu' }
-    if (isRamuChat(parent)) return { kind: 'ramu' }
     seen.add(current.id)
     current = parent
   }
@@ -141,17 +110,4 @@ export function nestUnderParents<T>(
 export function oneAgentForAll(tasks: readonly Pick<Task, 'providers'>[]): boolean {
   const agents = new Set(tasks.flatMap((task) => task.providers ?? []))
   return agents.size <= 1
-}
-
-/**
- * The threads listed beside a Ramu chat: Everything (null) lists every thread, a topic only the threads it started or
- * that were moved into it.
- */
-export function threadsOfTopic<T extends Pick<Task, 'id'>>(
-  tasks: readonly T[],
-  topic: { threadIds: readonly string[] } | null,
-): T[] {
-  if (!topic) return [...tasks]
-  const own = new Set(topic.threadIds)
-  return tasks.filter((task) => own.has(task.id))
 }

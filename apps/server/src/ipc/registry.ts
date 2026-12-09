@@ -16,7 +16,7 @@ import { registerCiHandlers } from './handlers/ci'
 import { registerShipHandlers } from './handlers/ship'
 import { registerGitHandlers } from './handlers/git'
 import { registerMemoryHandlers } from './handlers/memory'
-import { registerPluginHandlers } from './handlers/plugins'
+import { registerConnectorHandlers } from './handlers/connectors'
 import { registerIdentityHandlers } from './handlers/identities'
 import { registerSettingsTransferHandlers } from './handlers/settingsTransfer'
 import { registerToolSyncHandlers } from './handlers/toolSync'
@@ -37,7 +37,7 @@ import { registerRuleHandlers } from './handlers/rules'
 import { registerTerminalHandlers } from './handlers/terminals'
 import { registerUiHandlers } from './handlers/ui'
 import { registerThreadStartHandlers } from './handlers/threadStart'
-import { registerRamuChatHandlers } from './handlers/ramuChat'
+import { registerThreadCardHandlers } from './handlers/threadCards'
 import { registerChannelHandlers } from './handlers/channels'
 import { registerWorkspaceHandlers } from './handlers/workspace'
 import { registerCleanupHandlers } from './handlers/cleanup'
@@ -105,14 +105,14 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerDeployHandlers(ctx),
     registerCiHandlers(ctx),
     registerShipHandlers(ctx),
-    registerRamuChatHandlers(ctx),
+    registerThreadCardHandlers(ctx),
     registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
     registerSearchHandlers(ctx),
     registerReviewHandlers(ctx),
     registerTerminalHandlers(ctx),
     registerMemoryHandlers(ctx),
-    registerPluginHandlers(ctx),
+    registerConnectorHandlers(ctx),
     registerIdentityHandlers(ctx),
     registerSettingsTransferHandlers(ctx),
     registerToolSyncHandlers(ctx),

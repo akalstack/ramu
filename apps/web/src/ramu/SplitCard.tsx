@@ -83,7 +83,7 @@ function StartNow({ taskId, how, size }: { taskId: string; how: 'start' | 'conti
   )
 }
 
-/** A request Ramu's chat split across projects, read from the host that holds it and acted on there. */
+/** A request a thread split across projects, read from the host that holds it and acted on there. */
 export function WorkSplitEvent({ splitId }: { splitId: string }) {
   const host = useHost()
   const query = useQuery({

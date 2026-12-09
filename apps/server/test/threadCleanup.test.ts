@@ -26,7 +26,7 @@ const task = (id: string, fields: Partial<Task> = {}): Task => ({
 /** A host whose threads, disk and Git state the test sets, recording what cleanup does to them. */
 function fakeHost(
   tasks: Task[],
-  options: { unsaved?: Record<string, HeldThread['reason']>; diskFree?: number[] } = {},
+  options: { unsaved?: Record<string, HeldThread['reason']>; diskFree?: number[]; lasting?: string[] } = {},
 ) {
   const state = new Map<string, unknown>()
   const unsaved = { ...options.unsaved }
@@ -38,11 +38,11 @@ function fakeHost(
   const archivedAt = new Map<string, number>()
   const host: ThreadCleanupHost = {
     threads: async () => tasks,
-    archived: () => new Set(tasks.filter((entry) => entry.status === 'archived').map((entry) => entry.id)),
     marks: () =>
       new Map(tasks.map((entry) => [entry.id, { openedAt: null, archivedAt: archivedAt.get(entry.id) ?? null }])),
     results: () => new Map(tasks.map((entry) => [entry.id, 1])),
     commandsLive: () => false,
+    lasting: (id) => !!options.lasting?.includes(id),
     unsaved: async (id) => unsaved[id] ?? null,
     markDone: (id) => {
       done.push(id)
@@ -55,7 +55,6 @@ function fakeHost(
     remove: async (id, discard) => {
       removed.push({ id, discard })
       tasks = tasks.filter((entry) => entry.id !== id)
-      return { worktrees: 1, bytes: 100 }
     },
     push: async (id) => {
       pushed.push(id)
@@ -94,6 +93,13 @@ describe('cleanup without asking', () => {
     // A person who reopens it is not overruled on the next pass.
     await cleanup.run(NOW + DAY)
     expect(fake.done).toEqual(['merged'])
+  })
+
+  it('leaves a chat app conversation’s thread alone, as it lasts as long as the conversation', async () => {
+    const fake = fakeHost([task('telegram', { doneAt: NOW - 8 * DAY })], { lasting: ['telegram'] })
+    await new ThreadCleanup(fake.host).run(NOW)
+    expect(fake.archived).toEqual([])
+    expect(fake.done).toEqual([])
   })
 
   it('holds a thread with unsaved work for Keep, Push or Discard instead of cleaning it', async () => {
@@ -137,7 +143,7 @@ describe('cleanup without asking', () => {
     expect((await cleanup.held(NOW)).map((held) => held.taskId)).toEqual(['archived', 'reopened', 'redone', 'gone'])
     const changes = fake.changes.length
 
-    // One was archived (by the person or Ramu's chat); the person reopened one and marked one done.
+    // One was archived (by the person or another thread); the person reopened one and marked one done.
     fake.update('archived', { status: 'archived' })
     fake.update('reopened', { doneAt: null })
     fake.update('redone', { doneAt: NOW })
@@ -181,10 +187,9 @@ describe('cleanup without asking', () => {
     const fake = fakeHost([task('dirty', { doneAt: NOW - 8 * DAY })], { unsaved: { dirty: 'uncommitted' } })
     const cleanup = new ThreadCleanup(fake.host)
     await cleanup.run(NOW)
-    await cleanup.discard('dirty', NOW)
+    await cleanup.discard('dirty')
     expect(fake.removed).toEqual([{ id: 'dirty', discard: true }])
     expect(await cleanup.held(NOW)).toEqual([])
-    expect(cleanup.week(NOW)).toMatchObject({ deleted: 1, worktrees: 1, bytes: 100 })
   })
 
   it('archives and deletes finished threads oldest first while the disk is below a tenth free', async () => {
@@ -203,19 +208,6 @@ describe('cleanup without asking', () => {
     expect(fake.removed.map((entry) => entry.id)).toEqual(['older', 'newer'])
     expect(fake.archived).toEqual(['archive:newer'])
     expect(fake.tasks().map((entry) => entry.id)).toEqual(['newest', 'open'])
-    expect(cleanup.week(NOW)).toMatchObject({ lowDisk: true, deleted: 2 })
-  })
-
-  it('counts the week and brings archived threads back with Undo, leaving them alone afterwards', async () => {
-    const fake = fakeHost([task('a', { doneAt: NOW - 8 * DAY }), task('b', { doneAt: NOW - 9 * DAY })])
-    const cleanup = new ThreadCleanup(fake.host)
-    await cleanup.run(NOW)
-    expect(cleanup.week(NOW)).toMatchObject({ archived: 2, undoable: 2 })
-    expect(cleanup.undo(NOW)).toBe(2)
-    expect(fake.archived.slice(2)).toEqual(['unarchive:a', 'unarchive:b'])
-    expect(cleanup.week(NOW)).toMatchObject({ undoable: 0 })
-    await cleanup.run(NOW + 30 * DAY)
-    expect(fake.archived).toHaveLength(4)
   })
 })
 

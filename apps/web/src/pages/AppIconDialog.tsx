@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { Button } from '../components/desktop-button'
-import { Input } from '../components/desktop-input'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { drawAppIcon, squarePicture } from './artifactApp'
 
-/**
- * The picture the artifact's installed app shows: one the person picks, one the host's image generation makes from
- * the artifact's name or a few words, or the artifact's emoji. Nothing changes until Save.
- */
+/** The picture the artifact's installed app shows: one the person picks, or the artifact's emoji. Nothing changes until Save. */
 export function AppIconDialog({ page, onClose }: { page: ArtifactInfo; onClose(): void }) {
   useLanguage()
   const { invoke } = useHost()
@@ -19,8 +15,7 @@ export function AppIconDialog({ page, onClose }: { page: ArtifactInfo; onClose()
   const [picture, setPicture] = useState<string | null | undefined>(page.appIcon ? undefined : null)
   const [original, setOriginal] = useState<string | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [idea, setIdea] = useState('')
-  const [busy, setBusy] = useState<'generate' | 'save' | null>(null)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -50,31 +45,22 @@ export function AppIconDialog({ page, onClose }: { page: ArtifactInfo; onClose()
     }
   }, [page.icon, picture])
 
-  const generate = () => {
-    setBusy('generate')
-    setError(null)
-    void invoke('artifacts.generateAppIcon', page.id, idea.trim() || undefined)
-      .then(setPicture)
-      .catch((e) => setError(errorText(e)))
-      .finally(() => setBusy(null))
-  }
-
   return (
     <Dialog
       title={t('App icon')}
       confirmLabel={t('Save')}
-      confirmDisabled={picture === undefined || picture === original || busy !== null}
-      busy={busy === 'save'}
+      confirmDisabled={picture === undefined || picture === original || saving}
+      busy={saving}
       error={error}
       onCancel={onClose}
       onConfirm={() => {
         if (picture === undefined) return
-        setBusy('save')
+        setSaving(true)
         setError(null)
         void invoke('artifacts.setAppIcon', page.id, picture)
           .then(onClose)
           .catch((e) => setError(errorText(e)))
-          .finally(() => setBusy(null))
+          .finally(() => setSaving(false))
       }}
     >
       <div className="flex items-start gap-4">
@@ -86,35 +72,17 @@ export function AppIconDialog({ page, onClose }: { page: ArtifactInfo; onClose()
             {t('Shown where this artifact is installed as an app. Pictures are cropped to a square.')}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
+            <Button size="sm" variant="secondary" disabled={saving} onClick={() => fileInput.current?.click()}>
               {t('Choose picture…')}
             </Button>
             {picture ? (
-              <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setPicture(null)}>
+              <Button size="sm" variant="ghost" disabled={saving} onClick={() => setPicture(null)}>
                 {t('Use emoji {0}', { 0: page.icon })}
               </Button>
             ) : null}
           </div>
         </div>
       </div>
-      <form
-        className="mt-3 flex gap-1.5"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (busy === null) generate()
-        }}
-      >
-        <Input
-          aria-label={t('What the icon should show')}
-          placeholder={t('What it should show (optional)')}
-          value={idea}
-          maxLength={500}
-          onChange={(event) => setIdea(event.target.value)}
-        />
-        <Button type="submit" size="sm" variant="secondary" disabled={busy !== null}>
-          {busy === 'generate' ? t('Making…') : t('Make with AI')}
-        </Button>
-      </form>
       <input
         ref={fileInput}
         type="file"

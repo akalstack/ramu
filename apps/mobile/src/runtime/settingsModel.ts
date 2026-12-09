@@ -122,8 +122,6 @@ export interface RowGroup {
 const choice = (values: Value[], label: (value: Value) => string): Option[] =>
   values.map((value) => ({ value, label: label(value) }))
 const count = (n: number) => String(n)
-/** The morning brief's choices; the host takes any `HH:MM`, and an agent may set another. */
-const BRIEF_TIMES = ['off', '06:00', '07:00', '08:00', '09:00', '10:00']
 /** Quiet hours start and end on the hour; a time set on the desktop to the minute is still shown as it is. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
 /** Each kind of notification, in the desktop's words. */
@@ -326,20 +324,24 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.',
           words: 'thread title name rename automatic ai',
         },
-        {
-          kind: 'text',
-          path: 'hostDescription',
-          title: 'Describe this host',
-          help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
-          words: 'host description continue another computer gpu office',
-          maxLength: 80,
-        },
+      ],
+    },
+    {
+      title: 'Starting threads',
+      rows: [
         {
           kind: 'toggle',
           path: 'threadsStartThreads',
           title: 'Let threads start threads',
-          help: "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.",
+          help: "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
           words: 'agent thread start delegate host',
+        },
+        {
+          kind: 'toggle',
+          path: 'warmHelpers',
+          title: 'Keep a helper ready',
+          help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
+          words: 'helper warm model @ start faster memory idle second opinion review',
         },
       ],
     },
@@ -373,8 +375,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: 'suggestTools',
           title: 'Suggest tools while threads run',
           help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
-          words:
-            'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
+          words: 'tool tools mcp server skill recommend recommendation suggestion suggest card integration',
         },
         {
           kind: 'toggle',
@@ -402,7 +403,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   ],
   models: [
     {
-      title: 'Model selection',
+      title: 'Choosing a model',
       rows: [
         {
           kind: 'choice',
@@ -432,6 +433,28 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
     {
+      // The desktop's group of the same name, on its Models page.
+      title: 'Models for Ramu’s own work',
+      rows: [
+        {
+          kind: 'work-model',
+          path: 'intelligence.maintenanceModel',
+          alsoSets: ['commitModel', 'titleModel', 'asideModel'],
+          title: 'Background model',
+          help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
+          words: 'background model cheap tokens learning cleanup maintenance account',
+        },
+        {
+          kind: 'work-model',
+          path: 'titleModel',
+          advanced: true,
+          title: 'Title model',
+          help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
+          words: 'thread title name rename automatic ai model account login',
+        },
+      ],
+    },
+    {
       title: 'Provider fallback',
       rows: [
         {
@@ -455,18 +478,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
             { value: 95, label: 'At 95%' },
             { value: null, label: 'Only at the limit' },
           ],
-        },
-      ],
-    },
-    {
-      title: 'Abilities',
-      rows: [
-        {
-          kind: 'toggle',
-          path: 'abilities.askBeforeOtherProvider',
-          title: 'Ask before using another provider',
-          help: 'Calls to a provider other than the thread’s wait for your approval, which shows the provider and what is sent.',
-          words: 'ability approval image search provider',
         },
       ],
     },
@@ -680,22 +691,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
         {
           kind: 'work-model',
-          path: 'titleModel',
-          advanced: true,
-          title: 'Title model',
-          help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
-          words: 'thread title name rename automatic ai model account login',
-        },
-        {
-          kind: 'work-model',
-          path: 'intelligence.maintenanceModel',
-          alsoSets: ['commitModel', 'titleModel', 'asideModel'],
-          title: 'Background model',
-          help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
-          words: 'background model cheap tokens learning cleanup maintenance account',
-        },
-        {
-          kind: 'work-model',
           path: 'intelligence.upkeepModel',
           withoutThread: true,
           title: 'Upkeep model',
@@ -717,14 +712,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   notifications: [
     {
       rows: [
-        {
-          kind: 'choice',
-          path: 'morningBrief',
-          title: 'Morning brief',
-          help: 'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
-          words: 'brief morning daily summary digest time notification',
-          options: choice(BRIEF_TIMES, (value) => (value === 'off' ? 'Off' : String(value))),
-        },
         {
           kind: 'choice',
           path: 'notifications.reachMeOn',
@@ -819,7 +806,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'agentsAtOnce',
           title: 'Agents running at once',
-          help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.',
+          help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Chat app conversation threads do not count. Automatic follows this host’s memory.',
           words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
           options: [
             { value: null, label: 'Automatic' },
@@ -900,18 +887,8 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
   },
   { section: 'connectors', title: 'MCP servers', words: 'shared tools external service connection skills' },
   { section: 'connectors', title: 'Services', words: 'connectors jira linear google microsoft gmail outlook sign in' },
-  {
-    section: 'plugins',
-    title: 'Installed plugins',
-    words: 'plugin marketplace index package integration service credential',
-  },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
-  {
-    section: 'providers',
-    title: 'Media',
-    words: 'api key video speech voice narration music sound effects gemini elevenlabs',
-  },
 ]
 
 const offered = (row: SettingRow, known: ReadonlySet<string>) => known.has(row.path)
@@ -1067,13 +1044,12 @@ export function searchSettings(
 
 /**
  * The setting whose current value a section shows on its menu row, with the row's own name where the value alone would
- * not say what it is about ("Morning brief · 08:00"). Sections with nothing short to show are left out.
+ * not say what it is about ("Default access · Auto"). Sections with nothing short to show are left out.
  */
 const SUMMARIES: Partial<Record<SettingsSection, { path: string; named?: true }>> = {
   workflows: { path: 'goals.mode', named: true },
   review: { path: 'pullRequestReview.enabled' },
   memory: { path: 'memory.enabled' },
-  notifications: { path: 'morningBrief', named: true },
   git: { path: 'defaultCheckoutMode' },
   'agent-setup': { path: 'defaultAccess', named: true },
   system: { path: 'keepAwake' },

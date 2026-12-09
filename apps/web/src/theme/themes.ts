@@ -18,8 +18,6 @@ const LIBRARY_KEY = 'theme.library'
 const SELECTED_KEY = 'theme.selected'
 /** When each kept theme was last kept or renamed, which were removed, and the pictures already synced. */
 const SYNC_KEY = 'theme.sync'
-/** The themes the host's enabled plugins add, as last read, so the pick survives a restart before the host answers. */
-const PLUGIN_KEY = 'theme.plugins'
 /** A theme kept on this device. The library is small (a handful of themes), so device state holds it directly. */
 const MAX_THEMES = 20
 
@@ -51,52 +49,6 @@ export function themeLibrary(): RamuTheme[] {
     cachedLibrary = parseLibrary(text)
   }
   return cachedLibrary
-}
-
-/** A theme an enabled plugin on this window's host adds. It is picked like a kept one and removed with the plugin. */
-export interface PluginThemeEntry {
-  theme: RamuTheme
-  pluginId: string
-  plugin: string
-  /** The digest of the theme as the plugin ships it, so an unchanged theme's pictures are not read again. */
-  digest: string
-}
-
-let cachedPluginText: string | null = null
-let cachedPluginThemes: PluginThemeEntry[] = []
-export function pluginThemes(): PluginThemeEntry[] {
-  const text = deviceStorage.getItem(PLUGIN_KEY) ?? '[]'
-  if (text === cachedPluginText) return cachedPluginThemes
-  cachedPluginText = text
-  try {
-    const raw = JSON.parse(text) as unknown
-    cachedPluginThemes = (Array.isArray(raw) ? (raw as Partial<PluginThemeEntry>[]) : []).flatMap((entry) => {
-      const parsed = parseTheme(entry.theme)
-      return parsed.ok && typeof entry.pluginId === 'string' && typeof entry.plugin === 'string'
-        ? [{ theme: parsed.theme, pluginId: entry.pluginId, plugin: entry.plugin, digest: String(entry.digest ?? '') }]
-        : []
-    })
-  } catch {
-    cachedPluginThemes = []
-  }
-  return cachedPluginThemes
-}
-
-/**
- * Takes the themes the host's plugins add now. A plugin theme in use whose plugin was removed or turned off leaves
- * Ramu Default in its place.
- */
-export function adoptPluginThemes(entries: PluginThemeEntry[]) {
-  const before = pluginThemes()
-  deviceStorage.setItem(PLUGIN_KEY, JSON.stringify(entries))
-  const selected = deviceStorage.getItem(SELECTED_KEY)
-  if (
-    selected &&
-    before.some((entry) => entry.theme.id === selected) &&
-    !entries.some((entry) => entry.theme.id === selected)
-  )
-    deviceStorage.removeItem(SELECTED_KEY)
-  emit()
 }
 
 /** What the account sync needs beside the library itself. */
@@ -139,11 +91,7 @@ export function adoptSyncedLibrary(themes: RamuTheme[], state: ThemeSyncState) {
 export function themeById(id: string | null | undefined): RamuTheme | undefined {
   if (!id) return undefined
   if (id === DEFAULT_THEME.id) return DEFAULT_THEME
-  return (
-    themeLibrary().find((theme) => theme.id === id) ??
-    themePreset(id) ??
-    pluginThemes().find((entry) => entry.theme.id === id)?.theme
-  )
+  return themeLibrary().find((theme) => theme.id === id) ?? themePreset(id)
 }
 export const builtInThemes = (): readonly RamuTheme[] => THEME_PRESETS
 export const isBuiltInTheme = (id: string) => !!themePreset(id)
@@ -224,7 +172,7 @@ export function endTrial() {
 
 export function subscribeTheme(listener: () => void) {
   listeners.add(listener)
-  const off = deviceStorage.subscribe((key) => [LIBRARY_KEY, SELECTED_KEY, PLUGIN_KEY].includes(key) && listener())
+  const off = deviceStorage.subscribe((key) => [LIBRARY_KEY, SELECTED_KEY].includes(key) && listener())
   const offAppearance = subscribeAppearance(listener)
   return () => {
     listeners.delete(listener)
@@ -236,7 +184,6 @@ export function subscribeTheme(listener: () => void) {
 export const useEffectiveTheme = () => useSyncExternalStore(subscribeTheme, effectiveTheme)
 export const useThemeLibrary = () => useSyncExternalStore(subscribeTheme, themeLibrary)
 export const useSelectedTheme = () => useSyncExternalStore(subscribeTheme, selectedTheme)
-export const usePluginThemes = () => useSyncExternalStore(subscribeTheme, pluginThemes)
 
 const applied = new Set<string>()
 

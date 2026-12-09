@@ -97,10 +97,10 @@ function hiddenOrBoth(
 const connectionReasons: Record<McpConnectorAccountReadiness['status'], string> = {
   ready:
     'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.',
-  'approval-needed': 'Review access for this login in Settings → Connectors and skills → MCP servers.',
-  'sign-in-required': 'Sign in to the service in Settings → Connectors and skills → MCP servers.',
+  'approval-needed': 'Review access for this login in Customize → MCP servers.',
+  'sign-in-required': 'Sign in to the service in Customize → MCP servers.',
   unsupported: 'This connection cannot be used from this provider.',
-  'not-checked': 'Check this connection in Settings → Connectors and skills → MCP servers.',
+  'not-checked': 'Check this connection in Customize → MCP servers.',
 }
 
 /** Servers the runtime reports that neither Ramu's launch nor a shared connection explains. */

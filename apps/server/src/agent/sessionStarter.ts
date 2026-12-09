@@ -11,6 +11,7 @@ import {
 } from '@ramu/shared/types'
 import { stepKey } from '@ramu/shared/providers/routing'
 import { goalInstructions, goalState, openGoal } from './goals'
+import { nativeGoalProvider } from './nativeFeatures'
 import { WRITING_STATES } from './constants'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
 import type { MessageDispatcher } from './messageDispatcher'
@@ -65,6 +66,7 @@ export interface SessionStarterHost
   toolConnection(): AgentService['toolConnection']
   setupOmissions(): AgentService['setupOmissions']
   rulesInstructions(): AgentService['rulesInstructions']
+  preferences(): import('@ramu/shared/types').AppPreferences | undefined
 }
 
 /** Starting a chat and sending it follow-ups. */
@@ -248,7 +250,11 @@ export class SessionStarter {
     const goal = !s.parentId ? openGoal(this.host.getGoal(id)) : null
     const sendPolicy = !!goal && !this.host.goalPolicySent.has(id)
     if (sendPolicy) this.host.goalPolicySent.add(id)
-    const goalText = goal && (sendPolicy ? goalInstructions(this.host.goalPreferences(), goal) : goalState(goal))
+    const goalText =
+      goal &&
+      (sendPolicy
+        ? goalInstructions(this.host.goalPreferences(), goal, nativeGoalProvider(this.host.preferences(), s))
+        : goalState(goal))
     const withGoal = goalText ? `${text}\n\n<ramu-goals>\n${goalText}\n</ramu-goals>` : text
     // A running session keeps the rules it started with; a runtime without a system slot is handed the changed set here.
     let rulesText: string | undefined

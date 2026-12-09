@@ -1,6 +1,5 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
-import { randomUUID } from 'node:crypto'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
@@ -41,7 +40,7 @@ import type {
 import type { UsageService } from './providers/usage'
 import { loadHelperHistory, type HelperHistoryLoader } from './agent/helperHistory'
 import { realGoalProbes, type GoalProbes } from './agent/goalProbes'
-import type { QueryFn } from './agent/types'
+import type { PrewarmFn, QueryFn } from './agent/types'
 import { z } from 'zod'
 import { SessionStore } from './agent/sessionStore'
 import { readHelperSummaries } from './agent/helperSummaries'
@@ -49,6 +48,7 @@ import { SessionRegistry } from './agent/sessionRegistry'
 import { SessionRecorder } from './agent/sessionRecorder'
 import { MessageDispatcher } from './agent/messageDispatcher'
 import { GoalManager } from './agent/goalManager'
+import { nativeGoalDriver } from './agent/nativeFeatures'
 import { ProviderWaits } from './agent/providerWait'
 import { UserRequests } from './agent/userRequests'
 import { CatalogService } from './agent/catalogService'
@@ -156,8 +156,8 @@ export class AgentService {
   modelNews: import('./providers/modelNews').ModelNews | undefined
   /** Told when a chat's transcript is cut back, so clients drop the events from `seq` on. */
   onRewound: ((id: string, seq: number) => void) | undefined
-  /** Handles a chat command the person sent, such as `/clear` in Ramu's chat; true when it was one. */
-  chatCommand: ((id: string, text: string) => boolean) | undefined
+  /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
+  threadCommand: ((id: string, text: string) => boolean) | undefined
   /** Told whenever a chat's context window usage changes. */
   onContext: ((id: string, context: ContextUsage) => void) | undefined
   /** Called before choosing another login, so its usage is current. */
@@ -186,6 +186,12 @@ export class AgentService {
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
   commandQueue?: CommandQueue
+
+  /**
+   * Starts a parked Claude Code process (the SDK's `prewarm`), so the next helper skips the start-up; set by the host,
+   * absent in tests and the fake-agent mode, where helpers start cold.
+   */
+  prewarm: PrewarmFn | undefined
 
   private providerQuery: QueryFn = (args) =>
     this.queryFn({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: claudeExecutable() } })
@@ -229,6 +235,13 @@ export class AgentService {
       modelNews: () => this.modelNews,
       admitStart: (taskId, wake, valid) => this.admission?.enter(taskId, wake, valid) ?? true,
       heavyLoad: () => this.admission?.heavyLoad() ?? false,
+      goalDriver: (id) =>
+        nativeGoalDriver(this.preferences?.(), this.get(id), parts.registry.runners.get(id), () =>
+          parts.pump.goalDriver(id),
+        ),
+      nativeReport: (...a) => parts.goals.nativeReport(...a),
+      nativeUnavailable: (...a) => parts.goals.nativeUnavailable(...a),
+      processEnding: (...a) => parts.goals.processEnding(...a),
       quickCheckCommand: (taskId) => this.quickCheckCommand?.(taskId) ?? Promise.resolve(null),
       clearProviderWait: (...a) => parts.providerWaits.clearProviderWait(...a),
       continueNative: (...a) => parts.native.continueNative(...a),
@@ -296,6 +309,10 @@ export class AgentService {
       preferences: () => this.preferences?.(),
       preferencesSource: () => this.preferences,
       providerQuery: (args) => this.providerQuery(args),
+      providerPrewarm: () => {
+        const prewarm = this.prewarm
+        return prewarm && ((options) => prewarm({ ...options, pathToClaudeCodeExecutable: claudeExecutable() }))
+      },
       providerWait: (...a) => parts.providerWaits.providerWait(...a),
       pump: (...a) => parts.pump.pump(...a),
       questionStatus: (...a) => parts.requests.questionStatus(...a),
@@ -350,7 +367,7 @@ export class AgentService {
       commandQueue: () => this.commandQueue,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
       shutdown: () => this.shutdown,
-      chatCommand: (id, text) => this.chatCommand?.(id, text) ?? false,
+      threadCommand: (id, text) => this.threadCommand?.(id, text) ?? false,
       get startingSends() {
         return parts.dispatcher.startingSends
       },
@@ -424,11 +441,6 @@ export class AgentService {
     return this.discoverCatalog(refresh).then((catalogs) =>
       catalogs.filter((entry) => !this.parts.catalogs.providerOff(entry.provider)),
     )
-  }
-
-  /** The thread runner for a provider that runs through one (all but Claude), for one-off work such as ability checks. */
-  providerRunner(provider: AgentProvider): AgentRunnerFactory | undefined {
-    return this.runners[provider]
   }
 
   private runnerFactory(provider: AgentProvider): AgentRunnerFactory {
@@ -513,11 +525,6 @@ export class AgentService {
     await this.submit(sessionId, inlineUiActionMessage(action), 'steer', [], undefined, true)
   }
 
-  /** An ability call the thread's agent or the person made, shown as its own row with the result. */
-  abilityCalled(sessionId: string, call: import('@ramu/shared/providers/abilities').AbilityCall): void {
-    this.record(sessionId, { kind: 'ability', call })
-  }
-
   routineSaved(sessionId: string, routine: Routine): void {
     this.record(sessionId, { kind: 'routine', routine })
   }
@@ -550,11 +557,6 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
-  /** A card of what an agent set on a topic, shown where it asked. */
-  topicChangeShown(sessionId: string, cardId: string): void {
-    this.record(sessionId, { kind: 'topic-change', cardId })
-  }
-
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })
@@ -581,21 +583,6 @@ export class AgentService {
    */
   openIdle(taskId: string, scope: AgentScope, settings: AgentSettings): AgentSessionInfo {
     return this.createSession(taskId, scope, settings, 'idle')
-  }
-
-  /** **Start this as a thread** under the person's latest message, offered by Ramu's chat. */
-  threadOffered(sessionId: string, offer: { prompt: string; projectId?: string; projectName?: string }): void {
-    this.record(sessionId, { kind: 'thread-offer', offerId: randomUUID(), ...offer })
-  }
-
-  /** A topic closed: one line in Ramu's main chat, built from the topic's cards. */
-  topicClosed(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-closed' }>, 'kind'>): void {
-    this.record(sessionId, { kind: 'topic-closed', ...note })
-  }
-
-  /** The main chat's line where Move to a topic moved the conversation on, linking to the new topic. */
-  topicMoved(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'topic-moved' }>, 'kind'>): void {
-    this.record(sessionId, { kind: 'topic-moved', ...note })
   }
 
   /** A thread an agent archived, as a card with Undo where it was asked. */
@@ -659,6 +646,7 @@ export class AgentService {
   stopAll(preserveRecovery = false): void {
     if (!preserveRecovery) this.db.prepare('DELETE FROM agent_recovery').run()
     this.shutdown = true
+    this.parts.process.releaseSpares()
     this.parts.providerWaits.clearProviderTimers()
     this.parts.goals.clearGoalTimers()
     this.parts.analysis.cancelAnalyses()
@@ -1327,7 +1315,6 @@ export class AgentService {
 
   /** Finished turns per local day and provider since `since`, with cost and tokens where the provider reported them. */
   activity(since: number): ActivityRow[] {
-    // Ability calls count under the provider that ran them, not the thread's own.
     return this.db
       .prepare(
         `SELECT day, provider, COUNT(*) AS turns, COALESCE(SUM(cost), 0) AS costUsd, SUM(cost IS NULL) AS unpriced,
@@ -1338,20 +1325,13 @@ export class AgentService {
              json_extract(e.event, '$.tokens.input') + json_extract(e.event, '$.tokens.output') AS tokens
            FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
            WHERE json_extract(e.event, '$.kind') = 'result' AND json_extract(e.event, '$.at') >= ?
-           UNION ALL
-           SELECT date(json_extract(e.event, '$.at') / 1000, 'unixepoch', 'localtime'),
-             json_extract(e.event, '$.call.provider'), NULL,
-             json_extract(e.event, '$.call.tokens.input') + json_extract(e.event, '$.call.tokens.output')
-           FROM agent_events e
-           WHERE json_extract(e.event, '$.kind') = 'ability' AND json_extract(e.event, '$.call.status') = 'done'
-             AND json_extract(e.event, '$.call.provider') != 'ramu' AND json_extract(e.event, '$.at') >= ?
          )
          GROUP BY day, provider ORDER BY day`,
       )
-      .all(since, since) as unknown as ActivityRow[]
+      .all(since) as unknown as ActivityRow[]
   }
 
-  /** Counts a model call Ramu made for its own work (a title, a review, an ability check) in the cost report. */
+  /** Counts a model call Ramu made for its own work (a title, a review) in the cost report. */
   recordOwnWork(use: OwnWorkUse): void {
     recordOwnWork(this.db, use)
   }
@@ -1361,15 +1341,9 @@ export class AgentService {
     return storedCostRows(this.db, since, sessions)
   }
 
-  /** The host's abilities: what each provider offers, listed beside the models. Set by the host. */
-  abilities?: {
-    listing(): import('@ramu/shared/providers/abilities').AbilityListing
-  }
-
   /** agent_models: the host's providers and their current models, so the agent stops guessing handles. */
   async agentModels(query?: string) {
-    const providers = agentModelList(await this.catalog(), query)
-    return this.abilities ? { providers, abilities: this.abilities.listing() } : { providers }
+    return { providers: agentModelList(await this.catalog(), query) }
   }
 
   task(...args: Parameters<SessionStore['task']>) {
@@ -1517,9 +1491,9 @@ export class AgentService {
   }
 
   /**
-   * Clears a long-lived chat: a running turn stops, its whole conversation moves to `archiveId` (an empty session that
-   * keeps it, so it stays findable and can come back), and the next message starts a provider session that has seen
-   * nothing. Queued messages stay with the chat.
+   * Clears a thread's conversation: a running turn stops, its whole conversation moves to `archiveId` (an empty session
+   * that keeps it, so it stays findable), and the next message starts a provider session that has seen nothing. Queued
+   * messages stay with the thread.
    */
   async clearInto(id: string, archiveId: string): Promise<void> {
     const s = this.get(id)
@@ -1543,52 +1517,6 @@ export class AgentService {
     }
     this.onRewound?.(id, 1)
     if (queued.length) this.updateQueue(id, queued, paused)
-  }
-
-  /**
-   * Undoes `clearInto`: the conversation kept in `archiveId` comes back first and what was said since follows it. The
-   * provider session saw only the newer part, so the next message carries the whole conversation, as after a rewind.
-   */
-  async restoreFrom(id: string, archiveId: string): Promise<void> {
-    const s = this.get(id)
-    if (s.parentId) throw new Error('Helper threads follow their parent thread’s session.')
-    if (['starting', 'running', 'needs-input'].includes(s.state))
-      throw new Error('Wait for the current turn to finish before bringing the conversation back.')
-    await this.stopAndWait(id)
-    this.db.exec('BEGIN')
-    try {
-      this.parts.store.rewinds++
-      const kept = this.db
-        .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?')
-        .get(archiveId) as { seq: number }
-      const revs = this.db
-        .prepare('SELECT COALESCE(MAX(rev), 0) AS rev FROM agent_events WHERE session_id IN (?, ?)')
-        .get(id, archiveId) as { rev: number }
-      // Moved in two steps, so no row takes a number another still holds.
-      this.db.prepare('UPDATE agent_events SET seq = -seq WHERE session_id = ?').run(id)
-      this.db.prepare('UPDATE agent_events SET seq = ? - seq WHERE session_id = ?').run(kept.seq, id)
-      this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(id, archiveId)
-      // Every row is newer than anything a client read, so a client catching up reads them all again.
-      this.db.prepare('UPDATE agent_events SET rev = ? + seq WHERE session_id = ?').run(revs.rev, id)
-      // A summary of only the newer part numbers its events from before they moved.
-      this.db.prepare('DELETE FROM session_checkpoints WHERE session_id = ?').run(id)
-      this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(id, archiveId)
-      this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
-      this.db.exec('COMMIT')
-    } catch (error) {
-      this.db.exec('ROLLBACK')
-      throw error
-    }
-    this.onRewound?.(id, 1)
-    this.record(id, {
-      kind: 'settings',
-      settings: s.settings,
-      reason: 'Brought back the conversation from before Clear — the next message continues from it',
-      handoff: true,
-      previous: s.settings,
-      handoffInfo: { cause: 'rewind', mode: 'full', from: s.provider, fromSeq: 1 },
-    })
   }
 
   stopAndWait(...args: Parameters<SessionProcess['stopAndWait']>) {

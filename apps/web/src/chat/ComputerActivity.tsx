@@ -1,11 +1,13 @@
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
-import { useHostRuntime } from '../workspace/workspace'
+import { useHostRuntime, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ellipsis, Keyboard, Monitor, PictureInPicture2, Smartphone } from '@/icons'
 import { floatLiveView } from '../liveView/liveViewStore'
-import { OPEN_COMPUTER_EVENT } from './openComputer'
+import { OPEN_COMPUTER_EVENT, openComputer } from './openComputer'
 import { takeWaitingScreen } from './openActionPlace'
+import { openScreen, rememberDeviceName, showScreen, useScreenShowing, type ThreadScreen } from './screenTabs'
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { useAppSettings } from '../settings/AppSettings'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { COMPUTER_FRAME_STALE_MS, MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
@@ -30,6 +32,7 @@ import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
 import {
+  blockedInputNotice,
   readThreadScreens,
   isTestDevice,
   LOCAL_INPUT_LIMIT,
@@ -40,6 +43,9 @@ import {
 
 const VIEW_ONLY_COMPUTER_NOTICE =
   'This device can watch screens the host owner has shared with this thread. Control requires full access.'
+const KEEP_AWAKE_NOTICE =
+  'This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → Keep working while away.'
+const ASKED_NOTICE = 'Waiting for the device in control to allow it.'
 
 type Invoke = ReturnType<typeof useHost>['invoke']
 
@@ -92,31 +98,34 @@ const VIEWER_OS: ComputerOs = /Mac|iPhone|iPad/.test(navigator.platform)
 const DRAG_SLOP = 6
 /** Wheel scrolling is sent at most this often, with the movement in between added up. */
 const SCROLL_EVERY_MS = 80
+const BLOCKED_NOTICE_MS = 5000
 
 /**
- * The computer's screen, sized to the window. While you control it, click the screen to use your own mouse and keyboard
- * on it, as in a remote desktop: clicks, double-clicks, right-clicks, drags, the scroll wheel, typing and shortcuts.
- * Polling stops with the dialog, so an observation-only viewer costs nothing when it is closed.
+ * The screen, sized to its tab. While you control it, click the screen to use your own mouse and keyboard on it, as in
+ * a remote desktop: clicks, double-clicks, right-clicks, drags, the scroll wheel, typing and shortcuts. It is drawn only
+ * while its tab shows, so polling stops when the tab is hidden or closed.
  */
 function Viewer({
   taskId,
   session,
-  onClose,
+  keepAwake,
   reload,
-  onAsked,
 }: {
   taskId: string
   session: ComputerSessionSummary
-  onClose(): void
+  keepAwake: boolean
   reload: () => Promise<void>
-  onAsked(): void
 }) {
   const { invoke } = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
-  // Its own errors, shown in the viewer: the tray's line is hidden behind this dialog while it is open.
-  const { run, error: inputError, needed } = useComputerRun(reload)
+  const { run: runWork, error: inputError, needed } = useComputerRun(reload)
+  const [asked, setAsked] = useState(false)
+  const run = async (work: () => Promise<unknown>) => {
+    setAsked(false)
+    await runWork(work)
+  }
   const [sendError, setSendError] = useState('')
-  // Closing drops what is still queued, so no click or key reaches the computer after the viewer is gone.
+  // Leaving drops what is still queued, so no click or key reaches the computer after the viewer is gone.
   const open = useRef(true)
   useEffect(
     () => () => {
@@ -124,13 +133,13 @@ function Viewer({
     },
     [],
   )
-  const [frame, setFrame] = useState<Frame | null>(null)
   const [now, setNow] = useState(Date.now())
   const [error, setError] = useState('')
   const [focused, setFocused] = useState(false)
   // The main display and an app's window both stream from this computer; an app falls back to snapshots when locked.
   const video = useComputerVideo(taskId, streamsVideo(session.runtime.id))
   const live = video.status === 'live'
+  const [frame, setFrame] = useState<Frame | null>(null)
   const [liveSession, setLiveSession] = useState(session)
   const current = live ? liveSession : session
   // Control on another of the person's devices shows that device has it; Take control moves it here.
@@ -141,8 +150,16 @@ function Viewer({
   const human = inControl || free
   // Keys go to the computer while the screen has focus and this device is in control, whichever of the two came first.
   const capturing = focused && human
-  const capturingNow = useRef(capturing)
-  capturingNow.current = capturing
+  // A click on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
+  const [blocked, setBlocked] = useState(false)
+  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const showBlocked = () => {
+    setBlocked(true)
+    clearTimeout(blockedTimer.current)
+    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
+  }
+  useEffect(() => () => clearTimeout(blockedTimer.current), [])
+  const blockedNotice = blocked ? blockedInputNotice(current, viewOnly) : null
   // With video there is no image to carry the control generation, so read it from the session once a second.
   useEffect(() => {
     if (!live) return
@@ -159,8 +176,9 @@ function Viewer({
       clearInterval(timer)
     }
   }, [invoke, taskId, live, canWrite])
-  // Closing the viewer hands control back to the thread's agent, so nobody has to resume it later; without an agent the
-  // person's control pauses instead. Only closing: the host's connection state changing under an open viewer must not.
+  // Leaving the screen (closing its tab or showing another) hands control back to the thread's agent, so nobody has to
+  // resume it later; without an agent the person's control pauses instead. The session itself stays. Only leaving: the
+  // host's connection state changing under an open viewer must not.
   const closing = useRef({ invoke, taskId, canWrite })
   closing.current = { invoke, taskId, canWrite }
   useEffect(
@@ -315,36 +333,29 @@ function Viewer({
           ? t('Last frame · {0}', { 0: new Date(frame.capturedAt).toLocaleTimeString() })
           : t('Live')
   const shortcuts = computerShortcuts(current.os)
+  const words = screenWords(session.runtime.id)
   const takeControl = () =>
     void run(async () => {
-      if ((await takeOrRequest(invoke, taskId)) === 'asked') return onAsked()
+      if ((await takeOrRequest(invoke, taskId)) === 'asked') return setAsked(true)
       // With video the session is otherwise read once a second; read it now so the first click after this counts.
       const next = await invoke('computer.session', taskId)
       if (next) setLiveSession(next)
       screen.current?.focus()
     })
   return (
-    <Dialog
-      open
-      onOpenChange={(open, details) => {
-        // Escape belongs to the computer while you are using it; click outside the screen to get it back.
-        if (!open && capturingNow.current && (details as { reason?: string } | undefined)?.reason === 'escape-key')
-          return
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent className="flex h-[min(92vh,980px)] w-[min(96vw,1500px)] sm:max-w-none flex-col gap-3 sm:max-w-none">
-        <DialogHeader className="pr-8">
-          <DialogTitle>{session.target.name}</DialogTitle>
-          <DialogDescription>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
+      {/* Wraps in a narrow pane, so the controls stay reachable beside the thread. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-control font-medium">{session.target.name}</span>
+          <span className="truncate text-caption text-muted-foreground">
             {session.runtime.name} · {status}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <span role="status" className={human ? 'text-control text-foreground' : 'text-control text-muted-foreground'}>
-            {viewOnly ? t('View only') : t(controllerLabel(current))}
           </span>
-          <div className="flex-1" />
+        </div>
+        <span role="status" className={human ? 'text-control text-foreground' : 'text-control text-muted-foreground'}>
+          {viewOnly ? t('View only') : t(controllerLabel(current))}
+        </span>
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           {human && (
             <Menu
               standard
@@ -378,127 +389,242 @@ function Viewer({
                 {t('Take over')}
               </Button>
             ))}
+          {!viewOnly && <StopMenu screen={taskId} words={words} run={run} />}
         </div>
-        {!viewOnly && <HandoffNotice taskId={taskId} session={current} run={run} />}
-        <div
-          ref={screen}
-          tabIndex={human ? 0 : -1}
-          role="application"
-          aria-label={t(screenWords(current.runtime.id).screen)}
-          aria-description={human ? t(screenWords(current.runtime.id).inputHint) : undefined}
-          className={cn(
-            'relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black/80 outline-none select-none',
-            human && 'cursor-default',
-            capturing && 'ring-2 ring-primary',
-          )}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onPointerMove={(event) => {
-            if (!human || press.current) return
-            const at = point(event)
-            if (at) follow(at)
-          }}
-          onContextMenu={(event) => event.preventDefault()}
-          onPointerDown={(event) => {
-            if (!human) return
-            screen.current?.focus()
-            const at = point(event)
-            if (!at) return
-            event.preventDefault()
-            press.current = { ...at, clientX: event.clientX, clientY: event.clientY, button: event.button }
-          }}
-          onPointerUp={(event) => {
-            const start = press.current
-            press.current = null
-            if (!human || !start) return
-            const end = point(event)
-            const moved = Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > DRAG_SLOP
-            if (moved && start.button === 0 && end) {
-              send({ kind: 'drag', fromX: start.x, fromY: start.y, toX: end.x, toY: end.y })
-              return
-            }
-            const button = start.button === 2 ? 'right' : start.button === 1 ? 'middle' : 'left'
-            // The second press of a double-click completes it; the first was already sent as a click.
-            const clickCount = button === 'left' && event.detail >= 2 ? 2 : 1
-            send({
-              kind: 'click',
-              x: start.x,
-              y: start.y,
-              ...(button === 'left' ? {} : { button }),
-              ...(clickCount > 1 ? { clickCount } : {}),
-            })
-          }}
-          onWheel={(event) => {
-            if (!human) return
-            const at = point(event)
-            if (!at) return
-            const pending = wheel.current
-            pending.dx += event.deltaX
-            pending.dy += event.deltaY
-            pending.at = at
-            if (!pending.timer) pending.timer = setTimeout(flushWheel, SCROLL_EVERY_MS)
-          }}
-          onKeyDown={(event) => {
-            if (!human || !capturing) return
-            // Paste types this computer's clipboard there instead of pasting the other computer's.
-            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v') return
-            const action = computerKeyAction(event, { viewer: VIEWER_OS, target: current.os })
-            if (!action) return
-            event.preventDefault()
-            event.stopPropagation()
-            send(action)
-          }}
-          onPaste={(event) => {
-            if (!human || !capturing) return
-            const text = event.clipboardData.getData('text/plain').slice(0, 2000)
-            event.preventDefault()
-            if (text) send({ kind: 'type', text })
-          }}
-        >
-          {live ? (
-            <video
-              ref={videoElement}
-              autoPlay
-              muted
-              playsInline
-              aria-hidden
-              className="pointer-events-none h-full w-full object-contain"
-            />
-          ) : frame ? (
-            <img
-              alt=""
-              draggable={false}
-              className={cn('pointer-events-none h-full w-full object-contain', stale && 'opacity-50')}
-              src={`data:${frame.mimeType};base64,${frame.data}`}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center p-6 text-center text-control text-muted-foreground">
-              {status}
-            </div>
-          )}
-          {human && !capturing && (frame || live) && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-              <span className="rounded-full bg-popover/90 px-3 py-1 text-caption text-popover-foreground ring-1 ring-border">
-                {t('Click the screen to use your mouse and keyboard')}
-              </span>
-            </div>
-          )}
-        </div>
-        {viewOnly && (
-          <p role="status" className="text-caption text-muted-foreground">
-            {t(VIEW_ONLY_COMPUTER_NOTICE)}
-          </p>
+      </div>
+      {!viewOnly && <HandoffNotice taskId={taskId} session={current} run={run} />}
+      {asked && <span className="text-caption text-muted-foreground">{t(ASKED_NOTICE)}</span>}
+      <div
+        ref={screen}
+        tabIndex={human ? 0 : -1}
+        role="application"
+        aria-label={t(words.screen)}
+        aria-description={human ? t(words.inputHint) : undefined}
+        className={cn(
+          'relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black/80 outline-none select-none',
+          human && 'cursor-default',
+          capturing && 'ring-2 ring-primary',
         )}
-        {!viewOnly && showsLocalInputLimit(current) && (
-          <span className="text-caption text-muted-foreground">{t(LOCAL_INPUT_LIMIT)}</span>
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onPointerMove={(event) => {
+          if (!human || press.current) return
+          const at = point(event)
+          if (at) follow(at)
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+        onPointerDown={(event) => {
+          if (!human) {
+            if (event.button === 0) showBlocked()
+            return
+          }
+          setBlocked(false)
+          screen.current?.focus()
+          const at = point(event)
+          if (!at) return
+          event.preventDefault()
+          press.current = { ...at, clientX: event.clientX, clientY: event.clientY, button: event.button }
+        }}
+        onPointerUp={(event) => {
+          const start = press.current
+          press.current = null
+          if (!human || !start) return
+          const end = point(event)
+          const moved = Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > DRAG_SLOP
+          if (moved && start.button === 0 && end) {
+            send({ kind: 'drag', fromX: start.x, fromY: start.y, toX: end.x, toY: end.y })
+            return
+          }
+          const button = start.button === 2 ? 'right' : start.button === 1 ? 'middle' : 'left'
+          // The second press of a double-click completes it; the first was already sent as a click.
+          const clickCount = button === 'left' && event.detail >= 2 ? 2 : 1
+          send({
+            kind: 'click',
+            x: start.x,
+            y: start.y,
+            ...(button === 'left' ? {} : { button }),
+            ...(clickCount > 1 ? { clickCount } : {}),
+          })
+        }}
+        onWheel={(event) => {
+          if (!human) return
+          const at = point(event)
+          if (!at) return
+          const pending = wheel.current
+          pending.dx += event.deltaX
+          pending.dy += event.deltaY
+          pending.at = at
+          if (!pending.timer) pending.timer = setTimeout(flushWheel, SCROLL_EVERY_MS)
+        }}
+        onKeyDown={(event) => {
+          if (!human || !capturing) return
+          // Paste types this computer's clipboard there instead of pasting the other computer's.
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v') return
+          const action = computerKeyAction(event, { viewer: VIEWER_OS, target: current.os })
+          if (!action) return
+          event.preventDefault()
+          event.stopPropagation()
+          send(action)
+        }}
+        onPaste={(event) => {
+          if (!human || !capturing) return
+          const text = event.clipboardData.getData('text/plain').slice(0, 2000)
+          event.preventDefault()
+          if (text) send({ kind: 'type', text })
+        }}
+      >
+        {live ? (
+          <video
+            ref={videoElement}
+            autoPlay
+            muted
+            playsInline
+            aria-hidden
+            className="pointer-events-none h-full w-full object-contain"
+          />
+        ) : frame ? (
+          <img
+            alt=""
+            draggable={false}
+            className={cn('pointer-events-none h-full w-full object-contain', stale && 'opacity-50')}
+            src={`data:${frame.mimeType};base64,${frame.data}`}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center p-6 text-center text-control text-muted-foreground">
+            {status}
+          </div>
         )}
-        <ComputerProblem needed={needed ?? refusedPermission(sendError)} error={inputError || sendError || error} />
-      </DialogContent>
-    </Dialog>
+        {blockedNotice && (
+          <div className="absolute inset-x-3 bottom-3 flex justify-center">
+            <div
+              role="status"
+              className="flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-popover/95 px-3 py-2 text-caption text-popover-foreground shadow-sm ring-1 ring-border"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <span>{t(blockedNotice)}</span>
+              {!asked && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setBlocked(false)
+                    takeControl()
+                  }}
+                >
+                  {t('Take over')}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        {human && !capturing && (frame || live) && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+            <span className="rounded-full bg-popover/90 px-3 py-1 text-caption text-popover-foreground ring-1 ring-border">
+              {t('Click the screen to use your mouse and keyboard')}
+            </span>
+          </div>
+        )}
+      </div>
+      {viewOnly && (
+        <p role="status" className="text-caption text-muted-foreground">
+          {t(VIEW_ONLY_COMPUTER_NOTICE)}
+        </p>
+      )}
+      {!viewOnly && showsLocalInputLimit(current) && (
+        <span className="text-caption text-muted-foreground">{t(LOCAL_INPUT_LIMIT)}</span>
+      )}
+      {!keepAwake && <span className="text-caption text-muted-foreground">{t(KEEP_AWAKE_NOTICE)}</span>}
+      <ComputerProblem needed={needed ?? refusedPermission(sendError)} error={inputError || sendError || error} />
+    </div>
   )
 }
 
-/** A small, slowly refreshing picture of the shared screen; it stops while the full viewer is open. */
+/** Ending the agent's work, or this screen's access altogether: the screen's ⋯ menu, in its tray row and its tab. */
+function StopMenu({
+  screen,
+  words,
+  run,
+}: {
+  screen: string
+  words: ReturnType<typeof screenWords>
+  run: (work: () => Promise<unknown>) => Promise<unknown>
+}) {
+  const { invoke } = useHost()
+  return (
+    <Menu
+      label={t(words.options)}
+      icon={<Ellipsis />}
+      align="end"
+      items={[
+        {
+          key: 'stop-agent',
+          label: t('Stop the agent'),
+          title: t(words.stopAgentHelp),
+          onSelect: () => void run(() => invoke('computer.stop', screen)),
+        },
+        {
+          key: 'revoke',
+          label: t(words.stop),
+          title: t(words.stopHelp),
+          danger: true,
+          onSelect: () => void run(() => invoke('computer.revoke', screen)),
+        },
+      ]}
+    />
+  )
+}
+
+/**
+ * A thread's computer or test device as a workspace tab: its live screen and controls while the tab shows. A tab whose
+ * screen has ended, such as one restored after the session stopped, says so and shows the screen again once the thread
+ * has one. Closing the tab ends nothing.
+ */
+export function ScreenView({ taskId, screen, visible }: { taskId: string; screen: ThreadScreen; visible: boolean }) {
+  useLanguage()
+  const { id: hostId, invoke } = useHost()
+  const { viewOnly } = useHostWriteAccess()
+  const { openView } = useWorkspaceActions()
+  const state = useComputerActivity(taskId, visible)
+  const session = screen === 'device' ? state.device : state.session
+  const shown = visible && !!session
+  useEffect(() => (shown ? showScreen(hostId, taskId, screen) : undefined), [shown, hostId, taskId, screen])
+  if (!visible) return null
+  if (!session)
+    return (
+      <Empty className="flex-1">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">{screen === 'device' ? <Smartphone /> : <Monitor />}</EmptyMedia>
+          <EmptyTitle>
+            {!state.loaded
+              ? t('Connecting…')
+              : screen === 'device'
+                ? t('This thread is not using a test device.')
+                : t('This thread is not using the computer.')}
+          </EmptyTitle>
+        </EmptyHeader>
+        {/* Agents start a test device themselves; the computer can be shared by hand. */}
+        {state.loaded && screen === 'computer' && !viewOnly && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void openComputer(invoke as never, { openView }, taskId)}
+          >
+            {t('Share the computer')}
+          </Button>
+        )}
+      </Empty>
+    )
+  return (
+    <Viewer
+      key={session.screen}
+      taskId={session.screen}
+      session={session}
+      keepAwake={state.keepAwake}
+      reload={state.reload}
+    />
+  )
+}
+
+/** A small, slowly refreshing picture of the shared screen; it stops while the screen's tab shows. */
 function ScreenThumbnail({
   taskId,
   label,
@@ -563,6 +689,8 @@ export type ComputerActivityState = {
   /** Its own test device, which it can use at the same time. */
   device: ComputerSessionSummary | null
   keepAwake: boolean
+  /** The screens have been read once for this thread, so no screen means there is none. */
+  loaded: boolean
   reload: () => Promise<void>
 }
 
@@ -583,7 +711,8 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
     session: ComputerSessionSummary | null
     device: ComputerSessionSummary | null
     keepAwake: boolean
-  }>({ scope, session: null, device: null, keepAwake: true })
+    loaded: boolean
+  }>({ scope, session: null, device: null, keepAwake: true, loaded: false })
   const load = useCallback(async () => {
     if (!taskId || current.current !== scope) return
     const request = ++requests.current
@@ -594,9 +723,10 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
       device: null,
     }))
     if (!valid()) return
+    rememberDeviceName(hostId, taskId, device?.target.name)
     const status = (session || device) && !viewOnly ? await invoke('computer.status').catch(() => null) : null
-    if (valid()) setReading({ scope, session, device, keepAwake: status?.keepAwake ?? true })
-  }, [invoke, taskId, viewOnly, scope])
+    if (valid()) setReading({ scope, session, device, keepAwake: status?.keepAwake ?? true, loaded: true })
+  }, [invoke, hostId, taskId, viewOnly, scope])
   const events = useHostRuntime()
   const hasSession = useRef(false)
   hasSession.current = reading.scope === scope && !!(reading.session || reading.device)
@@ -633,6 +763,7 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
     session: mine && taskId ? reading.session : null,
     device: mine && taskId ? reading.device : null,
     keepAwake: mine ? reading.keepAwake : true,
+    loaded: mine && reading.loaded,
     reload: load,
   }
 }
@@ -692,7 +823,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
   )
 }
 
-/** The row for one screen the thread is using: view it, trade control and end access. */
+/** The compact row for one screen the thread is using: a glance at it, its tab, trading control and ending access. */
 function ScreenActivity({
   taskId,
   session,
@@ -706,31 +837,32 @@ function ScreenActivity({
 }) {
   useLanguage()
   const device = isTestDevice(session.runtime.id)
+  const kind: ThreadScreen = device ? 'device' : 'computer'
   // Every call names this very screen, so none can reach the thread's other one.
   const screen = session.screen
   const liveView = useAppSettings().preferences.liveViewDesktop
   const { invoke, id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
-  const [viewing, setViewing] = useState(false)
+  const { openView } = useWorkspaceActions()
+  const showing = useScreenShowing(hostId, taskId, kind)
+  const open = useCallback(() => openScreen({ openView }, taskId, kind), [openView, taskId, kind])
   const [asked, setAsked] = useState(false)
   const { run: runWork, error, needed } = useComputerRun(reload)
   const run = async (work: () => Promise<unknown>) => {
     setAsked(false)
     await runWork(work)
   }
-  // The header button and shortcut ask for this thread's computer, never its test device; they open its viewer.
-  // A thread asking the person to act on its test device opens that viewer instead.
+  // A screen asked for where this host's workspace was not at hand (another host's thread in Needs you) opens its tab
+  // here, once the thread shows it.
   useEffect(() => {
-    if (takeWaitingScreen(taskId, device ? 'device' : 'computer')) setViewing(true)
-    const open = (event: Event) => {
+    if (takeWaitingScreen(taskId, kind)) open()
+    const onAsk = (event: Event) => {
       const detail = (event as CustomEvent<{ taskId: string; device?: boolean }>).detail
-      if (detail.taskId !== taskId || !!detail.device !== device) return
-      takeWaitingScreen(taskId, device ? 'device' : 'computer')
-      setViewing(true)
+      if (detail.taskId === taskId && !!detail.device === device && takeWaitingScreen(taskId, kind)) open()
     }
-    window.addEventListener(OPEN_COMPUTER_EVENT, open)
-    return () => window.removeEventListener(OPEN_COMPUTER_EVENT, open)
-  }, [taskId, device])
+    window.addEventListener(OPEN_COMPUTER_EVENT, onAsk)
+    return () => window.removeEventListener(OPEN_COMPUTER_EVENT, onAsk)
+  }, [taskId, kind, device, open])
   const words = screenWords(session.runtime.id)
   return (
     <ComposerTraySection
@@ -763,9 +895,9 @@ function ScreenActivity({
           <ScreenThumbnail
             taskId={screen}
             label={t('Open {0}', { 0: session.target.name })}
-            live={!viewing}
+            live={!showing}
             portrait={device}
-            onOpen={() => setViewing(true)}
+            onOpen={open}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="truncate text-control">{session.target.name}</span>
@@ -773,7 +905,7 @@ function ScreenActivity({
               {viewOnly ? t('View only') : t(controllerLabel(session))}
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setViewing(true)}>
+              <Button size="sm" variant="secondary" onClick={open}>
                 {t(words.view)}
               </Button>
               {!viewOnly &&
@@ -793,65 +925,22 @@ function ScreenActivity({
                     onClick={() =>
                       void run(async () => {
                         if ((await takeOrRequest(invoke, screen)) === 'asked') setAsked(true)
-                        else setViewing(true)
+                        else open()
                       })
                     }
                   >
                     {t('Take over')}
                   </Button>
                 ))}
-              {!viewOnly && (
-                <Menu
-                  label={t(words.options)}
-                  icon={<Ellipsis />}
-                  align="end"
-                  items={[
-                    {
-                      key: 'stop-agent',
-                      label: t('Stop the agent'),
-                      title: t(words.stopAgentHelp),
-                      onSelect: () => void run(() => invoke('computer.stop', screen)),
-                    },
-                    {
-                      key: 'revoke',
-                      label: t(words.stop),
-                      title: t(words.stopHelp),
-                      danger: true,
-                      onSelect: () => void run(() => invoke('computer.revoke', screen)),
-                    },
-                  ]}
-                />
-              )}
+              {!viewOnly && <StopMenu screen={screen} words={words} run={run} />}
             </div>
           </div>
         </div>
         {!viewOnly && <HandoffNotice taskId={screen} session={session} run={run} />}
-        {asked && (
-          <span className="text-caption text-muted-foreground">
-            {t('Waiting for the device in control to allow it.')}
-          </span>
-        )}
-        {!viewOnly && showsLocalInputLimit(session) && (
-          <span className="text-caption text-muted-foreground">{t(LOCAL_INPUT_LIMIT)}</span>
-        )}
-        {!keepAwake && (
-          <span className="text-caption text-muted-foreground">
-            {t(
-              'This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → Keep working while away.',
-            )}
-          </span>
-        )}
+        {asked && <span className="text-caption text-muted-foreground">{t(ASKED_NOTICE)}</span>}
+        {!keepAwake && <span className="text-caption text-muted-foreground">{t(KEEP_AWAKE_NOTICE)}</span>}
         <ComputerProblem needed={needed} error={error} />
       </div>
-      {viewing && (
-        <Viewer
-          taskId={screen}
-          session={session}
-          reload={reload}
-          onAsked={() => setAsked(true)}
-          onClose={() => setViewing(false)}
-        />
-      )}
     </ComposerTraySection>
   )
 }
@@ -865,6 +954,7 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
   const { taskId, session, reload } = state
   const { invoke } = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
+  const { openView } = useWorkspaceActions()
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [ready, setReady] = useState(false)
@@ -903,10 +993,13 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
     }
   }, [open, taskId, invoke, canWrite])
   if (!taskId) return null
+  // The person asked to see the computer, so once it is shared its tab opens beside the thread.
   const grant = (options: { app?: string }) =>
-    void run(() => invoke('computer.grant', taskId, { observe: true, input: true, ...options })).then(
-      (done) => done && setOpen(false),
-    )
+    void run(() => invoke('computer.grant', taskId, { observe: true, input: true, ...options })).then((done) => {
+      if (!done) return
+      setOpen(false)
+      openScreen({ openView }, taskId, 'computer')
+    })
   return (
     // A grant from anywhere, including the agent's own request, makes this dialog moot.
     <Dialog open={open && !session} onOpenChange={setOpen}>

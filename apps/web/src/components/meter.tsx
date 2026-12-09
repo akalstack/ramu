@@ -74,6 +74,3 @@ export function MeterLegend({ entries, className }: { entries: readonly LegendEn
     </div>
   )
 }
-
-/** A plan window's fill by how close it is to its limit: quiet while there is room, amber near it, red at it. */
-export const USAGE_FILL = { ok: 'bg-(--text-3)', warn: 'bg-need', bad: 'bg-bad' } as const

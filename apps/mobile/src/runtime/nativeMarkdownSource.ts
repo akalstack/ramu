@@ -51,6 +51,28 @@ export function nativeMarkdownSource(text: string, linked: (href: string) => boo
     .join('')
 }
 
+const APP_LINK = new RegExp(`\\[([^\\]\\n]*)\\]\\(((${FILE_SCHEME}|${SKILL_SCHEME}|${QUOTE_SCHEME})[^)\\s]*)\\)`, 'g')
+
+/**
+ * A selection copied as Markdown, as it was written rather than as this view draws it: a reference link goes back to
+ * the `@file`, `$skill`, file path in backticks or link to a path it came from, a quote chip to its words, and the
+ * highlight markers a find added (`marked`) are taken out.
+ */
+export function copiedMarkdown(text: string, marked = false): string {
+  const restored = text.replace(APP_LINK, (whole, words: string, url: string, scheme: string) => {
+    if (scheme !== FILE_SCHEME) return words
+    let target: string
+    try {
+      target = decodeURIComponent(url.slice(scheme.length))
+    } catch {
+      return whole
+    }
+    if (words.startsWith('@')) return words
+    return words === target ? `\`${target}\`` : `[${words}](${target})`
+  })
+  return marked ? restored.replace(/==([^=\n]+)==/g, '$1') : restored
+}
+
 const FENCED = /(^(?:```|~~~)[^\n]*\n[\s\S]*?(?:^(?:```|~~~)[^\n]*$|(?![\s\S])))/m
 /** Inline code (its backticks, its text), or a Markdown link (its words, where it points), whichever comes first. */
 const INLINE_PART = /(`+)([^`\n]+?)\1(?!`)|\[([^\]\n]+)\]\(([^)\s]+)\)/g

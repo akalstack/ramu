@@ -6,34 +6,45 @@ const app = new URL('../src/app/', import.meta.url)
 const has = (path) => existsSync(new URL(path, app))
 const source = (path) => readFileSync(new URL(path, app), 'utf8')
 
-test('the top level is four bottom tabs: Chat, Work, Needs you and More', () => {
-  const triggers = [...source('(tabs)/_layout.tsx').matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(triggers, ['(ramu)', 'work', 'needs-you', 'more'])
+test('the top level is five bottom tabs: Threads first, then Needs you, Pull requests, Issues and More', () => {
+  const layout = source('(tabs)/_layout.tsx')
+  const triggers = [...layout.matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
+  // iPhone folds a sixth tab into a system list, so Search stays out of the bar.
+  assert.deepEqual(triggers, ['work', 'needs-you', 'pulls', 'issues', 'more'])
+  // The threads keep their /work route, so released links still open them, under the name Threads.
+  assert.ok(!layout.includes("say('Work')"))
+  assert.match(layout, /<NativeTabs\.Trigger\.Label>\{say\('Threads'\)\}/)
+  // What waits on the person among the pull requests is counted on their own tab.
+  assert.match(layout, /<NativeTabs\.Trigger name="pulls"[^>]*pullsWaiting/)
   for (const name of triggers) {
     assert.ok(has(`(tabs)/${name}/_layout.tsx`), `${name} layout`)
     assert.ok(has(`(tabs)/${name}/index.tsx`), `${name} screen`)
   }
 })
 
-test('the first tab is named Chat and carries Ramu’s r. mark, on the (ramu) route links already use', () => {
-  const layout = source('(tabs)/_layout.tsx')
-  assert.match(layout, /Trigger name="\(ramu\)">[\s\S]*?Label>\{say\('Chat'\)\}</)
-  assert.ok(!layout.includes('bubble.left'), 'no speech bubble')
-  for (const name of ['chat', 'chat-selected'])
-    for (const scale of ['', '@2x', '@3x'])
-      assert.ok(existsSync(new URL(`../assets/tabs/${name}${scale}.png`, import.meta.url)), `${name}${scale}`)
+test('Ramu’s chat and topics have no tab, screen or tab mark of their own', () => {
+  for (const gone of ['(tabs)/(ramu)', 'topic-draft.tsx']) assert.ok(!has(gone), gone)
+  assert.ok(!existsSync(new URL('../assets/tabs', import.meta.url)), 'no Chat tab mark')
+  assert.ok(!source('(tabs)/_layout.tsx').includes("say('Chat')"))
 })
 
-test('the places 2.0 folds into Work and Ramu have no tabs or routes of their own', () => {
-  for (const gone of ['(threads)', 'pulls', 'artifacts', 'compose']) assert.ok(!has(`(tabs)/${gone}`), gone)
-  assert.ok(!has('routines/index.tsx'), 'routines are Work → Routines')
+test('the places 2.0 folds away and Ramu have no tabs or routes of their own', () => {
+  for (const gone of ['(threads)', 'artifacts', 'compose']) assert.ok(!has(`(tabs)/${gone}`), gone)
+  assert.ok(!has('routines/index.tsx'), 'routines are More → Routines')
   assert.ok(!has('computers.tsx'), 'hosts are Settings → Paired computers')
-  assert.ok(!has('settings/index.tsx') && !has('settings/_layout.tsx'), 'the settings menu is under More')
 })
 
-test('More holds Settings, Pull requests, Routines and Artifacts on its own stack', () => {
-  for (const page of ['index', 'settings', 'pulls', 'routines', 'docs']) assert.ok(has(`(tabs)/more/${page}.tsx`), page)
+test('More holds Routines, Artifacts, Usage and limits and Settings, which open over the tabs; older links still land', () => {
+  for (const page of ['index', 'routines', 'docs']) assert.ok(has(`(tabs)/more/${page}.tsx`), page)
   assert.ok(!has('(tabs)/settings'), 'Settings is no longer a tab')
+  assert.ok(has('settings/index.tsx'), 'the settings menu is on the root stack')
+  assert.match(source('(tabs)/more/settings.tsx'), /<Redirect href="\/settings" \/>/)
+  assert.match(source('(tabs)/more/pulls.tsx'), /<Redirect href=\{\{ pathname: '\/pulls', params \}\} \/>/)
+  const more = source('(tabs)/more/index.tsx')
+  assert.match(more, /MORE_SETTINGS\.pathname/)
+  assert.doesNotMatch(more, /Pull requests/)
+  // The Threads header keeps only New thread (and Search off iOS); Settings is no longer its gear.
+  assert.doesNotMatch(source('../components/WorkThreads.tsx'), /router\.push\('\/settings'\)/)
 })
 
 test('the web build draws the same tabs at the bottom, not the floating pill that clipped Settings', () => {
@@ -41,13 +52,12 @@ test('the web build draws the same tabs at the bottom, not the floating pill tha
   assert.match(layout, /from 'expo-router\/js-tabs'/)
   assert.match(layout, /Platform\.OS === 'web'[\s\S]*?<WebTabs/)
   const screens = [...layout.matchAll(/JsTabs\.Screen\s+name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(screens, ['(ramu)', 'work', 'needs-you', 'more'])
+  assert.deepEqual(screens, ['work', 'needs-you', 'pulls', 'issues', 'more'])
 })
 
-test('Ramu’s chats and threads open on the root stack, full screen above the tab bar', () => {
+test('threads open on the root stack, full screen above the tab bar', () => {
   const names = [...source('_layout.tsx').matchAll(/Stack\.Screen\s+name="([^"]+)"/g)].map((m) => m[1])
-  for (const name of ['chat/[id]/index', 'topic/[key]']) assert.ok(names.includes(name), name)
-  assert.ok(!has('(tabs)/(ramu)/topic'), 'no topic inside the Chat tab')
+  assert.ok(names.includes('chat/[id]/index'))
 })
 
 test('the root stack names only routes that exist', () => {
@@ -59,9 +69,9 @@ test('the root stack names only routes that exist', () => {
   }
 })
 
-test('Ramu is the root route, so the app opens on its chat and "/" goes there', () => {
-  assert.ok(has('(tabs)/(ramu)/index.tsx'))
-  assert.ok(!has('index.tsx'), 'no second root route')
+test('"/" and an old topic link go to the threads, where the app opens', () => {
+  assert.match(source('index.tsx'), /<Redirect href="\/work" \/>/)
+  assert.match(source('topic/[key].tsx'), /<Redirect href="\/work" \/>/)
 })
 
 test('the routine, pull request and settings section screens are where their links point', () => {
@@ -72,7 +82,7 @@ test('the routine, pull request and settings section screens are where their lin
   assert.ok(has('search.tsx'))
 })
 
-test('New thread is an action in Work → Threads, not a tab', () => {
+test('New thread is an action on the Threads tab, not a tab', () => {
   assert.ok(has('new.tsx'))
   assert.ok(!source('(tabs)/_layout.tsx').includes('prominent'))
 })

@@ -6,7 +6,12 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as nearby from '../src/runtime/nearbyModel.ts'
 import * as pairing from '../src/runtime/pairingModel.ts'
-import { encodePairWebLink, pairAtFirstReachable, parsePairInput } from '../../../packages/contracts/src/index.ts'
+import {
+  encodePairWebLink,
+  normalizePairCode,
+  pairAtFirstReachable,
+  parsePairInput,
+} from '../../../packages/contracts/src/index.ts'
 
 const require = createRequire(import.meta.url)
 function harness(os, options = {}) {
@@ -57,7 +62,8 @@ function harness(os, options = {}) {
     },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, () => {}] },
     '../runtime/transport': { needsHttpConsent: (address) => address.startsWith('http:') },
-    '@ramu/contracts': { pairAtFirstReachable, parsePairInput },
+    '@ramu/contracts': { normalizePairCode, pairAtFirstReachable, parsePairInput },
+    'expo-clipboard': { getStringAsync: async () => options.clipboard ?? '' },
     '../runtime/pairingModel': pairing,
     '../runtime/toast': { showToast: (message) => toasts.push(message) },
     '../theme': { font: {}, radius: {}, space: { l: 16, m: 12 }, useTheme: () => ({ c: {} }) },
@@ -242,6 +248,54 @@ for (const os of ['ios', 'android']) {
     tree = h.render()
     assert.equal(find(tree, 'Toggle').props.value, false)
     assert.equal(find(tree, 'GlassButton', (props) => props.primary).props.disabled, true)
+  })
+  test(`${os}: a pairing link pasted into the code field fills the form and pairs as a scan would`, () => {
+    const h = harness(os)
+    let tree = h.render()
+    const manual = () =>
+      find(
+        tree,
+        'Pressable',
+        (props) => props.accessibilityRole === 'tab' && props.children.props.children === 'pairManual',
+      ).props.onPress()
+    manual()
+    tree = h.render()
+    const code = () => find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairCode')
+    code().props.onChangeText('abcde fghjk')
+    tree = h.render()
+    assert.equal(code().props.value, 'ABCDEFGHJK')
+    // Plain HTTP: filled in, with the consent to give before pairing.
+    code().props.onChangeText(
+      encodePairWebLink({ url: 'http://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: Date.now() + 60000 }),
+    )
+    tree = h.render()
+    assert.equal(
+      find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairAddress').props.value,
+      'http://studio.local:7788',
+    )
+    assert.equal(code().props.value, 'ABCDEFGHJK')
+    assert.ok(find(tree, 'Toggle'))
+    assert.deepEqual(h.calls, [])
+    // An encrypted address pairs at once.
+    find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairAddress').props.onChangeText(
+      encodePairWebLink({ url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', name: 'Studio' }),
+    )
+    assert.deepEqual(h.calls, [['Studio', 'https://studio.local:7788', 'ABCDE-FGHJK', false]])
+  })
+  test(`${os}: Paste link or code fills in the code the host copied`, async () => {
+    const h = harness(os, { clipboard: ' abcde-fghjk\n' })
+    let tree = h.render()
+    find(
+      tree,
+      'Pressable',
+      (props) => props.accessibilityRole === 'tab' && props.children.props.children === 'pairManual',
+    ).props.onPress()
+    tree = h.render()
+    await find(tree, 'GlassButton', (props) => props.title === 'Paste link or code').props.onPress()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    tree = h.render()
+    assert.equal(find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairCode').props.value, 'ABCDEFGHJK')
+    assert.deepEqual(h.toasts, [])
   })
 }
 

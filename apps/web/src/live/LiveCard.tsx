@@ -254,7 +254,7 @@ const SECTIONS: Record<Exclude<Setting, 'ci'>, (projectId: string, repoId: strin
 }
 
 /**
- * The card as Ramu's chat shows it: what the agent read, then the project read again from the host while it is on
+ * The card as a thread's transcript shows it: what the agent read, then the project read again from the host while it is on
  * screen, so a card from this morning says how the app is doing now.
  */
 export function LiveChatCard({ card }: { card: LiveCard }) {

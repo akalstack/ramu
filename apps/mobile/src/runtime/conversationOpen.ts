@@ -30,17 +30,6 @@ export function openThreadLoad({
   })
 }
 
-/** Ramu's chat or a topic before the host has said which thread it is. */
-export function ramuChatLoad(status: ComputerStatus | undefined, error: string | null): ConversationLoad {
-  return conversationLoad({
-    shown: false,
-    loading: true,
-    connecting: status === 'connecting',
-    offline: away(status),
-    error: !!error,
-  })
-}
-
 /**
  * A thread the phone does not hold: still loading while its host is connecting or its list has not been read, away
  * while the host is, and missing only once a read host does not list it.

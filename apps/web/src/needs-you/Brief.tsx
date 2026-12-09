@@ -14,6 +14,7 @@ import { lowMemoryDetail } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
+import { Textarea } from '@/components/ui/textarea'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -48,8 +49,6 @@ export function blockerLabel(blocker: NeedsYouBlocker): string {
       return blocker.reason ? t('Goal blocked: {0}', { 0: blocker.reason }) : t('Goal blocked')
     case 'turn-limit':
       return t('Goal reached its turn limit')
-    case 'goal-paused':
-      return t('Goal paused')
   }
 }
 
@@ -122,89 +121,124 @@ function BriefRowView({
       ? row.chat.inputSummary?.requests[0]
       : undefined
   const disabled = busy || !online
-  const actions = viewOnly ? null : row.kind === 'failure' ? (
-    <>
-      <Button
-        size="xs"
-        disabled={disabled}
-        onClick={() => run(() => retryThread(invokeOn as unknown as Invoke, { hostId, taskId: row.chat.taskId }))}
-      >
-        {t('Retry')}
-      </Button>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={disabled}
-        onClick={() => run(() => finishThreads(invoke, [row.chat.taskId]))}
-      >
-        {t('Mark done')}
-      </Button>
-    </>
-  ) : row.kind === 'low-memory' ? (
-    row.memory.low.idleThreads.length > 0 && (
-      <Button
-        size="xs"
-        disabled={disabled}
-        onClick={() => run(() => stopIdleThreads(invokeOn as unknown as Invoke, hostId, row.memory.low.idleThreads))}
-      >
-        {t('Stop idle')}
-      </Button>
-    )
-  ) : row.kind === 'low-disk' ? (
-    <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
-      {t('Free up space')}
-    </Button>
-  ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
-    // Drafts are checked where they are, never sent from here unseen.
-    <Button size="xs" disabled={!online} onClick={open}>
-      {t('Review and send')}
-    </Button>
-  ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
-    <Button size="xs" disabled={!online} onClick={open}>
-      {t('Request review')}
-    </Button>
-  ) : request?.kind === 'approval' ? (
-    <Button
-      size="xs"
-      disabled={disabled}
-      onClick={() =>
-        run(() => invoke('agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'))
-      }
-    >
-      {t('Allow once')}
-    </Button>
-  ) : request?.choices ? (
-    <>
-      {request.open && content.taskId && (
-        <ActionPlaceButton
-          size="xs"
-          place={request.open}
-          taskId={content.taskId}
-          ws={hostId === activeHost ? ws : null}
-          showThread={open}
-        />
-      )}
-      {request.choices.options.map((option) => (
+  // In the detail pane the open question or form is the whole step: it shows the request once, with its own options,
+  // Send and Dismiss, so nothing beside it repeats them.
+  const answering = detail && !!request
+  // A goal's own stops: a blocked goal resumes when the person's reply reaches the thread; one at its turn limit
+  // continues with a fresh count or finishes with the thread.
+  const goal =
+    row.kind === 'blocker' && row.chat.sessionId
+      ? { sessionId: row.chat.sessionId, taskId: row.chat.taskId, kind: row.blocker.kind }
+      : null
+  const goalSession = goal?.sessionId ?? null
+  const blockedGoal = goal?.kind === 'goal-blocked'
+  const atTurnLimit = goal?.kind === 'turn-limit'
+  const actions =
+    viewOnly || answering ? null : row.kind === 'failure' ? (
+      <>
         <Button
-          key={option}
-          variant="secondary"
           size="xs"
           disabled={disabled}
-          onClick={() =>
-            run(() =>
-              invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.choices!.key]: option }),
-            )
-          }
+          onClick={() => run(() => retryThread(invokeOn as unknown as Invoke, { hostId, taskId: row.chat.taskId }))}
         >
-          {request.open ? actionAnswerLabel(option) : option}
+          {t('Retry')}
         </Button>
-      ))}
-    </>
-  ) : request && !detail ? (
-    <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
-      {expanded ? t('Hide') : t('Answer')}
-    </Button>
-  ) : null
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => finishThreads(invoke, [row.chat.taskId]))}
+        >
+          {t('Mark done')}
+        </Button>
+      </>
+    ) : row.kind === 'low-memory' ? (
+      row.memory.low.idleThreads.length > 0 && (
+        <Button
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => stopIdleThreads(invokeOn as unknown as Invoke, hostId, row.memory.low.idleThreads))}
+        >
+          {t('Stop idle')}
+        </Button>
+      )
+    ) : row.kind === 'low-disk' ? (
+      <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
+        {t('Free up space')}
+      </Button>
+    ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
+      // Drafts are checked where they are, never sent from here unseen.
+      <Button size="xs" disabled={!online} onClick={open}>
+        {t('Review and send')}
+      </Button>
+    ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
+      <Button size="xs" disabled={!online} onClick={open}>
+        {t('Request review')}
+      </Button>
+    ) : goal && atTurnLimit ? (
+      <>
+        <Button
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => invoke('agent.goal.control', goal.sessionId, 'resume'))}
+        >
+          {t('Continue')}
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={disabled}
+          onClick={() => run(() => finishThreads(invoke, [goal.taskId]))}
+        >
+          {t('Mark done')}
+        </Button>
+      </>
+    ) : blockedGoal && !detail ? (
+      <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
+        {expanded ? t('Hide') : t('Reply')}
+      </Button>
+    ) : request?.kind === 'approval' ? (
+      <Button
+        size="xs"
+        disabled={disabled}
+        onClick={() =>
+          run(() => invoke('agent.replyPermission', request.sessionId, request.requestId, true, undefined, 'once'))
+        }
+      >
+        {t('Allow once')}
+      </Button>
+    ) : request?.choices ? (
+      <>
+        {request.open && content.taskId && (
+          <ActionPlaceButton
+            size="xs"
+            place={request.open}
+            taskId={content.taskId}
+            ws={hostId === activeHost ? ws : null}
+            showThread={open}
+          />
+        )}
+        {request.choices.options.map((option) => (
+          <Button
+            key={option}
+            variant="secondary"
+            size="xs"
+            disabled={disabled}
+            onClick={() =>
+              run(() =>
+                invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.choices!.key]: option }),
+              )
+            }
+          >
+            {request.open ? actionAnswerLabel(option) : option}
+          </Button>
+        ))}
+      </>
+    ) : request && !detail ? (
+      <Button variant="secondary" size="xs" disabled={!online} onClick={() => setExpanded((value) => !value)}>
+        {expanded ? t('Hide') : t('Answer')}
+      </Button>
+    ) : null
   const look = briefRowLook(row)
   // The row opens its thread; actions beside it finish the step without leaving Needs you.
   return (
@@ -212,13 +246,15 @@ function BriefRowView({
       mark={<BriefMarkIcon mark={look.mark} tone={look.tone} />}
       title={content.title}
       meta={
-        <>
-          <span className={BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
-          {/* The thread's other reasons, which its own page shows once this one is handled. */}
-          {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
-          {content.quiet && ` · ${content.quiet}`}
-          {where && !detail && ` · ${where}`}
-        </>
+        answering ? null : (
+          <>
+            <span className={detail ? undefined : BRIEF_TONE_TEXT[look.tone]}>{content.detail}</span>
+            {/* The thread's other reasons, which its own page shows once this one is handled. */}
+            {row.more ? ` · ${t('+{0} more', { 0: row.more })}` : ''}
+            {content.quiet && ` · ${content.quiet}`}
+            {where && !detail && ` · ${where}`}
+          </>
+        )
       }
       metaTitle={content.detail}
       at={content.at}
@@ -227,7 +263,57 @@ function BriefRowView({
       actions={actions || null}
     >
       {expanded && request && <PendingInput sessionId={request.sessionId} taskId={content.taskId} />}
+      {expanded && blockedGoal && !viewOnly && (
+        <GoalReply sessionId={goalSession!} disabled={disabled} onSent={(sent) => run(() => sent)} />
+      )}
     </NeedsYouRow>
+  )
+}
+
+/**
+ * The reply a blocked goal waits for, sent to its thread as the person's message, which resumes the goal there. The
+ * agent's reason is the row's line above it, so the box asks nothing of its own.
+ */
+function GoalReply({
+  sessionId,
+  disabled,
+  onSent,
+}: {
+  sessionId: string
+  disabled: boolean
+  onSent: (sent: Promise<unknown>) => void
+}) {
+  const { invoke } = useHost()
+  const [text, setText] = useState('')
+  const send = () => {
+    const message = text.trim()
+    if (!message || disabled) return
+    onSent(invoke('agent.submit', sessionId, message, 'queue', [], []).then(() => setText('')))
+  }
+  return (
+    <div className="mt-2 flex max-w-[560px] flex-col gap-2">
+      <Textarea
+        className="min-h-[64px] resize-y"
+        rows={2}
+        maxLength={100_000}
+        value={text}
+        placeholder={t('Reply to continue the goal')}
+        aria-label={t('Reply to continue the goal')}
+        disabled={disabled}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            send()
+          }
+        }}
+      />
+      <div>
+        <Button size="sm" disabled={disabled || !text.trim()} onClick={send}>
+          {t('Send')}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -242,8 +328,8 @@ export function useBriefRows() {
   const where = (hostId: string, taskId: string) => {
     const thread = task(hostId, taskId)
     const project = data(hostId)?.projects.find((entry) => entry.id === thread?.projectId)
-    // A topic's threads name it, as do Can ask threads from a group with its own topic.
-    return [thread?.topic?.title, project?.name, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : '']
+    // A chat app conversation's thread has no project, so its chat app names where it lives.
+    return [project?.name ?? thread?.channel?.name, (computers?.computers.length ?? 0) > 1 ? pc(hostId)?.name : '']
       .filter(Boolean)
       .join(' · ')
   }

@@ -114,7 +114,6 @@ export class ResourceService {
     private readonly sources: ResourceSources,
     private readonly readMemory: () => Promise<HostMemory | null> = readHostMemory,
     private readonly readTable: typeof readProcesses = readProcesses,
-    private readonly description: () => string = () => '',
     /**
      * Load per core, averaged over the last minute: it counts every process on the host, simulators and dev servers
      * included, without running `ps`. Windows reports none, so its processor is never read as saturated.
@@ -206,7 +205,6 @@ export class ResourceService {
   testDevices: ('ios' | 'android')[] = []
 
   host(): HostResources {
-    const description = this.description().trim()
     const pressure = this.pressure()
     const lowDisk = this.lowDisk()
     return {
@@ -214,7 +212,6 @@ export class ResourceService {
       ...(pressure ? { pressure } : {}),
       ...(this.load ? { load: this.load } : {}),
       ...(this.cpuReading ? { cpu: { used: this.cpuReading.used, cores: this.cores() } } : {}),
-      ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
       automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),

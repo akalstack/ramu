@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
-import type { ChannelActionRequest, ChannelHost } from '../src/connectors/channels/chatBridge'
+import type { ChannelActionRequest, ChannelHost, Conversation } from '../src/connectors/channels/chatBridge'
+import type { ConversationPlace } from '../src/workspace/channelThreads'
 import type {
   ChannelMark,
   ChannelTransport,
@@ -38,22 +39,34 @@ class FakeTransport implements ChannelTransport {
 }
 
 class FakeHost implements ChannelHost {
-  chat: { text: string; origin: MessageOrigin }[] = []
+  chat: { text: string; origin: MessageOrigin; conversation: Conversation }[] = []
   threads: { title: string; brief: string; channel: { id: string; name: string } }[] = []
   /** Messages sent on to running threads. */
   followUps: { sessionId: string; text: string }[] = []
-  /** Channel messages still waiting in the chat's queue, by what the sender wrote. */
+  /** Channel messages still waiting in a conversation thread's queue, by what the sender wrote. */
   queued = new Set<string>()
   stopped: string[] = []
   started: Record<string, { sessionId: string; title: string }[]> = {}
-  notes: { id: string; taskId?: string; title: string; body: string }[] = []
+  notes: { id: string; taskId: string; title: string; body: string }[] = []
   resolvedIds: string[] = []
   outcome: Record<string, ReturnType<ChannelHost['progress']>> = {}
   spent = 0
-  async toChat(text: string, origin: MessageOrigin) {
-    this.chat.push({ text, origin })
+  async toConversation(text: string, origin: MessageOrigin, conversation: Conversation) {
+    this.chat.push({ text, origin, conversation })
     if (origin.kind === 'channel-message') this.queued.add(origin.detail)
     return { sessionId: 'chat-session', after: 10 + this.chat.length - 1 }
+  }
+  async conversationThread(conversation: Conversation) {
+    return `conversation:${conversation.place.conversationId}:${conversation.place.thread}`
+  }
+  cleared: ConversationPlace[] = []
+  async clearConversation(place: ConversationPlace) {
+    this.cleared.push(place)
+    return this.chat.some((entry) => entry.conversation.place.conversationId === place.conversationId)
+  }
+  released: string[] = []
+  releaseConversations(channelId: string) {
+    this.released.push(channelId)
   }
   async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
     this.threads.push({ title, brief, channel })
@@ -92,7 +105,7 @@ class FakeHost implements ChannelHost {
   spentUsd(sessionIds: string[]) {
     return sessionIds.length ? this.spent : 0
   }
-  async needsOwner(item: { id: string; taskId?: string; title: string; body: string }) {
+  needsOwner(item: { id: string; taskId: string; title: string; body: string }) {
     this.notes.push(item)
   }
   resolved(id: string) {
@@ -173,7 +186,7 @@ describe('channels', () => {
     expect([...secrets.values()].join()).toContain('token-value')
   })
 
-  it('links the owner with the one-time code and sends their messages to Ramu’s chat', async () => {
+  it('links the owner with the one-time code and sends their messages to their conversation thread', async () => {
     const { service, transport, host, channel } = await setup()
     await linkOwner(service, channel.id, channel.linkCode!)
     expect(service.list()[0]!.owner).toEqual({ id: '500', name: 'Ana' })
@@ -412,7 +425,7 @@ describe('channels', () => {
     const toOwner = transport.sent.find((entry) => entry.conversationId === '500' && entry.options?.choices)!
     const run = toOwner.options!.choices![0]!.data
 
-    // Only the owner's tap counts, and it sends the request to Ramu's chat as the owner's own.
+    // Only the owner's tap counts, and it sends the request to their conversation's thread as the owner's own.
     await service.receive(
       channel.id,
       { kind: 'choice', choice: { conversationId: '600', sender: budi, data: run } },
@@ -671,6 +684,32 @@ describe('channels like a person in the chat', () => {
     expect(service.list()[0]!.groups).toEqual([{ id: '-100', name: 'Team', reactions: 'off' }])
   })
 
+  it('gives the owner’s direct messages, a group and each forum topic a thread of their own', async () => {
+    const { service, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { groups: [{ id: '-100', name: 'Team' }] })
+    await ownerSays(service, channel.id, { id: 'd1', text: 'hi' })
+    const group = { id: '-100', kind: 'group' as const, name: 'Team' }
+    await ownerSays(service, channel.id, { id: 'g1', conversation: group, text: '@ramu_bot hi', mentionsBot: true })
+    await ownerSays(service, channel.id, {
+      id: 't1',
+      conversation: { ...group, thread: '7' },
+      text: '@ramu_bot plan the release',
+      mentionsBot: true,
+    })
+    expect(host.chat.map((entry) => entry.conversation.place)).toEqual([
+      { channelId: channel.id, conversationId: '500', thread: '' },
+      { channelId: channel.id, conversationId: '-100', thread: '' },
+      { channelId: channel.id, conversationId: '-100', thread: '7' },
+    ])
+    expect(host.chat.map((entry) => entry.conversation.title)).toEqual([
+      'Telegram',
+      'Telegram · Team',
+      'Telegram · @ramu_bot plan the release',
+    ])
+    expect(host.chat[0]!.conversation.channel).toEqual({ id: channel.id, name: 'Telegram @ramu_bot' })
+  })
+
   it('takes a 👍 on Ramu’s question as yes, but never for something irreversible', async () => {
     const { service, transport, host, channel } = await setup()
     await linkOwner(service, channel.id, channel.linkCode!)
@@ -786,7 +825,29 @@ describe('channels like a person in the chat', () => {
     expect(transport.sent.at(-1)!.text).toBe('Nothing from here is running.')
   })
 
-  it('sends the result of a thread Ramu’s chat started for the request back as a reply', async () => {
+  it('/clear in the owner’s direct messages starts the conversation over, and /help lists the commands', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: '/clear' })
+    expect(transport.sent.at(-1)).toMatchObject({ text: 'Nothing to clear here yet.', options: { replyTo: 'm2' } })
+    await ownerSays(service, channel.id, { id: 'm3', text: 'sort my photos' })
+    await ownerSays(service, channel.id, { id: 'm4', text: '/new' })
+    // The agent never sees the command; the conversation's own place is cleared.
+    expect(host.chat).toHaveLength(1)
+    expect(host.cleared.at(-1)).toEqual({ channelId: channel.id, conversationId: '500', thread: '' })
+    expect(transport.sent.at(-1)!.text).toMatch(/^Cleared\./)
+    await ownerSays(service, channel.id, { id: 'm5', text: '/help' })
+    expect(transport.sent.at(-1)!.text).toContain('/clear')
+    expect(host.chat).toHaveLength(1)
+  })
+
+  it('an unlinked app gives its conversations’ threads back as ordinary threads', async () => {
+    const { service, host, channel } = await setup()
+    await service.remove(channel.id)
+    expect(host.released).toEqual([channel.id])
+  })
+
+  it('sends the result of a thread the conversation started for the request back as a reply', async () => {
     const { service, transport, host, channel } = await setup()
     await linkOwner(service, channel.id, channel.linkCode!)
     await ownerSays(service, channel.id, { id: 'm2', text: 'fix the login bug' })

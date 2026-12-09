@@ -47,6 +47,7 @@ import { t, useLanguage } from '../i18n'
 import { invokeOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { RamuGlyph } from '../Brand'
+import { ProviderIcon } from '../models/ProviderIcon'
 import { useEscapeLeavesThread } from '../navigation/leaveThread'
 import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
@@ -531,7 +532,13 @@ function ThreadRow({
             return (
               <SubRow
                 key={item.id}
-                icon={ITEM_ICON[item.kind]}
+                icon={
+                  item.kind === 'agent' && item.provider ? (
+                    <ProviderIcon provider={item.provider} size={13} />
+                  ) : (
+                    ITEM_ICON[item.kind]
+                  )
+                }
                 figures={<Figures bytes={item.rssBytes} cores={cores} />}
                 actions={
                   <StopButton

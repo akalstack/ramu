@@ -1,5 +1,5 @@
 // The cards' content from what the asker knows: a new thread's facts, or a tool call's own input.
-import type { AgentSettings, ApprovalBrief, ApprovalFact } from './types'
+import type { AgentProvider, AgentSettings, ApprovalBrief, ApprovalFact } from './types'
 import { ACCESS_LABELS } from './accessLabels'
 import { clipText } from './text'
 import {
@@ -46,12 +46,24 @@ export interface ThreadStartLike {
  */
 export function threadStartBrief(
   threads: ThreadStartLike[],
-  options: { model?: string; effort?: string | null; access?: AgentSettings['access']; host?: string } = {},
+  options: {
+    model?: string
+    effort?: string | null
+    provider?: AgentProvider
+    access?: AgentSettings['access']
+    host?: string
+  } = {},
 ): ApprovalBrief {
   const shared: ApprovalFact[] = [
     ...(options.host ? [{ kind: 'host' as const, text: options.host }] : []),
     ...(options.model
-      ? [{ kind: 'model' as const, text: [options.model, options.effort].filter(Boolean).join(' · ') }]
+      ? [
+          {
+            kind: 'model' as const,
+            text: [options.model, options.effort].filter(Boolean).join(' · '),
+            ...(options.provider ? { provider: options.provider } : {}),
+          },
+        ]
       : []),
     ...(options.access ? [{ kind: 'access' as const, text: ACCESS_LABELS[options.access] }] : []),
   ]

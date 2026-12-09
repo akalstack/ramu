@@ -3,7 +3,8 @@ import { errorText } from '../lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { FileContext, SkillInfo } from '@ramu/shared/types'
+import type { FileContext, ProviderCatalog, SkillInfo } from '@ramu/shared/types'
+import { helperMentions } from './helperMentions'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { readBuffer, readSelection } from '../editor/editorBuffers'
@@ -12,30 +13,25 @@ import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/compos
 import { notifyError } from '../chat/Notifications'
 import { useAppSettings } from '../settings/AppSettings'
 import { openReview } from '../git/reviews'
-import { threadInsertion, threadMessage, type MentionThread } from '@ramu/shared/ramuMentions'
 
 /** Drag payload for a file dragged from the Explorer into a composer: JSON `{ repoId, path }`. */
 export const FILE_DRAG_TYPE = 'application/x-ramu-file'
 /** Most files that can ride along as dropped context on one message. */
 export const MAX_PINNED_FILES = 20
-const NO_TARGETS = { threads: [] }
 
 interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model'
   insertion?: string
   file?: { repoId: string; path: string }
-  thread?: MentionThread
   action?: () => void
 }
 /** What the thread's provider supports beyond the common commands. */
 export interface ComposerHelpers {
   /** The thread's provider summarizes its own context when sent `/compact`. */
   compact?: boolean
-  /** Ramu's chat, where `/new` starts a new session in the same chat instead of a new thread and `/clear` clears it. */
-  newSession?: boolean
 }
 
 export function useComposerSuggestions(
@@ -46,14 +42,9 @@ export function useComposerSuggestions(
   helpers?: ComposerHelpers,
   /** Opens the masked secret entry for `/secret`; absent where the person cannot send. */
   onSecret?: () => void,
-  /**
-   * Running threads `@` lists before files, in Ramu's message box: a message naming one goes straight to it.
-   */
-  targets: { threads: readonly MentionThread[] } = NO_TARGETS,
-  /** Offers /goal and its controls; off in Ramu's chat and its topics, which work without goals. */
+  /** Offers /goal and its controls; off where there is no goal to set, such as a parked thread's brief. */
   goals = true,
 ) {
-  const { threads } = targets
   const language = useLanguage()
 
   const listId = useId()
@@ -62,13 +53,13 @@ export function useComposerSuggestions(
   const { preferences } = useAppSettings()
   const { invoke } = useHost()
   const [files, setFiles] = useState<{ repoId: string; path: string }[]>([]),
-    [skills, setSkills] = useState<SkillInfo[]>([])
+    [skills, setSkills] = useState<SkillInfo[]>([]),
+    [catalogs, setCatalogs] = useState<ProviderCatalog[]>([])
   const [loading, setLoading] = useState(false),
     [loadError, setLoadError] = useState<string | null>(null)
   const [selected, setSelected] = useState(0),
     [dismissed, setDismissed] = useState<string | null>(null)
   const [mentions, setMentions] = useState<{ file: { repoId: string; path: string }; insertion: string }[]>([])
-  const [threadMentions, setThreadMentions] = useState<MentionThread[]>([])
   // Files dropped on the chat ride along as chips above the text, not as text in the box.
   const [pinned, setPinned] = useState<{ repoId: string; path: string }[]>([])
   const trigger = composerTrigger(value, caret)
@@ -84,7 +75,6 @@ export function useComposerSuggestions(
     setFiles([])
     setSkills([])
     setMentions([])
-    setThreadMentions([])
     setPinned([])
   }, [scope])
   useEffect(() => {
@@ -93,14 +83,26 @@ export function useComposerSuggestions(
     setLoading(true)
     setLoadError(null)
     // A skills failure must not hide files (and slash commands need no file scan).
+    const loadSkills = () =>
+      invoke('skills.list', scope).then((skills) => {
+        if (!disposed) setSkills(skills)
+      })
     const request =
       mode === '@'
-        ? invoke('files.all', scope).then((files) => {
-            if (!disposed) setFiles(files)
-          })
-        : invoke('skills.list', scope).then((skills) => {
-            if (!disposed) setSkills(skills)
-          })
+        ? Promise.all([
+            invoke('files.all', scope).then((files) => {
+              if (!disposed) setFiles(files)
+            }),
+            // Models and skills `@` can ask as helpers; without them, files still list.
+            invoke('agent.catalog').then(
+              (catalogs) => {
+                if (!disposed) setCatalogs(catalogs)
+              },
+              () => {},
+            ),
+            loadSkills().catch(() => {}),
+          ])
+        : loadSkills()
     void request
       .then(undefined, (e) => {
         if (!disposed) setLoadError(errorText(e))
@@ -119,21 +121,13 @@ export function useComposerSuggestions(
       .find((r) => r.id === repoId)?.name ?? repoId
   const choices = useMemo(() => {
     const commands: Choice[] = [
-      helpers?.newSession
-        ? {
-            id: 'new',
-            label: '/new',
-            description: t('Start a new session; the next message carries the last few exchanges.'),
-            kind: 'Command',
-            insertion: '/new',
-          }
-        : {
-            id: 'new',
-            label: '/new',
-            description: t('Start a new thread'),
-            kind: 'Command',
-            action: () => ws.newTask(),
-          },
+      {
+        id: 'new',
+        label: '/new',
+        description: t('Start a new thread'),
+        kind: 'Command',
+        action: () => ws.newTask(),
+      },
       ...(goals
         ? [
             {
@@ -257,19 +251,16 @@ export function useComposerSuggestions(
             },
           ]
         : []),
-      // In Ramu's chat it clears the conversation, asked first; elsewhere it empties the draft.
-      helpers?.newSession
-        ? {
-            id: 'clear',
-            label: '/clear',
-            description: t('Clear this conversation; Undo brings it back'),
-            kind: 'Command',
-            insertion: '/clear',
-          }
-        : { id: 'clear', label: '/clear', description: t('Clear this draft'), kind: 'Command', insertion: '' },
       // A chat's composer only: the question goes to an aside, never to the agent.
       ...(chat
         ? [
+            {
+              id: 'clear',
+              label: '/clear',
+              description: t('Start this thread over; the earlier conversation is kept under Archived'),
+              kind: 'Command' as const,
+              insertion: '/clear',
+            },
             {
               id: 'mcp',
               label: '/mcp',
@@ -308,14 +299,7 @@ export function useComposerSuggestions(
     const options: Choice[] =
       mode === '@'
         ? [
-            ...threads.map((thread): Choice => ({
-              id: `thread:${thread.host}:${thread.taskId}`,
-              label: thread.title,
-              description: [thread.projectName, thread.hostName].filter(Boolean).join(' · '),
-              kind: 'Thread',
-              insertion: threadInsertion(thread),
-              thread,
-            })),
+            ...helperMentions(query, catalogs, skills, t),
             ...files.map((file): Choice => ({
               id: `${file.repoId}:${file.path}`,
               label: `${repoName(file.repoId)}/${file.path}`,
@@ -342,6 +326,7 @@ export function useComposerSuggestions(
     query,
     files,
     skills,
+    catalogs,
     ws,
     invoke,
     language,
@@ -352,7 +337,6 @@ export function useComposerSuggestions(
     helpers,
     trigger?.start,
     onSecret,
-    threads,
   ])
   const hydrate = (): FileContext[] => {
     const state = scope ? ws.taskUi[scope] : undefined
@@ -404,8 +388,6 @@ export function useComposerSuggestions(
     scope,
     unpin,
     clearPinned: () => setPinned([]),
-    /** The running thread this message names through `@`, and its text without the mention. */
-    threadTarget: () => threadMessage(value, threadMentions),
     selected: Math.min(selected, Math.max(0, choices.length - 1)),
     loading,
     loadError,
@@ -416,7 +398,6 @@ export function useComposerSuggestions(
     choose: (choice: Choice) => {
       const insertion = choice.insertion ?? ''
       if (choice.file) setMentions((m) => [...m, { file: choice.file!, insertion }])
-      if (choice.thread) setThreadMentions((m) => [choice.thread!, ...m])
       choice.action?.()
       setDismissed(signature)
       return trigger ? acceptComposerTrigger(value, caret, trigger, insertion) : { value, caret }

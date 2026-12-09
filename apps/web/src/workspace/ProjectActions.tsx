@@ -14,11 +14,9 @@ import {
   Route,
   SquarePen,
   GitMerge,
-  Hash,
   UsersRound,
   X,
 } from '@/icons'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import type { Project } from '@ramu/shared/types'
 import { usePageIndex } from '../pages/pageIndex'
 import { openPage } from '../pages/openPage'
@@ -35,7 +33,6 @@ import { notifyError } from '../chat/Notifications'
 import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { CiSetupDialog } from '../sidebar/projects/CiSetup'
-import { useTopicForProject } from '../ramu/TopicTabs'
 import { openDelivery } from '../live/DeliveryDialogs'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
@@ -86,7 +83,6 @@ export function useProjectMenu(
   const ws = useWorkspace()
   const host = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
-  const topicForProject = useTopicForProject()
   const identity = useProjectIdentity(host.id, project.id)
   const identities = useIdentities(host.id)
   // Artifacts made for this project, found from its menu as well as from Artifacts.
@@ -94,12 +90,7 @@ export function useProjectMenu(
   const repos = ws.repos[project.id] ?? []
   // Archive threads acts on the project's open threads; pinned and done ones stay.
   const open = ws.tasks.filter(
-    (task) =>
-      task.projectId === project.id &&
-      task.status !== 'archived' &&
-      !task.doneAt &&
-      !task.pinnedAt &&
-      !isRamuChat(task),
+    (task) => task.projectId === project.id && task.status !== 'archived' && !task.doneAt && !task.pinnedAt,
   )
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
@@ -215,7 +206,7 @@ export function useProjectMenu(
       key: 'routing',
       label: (
         <>
-          <Route size={14} /> {t(' Names for Auto…')}
+          <Route size={14} /> {t('Names for Choose for me…')}
         </>
       ),
       onSelect: later(() => setRouting(true)),
@@ -342,15 +333,6 @@ export function useProjectMenu(
         ]
       : []),
     { key: 'sep2', separator: true },
-    {
-      key: 'topic',
-      label: (
-        <>
-          <Hash size={14} /> {t('Start a topic for this project')}
-        </>
-      ),
-      onSelect: () => leave(() => topicForProject(project.id, project.name)),
-    },
     {
       key: 'archive',
       label: (

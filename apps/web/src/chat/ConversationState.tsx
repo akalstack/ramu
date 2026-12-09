@@ -7,7 +7,7 @@ import { t, useLanguage } from '../i18n'
 
 /**
  * What a conversation pane shows while it has no messages to draw: the chat's own shape while it loads, why it could
- * not load with Retry, or that its host is away. Threads, Ramu's chat and topics all use it, so each says the same.
+ * not load with Retry, or that its host is away.
  */
 export function ConversationState({
   state,

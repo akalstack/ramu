@@ -1,9 +1,7 @@
 // Back and Forward through what this window showed: the mouse's side buttons, ⌘[ and ⌘], and a three-finger swipe.
 import { useEffect, useRef } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
-import { sectionOf } from '@ramu/shared/sections'
 import { ramu } from '../ipc'
-import { selectTopic } from '../ramu/topics'
 import { publishedStore, type WorkspaceApi } from '../workspace/workspace'
 import { createNavHistory, type NavLocation } from './history'
 
@@ -18,8 +16,7 @@ function destinationOf(location: NavLocation): HostDestination {
       taskId: location.taskId,
       ...(location.sidebar === 'needs-you' ? { section: 'needs-you' as const } : {}),
     }
-  if (location.sidebar === 'needs-you') return { kind: 'needs-you' }
-  return sectionOf(location.sidebar) === 'ramu' ? { kind: 'ramu' } : { kind: 'host' }
+  return location.sidebar === 'needs-you' ? { kind: 'needs-you' } : { kind: 'host' }
 }
 
 /** Records `location` whenever it changes, and returns Back and Forward. */
@@ -32,8 +29,8 @@ export function useNavHistory({
   location: NavLocation
   select: (host: string, destination: HostDestination) => void
 }): { back(): void; forward(): void; backOr(fallback: () => void): void } {
-  const { host, sidebar, taskId, topicId } = location
-  useEffect(() => history.record({ host, sidebar, taskId, topicId }), [host, sidebar, taskId, topicId])
+  const { host, sidebar, taskId } = location
+  useEffect(() => history.record({ host, sidebar, taskId }), [host, sidebar, taskId])
 
   const latest = useRef({ ws, host, select })
   latest.current = { ws, host, select }
@@ -47,7 +44,6 @@ export function useNavHistory({
     go: (entry: NavLocation | null) => {
       if (!entry) return
       const { ws: store, host: shown, select: open } = latest.current
-      if (sectionOf(entry.sidebar) === 'ramu') selectTopic(entry.host, entry.topicId)
       if (entry.host === shown) return store.showSection(entry.sidebar, entry.taskId)
       open(entry.host, destinationOf(entry))
       publishedStore(entry.host)?.setSidebar(entry.sidebar)

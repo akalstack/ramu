@@ -37,7 +37,7 @@ function PartChip({ part }: { part: WorkSplitPart }) {
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
- * A request Ramu's chat split across projects, as the desktop draws it: a row per part with its project, what it needs
+ * A request a thread split across projects, as the desktop draws it: a row per part with its project, what it needs
  * and its state, Start all and Edit, Reply or Start anyway for work a running thread already does, conflicts, and the
  * pull requests in their merge order.
  */

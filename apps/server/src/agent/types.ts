@@ -1,8 +1,11 @@
-import type { Options, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options, PermissionResult, Query, SDKUserMessage, SpareProcess } from '@anthropic-ai/claude-agent-sdk'
 import type { InputQueue } from './inputQueue'
 
 /** Starts one Claude Agent SDK query; replaced in tests. */
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query
+
+/** Starts a parked Claude Code process for a session not known yet (the SDK's `prewarm`); replaced in tests. */
+export type PrewarmFn = (options: Options) => Promise<SpareProcess>
 
 /** A permission or question the user has not answered yet. */
 export interface PendingRequest {

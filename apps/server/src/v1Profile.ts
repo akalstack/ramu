@@ -8,7 +8,6 @@ import type { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES, type ManagedSkill } from '@ramu/shared/types'
 import { preferenceLayerFromV1, preferencesFromV1 } from '@ramu/shared/v1Settings'
 import { convertV1Artifacts } from './interactive/v1Artifacts'
-import { READ_ONLY_SKILL_NOTE, skillName } from './plugins/folder'
 
 /** The last 1.x release; a profile from before it is refused with this name, so the person knows what to install. */
 export const V1_LAST_RELEASE = '1.1.0-beta.23'
@@ -91,7 +90,7 @@ CREATE TABLE IF NOT EXISTS deleted_threads (
   );
 CREATE INDEX IF NOT EXISTS deleted_threads_by_time ON deleted_threads(deleted_at);
 `)
-  // Thread summaries went in 2.0; the morning brief and each thread's card say what they said.
+  // 2.0 keeps no thread summaries; each thread's card says what they said.
   db.exec(
     "DROP TABLE IF EXISTS library_summary_chats; DROP TABLE IF EXISTS library_summaries; DELETE FROM app_state WHERE key = 'summaries-last-run-at'",
   )
@@ -196,16 +195,26 @@ function convertSharedMcp(db: DatabaseSync) {
   if (shared !== undefined) writeState(db, 'mcp-connectors:v1', shared)
 }
 
+/** What a custom agent that only read files says as a skill. */
+export const READ_ONLY_SKILL_NOTE = 'Do not edit files or run commands that change them while following this skill.'
+
+/** Lowercase words joined by hyphens, as skill names are everywhere. */
+const skillName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/, '')
+
 /**
- * Each saved custom agent becomes a skill of the person's own with its instructions, inside the plugin that brought
- * it if one did, so the plugin's next update replaces it. Untouched review starters turn on **Review before pull
- * requests** instead; returns whether one did.
+ * Each saved custom agent becomes a skill of the person's own with its instructions. Untouched review starters turn on
+ * **Review before pull requests** instead; returns whether one did.
  */
 function convertCustomAgents(db: DatabaseSync): boolean {
   const saved = readState<CustomAgent[] | null>(db, 'custom-agents')
   db.prepare("DELETE FROM app_state WHERE key = 'custom-agents'").run()
   if (!Array.isArray(saved)) return false
-  const plugins = readState<{ plugins?: { parts: { skills: string[]; agents?: string[] } }[] }>(db, 'plugins:v1')
   const names = new Set(
     (db.prepare('SELECT data FROM managed_skills').all() as { data: string }[])
       .map((row) => JSON.parse(row.data) as ManagedSkill)
@@ -244,10 +253,7 @@ function convertCustomAgents(db: DatabaseSync): boolean {
     }
     insert.run(skill.id, JSON.stringify(skill))
     revision.run(skill.id, JSON.stringify(skill))
-    for (const plugin of plugins?.plugins ?? [])
-      if (plugin.parts.agents?.includes(agent.id)) plugin.parts.skills.push(skill.id)
   }
-  if (plugins) writeState(db, 'plugins:v1', plugins)
   return review
 }
 

@@ -40,8 +40,11 @@ export interface IdentitySettings {
 
 export const EMPTY_IDENTITY_SETTINGS: IdentitySettings = { identities: [], accounts: {}, pins: {} }
 
-/** The kinds of account an identity can hold. Each key names one connected account on this host. */
-export type IdentityAccountKind = 'provider' | 'forge' | 'media' | 'mcp' | 'plugin' | 'browser'
+/**
+ * The kinds of account an identity can hold. Each key names one connected account on this host; `plugin` is a built-in
+ * connector, under the name saved identities already use.
+ */
+export type IdentityAccountKind = 'provider' | 'forge' | 'mcp' | 'plugin' | 'browser'
 
 export const accountKey = (kind: IdentityAccountKind, ...parts: string[]) => [kind, ...parts].join(':')
 /** Every account of one kind shares the key up to its last part: `provider:claude-code` for all Claude logins. */

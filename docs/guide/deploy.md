@@ -1,6 +1,6 @@
 # Deploying an app
 
-Agents deploy a project to a hosting platform on your own account. The app, its deployments, its database and their billing stay with the platform, and the repository stays a normal Git repository. Ramu has no code for any platform: an agent picks the platform, installs its [plugin](plugins.md) when one helps (`plugin_search`, `plugin_install`) and deploys with the plugin's MCP tools or the platform's CLI. Ramu keeps what an agent shouldn't decide alone: going to production, the migrations before it, and watching the result.
+Agents deploy a project to a hosting platform on your own account. The app, its deployments, its database and their billing stay with the platform, and the repository stays a normal Git repository. Ramu has no code for any platform: an agent picks the platform and deploys with the platform's CLI or its MCP server ([Connectors](connectors.md)). Ramu keeps what an agent shouldn't decide alone: going to production, the migrations before it, and watching the result.
 
 ## The Live card
 
@@ -13,9 +13,9 @@ Each project with a live address or a production deploy has a **Live card**, rea
 
 The card shows in these places:
 
-- **The overview** (**Work** with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
-- **Ramu's chat**, when you ask how an app is doing: Ramu reads it with `live_status` and the card appears in the chat, read again from the host while it is on screen.
-- **The phone's Work tab**, the same cards, with the same **Open** and **Fix it**.
+- **The overview** (**Threads** with no thread open), for every project with something live, a down app first. Filtering the list to a project shows only its card. **Add a live address** (the **+** beside **Live apps**) saves an address for a project that has no card yet.
+- **Any thread**, when you ask how an app is doing: the agent reads it with `live_status` and the card appears in the thread, read again from the host while it is on screen.
+- **The phone's Threads tab**, the same cards, with the same **Open** and **Fix it**.
 - **Channels** such as Telegram, as text under Ramu's reply.
 
 The card's **⋯** menu holds the project's live settings:
@@ -33,15 +33,14 @@ On the phone the menu has the switches, **Check it daily** and **Stop running on
 
 ## Signing in to a platform
 
-The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Settings → Connectors and skills → Connectors**; the agent never sees it.
+The agent signs in the way the platform's CLI or MCP server says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)).
 
 ## Deploying
 
-Ask the project's agent to deploy. It writes the platform's own setup (`vercel.json`, `netlify.toml`, `railway.json`, `fly.toml`, `wrangler.jsonc`), commits it like any change, then deploys with the plugin's MCP tools or the platform's CLI. Ramu recognises a deploy from the action itself, the same way on every path: a command in the agent's shell (also through `npx`, `pnpm dlx`, `bunx`, a `bash -c` line or a chain with `&&`), a CLI run through `platform_cli`, or an MCP tool whose name says deploy, redeploy, rollback or promote (or creates a deployment) and isn't marked read-only.
+Ask the project's agent to deploy. It writes the platform's own setup (`vercel.json`, `netlify.toml`, `railway.json`, `fly.toml`, `wrangler.jsonc`), commits it like any change, then deploys with the platform's CLI or its MCP tools. Ramu recognises a deploy from the action itself, the same way on every path: a command in the agent's shell (also through `npx`, `pnpm dlx`, `bunx`, a `bash -c` line or a chain with `&&`) or an MCP tool whose name says deploy, redeploy, rollback or promote (or creates a deployment) and isn't marked read-only.
 
 - **Previews follow the normal rules.** `vercel deploy`, `netlify deploy`, `wrangler versions upload`, `wrangler pages deploy --branch …`, `firebase hosting:channel:deploy`, or a deploy tool whose arguments name a preview, staging or development target runs or asks like any other command in the thread's access mode.
 - **Production asks first, in every access mode.** `vercel --prod`, `vercel promote` or `rollback`, `netlify deploy --prod`, `wrangler deploy`, `railway up`, `fly deploy`, `supabase db push`, `firebase deploy`, `gcloud run deploy`, and any other deploy tool show a card naming the action. **Allow once** allows that one deploy. **Allow production deploys in this thread** allows the rest of this thread's production deploys until it ends or Ramu restarts. No saved project or user rule lets a production deploy through, and an MCP tool set to **Allow** still asks. A refusal is final for that request. The one exception is a thread [shipping](git-hosting.md#shipping-a-change) to **Live in production**: once you have allowed a project's first production deploy, its later ones run without the card unless **Deploy to production without asking again** is off for the project.
-- **Through `platform_cli`** (Fly.io), the CLI runs in the thread's checkout with the token in its environment, never in its arguments, and the token shows as `[token]` in anything the CLI prints. The CLI gets its own home folder, so your own CLI login isn't read or changed. Commands that only read (such as `status`, `logs` and `--help`) run straight away. Every other command shows a card naming it.
 
 Where Ramu sees the action:
 
@@ -78,7 +77,7 @@ This works on GitHub and GitLab. Only the newest push of a branch is followed. A
 The live address is where people use the app, such as `https://shop.example.com`. Save it with **Set live address…** in the [Live card](#the-live-card)'s menu (or **Add a live address** in the overview), edit it later, or clear it with **Forget live address**. An agent [shipping to **Live in production**](git-hosting.md#shipping-a-change) saves the address it deployed to, unless you saved one yourself. Without a saved address, Ramu uses the production deployment your Git host records (GitHub or GitLab), then the lasting address of an app [run on this computer](#on-this-computer). While **Watch the live address** is on (the default), the host checks it:
 
 - **What is checked:** every five minutes, one `GET` to the address and the project's health path (`"healthPath"` in the stack of `ramu.json`, such as `"/api/health"`; `/` by default). An answer within 10 seconds that is a success, a redirect, or a sign-in or rate-limit page counts as up. Redirects are followed on the same host name only. The card shows the last check with its status code and response time.
-- **Incidents:** two failed checks in a row make Ramu start a thread in the project titled **Down: …**, with the status code or the reason there was no answer. Ramu owns the thread, like one it starts from its chat, without waking its chat about it. The thread uses the model of the project's most recent thread, with at most Auto access. Its agent finds the latest deploy from the Git host and reads its logs through the platform's connector. When the last deploy is the likely cause, it offers to roll back, which asks you like any production deploy. A project has at most one open incident, and a project that goes down again continues the same thread while it is still open, the way Ramu reuses a thread for the same work.
+- **Incidents:** two failed checks in a row make Ramu start a thread in the project titled **Down: …**, with the status code or the reason there was no answer. It is an ordinary thread that Ramu starts itself and that reports to no other thread. The thread uses the model of the project's most recent thread, with at most Auto access. Its agent finds the latest deploy from the Git host and reads its logs through the platform's connector. When the last deploy is the likely cause, it offers to roll back, which asks you like any production deploy. A project has at most one open incident, and a project that goes down again continues the same thread while it is still open, the way Ramu reuses a thread for the same work.
 - **Telling you:** one notification goes to your devices (merged with others, and held during quiet hours), and **Needs you** lists the app under **Live apps down** with **Open** and **Fix it**. **Fix it** asks the thread, once per incident, to roll back when the latest production deploy is the likely cause, or else to make the smallest fix on a new branch and open a pull request. Rollbacks and deploys still ask you on their card.
 - **Recovery:** the first good check after an incident posts into the same thread, which answers with a short recap. The incident is closed and its **Needs you** item goes away.
 - **When the host can't tell:** checks run only while this computer is awake and Ramu is running. A gap of more than eleven minutes between checks shows as **Unknown** with its start and end, not as downtime. A check with no answer while github.com doesn't answer either means this computer is offline, and counts as unknown too.
@@ -95,4 +94,4 @@ Without Docker, **Run without Docker…** first says what it means, then runs a 
 
 ## On the phone
 
-The phone's **Work** tab shows the same [Live cards](#the-live-card), and **Needs you** lists apps that are down with **Open** and **Fix it**. The card's menu has **Watch the live address**, **Deploy to production without asking again**, **Check it daily** and **Stop running on this computer**. Saving the live address and adding the database address are done on a computer. Viewer pairings see the cards without the menu or **Fix it**.
+The phone's **Threads** tab shows the same [Live cards](#the-live-card), and **Needs you** lists apps that are down with **Open** and **Fix it**. The card's menu has **Watch the live address**, **Deploy to production without asking again**, **Check it daily** and **Stop running on this computer**. Saving the live address and adding the database address are done on a computer. Viewer pairings see the cards without the menu or **Fix it**.

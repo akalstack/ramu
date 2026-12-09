@@ -1,5 +1,3 @@
-import { chatLabel } from '@ramu/shared/workThreads'
-import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
@@ -42,7 +40,7 @@ import {
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
-import { isRamuChat } from '@ramu/shared/workThreads'
+import { isConversationThread } from './workspace/channelThreads'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
@@ -76,11 +74,7 @@ import {
   type ModelPreferences,
 } from '@ramu/shared/types'
 import { InteractiveStore } from './interactive/store'
-import { DEFAULT_ABILITY_PREFERENCES } from '@ramu/shared/providers/abilities'
-import { AbilityService } from './agent/abilities'
-import { abilityRunner } from './agent/abilityRuns'
-import { registerAbilityTools } from './agent/abilityTools'
-import { providerLogin } from './providers/abilityChecks'
+import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
@@ -116,16 +110,11 @@ import { UptimeWatches } from './workspace/deploy/uptime'
 import { LiveCards } from './workspace/deploy/liveCards'
 import { noteCreatedRepository } from './workspace/ci/setup'
 import { ProjectWake } from './workspace/deploy/wake'
-import { lentMediaKey } from './media/lentKeys'
-import { MediaAccounts } from './media/mediaAccounts'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
-import { registerPluginCliTools } from './plugins/cli'
-import { draftPluginsFolder, registerPluginTools } from './plugins/tools'
-import { acceptOffer, setToolAvailability } from './toolSync'
+import { acceptOffer } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
-import { toolKey } from '@ramu/shared/toolSync'
 import { registerCiTools } from './workspace/ci/tools'
 import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
@@ -135,6 +124,8 @@ import { AutonomyActivity } from './agent/autonomyActivity'
 import { autonomyTier, cleanOverrides, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
+import { folderHelperSkill, helperFields } from './memory/skillFiles'
+import { discoverSkills } from './context'
 import { SettingsStore } from './settings/settingsStore'
 import { McpConnectorStorage } from './connectors/mcp/storage'
 import { McpConnectorService } from './connectors/mcp/service'
@@ -143,7 +134,7 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
-import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
@@ -156,7 +147,7 @@ import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRoutin
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { prewarm, query } from '@anthropic-ai/claude-agent-sdk'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { registerQuestionTools } from './agent/questionTools'
 import { registerInlineUiTools } from './agent/inlineUiTools'
@@ -269,33 +260,19 @@ import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/web
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
 import { removeDelivered } from './background/delivery'
-import { RamuChat } from './background/ramuChat'
-import { RamuTopics } from './background/ramuTopics'
-import { registerTopicTools } from './background/topicTools'
-import { MAIN_CHAT_CARD, TopicChanges, topicTarget } from './background/topicChanges'
-import {
-  applyMainChatSetup,
-  mainChatSetup,
-  mainChatValues,
-  maybeWelcomeMainChat,
-  registerChatSetupTools,
-  setMainChatName,
-  type ChatSetupFacts,
-} from './background/chatSetup'
-import { startWelcome } from './background/topicWelcome'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
+import { ThreadClear } from './background/threadClear'
 import { TelegramTransport } from './connectors/channels/telegram'
 import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
 import { WhatsAppTransport } from './connectors/channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
-import { RAMU_CHAT, choreThread, profileRamuFolder, projectRoots, ramuFolder } from './workspace/ramuFolder'
+import { isChoreThread, profileRamuFolder, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
-import { projectFolderRefusal } from './agent/permissions'
 import { isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
 import { GithubAppEvents } from './background/githubAppEvents'
@@ -320,16 +297,10 @@ import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
-import { PluginService } from './plugins/service'
-import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
+import { CONNECTOR_ACCOUNT_PREFIX, ConnectorService } from './connectors/service'
+import { ToolSuggestions, registerSuggestTool } from './toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
-import {
-  committedStackCommand,
-  loadProjectConfig,
-  projectHeavyCommands,
-  projectOwnCommands,
-} from './workspace/projectConfig'
-import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
+import { committedStackCommand, projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
 import { TRANSFER_GROUP_IDS } from '@ramu/shared/settingsTransfer'
@@ -346,7 +317,7 @@ import { execFileSync } from 'node:child_process'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
-import { isBuiltInTracker, RAMU_INDEX_KEY } from '@ramu/shared/plugins'
+import { isBuiltInTracker } from '@ramu/shared/builtInConnectors'
 import {
   NO_PROJECT,
   type AgentSessionInfo,
@@ -678,7 +649,7 @@ const nativeRequests = new Map<
   { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 >()
 /** Changes that alter which tools travel to the hosts this host added for agents. */
-const TOOL_CHANNELS = new Set(['toolSync:changed', 'plugins:changed', 'mcp:changed', 'memory:changed'])
+const TOOL_CHANNELS = new Set(['toolSync:changed', 'connectors:changed', 'mcp:changed', 'memory:changed'])
 const toolDelivery: { changed?: () => void } = {}
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
@@ -736,7 +707,7 @@ const identities = new IdentityService({
   })(),
 })
 void places.refresh().catch(() => {})
-// A MCP connector or plugin put in one identity reaches only that identity's projects.
+// A MCP connector or built-in connector put in one identity reaches only that identity's projects.
 setConnectionIdentityScope((connectionId, projectId) => {
   const connections = getMcpConnector().policy.snapshot().connections
   const connection = connections.find((entry) => entry.id === connectionId)
@@ -749,11 +720,11 @@ setConnectionIdentityScope((connectionId, projectId) => {
   )
     return false
   if (!identities.allowed(projectId, accountKey('mcp', connectionId))) return false
-  // A plugin's servers follow the identity the plugin was put in.
+  // A connector's servers follow the identity the connector was put in.
   const account = connection?.serviceAccountId
   return (
-    !account?.startsWith('plugin-') ||
-    identities.allowed(projectId, accountKey('plugin', account.slice(7).split('@')[0]!))
+    !account?.startsWith(CONNECTOR_ACCOUNT_PREFIX) ||
+    identities.allowed(projectId, accountKey('plugin', account.slice(CONNECTOR_ACCOUNT_PREFIX.length).split('@')[0]!))
   )
 })
 /** The project a task acts in, or null for No project, whose threads use the default identity. */
@@ -854,10 +825,10 @@ const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(ne
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
 const screens = new ThreadScreens(computer, testDeviceScreens)
-const recordingAttachments = new AttachmentStore(join(userData, 'attachments'))
+const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
-  (name, data) => recordingAttachments.add(name, data),
-  (video) => readFileSync(recordingAttachments.get(video.id).path),
+  (name, data) => attachmentStore.add(name, data),
+  (video) => readFileSync(attachmentStore.get(video.id).path),
 )
 /** A run's recording is shown in its thread, also when a helper made it. */
 const recordings = new Recordings({
@@ -873,10 +844,8 @@ const recordings = new Recordings({
 })
 // With computer use on, the native helpers are ready before the first frame or click needs them.
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
-// Made once plugins and MCP connector are, below; events from before then suggest nothing.
+// Made once connectors and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
-// Ramu's topics, made further down; a topic's first message names it and picks its emoji.
-const topicsLate: { service?: RamuTopics } = {}
 /**
  * Build daemons a thread's work started (Gradle, Kotlin, Nx…) are stopped once the thread and the daemon have rested ten
  * minutes, as the person would from Resources; the next build starts them again. A long build keeps them: while the
@@ -933,6 +902,14 @@ const agents = new AgentService(
         const session = agents.get(sessionId)
         if (!session.parentId) sweepDaemonsLater(session.taskId, event.state)
       } catch {}
+    // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
+    // the thread service exists.
+    if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state))
+      queueMicrotask(() => {
+        try {
+          threads.settled(sessionId)
+        } catch {}
+      })
     // A stopped or failed chat (deletion stops it first) keeps no external MCP session or local server running.
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state))
       void externalTools.closeSession(sessionId)
@@ -970,7 +947,6 @@ const agents = new AgentService(
         void threadCheckpoints.observe(agents.get(sessionId), event.state)
       } catch {}
     suggestions.service?.observe(sessionId, event)
-    topicsLate.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
     // Delivery follows each thread's turns, and ships a thread whose goal was just verified when its project says so.
@@ -1071,6 +1047,8 @@ threadTitles.titleSettings = (thread) =>
 agents.providerTitle = (sessionId, title) => void threadTitles.acceptProviderTitle(sessionId, title)
 agents.onProviderTitle = agents.providerTitle
 agents.onMcpChanged = (sessionId) => send('agent:mcp', { sessionId })
+// Helpers on Claude Code take a parked process when one matches; the fake agent mode starts every helper cold.
+if (!fake) agents.prewarm = (options) => prewarm({ options })
 // Live Activities update while Ramu is closed through this host's own Apple key when it has one, else through Ramu Link
 // with the host's Ramu account; signed out with no key, the phone updates them only while Ramu is open.
 const ownApnsKey = !!liveActivityApnsConfig()
@@ -1181,7 +1159,12 @@ const threadRoots = (): ProcessRoot[] => {
             {
               pid,
               taskId: session.taskId,
-              item: { kind: 'agent' as const, id: sessionId, name: session.title || session.provider },
+              item: {
+                kind: 'agent' as const,
+                id: sessionId,
+                name: session.title || session.provider,
+                provider: session.provider,
+              },
             },
           ]
         : []
@@ -1208,78 +1191,65 @@ const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return [...stopped]
 }
-const resources: ResourceService = new ResourceService(
-  {
-    roots: threadRoots,
-    room: () => {
-      const counts = roomCounts()
-      return {
-        ...counts,
-        used: roomInUse(counts),
-        limit: agentLimit(),
-        automatic: chosenAgentLimit() === undefined,
-        waiting: admission.queued().flatMap((taskId) => {
-          const wait = admission.waitOf(taskId)
-          if (!wait) return []
-          try {
-            return [{ taskId, title: workspace.getTask(taskId).title, position: wait.position, why: wait.why }]
-          } catch {
-            return []
-          }
-        }),
-      }
-    },
-    idleThreads: (): Set<string> => {
-      const sessions = agents.all()
-      // A thread waiting for room is about to work, and one whose queue is held is paused, not idle.
-      const busy = new Set(
-        sessions
-          .filter(
-            ({ id, state, taskId }) =>
-              ['starting', 'running', 'needs-input'].includes(state) ||
-              admission.waiting(taskId) ||
-              agents.queuePaused(id),
-          )
-          .map(({ taskId }) => taskId),
-      )
-      return new Set(sessions.map(({ taskId }) => taskId).filter((taskId) => !busy.has(taskId)))
-    },
-    idleFor: (taskId) => {
-      try {
-        return Date.now() - workspace.getTask(taskId).lastActiveAt
-      } catch {
-        return 0
-      }
-    },
-    stopAgents: stopIdleAgents,
-    // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
-    // again. A person's own terminals are never touched.
-    stopServers: async (taskIds) => {
-      for (const taskId of taskIds)
-        for (const command of terminals.listBackground(taskId))
-          if ((command.state === 'running' || command.state === 'stopping') && longRunningCommand(command.command))
-            terminals.stopBackground(taskId, command.id)
-    },
+const resources: ResourceService = new ResourceService({
+  roots: threadRoots,
+  room: () => {
+    const counts = roomCounts()
+    return {
+      ...counts,
+      used: roomInUse(counts),
+      limit: agentLimit(),
+      automatic: chosenAgentLimit() === undefined,
+      waiting: admission.queued().flatMap((taskId) => {
+        const wait = admission.waitOf(taskId)
+        if (!wait) return []
+        try {
+          return [{ taskId, title: workspace.getTask(taskId).title, position: wait.position, why: wait.why }]
+        } catch {
+          return []
+        }
+      }),
+    }
   },
-  undefined,
-  undefined,
-  () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).hostDescription ?? '',
-)
+  idleThreads: (): Set<string> => {
+    const sessions = agents.all()
+    // A thread waiting for room is about to work, and one whose queue is held is paused, not idle.
+    const busy = new Set(
+      sessions
+        .filter(
+          ({ id, state, taskId }) =>
+            ['starting', 'running', 'needs-input'].includes(state) ||
+            admission.waiting(taskId) ||
+            agents.queuePaused(id),
+        )
+        .map(({ taskId }) => taskId),
+    )
+    return new Set(sessions.map(({ taskId }) => taskId).filter((taskId) => !busy.has(taskId)))
+  },
+  idleFor: (taskId) => {
+    try {
+      return Date.now() - workspace.getTask(taskId).lastActiveAt
+    } catch {
+      return 0
+    }
+  },
+  stopAgents: stopIdleAgents,
+  // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
+  // again. A person's own terminals are never touched.
+  stopServers: async (taskIds) => {
+    for (const taskId of taskIds)
+      for (const command of terminals.listBackground(taskId))
+        if ((command.state === 'running' || command.state === 'stopping') && longRunningCommand(command.command))
+          terminals.stopBackground(taskId, command.id)
+  },
+})
 /**
  * Turns nobody started just now wait here while the host is under pressure or runs as many agents as it may. Booted
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
  * use.
  */
-/** Ramu's chat and its topics: the person's own conversation, whose work runs in the threads it starts. */
-const inRamuChat = (taskId: string) => {
-  try {
-    return isRamuChat(workspace.getTask(taskId))
-  } catch {
-    return false
-  }
-}
 const roomCounts = (): RoomCounts => ({
-  agents: agentsAtWork(agents.all(), inRamuChat),
+  agents: agentsAtWork(agents.all(), (taskId) => isConversationThread(db, taskId)),
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
   heavyCommands: commandQueue.runningCount(),
   // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
@@ -1380,7 +1350,7 @@ const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
     try {
-      return chatLabel(workspace.getTask(taskId), { mainChat: 'Main chat' })
+      return workspace.getTask(taskId).title
     } catch {
       return 'Thread'
     }
@@ -1571,9 +1541,7 @@ const uptime = new UptimeWatches(
     projectIds: () => workspace.listProjects().map((project) => project.id),
     healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
     async startIncident({ projectId, title, brief, subject, requestId }) {
-      const chat = await ramuChat.ensure()
       return threads.startForRamu(
-        { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
         { projectId, title, prompt: brief, subject, requestId },
         ramuThreadSettings(projectId),
         'wait',
@@ -1612,13 +1580,6 @@ const uptime = new UptimeWatches(
       ),
   },
   projectWake,
-)
-const mediaAccounts = new MediaAccounts(
-  (key, fallback) => workspace.getAppState(key, fallback),
-  (key, value) => workspace.setAppState(key, value),
-  undefined,
-  undefined,
-  lentMediaKey,
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
@@ -2019,56 +1980,11 @@ const pageAi = new PageAi(
   pageSettings,
   pageExternal,
 )
-const abilityPreferences = (): AppPreferences => {
-  const stored = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-  return { ...DEFAULT_APP_PREFERENCES, ...stored, abilities: { ...DEFAULT_ABILITY_PREFERENCES, ...stored.abilities } }
-}
-const abilityAttachments = new AttachmentStore(join(userData, 'attachments'))
-const abilities = new AbilityService(
-  {
-    preferences: abilityPreferences,
-    catalog: () => agents.catalog(),
-    session: (sessionId) => agents.get(sessionId),
-    events: (sessionId) => agents.events(sessionId),
-    record: (sessionId, event) => event.kind === 'ability' && agents.abilityCalled(sessionId, event.call),
-    requestPermission: (sessionId, subject, detail, signal) =>
-      agents.requestPermission(sessionId, subject, detail, signal),
-    attachments: abilityAttachments,
-    search: (query, signal) => webSearch(query, signal),
-    login: (provider) => providerLogin(provider, abilityPreferences().providerBinaries),
-    // Defined below; an ability call only reaches these after start-up.
-    mcp: (sessionId, connectionId, tool, build, signal) =>
-      externalTools.callTool(externalSource(agents.get(sessionId)), connectionId, tool, build, signal),
-    mcpTools: () => {
-      const { connections, grants } = getMcpConnector().policy.snapshot()
-      const seen = new Set<string>()
-      return grants.flatMap((grant) => {
-        const connection = connections.find((entry) => entry.id === grant.connectionId && entry.enabled)
-        if (!connection) return []
-        return grant.tools.flatMap((tool) => {
-          const key = `${connection.id}\u0000${tool.name}`
-          if (seen.has(key)) return []
-          seen.add(key)
-          return [{ connectionId: connection.id, tool: tool.name, server: connection.name }]
-        })
-      })
-    },
-    media: {
-      connected: () => MEDIA_SERVICES.filter((service) => mediaAccounts.connected(service)),
-      auth: (service) => mediaAccounts.auth(service),
-    },
-    readChecks: () => workspace.getAppState<unknown>('ability-checks', []),
-    writeChecks: (checks) => workspace.setAppState('ability-checks', checks),
-    readMcpChecks: () => workspace.getAppState<unknown>('ability-mcp-checks', []),
-    writeMcpChecks: (checks) => workspace.setAppState('ability-mcp-checks', checks),
-    inProject: (sessionId) => workspace.getTask(agents.get(sessionId).taskId).projectId !== NO_PROJECT,
-    recordOwnWork: (use) => agents.recordOwnWork(use),
-  },
-  abilityRunner(fake?.fakeQuery ?? query, (provider) => agents.providerRunner(provider)),
-)
-agents.abilities = abilities
-// Checks run once per provider version and sign-in, a little after start so they never delay it.
-setTimeout(() => void abilities.refresh(), 60_000).unref()
+const appPreferences = (): AppPreferences => ({
+  ...DEFAULT_APP_PREFERENCES,
+  ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+})
+const heldFiles = new HeldFiles((sessionId) => agents.events(sessionId), attachmentStore)
 const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
   send('artifacts:changed', { artifactId: page.id, notice: { title: title.slice(0, 80), body: body.slice(0, 240) } })
   void mobilePush.deliverArtifact(page.id, title, body).catch(() => {})
@@ -2150,18 +2066,15 @@ const getMcpConnector = (): McpConnectorService => {
       undefined,
       () => send('mcp:changed', {}),
       undefined,
-      (connection, session): Promise<Client | null> => plugins.suiteClient(connection, session.projectId),
+      (connection, session): Promise<Client | null> => connectors.suiteClient(connection, session.projectId),
     ))
   } catch {
     throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
-const plugins: PluginService = new PluginService({
+const connectors: ConnectorService = new ConnectorService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
-  dir: join(userData, 'plugins'),
-  keysDir: join(userData, 'credentials'),
-  ramuVersion: serviceVersion,
   skills: {
     list: () => learning.skills(),
     write: (skill) => learning.write(skill),
@@ -2176,40 +2089,20 @@ const plugins: PluginService = new PluginService({
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
-  rules: {
-    save: (input) => {
-      const rule = rules.save(input)
-      ruleFiles.sync()
-      send('rules:changed', {})
-      return rule
-    },
-    remove: (id) => {
-      rules.remove(id)
-      ruleFiles.sync()
-      send('rules:changed', {})
-    },
-  },
-  projects: () => workspace.listProjects(),
-  preferences: {
-    load: () => workspace.getAppState<AppPreferences>('app-preferences', DEFAULT_APP_PREFERENCES),
-    save: (preferences) => workspace.setAppState('app-preferences', preferences),
-  },
   changed: () => {
     send('memory:changed', {})
-    send('plugins:changed', null)
+    send('connectors:changed', null)
   },
-  indexKey: RAMU_INDEX_KEY,
-  identityAllows: (pluginId, projectId) => identities.allowed(projectId, accountKey('plugin', pluginId)),
 })
-plugins.start()
-const issues = new IssueIndex(workspace, hostIssueSources(plugins), pullRequestIndex)
+connectors.start()
+const issues = new IssueIndex(workspace, hostIssueSources(connectors), pullRequestIndex)
 const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
-  ready: (tracker) => plugins.issueLinkReady(tracker),
+  ready: (tracker) => connectors.issueLinkReady(tracker),
   choice: (tracker) => {
-    // A plugin's issue source has no tool choices of its own to follow, so its link always asks.
+    // Only built-in trackers are ever ready to link; anything else asks rather than follow a choice it has none of.
     if (!isBuiltInTracker(tracker)) return 'ask'
-    const servers = plugins.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
+    const servers = connectors.list().find((entry) => entry.name === tracker)
     return writeChoice(
       getMcpConnector().policy.snapshot().grants,
       (servers?.mcpConnections ?? []).map((server) => server.id),
@@ -2220,13 +2113,12 @@ const issueWriteBack = new IssueWriteBack({
     if (!session || !['starting', 'running'].includes(session.state)) return null
     return agents.requestPermission(session.id, subject, detail)
   },
-  link: (tracker, issue, pr) => plugins.linkPullRequest(tracker, issue, pr),
+  link: (tracker, issue, pr) => connectors.linkPullRequest(tracker, issue, pr),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   failed: (message) => console.warn(message),
 })
 pullRequestIndex.onLinked = (taskId, links) => void issueWriteBack.linked(taskId, links)
-let githubCheck: { at: number; signedIn: Promise<boolean> } | null = null
 const suggestedSkills = new SkillDirectory()
 suggestions.service = new ToolSuggestions({
   getAppState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -2255,14 +2147,6 @@ suggestions.service = new ToolSuggestions({
       return []
     }
   },
-  plugins: () =>
-    plugins.list().map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
-      needsSetup:
-        plugin.credentials.some((slot) => slot.state !== 'saved') ||
-        (plugin.accounts ?? []).some((account) => !account.signedIn),
-    })),
   skills: () =>
     learning
       .skills()
@@ -2272,35 +2156,8 @@ suggestions.service = new ToolSuggestions({
         source: skill.installation?.source ?? null,
         skill: skill.installation?.skill ?? null,
       })),
-  listings: () => plugins.listed(),
-  readListings: () => void plugins.browse().catch(() => {}),
-  browse: (query) => plugins.browse(query),
   findSkill: async (source, name) =>
     (await suggestedSkills.search(name)).some((skill) => skill.source === source && skill.skill === name),
-  githubSignedIn: () => {
-    // `gh auth token` runs a process, so one answer serves every link for a few minutes.
-    if (!githubCheck || Date.now() - githubCheck.at > 10 * 60_000)
-      githubCheck = {
-        at: Date.now(),
-        signedIn: githubToken().then(
-          (token) => !!token,
-          () => false,
-        ),
-      }
-    return githubCheck.signedIn
-  },
-  stackOf: (cwd) => {
-    try {
-      const files = readdirSync(cwd).slice(0, 500)
-      const manifests: Partial<Record<(typeof STACK_MANIFESTS)[number], string>> = {}
-      for (const name of STACK_MANIFESTS)
-        if (files.includes(name) && statSync(join(cwd, name)).size <= 256_000)
-          manifests[name] = readFileSync(join(cwd, name), 'utf8')
-      return detectStack({ configured: loadProjectConfig(cwd).config.stack?.id ?? null, files, manifests })
-    } catch {
-      return null
-    }
-  },
   // After the event that matched has been handled, so the card follows it in the thread.
   show: (sessionId, cardId) =>
     queueMicrotask(() => {
@@ -2319,14 +2176,13 @@ const account: AccountService = new AccountService({
   exportSettings: () =>
     exportSettings(
       {
-        loadPreferences: abilityPreferences,
+        loadPreferences: appPreferences,
         workspace,
         rules,
         identities,
         memory,
-        mediaAccounts,
         getMcpConnector,
-        plugins,
+        connectors,
         hostBrowser,
         learning,
       },
@@ -2434,10 +2290,8 @@ agents.setupOmissions = (session, settings) => {
 // dispatcher is read only when a thread starts, after it exists.
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
 const agentHosts = new AgentHostService(workspace, undefined, account)
-toolDelivery.changed = startToolDelivery(
-  { workspace, plugins, getMcpConnector, learning, identities },
-  agentHosts,
-  () => send('toolSync:changed', null),
+toolDelivery.changed = startToolDelivery({ workspace, connectors, getMcpConnector, learning }, agentHosts, () =>
+  send('toolSync:changed', null),
 ).changed
 // Routines fail over between linked hosts: this host keeps copies of the routines it stands by for, and takes one over
 // only when it and another linked host both cannot reach the host running it.
@@ -2466,6 +2320,13 @@ const threads = new ThreadService(
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 threads.admission = admission
 threads.hostResources = () => resources.host()
+// The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
+threads.skillNamed = (taskId, name) => {
+  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name)
+  if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
+  const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
+  return found ? folderHelperSkill(found.path, found.name) : null
+}
 threads.lifecycleFacts = lifecycleFacts
 threads.deliveries = {
   delivered: (taskId) => {
@@ -2492,104 +2353,6 @@ const threadCheckpoints = new ThreadCheckpoints(
   { hostId, name: () => hostNames.display() },
   changed,
 )
-const ramuChat = new RamuChat(workspace, agents)
-agents.chatCommand = (sessionId, text) =>
-  ramuChat.command(sessionId, text, (error) => console.error('Clearing Ramu’s chat:', error))
-// A topic is a chat of its own, so the thread list hears of it as of any new thread.
-const ramuTopics = new RamuTopics(db, workspace, agents, ramuChat, () => {
-  changed()
-  send('workspace:changed', {})
-})
-/** Gives the main chat's task its name, so every device lists it by that name. */
-const renameMainChat = (name: string) =>
-  void ramuChat
-    .ensure()
-    .then((chat) => workspace.renameTask(chat.taskId, name))
-    .catch(() => {})
-const topicUndo = topicTarget(ramuTopics)
-const topicChanges = new TopicChanges(
-  workspace,
-  {
-    values: (id) => (id === MAIN_CHAT_CARD ? mainChatValues(workspace) : topicUndo.values(id)),
-    restore: async (id, values) => {
-      if (id !== MAIN_CHAT_CARD) return topicUndo.restore(id, values)
-      const setup = mainChatSetup(workspace)
-      applyMainChatSetup(
-        workspace,
-        {
-          ...setup,
-          ...(values.title !== undefined ? { name: values.title } : {}),
-          ...(values.instructions !== undefined ? { instructions: values.instructions } : {}),
-        },
-        renameMainChat,
-      )
-    },
-  },
-  (sessionId, cardId) => agents.topicChangeShown(sessionId, cardId),
-  () => send('workspace:changed', {}),
-)
-// A new topic's chat posts its own first message: one short turn on the topic's host and model, made once at creation.
-ramuTopics.welcome = (topic, kind) =>
-  void startWelcome(
-    {
-      sessionOf: (taskId) => agents.list(taskId).at(-1)?.id ?? null,
-      send: (sessionId, text, from) => agents.send(sessionId, text, [], undefined, true, undefined, false, from, false),
-      projects: () => workspace.listProjects(),
-      language: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language,
-    },
-    topic,
-    kind,
-  )
-/** What this host knows of the person's setup, for the main chat's onboarding. */
-const chatSetupFacts = (): ChatSetupFacts => ({
-  name: mainChatValues(workspace).title ?? '',
-  instructions: mainChatSetup(workspace).instructions ?? '',
-  aboutYou: (
-    db.prepare("SELECT count(*) AS n FROM memories WHERE kind = 'user' AND status = 'active'").get() as { n: number }
-  ).n,
-  projects: workspace
-    .listProjects()
-    .filter((project) => project.id !== NO_PROJECT)
-    .map((project) => project.name),
-  hosts: agentHosts.list().map((host) => host.name),
-  devices: devices
-    .list()
-    .filter((device) => device.kind !== 'host')
-    .map((device) => device.name),
-  connectors: plugins
-    .list()
-    .filter((plugin) => plugin.enabled)
-    .map((plugin) => plugin.name),
-})
-/**
- * The main chat writes first once per host, after the app's own setup: the whole onboarding on a new install, a short
- * welcome on a host added beside others, nothing where the person already talked there.
- */
-const welcomeMainChat = () =>
-  process.env.RAMU_FAKE_AGENT === '1'
-    ? Promise.resolve(null)
-    : maybeWelcomeMainChat({
-        getAppState: (key, fallback) => workspace.getAppState(key, fallback),
-        setAppState: (key, value) => workspace.setAppState(key, value),
-        facts: chatSetupFacts,
-        setupPending: () =>
-          !workspace.getAppState('onboarding-completed', false) &&
-          workspace.listProjects().filter((project) => project.id !== NO_PROJECT).length === 0,
-        talked: (taskId) =>
-          agents
-            .list(taskId)
-            .some((session) => agents.events(session.id).some((event) => event.kind === 'user' && !event.from)),
-        chat: async () => {
-          const chat = await ramuChat.ensure()
-          return { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null }
-        },
-        send: (sessionId, text, from) =>
-          agents.send(sessionId, text, [], undefined, true, undefined, false, from, false),
-        hostName: () => hostNames.display(),
-        language: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language,
-      }).catch(() => null)
-threads.useTopics(ramuTopics)
-topicsLate.service = ramuTopics
 const workSplits = new WorkSplits({
   workspace,
   agents,
@@ -2614,19 +2377,22 @@ const workSplits = new WorkSplits({
   changed,
 })
 threads.useSplits(workSplits)
-// Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
+// Channels reach their conversations' threads through the same methods a person's client calls; Can ask senders' work is priced as
 // routines' is, so a channel's limit reads like a routine's.
 const channelLanguage = () =>
   workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'
+// `/clear` from a thread's message box or a chat app starts the thread over, as a coding agent's own CLI does.
+const threadClear = new ThreadClear(workspace, agents, () => send('workspace:changed', {}))
+agents.threadCommand = (sessionId, text) =>
+  threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
 const channelBridge = new ChatBridge(
   db,
   workspace,
   agents,
-  ramuChat,
   async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
   notices,
   (sessions, since) => routines.meter.usd(sessions, since),
-  ramuTopics,
+  threadClear,
 )
 const channels = new ChannelService(
   channelBridge,
@@ -2643,8 +2409,6 @@ const channels = new ChannelService(
   () => send('channels:changed', null),
   channelLanguage,
 )
-// A new topic opens a thread or forum topic in the chat app it was asked from, or in the owner's direct messages.
-ramuTopics.created = (topic, sourceSessionId) => void channels.topicCreated(topic, sourceSessionId).catch(() => {})
 /** How many times in a row the person chose Fix it, per kind of notice and place. */
 const NOTICE_FIX_STREAKS = 'notice-fix-streaks'
 // Fix it on a failing check or a live app that is down: the thread already on it, or a new one in Ramu's name.
@@ -2702,9 +2466,7 @@ const noticeFixes = new NoticeFixes({
     )
   },
   start: async ({ projectId, repoId, url, number, title, brief, requestId, checkout }) => {
-    const chat = await ramuChat.ensure()
     const started = await threads.startForRamu(
-      { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
       {
         projectId,
         title,
@@ -2758,7 +2520,7 @@ const connectorTriggers = new ConnectorTriggers(routines, {
       return (await githubAvailability(homedir())) === 'ready' || (await gitlabSignedIn().catch(() => false))
     if (need === 'slack') return channels.list().some((channel) => channel.kind === 'slack')
     const servers = need === 'mail' ? MAIL_SERVERS : CALENDAR_SERVERS
-    return plugins
+    return connectors
       .list()
       .some(
         (connector) =>
@@ -2790,9 +2552,13 @@ const connectorTriggers = new ConnectorTriggers(routines, {
       }
     const projectId = routine.projectId === NO_PROJECT ? null : routine.projectId
     if (rule.event === 'mail-received')
-      return newMail(await plugins.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
+      return newMail(await connectors.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
     if (rule.event === 'meeting-soon')
-      return meetingsSoon(await plugins.suiteParts(CALENDAR_SERVERS, projectId), rule.minutesBefore ?? 15, Date.now())
+      return meetingsSoon(
+        await connectors.suiteParts(CALENDAR_SERVERS, projectId),
+        rule.minutesBefore ?? 15,
+        Date.now(),
+      )
     if (rule.event === 'issue-assigned')
       return assignedIssues(
         await issues.list({ mine: true, state: 'open', tracker: rule.tracker, limit: ISSUE_PAGE_MAX }),
@@ -2933,7 +2699,7 @@ const dispatcher = createDispatcher(
   {
     workspace,
     getMcpConnector,
-    plugins,
+    connectors,
     identities,
     account,
     browser: browserBroker,
@@ -2955,7 +2721,6 @@ const dispatcher = createDispatcher(
     pages,
     artifactExports: new ArtifactExports(db),
     pageAi,
-    abilities,
     notifyPage,
     publicPages,
     publicPageTunnel,
@@ -2968,7 +2733,6 @@ const dispatcher = createDispatcher(
     livePullRequests,
     uptime,
     liveCards,
-    mediaAccounts,
     localApps,
     migrations: productionMigrations,
     pullRequestIndex,
@@ -2989,16 +2753,8 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices,
     noticeFixes,
-    // Each host's brief is its own event, so linked hosts' briefs on the same day are not taken for one.
-    notifyBrief: (id, title, body) =>
-      void mobilePush.deliverBrief({ id: `${id}:${hostId}`, key: id, title, body }).catch(() => {}),
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
-    ramuChat,
-    ramuTopics,
-    topicChanges,
-    welcomeMainChat: () => void welcomeMainChat(),
-    renameMainChat: (name) => setMainChatName(workspace, name, renameMainChat),
     workSplits,
     channels,
   },
@@ -3030,7 +2786,6 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   await uptime.stop()
   await pullRequestIndex.stop()
   secretFiles.stop()
-  abilities.stop()
   await threads.stop()
   await channels.stop()
   // Capture after the scheduler drains, so a chat that finished during that wait is not resumed.
@@ -3309,7 +3064,7 @@ async function performInvoke(
     if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
     const parsed = toolOfferSchema.safeParse(args?.[0])
     if (!parsed.success) throw new Error(describeValidationError(parsed.error))
-    const accepted = acceptOffer({ workspace, plugins, getMcpConnector, learning, identities }, parsed.data)
+    const accepted = acceptOffer({ workspace, connectors, getMcpConnector, learning }, parsed.data)
     if (accepted.received) send('toolSync:changed', null)
     value = accepted
   } else if (method.startsWith('hostRoutines.')) {
@@ -3452,7 +3207,7 @@ async function performInvoke(
 const handle = () => async (req: import('node:http').IncomingMessage, res: ServerResponse) => {
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
-    if (serveAttachmentStream(req, res, abilityAttachments)) return
+    if (serveAttachmentStream(req, res, attachmentStore)) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
       const outcome = await completeOAuthCallback(new URL(req.url ?? '/', 'http://host'))
@@ -3527,6 +3282,7 @@ const resourceTools = new ResourceTools({
   task: (taskId) => workspace.getTask(taskId),
   projectName: (projectId) => workspace.listProjects().find((project) => project.id === projectId)?.name,
   related: (taskId) => threads.related(taskId),
+  manages: (taskId) => !isReadOnlyThread(db, taskId),
   ownedByHost: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
   hostName: () => hostNames.display(),
   remotes: () => agentHosts.list().map(({ id, name }) => ({ id, name })),
@@ -3540,7 +3296,7 @@ const sessions = new Map<
 >()
 const mcpHttp = createServer(async (req, res) => {
   // A player on this computer (the desktop app) streams a video attachment by its single-file address.
-  if (serveAttachmentStream(req, res, abilityAttachments)) return
+  if (serveAttachmentStream(req, res, attachmentStore)) return
   const token = req.headers.authorization?.replace(/^Bearer /, '')
   const connection = token ? sessions.get(token) : undefined
   const source = connection?.session
@@ -3585,7 +3341,7 @@ const mcpHttp = createServer(async (req, res) => {
   registerInteractiveTools(server, interactive, source.id, {
     pages,
     ai: pageAi,
-    attachment: async (id) => readFileSync(abilities.heldFile(source.id, id).path),
+    attachment: async (id) => readFileSync(heldFiles.file(source.id, id).path),
     projectId: () => {
       const projectId = workspace.getTask(source.taskId).projectId
       return projectId === NO_PROJECT ? null : projectId
@@ -3614,15 +3370,14 @@ const mcpHttp = createServer(async (req, res) => {
     server,
     (theme, assets) => agents.themeProposed(source.id, theme, assets),
     async (ref) => {
-      const found = await abilities.image(source, ref)
+      const found = await heldFiles.image(source, ref)
       // An attachment the thread holds is fetched by the device as is; a file in its folder becomes one.
       if (/^[a-f0-9-]{36}$/.test(ref)) return readPicture(found.path, found.name, ref)
       const read = readPicture(found.path, found.name)
-      return { ...read, attachment: abilityAttachments.add(found.name, read.bytes).id }
+      return { ...read, attachment: attachmentStore.add(found.name, read.bytes).id }
     },
   )
   registerSettingsTools(server, source.id, settingsChanges)
-  registerAbilityTools(server, abilities, source)
   // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
   if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>
@@ -3696,81 +3451,27 @@ const mcpHttp = createServer(async (req, res) => {
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Stopping resources', detail, signal),
   )
-  const chore = choreThread(db, source.taskId)
-  if (chore === 'chat' && !isReadOnlyThread(db, source.taskId))
-    registerTopicTools(server, {
-      sessionId: source.id,
-      taskId: source.taskId,
-      topics: ramuTopics,
-      changes: topicChanges,
-      confirm: (title, detail, signal) => agents.requestPermission(source.id, title, detail, signal),
-      agents,
-      workspace,
-      offer: workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads === false,
-    })
-  if (
-    chore === 'chat' &&
-    !isReadOnlyThread(db, source.taskId) &&
-    workspace.getAppState<string | null>(RAMU_CHAT, null) === source.taskId
-  )
-    registerChatSetupTools(server, {
-      sessionId: source.id,
-      taskId: source.taskId,
-      store: workspace,
-      facts: chatSetupFacts,
-      changes: topicChanges,
-      rename: renameMainChat,
-      confirm: (title, detail, signal) => agents.requestPermission(source.id, title, detail, signal),
-    })
+  const chore = isChoreThread(db, source.taskId)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && !isReadOnlyThread(db, source.taskId))
     registerStorageTools(server, storage, {
-      caller: () =>
-        chore === 'chat'
-          ? {
-              kind: 'ramu-chat',
-              related: new Set(
-                threads
-                  .related(source.taskId)
-                  .filter((entry) => entry.relation === 'started' || entry.relation === 'following')
-                  .map((entry) => entry.taskId),
-              ),
-            }
-          : { kind: 'thread', taskId: source.taskId },
+      caller: () => ({
+        taskId: source.taskId,
+        related: new Set(
+          threads
+            .related(source.taskId)
+            .filter((entry) => entry.relation === 'started' || entry.relation === 'following')
+            .map((entry) => entry.taskId),
+        ),
+      }),
       ask: (detail, signal) => agents.requestPermission(source.id, 'Free up space', detail, signal),
     })
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
       taskId: source.taskId,
       cwd: () => agents.get(source.id).cwd,
-      // Ramu's chat reads project folders but leaves changes to a thread in that project.
-      refusal: (path) => (chore === 'chat' ? projectFolderRefusal(path, '/', projectRoots(db)) : null),
       ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
     })
-  const deployProject = workspace.getTask(source.taskId).projectId
-  const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
-  registerPluginCliTools(
-    server,
-    {
-      clis: () => plugins.clis(pluginProject),
-      secret: (id, slot) => plugins.secret(id, slot, pluginProject),
-    },
-    source,
-    () => agents.get(source.id),
-    (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
-    (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
-  )
-  registerPluginTools(
-    server,
-    plugins,
-    (detail, signal) => agents.requestPermission(source.id, 'Plugin', detail, signal),
-    () => send('plugins:changed', null),
-    draftPluginsFolder,
-    (name) => {
-      setToolAvailability(workspace, toolKey({ kind: 'plugin', name }), { all: true })
-      send('toolSync:changed', null)
-    },
-  )
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)
   registerCiTools(server, source, () => agents.get(source.id))
@@ -3797,8 +3498,7 @@ const mcpHttp = createServer(async (req, res) => {
   learning.register(server, source.id, launched.crossThreadRecall)
   // With async questions off, Claude and Codex ask through their own blocking question tools instead.
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
-  // Ramu's chat and its topics wait on threads that report back on their own; follow-ups take a goal's place there.
-  if (!source.parentId && chore !== 'chat') registerGoalTools(server, agents, source.id)
+  if (!source.parentId) registerGoalTools(server, agents, source.id)
   if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
@@ -3843,7 +3543,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub, GitLab or a plugin's), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github', 'gitlab' or 'connector:<id>' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -3934,7 +3634,7 @@ const mcpHttp = createServer(async (req, res) => {
     'agent_models',
     {
       description:
-        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead (without abilities), for model on thread_start with that host.",
+        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first). query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
       inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
     async ({ query, host }, extra) => {
@@ -4104,7 +3804,6 @@ await new Promise<void>((resolve, reject) => {
 if (!isNamedPipe(socketPath)) chmodSync(socketPath, 0o600)
 // Once the app can reach this host: a host already set up says nothing, and one still in its first-run setup waits for
 // onboarding.complete.
-void welcomeMainChat()
 // A VPN address can be missing at boot (the interface comes up after this service). Keep the local socket and agents
 // running and retry the network listener rather than exiting into a restart loop.
 function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {

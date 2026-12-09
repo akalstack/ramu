@@ -310,6 +310,7 @@ export function ChatActionsSheet({
   const router = useRouter()
   const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const archived = chat.status === 'archived'
+  const kept = !!chat.channel?.kept && !archived && !shownDone(chat)
   const pinned = chat.pinnedAt !== null
   const run = async (fn: () => Promise<unknown>) => {
     if (hostAway(latestStore.current, chat) || !writable()) return
@@ -456,22 +457,27 @@ export function ChatActionsSheet({
           },
         ]
       : []),
-    {
-      icon: archived ? ArchiveRestore : Archive,
-      label: say(archived ? 'Unarchive' : 'Archive'),
-      onPress: () =>
-        void change(
-          { status: archived ? 'idle' : 'archived' },
-          () => store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
-          'archive',
-        ).then((changed) => {
-          if (changed && !archived) {
-            offerThreadUndo(store, chat, 'archived')
-            onGone?.()
-          }
-        }),
-    },
-    { icon: Trash2, label: say('Delete…'), danger: true, onPress: confirmDelete, group: 'danger' },
+    // The owner's direct-message thread with a chat app stays while the app is linked; /clear in it starts it over.
+    ...(kept
+      ? []
+      : [
+          {
+            icon: archived ? ArchiveRestore : Archive,
+            label: say(archived ? 'Unarchive' : 'Archive'),
+            onPress: () =>
+              void change(
+                { status: archived ? 'idle' : 'archived' },
+                () => store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
+                'archive',
+              ).then((changed) => {
+                if (changed && !archived) {
+                  offerThreadUndo(store, chat, 'archived')
+                  onGone?.()
+                }
+              }),
+          },
+          { icon: Trash2, label: say('Delete…'), danger: true, onPress: confirmDelete, group: 'danger' },
+        ]),
   ]
   const visible = items.filter(
     (item) => !viewOnly || item.icon === Copy || extras.some((extra) => extra.label === item.label),
@@ -749,7 +755,7 @@ export function ProjectActionsSheet({
       key: 'routing',
       group: 'setup',
       icon: Sparkles,
-      label: say('Names for Auto…'),
+      label: say('Names for Choose for me…'),
       onPress: () => {
         if (writable()) setRouting(true)
       },

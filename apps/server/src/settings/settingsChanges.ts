@@ -43,27 +43,12 @@ const pageLabel = (section: SettingsMenuId) => SETTINGS_MENU.find((entry) => ent
  * Settings that decide how long agents run on their own, which browser and sign-ins they use, or which tools they can
  * call. An agent may ask, but the person presses Apply in every access mode, Full access included.
  */
-const ALWAYS_ASKS = /^(?:goals|agentBrowser|abilities\.choices)\./
-const ABILITY = /^abilities\.choices\./
-
-/** A choice of a MCP connector tool or a paid media service, which only the person makes, sees and clears. */
-const personsRoute = (path: string, value: unknown) =>
-  ABILITY.test(path) && !!value && typeof value === 'object' && !('provider' in value && 'model' in value)
+const ALWAYS_ASKS = /^(?:goals|agentBrowser)\./
 
 /** A setting's constraints for an agent: the values it may ask for, without Settings' own annotations. */
-function allowedValues(path: string, schema: SettingSchema): SettingSchema {
-  const { anyOf, ...rest } = schema
+function allowedValues(schema: SettingSchema): SettingSchema {
   return Object.fromEntries(
-    Object.entries({
-      ...rest,
-      ...(Array.isArray(anyOf)
-        ? {
-            anyOf: ABILITY.test(path)
-              ? (anyOf as SettingSchema[]).filter((option) => option.enum || option.properties?.model)
-              : anyOf,
-          }
-        : {}),
-    }).filter(([key]) => !['description', 'title', '$schema', PERSON_ONLY].includes(key)),
+    Object.entries(schema).filter(([key]) => !['description', 'title', '$schema', PERSON_ONLY].includes(key)),
   )
 }
 
@@ -148,12 +133,12 @@ export class SettingsChanges {
         title: entry.title,
         page: pageLabel(entry.section),
         ...(entry.help ? { help: entry.help } : {}),
-        ...(!field || personsRoute(field.path, field.value)
+        ...(!field
           ? { change: 'yourself' as const }
           : {
               path: field.path,
               current: field.value ?? null,
-              allowed: allowedValues(field.path, field.schema),
+              allowed: allowedValues(field.schema),
               change: field.agentMayChange ? ('agent' as const) : ('yourself' as const),
               ...(field.agentMayChange && ALWAYS_ASKS.test(field.path) ? { alwaysAsks: true as const } : {}),
             }),
@@ -192,7 +177,7 @@ export class SettingsChanges {
       const field = snapshot.settings.find((setting) => setting.path === change.path)
       if (!entry || !field)
         throw new Error(`There is no setting “${change.path}” you can change. Find the row with settings_find.`)
-      if (!field.agentMayChange || personsRoute(field.path, field.value) || personsRoute(field.path, change.value))
+      if (!field.agentMayChange)
         throw new Error(
           `Only the person can change “${entry.title}”. Ask them to open Settings → ${pageLabel(entry.section)} → ${entry.title}. Nothing was changed.`,
         )

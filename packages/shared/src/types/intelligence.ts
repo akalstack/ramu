@@ -1,5 +1,15 @@
-import type { AgentProvider } from './agent'
+import type { AgentProvider, ReasoningEffort } from './agent'
 import type { WorkModelChoice } from '../providers/workModel'
+
+/**
+ * How a skill runs as a helper when a brief or message names it with `@name`. Each field left out follows the asking
+ * thread: `model` is a model handle as `agent_models` lists it, `readOnly` keeps the helper from changing anything.
+ */
+export interface SkillHelper {
+  model?: string
+  effort?: ReasoningEffort
+  readOnly?: boolean
+}
 
 export interface IntelligencePreferences {
   toolSearch: boolean
@@ -26,7 +36,8 @@ export const DEFAULT_INTELLIGENCE_PREFERENCES: IntelligencePreferences = {
   dailyReviews: 5,
   archiveSkillDays: 90,
 }
-export interface ManagedSkill {
+/** Its `SkillHelper` fields stay out of the SKILL.md Ramu exports, since providers read their own `model` key. */
+export interface ManagedSkill extends SkillHelper {
   /** Present only for approved external installs. Supporting files are base64, never executed by Ramu. */
   installation?: { source: string; skill: string; cliVersion: string; markdown: string; files: Record<string, string> }
   /** Approved files and original frontmatter retained by an independently editable copy. Updated only after explicit review. */

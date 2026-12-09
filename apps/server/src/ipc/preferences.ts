@@ -1,9 +1,6 @@
-import { LANGUAGE_PACK_CODE } from '@ramu/shared/i18n'
-import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { z } from 'zod'
 import { cleanOverrides } from '@ramu/shared/autonomy'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
-import { BRIEF_TIME } from '@ramu/shared/morningBrief'
 import { intelligenceSchema } from '../intelligence'
 import { goalPreferencesSchema } from '../agent/goals'
 import {
@@ -25,13 +22,6 @@ import {
   REACH_ME_ON,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
-import {
-  ABILITIES,
-  DEFAULT_ABILITY_PREFERENCES,
-  ASKED_MCP_ABILITIES,
-  AUTO_MCP_ABILITIES,
-  type AbilityPreferences,
-} from '@ramu/shared/providers/abilities'
 
 /** `HH:MM` on a 24-hour clock. */
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -106,53 +96,6 @@ const fallbackPreferences = z.object({
   order: order.optional(),
   autoResume: z.boolean().default(true),
 })
-const mcpTool = z.object({
-  connectionId: z.string().min(1).max(200),
-  tool: z.string().min(1).max(200),
-  status: z.string().min(1).max(200).optional(),
-  balance: z.string().min(1).max(200).optional(),
-  fromImage: z.string().min(1).max(200).optional(),
-  refine: z.string().min(1).max(200).optional(),
-  downloads: z
-    .array(
-      z
-        .string()
-        .regex(/^https:\/\/(\*\.)?[a-z0-9.-]+$/)
-        .max(300),
-    )
-    .max(5)
-    .optional(),
-  params: z
-    .string()
-    .regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/)
-    .optional(),
-  arguments: z
-    .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/), z.union([z.string().max(200), z.number(), z.boolean()]))
-    .refine((value) => Object.keys(value).length <= 10)
-    .optional(),
-})
-const abilityChoice = z.union([
-  z.enum(['auto', 'off']),
-  z.object({ provider: providerId, model: z.string().max(200) }),
-  mcpTool,
-  z.object({ media: z.enum(MEDIA_SERVICES) }),
-])
-/** Auto, Off or one provider and model per ability; a project's `ramu.json` can set these over the host's. */
-export const abilityChoices = z.object(
-  Object.fromEntries(ABILITIES.map((ability) => [ability, abilityChoice.optional()])),
-) as z.ZodType<AbilityPreferences['choices']>
-const abilityPreferences = z.object({
-  choices: abilityChoices.default({}),
-  autoMcp: z
-    .object(
-      Object.fromEntries(
-        [...AUTO_MCP_ABILITIES, ...ASKED_MCP_ABILITIES].map((ability) => [ability, mcpTool.optional()]),
-      ),
-    )
-    .optional()
-    .meta(personOnly),
-  askBeforeOtherProvider: z.boolean().default(false).meta(personOnly),
-})
 const advisorPreferences = z.object({
   enabled: z.boolean().default(false),
   step: fallbackStep.nullable().default(null),
@@ -168,7 +111,6 @@ export const appPreferences = z.object({
   worktreeBranchInstructions: z.string().max(2000).default(''),
   intelligence: intelligenceSchema.default(() => intelligenceSchema.parse({})),
   language: z.enum(['system', 'en', 'id']).default('system'),
-  languagePack: z.string().regex(LANGUAGE_PACK_CODE).nullable().default(null),
   accent: z.enum(['blue', 'violet', 'teal']).default(DEFAULT_APP_PREFERENCES.accent),
   fontFamily: z.enum(['theme', 'system', 'geist']).default(DEFAULT_APP_PREFERENCES.fontFamily),
   fontSize: z.number().int().min(12).max(18).default(DEFAULT_APP_PREFERENCES.fontSize),
@@ -192,9 +134,6 @@ export const appPreferences = z.object({
   autoTitles: z.boolean().default(true),
   titleModel: workModelChoice.default(null),
   cleanupArchivedDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.cleanupArchivedDays),
-  morningBrief: z.string().regex(BRIEF_TIME).default(DEFAULT_APP_PREFERENCES.morningBrief),
-  // Reading the person's mail is theirs to turn on, never an agent's.
-  morningBriefAccounts: z.array(z.string().min(1).max(200)).max(20).default([]).meta(personOnly),
   terminalTabPosition: z.enum(['top', 'right']).default(DEFAULT_APP_PREFERENCES.terminalTabPosition),
   defaultTerminalDock: z.enum(['right', 'bottom']).default(DEFAULT_APP_PREFERENCES.defaultTerminalDock),
   defaultAccess: agentSettings.shape.access.default(DEFAULT_APP_PREFERENCES.defaultAccess).meta(personOnly),
@@ -204,6 +143,7 @@ export const appPreferences = z.object({
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
   threadsAnswerQuestions: z.boolean().default(true).meta(personOnly),
   threadsPerRequest: z.number().int().min(0).max(100).default(12).meta(personOnly),
+  warmHelpers: z.boolean().default(true),
   modelPerTask: z.boolean().default(true),
   balanceProviders: z.boolean().default(true),
   neverPaidOverage: z.boolean().default(true).meta(personOnly),
@@ -221,7 +161,6 @@ export const appPreferences = z.object({
   browserControl: z.boolean().default(true).meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),
-  hostDescription: z.string().trim().max(80).default(''),
   holidayCountry: z
     .string()
     .regex(/^[A-Z]{2}$/)
@@ -302,7 +241,6 @@ export const appPreferences = z.object({
     })
     .default(DEFAULT_TEST_DEVICE_PREFERENCES),
   fallback: fallbackPreferences.default(DEFAULT_FALLBACK_PREFERENCES),
-  abilities: abilityPreferences.default(DEFAULT_ABILITY_PREFERENCES),
   advisor: advisorPreferences.default(DEFAULT_ADVISOR_PREFERENCES),
   pullRequestReview: pullRequestReviewPreferences.default(DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES),
   goals: goalPreferencesSchema.default(DEFAULT_GOAL_PREFERENCES),

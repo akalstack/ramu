@@ -104,16 +104,9 @@ describe('isHostInvokeAllowed', () => {
       expect(isHostInvokeAllowed(method), method).toBe(true)
   })
 
-  it("opens and works in another connected host's Ramu chat and topics, for the Ramu list's host groups", () => {
-    for (const method of [
-      'ramuChat.get',
-      'ramuChat.topics',
-      'ramuChat.topicFolders',
-      'ramuChat.topicCreate',
-      'ramuChat.topicArrange',
-      'ramuChat.startThread',
-      'channels.list',
-    ]) {
+  it("reaches another connected host's chat-app channels, and no longer its Ramu chat", () => {
+    expect(isHostInvokeAllowed('ramuChat.get')).toBe(false)
+    for (const method of ['channels.list']) {
       expect(isHostInvokeAllowed(method), method).toBe(true)
       expect(routeInvoke('studio', method, routing()), method).toEqual({ host: 'studio', direct: true })
     }
@@ -234,14 +227,13 @@ it('routes only the settings reads and writes required by a host workspace', () 
 })
 
 describe('isSettingsActionAllowed', () => {
-  it('lets Settings manage rules, skills, plugins, built-in services, MCP and channels on the chosen host', () => {
+  it('lets Settings manage rules, skills, built-in services, MCP and channels on the chosen host', () => {
     for (const operation of [
-      'plugins.list',
-      'plugins.addBuiltIn',
-      'plugins.setCredential',
-      'plugins.signIn',
-      'plugins.stage',
-      'plugins.setEnabled',
+      'connectors.list',
+      'connectors.add',
+      'connectors.setCredential',
+      'connectors.signIn',
+      'connectors.setEnabled',
       'rules.list',
       'rules.save',
       'rules.history',
@@ -269,19 +261,6 @@ describe('isSettingsActionAllowed', () => {
     ])
       expect(isSettingsActionAllowed(operation)).toBe(true)
     for (const operation of ['forge.createPullRequest', 'computer.grant', 'computer.input'])
-      expect(isSettingsActionAllowed(operation)).toBe(false)
-  })
-  it('lets Settings → Providers and Models manage media keys and abilities on the chosen host', () => {
-    for (const operation of [
-      'abilities.mediaAccounts',
-      'abilities.saveMediaKey',
-      'abilities.removeMediaKey',
-      'abilities.check',
-      'abilities.checks',
-      'abilities.mcpTools',
-    ])
-      expect(isSettingsActionAllowed(operation)).toBe(true)
-    for (const operation of ['deploy.setLiveAddress', 'deploy.setProductionDatabase', 'abilities.again'])
       expect(isSettingsActionAllowed(operation)).toBe(false)
   })
   it('lets Settings read the chosen host’s resources for Agents running at once, and nothing else there', () => {

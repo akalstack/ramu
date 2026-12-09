@@ -13,7 +13,7 @@ import { z } from 'zod'
 import { CodexRpc } from '../src/providers/codex'
 import { goalContinuation, goalInstructions, registerGoalTools } from '../src/agent/goals'
 import type { AgentService } from '../src/agent'
-import type { ChatGoal, GoalPreferences } from '@ramu/shared/types'
+import { DEFAULT_GOAL_PREFERENCES, type ChatGoal, type GoalPreferences } from '@ramu/shared/types'
 
 const cases = [
   { name: 'question', prompt: 'What does the add function in math.js do?', goal: false },
@@ -64,7 +64,7 @@ describe.runIf(process.env.RAMU_REAL_GOALS === '1')('Ramu automatic goals with r
           )
       }
       const cwd = mkdtempSync(join(tmpdir(), 'ramu-goal-luna-'))
-      const preferences: GoalPreferences = { mode: scenario.mode ?? 'auto', maxTurns: 3 }
+      const preferences: GoalPreferences = { ...DEFAULT_GOAL_PREFERENCES, mode: scenario.mode ?? 'auto', maxTurns: 3 }
       let goal: ChatGoal | null = null
       const calls: { name: string; input: unknown }[] = []
       const goalRequests: { objective: string; continuationReason: string }[] = []

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Globe, Plus, Puzzle, RefreshCw, SquareTerminal, X } from '@/icons'
+import { Globe, Plug, Plus, RefreshCw, SquareTerminal, X } from '@/icons'
 import {
   RECOMMENDED_MCP_SERVERS,
   recommendedConnection,
   serverAddress,
   type RecommendedMcpServer,
 } from '@ramu/shared/mcpCatalog'
-import { CLAUDE_PLUGIN_INDEX } from '@ramu/shared/plugins'
 import {
   defaultToolChoice,
   type McpConnectorConnection,
@@ -30,7 +29,7 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useAppSettings } from '../settings/AppSettings'
 import { ConnectionEditor, McpSettings, type Definition } from '../settings/McpSettings'
 import { errorText } from '../lib/errors'
-import { findPlugins, openToolSettings, reviewPluginInstall } from './openToolSettings'
+import { openToolSettings } from './openToolSettings'
 import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { t, useLanguage } from '../i18n'
 import { SafetyCheck } from './SafetyCheck'
@@ -54,6 +53,10 @@ type Entry = McpConnectorManagement['connections'][number]
 
 /** A tool's Ask / Allow / Off: the segmented control at its smallest, to fit the detail column. */
 const TOOL_CHOICE_CLASS = 'h-5 min-h-5 px-[7px] text-[length:var(--font-micro)]'
+
+/** Why a connector's server has no Edit or Remove of its own. */
+const connectorOwns = (name: string) =>
+  t('Comes with the {0} connector: it updates, turns off and is removed with it.', { '0': displayName(name) })
 
 const iconOf = (connection: McpConnectorConnection) =>
   connection.transport.type === 'http' ? <Globe size={16} /> : <SquareTerminal size={16} />
@@ -239,15 +242,10 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
         onQuery={setQuery}
         placeholder={t('Search MCP servers')}
         actions={
-          <>
-            <Button size="sm" variant="ghost" onClick={() => findPlugins('tools')}>
-              {t('Find more')}
-            </Button>
-            <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => setEditing('new')}>
-              <Plus size={14} />
-              {t('Add server')}
-            </Button>
-          </>
+          <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => setEditing('new')}>
+            <Plus size={14} />
+            {t('Add server')}
+          </Button>
         }
       />
       {error?.id === 'page' && <Quiet alert>{error.text}</Quiet>}
@@ -265,7 +263,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
                 onReview={setReceived}
                 onRemove={(entry) => {
                   const here = (status?.connections ?? []).find(
-                    (item) => item.connection.name === entry.tool.name && !item.connection.split && !item.plugin,
+                    (item) => item.connection.name === entry.tool.name && !item.connection.split && !item.connector,
                   )
                   if (here) void act(entry.key, () => invoke('mcpConnectors.remove', here.connection.id))
                 }}
@@ -289,10 +287,10 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
                       badge={
                         signingIn === entry.connection.id ? (
                           <Badge variant="outline">{t('Signing in…')}</Badge>
-                        ) : entry.plugin ? (
-                          <Badge variant="outline" title={t('From the {0} plugin', { '0': entry.plugin.name })}>
-                            <Puzzle size={11} aria-hidden />
-                            {displayName(entry.plugin.name)}
+                        ) : entry.connector ? (
+                          <Badge variant="outline" title={connectorOwns(entry.connector.name)}>
+                            <Plug size={11} aria-hidden />
+                            {displayName(entry.connector.name)}
                           </Badge>
                         ) : undefined
                       }
@@ -318,7 +316,6 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
                         name={server.name}
                         title={server.title}
                         subtitle={server.description}
-                        badge={server.plugin ? <Badge variant="outline">{t('Plugin')}</Badge> : undefined}
                         onOpen={() => setAdding(server)}
                         action={
                           <Button
@@ -404,10 +401,6 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
             setError(null)
           }}
           onAdd={(use) => void addRecommended(adding, use)}
-          onPlugin={() => {
-            setAdding(null)
-            reviewPluginInstall(CLAUDE_PLUGIN_INDEX, adding.plugin!)
-          }}
         />
       )}
       {received && received.tool.kind === 'mcp' && (
@@ -455,10 +448,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   )
 }
 
-/**
- * A recommended server before it is added: what it is, which agents use it and where, and its fuller plugin when the
- * service has one.
- */
+/** A recommended server before it is added: what it is, and which agents use it and where. */
 function AddRecommended({
   server,
   projects,
@@ -467,7 +457,6 @@ function AddRecommended({
   canAdminister,
   onCancel,
   onAdd,
-  onPlugin,
 }: {
   server: RecommendedMcpServer
   projects: Project[]
@@ -476,7 +465,6 @@ function AddRecommended({
   canAdminister: boolean
   onCancel: () => void
   onAdd: (use: UseChoice) => void
-  onPlugin: () => void
 }) {
   useLanguage()
   const [use, setUse] = useState<UseChoice>(EVERY_USE)
@@ -506,19 +494,6 @@ function AddRecommended({
               )
             : t('Hosted by {0}. Every tool asks before it runs until you let it.', { 0: server.title })}
         </p>
-        {server.plugin && (
-          <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">
-            <span className="flex min-w-0 flex-col">
-              <span className="text-control text-foreground">{t('Also teach agents {0}', { 0: server.title })}</span>
-              <span className="text-muted-foreground">
-                {t('Its plugin adds this server with skills that show agents how to use it.')}
-              </span>
-            </span>
-            <Button size="sm" variant="secondary" className="flex-none" disabled={busy} onClick={onPlugin}>
-              {t('Review plugin')}
-            </Button>
-          </div>
-        )}
       </div>
     </Dialog>
   )
@@ -699,16 +674,19 @@ function ServerDetail({
             <span className="truncate font-mono" title={full}>
               {shown}
             </span>
-            {entry.plugin && (
-              <span className="flex-none">· {t('From the {0} plugin', { '0': displayName(entry.plugin.name) })}</span>
-            )}
+            {entry.connector && <span className="flex-none">· {displayName(entry.connector.name)}</span>}
           </p>
         </div>
-        {entry.plugin ? (
-          // What it runs comes from the plugin, so removing or changing it happens there.
-          <Button size="sm" variant="ghost" onClick={() => openToolSettings('plugins', entry.plugin!.id)}>
-            <Puzzle size={13} />
-            {t('Open plugin')}
+        {entry.connector ? (
+          // What it runs comes from the connector, so removing or changing it happens there.
+          <Button
+            size="sm"
+            variant="ghost"
+            title={connectorOwns(entry.connector.name)}
+            onClick={() => openToolSettings('connectors', entry.connector!.id)}
+          >
+            <Plug size={13} />
+            {t('Manage connectors')}
           </Button>
         ) : (
           <>
@@ -736,7 +714,7 @@ function ServerDetail({
           <X size={14} />
         </Button>
       </div>
-      {!entry.plugin && !connection.split && <AvailableOn toolKey={`mcp:${connection.name}`} status={sync} />}
+      {!entry.connector && !connection.split && <AvailableOn toolKey={`mcp:${connection.name}`} status={sync} />}
       <div className="flex flex-col gap-1.5 rounded-(--radius-row) px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
         <div className="flex min-h-[22px] items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-control text-foreground">
@@ -760,7 +738,7 @@ function ServerDetail({
         <span className="text-caption text-(--text-3)">
           {t('Offered to {0}', { '0': connection.providers.map(providerName).join(', ') })}
         </span>
-        {entry.plugin ? null : connection.scope.projectIds.length > 1 ? (
+        {entry.connector ? null : connection.scope.projectIds.length > 1 ? (
           <span className="text-caption text-(--text-3)">
             {t('Used in {0} projects. Change them with Edit.', { 0: connection.scope.projectIds.length })}
           </span>

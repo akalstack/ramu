@@ -22,8 +22,7 @@ export function ConversationLoading() {
 
 /**
  * What a conversation shows while it has no messages to draw: Ramu's loading mark while it loads, why it could not load
- * with Retry, that its host is away, or that it has no messages. Threads, Ramu's chat and topics all use it, as the
- * desktop does, with the same words.
+ * with Retry, that its host is away, or that it has no messages, as the desktop says it.
  */
 export function ConversationState({
   state,

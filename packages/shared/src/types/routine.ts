@@ -44,8 +44,8 @@ export interface ConnectorTrigger {
   /** For a Slack reaction: the emoji's name without colons, such as `eyes`. */
   emoji?: string
   /**
-   * For an assigned issue: only this tracker's issues, as Work → Issues names it (`jira`, `linear`, `github`, `gitlab`
-   * or `connector:<data source id>`); absent takes every tracker connected on the host.
+   * For an assigned issue: only this tracker's issues, as Work → Issues names it (`jira`, `linear`, `github` or
+   * `gitlab`); absent takes every tracker connected on the host.
    */
   tracker?: string
 }

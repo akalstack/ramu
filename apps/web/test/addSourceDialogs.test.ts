@@ -35,12 +35,11 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: stat
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({}) }))
 vi.mock('../src/Menu', () => ({ Dialog: 'dialog', Dropdown: 'dropdown', Menu: 'menu' }))
 vi.mock('../src/settings/InstalledSkills', () => ({ InstalledSkills: 'installed-skills' }))
-vi.mock('../src/plugins/Credentials', () => ({
+vi.mock('../src/connectors/ConnectorCredentials', () => ({
   AccountSignIn: 'account-sign-in',
-  Credential: 'credential',
+  ConnectorCredential: 'credential',
   startAccountSignIn: async () => true,
 }))
-vi.mock('../src/plugins/PluginPublish', () => ({ PluginPublish: 'plugin-publish' }))
 vi.mock('../src/connectors/SkillFiles', () => ({ SkillFiles: 'skill-files' }))
 vi.mock('../src/connectors/toolSync', () => ({
   useToolSync: () => ({ status: null, reload() {} }),
@@ -53,8 +52,7 @@ vi.mock('../src/connectors/toolSync', () => ({
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 
 import { SkillsSection } from '../src/connectors/SkillsSection'
-import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/plugins'
-import { BuiltInConnectors, PluginsSection } from '../src/plugins/PluginsSection'
+import { BuiltInConnectors } from '../src/connectors/BuiltInConnectors'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 function* walk(node: ReactNode): Generator<ReactElement<Props>> {
@@ -87,156 +85,93 @@ function render<P extends object>(component: (props: P) => ReactNode, props: P) 
     : tree
 }
 
-it.each([
-  {
-    name: 'a skill source',
-    section: () => render(SkillsSection, { onOpenPlugins() {} }),
-    item: 'source',
-    dialog: 'AddSkillSource',
-    stage: 'skills.stage',
-    submit: (onSubmit: (...args: string[]) => void) => onSubmit('acme/skils', ''),
-  },
-  {
-    name: 'a plugin address',
-    section: () => render(PluginsSection, {} as Parameters<typeof PluginsSection>[0]),
-    item: 'source',
-    dialog: 'AddSource',
-    stage: 'plugins.stage',
-    submit: (onSubmit: (...args: string[]) => void) => onSubmit('github.com/acme/plgin'),
-  },
-])(
-  'a failed install from $name keeps the dialog open with the reason',
-  async ({ section, item, dialog, stage, submit }) => {
-    state.invoke.mockImplementation(async (method: string) => {
-      if (method === stage) throw new Error('Repository not found')
-      if (method === 'learning.get') return { skills: [] }
-      return []
-    })
-    menuItem(section(), item).onSelect()
-    const open = find(section(), named(dialog))
-    expect(open).toBeDefined()
-    submit(open!.props.onSubmit as (...args: string[]) => void)
-    await vi.waitFor(() => expect(find(section(), named(dialog))?.props.error).toBe('Repository not found'))
-
-    // Cancelling closes it and clears the reason, so the page does not keep a stale error.
-    ;(find(section(), named(dialog))!.props.onCancel as () => void)()
-    const after = section()
-    expect(find(after, named(dialog))).toBeUndefined()
-  },
-)
-
-it('a plugin address that stages closes the dialog for the review', async () => {
-  state.invoke.mockImplementation(async (method: string) =>
-    method === 'plugins.stage' ? { contents: { name: 'render' } } : [],
-  )
-  const section = () => render(PluginsSection, {} as Parameters<typeof PluginsSection>[0])
+it('a failed install from a skill source keeps the dialog open with the reason', async () => {
+  const section = () => render(SkillsSection, { onOpenConnectors() {} })
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'skills.stage') throw new Error('Repository not found')
+    if (method === 'learning.get') return { skills: [] }
+    return []
+  })
   menuItem(section(), 'source').onSelect()
-  ;(find(section(), named('AddSource'))!.props.onSubmit as (value: string) => void)('github.com/acme/render')
-  await vi.waitFor(() => expect(find(section(), named('AddSource'))).toBeUndefined())
+  const open = find(section(), named('AddSkillSource'))
+  expect(open).toBeDefined()
+  ;(open!.props.onSubmit as (...args: string[]) => void)('acme/skils', '')
+  await vi.waitFor(() => expect(find(section(), named('AddSkillSource'))?.props.error).toBe('Repository not found'))
+
+  // Cancelling closes it and clears the reason, so the page does not keep a stale error.
+  ;(find(section(), named('AddSkillSource'))!.props.onCancel as () => void)()
+  const after = section()
+  expect(find(after, named('AddSkillSource'))).toBeUndefined()
 })
 
-/** The detail card of one installed package, opened from its section as a click would. */
-function openCard(section: typeof PluginsSection, kind: string, credentials: { state: string }[] = []) {
-  const plugin = {
-    id: 'p1',
-    name: 'linear',
-    contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [], dataSources: [] },
-    source: { kind, location: 'linear' },
-    scope: { kind: 'global' },
-    providers: [],
-    enabled: true,
-    mcpConnections: [],
-    skills: [],
-    credentials,
-    update: null,
-    byRamu: true,
-    picture: null,
-  }
-  // The section's first states hold what is installed and listed, as its load would have set them.
-  state.values[0] = [plugin]
+const linear = (credentials: { id: string; state: string }[] = []) => ({
+  id: 'b1',
+  name: 'linear',
+  label: 'Linear',
+  description: '',
+  enabled: true,
+  slots: [],
+  credentials,
+  mcpConnections: [],
+  skills: [],
+  accounts: [],
+})
+const page = () => render(BuiltInConnectors, {})
+
+/** The card of one added connector, opened from its row as a click would. */
+function openCard(credentials: { id: string; state: string }[]) {
+  // The section's first states hold what is added and offered, as its load would have set them.
+  state.values[0] = [linear(credentials)]
   state.values[1] = []
-  const page = () => render(section, {} as Parameters<typeof section>[0])
   ;(find(page(), (element) => typeof element.props.onOpen === 'function')!.props.onOpen as () => void)()
-  const detail = find(page(), named('PluginDetail'))!
+  const detail = find(page(), named('ConnectorDetail'))!
   return (detail.type as (props: Props) => ReactNode)(detail.props)
 }
 const texts = (tree: ReactNode) =>
   [...walk(tree)].flatMap((element) => [element.props.children].flat().filter((child) => typeof child === 'string'))
 
-it.each([
-  { kind: 'built-in', section: BuiltInConnectors, reviewed: false },
-  { kind: 'index', section: PluginsSection, reviewed: true },
-])(
-  'an installed $kind package shows the safety check and where it is available only when it is a plugin',
-  ({ kind, section, reviewed }) => {
-    const card = openCard(section, kind)
-    expect(!!find(card, named('SafetyCheck'))).toBe(reviewed)
-    expect(!!find(card, (element) => element.type === 'available-on')).toBe(reviewed)
-  },
-)
-
 it('says a service switched on is waiting for its key until the key is saved, not that agents have it', () => {
-  const waiting = texts(openCard(BuiltInConnectors, 'built-in', [{ state: 'missing' }]))
+  const waiting = texts(openCard([{ id: 'key', state: 'missing' }]))
   expect(waiting).toContain('Waiting for its key')
   expect(waiting).not.toContain('Agents use it in new turns.')
   state.values = []
-  const ready = texts(openCard(BuiltInConnectors, 'built-in', [{ state: 'saved' }]))
+  const ready = texts(openCard([{ id: 'key', state: 'saved' }]))
   expect(ready).toContain('On')
   expect(ready).toContain('Agents use it in new turns.')
 })
 
 describe('signing in to a service built into Ramu', () => {
-  const linear = {
-    id: 'b1',
-    name: 'linear',
-    contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [], dataSources: [] },
-    source: { kind: 'built-in', location: 'linear' },
-    scope: { kind: 'all' },
-    providers: [],
-    enabled: true,
-    mcpConnections: [],
-    skills: [],
-    credentials: [{ id: 'key', state: 'missing' }],
-    update: null,
-    byRamu: true,
-    picture: null,
-  }
-  /** Presses Sign in on Linear's listing and returns the page once its card is open. */
+  /** Presses Sign in on Linear's listing and returns once its card is open. */
   async function trySignIn() {
-    let installed: unknown[] = []
+    let added: unknown[] = []
     state.invoke.mockImplementation(async (method: string) => {
-      if (method === 'plugins.addBuiltIn') return (installed = [linear])[0]
-      if (method === 'plugins.list') return installed
-      if (method === 'plugins.remove') return (installed = [])
+      if (method === 'connectors.add') return (added = [linear([{ id: 'key', state: 'missing' }])])[0]
+      if (method === 'connectors.list') return added
+      if (method === 'connectors.remove') return (added = [])
       return []
     })
     state.values[0] = []
-    state.values[1] = [
-      { index: BUILT_IN_CONNECTOR_INDEX, name: 'linear', description: '', installed: false, alternatives: [] },
-    ]
-    const page = () => render(BuiltInConnectors, {} as Parameters<typeof BuiltInConnectors>[0])
+    state.values[1] = [{ name: 'linear', label: 'Linear', description: '', keywords: [], added: false }]
     // Its row only shows what the service is; Sign in on that card is what adds it.
     ;(find(page(), (element) => typeof element.props.onOpen === 'function')!.props.onOpen as () => void)()
     await vi.waitFor(() => expect(find(page(), named('CatalogDetail'))).toBeDefined())
-    expect(state.invoke).not.toHaveBeenCalledWith('plugins.addBuiltIn', 'linear')
+    expect(state.invoke).not.toHaveBeenCalledWith('connectors.add', 'linear')
     ;(find(page(), named('CatalogDetail'))!.props.onAction as () => void)()
-    await vi.waitFor(() => expect(find(page(), named('PluginDetail'))).toBeDefined())
-    return page
+    await vi.waitFor(() => expect(find(page(), named('ConnectorDetail'))).toBeDefined())
   }
 
   it('opens on its sign-in without listing it as added, and closing before a key is saved takes it out', async () => {
-    const page = await trySignIn()
+    await trySignIn()
     // Still offered to sign in to, not shown among what is set up or waiting for setup.
     expect(find(page(), (element) => element.props.label === 'Needs setup')).toBeUndefined()
-    ;(find(page(), named('PluginDetail'))!.props.onClose as () => void)()
-    await vi.waitFor(() => expect(state.invoke).toHaveBeenCalledWith('plugins.remove', 'b1'))
+    ;(find(page(), named('ConnectorDetail'))!.props.onClose as () => void)()
+    await vi.waitFor(() => expect(state.invoke).toHaveBeenCalledWith('connectors.remove', 'b1'))
   })
 
   it('keeps it once its browser sign-in has started, which finishes after the card closes', async () => {
-    const page = await trySignIn()
-    const detail = find(page(), named('PluginDetail'))!
-    ;(detail.props.onSignInStarted as () => void)()
-    ;(find(page(), named('PluginDetail'))!.props.onClose as () => void)()
-    expect(state.invoke).not.toHaveBeenCalledWith('plugins.remove', 'b1')
+    await trySignIn()
+    ;(find(page(), named('ConnectorDetail'))!.props.onSignInStarted as () => void)()
+    ;(find(page(), named('ConnectorDetail'))!.props.onClose as () => void)()
+    expect(state.invoke).not.toHaveBeenCalledWith('connectors.remove', 'b1')
   })
 })

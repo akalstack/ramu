@@ -1,6 +1,6 @@
 {
   "name": "@ramu/client-runtime",
-  "version": "2.0.0-alpha.10",
+  "version": "2.0.0-beta.1",
   "private": true,
   "description": "Connections from Ramu clients to hosts: sockets, presence and network limits.",
   "license": "MIT",

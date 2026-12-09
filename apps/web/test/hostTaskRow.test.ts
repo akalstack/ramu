@@ -1,7 +1,7 @@
-import { createElement, isValidElement, type ComponentProps, type ReactNode, type ReactElement } from 'react'
+import { createElement, isValidElement, type ReactNode, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { DEFAULT_AGENT_SETTINGS, type Task } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Task } from '@ramu/shared/types'
 import { GitFork } from '../src/icons'
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
 
@@ -249,14 +249,16 @@ it('counts the messages waiting for its host, and marks them when one needs atte
   expect(mark()).toContain('text-need')
 })
 
-it('reads a wide row’s meta line as project · topic · branch · host, never a bare topic emoji', () => {
+it('reads a wide row’s meta line as project or chat app · branch · host', () => {
   const mine = { id: state.host.id, name: 'mac-mini' }
   state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
   const branched = { ...task, branch: 'feat/x' }
-  const html = (wide: ComponentProps<typeof TaskRow>['wide']) =>
-    renderToStaticMarkup(TaskRow({ task: branched, projectName: 'ramu', wide }))
-  expect(html({ topic: { title: 'Agents', icon: '🤖' } })).toMatch(/ramu.*🤖.*Agents.*feat\/x.*mac-mini/)
-  // A topic without an emoji gets the # mark with its name; no topic leaves no topic part.
-  expect(html({ topic: { title: 'Plain' } })).toMatch(/ramu.*Plain.*feat\/x/)
-  expect(html({})).not.toContain('task-topic')
+  expect(renderToStaticMarkup(TaskRow({ task: branched, projectName: 'ramu', wide: true }))).toMatch(
+    /ramu.*feat\/x.*mac-mini/,
+  )
+  // A chat app conversation's thread has no project: the chat app takes the project's place.
+  const conversation = { ...branched, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
+  const html = renderToStaticMarkup(TaskRow({ task: conversation, projectName: 'No project', wide: true }))
+  expect(html).toMatch(/Telegram.*feat\/x.*mac-mini/)
+  expect(html).not.toContain('No project')
 })

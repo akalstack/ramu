@@ -15,7 +15,7 @@ import type { MergedPullRequestRow } from '../src/pullRequests'
 
 describe('sections', () => {
   it('orders the rail: work on top, Usage at the foot', () => {
-    expect([...RAIL_SECTIONS]).toEqual(['ramu', 'threads', 'needs-you', 'pulls', 'issues', 'routines', 'artifacts'])
+    expect([...RAIL_SECTIONS]).toEqual(['threads', 'needs-you', 'pulls', 'issues', 'routines', 'artifacts'])
     expect(SECTIONS.slice(-2)).toEqual(['customize', 'usage'])
   })
 
@@ -40,21 +40,17 @@ describe('sections', () => {
     expect(showsThread({ sidebar: 'needs-you', activeTaskId: 't' }, false)).toBe(true)
     expect(showsThread({ sidebar: 'needs-you', activeTaskId: null }, false)).toBe(false)
     expect(showsThread({ sidebar: 'pulls', activeTaskId: 't' }, false)).toBe(false)
-    // A thread opened from Ramu's list shows there; with none, Ramu's chat does.
-    expect(showsThread({ sidebar: 'ramu', activeTaskId: 't' }, false)).toBe(true)
-    expect(showsThread({ sidebar: 'ramu', activeTaskId: null }, true)).toBe(false)
   })
 
-  it('numbers ⌘1…⌘9 down the rail', () => {
-    expect(sectionForDigit(1)).toBe('ramu')
-    expect(sectionForDigit(3)).toBe('needs-you')
-    expect(sectionForDigit(8)).toBe('customize')
-    expect(sectionForDigit(9)).toBe('usage')
-    expect(sectionForDigit(10)).toBeNull()
+  it('numbers ⌘1…⌘8 down the rail', () => {
+    expect(sectionForDigit(1)).toBe('threads')
+    expect(sectionForDigit(2)).toBe('needs-you')
+    expect(sectionForDigit(7)).toBe('customize')
+    expect(sectionForDigit(8)).toBe('usage')
+    expect(sectionForDigit(9)).toBeNull()
   })
 
   it('makes ⌘N start what the section holds', () => {
-    expect(newActionOf('ramu')).toBe('topic')
     expect(newActionOf('routines')).toBe('routine')
     expect(newActionOf('threads')).toBe('thread')
     expect(newActionOf('pulls')).toBe('thread')

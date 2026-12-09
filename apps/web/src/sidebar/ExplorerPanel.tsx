@@ -2,7 +2,6 @@ import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { t, useLanguage } from './../i18n'
 import { useWorkspace } from '../workspace/workspace'
-import { useToolTaskId } from '../workspace/toolTarget'
 import { ExplorerHeader } from './explorer/ExplorerHeader'
 import { RepoTree } from './explorer/RepoTree'
 import { HostFolderTree } from './explorer/HostFolderTree'
@@ -13,7 +12,7 @@ import { treeKeys } from './explorer/menuEntries'
 export function ExplorerPanel() {
   useLanguage()
   const ws = useWorkspace()
-  const taskId = useToolTaskId()
+  const taskId = ws.ui.activeTaskId
   if (!taskId) return <NoTask />
   const bindings = ws.bindings[taskId] ?? []
   // A file opened outside the thread's folders brings its own folder into the Explorer while it is the active tab.

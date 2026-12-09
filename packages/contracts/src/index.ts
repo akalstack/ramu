@@ -353,6 +353,33 @@ export function parsePairInput(input: string, now = Date.now()): PairInput {
   return { url: parseRemoteUrl(text) }
 }
 
+/**
+ * The pairing link in text pasted into any field of a pairing form, so one paste fills the whole form: a `ramu://` or
+ * getramu.dev/pair link, or a host's https link with a code. Null for anything else, such as a bare address or code, or
+ * an address still being typed. A pairing link is returned even when it has expired, so the form can say so.
+ */
+export function findPairLink(text: string): string | null {
+  if (text.length > 4096) return null
+  // A link pasted beside text already in the field: each place a link could start is tried in turn.
+  for (const match of text.matchAll(/(?:ramu|https?):\/\//gi)) {
+    const candidate = text.slice(match.index).split(/\s/, 1)[0] ?? ''
+    if (/^ramu:\/\/pair\b/i.test(candidate) || /^https:\/\/getramu\.dev\/pair\/?#/i.test(candidate)) return candidate
+    try {
+      if (parsePairInput(candidate).code) return candidate
+    } catch {
+      /* not a link that pairs */
+    }
+  }
+  return null
+}
+
+/** A typed or pasted pairing code as the host compares it: "k7qm2 x9rtd" and "K7QM2-X9RTD" are the same code. */
+export const normalizePairCode = (text: string) =>
+  text
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 10)
+
 /** `user@host`, `host` or an alias from ~/.ssh/config, never something ssh could read as an option. */
 export function parseSshTarget(input: string): string {
   const text = input

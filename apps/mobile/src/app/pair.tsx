@@ -17,8 +17,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { needsHttpConsent } from '../runtime/transport'
-import { pairAtFirstReachable, parsePairInput } from '@ramu/contracts'
-import { CameraOff, CircleAlert, Monitor, QrCode, ShieldAlert, UserRound } from '../icons'
+import * as Clipboard from 'expo-clipboard'
+import { normalizePairCode, pairAtFirstReachable, parsePairInput } from '@ramu/contracts'
+import { CameraOff, CircleAlert, ClipboardPaste, Monitor, QrCode, ShieldAlert, UserRound } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { GlassButton, Header, Screen, useSheetKeyboardOffset, PageScrollView as ScrollView } from '../components/Screen'
@@ -40,12 +41,15 @@ import {
   type PairMethod,
 } from '../runtime/nearbyModel'
 import {
+  pairCodeIn,
   pairProblem,
   pairedName,
+  readPaste,
   readScan,
   SecureRandomUnavailable,
   unreachable,
   type PairProblem,
+  type ScanResult,
 } from '../runtime/pairingModel'
 
 const LENGTH = 10
@@ -152,7 +156,7 @@ export default function Pair() {
       const offer = parsePairInput(`ramu://pair?${query}`)
       setAddress(offer.url)
       setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
-      if (offer.code) setCode(offer.code.replace('-', ''))
+      if (offer.code) setCode(normalizePairCode(offer.code))
       if (offer.name) setName((current) => current || offer.name!)
       setHttp(false)
       setMethod('manual')
@@ -228,6 +232,38 @@ export default function Pair() {
         setBusy(false)
       }
     }
+  }
+  // A scanned or pasted pairing link: a code with an encrypted address pairs at once; one with something to decide
+  // (plain HTTP to allow, or a code to type) fills the form to review.
+  const takeLink = (result: ScanResult, scannedNow: boolean) => {
+    if (result.kind === 'expired' || result.kind === 'invalid') {
+      setProblem({ kind: result.kind })
+      return
+    }
+    setProblem(null)
+    const offer = result.offer
+    setAddress(offer.url)
+    setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
+    setCode(normalizePairCode(offer.code ?? ''))
+    if (offer.name) setName((current) => current || offer.name!)
+    setHttp(false)
+    if (result.kind === 'pair') return void pairScanned(offer.url, result.offer.code, offer.name, offer.alternates)
+    setOfferScanned(scannedNow)
+    Keyboard.dismiss()
+    animateLayout()
+    scroll.current?.scrollTo({ y: 0, animated: false })
+    setMethod('manual')
+  }
+  // Whatever the host's Copy link or Copy code put on the clipboard.
+  const paste = async () => {
+    tap()
+    const text = await Clipboard.getStringAsync().catch(() => '')
+    if (!mounted.current) return
+    const link = readPaste(text, needsHttpConsent)
+    if (link) return takeLink(link, false)
+    const pasted = pairCodeIn(text)
+    if (pasted) return setCode(pasted)
+    showToast(say('Copy the pairing link or code on the host first.'))
   }
   const problemText: Record<PairProblem['kind'], [string, string]> = {
     expired: [t.pairProblemExpired, t.pairProblemExpiredNext],
@@ -573,26 +609,7 @@ export default function Pair() {
                         if (scanned.current) return
                         scanned.current = true
                         setScanning(false)
-                        setProblem(null)
-                        const result = readScan(data, needsHttpConsent)
-                        if (result.kind === 'expired' || result.kind === 'invalid') {
-                          setProblem({ kind: result.kind })
-                          return
-                        }
-                        const offer = result.offer
-                        setAddress(offer.url)
-                        setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
-                        setCode(offer.code?.replace('-', '') ?? '')
-                        if (offer.name) setName((current) => current || offer.name!)
-                        setHttp(false)
-                        if (result.kind === 'pair')
-                          return void pairScanned(offer.url, result.offer.code, offer.name, offer.alternates)
-                        // Something to decide first (plain HTTP to allow, or a code to type): the form shows it.
-                        setOfferScanned(true)
-                        Keyboard.dismiss()
-                        animateLayout()
-                        scroll.current?.scrollTo({ y: 0, animated: false })
-                        setMethod('manual')
+                        takeLink(readScan(data, needsHttpConsent), true)
                       }}
                     />
                     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -687,7 +704,14 @@ export default function Pair() {
                   </T>
                   <GlassButton title={t.pairScanAgain} disabled={busy} onPress={() => choose('qr')} />
                 </View>
-              ) : null}
+              ) : (
+                <GlassButton
+                  title={say('Paste link or code')}
+                  icon={ClipboardPaste}
+                  disabled={busy}
+                  onPress={() => void paste()}
+                />
+              )}
               <View style={{ gap: space.s }}>
                 <T size={font.control} weight="500" tone="text2">
                   {t.pairAddress}
@@ -697,6 +721,8 @@ export default function Pair() {
                   editable={!busy}
                   accessibilityLabel={t.pairAddress}
                   onChangeText={(value) => {
+                    const link = readPaste(value, needsHttpConsent)
+                    if (link) return takeLink(link, false)
                     setAddress(value)
                     setHttp(false)
                     setOfferScanned(false)
@@ -722,14 +748,11 @@ export default function Pair() {
                   editable={!busy}
                   accessibilityLabel={t.pairCode}
                   value={code}
-                  onChangeText={(v) =>
-                    setCode(
-                      v
-                        .replace(/[^0-9A-Za-z]/g, '')
-                        .toUpperCase()
-                        .slice(0, LENGTH),
-                    )
-                  }
+                  onChangeText={(value) => {
+                    const link = readPaste(value, needsHttpConsent)
+                    if (link) return takeLink(link, false)
+                    setCode(normalizePairCode(value))
+                  }}
                   placeholder="ABCDE-FGHIJ"
                   placeholderTextColor={c.text3}
                   autoCapitalize="characters"

@@ -29,7 +29,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2009)
+  expect(versionOf(path)).toBe(2010)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -185,5 +185,70 @@ it('finds a streamed reply’s row and a tool call’s rows through indexes, not
         '',
       ),
     ).toMatch(/agent_events_tool/)
+  db.close()
+})
+
+it('drops the main chat’s, the morning brief’s and the abilities’ state when Ramu becomes threads only, keeping the rest', () => {
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  old.exec(
+    "INSERT INTO app_state (key, value) VALUES ('ramu-chat', '{}'), ('chat-cleared:t1', '{}'), ('morning-brief', '{}'), ('morning-brief-accounts', '{}'), ('ability-checks', '[]'), ('ability-mcp-checks', '[]'), ('model-preferences', '{}')",
+  )
+  // The profile as it stood before the last migration ran.
+  old.exec('PRAGMA user_version = 2009')
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
+  db.close()
+  expect(versionOf(path)).toBe(2010)
+})
+
+it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  const linear = {
+    id: 'c1',
+    name: 'linear',
+    source: { kind: 'built-in', location: 'ramu:built-in/linear' },
+    enabled: true,
+    installedAt: 5,
+    parts: { skills: [], mcp: { linear: 'm1' }, rule: null },
+    credentials: { token: { account: 'ada@acme.test', failed: null } },
+  }
+  const render = {
+    id: 'p2',
+    name: 'render',
+    source: { kind: 'git', location: 'https://github.com/acme/render' },
+    enabled: true,
+    parts: { skills: ['s1'], mcp: { render: 'm2' }, rule: 'r1' },
+    credentials: { token: { account: 'Render', failed: null } },
+  }
+  const insert = old.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
+  insert.run('plugins:v1', JSON.stringify({ plugins: [linear, render], indexes: [] }))
+  insert.run('plugin-credential:c1:token', '{"reference":"x"}')
+  insert.run('plugin-credential:p2:token', '{"reference":"y"}')
+  old.exec('PRAGMA user_version = 2009')
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([
+    { key: 'connectors:v1' },
+    { key: 'plugin-credential:c1:token' },
+  ])
+  const { value } = db.prepare("SELECT value FROM app_state WHERE key = 'connectors:v1'").get() as { value: string }
+  expect(JSON.parse(value)).toEqual({
+    connectors: [
+      {
+        id: 'c1',
+        name: 'linear',
+        enabled: true,
+        installedAt: 5,
+        written: '',
+        parts: { skills: [], mcp: { linear: 'm1' } },
+        credentials: { token: { account: 'ada@acme.test', failed: null } },
+      },
+    ],
+  })
   db.close()
 })

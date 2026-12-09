@@ -19,7 +19,6 @@ import { RemoteThreads, type RemoteRequest } from '../src/background/remoteThrea
 import { ThreadService } from '../src/background/threads'
 import { WorkSplits } from '../src/background/workSplits'
 import { AdmissionQueue } from '../src/background/admission'
-import { RAMU_CHAT } from '../src/workspace/ramuFolder'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
 
@@ -253,7 +252,6 @@ beforeEach(async () => {
 
 const ramuChat = async () => {
   const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-  ws.setAppState(RAMU_CHAT, chat.id)
   session('chat', chat.id, { access: 'full' }, 'idle')
   return chat
 }
@@ -396,7 +394,9 @@ describe('requests across projects', () => {
       /card_cancel/,
     )
     // Only the chat that put the card up may change it.
-    await expect(splits.revise('another-thread', splitId, { request: 'x' })).rejects.toThrow(/Only the chat/)
+    await expect(splits.revise('another-thread', splitId, { request: 'x' })).rejects.toThrow(
+      /Only the thread that put this card up/,
+    )
 
     // Once the person starts it, the card stays as it is.
     await splits.act(splitId, { kind: 'start' })
@@ -419,12 +419,14 @@ describe('requests across projects', () => {
     await expect(tools('chat')('card_cancel', { cardId: splitId, reason: 'again' })).rejects.toThrow(/already acted/)
   })
 
-  it('refuses card tools in a thread that is not Ramu’s chat', async () => {
+  it('refuses card tools in a thread that did not put the card up', async () => {
     await ramuChat()
     const { splitId } = await tools('chat')('thread_start', etaRequest)
     const other = await ws.createTask({ projectId: api.id, title: 'Other', mode: 'current' })
     session('other', other.id)
-    await expect(tools('other')('card_cancel', { cardId: splitId, reason: 'no' })).rejects.toThrow(/Ramu's chat/)
+    await expect(tools('other')('card_cancel', { cardId: splitId, reason: 'no' })).rejects.toThrow(
+      /Only the thread that put this card up/,
+    )
   })
 
   it('starts a thread after another on that thread’s branch, waiting while it still works, then from its latest commit', async () => {
@@ -540,10 +542,10 @@ describe('requests across projects', () => {
     expect(deliver).not.toHaveBeenCalled()
     sessions.get('started-1')!.state = 'idle'
     expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ mode: 'merge', position: 1 })
-    expect(deliver).toHaveBeenCalledWith(header, undefined, 'ramu-chat')
+    expect(deliver).toHaveBeenCalledWith(header, undefined, 'parent')
   })
 
-  it('lets threads of one project message each other, labelled with the sender, but not threads of another', async () => {
+  it('lets threads of one project message each other, labelled with the sender, and keeps a started thread to those', async () => {
     await ramuChat()
     const started = await tools('chat')('thread_start', {
       threads: [
@@ -558,6 +560,7 @@ describe('requests across projects', () => {
       text: expect.stringContaining('Message from the thread "Header"'),
       from: { kind: 'thread-message', title: 'Header' },
     })
+    // A thread another thread started reaches another project's threads through the thread that started it.
     await expect(tools('started-1')('thread_message', { threadId: docs, text: 'hi' })).rejects.toThrow(/not related/)
   })
 
@@ -949,22 +952,21 @@ describe('requests across projects', () => {
     ])
     await expect(splits.act(splitId, { kind: 'start' })).rejects.toThrow(/Start anyway or Wait for it/)
 
-    // An older client's Reply still sends the brief to the running thread, as Ramu's chat's message.
+    // An older client's Reply still sends the brief to the running thread, as the card's thread's message.
     await splits.act(splitId, { kind: 'reply', partId: 'part-1' })
     expect(submitted).toEqual([
       {
         id: 'busy',
         text: expect.stringMatching(
-          /^Message from Ramu's chat[\s\S]*Add a deliveryEta field[\s\S]*not from the person/,
+          /^Message from the thread "Ramu"[\s\S]*Add a deliveryEta field[\s\S]*not from the person/,
         ),
         from: expect.objectContaining({
           kind: 'thread-message',
-          ramuChat: true,
           detail: 'Add a deliveryEta field to the GET /orders/{id} response.',
         }),
       },
     ])
-    // Reply follows thread_message's auto rule from Ramu's chat: it reaches the running thread's current turn.
+    // Reply follows thread_message's auto rule: it reaches the running thread's current turn.
     expect(modes).toEqual(['steer'])
     expect(splits.read(splitId)).toMatchObject({ state: 'done', parts: [{ state: 'replied' }] })
     expect(starts).toBe(0)

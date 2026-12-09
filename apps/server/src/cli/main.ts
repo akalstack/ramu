@@ -9,7 +9,6 @@ import { browserCommand } from './browser'
 import { devicesCommand } from './devices'
 import { hostsCommand } from './hosts'
 import { pairCommand } from './pair'
-import { pluginCommand } from './plugin'
 import { restartCommand, serveCommand, statusCommand, stopCommand } from './server'
 import { CliUsageError, GLOBAL_ARGS, fail, globals, splitGlobalFlags } from './shared'
 import { threadCommand } from './thread'
@@ -48,7 +47,6 @@ function ramuCommand(version: string) {
       tunnel: tunnelCommand,
       account: accountCommand,
       browser: browserCommand,
-      plugin: pluginCommand,
       tools: toolsCommand,
     },
   })

@@ -70,15 +70,23 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
         continuation
           ? {
               name: 'update_goal',
-              arguments: {
-                status: 'completed',
-                reason: 'The smoke fixture verified goal tools, persistence and automatic continuation.',
-              },
+              arguments: text.includes('[goal blocked]')
+                ? {
+                    status: 'blocked',
+                    reason: 'The migration check needs the staging database URL, which this host does not have.',
+                  }
+                : {
+                    status: 'completed',
+                    reason: 'The smoke fixture verified goal tools, persistence and automatic continuation.',
+                  },
             }
           : {
               name: 'set_goal',
               arguments: {
-                objective: 'Verify the goal smoke fixture [goal tool]',
+                // The continuation repeats the objective, so a blocked fixture's marker carries to it.
+                objective: text.includes('[goal blocked]')
+                  ? 'Run the migration check [goal tool] [goal blocked]'
+                  : 'Verify the goal smoke fixture [goal tool]',
                 continuationReason: 'The smoke fixture checks automatic continuation, so it needs a second turn.',
               },
             },

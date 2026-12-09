@@ -39,6 +39,11 @@ describe('firstParagraph', () => {
 })
 
 describe('threadStartBrief', () => {
+  it('carries the provider on the model fact so the card shows its logo', () => {
+    const brief = threadStartBrief([{ prompt: PROMPT, project: 'ramu' }], { model: 'GPT-5.5', provider: 'codex' })
+    expect(brief.facts).toContainEqual({ kind: 'model', text: 'GPT-5.5', provider: 'codex' })
+  })
+
   it('asks in plain words, names the thread, and lists only the facts that are set', () => {
     const brief = threadStartBrief(
       [{ prompt: PROMPT, title: 'Add thread_archive tool for agents', project: 'ramu', checkout: 'worktree' }],

@@ -3,7 +3,7 @@ import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
-  portableToolSchema,
+  sentToolsSchema,
   toolAvailabilitySchema,
   toolKey,
   toolState,
@@ -25,7 +25,7 @@ import {
 import type { RegisterHandlers } from '../types'
 
 const key = z.string().min(1).max(400)
-const tools = z.array(portableToolSchema).min(1).max(300)
+const tools = sentToolsSchema
 
 /**
  * The same tools on several hosts. Another host's tools only wait here; installing one is the same review Customize
@@ -83,9 +83,9 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
           ? ctx.workspace.listProjects().find((item) => item.id === entry.projectId)
           : null
         if (entry.projectId && !project?.root) throw new Error('That project has no folder on this host.')
-        // A server of the same name here is the one to change, not a second copy beside it; a plugin's stays its own.
-        const fromPlugins = new Set(
-          (ctx.plugins?.list() ?? []).flatMap((plugin) => plugin.mcpConnections.map((server) => server.id)),
+        // A server of the same name here is the one to change, not a second copy beside it; a connector's stays its own.
+        const fromConnectors = new Set(
+          (ctx.connectors?.list() ?? []).flatMap((connector) => connector.mcpConnections.map((server) => server.id)),
         )
         const same = manager
           .list()
@@ -94,7 +94,7 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
             (connection) =>
               connection.name === tool.name &&
               !connection.split &&
-              !fromPlugins.has(connection.id) &&
+              !fromConnectors.has(connection.id) &&
               (project ? connection.scope.projectIds.includes(project.id) : connection.scope.hostWide),
           )
         // Secrets this host already holds for that server stay, for the names the server still needs.
@@ -153,8 +153,8 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
       },
     },
     /**
-     * The plugins, skills and MCP servers a thread here used, its helpers included, as setup another host can install:
-     * the servers it called, the skills its agent opened and the plugin command lines it ran.
+     * The skills and MCP servers a thread here used, its helpers included, as setup another host can install: the
+     * servers it called and the skills its agent opened.
      */
     'toolSync.usedBy': {
       args: z.tuple([z.string().min(1).max(200)]),
@@ -162,28 +162,20 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
         const mcp = ctx.getMcpConnector?.()
         const sessions = ctx.agents.all().filter((session) => session.taskId === taskId)
         const called = new Set(sessions.flatMap((session) => mcp?.connectionsUsedBy(session.id) ?? []))
-        const installed = ctx.plugins?.list() ?? []
         const reads = await Promise.all(
           sessions.map((session) => ctx.agents.readAside({ kind: 'events', sessionId: session.id })),
         )
-        const used = toolsUsedIn(
+        const skills = toolsUsedIn(
           reads.flatMap(({ read }) => read.events.map((row) => row.event)),
-          installed,
           ctx.learning?.skills() ?? [],
         )
-        for (const plugin of installed)
-          if (plugin.mcpConnections.some((server) => called.has(server.id))) used.plugins.add(plugin.name)
         const servers = new Set(
           (mcp?.list().connections ?? [])
             .filter((entry) => called.has(entry.connection.id))
             .map((entry) => entry.connection.name),
         )
         return portableTools(ctx).tools.filter((tool) =>
-          tool.kind === 'plugin'
-            ? used.plugins.has(tool.name)
-            : tool.kind === 'skill'
-              ? used.skills.has(tool.name)
-              : servers.has(tool.name),
+          tool.kind === 'skill' ? skills.has(tool.name) : servers.has(tool.name),
         )
       },
     },

@@ -30,7 +30,7 @@ const sameFilter = (a: CostFilter, b: CostFilter) => a.provider === b.provider &
  * over a period. Choosing a provider or login narrows the center to it. The list says each provider's state in one line
  * and a ring; the windows themselves are drawn once, in the center.
  */
-export function UsageSection() {
+export function UsageSection({ onClose }: { onClose?: () => void } = {}) {
   useLanguage()
   const usage = useCostView()
   const { limits, accounts, filter, change, view } = usage
@@ -102,7 +102,7 @@ export function UsageSection() {
           )
         })}
       </SectionList>
-      <CostPage usage={usage} />
+      <CostPage usage={usage} onClose={onClose} />
     </>
   )
 }

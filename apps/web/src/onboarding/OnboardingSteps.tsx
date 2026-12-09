@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, RefreshCw, Smartphone, Sunrise } from '@/icons'
-import { briefTimes } from '@ramu/shared/morningBrief'
-import { Dropdown } from '../Menu'
+import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, RefreshCw, Smartphone } from '@/icons'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AgentSettings, NetworkStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -12,6 +10,7 @@ import { errorText } from '../lib/errors'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
 import { Choice, Group, Row, SetupSwitch } from './parts'
+import { FEWEST_TOKENS, sameChoices, TOKEN_FEATURES, type TokenChoices } from './tokenChoices'
 import { AccountSignIn } from './SignInRows'
 import { LoadingDots } from '@/components/loading-dots'
 import { PairingCode } from '../settings/PairingCode'
@@ -207,9 +206,7 @@ export function ReviewStep({ on, onChange, second }: { on: boolean; onChange(on:
             <>
               <GitPullRequest size={14} className="flex-none text-(--text-3)" />
               {t('Review my changes before pull requests')}
-              <span className="h-[18px] flex-none rounded-(--radius-chip) px-1.5 text-micro leading-[18px] font-medium text-(--text-3) shadow-[inset_0_0_0_1px_var(--line-2)]">
-                {t('Uses more tokens')}
-              </span>
+              <TokenTag saves={false} />
             </>
           }
           help={
@@ -229,9 +226,49 @@ export function ReviewStep({ on, onChange, second }: { on: boolean; onChange(on:
           />
         </Row>
       </Group>
-      <p className="m-0 text-caption text-(--text-3)">
-        {t('Other features that spend tokens keep their defaults. Change any of them later in Settings.')}
-      </p>
+    </div>
+  )
+}
+
+/** The tag beside a feature that changes token use. */
+function TokenTag({ saves }: { saves: boolean }) {
+  return (
+    <span className="h-[18px] flex-none rounded-(--radius-chip) px-1.5 text-micro leading-[18px] font-medium text-(--text-3) shadow-[inset_0_0_0_1px_var(--line-2)]">
+      {saves ? t('Saves tokens') : t('Uses more tokens')}
+    </span>
+  )
+}
+
+/** The features that help agents but spend model tokens, one switch each, and one click to spend the fewest. */
+export function TokensStep({ choices, onChoices }: { choices: TokenChoices; onChoices(choices: TokenChoices): void }) {
+  const fewest = sameChoices(choices, FEWEST_TOKENS)
+  return (
+    <div className="flex flex-col gap-3">
+      <Group>
+        {TOKEN_FEATURES.map((feature) => (
+          <Row
+            key={feature.key}
+            title={
+              <>
+                {t(feature.title)}
+                <TokenTag saves={feature.cost === 'saves'} />
+              </>
+            }
+            help={t(feature.help)}
+          >
+            <SetupSwitch
+              aria-label={t(feature.title)}
+              checked={choices[feature.key]}
+              onCheckedChange={(checked) => onChoices({ ...choices, [feature.key]: checked })}
+            />
+          </Row>
+        ))}
+      </Group>
+      <div>
+        <Button variant="ghost" disabled={fewest} onClick={() => onChoices(FEWEST_TOKENS)}>
+          {fewest ? t('Using the fewest tokens') : t('Use the fewest tokens')}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -245,17 +282,12 @@ export function AwayStep({
   onKeepWorking,
   notify,
   onNotify,
-  brief,
-  onBrief,
   onError,
 }: {
   keepWorking: boolean
   onKeepWorking(on: boolean): void
   notify: boolean
   onNotify(on: boolean): void
-  /** When the morning brief arrives, as `HH:MM`, or `off`. */
-  brief: string
-  onBrief(time: string): void
   onError(message: string): void
 }) {
   return (
@@ -292,28 +324,6 @@ export function AwayStep({
             tooltip={t('Tell me when an agent finishes, needs input or fails.')}
           >
             <SetupSwitch aria-label={t('Notifications')} checked={notify} onCheckedChange={onNotify} />
-          </Row>
-          <Row
-            title={
-              <>
-                <Sunrise size={14} className="flex-none text-(--text-3)" />
-                {t('Morning brief')}
-              </>
-            }
-            reason={t('once a day')}
-            tooltip={t('What finished overnight, what waits on you and today’s routines, once a day.')}
-          >
-            <div className="w-24 flex-none">
-              <Dropdown
-                label={t('Morning brief')}
-                value={brief}
-                options={[
-                  { value: 'off', label: t('Off') },
-                  ...briefTimes(brief).map((time) => ({ value: time, label: time })),
-                ]}
-                onChange={onBrief}
-              />
-            </div>
           </Row>
         </>
       }

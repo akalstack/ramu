@@ -32,11 +32,14 @@
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .composer-tray.start-chips {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 2px;
+  flex-direction: column;
 }
-.start-chips > .start-context {
+/* The box's notes sit above its chips in the same tray, divided from them by its line. */
+.start-notices:not(:empty) {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.start-chips-row > .start-context {
   min-height: 32px;
 }
 .chat-tray > * + * {
@@ -80,7 +83,7 @@
   min-height: 24px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-chip);
+  border-radius: var(--radius-full);
   /* No edge of its own: the tray around the chips is the outlined surface, and a ring on each chip doubled it. The fill
      comes on hover or while its card is open, as the new-thread chips do. */
   background: transparent;
@@ -154,6 +157,8 @@
 .composer-tray-card > .composer-tray-details {
   /* The card adds 2px under its content, so the rows sit the same distance from the header's line and the card's. */
   padding-block: 6px 4px;
+  /* The card's own 6px is the inset: rows keep their 8px inner padding, so their icons line up with the title's. */
+  padding-inline: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -748,19 +753,4 @@ button.chat-activity-row:hover {
   background: var(--fill);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.92em;
-}
-
-/* An empty chat starts as New thread does: its greeting and the message box sit together in the middle of the pane,
-   a little above centre, instead of the greeting resting on a box at the foot. The first message puts the box back. */
-.agent-main:has(.ramu-start) > .transcript-frame {
-  flex: 0 1 auto;
-  margin-top: auto;
-}
-.agent-main:has(.ramu-start) > .composer-dock {
-  margin-bottom: auto;
-  padding-bottom: 12vh;
-}
-/* With the morning brief the start is tall; the box sits lower so the brief and the things to ask stay in view. */
-.agent-main:has(.ramu-start .morning-brief) > .composer-dock {
-  padding-bottom: 3vh;
 }

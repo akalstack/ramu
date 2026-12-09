@@ -119,11 +119,11 @@ it('starts on several hosts, and one failing leaves the others running', async (
   expect(starts.map(([, , input]) => (input as { key: string }).key)).toEqual(['good-key', 'bad-key'])
 })
 
-it('suggests a host whose description the request names', () => {
+it('suggests a host whose name the request names', () => {
   const order = rankHosts(
     [
-      { id: 'a', name: 'a', resources: { memory: null, low: null, platform: 'linux' } },
-      { id: 'b', name: 'b', resources: { memory: null, low: null, platform: 'linux', description: 'GPU box' } },
+      { id: 'a', name: 'Office PC', resources: { memory: null, low: null, platform: 'linux' } },
+      { id: 'b', name: 'GPU box', resources: { memory: null, low: null, platform: 'linux' } },
     ],
     'train it on the gpu',
   )

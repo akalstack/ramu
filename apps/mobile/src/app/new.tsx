@@ -12,6 +12,7 @@ import {
   type WorktreePlanEntry,
 } from '@ramu/shared/types'
 import { routedAgentSettings } from '@ramu/shared/workspace/agentDefaults'
+import { partPrompt } from '@ramu/shared/workspace/projectRouting'
 import type { RamuMethods } from '@ramu/shared/api'
 import {
   checkoutBusyForDefault,
@@ -481,6 +482,49 @@ export default function NewChat() {
       params: { id: storeRef.current.resolveChat(target.computerId, started.taskId) },
     })
   }
+  /**
+   * Threads Choose for me starts by itself: one in each project of a request that spans several (each told its part and
+   * that the others have their own), or one in a project it just made. The first one opens.
+   */
+  const startInPlaces = async (
+    places: { computerId: string; projectId: string; name: string }[],
+    text: string,
+    settings: AgentSettings,
+  ) => {
+    const title = text.trim().split('\n')[0]!.slice(0, 80) || say('New thread')
+    const started: { computerId: string; taskId: string }[] = []
+    for (const [index, place] of places.entries()) {
+      setRouting((current) => current && { ...current, status: say('Starting in {0}…', { 0: place.name }) })
+      const others = places.filter((_, other) => other !== index).map((other) => other.name)
+      const result = await storeRef.current.invoke(
+        place.computerId,
+        'threads.startInProject',
+        { projectId: place.projectId, title, prompt: others.length ? partPrompt(text, place.name, others) : text },
+        settings,
+      )
+      if (result.error || !result.taskId) throw new Error(result.error || say('The thread did not start.'))
+      started.push({ computerId: place.computerId, taskId: result.taskId })
+    }
+    setPicker(null)
+    setChoices(null)
+    storeRef.current.setDraft(routeChoiceKey, '')
+    const drafts = storeRef.current.drafts
+    if ((drafts[composerKey] ?? '') === text) {
+      storeRef.current.clearComposerDraft(composerKey, {
+        text,
+        attachments: drafts[`${composerKey}:attachments`] ?? '[]',
+        context: drafts[`${composerKey}:context`] ?? '[]',
+        mentions: drafts[`${composerKey}:mentions`] ?? '[]',
+      })
+      agentDraft.consume()
+    }
+    const first = started[0]!
+    await storeRef.current.refresh(first.computerId, true)
+    router.replace({
+      pathname: '/chat/[id]',
+      params: { id: storeRef.current.resolveChat(first.computerId, first.taskId) },
+    })
+  }
   /** Opens the thread just started, in this screen's place: it draws the first message where this screen left it. */
   const openThread = (id: string, started: ThreadArrival) => {
     router.replace({ pathname: '/chat/[id]', params: { id, started } })
@@ -519,6 +563,8 @@ export default function NewChat() {
       if (revision !== routeRevision.current)
         throw new Error(say('The message changed while choosing a project. Send again.'))
       let raw = destination
+      // What the agent is sent: the person's own words, unless Choose for me asks it to make a project first.
+      let agentText = text
       if (!raw) {
         const outcome = await storeRef.current.invoke(selected, 'projects.route', text, verified, {
           others: others.candidates,
@@ -530,13 +576,33 @@ export default function NewChat() {
           await startElsewhere(outcome.projectId, text, verified)
           return
         }
-        if (outcome.kind === 'resolved') {
+        if (outcome.kind === 'several') {
+          const places = outcome.parts.map(({ projectId }) => {
+            const remote = others.targets.get(projectId)
+            const local = list.find((p) => rawId(p.id) === projectId)
+            if (remote) return { computerId: remote.computerId, projectId: remote.projectId, name: remote.name }
+            if (local) return { computerId: selected, projectId, name: local.name }
+            throw new Error(say('That project is no longer available. Choose a project.'))
+          })
+          await startInPlaces(places, text, verified)
+          return
+        }
+        if (outcome.kind === 'new') {
+          // Work that needs its own project starts with no project and asks the agent to make it, so the agent
+          // settles the name and stack with the person and a misread request leaves no empty folder behind.
+          raw = STANDALONE
+          if (outcome.name)
+            agentText = say('Start a new project named {0}, with the stack you recommend: {1}', {
+              0: outcome.name,
+              1: text,
+            })
+        } else if (outcome.kind === 'resolved') {
           raw = outcome.projectId
           const name = list.find((p) => rawId(p.id) === raw)?.name ?? ''
           setRouting((current) => current && { ...current, status: say('Starting in {0}…', { 0: name }) })
         } else {
-          // Something new may belong to no project yet; No project is offered first and the person decides.
-          setSuggestNew(outcome.kind === 'new' || (outcome.kind === 'unavailable' && outcome.reason === 'no-projects'))
+          // With no projects yet there is nothing to weigh; No project is offered first and the person decides.
+          setSuggestNew(outcome.kind === 'unavailable' && outcome.reason === 'no-projects')
           const candidates =
             outcome.kind === 'ambiguous'
               ? outcome.candidates
@@ -562,7 +628,7 @@ export default function NewChat() {
         const id = await createChat({
           computerId: selected,
           projectId: STANDALONE,
-          text,
+          text: agentText,
           mode: 'current',
           workspaceId: undefined,
           attachments,
@@ -662,12 +728,12 @@ export default function NewChat() {
           setPicker(null)
         }}
       >
-        {/* Auto is a choice, not a folder: the same sparkle as the project menu's "Names for Auto…". */}
+        {/* Choose for me is a choice, not a folder: the same sparkle as the project menu's names for it. */}
         <Sparkles size={17} color={c.text2} />
         <View style={{ flex: 1 }}>
-          <T weight="500">{translate(store.language, 'Auto')}</T>
+          <T weight="500">{translate(store.language, 'Choose for me')}</T>
           <T size={font.caption} tone="text2">
-            {translate(store.language, 'Ramu picks the project from your first message')}
+            {translate(store.language, 'Ramu picks one or more projects, or makes a new one, from your first message')}
           </T>
         </View>
         {auto && projectId === null ? <Check size={16} color={c.accent} /> : null}
@@ -893,7 +959,7 @@ export default function NewChat() {
                       : projectId === STANDALONE
                         ? say('Standalone')
                         : auto
-                          ? say('Auto')
+                          ? say('Choose for me')
                           : say('Choose a project'))
                   }
                   onPress={() => setPicker(choices?.length ? 'choice' : 'project')}

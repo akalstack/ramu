@@ -66,9 +66,9 @@ function setup(caller: Parameters<typeof registerStorageTools>[2]['caller'], ans
   return { call, free, ask }
 }
 
-const chat = () => ({ kind: 'ramu-chat' as const, related: new Set(['started']) })
+const chat = () => ({ taskId: 'caller', related: new Set(['started']) })
 
-it('frees safe items of the chat’s own threads without asking', async () => {
+it('frees safe items of the threads the caller started without asking', async () => {
   const { call, free, ask } = setup(chat, true)
   await call(['mine'])
   expect(ask).not.toHaveBeenCalled()
@@ -90,10 +90,9 @@ it('removes nothing when the person declines', async () => {
   expect(free).not.toHaveBeenCalled()
 })
 
-it('lets a project thread free only its own caches', async () => {
-  const { call, free, ask } = setup(() => ({ kind: 'thread', taskId: 'thread' }), true)
-  const result = await call(['cache', 'mine'])
-  expect(ask).not.toHaveBeenCalled()
-  expect(free).toHaveBeenCalledWith(['cache'], [])
-  expect(JSON.parse(result.content[0]!.text).skipped.map((entry: { id: string }) => entry.id)).toEqual(['mine'])
+it('lets a thread free its own caches at once and asks for another thread’s work', async () => {
+  const { call, free, ask } = setup(() => ({ taskId: 'thread', related: new Set<string>() }), true)
+  await call(['cache', 'mine'])
+  expect(ask).toHaveBeenCalledOnce()
+  expect(free).toHaveBeenCalledWith(['cache', 'mine'], [])
 })

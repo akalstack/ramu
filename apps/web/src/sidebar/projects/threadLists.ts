@@ -1,5 +1,5 @@
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { isRamuChat, nestUnderParents, parentThreadId, type NestedThread } from '@ramu/shared/workThreads'
+import { nestUnderParents, parentThreadId, type NestedThread } from '@ramu/shared/workThreads'
 import { groupByWork, type WorkGroupKey } from '@ramu/shared/workGroups'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
@@ -8,7 +8,7 @@ import { shownDone } from '@ramu/shared/chat/threadDone'
 
 /** Done threads gather across projects, including pinned and projectless threads; one still delivering stays out. */
 export function sidebarThreads(tasks: Task[]) {
-  const visible = tasks.filter((task) => task.status !== 'archived' && !isRamuChat(task))
+  const visible = tasks.filter((task) => task.status !== 'archived')
   return {
     active: visible.filter((task) => !shownDone(task)),
     done: visible.filter(shownDone).sort((a, b) => b.doneAt! - a.doneAt!),
@@ -35,9 +35,9 @@ export const sidebarTreeKey = (host: string, own: string, key: string) => (host 
 export const sharedSectionKeys = (collapsed: readonly string[], key: string) =>
   collapsed.filter((entry) => entry === key || (entry.startsWith('host:') && entry.endsWith(`:${key}`)))
 
-/** One section of Work's open threads: Pinned, or a group of what the threads need. */
+/** One section of Work's open threads: Pinned, a group of what the threads need, or Chat apps. */
 export interface WorkSection {
-  key: 'pinned' | WorkGroupKey
+  key: 'pinned' | WorkGroupKey | 'chat-apps'
   rows: NestedThread<Task>[]
   /** Threads in the section, nested ones included. */
   total: number
@@ -88,11 +88,27 @@ export function workSections(
     }
     return { key, rows: shown, total: tasks.length, hidden: Math.max(0, rows.length - shown.length) }
   }
+  const groups = groupByWork(visible, { goalOf: (task) => task.goalState })
+  // A chat app's conversation thread idles between messages for as long as the app is linked, so idle ones gather
+  // under Chat apps instead of crowding Idle; one that needs the person or runs stays in that group.
+  const conversations = groups.find((group) => group.key === 'idle')?.threads.filter(isConversationThread) ?? []
   return {
     sections: [
       ...(pinned.length ? [section('pinned', pinned)] : []),
-      ...groupByWork(visible, { goalOf: (task) => task.goalState }).map((group) => section(group.key, group.threads)),
+      ...groups
+        .map((group) =>
+          group.key === 'idle'
+            ? { ...group, threads: group.threads.filter((task) => !isConversationThread(task)) }
+            : group,
+        )
+        .filter((group) => group.threads.length)
+        .map((group) => section(group.key, group.threads)),
+      ...(conversations.length ? [section('chat-apps', conversations)] : []),
     ],
     earlierRuns,
   }
 }
+
+/** A linked chat app's conversation thread, outside any project. */
+export const isConversationThread = (task: Pick<Task, 'projectId' | 'channel'>) =>
+  task.projectId === NO_PROJECT && !!task.channel

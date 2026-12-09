@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { asideDraft } from '../src/chat/asideDraft'
+import { asideDraft, asideExchange, withQuote } from '../src/chat/asideDraft'
 
 const message = (role: 'user' | 'assistant', text: string, extra: { quote?: string; error?: true } = {}) => ({
   id: text,
@@ -23,4 +23,11 @@ it('leaves out a failed answer, and an empty side chat carries nothing', () => {
     'What changed?\n\n',
   )
   expect(asideDraft([])).toBe('')
+})
+
+it('adds a side question and its answer to the thread message as a quote, after what is already written', () => {
+  const exchange = asideExchange(' Why a queue? ', 'Because order matters.\nAnd retries.')
+  expect(withQuote('', exchange)).toBe('> Why a queue?\n> \n> Because order matters.\n> And retries.\n\n')
+  expect(withQuote('Fix the worker.  \n', 'Order matters.')).toBe('Fix the worker.\n\n> Order matters.\n\n')
+  expect(asideExchange('', 'Only an answer')).toBe('Only an answer')
 })

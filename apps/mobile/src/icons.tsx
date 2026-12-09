@@ -109,7 +109,6 @@ import {
   Grid2X2 as BaseGrid2X2,
   Hand as BaseHand,
   HardDrive as BaseHardDrive,
-  Hash as BaseHash,
   Heart as BaseHeart,
   HeartOff as BaseHeartOff,
   History as BaseHistory,
@@ -174,7 +173,6 @@ import {
   Power as BasePower,
   Presentation as BasePresentation,
   Printer as BasePrinter,
-  Puzzle as BasePuzzle,
   QrCode as BaseQrCode,
   Quote as BaseQuote,
   Radar as BaseRadar,
@@ -214,7 +212,6 @@ import {
   StarHalf as BaseStarHalf,
   StarOff as BaseStarOff,
   SunMoon as BaseSunMoon,
-  Sunrise as BaseSunrise,
   Tablet as BaseTablet,
   Tag as BaseTag,
   Target as BaseTarget,
@@ -354,7 +351,6 @@ export const Globe = themed('Globe', BaseGlobe)
 export const Grid2X2 = themed('Grid2X2', BaseGrid2X2)
 export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
-export const Hash = themed('Hash', BaseHash)
 export const Heart = themed('Heart', BaseHeart)
 export const HeartOff = themed('HeartOff', BaseHeartOff)
 export const History = themed('History', BaseHistory)
@@ -419,7 +415,6 @@ export const Plus = themed('Plus', BasePlus)
 export const Power = themed('Power', BasePower)
 export const Presentation = themed('Presentation', BasePresentation)
 export const Printer = themed('Printer', BasePrinter)
-export const Puzzle = themed('Puzzle', BasePuzzle)
 export const QrCode = themed('QrCode', BaseQrCode)
 export const Quote = themed('Quote', BaseQuote)
 export const Radar = themed('Radar', BaseRadar)
@@ -459,7 +454,6 @@ export const Star = themed('Star', BaseStar)
 export const StarHalf = themed('StarHalf', BaseStarHalf)
 export const StarOff = themed('StarOff', BaseStarOff)
 export const SunMoon = themed('SunMoon', BaseSunMoon)
-export const Sunrise = themed('Sunrise', BaseSunrise)
 export const Tablet = themed('Tablet', BaseTablet)
 export const Tag = themed('Tag', BaseTag)
 export const Target = themed('Target', BaseTarget)

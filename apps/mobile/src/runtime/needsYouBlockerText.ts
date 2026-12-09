@@ -26,7 +26,5 @@ export function needsYouBlockerText(blocker: NeedsYouBlocker, language: 'en' | '
       return (id ? 'Tujuan terhambat' : 'Goal blocked') + reason
     case 'turn-limit':
       return id ? 'Tujuan mencapai batas giliran' : 'Goal reached its turn limit'
-    case 'goal-paused':
-      return id ? 'Tujuan dijeda' : 'Goal paused'
   }
 }

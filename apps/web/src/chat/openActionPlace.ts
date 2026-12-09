@@ -3,17 +3,16 @@ import { invoke as onThisComputer } from '../ipc'
 import { openBrowser } from '../views/browserPane'
 import type { useWorkspace } from '../workspace/workspace'
 import { OPEN_COMPUTER_EVENT } from './openComputer'
-
-type Screen = Extract<ActionPlace, { kind: 'computer' | 'device' }>['kind']
+import { openScreen, type ThreadScreen } from './screenTabs'
 
 /**
- * A screen asked for before its thread is on screen (from Needs you): the thread's computer or device section opens it
- * when it shows, since nothing there listened when it was asked.
+ * A screen asked for without its thread's workspace at hand (another host's thread in Needs you): the thread's computer
+ * or device row opens its tab when the thread shows it, since nothing there listened when it was asked.
  */
-const waiting = new Map<string, Screen>()
+const waiting = new Map<string, ThreadScreen>()
 
-/** Whether this thread's `kind` screen was asked for while it was not showing, taken so it opens once. */
-export function takeWaitingScreen(taskId: string, kind: Screen): boolean {
+/** Whether this thread's `kind` screen was asked for while it could not be opened, taken so it opens once. */
+export function takeWaitingScreen(taskId: string, kind: ThreadScreen): boolean {
   if (waiting.get(taskId) !== kind) return false
   waiting.delete(taskId)
   return true
@@ -31,7 +30,10 @@ export async function openActionPlace(
     showThread,
   }: {
     taskId: string
-    /** The thread host's workspace; without it a browser tab is left for the person to pick in the thread. */
+    /**
+     * The thread host's workspace. Without it a browser tab is left for the person to pick in the thread, and the
+     * computer or test device opens its tab once the thread shows it.
+     */
     ws?: ReturnType<typeof useWorkspace> | null
     showThread?: () => void
   },
@@ -44,6 +46,7 @@ export async function openActionPlace(
   showThread?.()
   if (place.kind === 'browser')
     return ws ? openBrowser(ws, taskId, place.tabId ? { id: place.tabId } : undefined) : undefined
+  if (ws) return openScreen(ws, taskId, place.kind)
   waiting.set(taskId, place.kind)
   window.dispatchEvent(new CustomEvent(OPEN_COMPUTER_EVENT, { detail: { taskId, device: place.kind === 'device' } }))
 }

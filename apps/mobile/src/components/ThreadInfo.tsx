@@ -1,7 +1,6 @@
 import {
   Archive,
   ArrowRight,
-  Bot,
   CalendarClock,
   Copy,
   FileDiff,
@@ -13,6 +12,7 @@ import {
   IdCard,
   MessageCircle,
   Pencil,
+  Play,
   Server,
   type LucideIcon,
 } from '../icons'
@@ -37,7 +37,8 @@ import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { font, space } from '../theme'
 import { LifecycleChip } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Sheet, T } from './ui'
+import { Sheet, T, type Icon } from './ui'
+import { providerMarkIcon } from './Logos'
 
 const STEP_LABELS = { running: 'Running', verified: 'Verified', delivered: 'Delivered' } as const
 
@@ -110,6 +111,9 @@ export function ThreadInfoSheet({
     : nextAction(lifecycle, !!chat.branch || !!chat.lifecycle?.verified || !!chat.pullRequest)
   const NEXT_ICONS: Record<NextAction, LucideIcon> = {
     answer: MessageCircle,
+    reply: MessageCircle,
+    continue: Play,
+    resume: Play,
     review: FileDiff,
     deliver: GitMerge,
     'open-pr': GitPullRequest,
@@ -117,13 +121,15 @@ export function ThreadInfoSheet({
   }
   const act = (action: NextAction) => {
     if (action === 'review') return onReview?.()
+    if (action === 'resume' || action === 'continue') return store.toggleGoal(chat.id)
     if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
     if (action === 'archive') return void commands.toggleArchive()
     if (action === 'deliver')
       void store
         .invoke(chat.computerId, 'threads.deliver', chat.taskId)
         .catch((error: unknown) => showError(error as string, { again: true }))
-    // Answer: the sheet closes onto the thread, where the question waits.
+    // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message
+    // resumes a blocked goal.
   }
   const line = chat.delivery
     ? store.chats
@@ -134,7 +140,7 @@ export function ThreadInfoSheet({
     other.delivery!.state === 'landing' && other.delivery!.step
       ? say(DELIVERY_STEP_LABELS[other.delivery!.step])
       : say('In line to deliver · {2}', { 2: ordinal(other.delivery!.position) })
-  const row = (icon: LucideIcon, value: string, label: string, onPress?: () => void) => (
+  const row = (icon: Icon, value: string, label: string, onPress?: () => void) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
   return (
@@ -229,7 +235,7 @@ export function ThreadInfoSheet({
           ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
           : null}
         {row(
-          Bot,
+          providerMarkIcon(chat.provider),
           [model?.name ?? (chat.model || providerNames[chat.provider]), effort].filter(Boolean).join(' · '),
           say('Model'),
         )}

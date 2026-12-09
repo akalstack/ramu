@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react'
-import { Image, Platform } from 'react-native'
+import { Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Tabs as JsTabs } from 'expo-router/js-tabs'
 import { NativeTabs } from 'expo-router/native-tabs'
-import { Ellipsis, Inbox, Layers } from '../../icons'
+import { CircleDot, Ellipsis, GitPullRequest, Inbox, Layers } from '../../icons'
 import { font } from '../../theme'
 import { ScreenCovered } from '../../components/screenCovered'
 import { HoldStore } from '../../runtime/store'
@@ -13,12 +13,11 @@ import { useNeedsYouCount } from '../../runtime/needsYouWaiting'
 import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { useSay, useT } from '../../i18n'
-import chatMark from '../../../assets/tabs/chat.png'
-import chatMarkSelected from '../../../assets/tabs/chat-selected.png'
 
-// The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Chat, Work, Needs you and More, which
-// holds Settings, Pull requests, Routines and Artifacts. Each tab holds its own stack, so a thread, Ramu's main chat or a
-// topic opened from any of them pushes on the root stack above the bar, full screen.
+// The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Threads (where the app opens, its route
+// still /work), Needs you, Pull requests, Issues and More, which holds Routines, Artifacts, Usage and limits, and
+// Settings. iPhone shows five tabs before folding the rest into a list, so Search stays in each page instead. Each tab
+// holds its own stack, so a thread opened from any of them pushes on the root stack above the bar, full screen.
 export default function TabsLayout() {
   // A chat, a thread, a sheet or Settings over the tabs: everything under it, the bar's counts included, keeps the store
   // and the background work as they were instead of following every change, and its working animations rest. Both
@@ -47,16 +46,15 @@ function Tabs({ covered }: { covered: boolean }) {
   const say = useSay()
   const { needsYou } = useBackgroundWork()
   const needsYouCount = useNeedsYouCount()
-  // Needs you counts what its screen lists as waiting on the person; More counts the pull requests waiting on them that
+  // Needs you counts what its screen lists as waiting on the person; Pull requests counts the ones waiting on them that
   // no thread on Needs you holds, so one thing is never counted on both tabs (see packages/shared/src/countBadges.ts).
-  // Pull requests live under More, so their count is More's badge.
-  const moreWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
+  const pullsWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
   const waitingLabel = (tab: string, count: number) =>
     count > 0 ? `${tab}, ${say('{0} need you', { 0: count })}` : undefined
   if (Platform.OS === 'web')
     return (
       <ScreenCovered value={covered}>
-        <WebTabs needsYou={needsYouCount} more={moreWaiting} waitingLabel={waitingLabel} />
+        <WebTabs needsYou={needsYouCount} pulls={pullsWaiting} waitingLabel={waitingLabel} />
       </ScreenCovered>
     )
   // iOS keeps UIKit's own (Liquid Glass) bar. Android gets the Material 3 navigation bar, coloured from our palette.
@@ -70,33 +68,39 @@ function Tabs({ covered }: { covered: boolean }) {
           rippleColor: c.pressed,
           iconColor: { default: c.text2, selected: c.text },
           labelStyle: { default: { color: c.text2 }, selected: { color: c.text } },
-          // Amber, as every count of what waits on the person is, on the desktop's rail and the More rows.
-          badgeBackgroundColor: c.need,
-          badgeTextColor: scheme === 'dark' ? '#1a1206' : '#ffffff',
+          // The primary accent, as every count of what waits on the person is, on the desktop's rail too.
+          badgeBackgroundColor: c.primary,
+          badgeTextColor: c.primaryInk,
         }
       : {}
   return (
     // On iPad the bar can become UIKit's sidebar (iPadOS 18+), so a wide screen gets the side navigation iPad apps use.
     <ScreenCovered value={covered}>
       <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
-        <NativeTabs.Trigger name="(ramu)">
-          {/* Ramu's r., as on the desktop's rail: a template image tinted like the symbols beside it, heavier when selected. */}
-          <NativeTabs.Trigger.Icon src={{ default: chatMark, selected: chatMarkSelected }} renderingMode="template" />
-          <NativeTabs.Trigger.Label>{say('Chat')}</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
         <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
-          <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{say('Threads')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="needs-you" accessibilityLabel={waitingLabel(t.needsYou, needsYouCount)}>
           <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
           <NativeTabs.Trigger.Label>{t.needsYouTab}</NativeTabs.Trigger.Label>
           {needsYouCount > 0 ? <NativeTabs.Trigger.Badge>{badgeText(needsYouCount)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="more" accessibilityLabel={waitingLabel(say('More'), moreWaiting)}>
+        <NativeTabs.Trigger name="pulls" accessibilityLabel={waitingLabel(say('Pull requests'), pullsWaiting)}>
+          <NativeTabs.Trigger.Icon sf="arrow.triangle.pull" md="merge" />
+          <NativeTabs.Trigger.Label>{say('Pull requests')}</NativeTabs.Trigger.Label>
+          {pullsWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(pullsWaiting)}</NativeTabs.Trigger.Badge> : null}
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="issues">
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'smallcircle.circle', selected: 'smallcircle.circle.fill' }}
+            md="adjust"
+          />
+          <NativeTabs.Trigger.Label>{say('Issues')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="more">
           <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
           <NativeTabs.Trigger.Label>{say('More')}</NativeTabs.Trigger.Label>
-          {moreWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(moreWaiting)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
       </NativeTabs>
     </ScreenCovered>
@@ -105,18 +109,18 @@ function Tabs({ covered }: { covered: boolean }) {
 
 /**
  * The web build's bar. Expo's native tabs draw a floating pill at the top on the web, which clipped the last tab; this
- * is the same four places at the bottom, as on iOS and Android, so the web build shows the app as the phone has it.
+ * is the same five places at the bottom, as on iOS and Android, so the web build shows the app as the phone has it.
  */
 function WebTabs({
   needsYou,
-  more,
+  pulls,
   waitingLabel,
 }: {
   needsYou: number
-  more: number
+  pulls: number
   waitingLabel: (tab: string, count: number) => string | undefined
 }) {
-  const { c, scheme } = useTheme()
+  const { c } = useTheme()
   const t = useT()
   const say = useSay()
   const badge = (count: number) => (count > 0 ? badgeText(count) : undefined)
@@ -130,25 +134,16 @@ function WebTabs({
         tabBarStyle: { backgroundColor: c.page, borderTopColor: c.line, height: 68, paddingTop: 6, paddingBottom: 8 },
         tabBarLabelStyle: { fontSize: font.micro, lineHeight: 14, fontWeight: '500' },
         tabBarBadgeStyle: {
-          backgroundColor: c.need,
-          color: scheme === 'dark' ? '#1a1206' : '#ffffff',
+          backgroundColor: c.primary,
+          color: c.primaryInk,
           fontSize: font.micro,
         },
         sceneStyle: { backgroundColor: c.stage },
       }}
     >
       <JsTabs.Screen
-        name="(ramu)"
-        options={{
-          title: say('Chat'),
-          tabBarIcon: ({ color, size }) => (
-            <Image source={chatMark} tintColor={color} resizeMode="contain" style={{ width: size, height: size }} />
-          ),
-        }}
-      />
-      <JsTabs.Screen
         name="work"
-        options={{ title: say('Work'), tabBarIcon: ({ color, size }) => <Layers size={size} color={color} /> }}
+        options={{ title: say('Threads'), tabBarIcon: ({ color, size }) => <Layers size={size} color={color} /> }}
       />
       <JsTabs.Screen
         name="needs-you"
@@ -160,11 +155,25 @@ function WebTabs({
         }}
       />
       <JsTabs.Screen
+        name="pulls"
+        options={{
+          title: say('Pull requests'),
+          tabBarBadge: badge(pulls),
+          tabBarAccessibilityLabel: waitingLabel(say('Pull requests'), pulls),
+          tabBarIcon: ({ color, size }) => <GitPullRequest size={size} color={color} />,
+        }}
+      />
+      <JsTabs.Screen
+        name="issues"
+        options={{
+          title: say('Issues'),
+          tabBarIcon: ({ color, size }) => <CircleDot size={size} color={color} />,
+        }}
+      />
+      <JsTabs.Screen
         name="more"
         options={{
           title: say('More'),
-          tabBarBadge: badge(more),
-          tabBarAccessibilityLabel: waitingLabel(say('More'), more),
           tabBarIcon: ({ color, size }) => <Ellipsis size={size} color={color} />,
         }}
       />

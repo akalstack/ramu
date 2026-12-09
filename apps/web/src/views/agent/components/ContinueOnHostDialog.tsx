@@ -64,7 +64,7 @@ const base64Of = (file: File) =>
   })
 
 /**
- * The plugins and MCP servers this thread used that the other host lacks, before the thread moves there, with one way
+ * The skills and MCP servers this thread used that the other host lacks, before the thread moves there, with one way
  * to send them for review on that host.
  */
 function MissingTools({

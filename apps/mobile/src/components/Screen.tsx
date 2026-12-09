@@ -190,8 +190,7 @@ export function PageKeyboardLegendList<T>({
   const readable = useReadableProps(props as LegendListProps<T>, !props.horizontal && !fullWidth)
   // Not in `PrimaryScroll`: the keyboard-aware list puts the keyboard library's clipping view around its scroll view,
   // and the native marker only finds a scroll view that is its direct child. It found none here, so it set no edge
-  // effect, and a debug build aborted on its "Failed to find ScrollView" assertion, as sending a new topic's first
-  // message did.
+  // effect, and a debug build aborted on its "Failed to find ScrollView" assertion.
   return (
     <KeyboardAwareLegendList
       // A conversation's top is its oldest message: tapping the status bar would leave your place and load the whole

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
-import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
+import type { AgentModel, DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import type { ToolAudit } from '@ramu/shared/toolAudit'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
@@ -27,8 +27,9 @@ import {
   type LearnedStatus,
 } from './LearnedSkills'
 import { learnedByRamu } from './toolCounts'
+import { helperFields, SkillHelperChoice, skillHelperSummary, useHostModels } from './SkillHelperChoice'
 
-const fromPlugin = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
+const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (skill: ManagedSkill, query: string) =>
   words(query).every((word) => `${skill.name} ${skill.description}`.toLowerCase().includes(word))
@@ -45,16 +46,16 @@ type Draft = {
 }
 
 /**
- * Skills: the ones you wrote, the ones installed from a repository or a plugin, the ones Ramu learned from finished
+ * Skills: the ones you wrote, the ones installed from a repository or with a connector, the ones Ramu learned from finished
  * threads, and the skills.sh directory to add more from, searched as you type.
  */
 export function SkillsSection({
-  onOpenPlugins,
+  onOpenConnectors,
   open: shown,
   install: requested,
 }: {
-  onOpenPlugins: () => void
-  /** A skill whose details open on arrival, such as one a plugin's card links to. */
+  onOpenConnectors: () => void
+  /** A skill whose details open on arrival, such as one a connector's card links to. */
   open?: { id: string } | null
   /** A directory skill whose install review opens on arrival, such as one a thread suggested. */
   install?: { source: string; skill: string; projectId?: string } | null
@@ -82,6 +83,7 @@ export function SkillsSection({
   const [elsewhere, setElsewhere] = useState(false)
   const [learnedStatus, setLearnedStatus] = useState<LearnedStatus>('active')
   const { status: sync, reload: reloadSync } = useToolSync()
+  const models = useHostModels()
   const load = useCallback(async () => {
     const snapshot = await invoke('learning.get')
     setSkills(snapshot.skills)
@@ -183,10 +185,15 @@ export function SkillsSection({
       muted={skill.status !== 'active'}
       badge={
         <>
-          {fromPlugin(skill) && <Badge variant="outline">{skill.installation!.source.slice(7)}</Badge>}
+          {fromConnector(skill) && <Badge variant="outline">{skill.installation!.source.slice(7)}</Badge>}
           {scopeOf(skill) && <Badge variant="outline">{scopeOf(skill)}</Badge>}
           {skill.status !== 'active' && <Badge variant="outline">{t('Off')}</Badge>}
           {skill.pinned && learnedByRamu(skill) && <Badge variant="outline">{t('Pinned')}</Badge>}
+          {skillHelperSummary(skill, models) && (
+            <Badge variant="outline" title={t('As a helper')}>
+              {skillHelperSummary(skill, models)}
+            </Badge>
+          )}
         </>
       }
       onOpen={() => setOpenId(skill.id)}
@@ -260,7 +267,7 @@ export function SkillsSection({
                 (skill) =>
                   skill.name === entry.tool.name &&
                   (skill.projectId ?? null) === (entry.projectId ?? null) &&
-                  !fromPlugin(skill),
+                  !fromConnector(skill),
               )
               if (here) void act(entry.key, () => invoke('skills.remove', here.id))
             }}
@@ -356,16 +363,24 @@ export function SkillsSection({
         />
       )}
       {open && learnedByRamu(open) && (
-        <LearnedSkillDetail skill={open} projects={projects} busy={busy} act={act} onClose={() => setOpenId(null)} />
+        <LearnedSkillDetail
+          skill={open}
+          projects={projects}
+          models={models}
+          busy={busy}
+          act={act}
+          onClose={() => setOpenId(null)}
+        />
       )}
       {open && !learnedByRamu(open) && (
         <SkillDetail
           skill={open}
           sync={sync}
           projects={projects}
+          models={models}
           busy={busy}
           onClose={() => setOpenId(null)}
-          onOpenPlugins={onOpenPlugins}
+          onOpenConnectors={onOpenConnectors}
           act={act}
           onEdit={(skill) =>
             setDraft({
@@ -448,9 +463,10 @@ function SkillDetail({
   skill,
   sync,
   projects,
+  models,
   busy,
   onClose,
-  onOpenPlugins,
+  onOpenConnectors,
   act,
   onEdit,
   onUpdate,
@@ -458,9 +474,10 @@ function SkillDetail({
   skill: ManagedSkill
   sync: ReturnType<typeof useToolSync>['status']
   projects: Project[]
+  models: AgentModel[]
   busy: string | null
   onClose: () => void
-  onOpenPlugins: () => void
+  onOpenConnectors: () => void
   act: (key: string, work: () => Promise<unknown>) => Promise<unknown>
   onEdit: (skill: ManagedSkill) => void
   onUpdate: (skill: ManagedSkill) => void
@@ -472,7 +489,7 @@ function SkillDetail({
   const elsewhere = useRemoveElsewhere(`skill:${skill.name}`, sync)
   const read = useCallback((path: string) => invoke('skills.fileText', { skillId: skill.id }, path), [invoke, skill.id])
   const bundle = skill.installation ?? skill.bundle
-  const plugin = fromPlugin(skill)
+  const connector = fromConnector(skill)
   const chosen = skill.providers?.length
     ? AGENT_PROVIDERS.filter((provider) => skill.providers!.includes(provider))
     : [...AGENT_PROVIDERS]
@@ -504,7 +521,7 @@ function SkillDetail({
       onConfirm={onClose}
       onCancel={onClose}
       footerLeading={
-        plugin ? undefined : (
+        connector ? undefined : (
           <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => setConfirmRemove(true)}>
             {t('Remove')}
           </Button>
@@ -515,7 +532,7 @@ function SkillDetail({
         {skill.description && <p className="m-0 text-control text-muted-foreground">{skill.description}</p>}
         {skill.installation && (
           <p className="m-0 truncate text-caption text-muted-foreground" title={skill.installation.source}>
-            {plugin
+            {connector
               ? t('Comes with the {0} connector: it updates, turns off and is removed with it.', {
                   '0': skill.installation.source.slice(7),
                 })
@@ -550,7 +567,7 @@ function SkillDetail({
           projects={projects}
           disabled={busy !== null}
           placeLocked={
-            plugin ? t('Used where the {0} connector is.', { '0': skill.installation!.source.slice(7) }) : undefined
+            connector ? t('Used where the {0} connector is.', { '0': skill.installation!.source.slice(7) }) : undefined
           }
           onChange={(next) =>
             void act('use', async () => {
@@ -559,17 +576,23 @@ function SkillDetail({
             })
           }
         />
+        <SkillHelperChoice
+          value={helperFields(skill)}
+          models={models}
+          disabled={busy !== null}
+          onChange={(helper) => void act('helper', () => invoke('skills.setHelper', skill.id, helper))}
+        />
         <SafetyCheck target={{ kind: 'skill', skillId: skill.id }} />
         {!skill.installation && <SkillHistory skill={skill} busy={busy} act={act} />}
-        {!plugin && <AvailableOn toolKey={`skill:${skill.name}`} status={sync} />}
+        {!connector && <AvailableOn toolKey={`skill:${skill.name}`} status={sync} />}
         <div className="flex flex-wrap gap-1.5">
-          {plugin ? (
+          {connector ? (
             <Button
               size="sm"
               variant="secondary"
               onClick={() => {
                 onClose()
-                onOpenPlugins()
+                onOpenConnectors()
               }}
             >
               {t('Open in Connectors')}

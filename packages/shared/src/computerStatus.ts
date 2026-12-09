@@ -100,6 +100,8 @@ const COMPUTER_WORDS = {
   stopHelp: 'Ends this thread’s access to the computer.',
   stopAgentHelp: 'Stops the agent’s work in this thread. Access to the computer stays.',
   inputHint: 'Click to use your mouse and keyboard on this computer. Click outside to stop.',
+  agentBusy: 'The agent is using this computer. Take over to use it yourself.',
+  elsewhere: 'Another of your devices is using this computer. Take over to use it here.',
 }
 const TEST_DEVICE_WORDS: typeof COMPUTER_WORDS = {
   name: 'Test device',
@@ -115,6 +117,23 @@ const TEST_DEVICE_WORDS: typeof COMPUTER_WORDS = {
   stopHelp: 'Ends this thread’s access to the test device.',
   stopAgentHelp: 'Stops the agent’s work in this thread. Access to the test device stays.',
   inputHint: 'Click to use your mouse and keyboard on this test device. Click outside to stop.',
+  agentBusy: 'The agent is using this test device. Take over to use it yourself.',
+  elsewhere: 'Another of your devices is using this test device. Take over to use it here.',
+}
+
+/**
+ * What a click or tap on a screen the person can't use right now says, or null when nothing should: their own or a
+ * free screen takes the input, and a view-only one already says so beside it.
+ */
+export function blockedInputNotice(
+  session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere' | 'runtime'>,
+  viewOnly: boolean,
+): string | null {
+  if (viewOnly) return null
+  const words = screenWords(session.runtime.id)
+  if (session.controller.kind === 'agent') return words.agentBusy
+  if (session.controller.kind === 'human' && session.controlledHere === false) return words.elsewhere
+  return null
 }
 
 /**

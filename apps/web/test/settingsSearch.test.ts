@@ -44,13 +44,12 @@ it('finds rows agents can change by the same titles the page shows', () => {
   })
 })
 
-it('keeps plugins, connectors and skills in Settings, under the pages that hold them', () => {
+it('finds connectors and skills by search, named for the Customize place that holds them', () => {
   const find = (query: string, title: string) =>
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
-  expect(find('marketplace', 'Plugins')).toMatchObject({ kind: 'page', section: 'plugins', label: 'Plugins' })
-  expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Connectors' })
+  expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Customize' })
   expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
-  expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Connectors' })
+  expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Customize' })
   expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
   expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Rules and environment' })
   expect(find('default access', 'Default access')).toMatchObject({ section: 'agent-setup' })

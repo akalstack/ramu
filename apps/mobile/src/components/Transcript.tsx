@@ -21,7 +21,6 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { nextAction, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
-import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
@@ -82,8 +81,6 @@ import {
 import * as Clipboard from 'expo-clipboard'
 import type { AgentQuestion, Attachment } from '@ramu/shared/types'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { ABILITY_DONE, ABILITY_LABELS, isMediaAbility, type AbilityCall } from '@ramu/shared/providers/abilities'
-import { providerName } from '@ramu/shared/providers/providers'
 import {
   Check,
   Copy,
@@ -151,6 +148,7 @@ import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
+import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
@@ -205,7 +203,6 @@ import { RamuGlyph } from './AnimatedMark'
 import { PullRequestWritesCard } from './PullRequestWritesCard'
 import { TestDeviceWaitCard } from './TestDeviceWaitCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
-import { TopicChangeCard } from './TopicChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
 import AttachmentVideo from './AttachmentVideo'
@@ -213,15 +210,11 @@ import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { LearningTurnLine } from './LearningReviews'
 import { LiveChatCard } from './LiveCard'
-import { WorkCards } from './WorkCard'
 import { SplitCard } from './SplitCard'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
-
-/** Opens one of Ramu's topics by id, false when it is gone; set only where Ramu's chat shows its topics. */
-export const OpenTopic = createContext<((topicId: string) => boolean) | null>(null)
 
 /**
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
@@ -581,99 +574,6 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
       </Pressable>
       <AttachmentTextSheet computerId={computerId} file={reading ? file : null} onClose={() => setReading(false)} />
     </>
-  )
-}
-
-/** An ability call: where it ran, what was sent, the result, and running it again from the phone. */
-function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
-  const say = useSay()
-  const store = useStore()
-  const router = useRouter()
-  const [running, setRunning] = useState(false)
-  const done = call.status === 'done'
-  const image = call.ability === 'image_generation' || call.ability === 'image_edit'
-  const runner = call.mcp
-    ? call.mcp.server
-    : call.media
-      ? MEDIA_SERVICE_NAMES[call.media]
-      : call.provider === 'ramu'
-        ? say("Ramu's search")
-        : call.provider
-          ? providerName(call.provider)
-          : ''
-  const headline = done
-    ? say(ABILITY_DONE[call.ability], { '0': runner })
-    : say(call.status === 'refused' ? '{0} not used' : '{0} failed', { '0': say(ABILITY_LABELS[call.ability]) })
-  const online = store.isOnline(chat.computerId) && !!chat.sessionId
-  const again = (other: boolean) => {
-    setRunning(true)
-    void store
-      .invoke(chat.computerId, 'abilities.again', chat.sessionId!, call.id, other)
-      .catch(() => {})
-      .finally(() => setRunning(false))
-  }
-  return (
-    <Card style={{ padding: space.m, gap: space.s }}>
-      <T weight="600" numberOfLines={2} tone={done ? undefined : 'bad'}>
-        {headline}
-      </T>
-      {call.model ? (
-        <T size={font.caption} tone="text2" numberOfLines={1}>
-          {call.cheapest ? `${call.model} · ${say('chosen as the cheapest good enough')}` : call.model}
-        </T>
-      ) : null}
-      {call.credits !== undefined ? (
-        <T size={font.caption} tone="text2" numberOfLines={1}>
-          {say('{0} credits left', { '0': call.credits.toLocaleString() })}
-        </T>
-      ) : null}
-      {call.sent.prompt ? (
-        <T
-          size={font.caption}
-          tone="text2"
-        >{`${say('Sent')}: “${call.sent.prompt}”${call.sent.inputs.length ? ` · ${call.sent.inputs.join(', ')}` : ''}`}</T>
-      ) : null}
-      {call.attachments?.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          {call.attachments.map((file) => (
-            <AttachmentTile key={file.id} file={file} computerId={chat.computerId} />
-          ))}
-        </View>
-      ) : null}
-      {(!done || !image) && call.summary ? (
-        <T size={font.caption} tone="text2" numberOfLines={done ? 12 : 4}>
-          {call.summary}
-        </T>
-      ) : null}
-      {online ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          {done && image ? (
-            <Button kind="secondary" title={say('Make another')} disabled={running} onPress={() => again(false)} />
-          ) : null}
-          {done && call.provider !== 'ramu' && !call.mcp && !call.media ? (
-            <Button kind="ghost" title={say('Use another provider')} disabled={running} onPress={() => again(true)} />
-          ) : null}
-          {call.refusal === 'unavailable' || (call.ability === 'model_3d' && call.status === 'failed' && call.mcp) ? (
-            <Button
-              kind="secondary"
-              title={
-                call.ability === 'model_3d'
-                  ? say('Open Connectors')
-                  : isMediaAbility(call.ability)
-                    ? say('Add a media key')
-                    : say('Set up a provider')
-              }
-              onPress={() =>
-                router.push({
-                  pathname: '/settings/[section]',
-                  params: { section: call.ability === 'model_3d' ? 'plugins' : 'providers' },
-                })
-              }
-            />
-          ) : null}
-        </View>
-      ) : null}
-    </Card>
   )
 }
 
@@ -1049,14 +949,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'inline-ui':
       return <InlineUiCard surface={item.surface} chat={chat} />
-    case 'ability':
-      return <AbilityCard call={item.call} chat={chat} />
     case 'threads':
-      return chat.kind === 'ramu-chat' ? (
-        <WorkCards threads={item.threads} computerId={chat.computerId} />
-      ) : (
-        <StartedThreadsCard threads={item.threads} chat={chat} />
-      )
+      return <StartedThreadsCard threads={item.threads} chat={chat} />
     case 'live':
       return <LiveChatCard host={chat.computerId} card={item.card} />
     case 'pull-request-writes':
@@ -1073,8 +967,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <RecordingCard recording={item.recording} chat={chat} />
     case 'settings-change':
       return <SettingsChangeCard computerId={chat.computerId} cardId={item.cardId} />
-    case 'topic-change':
-      return <TopicChangeCard computerId={chat.computerId} cardId={item.cardId} />
     case 'tool-suggestion':
       return <ToolSuggestionCard computerId={chat.computerId} cardId={item.cardId} />
     case 'continued':
@@ -1237,6 +1129,10 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
                     status ? say(status.label) : '',
                     thread.projectName,
                     thread.host ? say('on {0}', { '0': thread.host }) : '',
+                    helperModelLabel(
+                      { name: live?.title || thread.title, model: thread.model, effort: thread.effort },
+                      say,
+                    ),
                     thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
                   ]
                     .filter(Boolean)
@@ -1292,7 +1188,7 @@ function ThreadMessageCards({
 }
 
 /**
- * A note another thread sent this one, or a message from Ramu's chat or a linked chat app: who sent it and a way
+ * A note another thread sent this one, or a message from a linked chat app: who sent it and a way
  * there, with its words open unless long. A thread's report is a card of its own.
  */
 function ThreadMessageCard({
@@ -1313,7 +1209,7 @@ function ThreadMessageCard({
   return <MessageCard from={from} chat={chat} at={at} />
 }
 
-/** A message from another thread, Ramu's chat or a linked chat app, as the desktop's card: who and when, then its words. */
+/** A message from another thread or a linked chat app, as the desktop's card: who and when, then its words. */
 function MessageCard({
   from,
   chat,
@@ -1332,20 +1228,11 @@ function MessageCard({
   const [open, setOpen] = useState(false)
   const thread = from.kind === 'channel-message' ? null : from
   const label =
-    from.kind === 'channel-message'
-      ? channelOriginTitle(from, say)
-      : from.ramuChat
-        ? say('Message from Ramu’s chat')
-        : say('Message from {0}', { '0': from.title })
-  const title =
-    from.kind === 'channel-message'
-      ? label
-      : from.ramuChat
-        ? say('From Ramu’s chat')
-        : say('From {0}', { '0': from.title })
+    from.kind === 'channel-message' ? channelOriginTitle(from, say) : say('Message from {0}', { '0': from.title })
+  const title = from.kind === 'channel-message' ? label : say('From {0}', { '0': from.title })
   const taskId = thread?.taskId
   const go =
-    taskId && !thread.host && !thread.ramuChat
+    taskId && !thread.host
       ? () => {
           router.push({
             pathname: '/chat/[id]',
@@ -1629,7 +1516,6 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
   const cancelPending = useContext(CancelPendingSettings)
-  const openTopic = useContext(OpenTopic)
   // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
   const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
     setUndoing(true)
@@ -1748,7 +1634,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   return (
     <View
       // One element for the screen reader, unless it holds buttons, which that would hide from it.
-      accessible={!undo && !item.pending && !item.held && !(item.topicId && openTopic)}
+      accessible={!undo && !item.pending && !item.held}
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
@@ -1772,20 +1658,6 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
           <T size={font.caption} tone="text3" style={{ textAlign: 'center' }}>
             {item.detailIsCopy ? say(item.detail) : item.detail}
           </T>
-        ) : null}
-        {item.topicId && openTopic ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              if (!openTopic(item.topicId!)) Alert.alert(say('This topic is closed'))
-            }}
-            hitSlop={8}
-            style={{ marginTop: 2 }}
-          >
-            <T size={font.caption} weight="600" tone="accent">
-              {say('Open topic')}
-            </T>
-          </Pressable>
         ) : null}
         {item.pending ? (
           <Pressable
@@ -3247,6 +3119,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
                 key={index}
                 icon={FACT_ICONS[fact.kind]}
                 label={TRANSLATED_FACTS.has(fact.kind) ? say(fact.text) : fact.text}
+                {...(fact.provider ? { provider: fact.provider } : {})}
               />
             ))
           : null

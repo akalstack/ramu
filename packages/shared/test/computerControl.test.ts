@@ -11,7 +11,13 @@ import {
   needsHandoff,
   sendComputerInput,
 } from '../src/computerControl'
-import { isTestDevice, screenWords, showsLocalInputLimit, streamsVideo } from '../src/computerStatus'
+import {
+  blockedInputNotice,
+  isTestDevice,
+  screenWords,
+  showsLocalInputLimit,
+  streamsVideo,
+} from '../src/computerStatus'
 import { indonesian } from '../src/locales/id'
 
 const base = {
@@ -73,6 +79,28 @@ describe('a test device', () => {
 
   it('has no note about a mouse and keyboard it does not have', () => {
     expect(showsLocalInputLimit({ ...device, controller: { kind: 'none' }, detectsLocalInput: false })).toBe(false)
+  })
+})
+
+describe('a click on a screen that is not the person’s to use', () => {
+  const agent = { kind: 'agent' as const, runId: 'r' }
+  it('says who is using it and how to take over, naming a device as a device', () => {
+    expect(blockedInputNotice({ ...base, controller: agent }, false)).toBe(
+      'The agent is using this computer. Take over to use it yourself.',
+    )
+    expect(
+      blockedInputNotice({ ...base, runtime: { id: 'test-device:task', name: 'iPhone 17' }, controller: agent }, false),
+    ).toBe('The agent is using this test device. Take over to use it yourself.')
+    expect(
+      blockedInputNotice({ ...base, controller: { kind: 'human', deviceId: 'phone' }, controlledHere: false }, false),
+    ).toBe('Another of your devices is using this computer. Take over to use it here.')
+  })
+  it('says nothing where the click is taken or already explained', () => {
+    expect(blockedInputNotice({ ...base, controller: { kind: 'none' } }, false)).toBeNull()
+    expect(
+      blockedInputNotice({ ...base, controller: { kind: 'human', deviceId: 'mac' }, controlledHere: true }, false),
+    ).toBeNull()
+    expect(blockedInputNotice({ ...base, controller: agent }, true)).toBeNull()
   })
 })
 

@@ -33,6 +33,9 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'browser':
       // Several tabs are allowed, like terminals.
       return `browser:${crypto.randomUUID()}`
+    case 'screen':
+      // One computer tab and one test device tab, which show the thread on screen's own.
+      return `screen:${v.screen}`
     case 'terminal':
       // Several terminals per repository are allowed.
       return `terminal:${crypto.randomUUID()}`
@@ -105,22 +108,24 @@ export const isWorkspaceCtx = (ctx: string) => isProjectCtx(ctx) || isWorktreeCt
 
 /**
  * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs. Needs you
- * and Ramu show a thread in their own center, so a thread opened from either stays there.
+ * shows a thread in its own center, so a thread opened from it stays there.
  */
 export function activateWorkspaceContext(ui: WorkspaceUiState, context: string): WorkspaceUiState {
   return {
     ...ui,
     activeTaskId: context,
-    sidebar:
-      ui.sidebar === 'needs-you' || ui.sidebar === 'ramu'
-        ? ui.sidebar
-        : isGlobalPage(ui.sidebar)
-          ? 'projects'
-          : ui.sidebar,
+    sidebar: ui.sidebar === 'needs-you' ? ui.sidebar : isGlobalPage(ui.sidebar) ? 'projects' : ui.sidebar,
   }
 }
 
 /** Threads keeps a workspace tool that was open (Explorer, Search, Source Control); any other section opens its list. */
+/**
+ * The section a saved layout opens on. A layout saved on Ramu's chat, which threads replaced, opens on Threads with the
+ * thread that was open.
+ */
+export const savedSidebar = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState['sidebar'] =>
+  (sidebar as string) === 'ramu' ? 'projects' : sidebar
+
 export const startsInThreads = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState['sidebar'] =>
   sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : 'projects'
 

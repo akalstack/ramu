@@ -129,7 +129,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           <View key={`${server.key}:${index}`}>
             {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon computerId={hostId} name={server.name} />
+              <ExtensionIcon name={server.name} />
               <RowLabel
                 title={server.name}
                 help={[
@@ -146,29 +146,29 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
         ))}
       </Card>
       <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {t('Change sharing in Settings → Connectors and skills on the host.')}
+        {t('Change sharing in Customize on the host.')}
       </T>
       <SectionLabel>{t('Ramu connections')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {!mcp && online && !error ? <Spinner style={{ padding: space.m }} /> : null}
         {mcp && !mcp.connections.length && !mcp.providerManaged?.length ? (
           <Row style={{ paddingVertical: space.m }}>
-            <RowLabel
-              title={t('No shared servers yet')}
-              help={t('Add one in Settings → Connectors and skills on the host.')}
-            />
+            <RowLabel title={t('No shared servers yet')} help={t('Add one in Customize on the host.')} />
           </Row>
         ) : null}
-        {mcp?.connections.map(({ connection, status, reason, toolCount, plugin }, index) => (
+        {mcp?.connections.map(({ connection, status, reason, toolCount, connector }, index) => (
           <View key={connection.id}>
             {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon computerId={hostId} name={connection.name} />
+              <ExtensionIcon name={connection.name} />
               <RowLabel
                 title={connection.name}
                 help={[
                   t(STATUS_LABEL[status]),
-                  plugin ? t('From the {0} plugin', { 0: plugin.name }) : null,
+                  // Built-in connectors go by a lowercase id such as jira; the service's name is that, capitalized.
+                  connector
+                    ? t('From {0}', { 0: connector.name.charAt(0).toUpperCase() + connector.name.slice(1) })
+                    : null,
                   toolCount != null ? t('{count} tools', { count: toolCount }) : null,
                   connection.providers.map(providerName).join(', '),
                   reason ?? null,
@@ -183,7 +183,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           <View key={`${server.provider}:${server.name}:${index}`}>
             {index || mcp.connections.length ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon computerId={hostId} name={server.name} />
+              <ExtensionIcon name={server.name} />
               <RowLabel
                 title={server.name}
                 help={t('Only {provider} has it, from its own settings', { provider: providerName(server.provider) })}

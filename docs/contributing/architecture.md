@@ -9,7 +9,7 @@ apps/web (React UI) ──► apps/desktop (Electron main + preload) ──► @
 
 The UI never touches the filesystem, Git or providers directly. It calls named methods and the server runs them.
 
-In product copy, a conversation and its work is a **thread**, whoever started it: a person, Ramu's chat, a routine or another agent. In code a thread is a `Task` (`tasks.*` and `threads.*` methods) and the agent conversation in it is a session (`agent.*`, `sessionId`). The phone's thread routes say `chat` (`/chat/[id]`).
+In product copy, a conversation and its work is a **thread**, whoever started it: a person, Ramu itself, a routine or another agent. In code a thread is a `Task` (`tasks.*` and `threads.*` methods) and the agent conversation in it is a session (`agent.*`, `sessionId`). The phone's thread routes say `chat` (`/chat/[id]`).
 
 ## Packages
 
@@ -76,7 +76,7 @@ A follow-up waits for the review capture alone. That capture also starts the nex
 
 ## Hosts and windows
 
-The desktop has one shell renderer for every paired host. `HostSelectionProvider` selects a host and destination. `WorkspaceProvider` lazily mounts a `HostWorkspace` store per connected host. Cross-host rows read those stores (`work/hostThreads.tsx`), the **Work** list shows the open threads of the store on screen, and `useWorkspace()` returns that store. The main process owns connection lifecycle and delivers host-tagged events; `workspace/hostEvents.ts` routes them to listeners and coalesces work for hidden stores. Terminal output uses bounded, cursor-aware buffers.
+The desktop has one shell renderer for every paired host. `HostSelectionProvider` selects a host and destination. `WorkspaceProvider` lazily mounts a `HostWorkspace` store per connected host. Cross-host rows read those stores (`work/hostThreads.tsx`), the **Threads** list shows the open threads of the store on screen, and `useWorkspace()` returns that store. The main process owns connection lifecycle and delivers host-tagged events; `workspace/hostEvents.ts` routes them to listeners and coalesces work for hidden stores. Terminal output uses bounded, cursor-aware buffers.
 
 `invokeOn(host, method, ...args)` in `apps/web/src/ipc.ts` routes explicit host calls through `apps/desktop/src/main/hostInvoke.ts` (known, connected host, server-only allowlist). Native menus, dialogs, the clipboard and device lifecycle stay local. Query keys are `['ipc', hostId, method, ...]`. Content state lives under `host:<hostId>:`. `apps/desktop/src/main/deviceState.ts` owns device-wide UI choices.
 
@@ -100,7 +100,7 @@ User-facing behavior is in the [browser guide](../guide/browser-and-computer.md#
 | `review/` | Recorded diffs, review state and stats, undo and restore with conflict checks. |
 | `memory/` | Shared memory notes, memory files, learning. |
 | `remote/` | Pairing, devices, network listener and socket, presence announcements, mobile push, host folder browsing. |
-| `background/` | Ramu's chat (`ramuChat.ts`), routines, threads started by agents, people and terminals, here or on another host (`threads.ts`, `remoteThreads.ts`), pull request and issue indexes, activity, keep-awake, app update checks, notices and Resources. |
+| `background/` | Routines, threads started by agents, people and terminals, here or on another host (`threads.ts`, `remoteThreads.ts`), pull request and issue indexes, activity, keep-awake, app update checks, notices and Resources. |
 | `browser/` | Host browser broker and scoped provider tools; no Electron imports. |
 | `computer/` | Computer-use sessions and control leases. |
 | `testDevice/` | iOS Simulators and Android emulators as computer-use backends, with their lifecycle and agent tools. |
@@ -111,9 +111,7 @@ User-facing behavior is in the [browser guide](../guide/browser-and-computer.md#
 | `settings/` | Host preferences and model sets. |
 | `identities/` | Identities and which one each project acts as. |
 | `rules/` | User-written rules and their delivery to providers. |
-| `plugins/` | Plugins from the indexes: install, review, updates, credentials and `platform_cli` ([Forges and platforms](#forges-and-platforms)), and the tools suggested while a thread runs (`toolSuggestions.ts`: the agent's `tool_suggest` and the link and stack rules in `packages/shared/src/toolSuggestions.ts`). Ramu's built-in connectors are kept in the same store as packages of the `ramu:built-in` index. |
-| `connectors/` | What Ramu signs in to: the built-in Jira and Linear (`trackers.ts`) and Google and Microsoft (`suites/`), MCP connectors (`mcp/`) and channels to chat apps (`channels/`). |
-| `media/` | Media accounts for abilities (Google Gemini, ElevenLabs) on the person's own API key. |
+| `connectors/` | What Ramu signs in to: the built-in Jira and Linear (`trackers.ts`) and Google and Microsoft (`suites/`), MCP connectors (`mcp/`) and channels to chat apps (`channels/`). The tools suggested while a thread runs (the agent's `tool_suggest` and the link rule in `packages/shared/src/toolSuggestions.ts`) are added through the same services. |
 | `hosting/` | GitHub Pages publishing for artifacts. |
 | `account/` | This host's side of the optional Ramu account: sign-in, sealed backups, Your hosts. |
 | `ipc/` | Dispatcher, handler groups, shared context, schemas. |
@@ -133,7 +131,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 - **Transports:** `connectors/mcp/stdio.ts` spawns without a shell, with an environment allowlist and discarded stderr. Local commands run with the host user's access. This is not a sandbox and is disclosed before setup. `connectors/mcp/http.ts` uses Streamable HTTP with exact-origin requests, no automatic redirects, bounded bodies and vetted DNS answers. Private and reserved addresses are denied unless an administrator enables them for that definition.
 - **Credentials:** header and environment secrets are write-only (`mcpConnectors.setCredential`, `mcpConnectors.removeCredential`), stored in the host credential store under a fresh reference, and never copied into diagnostics. Replacing one changes the revision, so approvals are reviewed again.
 - **OAuth:** `connectors/mcp/oauth.ts` runs the MCP SDK authorization flow on the host with a one-transaction loopback callback (single use, matching `state`, ten minutes at most). Tokens live in one credential entry. An expired login shows as Sign-in required.
-- **Administration** is enforced on the server: paired clients can read status but not change connections, run checks or set credentials. Settings → Connectors and skills → MCP servers is the UI.
+- **Administration** is enforced on the server: paired clients can read status but not change connections, run checks or set credentials. Customize → MCP servers is the UI.
 
 `credentials/store.ts` uses [`@napi-rs/keyring`](https://github.com/Brooooooklyn/keyring-node) without Electron imports. Entries are bound to host, integration, connection, account and reference. Linux requires Secret Service rather than falling back to a kernel keyring. Locked or unavailable storage fails with a sanitized error. Headless hosts need an unlocked OS credential service in the execution user's session. Removing a connection deletes only Ramu-owned credentials and never logs out a CLI.
 
@@ -145,18 +143,17 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `chat/` | Thread chrome shared across views: activity, find, goal bar, questions, notifications. |
 | `composer/` | Message composer, suggestions, attachments, drafts, the offline outbox. |
 | `models/` | Model and reasoning pickers, provider icons and setup. |
-| `ramu/` | The page for Ramu's chat, the host's own thread, and its morning brief. |
-| `work/` | The Work overview, the Issues page and cross-host thread rows. |
+| `ramu/` | Cards of the threads agents start (work cards and requests across projects) and follow-ups. |
+| `work/` | The Threads overview, the Issues page and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |
 | `settings/` | The Settings page and its sections, in the order and four groups of `packages/shared/src/settingsMenu.ts`; provider cards, login and account rows. |
-| `connectors/` | Settings' Connectors and skills section (`CustomizeSection.tsx`) with its Connectors, MCP servers and Skills tabs, and channels. |
-| `plugins/` | The Plugins tab of Settings' Connectors and skills: the indexes' listings, the install review and each plugin's card with what it added. |
+| `connectors/` | The sidebar's Customize place (`CustomizePage.tsx`): its list of Connectors, MCP servers and Skills with their counts, each one's page, and the links that open them (`openToolSettings.tsx`); and channels. |
 | `git/` | Git controls, review chips and diffs, commit dialogs. |
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
-| `navigation/` | The one sidebar (`AppSidebar.tsx`: search, New thread, the places, topics and the threads Ramu looks after) with the hosts footer (`HostsFooter.tsx`), the list column each place draws its list into (`SectionLayout.tsx`), and back and forward. |
-| `sidebar/` | **Work**'s thread list (the host's threads by state) with its filter bar, and the Explorer, Source Control and Search panels of the workspace column, each in its own subfolder. |
+| `navigation/` | The one sidebar (`AppSidebar.tsx`: the Ramu logo with New thread and Search, then the places) with the hosts footer (`HostsFooter.tsx`), the list column each place draws its list into (`SectionLayout.tsx`), and back and forward. |
+| `sidebar/` | **Threads**' thread list (the host's threads by state) with its filter bar, and the Explorer, Source Control and Search panels of the workspace column, each in its own subfolder. |
 | `needs-you/` | The Needs you page (Needs you and Learned), across every connected host. |
 | `liveView/` | Float: the live view card and the window above other apps. |
 | `palette/` | The command palette, ⌘K search across hosts and their sources (see [UI development](ui.md#command-palette)). |
@@ -179,13 +176,13 @@ Background commands: Ramu's own `background_terminal_launch` tools give every pr
 Outside services stay out of callers, IPC and the UI. They live on the server, take their tokens from `credentials/`, and report in shared types so the desktop and the phone never depend on one service's API.
 
 - **Forges** (GitHub, GitLab, Bitbucket, Azure DevOps): `ForgeAdapter` in `workspace/forge/adapter.ts`, one file per forge, registered with `registerForgeAdapter`. Repositories, pull requests, issues, checks and reviews go through it. `commitChecks` reads the checks on one commit, which is also where hosting platforms connected to a repository report their deploys, so the Live card's latest deploy (`workspace/deploy/gitHostStatus.ts`) and the push follow in `background/pullRequestWatches.ts` work for any platform without platform code.
-- **Plugins** (`apps/server/src/plugins`): a plugin folder is read by `folder.ts` against the manifest schema in `packages/shared/src/plugins.ts`, fetched at a pinned commit and signature-checked by `source.ts`, and installed by `service.ts` into the services each part already belongs to (installed skills, MCP connector, rules), tagged so removal takes them together. Credentials are `SavedCredential`s in the host store. `cli.ts` registers `platform_cli` for every plugin CLI, and `service.query` serves the data sources artifact pages read. Every hosting platform and data source is a plugin, not Ramu code: the platform's own in Claude's directory, or one in `akalstack/ramu-plugins` where Claude's directory has none (Fly.io, Grafana, Amplitude, Salesforce); a plugin's manifest names the stacks it suits (`stacks`), and `pluginForStack` in `packages/shared/src/toolSuggestions.ts` suggests it for a project of that stack.
-- **Production deploys** are recognised from the action by `packages/shared/src/deployActions.ts` (a shell command, a CLI's arguments or an MCP tool call), and every path applies the same rule through `UserRequests`: `sessionRecorder.ts` marks a provider's permission request for a production deploy (no saved rule, at most Allow in this thread), `productionDeploy` in `agent/dangerousCommands.ts` makes providers that would run a command on their own ask, the MCP connector gateway asks even for a tool set to Allow, and `platform_cli` asks through `approveProductionDeploy`. Each runs the project's migrations before the deploy goes out.
+- **Hosting platforms** are not Ramu code: agents deploy with the platform's own CLI in their shell or its MCP server.
+- **Production deploys** are recognised from the action by `packages/shared/src/deployActions.ts` (a shell command or an MCP tool call), and every path applies the same rule through `UserRequests`: `sessionRecorder.ts` marks a provider's permission request for a production deploy (no saved rule, at most Allow in this thread), `productionDeploy` in `agent/dangerousCommands.ts` makes providers that would run a command on their own ask, and the MCP connector gateway asks even for a tool set to Allow. Each runs the project's migrations before the deploy goes out.
 - **Deploy loop** (`workspace/deploy/`): what stays platform-agnostic. `migrations.ts` keeps each project's production database address and runs the `migrate` command before every production deploy. `uptime.ts` checks the live address and opens incident threads through `wake.ts`; `localApp.ts` and `namedTunnel.ts` publish an app from this computer.
 
 ### Adding a platform
 
-Use the platform's own plugin in Claude's directory when there is one. Otherwise add a plugin with a CLI in `akalstack/ramu-plugins`: its credential and the CLI's read-only prefixes ([Plugins](../guide/plugins.md)). Teach `packages/shared/src/deployActions.ts` the CLI's preview and production commands. Then add the platform to [Deploying an app](../guide/deploy.md), and say in the pull request which live deploys you ran.
+Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and production commands, and its MCP server's deploy tools if their names don't say deploy. When the platform has a hosted MCP server, add it to the recommended servers in `packages/shared/src/mcpCatalog.ts`. Then add the platform to [Deploying an app](../guide/deploy.md), and say in the pull request which live deploys you ran.
 
 ## Testing
 

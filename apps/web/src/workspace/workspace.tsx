@@ -71,7 +71,6 @@ import {
 } from './hostRuntime'
 import { markFailureSeen } from '../needs-you/failureSeen'
 import { commitUnread, needsYouUnread, loadUnread, statusUnread } from './unread'
-import { shownRamuChat, subscribeShownRamuChat } from '../ramu/shownChat'
 import { createUiPersistence } from './uiPersistence'
 import { keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from './offlineCopy'
 import {
@@ -87,6 +86,7 @@ import {
   isWorkspaceCtx,
   isWorktreeCtx,
   projectCtx,
+  savedSidebar,
   startsInThreads,
   tabOrder,
   viewKey,
@@ -134,8 +134,6 @@ export interface WorkspaceApi {
   unread: ReadonlySet<string>
   /** Clears these chats' unread marks without opening them. */
   markRead(taskIds: readonly string[]): void
-  /** To Ramu's chat; the Threads section keeps the thread it had open. */
-  showRamu(): void
   newTask(projectId?: string): void
   cancelNewTask(): void
   /** Opens a project as a workspace: its files, terminals and changes, no task needed. */
@@ -491,7 +489,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   const [workspaces, setWorkspaces] = useState<WorktreeWorkspace[]>([])
   const [composingWorkspace, setComposingWorkspace] = useState<string | null>(null)
   const [tasks, setTasks] = useState<Task[]>([])
-  const [ui, setUi] = useState<WorkspaceUiState>({ openTaskIds: [], activeTaskId: null, sidebar: 'ramu' })
+  const [ui, setUi] = useState<WorkspaceUiState>({ openTaskIds: [], activeTaskId: null, sidebar: 'projects' })
   const [taskUi, setTaskUi] = useState<Record<string, TaskUiState>>({})
   const [bindings, setBindings] = useState<Record<string, RepositoryBinding[]>>({})
   const [dirty, setDirtyMap] = useState<Record<string, boolean>>({})
@@ -721,20 +719,15 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         ])
         const openTaskIds = saved.workspace.openTaskIds.filter((t) => known.has(t))
         // A reload always comes back where it was; a fresh start goes where the person chose: there too (the default),
-        // Ramu's chat, or Threads with the thread that was open.
+        // or Threads with the thread that was open.
         const start = resume ? 'last' : openOn()
         const sidebar =
-          start === 'last'
-            ? saved.workspace.sidebar
-            : start === 'ramu'
-              ? 'ramu'
-              : startsInThreads(saved.workspace.sidebar)
+          start === 'last' ? savedSidebar(saved.workspace.sidebar) : startsInThreads(saved.workspace.sidebar)
         setUi({
           ...saved.workspace,
           openTaskIds,
-          // Ramu opens on its chat; the thread saved with the layout was Threads' or Needs you's.
           activeTaskId:
-            sidebar !== 'ramu' && saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
+            saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
               ? saved.workspace.activeTaskId
               : null,
           sidebar,
@@ -812,8 +805,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   // only the store on screen counts as watching, so a hidden host never clears the chat it last had open.
   const [unread, setUnread] = useState<Set<string>>(() => loadUnread(storage))
   const previousStatus = useRef(new Map<string, TaskStatus>())
-  // Ramu's chat shows on its own page, not as the active thread.
-  const ramuChatShown = useSyncExternalStore(subscribeShownRamuChat, () => shownRamuChat(hostId))
   useEffect(() => {
     const evaluate = () =>
       setUnread((current) =>
@@ -827,14 +818,16 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             (taskId) =>
               activeRef.current &&
               document.hasFocus() &&
-              (taskId === ramuChatShown || (ui.activeTaskId === taskId && !composing && showsThread(ui, false))),
+              ui.activeTaskId === taskId &&
+              !composing &&
+              showsThread(ui, false),
           ),
         ),
       )
     evaluate()
     window.addEventListener('focus', evaluate)
     return () => window.removeEventListener('focus', evaluate)
-  }, [tasks, ui, composing, active, storage, ramuChatShown])
+  }, [tasks, ui, composing, active, storage])
 
   // A failure on screen has been seen, so it stops asking for the person in the Brief and the badge.
   useEffect(() => {
@@ -1073,12 +1066,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           for (const taskId of taskIds) next.delete(taskId)
           return commitUnread(storage, current, next)
         })
-      },
-      showRamu() {
-        setComposing(null)
-        setComposingWorkspace(null)
-        // Ramu's chat itself, not a thread opened from its list.
-        setUi((u) => ({ ...u, sidebar: 'ramu', activeTaskId: null }))
       },
       newTask(projectId) {
         const active = ui.activeTaskId

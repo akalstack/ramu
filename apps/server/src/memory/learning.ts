@@ -4,7 +4,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { isAbsolute, join, sep } from 'node:path'
 import { z } from 'zod'
 import { toolResultLimit } from '../toolInputs'
-import { copySharedSkill, learnedSkill, skillExportName, usedSkills, writeBundledSkill } from './skillFiles'
+import {
+  copySharedSkill,
+  helperFields,
+  learnedSkill,
+  skillExportName,
+  usedSkills,
+  writeBundledSkill,
+} from './skillFiles'
 import { historyScope, ownRecall, recallKinds, SessionSearch } from './sessionSearch'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import {
@@ -24,6 +31,7 @@ import {
   type MemoryKind,
   type ModelPreferences,
   type SessionCheckpoint,
+  type SkillHelper,
   type SwitchThreshold,
   type UsageReading,
 } from '@ramu/shared/types'
@@ -271,8 +279,16 @@ export class LearningService {
           description: skill.description,
           path: join(this.root, skill.id, 'SKILL.md'),
           ...(skill.sourceSessionId && !skill.installation ? { learned: true as const } : {}),
+          ...helperFields(skill),
         }
       })
+  }
+  /** The active skill a thread of this project names with `@name`: a project's own skill before one for all projects. */
+  helperSkill(projectId: string | null, name: string): ManagedSkill | undefined {
+    const wanted = name.toLowerCase()
+    return this.scoped(projectId === NO_PROJECT ? null : projectId)
+      .filter((skill) => this.usable(skill) && skill.name === wanted)
+      .sort((a, b) => Number(b.projectId !== null) - Number(a.projectId !== null))[0]
   }
   jobs(): LearningJob[] {
     return (this.db.prepare('SELECT data FROM learning_jobs ORDER BY rowid DESC').all() as { data: string }[]).map(
@@ -988,6 +1004,8 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
           sourceSessionId: job.sessionId,
           sourceSeq: job.seq,
           changedBy: 'learning',
+          // How the person set it to run as a helper is theirs, not something a review rewrites.
+          ...(existing ? helperFields(existing) : {}),
         }
         this.persist(skill)
         changed.push(skill)
@@ -1188,6 +1206,22 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
     this.persist({
       ...rest,
       ...(chosen.length === AGENT_PROVIDERS.length ? {} : { providers: chosen }),
+      updatedAt: Date.now(),
+      revision: skill.revision + 1,
+      changedBy: 'user',
+    })
+  }
+  /**
+   * How a skill runs as a helper when named with `@name`, replacing what it had: each field left out follows the asking
+   * thread. A new revision, like any edit, so its history can restore it.
+   */
+  setHelper(id: string, helper: SkillHelper) {
+    const skill = this.skills().find((skill) => skill.id === id)
+    if (!skill) throw new Error('Unknown skill')
+    const { model: _model, effort: _effort, readOnly: _readOnly, ...rest } = skill
+    this.persist({
+      ...rest,
+      ...helperFields(helper),
       updatedAt: Date.now(),
       revision: skill.revision + 1,
       changedBy: 'user',

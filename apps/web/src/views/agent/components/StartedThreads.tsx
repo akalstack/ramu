@@ -41,6 +41,7 @@ import {
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import type {
   MessageOrigin,
   StartedThread,
@@ -102,8 +103,8 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
 }
 
 /**
- * Ramu's chat follows a thread it messaged without starting it, so the thread's reports go to the chat. The person sees
- * that here and can stop it; the chat follows again only if it messages the thread again.
+ * A thread follows another it messaged without starting it, so that thread's reports go to it. The person sees that
+ * here and can stop it; it follows again only if it messages the thread again.
  */
 export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) {
   useLanguage()
@@ -112,17 +113,18 @@ export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) 
   const [busy, setBusy] = useState(false)
   const followers = ws.tasks.find((task) => task.id === taskId)?.followedBy
   if (!taskId || !followers?.length) return null
-  const label = t('Ramu’s chat is following this thread')
+  const names = followers.map((follower) => follower.title).join(', ')
+  const label = t('{0} is following this thread', { 0: names })
   return (
     <span className="inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground" title={label}>
       <Eye size={13} aria-hidden="true" />
-      <span className="min-w-0 truncate">{t('Followed by Ramu’s chat')}</span>
+      <span className="min-w-0 truncate">{t('Followed by {0}', { 0: names })}</span>
       <Button
         variant="ghost"
         size="icon-xs"
         disabled={busy}
         aria-label={t('Stop following')}
-        title={t('Stop following: its reports no longer go to Ramu’s chat')}
+        title={t('Stop following: its reports no longer go to {0}', { 0: names })}
         onClick={() => {
           setBusy(true)
           void invoke('threads.unfollow', taskId)
@@ -181,10 +183,15 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                 .filter(Boolean)
                 .join(' · ')
             : ''
-          const where = [thread.projectName, thread.host ? t('on {0}', { '0': thread.host }) : '']
+          const name = task?.title || thread.title
+          const where = [
+            thread.projectName,
+            thread.host ? t('on {0}', { '0': thread.host }) : '',
+            helperModelLabel({ name, model: thread.model, effort: thread.effort }, t),
+          ]
             .filter(Boolean)
             .join(' · ')
-          // One line: what it is doing (or what went wrong), then where it runs; the model is on hover.
+          // One line: what it is doing (or what went wrong), then where it runs and on what; why that model is on hover.
           const reason = thread.error ? (
             <span className="text-bad">{thread.error}</span>
           ) : (
@@ -201,7 +208,7 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                     label={null}
                   />
                 }
-                title={task?.title || thread.title}
+                title={name}
                 reason={reason || undefined}
                 meta={where || undefined}
                 tooltip={[task ? t('Open thread') : '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
@@ -303,7 +310,7 @@ const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
 }
 
 /**
- * A message this thread did not get from the person: another thread's report, a note its agent or Ramu's chat wrote, or
+ * A message this thread did not get from the person: another thread's report, a note its agent wrote, or
  * someone in a linked chat app. The agent here received the full message; the person reads who sent it, quieter than
  * their own messages, one click from that thread. `answered` folds a report the agent here has answered since.
  */
@@ -669,7 +676,7 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
 const LONG_MESSAGE = 600
 
 /**
- * A message from another thread, Ramu's chat or a linked chat app, as a card: who sent it (a link to that thread) and
+ * A message from another thread (or an earlier host's main chat) or a linked chat app, as a card: who sent it (a link to that thread) and
  * when, then what it said, folded with Show more when long. It sits apart from the person's own messages, which keep
  * the message bubble.
  */

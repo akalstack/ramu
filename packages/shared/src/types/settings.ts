@@ -15,7 +15,6 @@ import type { GoalPreferences } from './goal'
 import { DEFAULT_INTELLIGENCE_PREFERENCES } from './intelligence'
 import type { IntelligencePreferences } from './intelligence'
 import { DEFAULT_MEMORY_PREFERENCES } from './memory'
-import { DEFAULT_ABILITY_PREFERENCES, type AbilityPreferences } from '../providers/abilities'
 import type { MemoryPreferences } from './memory'
 
 export interface ModelStep {
@@ -50,11 +49,6 @@ export interface ModelPreferences {
 
 export interface AppPreferences extends WorkspaceDefaults {
   language: 'system' | 'en' | 'id'
-  /**
-   * A language an installed plugin adds, by its code, used instead of `language` while the plugin offers it; text it
-   * lacks stays English. Null uses `language`.
-   */
-  languagePack: string | null
   accent: 'blue' | 'violet' | 'teal'
   /** `theme` uses the theme's interface font, or the system font when the theme names none. */
   fontFamily: 'theme' | 'system' | 'geist'
@@ -90,10 +84,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   titleModel: WorkModelChoice
   /** Threads archived this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
-  /** When the host sends the morning brief, as `HH:MM` in its time zone, or `off`. */
-  morningBrief: string
-  /** The Google and Microsoft connectors (by plugin id) whose mail and calendar the brief reads; none by default. */
-  morningBriefAccounts: string[]
   terminalTabPosition: 'top' | 'right'
   /** Default dock for terminals without a saved checkout position. */
   defaultTerminalDock: 'right' | 'bottom'
@@ -108,6 +98,11 @@ export interface AppPreferences extends WorkspaceDefaults {
   threadsAnswerQuestions: boolean
   /** How many threads agents start for one message of the person's before asking; 0 never asks. */
   threadsPerRequest: number
+  /**
+   * Keep one idle helper process per provider started for the next `@model` helper, let go after a few minutes unused
+   * or when the host runs low on memory.
+   */
+  warmHelpers: boolean
   /** Threads an agent starts without naming a model run on one sized to the task. */
   modelPerTask: boolean
   /** That model may come from another signed-in provider with more room before its window resets. */
@@ -127,8 +122,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   modelCatalogLookups: boolean
   /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
   newModelNotices: boolean
-  /** A few words the person writes about this host (`GPU box`, `office network`), matched when suggesting one. */
-  hostDescription: string
   /** ISO 3166 country whose public holidays working-day routines skip; null follows the host's locale. */
   holidayCountry: string | null
   /** Float, the small live view of a thread's Browser, Computer or test device on the desktop. */
@@ -174,8 +167,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   heavyCommandsAtOnce: number | null
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
-  /** Which provider runs each ability for threads on other providers. */
-  abilities: AbilityPreferences
   advisor: AdvisorPreferences
   pullRequestReview: PullRequestReviewPreferences
   goals: GoalPreferences
@@ -210,7 +201,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   ...DEFAULT_WORKSPACE_PREFERENCES,
   agentBrowser: { agentBrowser: 'integrated', providerOverrides: {}, defaultProfileId: 'default' },
   language: 'system',
-  languagePack: null,
   accent: 'violet',
   fontFamily: 'theme',
   fontSize: 14,
@@ -234,8 +224,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   autoTitles: true,
   titleModel: null,
   cleanupArchivedDays: 30,
-  morningBrief: '08:00',
-  morningBriefAccounts: [],
   terminalTabPosition: 'top',
   defaultTerminalDock: 'bottom',
   defaultAccess: 'full',
@@ -257,7 +245,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   heavyCommandsAtOnce: null,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
-  abilities: DEFAULT_ABILITY_PREFERENCES,
   advisor: DEFAULT_ADVISOR_PREFERENCES,
   pullRequestReview: DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   goals: DEFAULT_GOAL_PREFERENCES,
@@ -267,6 +254,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   threadsStartThreads: true,
   threadsAnswerQuestions: true,
   threadsPerRequest: 12,
+  warmHelpers: true,
   modelPerTask: true,
   balanceProviders: true,
   neverPaidOverage: true,
@@ -275,7 +263,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   browserControl: true,
   modelCatalogLookups: true,
   newModelNotices: true,
-  hostDescription: '',
   holidayCountry: null,
   liveViewDesktop: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,

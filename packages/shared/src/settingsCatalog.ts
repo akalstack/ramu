@@ -1,6 +1,5 @@
 import type { SettingsMenuId } from './settingsMenu'
 import { APP_AUTO_UPDATE } from './updates'
-import { ABILITIES, ABILITY_LABELS } from './providers/abilities'
 
 /**
  * One row of Settings as search finds it. `path` names the portable setting the row edits (see `portableSettings`),
@@ -128,13 +127,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {
-    section: 'plugins',
-    title: 'Plugins',
-    words:
-      'plugins install marketplace directory index extension package akalstack railway fly cloudflare supabase grafana amplitude salesforce',
-  },
-  { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
-  {
     section: 'providers',
     title: 'Ramu account',
     words: 'sign in backup restore recovery code github gist your hosts pair',
@@ -248,6 +240,41 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'workflows', title: 'Custom turn limit', words: 'goal max number turns' },
   {
+    section: 'workflows',
+    title: 'Goals use each provider’s own /goal when it has one',
+    path: 'goals.native',
+    help: 'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
+    words: 'goal native provider own loop codex claude opencode continue driver',
+  },
+  {
+    section: 'workflows',
+    title: 'Codex’s own /goal',
+    path: 'goals.providerOverrides.codex',
+    help: 'Default follows the setting above; On or Off decides for this provider alone.',
+    words: 'goal native provider own loop override codex',
+  },
+  {
+    section: 'workflows',
+    title: 'Claude Code’s own /goal',
+    path: 'goals.providerOverrides.claude-code',
+    help: 'Default follows the setting above; On or Off decides for this provider alone.',
+    words: 'goal native provider own loop override claude code',
+  },
+  {
+    section: 'workflows',
+    title: 'OpenCode’s own /goal',
+    path: 'goals.providerOverrides.opencode',
+    help: 'Default follows the setting above; On or Off decides for this provider alone.',
+    words: 'goal native provider own loop override opencode',
+  },
+  {
+    section: 'workflows',
+    title: 'Cursor’s own /goal',
+    path: 'goals.providerOverrides.cursor',
+    help: 'Off unless you turn it on here: its own goal loop is still unreliable.',
+    words: 'goal native provider own loop override cursor',
+  },
+  {
     section: 'threads',
     title: 'Load tools on demand',
     path: 'intelligence.toolSearch',
@@ -339,20 +366,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'memory stale decay archive expire days',
   },
 
-  {
-    section: 'notifications',
-    title: 'Morning brief',
-    path: 'morningBrief',
-    help: 'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
-    words: 'brief morning daily summary digest time notification',
-  },
-  {
-    section: 'notifications',
-    title: 'Mail and calendar in the brief',
-    path: 'morningBriefAccounts',
-    help: 'The brief lists email that waits on your reply, with a reply drafted and never sent, and today’s meetings that clash or have nothing to prepare from. One model call per brief.',
-    words: 'brief mail email gmail outlook calendar meeting reply draft account google microsoft',
-  },
   {
     section: 'notifications',
     title: 'Reach me on',
@@ -448,7 +461,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Suggest tools while threads run',
     path: 'suggestTools',
     help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
-    words: 'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
+    words: 'tool tools mcp server skill recommend recommendation suggestion suggest card integration',
   },
   {
     section: 'system',
@@ -461,7 +474,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'system',
     title: 'Agents running at once',
     path: 'agentsAtOnce',
-    help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Ramu’s chat does not count. Automatic follows this host’s memory.',
+    help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Chat app conversation threads do not count. Automatic follows this host’s memory.',
     words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
   },
   {
@@ -592,27 +605,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Fallback order',
     path: 'fallback.order',
     words: 'provider model effort chain list order',
-  },
-  { section: 'models', title: 'Abilities', words: 'image generation web search long documents provider routing' },
-  {
-    section: 'providers',
-    title: 'Google Gemini',
-    words: 'media api key video omni flash speech voice narration music lyria',
-  },
-  { section: 'providers', title: 'ElevenLabs', words: 'media api key speech voice narration music sound effects' },
-  {
-    section: 'models',
-    title: 'Ask before using another provider',
-    path: 'abilities.askBeforeOtherProvider',
-    help: 'Calls to a provider other than the thread’s wait for your approval, which shows the provider and what is sent.',
-    words: 'ability approval image search provider',
-  },
-  {
-    section: 'threads',
-    title: 'Describe this host',
-    path: 'hostDescription',
-    help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
-    words: 'host description gpu office network suggest continue',
   },
   {
     section: 'routines',
@@ -792,14 +784,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Let threads start threads',
     words: 'agent thread start delegate host',
     path: 'threadsStartThreads',
-    help: "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.",
+    help: "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
   },
   {
     section: 'threads',
     title: "Let agents answer their threads' questions",
     words: 'answer question orchestrator chat starter thread decide',
     path: 'threadsAnswerQuestions',
-    help: "A thread's question goes first to the thread or Ramu's chat that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
+    help: "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
   },
   {
     section: 'threads',
@@ -807,6 +799,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'budget request limit threads start ask many',
     path: 'threadsPerRequest',
     help: 'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
+  },
+  {
+    section: 'threads',
+    title: 'Keep a helper ready',
+    words: 'helper warm model @ start faster memory idle second opinion review',
+    path: 'warmHelpers',
+    help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
   },
   {
     section: 'threads',
@@ -890,13 +889,6 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     help: 'What the commit dialog does first: commit only, commit and push, or commit and sync.',
     words: 'commit push sync dialog button default action',
   },
-  ...ABILITIES.map((ability) => ({
-    section: 'models' as const,
-    title: ABILITY_LABELS[ability],
-    path: `abilities.choices.${ability}`,
-    words: `ability abilities provider ${ability.replaceAll('_', ' ')}`,
-    help: 'auto (the default), off, or one provider and model. Only the person can choose a MCP connector tool or a media service.',
-  })),
 ]
 
 const FINDABLE = [...SETTINGS_CATALOG, ...AGENT_SETTINGS]

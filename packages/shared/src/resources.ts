@@ -1,5 +1,6 @@
 // What Ramu's work uses on a host. Pure parsing and attribution, so the service stays a thin reader and tests need no `ps`.
 import { redactSecrets } from './secrets'
+import type { AgentProvider } from './types/agent'
 import { processOwners, serverUrl, type ThreadServer } from './servers'
 
 export interface HostMemory {
@@ -12,6 +13,8 @@ export interface ResourceItem {
   id: string
   /** A name the thread already uses; never a command line. */
   name: string
+  /** For an agent, what it runs on, so the list shows the same logo as the thread. */
+  provider?: AgentProvider
   rssBytes: number
 }
 
@@ -205,8 +208,6 @@ export interface HostResources {
   /** `process.platform` and `process.arch`, reported as facts; Ramu detects no other capability. */
   platform?: string
   arch?: string
-  /** What the person wrote about this host. */
-  description?: string
   /** Test device platforms ready on this host. */
   testDevices?: ('ios' | 'android')[]
   /** How many agents **Agents running at once** lets run on Automatic here, from this host's memory. */

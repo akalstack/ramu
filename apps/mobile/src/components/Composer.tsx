@@ -44,12 +44,6 @@ import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
-  refuseFilesWithMention,
-  sendToRunningThread,
-  threadMessage,
-  type MentionThread,
-} from '@ramu/shared/ramuMentions'
-import {
   ArrowUp,
   Pencil,
   ChevronRight,
@@ -80,7 +74,15 @@ import {
   History,
   Minimize2,
 } from '../icons'
-import type { AgentProvider, AgentSettings, ChatGoal, FileContext, QueuedMessage, SkillInfo } from '@ramu/shared/types'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  type AgentProvider,
+  type AgentSettings,
+  type ChatGoal,
+  type FileContext,
+  type QueuedMessage,
+  type SkillInfo,
+} from '@ramu/shared/types'
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
 import { useLatestStore, useStore } from '../runtime/store'
@@ -893,13 +895,7 @@ export function Composer({
   compaction,
   nextMessages,
   textOnly,
-  ramuMentions,
 }: {
-  /**
-   * Ramu's message box: `@` also lists every host's running threads, and a message naming one goes straight into it
-   * with no Ramu turn. Everything else, starting work in a project included, goes to Ramu.
-   */
-  ramuMentions?: boolean
   /** Messages go out as words only (to a sub-agent, through the thread's agent): no files and no model to pick. */
   textOnly?: boolean
   /** The predicted next message for an empty box: its placeholder, which Send sends as it is. */
@@ -1021,7 +1017,8 @@ export function Composer({
   const [caret, setCaret] = useState(0)
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>()
   const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | 'access' | null>(null)
-  const access = ACCESS_MODES.find((mode) => mode.key === (model.settings?.access ?? 'auto')) ?? ACCESS_MODES[1]
+  const accessKey = model.settings?.access ?? DEFAULT_AGENT_SETTINGS.access
+  const access = ACCESS_MODES.find((mode) => mode.key === accessKey) ?? ACCESS_MODES[2]
   // Whether a picture is on the clipboard, looked up each time the sheet opens. Asking this shows no system prompt;
   // only pasting does.
   const [pastable, setPastable] = useState(false)
@@ -1070,10 +1067,7 @@ export function Composer({
     text: field.text,
     caret,
     onSecret: viewOnly ? undefined : () => setSecretSheet(true),
-    ramuMentions: !!ramuMentions,
   })
-  // The threads picked from `@` in this draft, newest first, as the desktop keeps them.
-  const [picked, setPicked] = useState<MentionThread[]>([])
   // Each change the person makes to the box, so a send put back after failing never covers what they typed since.
   const edits = useRef(0)
   const save = (next: string) => {
@@ -1160,8 +1154,6 @@ export function Composer({
   }
   const pick = (choice: Parameters<typeof suggest.choose>[0]) => {
     const next = suggest.choose(choice)
-    const { thread } = next
-    if (thread) setPicked((old) => [thread, ...old])
     // Inline like the desktop: the mention stays in the sentence, as a short @name (coloured like a badge). A text field can't
     // swap its text for a view, so the full @"repo/path" is only filled in when the message is sent.
     if (next.file) {
@@ -1316,6 +1308,13 @@ export function Composer({
     setMentions(decodeDraft('mentions', []))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [draftKey] by design; the values it reads beyond these are current as of that run
   }, [draftKey])
+  // The aside can add a passage to the thread's message while this screen remains mounted underneath it.
+  const storedText = draftKey ? store.drafts[draftKey] : undefined
+  useFocusEffect(
+    useCallback(() => {
+      if (storedText !== undefined) setText((current) => (current === storedText ? current : storedText))
+    }, [storedText]),
+  )
   // Explorer can append a reference while this screen remains mounted underneath its file preview.
   const storedContext = draftKey ? store.drafts[`${draftKey}:context`] : undefined
   useFocusEffect(
@@ -1529,22 +1528,16 @@ export function Composer({
           else takeBack.current(sentState)
         } else if (submittedOwner) returnUnsent(submittedOwner, sentState, () => latestStore().drafts, store.setDraft)
       }
-      // A thread picked from `@` in Ramu's message box takes the message on its own host instead of Ramu.
-      const direct = ramuMentions ? threadMessage(expanded, picked) : null
       clearBox()
       const editsAtSend = edits.current
       let accepted: void | false = undefined
       try {
-        if (direct) refuseFilesWithMention(sentState.attachments.length, say)
-        if (direct) await sendToRunningThread(direct.thread, direct.text, store.invoke, say)
-        else
-          accepted = await onSend(
-            expanded,
-            running ? sendMode : 'send',
-            sentState.attachments.map((a) => a.id),
-            merged,
-          )
-        if (direct) setPicked([])
+        accepted = await onSend(
+          expanded,
+          running ? sendMode : 'send',
+          sentState.attachments.map((a) => a.id),
+          merged,
+        )
       } catch (error) {
         await putBack()
         throw error
@@ -1749,6 +1742,12 @@ export function Composer({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <TextInput
             onChangeText={(value) => {
+              // A space typed into the empty box takes the suggested message to change, as Tab does on the desktop.
+              if (predicted && !text && value === ' ') {
+                edit(predicted)
+                setForced({ start: predicted.length, end: predicted.length })
+                return
+              }
               if (!edit(value) && forced) setForced(undefined)
             }}
             onSelectionChange={(event) => {
@@ -1793,20 +1792,22 @@ export function Composer({
               {fieldParts(field.text, field.atoms).map((part, index) =>
                 typeof part === 'string' ? (
                   <MarkdownText key={index} source={part} />
-                ) : (
-                  <Text
-                    key={index}
-                    style={
-                      part.kind === 'quote'
-                        ? { color: c.text2, backgroundColor: c.fill }
-                        : {
-                            color: c.accent,
-                            backgroundColor: c.accentSoft,
-                            fontWeight: REFERENCE_APPEARANCE.fontWeight,
-                          }
-                    }
-                  >
+                ) : part.kind === 'quote' ? (
+                  <Text key={index} style={{ color: c.text2, backgroundColor: c.fill }}>
                     {field.text.slice(part.start, part.end)}
+                  </Text>
+                ) : (
+                  // A reference reads as the transcript draws it, a link in the accent with no fill. A text field can't
+                  // hold an icon, so its @, $ or / is drawn quieter in its place.
+                  <Text key={index} style={{ color: c.accent, fontWeight: REFERENCE_APPEARANCE.fontWeight }}>
+                    {/^[@$/]/.test(field.text[part.start] ?? '')
+                      ? [
+                          <Text key="sigil" style={{ color: c.text3 }}>
+                            {field.text[part.start]}
+                          </Text>,
+                          field.text.slice(part.start + 1, part.end),
+                        ]
+                      : field.text.slice(part.start, part.end)}
                   </Text>
                 ),
               )}
@@ -2114,7 +2115,7 @@ export function Composer({
               icon={mode.icon}
               title={say(mode.label)}
               help={say(mode.help)}
-              selected={(model.settings?.access ?? 'auto') === mode.key}
+              selected={accessKey === mode.key}
               onPress={() => onModel(withOptions(model, { access: mode.key }))}
             />
           ))}

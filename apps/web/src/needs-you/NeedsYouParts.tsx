@@ -80,11 +80,11 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   memory: MemoryStick,
   disk: HardDrive,
 }
-/** Brief tones are app tones under their own names. */
-const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'warn', neutral: 'neutral', ok: 'ok' }
+/** Brief tones as app tones: what waits on the person is marked in the primary accent, and its text stays muted. */
+const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'accent', neutral: 'neutral', ok: 'ok' }
 export const BRIEF_TONE_TEXT: Record<BriefTone, string> = {
   bad: TONE_TEXT.bad,
-  warn: TONE_TEXT.warn,
+  warn: TONE_TEXT.neutral,
   neutral: TONE_TEXT.neutral,
 }
 
@@ -138,14 +138,11 @@ export function NeedsYouRow({
   actionsOnHover = false,
   hoverCard,
   label,
-  wrapTitle = false,
   children,
 }: {
   /** What kind of thing it is. A thread has none: its state is beside its time. */
   mark?: ReactNode
   title: ReactNode
-  /** Let a long title take a second line rather than cut it to a few words, as the morning brief's rows do. */
-  wrapTitle?: boolean
   meta?: ReactNode
   /** The whole of a detail the one line cuts short, such as why a goal is blocked, shown on hover. */
   metaTitle?: string
@@ -181,11 +178,7 @@ export function NeedsYouRow({
     <>
       {mark}
       <span className="min-w-0 flex-1">
-        <span
-          className={`block font-medium text-foreground ${wrapTitle ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate'}`}
-        >
-          {title}
-        </span>
+        <span className="block truncate font-medium text-foreground">{title}</span>
         {meta && (
           <span className="block truncate text-caption text-muted-foreground" title={metaTitle}>
             {meta}

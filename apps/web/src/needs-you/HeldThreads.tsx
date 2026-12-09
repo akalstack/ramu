@@ -14,7 +14,7 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
-import { heldDetail } from '../ramu/briefText'
+import { heldDetail } from './heldDetail'
 
 /**
  * A thread past its cleanup time that cleanup left alone because its work is not committed and pushed, with **Keep**,

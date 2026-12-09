@@ -59,31 +59,6 @@ export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?
   )
 }
 
-/** A thread's open approvals only, each as the one approval card, answered exactly as in the thread. */
-export function PendingApprovals({ sessionId, elsewhere = false }: { sessionId: string; elsewhere?: boolean }) {
-  const { events } = useAgentStream(sessionId)
-  const outcomes = useMemo(() => outcomesOf(events), [events])
-  const open = events.filter(
-    (event): event is Extract<typeof event, { kind: 'permission-request' }> =>
-      event.kind === 'permission-request' && !outcomes.has(event.requestId),
-  )
-  if (!open.length) return null
-  return (
-    <div className="flex flex-col gap-2">
-      {open.map((event) => (
-        <PermissionRequestCard
-          key={event.requestId}
-          event={event}
-          sessionId={sessionId}
-          pending
-          outcome={undefined}
-          elsewhere={elsewhere}
-        />
-      ))}
-    </div>
-  )
-}
-
 /**
  * One approval in Needs you's detail pane, as the thread's own card: the full command or input, the host and folder it
  * runs in, and why. Until the thread's events load, `fallback` stands in.

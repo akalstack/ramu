@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { DEFAULT_APP_PREFERENCES, type UsageReading } from '@ramu/shared/types'
@@ -28,10 +28,6 @@ vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: DEFAULT_APP_PREFERENCES }),
 }))
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
-vi.mock('@/components/ui/dialog', () => {
-  const box = ({ children }: { children?: ReactNode }) => createElement('div', null, children)
-  return { Dialog: box, DialogContent: box, DialogHeader: box, DialogTitle: box, DialogDescription: box }
-})
 import { UsageMeter } from '../src/settings/Usage'
 
 it('shows each signed-in provider in the status bar in the app order, with its fullest window', () => {

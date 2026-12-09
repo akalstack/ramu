@@ -18,6 +18,8 @@ import { threadSelection, useThreadSelection } from './threadSelection'
 
 /** A thread that is working or waiting for an answer is finished or archived deliberately, one at a time. */
 const busy = (task: Task) => task.status === 'running' || task.status === 'needs-input'
+/** The owner's direct-message thread with a chat app stays while it is linked, so a selection never archives or deletes it. */
+const removable = (task: Task) => !task.channel?.kept
 
 /**
  * Bulk actions for the threads picked in the sidebar (Cmd/Ctrl-click, Shift-click for a range). Everything it does is
@@ -95,7 +97,10 @@ export function useBulkThreadActions() {
         run(() => changeEach(ids, { doneAt: null }, 'done', (id) => host.invoke('tasks.done', id, false)))
       void (async () => {
         const eligible = tasks
-          .filter((task) => task.status !== 'archived' && !!task.doneAt !== done && (done ? !busy(task) : true))
+          .filter(
+            (task) =>
+              task.status !== 'archived' && !!task.doneAt !== done && (done ? !busy(task) && removable(task) : true),
+          )
           .map((task) => task.id)
         // Nothing selected can be marked done: say so rather than clear the selection as if it had worked.
         if (done && !eligible.length) {
@@ -125,7 +130,7 @@ export function useBulkThreadActions() {
         const archived: string[] = []
         const changed = await run(() =>
           changeEach(
-            tasks.map((task) => task.id),
+            tasks.filter(removable).map((task) => task.id),
             { status: 'archived' },
             'archive',
             async (id) => {
@@ -146,7 +151,8 @@ export function useBulkThreadActions() {
       })()
     },
     requestDelete: (tasks: Task[]) => {
-      if (canWrite()) setDeleting(tasks)
+      const doomed = tasks.filter(removable)
+      if (canWrite() && doomed.length) setDeleting(doomed)
     },
     pick,
     finishDelete: async () => {

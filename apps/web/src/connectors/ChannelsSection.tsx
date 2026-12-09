@@ -174,7 +174,9 @@ export function ChannelsSection() {
   return (
     <section className="@container flex flex-col" aria-label={t('Chat apps')}>
       <p className="m-0 pb-4 text-caption text-muted-foreground">
-        {t('Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.')}
+        {t(
+          'Talk to Ramu on this host from a chat app; each conversation there gets its own thread. Ramu acts only for people on each channel’s list.',
+        )}
       </p>
       {channels.error && (
         <p role="alert" className="m-0 mb-3 text-caption text-destructive">
@@ -518,7 +520,7 @@ function ChannelCard({
         )}
         {channel.owner && canAdminister && (
           <div className={SETTINGS_CARD_LINE}>
-            <span>{t('Owner: {0}. Their messages go to Ramu’s chat.', { 0: channel.owner.name })}</span>
+            <span>{t('Owner: {0}. Each of their conversations has its own thread.', { 0: channel.owner.name })}</span>
             <Button variant="ghost" size="sm" disabled={disabled} onClick={() => change({ owner: null })}>
               {t('Link another account')}
             </Button>

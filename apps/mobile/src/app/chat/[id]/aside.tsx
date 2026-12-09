@@ -4,8 +4,9 @@ import { asideSeenKey } from '@ramu/shared/chat/asideMark'
 import { Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
-import { useLocalSearchParams } from 'expo-router'
-import { Trash2, X } from '../../../icons'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { asideExchange, withQuote } from '@ramu/shared/chat/asideDraft'
+import { Quote, Trash2, X } from '../../../icons'
 import { translate } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../../../theme'
 import { useChat, useLatestStore, useStore } from '../../../runtime/store'
@@ -49,6 +50,7 @@ export default function AsideScreen() {
   const [pendingQuote, setPendingQuote] = useState(quoteParam ?? '')
   const chat = useChat(id)
   const store = useStore()
+  const router = useRouter()
   const latestStore = useRef(store)
   latestStore.current = store
   const { c } = useTheme()
@@ -226,6 +228,15 @@ export default function AsideScreen() {
       },
     ])
   }
+  // The question and its answer go into the thread's message, as on the desktop; back in the thread they can be
+  // trimmed before sending, and nothing is sent.
+  const addToMessage = (index: number) => {
+    const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
+    const exchange = asideExchange(messages[index - 1]?.text ?? '', messages[index]?.text ?? '')
+    latestStore.current.setDraft(key, withQuote(currentStore().drafts[key] ?? '', exchange))
+    if (router.canGoBack()) router.back()
+    else router.replace({ pathname: '/chat/[id]', params: { id: chat.id } })
+  }
   const quoteBlock = (text: string, lines = 6) => (
     <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.m }}>
       <T size={font.control} tone="text2" numberOfLines={lines}>
@@ -256,7 +267,7 @@ export default function AsideScreen() {
         <PageKeyboardLegendList
           data={messages}
           keyExtractor={(m) => m.id}
-          renderItem={({ item: m }) =>
+          renderItem={({ item: m, index }) =>
             m.role === 'user' ? (
               <View style={{ gap: space.s, alignItems: 'flex-end' }}>
                 {m.quote ? <View style={{ alignSelf: 'stretch' }}>{quoteBlock(m.quote, 4)}</View> : null}
@@ -275,7 +286,25 @@ export default function AsideScreen() {
                 ) : null}
               </View>
             ) : (
-              <Markdown text={m.text} />
+              <View style={{ gap: space.s, alignItems: 'flex-start' }}>
+                <Markdown text={m.text} />
+                {viewOnly ? null : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityHint={say(
+                      'Adds this question and answer to your message in the thread. Nothing is sent.',
+                    )}
+                    hitSlop={8}
+                    onPress={() => addToMessage(index)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
+                  >
+                    <Quote size={14} color={c.text2} />
+                    <T size={font.control} tone="text2">
+                      {say('Add to message')}
+                    </T>
+                  </Pressable>
+                )}
+              </View>
             )
           }
           getItemType={(m) => m.role}

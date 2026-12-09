@@ -8,9 +8,8 @@ export const ISSUE_LIMIT = 200
 const FRESH = 30_000
 
 /**
- * Each host's issue lists as this phone last read them, kept so Work's Issues chip and list open on them (after a
- * restart too) and read again in the background. One copy for the whole app, so the chip and the list never disagree,
- * and a host going offline keeps its last list.
+ * Each host's issue lists as this phone last read them, kept so the Issues tab opens on them (after a restart too) and
+ * reads again in the background. One copy for the whole app, and a host going offline keeps its last list.
  */
 export function issueLists(store: KeptStore | null, now: () => number = Date.now) {
   const kept = new Map<string, ReturnType<typeof keptReads>>()
@@ -44,7 +43,7 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
     get,
     /** Whether a read of this host's list has finished since the app started, answered or not. */
     settled: (host: string, state: IssueListState) => settled.has(keyOf(host, state)),
-    /** Whether Work shows Issues: a tracker is connected on one of these hosts, as last read. */
+    /** Whether a tracker is connected on one of these hosts, as last read, so Issues lists them instead of saying how. */
     available: (hosts: readonly string[]) => hosts.some((host) => get(host, 'open')?.available === true),
     /**
      * Reads these hosts again, keeping each list until its answer replaces it; a failed read keeps it too. Reads

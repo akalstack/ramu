@@ -1,6 +1,5 @@
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
-import { useAppLanguage, useStoreValue } from './runtime/store'
-import { LANGUAGE_PACK_KEY } from './runtime/languagePacks'
+import { useAppLanguage } from './runtime/store'
 
 const en = {
   fileNothingStaged: 'Nothing is staged for this file.',
@@ -1077,19 +1076,7 @@ export function useT(): Strings {
 
 /** Translates app copy written in English at its call site, using the shared dictionary; English before startup. */
 export function useSay(): (text: string, values?: TranslationValues) => string {
-  const language = useAppLanguage()
-  const pack = useStoreValue((store) => store.drafts[LANGUAGE_PACK_KEY] ?? '')
-  if (language === 'id') return sayId
-  return pack ? sayIn(pack) : sayEn
-}
-
-// A plugin language reads from the shared table the app set (setEnglishOverlay); a function of its own per language
-// makes what was made from the English one be made again when it changes.
-const packSays = new Map<string, typeof sayEn>()
-const sayIn = (code: string) => {
-  let say = packSays.get(code)
-  if (!say) packSays.set(code, (say = (text, values) => translate('en', text, values)))
-  return say
+  return useAppLanguage() === 'id' ? sayId : sayEn
 }
 
 // The same function for as long as the language is, so what is made from it is not made again on every render.

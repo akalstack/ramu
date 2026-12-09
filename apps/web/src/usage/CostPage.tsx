@@ -18,8 +18,10 @@ import {
   type CostSummary,
   type ExchangeRates,
 } from '@ramu/shared/usageCost'
-import { ChevronDown, Gauge } from '@/icons'
+import { ChevronDown, Gauge, X } from '@/icons'
+import { Button } from '@/components/desktop-button'
 import { deviceStorage } from '../deviceStorage'
+import { USAGE_VIEW_KEY } from './showUsage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { PageHeader } from '@/components/page-header'
@@ -126,8 +128,7 @@ function useCostReports(days: Range) {
   return state
 }
 
-/** Where this device keeps the page's period and filters. */
-const VIEW_KEY = 'usage-view'
+const VIEW_KEY = USAGE_VIEW_KEY
 
 const TABS = ['limits', 'cost'] as const
 type UsageTab = (typeof TABS)[number]
@@ -203,7 +204,7 @@ export type CostView = ReturnType<typeof useCostView>
  * plans' work valued at API prices beside what API keys were billed, how much each subscription saved, and where the
  * tokens went. The account is chosen in the section's list; the period and host here.
  */
-export function CostPage({ usage }: { usage: CostView }) {
+export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => void }) {
   useLanguage()
   const { view, change, read, limits, currency, filter, summary } = usage
   const { days } = view
@@ -241,7 +242,22 @@ export function CostPage({ usage }: { usage: CostView }) {
             </SegmentedControl>
           </>
         }
-        actions={<RevealAccounts limits={limits} />}
+        actions={
+          <>
+            <RevealAccounts limits={limits} />
+            {onClose && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-(--action-size) flex-none justify-center p-0"
+                aria-label={t('Close Usage')}
+                onClick={onClose}
+              >
+                <X size={16} />
+              </Button>
+            )}
+          </>
+        }
       />
       <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
         <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-8 pt-5 pb-10">
@@ -249,6 +265,22 @@ export function CostPage({ usage }: { usage: CostView }) {
             <section aria-label={t('Plan limits')} className="flex flex-col gap-3">
               <h2 className="m-0 text-control font-semibold text-foreground">{t('Plan limits now')}</h2>
               <PlanLimitList limits={shownLimits} />
+              <p className="m-0 flex items-center gap-2 text-caption text-muted-foreground">
+                <span className="min-w-0 flex-1">
+                  {t('Fallback continues the thread when a usage limit is reached.')}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="flex-none"
+                  onClick={() => {
+                    onClose?.()
+                    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models' } }))
+                  }}
+                >
+                  {t('Fallback settings')}
+                </Button>
+              </p>
             </section>
           ) : (
             <section aria-label={t('Cost & tokens')} className="flex flex-col gap-7">

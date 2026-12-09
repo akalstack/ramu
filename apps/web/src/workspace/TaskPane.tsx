@@ -7,7 +7,6 @@ import { ContinueButtons, lostText, useContinuable } from '../work/continueFromC
 import { cachedDataOn } from '../dataQueries'
 import { errorText, isOfflineError } from '../lib/errors'
 import { visibleName } from '@ramu/shared/text'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { FileIcon, fileToneClass } from '../editor/FileIcon'
 import { createPortal } from 'react-dom'
@@ -34,6 +33,8 @@ import {
   Plus,
   Maximize2,
   Minimize2,
+  Monitor,
+  Smartphone,
   SquareTerminal,
   X,
 } from '@/icons'
@@ -57,6 +58,8 @@ import { ConflictView } from '../views/ConflictView'
 import { DiffView } from '../views/DiffView'
 import { FileView } from '../views/FileView'
 import { BrowserView } from '../views/BrowserView'
+import { ScreenView } from '../chat/ComputerActivity'
+import { useDeviceName, type ThreadScreen } from '../chat/screenTabs'
 import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
@@ -64,8 +67,7 @@ import { beginDrag, setActiveDrag, TAB_DRAG_TYPE, TERMINAL_DRAG_TYPE, useActiveD
 import { useAppSettings } from '../settings/AppSettings'
 import { useChatHidden, useEditorSide } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { WorkspaceRail, workspaceToolOf, type WorkspaceTool } from './WorkspaceTools'
-import { ToolTarget } from './toolTarget'
+import { WorkspaceRail, workspaceToolOf } from './WorkspaceTools'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { SlidePane } from './paneMotion'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -76,16 +78,7 @@ import { PaneBanner } from '../components/pane-banner'
  * The left conversation stays mounted throughout review and agent revisions.
  * Files, diffs and terminals remain shared within their checkout.
  */
-export const TaskPane = memo(function TaskPane({
-  taskId,
-  visible,
-  tools,
-}: {
-  taskId: string
-  visible: boolean
-  /** Ramu's chat picks its own tool, since its page keeps the Ramu list beside it; threads follow the sidebar's. */
-  tools?: { tool: WorkspaceTool | null; close: () => void; pick: (tool: WorkspaceTool) => void }
-}) {
+export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: string; visible: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const { id: host, invoke } = useHost()
@@ -199,7 +192,7 @@ export const TaskPane = memo(function TaskPane({
   // The conversation always stays in the main chat pane beside the active workspace view.
   // Explorer, Search and Source Control live in a rail of this pane, so opening one opens the pane too.
   // New chat keeps the rail too, so Explorer, Search and Source Control open beside the message box.
-  const workspaceTool = !visible ? null : tools ? tools.tool : workspaceToolOf(ws.ui.sidebar)
+  const workspaceTool = !visible ? null : workspaceToolOf(ws.ui.sidebar)
   // With a tool open the pane shows a file tab if there is one; otherwise an empty-state hint beside the rail.
   const editorView =
     active && active.kind !== 'agent'
@@ -315,16 +308,7 @@ export const TaskPane = memo(function TaskPane({
             secondary={<div className="h-full w-full min-w-0 min-h-0" ref={setBottomSlot} />}
           />
         </div>
-        <SlidePane open={!!workspaceTool}>
-          {workspaceTool &&
-            (tools ? (
-              <ToolTarget.Provider value={{ taskId, close: tools.close, pick: tools.pick }}>
-                <WorkspaceRail tool={workspaceTool} />
-              </ToolTarget.Provider>
-            ) : (
-              <WorkspaceRail tool={workspaceTool} />
-            ))}
-        </SlidePane>
+        <SlidePane open={!!workspaceTool}>{workspaceTool && <WorkspaceRail tool={workspaceTool} />}</SlidePane>
         {createPortal(
           <div
             className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
@@ -369,10 +353,14 @@ export const TaskPane = memo(function TaskPane({
                   style={{ display: chatView?.id === v.id ? 'flex' : 'none' }}
                 >
                   <ErrorBoundary resetKey={v.id}>
-                    <ThreadProvider.Provider value={sessions.find((session) => session.id === v.sessionId)?.provider}>
+                    <ThreadProvider.Provider
+                      value={
+                        sessions.find((session) => session.id === v.sessionId)?.provider ??
+                        ws.task(taskId)?.providers?.at(-1)
+                      }
+                    >
                       <AgentView
                         view={v}
-                        ramuChat={!!ws.task(taskId) && isRamuChat(ws.task(taskId)!)}
                         visible={visible && chatView?.id === v.id}
                         opening={startingThread}
                         onOpeningLanded={openingLanded}
@@ -577,7 +565,11 @@ export const TaskPane = memo(function TaskPane({
                     const shown = editorView?.id === v.id && visible
                     const repoId = 'repoId' in v ? v.repoId : undefined
                     const binding = repoId ? ws.binding(workspaceId, repoId) : undefined
-                    const ready = v.kind === 'review' || v.kind === 'browser' || binding?.setupState === 'ready'
+                    const ready =
+                      v.kind === 'review' ||
+                      v.kind === 'browser' ||
+                      v.kind === 'screen' ||
+                      binding?.setupState === 'ready'
                     return (
                       <div
                         key={v.id}
@@ -599,6 +591,7 @@ export const TaskPane = memo(function TaskPane({
                               )}
                               {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                               {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
+                              {v.kind === 'screen' && <ScreenView taskId={taskId} screen={v.screen} visible={shown} />}
                               {v.kind === 'git' && binding && (
                                 <GitDetailsView taskId={workspaceId} view={v} binding={binding} />
                               )}
@@ -914,7 +907,11 @@ function FileTab({
         onClick={activate}
         onAuxClick={(event) => event.button === 1 && close([view])}
       >
-        <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
+        {view.kind === 'screen' ? (
+          <ScreenIcon screen={view.screen} />
+        ) : (
+          <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
+        )}
         {view.kind === 'terminal' ? (
           <span className="tab-title truncate">
             {view.title ?? (view.repoId ? repoName(view.repoId) : t('Workspace'))}
@@ -922,7 +919,7 @@ function FileTab({
             {(terminalGroup?.terminalIds.length ?? 0) > 1 ? ` · ${terminalGroup!.terminalIds.length}` : ''}
           </span>
         ) : (
-          <ViewLabel view={view} all={tabs} repoName={repoName} />
+          <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
         )}
         {ws.dirty[view.id] && (
           <span
@@ -960,16 +957,39 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
 
+function ScreenIcon({ screen }: { screen: ThreadScreen }) {
+  return screen === 'device' ? <Smartphone size={13} className="kind" /> : <Monitor size={13} className="kind" />
+}
+
+/** The test device, with its model once the thread's device has been read. */
+function DeviceLabel({ taskId }: { taskId: string }) {
+  useLanguage()
+  const { id: host } = useHost()
+  const model = useDeviceName(host, taskId)
+  return (
+    <>
+      {t('Test device')}
+      {model && (
+        <span className="tab-repo text-muted-foreground text-caption" title={model}>
+          {model}
+        </span>
+      )}
+    </>
+  )
+}
+
 function basename(p: string): string {
   return p.split('/').pop() || p
 }
 
 /** File name, plus the repository when another open file has the same name. */
 function ViewLabel({
+  taskId,
   view: v,
   all,
   repoName,
 }: {
+  taskId: string
   view: ViewDescriptor
   all: ViewDescriptor[]
   repoName: (repoId?: string) => string
@@ -980,6 +1000,7 @@ function ViewLabel({
   if (v.kind === 'artifact') return <>{v.title}</>
   if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
+  if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review')
     return (
       <>

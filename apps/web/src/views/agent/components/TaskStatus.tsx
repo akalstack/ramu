@@ -4,8 +4,7 @@ import { Bot, CircleCheck, CircleSlash, CircleX, Clock, SquareTerminal } from '@
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { providerName } from '../../../chat/AgentControls'
 import type { AgentTask } from '@ramu/shared/types'
-import { helperRole } from '@ramu/shared/chat/helperPresentation'
-import { effortDisplayName, modelDisplayName } from '../../../models/ModelSets'
+import { helperModelLabel, helperRole } from '@ramu/shared/chat/helperPresentation'
 import { formatDuration } from '../lib/format'
 import { ThreadProvider } from '../lib/threadAgents'
 
@@ -43,6 +42,15 @@ export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentTyp
   )
 }
 
+/** The model and effort a helper runs on, muted beside its name; nothing while its provider has not said. */
+export function ModelTag({ task }: { task: Pick<AgentTask, 'name' | 'model' | 'effort'> }) {
+  useLanguage()
+  const label = helperModelLabel(task, t)
+  return label ? (
+    <span className="min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground">{label}</span>
+  ) : null
+}
+
 /** A helper's tile: its model's logo, a terminal for a background command, or a generic agent. */
 export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'provider'> }) {
   const threadProvider = useContext(ThreadProvider)
@@ -63,9 +71,6 @@ export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'prov
   )
 }
 
-/** A helper named for its model (Sonnet 5.5 for `sonnet`) need not name the model again. */
-const namesModel = (name: string, model: string) => name.toLowerCase().includes(modelDisplayName(model).toLowerCase())
-
 /** Where and on what it runs, and for how long: no tool or token counts, as the thread's own turns show none. */
 export function taskMeta(task: AgentTask, status: AgentTask['status']): string {
   const duration =
@@ -74,10 +79,8 @@ export function taskMeta(task: AgentTask, status: AgentTask['status']): string {
       ? (task.endedAt ?? Date.now()) - task.startedAt
       : undefined)
   return [
-    task.provider
-      ? `${providerName(task.provider)}${task.model && !namesModel(task.name, task.model) ? ` · ${modelDisplayName(task.model)}` : ''}`
-      : undefined,
-    task.effort ? effortDisplayName(task.effort, task.provider ?? 'claude-code') : undefined,
+    task.provider ? providerName(task.provider) : undefined,
+    helperModelLabel(task, t),
     task.background ? t('Background') : undefined,
     duration ? formatDuration(duration) : undefined,
   ]

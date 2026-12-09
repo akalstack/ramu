@@ -102,26 +102,6 @@ describe('theme library', () => {
     themes.applyTheme(target, DEFAULT_THEME, 'light')
     expect(target.values.size).toBe(0)
   })
-
-  it('picks a plugin’s theme, and falls back to Ramu Default once the plugin no longer offers it', () => {
-    const night = {
-      theme: custom({ id: 'render--night', name: 'Night' }),
-      pluginId: 'p1',
-      plugin: 'render',
-      digest: 'd',
-    }
-    themes.adoptPluginThemes([night])
-    themes.selectTheme('render--night')
-    expect(themes.selectedTheme().name).toBe('Night')
-    expect(themes.themeLibrary()).toEqual([])
-    themes.adoptPluginThemes([])
-    expect(themes.selectedTheme().id).toBe('ramu-default')
-    // A theme the person kept stays selected whatever the plugins offer.
-    themes.keepTheme(custom())
-    themes.adoptPluginThemes([night])
-    themes.adoptPluginThemes([])
-    expect(themes.selectedTheme().id).toBe('calm')
-  })
 })
 
 describe('trying before saving', () => {

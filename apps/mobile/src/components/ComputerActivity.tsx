@@ -41,6 +41,7 @@ import {
 } from './ViewerChrome'
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
+  blockedInputNotice,
   isTestDevice,
   readThreadScreens,
   testDeviceScreen,
@@ -56,6 +57,7 @@ const label = computerControllerLabel
 const ORIGIN = { x: 0, y: 0 }
 /** Two taps this close in time and place double-click. */
 const DOUBLE_TAP_MS = 350
+const BLOCKED_NOTICE_MS = 5000
 /** Scrolling sends at most this often while the finger moves, so a drag feels live without flooding the host. */
 const SCROLL_EVERY_MS = 90
 /** A touch that moves less than this many points is a tap, not a gesture. */
@@ -137,6 +139,16 @@ function ComputerViewer({
   // first one, so there is no Take control step.
   const free = !viewOnly && current.controller.kind === 'none' && store.mayUse(chat.computerId, 'computer')
   const human = inControl || free
+  // A tap on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
+  const [blocked, setBlocked] = useState(false)
+  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const showBlocked = () => {
+    setBlocked(true)
+    clearTimeout(blockedTimer.current)
+    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
+  }
+  useEffect(() => () => clearTimeout(blockedTimer.current), [])
+  const blockedNotice = blocked && !human ? blockedInputNotice(current, viewOnly) : null
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'))
     return () => subscription.remove()
@@ -276,8 +288,8 @@ function ComputerViewer({
   const typed = useRef<Promise<void>>(Promise.resolve())
   // One surface handles every touch: tap clicks, a double tap double-clicks, a held touch right-clicks, a drag scrolls,
   // hold-then-drag drags, and two fingers pinch or move the zoomed picture. Watching, one finger moves a zoomed picture.
-  const latest = useRef({ human, surface, area, view, send, followFocus })
-  latest.current = { human, surface, area, view, send, followFocus }
+  const latest = useRef({ human, surface, area, view, send, followFocus, showBlocked })
+  latest.current = { human, surface, area, view, send, followFocus, showBlocked }
   type Touch = {
     start: { x: number; y: number }
     mode: 'pending' | 'hold' | 'scroll' | 'drag' | 'pan' | 'pinch'
@@ -355,6 +367,7 @@ function ComputerViewer({
         if (!current) return
         clearTimeout(current.timer)
         const { human, surface, area, view, send } = latest.current
+        if (!human && current.mode === 'pending') return latest.current.showBlocked()
         if (!human || !surface || current.mode === 'pinch' || current.mode === 'pan') return
         const rect = screenRect(area, surface, view.zoom, view.pan)
         const from = screenPoint(current.start, rect, surface)
@@ -531,6 +544,22 @@ function ComputerViewer({
               onPress={() => void act(() => io.current.invoke(chat.computerId, 'computer.approveHandoff', taskId))}
             />
           </View>
+        </ViewerBanner>
+      ) : null}
+      {blockedNotice ? (
+        <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
+          <T size={font.control}>{t(blockedNotice)}</T>
+          {store.mayUse(chat.computerId, 'computer') && !asked ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Button
+                title={t('Take over')}
+                onPress={() => {
+                  setBlocked(false)
+                  takeControl()
+                }}
+              />
+            </View>
+          ) : null}
         </ViewerBanner>
       ) : null}
       {!viewOnly && showsLocalInputLimit(current) ? (

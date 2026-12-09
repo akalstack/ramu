@@ -20,10 +20,7 @@ import { helperActive, helperGroups, holdsTurn } from '@ramu/shared/chat/helperP
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
-import { isMainChat } from '@ramu/shared/workThreads'
-import { NewThreadMenu } from '../work/NewThreadMenu'
 import { focusComposer } from '../composer/ComposerInput'
-import { MainChatBrief, RamuStart } from '../ramu/RamuStart'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { revealFound, revealQuote } from '../lib/revealFound'
 import { quoteRange } from '../lib/quoteRange'
@@ -47,7 +44,6 @@ import { GoalLimitNote } from '../chat/GoalBar'
 import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
-import { useClearChat } from '../ramu/clearChat'
 import { goalChanges, waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -212,15 +208,12 @@ function subscribePageVisibility(changed: () => void) {
 
 export const AgentView = memo(function AgentView({
   view,
-  ramuChat = false,
   history,
   visible = true,
   opening,
   onOpeningLanded,
 }: {
   view: AgentViewDesc
-  /** Ramu's chat, whose message box also lists running threads to message directly. */
-  ramuChat?: boolean
   history?: React.ReactNode
   visible?: boolean
   /** The first message of a thread New thread just started, drawn where it will stay until the host's copy arrives. */
@@ -386,7 +379,7 @@ export const AgentView = memo(function AgentView({
   const allTasks = useMemo(() => latestTasks(events), [events])
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
-  const composerHelpers = useMemo(() => ({ compact: compacts, newSession: ramuChat }), [compacts, ramuChat])
+  const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
   const { dock, openAgent, openAside, asides, panelOpen, setOpenAgent, setOpenAside, toggleAside } = useSidePanels({
     sessionId: view.sessionId,
     root,
@@ -421,9 +414,8 @@ export const AgentView = memo(function AgentView({
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
-  // Ramu's chat and its topics use no goals: a goal one set before shows nowhere, and follow-ups take its place. Any
-  // thread that waits on threads it started shows its follow-ups the same way.
-  const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt && !ramuChat ? goal : null
+  // A thread that waits on threads it started shows its follow-ups beside its goal.
+  const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   const followUps = thread?.followUps ?? []
   // The inspector (Goal, Checks, Changes) starts closed and then stays as the person left it, on this device.
   const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem(INSPECTOR_KEY) === 'open')
@@ -435,12 +427,11 @@ export const AgentView = memo(function AgentView({
     })
   }, [])
   useEffect(() => {
-    // Ramu's chat has no inspector; over a topic the topic's header takes the key for its details.
-    if (!visible || ramuChat) return
+    if (!visible) return
     const toggle = () => toggleInspector()
     window.addEventListener('ramu:toggle-inspector', toggle)
     return () => window.removeEventListener('ramu:toggle-inspector', toggle)
-  }, [visible, ramuChat, toggleInspector])
+  }, [visible, toggleInspector])
   const reviewChanges = useReviewChanges(view.sessionId, session?.taskId)
   useReviewShortcut(reviewChanges, visible)
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])
@@ -644,10 +635,6 @@ export const AgentView = memo(function AgentView({
     if (working) setInterrupted(false)
   }, [working])
   const ws = useWorkspaceActions()
-  const clearing = useClearChat()
-  // The main chat starts threads with the same New thread as Work; a topic's header has its own.
-  const chatTask = ramuChat && session?.taskId ? ws.task(session.taskId) : undefined
-  const mainChat = !!chatTask && isMainChat(chatTask)
   // A goal blocked only on the threads it started has nothing for the person to answer, so its bar says so quietly.
   const goalWaitsOnThreads = useMemo(
     () =>
@@ -868,24 +855,6 @@ export const AgentView = memo(function AgentView({
       if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
       if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
       setMcpOpen(true)
-      return
-    }
-    // In Ramu's chat, "/new" starts a new session in the same chat; the next message carries the last few exchanges.
-    if (ramuChat && submitted.trim() === '/new') {
-      const consumed = consume()
-      if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
-      if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
-      // Without a session yet the next message starts a new one anyway.
-      if (session)
-        void host.invoke('ramuChat.startFresh', session.taskId).catch((error) => notifyError(errorText(error), 'Ramu'))
-      return
-    }
-    // In Ramu's chat, "/clear" asks to clear the conversation; elsewhere it only empties the draft as it is chosen.
-    if (ramuChat && session && !session.parentId && /^\/clear$/i.test(submitted.trim())) {
-      const consumed = consume()
-      if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
-      if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
-      clearing.ask({ taskId: session.taskId })
       return
     }
     const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(submitted.trim())
@@ -1283,7 +1252,7 @@ export const AgentView = memo(function AgentView({
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
   const loadState = conversationLoad({
-    shown: transcriptRows.length > 0 || (ramuChat && !hydrating && !!session),
+    shown: transcriptRows.length > 0,
     loading: hydrating,
     connecting: hostConnecting,
     offline: hostOffline && !hostConnecting,
@@ -1331,7 +1300,6 @@ export const AgentView = memo(function AgentView({
           <AgentHeader
             history={history}
             sessionId={view.sessionId}
-            state={session?.state}
             pendingQuestionCount={pendingQuestions.length}
             showQuestions={showQuestions}
             onToggleQuestions={() => setShowQuestions((open) => !open)}
@@ -1349,14 +1317,9 @@ export const AgentView = memo(function AgentView({
             continuing={continuing}
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
-            bare={ramuChat}
-            newThread={mainChat && <NewThreadMenu />}
             inspectorOpen={inspectorOpen}
-            onToggleInspector={ramuChat ? undefined : () => toggleInspector()}
-            goal={
-              liveGoal &&
-              !ramuChat && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />
-            }
+            onToggleInspector={() => toggleInspector()}
+            goal={liveGoal && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />}
             onMakePage={() =>
               void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
             }
@@ -1369,7 +1332,6 @@ export const AgentView = memo(function AgentView({
           />
           <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
             <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
-              {clearing.dialog}
               {mcpOpen && (
                 <McpStatusDialog
                   key={`${host.id}:${view.sessionId}:${session?.provider}`}
@@ -1427,23 +1389,19 @@ export const AgentView = memo(function AgentView({
                           key={chatKey}
                           rows={transcriptRows}
                           header={
-                            ramuChat && session && hiddenTurns === 0 ? (
-                              <MainChatBrief taskId={session.taskId} />
-                            ) : (
-                              hiddenTurns > 0 && (
-                                <div className="pb-2">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="mx-auto flex text-muted-foreground"
-                                    onClick={showEarlierTurns}
-                                  >
-                                    {hiddenTurns === 1
-                                      ? translate('Show 1 earlier turn')
-                                      : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                  </Button>
-                                </div>
-                              )
+                            hiddenTurns > 0 && (
+                              <div className="pb-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="mx-auto flex text-muted-foreground"
+                                  onClick={showEarlierTurns}
+                                >
+                                  {hiddenTurns === 1
+                                    ? translate('Show 1 earlier turn')
+                                    : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                </Button>
+                              </div>
                             )
                           }
                           initial={
@@ -1459,15 +1417,6 @@ export const AgentView = memo(function AgentView({
                           working={working}
                           scrollToEnd={scrollToEnd}
                           onViewport={attach}
-                        />
-                      ) : ramuChat && !hydrating && session ? (
-                        // An empty Ramu chat says what is going on and offers things to ask, put in the box to send.
-                        <RamuStart
-                          taskId={session.taskId}
-                          onPrompt={(text) => {
-                            draft.set(text)
-                            requestAnimationFrame(() => focusComposer(root.current, Number.MAX_SAFE_INTEGER))
-                          }}
                         />
                       ) : (
                         <ConversationState
@@ -1766,8 +1715,6 @@ export const AgentView = memo(function AgentView({
                         onShowQuote={showQuote}
                         onArrowUpEmpty={editing || viewOnly ? undefined : editLast}
                         chat
-                        goals={!ramuChat}
-                        threadMentions={ramuChat}
                         helpers={composerHelpers}
                         onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
                         onAlternateSubmit={
@@ -1784,11 +1731,9 @@ export const AgentView = memo(function AgentView({
                               ? translate('Message · sends when {0} is back', { 0: hostName })
                               : limitView
                                 ? limitPlaceholder(limitView, autoResume.effective.value)
-                                : ramuChat
-                                  ? translate('Ask Ramu')
-                                  : live || busyAgent
-                                    ? translate('Reply to the agent')
-                                    : translate('Message the agent')
+                                : live || busyAgent
+                                  ? translate('Reply to the agent')
+                                  : translate('Message the agent')
                         }
                         actions={
                           compactOffer !== null && (
@@ -1880,7 +1825,7 @@ export const AgentView = memo(function AgentView({
                 />
               )}
             </div>
-            {inspectorOpen && !panelOpen && !ramuChat && (
+            {inspectorOpen && !panelOpen && (
               <ThreadInspector
                 sessionId={view.sessionId}
                 taskId={session?.taskId}

@@ -16,7 +16,14 @@ import type {
   McpConnection,
   ReasoningEffort,
 } from '@ramu/shared/types'
-import { ResumeUnavailable, TurnEnded, type AgentRunner, type AgentRunnerFactory } from '../agent/agentRunner'
+import {
+  ResumeUnavailable,
+  TurnEnded,
+  type AgentRunner,
+  type AgentRunnerFactory,
+  type NativeGoalControl,
+} from '../agent/agentRunner'
+import { GoalReports } from '../agent/nativeGoals'
 import { attachmentPrompt } from '../attachments'
 import { providerEnvironment } from './providerBinaries'
 import { storedCursorKey } from './cursorAuth'
@@ -194,6 +201,28 @@ export class CursorSession implements AgentRunner {
   private lastKind: 'text' | 'thinking' | 'tool' | undefined
   private tools = 0
   private tokens: TurnTokens | null = null
+  private readonly goalReports = new GoalReports()
+  /** The objective of a run Cursor's own `/goal` loop drives; it reports nothing else, so the run's end is the verdict. */
+  private goalRun?: string
+  /**
+   * Cursor's own `/goal`, sent as a slash command. Its loop has known faults (no end, cleared goals returning, runs
+   * ending early through the SDK), so Ramu uses it only when the person turns it on, and judges the result itself.
+   */
+  readonly goal: NativeGoalControl = {
+    set: async ({ objective, active }) => {
+      if (!active) return
+      this.goalRun = objective
+      this.goalReports.send({ objective, status: 'active' })
+      await this.send(`/goal ${objective.replace(/\s+/g, ' ').trim()}`)
+    },
+    clear: async () => {
+      if (!this.goalRun) return
+      this.goalRun = undefined
+      this.goalReports.send(null)
+      if (this.active) await this.interrupt()
+    },
+    onReport: (listener) => this.goalReports.add(listener),
+  }
 
   constructor(
     private scope: AgentScope,
@@ -346,6 +375,9 @@ export class CursorSession implements AgentRunner {
     if (match?.confidence === 'high')
       this.emit({ kind: 'usage', readings: [limitedReading(this.settings, failed ?? reply)] })
     const tokens = this.tokens ?? cursorTurnTokens(result?.usage)
+    const goal = this.goalRun
+    this.goalRun = undefined
+    if (goal) this.goalReports.send({ objective: goal, status: failed || cancelled || match ? 'paused' : 'complete' })
     this.emit(
       {
         kind: 'result',
@@ -459,6 +491,7 @@ export class CursorSession implements AgentRunner {
         name: String(args.description || prompt.split('\n')[0]!.slice(0, 80) || 'Sub-agent'),
         ...(type && type.kind && type.kind !== 'unspecified' ? { agentType: String(type.name ?? type.kind) } : {}),
         ...(prompt ? { prompt } : {}),
+        ...(typeof args.model === 'string' && args.model ? { model: args.model } : {}),
         status: message.status === 'running' ? 'running' : message.status === 'error' ? 'failed' : 'completed',
         ...(report ? { summary: report } : {}),
       })

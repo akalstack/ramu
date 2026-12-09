@@ -7,8 +7,6 @@ import { useGlobalSearchParams, useRouter } from 'expo-router'
 import { Bell, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { homeRoute } from '../runtime/ramuHosts'
-import { EVERYTHING } from '../runtime/ramuTopics'
 import { isThreadViewed } from '../runtime/threadViewing'
 import { Glass } from './Glass'
 import { T, tap } from './ui'
@@ -42,7 +40,7 @@ export function NoticeBanner() {
     opacity: slide.value,
     transform: [{ translateY: reduced ? 0 : interpolate(slide.value, [0, 1], [-24, 0]) }],
   }))
-  // In front already: a pushed thread, or one of Ramu's chats, which has no `id` in its route.
+  // In front already: the thread on screen, or one viewed elsewhere in the app.
   const noticeSession = notice && store.chats.find((chat) => chat.id === notice.chatId)?.sessionId
   const viewing = Boolean(
     notice && (openChat === notice.chatId || (noticeSession && isThreadViewed(notice.computerId, noticeSession))),
@@ -76,8 +74,7 @@ export function NoticeBanner() {
     store.select(shown.computerId)
     store.acknowledge(shown.chatId)
     store.dismissNotification(store.notifications.findIndex((n) => keyOf(n) === keyOf(shown)))
-    const chat = store.chats.find((entry) => entry.id === shown.chatId)
-    router.push(chat ? homeRoute(chat, EVERYTHING) : { pathname: '/chat/[id]', params: { id: shown.chatId } })
+    router.push({ pathname: '/chat/[id]', params: { id: shown.chatId } })
   }
   const computer = store.computers.find((pc) => pc.id === shown.computerId)?.name
   return (

@@ -1,6 +1,7 @@
 import type { BranchChoice, BranchNamingIntent } from '../workspaceDefaults'
 import type { ChatGoal } from './goal'
 import type { WorkModel } from '../providers/workModel'
+import type { SkillHelper } from './intelligence'
 import type { AgentProvider, AgentSessionState, AgentSettings, ThreadHelperSummary, ThreadInputSummary } from './agent'
 export type CheckoutMode = 'current' | 'worktree'
 
@@ -222,10 +223,6 @@ export interface Task {
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's "Working for" reads from it. */
   turnStartedAt?: number | null
-  /** This host's Ramu chat or one of its topics, which are not listed with threads. */
-  kind?: 'ramu-chat' | null
-  /** The topic this thread works in, or for a topic's own chat the topic itself; absent for the main chat's threads. */
-  topic?: TaskTopic
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
   /** The channel whose **Can ask** sender asked for this thread; absent for every other thread. */
@@ -236,11 +233,11 @@ export interface Task {
    */
   startedFrom?: ThreadOrigin | null
   /**
-   * Ramu's chat or its topics following this thread after messaging it, though they did not start it: its reports go to
-   * them too. Absent when none follows it.
+   * Threads following this thread after messaging it, though they did not start it: its reports go to them too. Absent
+   * when none follows it.
    */
   followedBy?: { taskId: string; title: string }[]
-  /** Ramu's chat or a topic: the follow-ups it waits on, oldest first; empty when it waits on none. */
+  /** The follow-ups this thread waits on, oldest first; empty when it waits on none. */
   followUps?: ChatFollowUp[]
   /**
    * The thread this one reports its outcome to (the chat or thread that started or follows it), while that one is still
@@ -258,8 +255,8 @@ export interface Task {
 }
 
 /**
- * A note Ramu's chat (or a topic) left itself for when each of `threadIds` has sent its final report; the report that
- * completes the set carries it, waking the chat once. `reported` lists the threads that already have.
+ * A note a thread left itself for when each of `threadIds` has sent its final report; the report that completes the
+ * set carries it, waking the thread once. `reported` lists the threads that already have.
  */
 export interface ChatFollowUp {
   id: string
@@ -269,86 +266,15 @@ export interface ChatFollowUp {
   createdAt: number
 }
 
-/** A topic by its id on the thread's host and its title. */
-export interface TaskTopic {
-  id: string
-  title: string
-}
-
-/** A project a topic is about: one on this host, or on a linked host it names. */
-export interface TopicProject {
-  id: string
-  name: string
-  host?: string
-}
-
-/** A chat-app conversation bound to a topic: a thread or forum topic Ramu opened, or a whole group. */
-export interface TopicChannelBinding {
-  channelId: string
-  conversationId: string
-  /** The thread or forum topic inside the conversation; empty for a whole group. */
-  thread: string
-  /** The group's or thread's name, as the chat app gave it. */
-  name: string
-  /** Where the person opens it, when the app gives a link. */
-  link?: string
-}
-
-/**
- * A topic chat beside Ramu's chat on one host: a chat with all of Ramu's chat abilities whose context is its topic and
- * projects, and which lists and reports on its own threads only.
- */
-export interface RamuTopic {
-  id: string
-  /** Its own chat, made like Ramu's chat. */
-  taskId: string
-  title: string
-  projects: TopicProject[]
-  createdAt: number
-  closedAt: number | null
-  /** The threads it started or that were moved into it. */
-  threadIds: string[]
-  /** Chat-app conversations whose owner messages go to it. */
-  channels: TopicChannelBinding[]
-  /** What its chat is told about the subject, beside the title and projects; its first project is its default. */
-  instructions?: string
-  /** A short emoji or symbol shown beside its title. */
-  icon?: string
-  /** The model its chat runs on; absent runs on the main chat's. */
-  model?: TopicModel
-  /** The folder the person put it in, in Ramu's list; absent leaves it at the top level. */
-  folderId?: string
-}
-
-/** A folder in Ramu's list that holds topics the person dragged or put there; it has no chat of its own. */
-export interface TopicFolder {
-  id: string
-  title: string
-}
-
-/**
- * How the person arranged Ramu's list: folders in order, and topics in order with the folder each is in. Topics left
- * out keep their place; their order and folder are unchanged.
- */
-export interface TopicLayout {
-  folderIds: string[]
-  topics: { id: string; folderId: string | null }[]
-}
-
-/** A topic's own model: a provider and a model of it (empty for the provider's default). */
-export interface TopicModel {
-  provider: import('./agent').AgentProvider
-  model: string
-}
-
-/** Bounds of a topic's settings, checked by the host and the settings sheet alike. */
-export const TOPIC_INSTRUCTIONS_MAX = 4000
-export const TOPIC_ICON_MAX = 8
-
 /** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */
 export interface TaskChannel {
   id: string
   name: string
+  /**
+   * The owner's direct-message thread with the app, kept while the app is linked: it can't be done, archived or
+   * deleted, and `/clear` starts it over. A group's, Slack thread's or forum topic's thread is an ordinary one.
+   */
+  kept?: true
 }
 
 export interface ThreadOrigin {
@@ -481,7 +407,8 @@ export type SaveResult = { ok: true; hash: string } | { ok: false; reason: 'chan
 export const NO_PROJECT = 'no-project'
 /** New thread's Auto choice: no project yet; the first prompt picks one. Never stored on a thread. */
 export const AUTO_PROJECT = 'auto-project'
-export interface SkillInfo {
+/** A skill a thread can use; its `SkillHelper` fields say how it runs when a message names it with `@name`. */
+export interface SkillInfo extends SkillHelper {
   name: string
   description: string
   path: string
@@ -504,17 +431,6 @@ export interface FileContext {
   diff?: { staged: boolean | 'all'; oid?: string; stash?: boolean }
   source: 'tab' | 'mention'
 }
-
-/** This host's Ramu chat: its thread and the Ramu folder it works in. */
-export interface RamuChatInfo {
-  taskId: string
-  folder: string
-  /** The name the person gave the main chat; absent while it has its default name. */
-  name?: string
-}
-
-/** What clearing a chat did: nothing when it had no conversation yet, else the archived thread that keeps it. */
-export type RamuChatCleared = { cleared: false } | { cleared: true; archiveTaskId: string }
 
 /** A chore step the host can undo: files moved to the trash, or originals copied before a change. */
 export interface ChoreStep {

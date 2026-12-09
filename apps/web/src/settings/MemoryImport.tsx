@@ -316,7 +316,7 @@ function ImportSkill({ invoke }: { invoke: SettingsInvoke }) {
               { '0': IMPORT_SKILL.name },
             )
           : state === 'off'
-            ? t('The {0} skill is turned off. Turn it on in Settings → Connectors and skills → Skills to use it.', {
+            ? t('The {0} skill is turned off. Turn it on in Customize → Skills to use it.', {
                 '0': IMPORT_SKILL.name,
               })
             : t(

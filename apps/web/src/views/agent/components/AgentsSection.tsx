@@ -8,7 +8,7 @@ import type { AgentTask } from '@ramu/shared/types'
 import { helperActive, helperRoster, helperStatusLabel } from '@ramu/shared/chat/helperPresentation'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'
-import { RoleTag } from './TaskStatus'
+import { ModelTag, RoleTag } from './TaskStatus'
 import { ThreadProvider } from '../lib/threadAgents'
 
 /**
@@ -33,7 +33,7 @@ export function AgentsSection({
   const [showEarlier, setShowEarlier] = useState(false)
   const threadProvider = useContext(ThreadProvider)
   const roster = helperRoster(agents)
-  // One 36px row per agent: logo, name and tag, its state as a muted word at the end, then Stop on the same line. The
+  // One 36px row per agent: logo, name and tag, the model and effort it runs on when known, its state as a muted word at the end, then Stop on the same line. The
   // row's fill is drawn by the list item so Stop sits inside it instead of beside a card.
   const row = (task: AgentTask) => (
     <li
@@ -48,6 +48,7 @@ export function AgentsSection({
         <HelperLogo provider={task.provider ?? threadProvider} />
         <span className="min-w-0 flex-[0_1_auto] truncate text-foreground">{task.name}</span>
         <RoleTag task={task} />
+        <ModelTag task={task} />
         <span className="ml-auto flex-none text-caption text-muted-foreground tabular-nums">
           <ActivityText active={helperActive(task)}>{t(helperStatusLabel(task))}</ActivityText>
         </span>

@@ -46,6 +46,21 @@ const models = {
     },
   ],
 }
+it('loads a settings file saved with abilities, leaving them out of the preferences', () => {
+  const { store, warn } = fixture({
+    editorFontSize: 15,
+    abilities: {
+      choices: { image_generation: { media: 'gemini' }, web_search: 'off' },
+      autoMcp: { model_3d: { connectionId: 'c1', tool: 'make' } },
+      askBeforeOtherProvider: true,
+    },
+  })
+  const preferences = store.preferences()
+  expect(preferences.editorFontSize).toBe(15)
+  expect(preferences).not.toHaveProperty('abilities')
+  expect(warn).not.toHaveBeenCalled()
+})
+
 watched('defaults new browser installs to integrated and preserves explicit provider choices', () => {
   expect(fixture().store.preferences().agentBrowser?.agentBrowser).toBe('integrated')
   expect(

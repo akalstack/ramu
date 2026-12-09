@@ -23,7 +23,8 @@ import { Attachments } from '../../../composer/Attachments'
 import { answerChoices, answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { visibleText } from '../lib/messages'
-import { ThreadAgents } from '../lib/threadAgents'
+import { ThreadAgents, ThreadProvider } from '../lib/threadAgents'
+import { ProviderIcon } from '../../../models/ProviderIcon'
 import { HelperIcon, RoleTag, TaskStatusIcon } from './TaskStatus'
 import { REPORT_STATUS } from '@ramu/shared/chat/helperPresentation'
 import { MessageTime } from './MessageTime'
@@ -33,7 +34,6 @@ export { UserBubble } from '../../../chat/UserBubble'
 import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { MessageActions } from './MessageActions'
-import { MoveToTopicButton } from '../../../ramu/MoveToTopic'
 import { AnsweredNote } from './AnsweredNote'
 import { useSentRise } from '../../../chat/ChatMotion'
 import { CARET_CLASS, ICON_BUTTON_CLASS } from '../styles'
@@ -73,24 +73,17 @@ function UserMessageActions({
   event: e,
   text,
   latest,
-  taskId,
-  sessionId,
-  seq,
   onEdit,
 }: {
   event: Extract<AgentEvent, { kind: 'user' }>
   text: string
   latest: boolean
-  taskId?: string
-  sessionId?: string
-  seq?: number
   onEdit?: (text: string, attachments: Attachment[]) => void
 }) {
   return (
     <MessageActions latest={latest} className="mt-0.5 mr-1">
       <MessageTime at={e.at} />
       <CopyButton text={text} />
-      <MoveToTopicButton taskId={taskId} sessionId={sessionId} seq={seq} text={text} />
       {onEdit && (
         <Button
           variant="ghost"
@@ -134,8 +127,6 @@ function UserShell({
 export function UserMessage({
   event: e,
   taskId,
-  sessionId,
-  seq,
   latest,
   askedQuestions,
   editor,
@@ -144,9 +135,6 @@ export function UserMessage({
 }: {
   event: Extract<AgentEvent, { kind: 'user' }>
   taskId?: string
-  sessionId?: string
-  /** The message's place in its session, for Move to a topic. */
-  seq?: number
   latest: boolean
   /** What each question request asked, so answers show the choices they were picked from. */
   askedQuestions?: Map<string, AgentQuestion[]>
@@ -263,7 +251,7 @@ export function UserMessage({
       header={
         relay ? (
           <>
-            <Bot size={12} />
+            <RelayIcon name={relay.name} address={relay.address} />
             {translate('To ')}
             {relay.name}
           </>
@@ -301,15 +289,7 @@ export function UserMessage({
           ))}
         </div>
       )}
-      <UserMessageActions
-        event={e}
-        text={text}
-        latest={latest}
-        taskId={taskId}
-        sessionId={sessionId}
-        seq={seq}
-        onEdit={onEdit}
-      />
+      <UserMessageActions event={e} text={text} latest={latest} onEdit={onEdit} />
     </UserShell>
   )
 }
@@ -318,6 +298,15 @@ const REPORT_ICON: Record<string, AgentTask['status'] | undefined> = {
   finished: 'completed',
   failed: 'failed',
   stopped: 'stopped',
+}
+
+/** The logo of the helper a relayed message went to: the same mark its row and report show. */
+function RelayIcon({ name, address }: { name: string; address: string }) {
+  const agents = useContext(ThreadAgents)
+  const threadProvider = useContext(ThreadProvider)
+  const agent = agents.findLast((task) => task.address === address || task.agentId === address || task.name === name)
+  const provider = agent?.provider ?? threadProvider
+  return provider ? <ProviderIcon provider={provider} size={12} /> : <Bot size={12} />
 }
 
 /**

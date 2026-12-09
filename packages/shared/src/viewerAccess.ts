@@ -8,18 +8,12 @@ const viewerMethods = new Set([
   'host.name',
   'agent.all',
   'agent.list',
-  // The morning brief and the threads cleanup holds name only threads a viewer can already list.
-  'threads.brief',
+  // The threads cleanup holds name only threads a viewer can already list.
   'threads.held',
   // A thread's card names only what a viewer can already read in that thread.
   'threads.card',
   // A split card names only threads, projects and pull requests a viewer can already list.
   'threads.split',
-  // Topics name only threads and projects a viewer can already list; which thread an offer started, likewise.
-  'ramuChat.topics',
-  // A folder is only a name the person grouped topics under.
-  'ramuChat.topicFolders',
-  'ramuChat.offerState',
   'agent.get',
   'agent.events',
   'agent.tail',
@@ -70,14 +64,11 @@ const viewerMethods = new Set([
   'tasks.list',
   'tasks.olderDone',
   'tasks.get',
-  // Which chore steps a thread can undo, without undoing them.
-  'chores.steps',
   'tasks.bindings',
   'workspaces.list',
   'ui.get',
   'notices.list',
   'activity.status',
-  'abilities.checks',
   'usage.get',
   'usage.accounts',
   'usage.activity',

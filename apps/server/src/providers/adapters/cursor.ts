@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { defineAdapter, LONG_CONTEXT_TOKENS, selfUpdate } from '../adapter'
+import { defineAdapter, selfUpdate } from '../adapter'
 import { loadCursorSdk } from '../cursor'
 import { storedCursorKey } from '../cursorAuth'
 
@@ -82,14 +82,6 @@ export const cursorAdapter = defineAdapter({
     }
   },
   loginArgs: null,
-  // Its agent searches the web and reads images itself; each is checked with a sample before it is offered.
-  native: {
-    abilities: [
-      { ability: 'web_search', via: { tool: 'web_search' } },
-      { ability: 'long_context', via: { contextWindow: LONG_CONTEXT_TOKENS } },
-      { ability: 'vision', via: { input: 'image' } },
-    ],
-  },
   // Each account saves its own login file; the default account uses the SDK's own location.
   async signIn({ env }) {
     const { Cursor, FileCredentialStore } = await loadCursorSdk()

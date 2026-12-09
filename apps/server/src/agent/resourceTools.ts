@@ -15,14 +15,13 @@ import {
 } from '@ramu/shared/resources'
 import type { ThreadServer } from '@ramu/shared/servers'
 import { NO_PROJECT, type AgentSessionInfo, type Task } from '@ramu/shared/types'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import { z } from 'zod'
 
 export const RESOURCES_GUIDE = `resources_status shows what Ramu's work uses on each host you can reach: memory, CPU, room for agents and who waits for it (with what it needs), Ramu's own total, idle agents and the heaviest threads. Pass detail or a threadId for each thread's processes and dev servers. resources_free stops an idle agent, a thread's dev servers, a process resources_status listed, or every idle agent. It never touches processes Ramu did not start, and a working turn stops only after the person approves.`
 
-const STATUS_DESCRIPTION = `What Ramu's work uses on the hosts you can reach, for questions such as "why is this thread waiting for room?" or "what is eating memory?". Each host has memory and CPU, room (how many agents may run, what takes it, and the threads waiting with why and what they need), Ramu's own total, idle agents (their memory is freed by stopping them; each starts again with its thread's next message) and the heaviest threads. Ramu's chat sees every thread on its host; another thread sees itself, the threads it started or that started it, and its project's threads, with the rest added up. Other hosts show only the threads this host started there. Pass detail true, or a threadId, for each thread's processes (kind and id) and dev servers (pid and port), which resources_free takes. Disk space is storage_status's. Read-only.`
+const STATUS_DESCRIPTION = `What Ramu's work uses on the hosts you can reach, for questions such as "why is this thread waiting for room?" or "what is eating memory?". Each host has memory and CPU, room (how many agents may run, what takes it, and the threads waiting with why and what they need), Ramu's own total, idle agents (their memory is freed by stopping them; each starts again with its thread's next message) and the heaviest threads. A thread sees every thread on its host; a read-only thread sees itself, the threads it started or that started it, and its project's threads, with the rest added up. Other hosts show only the threads this host started there. Pass detail true, or a threadId, for each thread's processes (kind and id) and dev servers (pid and port), which resources_free takes. Disk space is storage_status's. Read-only.`
 
-const FREE_DESCRIPTION = `Free memory and processor on this host by stopping what Ramu's work holds. action idle_agents stops idle threads' agents, as Resources' Stop idle agents does (threadIds narrows it); each starts again with its thread's next message, and one whose goal carries on or that has messages queued keeps its agent. agent stops one thread's agent. servers stops the dev servers and idle build daemons a thread left running; its agent may start them again. process stops one process resources_status listed for the thread (processes[].id) or a server by its pid. Ramu's chat may stop what belongs to threads it started or follows; anything else on the host waits for the person's approval. Any other thread may stop only its own processes and servers. A working agent turn, and a terminal the person opened, stop only after the person approves. Processes Ramu did not start are never touched. Reports what it stopped and the memory that freed. Disk space is freed with storage_free.`
+const FREE_DESCRIPTION = `Free memory and processor on this host by stopping what Ramu's work holds. action idle_agents stops idle threads' agents, as Resources' Stop idle agents does (threadIds narrows it); each starts again with its thread's next message, and one whose goal carries on or that has messages queued keeps its agent. agent stops one thread's agent. servers stops the dev servers and idle build daemons a thread left running; its agent may start them again. process stops one process resources_status listed for the thread (processes[].id) or a server by its pid. A thread may stop its own processes and servers and what belongs to threads it started or follows; anything else on the host waits for the person's approval. A read-only thread may stop only its own processes and servers. A working agent turn, and a terminal the person opened, stop only after the person approves. Processes Ramu did not start are never touched. Reports what it stopped and the memory that freed. Disk space is freed with storage_free.`
 
 /** How long another host may take to answer before it is reported as unreachable. */
 const REMOTE_MS = 8000
@@ -48,6 +47,8 @@ export interface ResourceToolDeps {
   task(taskId: string): Task | null
   projectName(projectId: string): string | undefined
   related(taskId: string): Relation[]
+  /** Whether the thread manages other threads: every main thread that is not read-only. */
+  manages(taskId: string): boolean
   ownedByHost(deviceId: string, taskId: string): boolean
   hostName(): string
   remotes(): { id: string; name: string }[]
@@ -104,10 +105,10 @@ interface Stopped {
   what: string
 }
 
-/** The caller as the rules see it: its thread, whether it is Ramu's chat, and the threads it may act on freely. */
+/** The caller as the rules see it: its thread, whether it manages other threads, and the threads it may act on freely. */
 interface Caller {
   taskId: string
-  chat: boolean
+  manager: boolean
   own: Set<string>
 }
 
@@ -123,15 +124,14 @@ export class ResourceTools {
   }
 
   private caller(taskId: string): Caller {
-    const task = this.safeTask(taskId)
-    const chat = !!task && isRamuChat(task)
+    const manager = this.deps.manages(taskId)
     const related = this.deps.related(taskId)
     const own = new Set(
-      chat
+      manager
         ? related.filter((entry) => entry.relation === 'started' || entry.relation === 'following').map((e) => e.taskId)
         : [taskId],
     )
-    return { taskId, chat, own }
+    return { taskId, manager, own }
   }
 
   private about(taskId: string, thread: Pick<ThreadResources, 'taskId' | 'items'>): ReportedThread {
@@ -145,10 +145,10 @@ export class ResourceTools {
     }
   }
 
-  /** Which threads the caller may see on this host: all for Ramu's chat; else itself, related threads and its project's. */
+  /** Which threads the caller may see on this host: all for a managing thread; else itself, related threads and its project's. */
   private visible(taskId: string): (other: string) => boolean {
     const caller = this.caller(taskId)
-    if (caller.chat) return () => true
+    if (caller.manager) return () => true
     const related = new Set([taskId, ...this.deps.related(taskId).map((entry) => entry.taskId)])
     const projectId = this.safeTask(taskId)?.projectId
     return (other) => {
@@ -257,19 +257,19 @@ export class ResourceTools {
     const touched = new Set<string>()
     const target = (threadId: string | undefined) => {
       if (!threadId) throw new Error(`${input.action} needs threadId, from resources_status.`)
-      if (!caller.chat && threadId !== caller.taskId)
+      if (!caller.manager && threadId !== caller.taskId)
         throw new Error(
-          "A thread may stop only its own processes and servers. Ramu's chat manages other threads; tell the person what you found instead.",
+          'A read-only thread may stop only its own processes and servers; tell the person what you found instead.',
         )
       return threadId
     }
-    const needsPerson = (threadId: string) => caller.chat && !caller.own.has(threadId) && threadId !== caller.taskId
+    const needsPerson = (threadId: string) => caller.manager && !caller.own.has(threadId) && threadId !== caller.taskId
     const sessionsOf = (threadId: string) => this.deps.sessions().filter((session) => session.taskId === threadId)
 
     if (input.action === 'idle_agents') {
-      if (!caller.chat)
+      if (!caller.manager)
         throw new Error(
-          "Only Ramu's chat stops other threads' idle agents. A thread may stop its own servers and processes.",
+          "A read-only thread does not stop other threads' idle agents. It may stop its own servers and processes.",
         )
       const idle = idleAgents(before.threads).taskIds.filter(
         (id) => id !== caller.taskId && (!input.threadIds || input.threadIds.includes(id)),

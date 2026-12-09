@@ -159,13 +159,3 @@ it('routes one notice per incident, once, and ends it when its Needs you item is
   expect(over(push, first)).toBe(true)
   expect(pushed).toHaveLength(1)
 })
-
-it('opens the morning brief’s push on Needs you, and ends it once the brief’s notice is cleared', async () => {
-  const push = registered()
-  await push.deliverBrief({ id: 'brief:2026-12-07:host', key: 'brief:2026-12-07', title: 'Morning brief', body: '2' })
-  const brief = (await sent(1)) as { key: string; sentAt: number; target?: string }
-  expect(brief.target).toBe('needs-you')
-  expect(over(push, brief)).toBe(false)
-  push.settleNotices(['brief:2026-12-07'])
-  expect(over(push, brief)).toBe(true)
-})

@@ -26,11 +26,10 @@ export const NOTICE_KINDS = [
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
 /**
- * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for, and
- * the brief has its own time setting.
+ * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for.
  */
 export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  return kind === 'reminder' || kind === 'brief' ? null : kind === 'artifact' ? 'artifacts' : kind
+  return kind === 'reminder' ? null : kind === 'artifact' ? 'artifacts' : kind
 }
 
 /**

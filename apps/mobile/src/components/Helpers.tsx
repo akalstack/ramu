@@ -9,6 +9,7 @@ import {
   helperCounts,
   helperElapsed,
   helperGroupStartsOpen,
+  helperModelLabel,
   helperResult,
   helperRole,
   helperRoster,
@@ -18,7 +19,7 @@ import {
   sortHelpers,
 } from '@ramu/shared/chat/helperPresentation'
 import { translate } from '@ramu/shared/i18n'
-import type { AgentTask } from '@ramu/shared/types'
+import type { AgentProvider, AgentTask } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import type { Chat, TranscriptItem } from '../runtime/types'
 import { useStore } from '../runtime/store'
@@ -81,17 +82,21 @@ export function HelperTime({ task, online }: { task: AgentTask; online: boolean 
 }
 
 /**
- * One helper as a compact row: its model's icon, its name and how it stands on the first line; what it is doing or
- * the first line of its report, and how long it has run, on one muted line under the name. A sub-agent's role is left
+ * One helper as a compact row: its model's icon, its name and how it stands on the first line; the model and effort it
+ * runs on when known, what it is doing or the first line of its report, and how long it has run, on one muted line
+ * under the name. A sub-agent's role is left
  * to the group, which already says these are agents; only its type (Explore) or another kind of helper is named.
  * Tapping it opens the agent.
  */
+/** `threadProvider` is the thread's own agent: the logo for a helper recorded without a provider of its own. */
 function HelperRow({
   helper,
+  threadProvider,
   online,
   onOpen,
 }: {
   helper: AgentTask & { agentId: string }
+  threadProvider: AgentProvider
   online: boolean
   onOpen: () => void
 }) {
@@ -102,6 +107,7 @@ function HelperRow({
   const { role, label, detail } = helperRole(helper)
   const facts = [
     role === 'subagent' ? detail && translate(language, detail) : translate(language, label),
+    helperModelLabel(helper, (text, values) => translate(language, text, values)),
     helper.status === 'running'
       ? reportPreview(helper.summary ?? '')
       : helperResult(helper) || (helper.status === 'completed' ? say('Finished') : undefined),
@@ -126,7 +132,7 @@ function HelperRow({
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        {helper.provider ? <ProviderIcon provider={helper.provider} size={16} /> : <Bot size={16} color={c.text2} />}
+        <ProviderIcon provider={helper.provider ?? threadProvider} size={16} />
         <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
           {helper.name}
         </T>
@@ -194,7 +200,12 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
   if (agents.length === 1 && !item.earlier)
     return (
       <Card>
-        <HelperRow helper={agents[0]!} online={online} onOpen={() => openHelper(agents[0]!.agentId)} />
+        <HelperRow
+          threadProvider={chat.provider}
+          helper={agents[0]!}
+          online={online}
+          onOpen={() => openHelper(agents[0]!.agentId)}
+        />
       </Card>
     )
   return (
@@ -226,7 +237,12 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
         {sortHelpers(agents).map((helper) => (
           <View key={helper.agentId}>
             <Divider inset={space.m} />
-            <HelperRow helper={helper} online={online} onOpen={() => openHelper(helper.agentId)} />
+            <HelperRow
+              threadProvider={chat.provider}
+              helper={helper}
+              online={online}
+              onOpen={() => openHelper(helper.agentId)}
+            />
           </View>
         ))}
       </Collapse>
@@ -266,7 +282,12 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
       {index ? <Divider inset={space.m} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
-          <HelperRow helper={task} online={online} onOpen={() => openHelper(task.agentId)} />
+          <HelperRow
+            threadProvider={chat.provider}
+            helper={task}
+            online={online}
+            onOpen={() => openHelper(task.agentId)}
+          />
         </View>
         {helperActions(task, online).canStop && !viewOnly ? (
           <Pressable
@@ -347,7 +368,7 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
         style={({ pressed }) => ({ padding: space.m, gap: space.s, backgroundColor: pressed ? c.pressed : undefined })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          {agent?.provider ? <ProviderIcon provider={agent.provider} size={16} /> : <Bot size={16} color={c.text2} />}
+          <ProviderIcon provider={agent?.provider ?? chat.provider} size={16} />
           <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
             {item.name}
           </T>

@@ -103,7 +103,6 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
           sessionId: session?.nativeTask ? (session.parentId ?? null) : (session?.id ?? null),
           doneAt: task.doneAt,
           pullRequest: task.pullRequest ?? null,
-          topic: task.topic ?? null,
           projectId: task.projectId,
         }
       }),

@@ -18,6 +18,24 @@ import type { SessionStore } from './sessionStore'
 import type { AgentTasks } from './agentTasks'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
+import type { GoalDriver, GoalManager } from './goalManager'
+import { claudeGoalSignal, claudeHasGoals } from './nativeGoals'
+
+/** Claude Code's own `/goal` in one process, as its transcript messages show it. */
+interface ClaudeGoalWatch {
+  /** The Claude Code version from the process's init message. */
+  version?: string
+  /** The condition Claude Code holds now; absent when it has none. */
+  condition?: string
+  /** Times its evaluator found the condition unmet and sent the agent back to work. */
+  rounds: number
+  /** Ramu sent `/goal <condition>` and waits for Claude Code to confirm it. */
+  arming?: boolean
+  /** `/goal clear` commands Ramu sent that have not run yet: their turns are Ramu's own and leave no trace. */
+  quiet: number
+  /** The turn running now is one of those. */
+  quietTurn?: boolean
+}
 
 /** What ClaudeStreamPump needs from the rest of the service. */
 export interface ClaudeStreamPumpHost
@@ -27,6 +45,7 @@ export interface ClaudeStreamPumpHost
     Pick<SessionRecorder, 'record' | 'setState' | 'turnResult'>,
     Pick<SessionRegistry, 'live'>,
     Pick<FallbackRouter, 'fallback'>,
+    Pick<GoalManager, 'nativeReport' | 'nativeUnavailable'>,
     Pick<SessionStore, 'get' | 'eventsOfKinds'>,
     Pick<AgentTasks, 'settleTasks' | 'updateTask'> {
   /** Whether the service is going down, so a process it ends is left for restart recovery. */
@@ -39,6 +58,122 @@ export class ClaudeStreamPump {
   /** Each Claude process's cost so far, from its last result. */
   private readonly costSoFar = new WeakMap<Query, number>()
 
+  /** Each Claude process's own `/goal`. */
+  private readonly goals = new WeakMap<Query, ClaudeGoalWatch>()
+
+  private goalWatch(query: Query): ClaudeGoalWatch {
+    let watch = this.goals.get(query)
+    if (!watch) this.goals.set(query, (watch = { rounds: 0, quiet: 0 }))
+    return watch
+  }
+
+  /**
+   * Claude Code's own `/goal` loop for the session's running process: sent as the command itself, read back from the
+   * messages Claude Code writes. Only a release known to run `/goal` through the SDK gets one.
+   */
+  goalDriver(id: string): GoalDriver | null {
+    const live = this.host.live.get(id)
+    if (!live) return null
+    const watch = this.goalWatch(live.query)
+    if (!claudeHasGoals(watch.version)) return null
+    const current = () => this.host.live.get(id)?.query === live.query
+    return {
+      provider: 'claude-code',
+      process: live.query,
+      control: {
+        set: async ({ objective, active }) => {
+          if (!active) return
+          if (!current()) throw new Error('Claude Code is not running.')
+          watch.arming = true
+          live.input.push(`/goal ${objective}`)
+          this.host.setState(id, 'running')
+        },
+        clear: async () => {
+          if (!watch.condition || !current()) return
+          watch.quiet++
+          live.input.push('/goal clear')
+        },
+      },
+      stop: async () => {
+        if (current()) await live.query.interrupt()
+      },
+    }
+  }
+
+  /**
+   * Reads what a message says about Claude Code's `/goal` and passes it on. True when the message is Ramu's own goal
+   * bookkeeping, which leaves nothing in the thread: the command's output, or the whole turn of a `/goal clear`.
+   */
+  private goalMessage(id: string, query: Query, msg: SDKMessage): boolean {
+    const watch = this.goalWatch(query)
+    const wire = msg as SDKMessage & { claude_code_version?: string }
+    if (msg.type === 'system' && msg.subtype === 'init') {
+      if (wire.claude_code_version) watch.version = wire.claude_code_version
+      if (watch.quiet > 0) {
+        watch.quiet--
+        watch.quietTurn = true
+        return true
+      }
+      return false
+    }
+    if (msg.type === 'result') {
+      if (watch.quietTurn) {
+        watch.quietTurn = false
+        return true
+      }
+      if (watch.arming) {
+        watch.arming = false
+        // Claude Code did not confirm the goal: this release does not take `/goal` this way, so Ramu's loop drives.
+        if (!watch.condition) {
+          this.host.nativeUnavailable(id, query)
+          return false
+        }
+      }
+      // Still set when the turn ends: a met condition clears itself as the turn ends, a failure pauses it.
+      if (watch.condition) {
+        const condition = watch.condition
+        const met = msg.subtype === 'success' && !msg.is_error
+        if (met) watch.condition = undefined
+        this.host.nativeReport(id, query, {
+          objective: condition,
+          status: met ? 'complete' : 'paused',
+          rounds: watch.rounds,
+          ...(met ? {} : { reason: msg.subtype }),
+        })
+      }
+      return false
+    }
+    const signal = claudeGoalSignal(msg)
+    if (!signal) return watch.quietTurn === true
+    if (signal.kind === 'set') {
+      watch.condition = signal.condition
+      watch.rounds = 0
+      this.host.nativeReport(id, query, { objective: signal.condition, status: 'active', rounds: 0 })
+    } else if (signal.kind === 'cleared') {
+      watch.condition = undefined
+      this.host.nativeReport(id, query, null)
+    } else if (signal.kind === 'unmet') {
+      watch.condition ??= signal.condition
+      watch.rounds++
+      this.host.nativeReport(id, query, {
+        objective: watch.condition,
+        status: 'active',
+        rounds: watch.rounds,
+        reason: signal.reason,
+      })
+    } else if (signal.kind === 'active') {
+      watch.condition = signal.condition
+      watch.rounds = signal.rounds
+      this.host.nativeReport(id, query, {
+        objective: signal.condition,
+        status: 'active',
+        rounds: signal.rounds,
+        ...(signal.reason ? { reason: signal.reason } : {}),
+      })
+    }
+    return true
+  }
+
   constructor(
     private readonly host: ClaudeStreamPumpHost,
     private readonly db: Db,
@@ -47,8 +182,11 @@ export class ClaudeStreamPump {
   /** Agent tool calls in flight, by session and tool use id: what the main agent asked for, so the task it starts gets a name. */
   readonly agentCalls = new Map<
     string,
-    Map<string, { name?: string; description?: string; prompt?: string; subagentType?: string }>
+    Map<string, { name?: string; description?: string; prompt?: string; subagentType?: string; model?: string }>
   >()
+
+  /** The model each sub-agent was last recorded on, by session and agent, so its replies update it only on a change. */
+  private readonly agentModels = new Map<string, string>()
 
   async pump(id: string, query: Query): Promise<void> {
     const textStream = new ClaudeTextStream()
@@ -98,6 +236,7 @@ export class ClaudeStreamPump {
           queueMicrotask(() => void this.host.fallback(id, limit.confidence))
           return
         }
+        if (this.goalMessage(id, query, msg)) continue
         this.handle(id, msg, textStream, streamText)
       }
       if (this.host.live.get(id)?.query === query) {
@@ -200,6 +339,7 @@ export class ClaudeStreamPump {
         // Sub-agent output is kept, marked with its agent, for that agent's own transcript.
         const agentId = msg.parent_tool_use_id ? this.claudeAgentId(id, msg) : undefined
         const tag = agentId ? { agentId } : {}
+        if (agentId) this.noteAgentModel(id, agentId, msg.message.model)
         for (const [index, block] of msg.message.content.entries()) {
           if (block.type === 'text' && block.text.trim())
             this.host.record(
@@ -252,6 +392,8 @@ export class ClaudeStreamPump {
                 description: str(input.description),
                 prompt: str(input.prompt),
                 subagentType: str(input.subagent_type),
+                // A family (`sonnet`) or a full id; `inherit` says only that it runs on the thread's model.
+                model: str(input.model) === 'inherit' ? undefined : str(input.model),
               })
               this.agentCalls.set(id, calls)
             }
@@ -326,6 +468,20 @@ export class ClaudeStreamPump {
     )
   }
 
+  /**
+   * A sub-agent's replies name the model that wrote them, which is what it runs on even when the Agent call named
+   * none or only a family. Only a sub-agent already recorded is updated, so a stray reply starts no helper row.
+   */
+  private noteAgentModel(id: string, agentId: string, model: unknown): void {
+    // Claude Code marks replies it wrote itself, such as an API error, as `<synthetic>`.
+    if (typeof model !== 'string' || !model || model.startsWith('<')) return
+    const key = `${id}:${agentId}`
+    if (this.agentModels.get(key) === model) return
+    if (!latestTasks(this.host.eventsOfKinds(id, ['agent'])).some((task) => task.agentId === agentId)) return
+    this.agentModels.set(key, model)
+    this.host.updateTask(id, agentId, { model })
+  }
+
   private handleTask(id: string, msg: SDKMessage): void {
     const m = msg as unknown as Record<string, any>
     if (m.type !== 'system' || typeof m.task_id !== 'string') return
@@ -340,6 +496,7 @@ export class ClaudeStreamPump {
         toolUseId: m.tool_use_id,
         name: m.description || call?.description || (agent ? 'Agent' : 'Background task'),
         agentType: m.subagent_type ?? call?.subagentType,
+        ...(agent && call?.model ? { model: call.model } : {}),
         taskType: m.task_type,
         status: 'running',
         background: !!m.is_backgrounded,
@@ -380,6 +537,7 @@ export class ClaudeStreamPump {
       const summary = isHandbackNote(m.summary)
         ? (handbackReport(this.host.eventsOfKinds(id, ['tool-use']), agentId) ?? '')
         : m.summary || undefined
+      this.agentModels.delete(`${id}:${agentId}`)
       this.host.updateTask(id, agentId, { status, summary, endedAt: Date.now(), ...usage })
     }
   }

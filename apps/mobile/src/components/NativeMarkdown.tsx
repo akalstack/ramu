@@ -7,7 +7,7 @@ import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileChip, fileChipLabel } from '@ramu/shared/chat/referenceChip'
 import { copyText } from '../runtime/feedback'
 import { useSay } from '../i18n'
-import { FILE_SCHEME, QUOTE_SCHEME, SKILL_SCHEME } from '../runtime/nativeMarkdownSource'
+import { copiedMarkdown, FILE_SCHEME, QUOTE_SCHEME, SKILL_SCHEME } from '../runtime/nativeMarkdownSource'
 import { useTheme } from '../theme'
 import type { PhoneProse } from '../runtime/prose'
 import type { ReferenceActions } from './Markdown'
@@ -261,6 +261,13 @@ export function NativeMarkdown({
         enableTaskListItemToggle={false}
         contextMenuItems={menuItems}
         selectionMenuConfig={{ copy: { label: say('Copy') }, copyAsMarkdown: { label: say('Copy as Markdown') } }}
+        // The view copies the Markdown it draws, where references are the app's own links; the clipboard then gets the
+        // text as written instead.
+        onSelectionCopy={({ text, format }) => {
+          if (format !== 'markdown') return
+          const written = copiedMarkdown(text, marked)
+          if (written !== text) void copyText(written)
+        }}
         onLinkPress={({ url }) => {
           if (url.startsWith(SKILL_SCHEME))
             return actions.openSkill?.(decodeURIComponent(url.slice(SKILL_SCHEME.length)))

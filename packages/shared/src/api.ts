@@ -23,9 +23,7 @@ import type { AppUpdateStatus } from './updates'
 import type { NearbyHostsState } from './discovery/tracker'
 import type { AgentSetupSnapshot } from './agentSetup'
 import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './providers/providers'
-import type { AbilityCall, AbilityCheck, AbilityMcpCheck, AbilityMcpToolOption } from './providers/abilities'
 import type { LiveCard, UptimeStatus, LocalAppStatus } from './types/deploy'
-import type { MediaAccount, MediaAccountsSummary, MediaService } from './types/media'
 import type {
   ChannelInfo,
   ChannelKind,
@@ -322,8 +320,6 @@ interface ArtifactMethods {
   'artifacts.setAppIcon'(artifactId: string, dataUrl: string | null): import('./artifacts').ArtifactInfo
   /** The app icon picture as a data URL, or null while the artifact uses its emoji. */
   'artifacts.appIcon'(artifactId: string): string | null
-  /** Makes an app icon with the host's image generation, from the artifact's name or what the person asks for. */
-  'artifacts.generateAppIcon'(artifactId: string, idea?: string): string
   'artifacts.update'(
     artifactId: string,
     patch: { title?: string; icon?: string; pinned?: boolean; projectId?: string | null },
@@ -747,6 +743,8 @@ export interface RamuMethods extends ArtifactMethods {
   'skills.move'(id: string, projectId: string | null): void
   /** Which providers' exports carry a managed skill. Applies to new threads. */
   'skills.setProviders'(id: string, providers: import('./types').AgentProvider[]): void
+  /** How a managed skill runs as a helper when named with `@name`; each field left out follows the asking thread. */
+  'skills.setHelper'(id: string, helper: import('./types').SkillHelper): void
   'skills.remove'(id: string): void
   /** This host's portable settings in the chosen groups; never paths, credentials or workspace state. */
   'settingsTransfer.export'(
@@ -783,7 +781,7 @@ export interface RamuMethods extends ArtifactMethods {
   'toolSync.compare'(
     tools: import('./toolSync').PortableTool[],
   ): { key: string; state: import('./toolSync').ToolState }[]
-  /** The plugins and MCP servers a thread on this host called, as setup another host can install. */
+  /** The skills and MCP servers a thread on this host called, as setup another host can install. */
   'toolSync.usedBy'(taskId: string): import('./toolSync').PortableTool[]
   'account.status'(): import('./account').AccountStatus
   /** Starts signing in with a code confirmed in the browser; the host waits for it and says so on `account:changed`. */
@@ -853,82 +851,49 @@ export interface RamuMethods extends ArtifactMethods {
   'identities.mismatch'(projectId: string | null): import('./identities').IdentityMismatch | null
   'identities.continueAs'(projectId: string | null): import('./identities').IdentityMismatch
   'identities.useIdentity'(taskId: string, repoId: string): { identity: string }
-  'plugins.list'(): import('./plugins').InstalledPlugin[]
-  'plugins.indexes'(): import('./plugins').PluginIndexInfo[]
-  /** The themes enabled plugins add, with their pictures. */
-  'plugins.themes'(): import('./plugins').PluginTheme[]
-  /** The languages enabled plugins add, with their translations. */
-  'plugins.languages'(): import('./plugins').PluginLanguage[]
-  /**
-   * Listed plugins across every index, matching the words in `query`. `only: 'built-in'` lists the services built into
-   * Ramu without reading any index, so Settings → Connectors and skills does not wait on the network.
-   */
-  'plugins.browse'(query?: string, only?: 'built-in'): import('./plugins').PluginListing[]
-  /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
-  'plugins.stage'(input: {
-    source: string
-    ref?: string
-    path?: string
-    index?: string
-    /** An exact commit, such as the one another host has; an index's signing key still has to sign it. */
-    commit?: string
-  }): import('./plugins').PluginReview
-  'plugins.cancel'(stageId: string): void
-  'plugins.confirm'(
-    stageId: string,
-    options: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
-  ): import('./plugins').InstalledPlugin
-  /** `commit` updates to that exact commit, such as the one another host has, instead of the newest. */
-  'plugins.updateReview'(id: string, commit?: string): import('./plugins').PluginReview
-  'plugins.checkUpdates'(): import('./plugins').InstalledPlugin[]
-  'plugins.remove'(id: string): void
-  'plugins.setEnabled'(id: string, enabled: boolean): import('./plugins').InstalledPlugin
-  /** Moves an installed plugin to other projects or agents; its keys and MCP tool choices stay. */
-  'plugins.setUse'(
-    id: string,
-    use: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
-  ): import('./plugins').InstalledPlugin
+  /** Ramu's built-in connectors added on this host (Jira, Linear, Google, Microsoft). */
+  'connectors.list'(): import('./builtInConnectors').InstalledConnector[]
+  /** The built-in connectors this version of Ramu offers, and whether each is added. */
+  'connectors.available'(): import('./builtInConnectors').ConnectorListing[]
+  /** Adds a built-in connector, ready for its key or sign-in; adding it again returns the same one. */
+  'connectors.add'(
+    name: import('./builtInConnectors').BuiltInConnector,
+  ): import('./builtInConnectors').InstalledConnector
+  /** Takes out the connector's MCP servers, skills and saved key together. */
+  'connectors.remove'(id: string): void
+  'connectors.setEnabled'(id: string, enabled: boolean): import('./builtInConnectors').InstalledConnector
+  /** Turns one product of a suite (Gmail, Teams…) on or off; the others keep working on the same sign-in. */
+  'connectors.setPart'(id: string, server: string, on: boolean): import('./builtInConnectors').InstalledConnector
   /** With `identityId`, keeps the value for that identity only, splitting the slot. */
-  'plugins.setCredential'(
+  'connectors.setCredential'(
     id: string,
     slot: string,
     value: { token: string; fields: Record<string, string> },
     identityId?: string,
-  ): import('./plugins').InstalledPlugin
-  'plugins.removeCredential'(id: string, slot: string, identityId?: string): import('./plugins').InstalledPlugin
-  /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
-  'plugins.signIn'(
+  ): import('./builtInConnectors').InstalledConnector
+  'connectors.removeCredential'(
     id: string,
     slot: string,
-    input: { clientId: string; clientSecret?: string; sandbox: boolean },
-  ): { url: string }
-  'plugins.setPart'(id: string, server: string, on: boolean): import('./plugins').InstalledPlugin
-  /** Adds one of Ramu's built-in connectors (Jira, Linear) with no review, ready for its sign-in; added once. */
-  'plugins.addBuiltIn'(name: import('./plugins').BuiltInConnector): import('./plugins').InstalledPlugin
-  'plugins.addIndex'(url: string): import('./plugins').PluginIndexInfo[]
-  'plugins.removeIndex'(url: string): import('./plugins').PluginIndexInfo[]
-  /** Installs a folder as a Development plugin, reloaded when its files change. */
-  'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
-  /** What publishing a Development plugin would do: `ramu plugin check`'s problems and the GitHub account it goes to. */
-  'plugins.publishCheck'(pluginId: string): import('./plugins').PluginPublishCheck
+    identityId?: string,
+  ): import('./builtInConnectors').InstalledConnector
+  /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
+  'connectors.signIn'(id: string, slot: string, input: { clientId: string; clientSecret?: string }): { url: string }
+  /** Released phones read plugins here; the host has none, so the list is empty. */
+  'plugins.list'(): unknown[]
+  /** Released phones read plugin themes here; the host has none. */
+  'plugins.themes'(): unknown[]
+  /** Released phones read plugin languages here; the host has none. */
+  'plugins.languages'(): unknown[]
+  /** Released phones turn connectors on and off here, by the same id `connectors.setEnabled` takes. */
+  'plugins.setEnabled'(id: string, enabled: boolean): import('./builtInConnectors').InstalledConnector
   /**
-   * Publishes a Development plugin to Ramu's index: a public repository, a signed commit and a pull request. A stop
-   * the person can act on comes back as the plugin's `publishFailure`.
-   */
-  'plugins.publish'(pluginId: string, options?: { repoName?: string }): import('./plugins').InstalledPlugin
-  /** Makes a kept theme, as a base64 `.ramu-theme` package, into a theme-only Development plugin ready to publish. */
-  'plugins.fromTheme'(themePackage: string): import('./plugins').InstalledPlugin
-  'plugins.dataSources'(): { id: string; label: string; plugin: string }[]
-  /**
-   * A safety read by the host's maintenance model of a staged or installed skill or plugin, or an MCP server with the
+   * A safety read by the host's maintenance model of a staged or installed skill, or an MCP server with the
    * tools it listed: what it would do that the person should know before agents use it.
    */
   'tools.audit'(
     target:
       | { kind: 'skill'; stageId: string }
       | { kind: 'skill'; skillId: string }
-      | { kind: 'plugin'; stageId: string }
-      | { kind: 'plugin'; pluginId: string }
       | { kind: 'mcp'; connectionId: string; tools?: { name: string; description?: string }[] },
   ): import('./toolAudit').ToolAudit
   /**
@@ -1326,9 +1291,9 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.checkpoints'(): import('./continuation').CheckpointCopy[]
   /** Continues another host's thread here from its last checkpoint; that host's copy stops once it is back. */
   'threads.continueFromCheckpoint'(taskId: string): StartedThread
-  /** Stops Ramu's chat (or one topic, when named) following a thread it messaged; its reports no longer go there. */
+  /** Stops a thread (or every thread, when none is named) following a thread it messaged; its reports no longer go there. */
   'threads.unfollow'(threadId: string, followerTaskId?: string): void
-  /** Cancels a follow-up Ramu's chat or a topic waits on. */
+  /** Cancels a follow-up a thread waits on. */
   'threads.cancelFollowUp'(followUpId: string): { cancelled: boolean }
   /** Labels the original thread once its continuation has started. */
   'threads.noteContinued'(taskId: string, event: import('./continuation').ContinuedEvent): void
@@ -1454,16 +1419,6 @@ export interface RamuMethods extends ArtifactMethods {
     removeWorktrees: boolean,
     review?: import('./chat/taskRemoval').TaskRemovalReview,
   ): void
-  /** Today's morning brief from the host's state; null before it goes out, once put away, or with the brief off. */
-  'threads.brief'(): import('./morningBrief').MorningBrief | null
-  /** Puts the day's brief card away on every device. */
-  'threads.dismissBrief'(day: string): void
-  /** Keeps the person's edit to a reply the brief drafted. */
-  'threads.briefDraft'(itemId: string, draft: string): void
-  /** Puts one mail or meeting row of the brief away for the day. */
-  'threads.briefDone'(itemId: string): void
-  /** Hands the reply, as edited, to Ramu's chat to send; its send tool asks the person first. */
-  'threads.briefSend'(itemId: string, draft: string): { taskId: string }
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
   /** What has gone quiet on the host (pull requests, sent mail, waiting threads), its learned rules and its Later list. */
@@ -1486,8 +1441,6 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.pushHeld'(taskId: string): void
   /** **Discard**: deletes a held thread with its worktrees and the changes in them. */
   'threads.discardHeld'(taskId: string): void
-  /** Brings back the threads cleanup archived in the last week; how many came back. */
-  'threads.undoCleanup'(): number
   'projects.rename'(projectId: string, name: string): Project
   'projects.setRouting'(projectId: string, aliases: string[], description: string): Project
   'projects.reorder'(projectIds: string[]): Project[]
@@ -1620,26 +1573,6 @@ export interface RamuMethods extends ArtifactMethods {
   ): Promise<void>
   /** Installs the release that has waited a day; `now` installs the newest at once. */
   'providers.update'(provider: ProviderStatus['provider'], now?: boolean): Promise<ProviderStatus>
-  /** Live ability checks for each provider's chosen login on its installed version, plus whether checks are running. */
-  /** The checks, MCP connector checks and the media services with a saved key. */
-  'abilities.checks'(): {
-    checks: AbilityCheck[]
-    mcpChecks: AbilityMcpCheck[]
-    media: import('./types/media').MediaService[]
-    running: boolean
-  }
-  /** Runs one provider's ability checks again (one small request per ability). */
-  'abilities.check'(provider: ProviderStatus['provider']): Promise<AbilityCheck[]>
-  /** Each media service's API key on this host; `check` asks each service whether its saved key still works. */
-  'abilities.mediaAccounts'(check: boolean): MediaAccountsSummary
-  /** Checks a pasted media API key with its service and keeps it in the host's credential store. Host only. */
-  'abilities.saveMediaKey'(service: MediaService, key: string): MediaAccount
-  /** Forgets a media service's saved key. Host only. */
-  'abilities.removeMediaKey'(service: MediaService): MediaAccountsSummary
-  /** MCP connector tools approved on this host that an ability can be mapped to. */
-  'abilities.mcpTools'(): AbilityMcpToolOption[]
-  /** Runs a finished ability call again with the same input, on any provider or only on one other than the first. */
-  'abilities.again'(sessionId: string, callId: string, otherProvider: boolean): Promise<AbilityCall>
   'providers.updates'(): Promise<ProviderStatus[]>
   'providers.dismissUpdate'(provider: ProviderStatus['provider'], binary: string, latestVersion: string): void
   'providers.environment'(retry?: boolean): Promise<ProviderEnvironmentStatus>
@@ -1863,11 +1796,9 @@ export interface RamuMethods extends ArtifactMethods {
   'deploy.setUptime'(projectId: string, enabled: boolean): UptimeStatus
   /** Saves the project's live address, which the uptime watch checks; null forgets it. */
   'deploy.setLiveAddress'(projectId: string, address: string | null): UptimeStatus
-  /** This host's Ramu chat and the Ramu folder it works in; created on first call, and again after it was deleted. */
-  'ramuChat.get'(): import('./types/workspace').RamuChatInfo
   /** A thread's card in the chat that started it, from host state; a thread on another host says where it lives. */
   'threads.card'(threadId: string): import('./workCards').WorkCardAnswer
-  /** A request Ramu's chat split across projects, as its card shows it, from host state. */
+  /** A request a thread split across projects, as its card shows it, from host state. */
   'threads.split'(splitId: string): import('./workCards').WorkSplit
   /** The split card's Start all, Edit, Remove, Reply, Start anyway and Stop. */
   'threads.splitAction'(splitId: string, action: import('./workCards').WorkSplitAction): import('./workCards').WorkSplit
@@ -1907,84 +1838,7 @@ export interface RamuMethods extends ArtifactMethods {
     threadId: string,
     change: { projectId?: string; settings?: AgentSettings },
   ): import('./workCards').WorkCard
-  /** Names the main chat on every device; an empty name gives it back "Main chat". */
-  'ramuChat.rename'(name: string): void
-  /**
-   * Begins a new provider session for Ramu's chat, or for a topic's own chat given its thread; its next message carries
-   * the last few exchanges.
-   */
-  'ramuChat.startFresh'(topicTaskId?: string): import('./types/workspace').RamuChatInfo
-  /**
-   * Clears Ramu's chat, or a topic's own chat given its thread: a running turn stops, the conversation moves to an
-   * archived thread that session_search still finds, and the chat starts over. Name, settings and followed threads stay.
-   */
-  'ramuChat.clear'(topicTaskId?: string): import('./types/workspace').RamuChatCleared
-  /** Brings back the conversation the newest clear put away, with anything said since after it. */
-  'ramuChat.undoClear'(topicTaskId?: string): void
-  /** The open topics of Ramu's chat on this host, in the order the person arranged them, then oldest first. */
-  'ramuChat.topics'(): import('./types/workspace').RamuTopic[]
-  /** Makes a topic with its own chat; threads named move into it, and their projects join it. */
-  'ramuChat.topicCreate'(input: {
-    title: string
-    projectIds?: string[]
-    threadIds?: string[]
-    /** Instructions the topic starts with; a topic made with them gets only a light first message. */
-    instructions?: string
-  }): import('./types/workspace').RamuTopic
-  /** A card of what an agent set on a topic, or null once it is gone. */
-  'ramuChat.topicChangeCard'(cardId: string): import('./topicChanges').TopicChangeCard | null
-  /** Puts back what the card changed; refused once the person changed one of its fields since. */
-  'ramuChat.topicChangeUndo'(cardId: string): import('./topicChanges').TopicChangeCard
-  /**
-   * Changes a topic's settings: its name, projects (the first is its default), instructions, icon, or model (null runs it
-   * on the main chat's). Ramu's main chat is not a topic, so it is never renamed or closed this way.
-   */
-  'ramuChat.topicUpdate'(
-    topicId: string,
-    change: {
-      title?: string
-      projectIds?: string[]
-      projects?: import('./types/workspace').TopicProject[]
-      instructions?: string
-      icon?: string | null
-      model?: import('./types/workspace').TopicModel | null
-    },
-  ): import('./types/workspace').RamuTopic
-  /**
-   * **Move to a topic** on a message in Ramu's main chat: a new topic whose chat carries the conversation from that
-   * message on, and a line left in the main chat linking to it.
-   */
-  'ramuChat.topicFromMessage'(sessionId: string, seq: number, title: string): import('./types/workspace').RamuTopic
-  /** Closes a topic: its chat is archived, its threads keep running, and the main chat gets one line about it. */
-  'ramuChat.topicClose'(topicId: string): import('./types/workspace').RamuTopic
-  /** Undoes `ramuChat.topicClose`: the topic lists again as it was. */
-  'ramuChat.topicReopen'(topicId: string): import('./types/workspace').RamuTopic
-  /** Moves threads into a topic, or back to the main chat with null. */
-  'ramuChat.topicMove'(taskIds: string[], topicId: string | null): import('./types/workspace').RamuTopic | null
-  /** The folders of Ramu's list on this host, in order. */
-  'ramuChat.topicFolders'(): import('./types/workspace').TopicFolder[]
-  /** Makes a folder at the end of Ramu's list, holding the topics named. */
-  'ramuChat.folderCreate'(title: string, topicIds?: string[]): import('./types/workspace').TopicFolder
-  'ramuChat.folderRename'(folderId: string, title: string): import('./types/workspace').TopicFolder
-  /** Removes a folder; its topics move back to the top level and stay open. */
-  'ramuChat.folderDelete'(folderId: string): void
-  /** Saves the order of folders and topics, and each topic's folder, after the person drags in Ramu's list. */
-  'ramuChat.topicArrange'(layout: import('./types/workspace').TopicLayout): void
-  /** Sends a chat-app group or thread bound to a topic to another topic, or to the main chat with null. */
-  'ramuChat.topicBind'(
-    binding: { channelId: string; conversationId: string; thread: string },
-    topicId: string | null,
-  ): void
-  /** **Start this as a thread** under a message: starts the offered message as a thread, whose card shows in that chat. */
-  'ramuChat.startOffered'(sessionId: string, offerId: string): StartedThread
-  /** Which thread an offer started, once it did. */
-  'ramuChat.offerState'(offerId: string): { taskId: string | null }
-  /**
-   * Starts a thread in a project straight from Ramu's message box, on the model and access shown there, with no turn of
-   * Ramu's chat; it shows in the chat as a card. Given a topic, the thread is that topic's and its card shows there.
-   */
-  'ramuChat.startThread'(projectId: string, prompt: string, topicId?: string): { taskId: string; sessionId: string }
-  /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
+  /** Chat apps linked to this host, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
   /**
    * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host
@@ -2009,12 +1863,6 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.person.remove'(id: string): ChannelPeople
   /** Takes back what an introduction changed in an entry. */
   'channels.learned.undo'(id: string): ChannelPeople
-  /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
-  'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]
-  /** Files Ramu's chat or a topic wrote in the Ramu folder that are still there, newest first, relative to it. */
-  'chores.made'(taskId: string): string[]
-  /** Undoes a chore step: trashed files move back, backed-up files are copied over the current ones. */
-  'chores.undo'(stepId: string): import('./types/workspace').ChoreStep
   /** What Ship did without being asked in the last week, newest first. */
   'ship.activity'(): import('./types/ship').ShipActivity[]
   /** Reverts one fix Ship pushed with a revert commit, while nothing came after it on the branch. */
@@ -2591,10 +2439,6 @@ export type PushEvents = {
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors and skills → Plugins opens its review. */
-  'plugin:link': { link: string }
-  /** A `ramu://topic/everything` link: this host's main chat opens. */
-  'chat:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
@@ -2617,7 +2461,8 @@ export type PushEvents = {
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
   'channels:changed': null
-  'plugins:changed': null
+  /** A built-in connector was added, removed, signed in or changed. */
+  'connectors:changed': null
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
   /** The activity list of what agents did by themselves changed. */
@@ -2626,7 +2471,7 @@ export type PushEvents = {
   'account:changed': null
   /** The guardrail stopped an action that would act as another identity than the project's. */
   'identities:mismatch': import('./identities').IdentityMismatch
-  'plugins:signInFailed': { pluginId: string; slot: string; message: string }
+  'connectors:signInFailed': { connectorId: string; slot: string; message: string }
   /** `rejected`: the server no longer accepts this device's token, so reconnecting is pointless until it is paired again. */
   'background:connection': {
     connected: boolean

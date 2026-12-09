@@ -23,7 +23,7 @@ export type TriggerState = 'ready' | 'set-up' | 'not-watched'
 
 /** What each need asks the person to connect, in English; the editors translate it. */
 export const NEED_LABELS: Record<TriggerNeed, string> = {
-  issues: 'Needs Jira, Linear, GitHub, GitLab or a plugin that lists issues',
+  issues: 'Needs Jira, Linear, GitHub or GitLab',
   github: 'Needs a GitHub or GitLab sign-in on this host',
   mail: 'Needs the Google or Microsoft connector with mail on',
   calendar: 'Needs the Google or Microsoft connector with the calendar on',
@@ -134,7 +134,7 @@ export const ruleNeeds = (rule: RoutineRule): TriggerNeed | null =>
   rule.kind === 'connector' ? CONNECTOR_EVENTS[rule.event].needs : null
 
 const TRACKER_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', jira: 'Jira', linear: 'Linear' }
-/** A tracker's name from its Work → Issues id, for text that has only the id; a plugin's issue source goes by its own id. */
+/** A tracker's name from its Work → Issues id, for text that has only the id. */
 export const issueTrackerName = (id: string) => TRACKER_NAMES[id] ?? id.replace(/^connector:/, '')
 
 /**

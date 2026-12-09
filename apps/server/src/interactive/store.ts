@@ -90,7 +90,7 @@ export const interactiveInput = z.object({
           .uuid()
           .optional()
           .describe(
-            'An image, audio, video or 3D model file this thread holds, such as one generate_image, make_music, make_sound, speak, make_video or make_model made (its attachmentId): the host puts its bytes in this file, so leave content out. In a revision, an asset path from the previous version with no content and no attachment keeps its bytes.',
+            'An image, audio, video or 3D model file the person attached in this thread (its attachmentId): the host puts its bytes in this file, so leave content out. In a revision, an asset path from the previous version with no content and no attachment keeps its bytes.',
           ),
       }),
     )

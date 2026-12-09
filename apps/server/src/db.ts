@@ -2,6 +2,7 @@
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, join } from 'node:path'
+import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
 import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
 
@@ -22,8 +23,8 @@ CREATE TABLE IF NOT EXISTS ramu_topic_threads (task_id TEXT PRIMARY KEY, topic_i
 CREATE TABLE IF NOT EXISTS ramu_topic_channels (channel_id TEXT NOT NULL, conversation_id TEXT NOT NULL, thread TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, topic_id TEXT REFERENCES ramu_topics(id) ON DELETE SET NULL, link TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (channel_id, conversation_id, thread));`
 
 /**
- * Threads Ramu's chat (or a topic) follows without having started them: it messaged them, so their reports come back to
- * it as from threads it started. A thread has one starter but can have several followers.
+ * Threads a thread follows without having started them: it messaged them, so their reports come back to it as from
+ * threads it started. A thread has one starter but can have several followers.
  */
 const THREAD_FOLLOWERS = `CREATE TABLE IF NOT EXISTS thread_followers (follower_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, target_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, reported TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (follower_task_id, target_task_id));
 CREATE INDEX IF NOT EXISTS thread_followers_target ON thread_followers(target_task_id);`
@@ -43,7 +44,7 @@ ALTER TABLE ramu_topics ADD COLUMN position INTEGER;
 ALTER TABLE ramu_topics ADD COLUMN folder_id TEXT REFERENCES ramu_topic_folders(id) ON DELETE SET NULL;`
 
 /**
- * Follow-ups Ramu's chat (or a topic) waits on: a note it gets back once each named thread has sent its final report.
+ * Follow-ups a thread waits on: a note it gets back once each named thread has sent its final report.
  * `reported` lists the threads that already have.
  */
 const CHAT_FOLLOW_UPS = `CREATE TABLE IF NOT EXISTS chat_follow_ups (id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, note TEXT NOT NULL, thread_ids TEXT NOT NULL, reported TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL);
@@ -106,7 +107,62 @@ const MIGRATIONS: Migration[] = [
     )
     if (!has) db.exec(TOPIC_WELCOMED)
   },
+  // Ramu is threads only: the main chat, its topics and the morning brief are gone. Their threads stay as ordinary
+  // threads; only the tables and keys that marked them as chats go, and the brief's state with the mail it read.
+  // Abilities are gone too, so their kept live checks go with them. Plugins are gone: Ramu's built-in connectors keep
+  // their records, keys and parts under their own key.
+  (db) => {
+    db.exec(
+      "DROP TABLE IF EXISTS ramu_topic_channels; DROP TABLE IF EXISTS ramu_topic_threads; DROP TABLE IF EXISTS ramu_topics; DROP TABLE IF EXISTS ramu_topic_folders; DELETE FROM app_state WHERE key IN ('ramu-chat', 'morning-brief', 'morning-brief-accounts', 'ability-checks', 'ability-mcp-checks') OR key LIKE 'chat-cleared:%'",
+    )
+    keepConnectors(db)
+  },
 ]
+
+/**
+ * Moves the built-in connectors out of the installed-plugin records into their own, and drops the rest: the other
+ * plugins' records and the key indexes only they used. The MCP servers, skills and rules a plugin added stay as the
+ * person's own, so nothing a thread uses disappears; the keys themselves stay in the credential store, unread.
+ */
+function keepConnectors(db: DatabaseSync) {
+  const row = db.prepare("SELECT value FROM app_state WHERE key = 'plugins:v1'").get() as { value: string } | undefined
+  let plugins: unknown[] = []
+  try {
+    const saved = row ? (JSON.parse(row.value) as { plugins?: unknown }) : null
+    plugins = Array.isArray(saved?.plugins) ? saved.plugins : []
+  } catch {
+    // An unreadable record keeps nothing.
+  }
+  const drop = db.prepare("DELETE FROM app_state WHERE key LIKE 'plugin-credential:' || ? || ':%'")
+  const connectors: unknown[] = []
+  for (const plugin of plugins) {
+    if (!plugin || typeof plugin !== 'object') continue
+    const entry = plugin as Record<string, unknown>
+    const source = entry.source as { kind?: unknown } | undefined
+    const parts = entry.parts as { skills?: unknown; mcp?: unknown } | undefined
+    if (source?.kind === 'built-in' && typeof entry.name === 'string' && isBuiltInConnector(entry.name))
+      connectors.push({
+        id: entry.id,
+        name: entry.name,
+        enabled: entry.enabled !== false,
+        installedAt: typeof entry.installedAt === 'number' ? entry.installedAt : Date.now(),
+        // Written again from this version's definition at the next start.
+        written: '',
+        parts: {
+          skills: Array.isArray(parts?.skills) ? parts.skills : [],
+          mcp: parts?.mcp && typeof parts.mcp === 'object' ? parts.mcp : {},
+        },
+        ...(Array.isArray(entry.partsOff) ? { partsOff: entry.partsOff } : {}),
+        credentials: entry.credentials && typeof entry.credentials === 'object' ? entry.credentials : {},
+      })
+    else if (typeof entry.id === 'string') drop.run(entry.id)
+  }
+  if (connectors.length)
+    db.prepare("INSERT OR REPLACE INTO app_state (key, value) VALUES ('connectors:v1', ?)").run(
+      JSON.stringify({ connectors }),
+    )
+  db.exec("DELETE FROM app_state WHERE key = 'plugins:v1'")
+}
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
 
@@ -210,13 +266,9 @@ CREATE TABLE routine_copies (
 
 CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL);
 
-${TOPIC_TABLES}
-${TOPIC_SETTINGS}
-${TOPIC_FOLDERS}
 ${THREAD_FOLLOWERS}
 ${CHAT_FOLLOW_UPS}
 ${INTERRUPTED_TURNS}
-${TOPIC_WELCOMED}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

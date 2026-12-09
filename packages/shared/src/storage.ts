@@ -274,18 +274,19 @@ export function groupByUndo(items: readonly StorageItem[]): StorageUndoGroup[] {
   })
 }
 
-/** Who asks an agent tool to free space, which decides what it may do without the person. */
-export type StorageCaller = { kind: 'ramu-chat'; related: ReadonlySet<string> } | { kind: 'thread'; taskId: string }
+/** The thread that asks an agent tool to free space, and the threads it started or follows. */
+export interface StorageCaller {
+  taskId: string
+  related: ReadonlySet<string>
+}
 
 /**
- * Ramu's chat may free safe items of the threads it started or follows; a thread only its own build caches. Anything
- * else the chat asks for, and anything with unsaved work, goes to the person's approval card; a thread's request for
- * more is refused.
+ * A thread may free its own build caches, and safe items of the threads it started or follows. Anything else it asks
+ * for, and anything with unsaved work, goes to the person's approval card.
  */
 export function storageFreeDecision(caller: StorageCaller, item: StorageItem): 'allow' | 'ask' | 'refuse' {
   if (!item.removable) return 'refuse'
-  if (caller.kind === 'thread')
-    return item.category === 'build-cache' && item.taskId === caller.taskId ? 'allow' : 'refuse'
+  if (item.category === 'build-cache' && item.taskId === caller.taskId) return 'allow'
   if (hasUnsavedWork(item) || !isSafeToFree(item)) return 'ask'
   return item.taskId && caller.related.has(item.taskId) ? 'allow' : 'ask'
 }

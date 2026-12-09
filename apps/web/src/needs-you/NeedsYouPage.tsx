@@ -5,17 +5,17 @@ import { TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import { laterUntil, type LaterChoice } from '@ramu/shared/needsYouLater'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/page-header'
-import { Row } from '@/components/list-row'
+import { RowButton } from '@/components/row-button'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { CircleCheck, Clock, Inbox, Sparkles } from '@/icons'
+import { ChevronDown, CircleCheck, Clock, Inbox, Sparkles } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
-import { timeAgo } from '../Menu'
+import { Menu, timeAgo } from '../Menu'
 import { HostProvider } from '../workspace/HostProvider'
 import { useComputers } from '../workspace/computers'
 import { useLearningReviews } from '../learning/learningQueries'
@@ -36,7 +36,7 @@ import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
  * Ready for review → Gone quiet, as plain rows; the selected one's details and actions are in the pane beside them. J
  * and K move, A allows or answers, D denies or dismisses, L puts it in Later until tomorrow and Enter opens its thread.
  * **Later** lists what was put away and when it comes back; **Learned** holds learning reviews, the rules learned from
- * a repeated Later and what Ship did on its own. The morning brief lives in Ramu's chat only.
+ * a repeated Later and what Ship did on its own.
  */
 export function NeedsYouPage() {
   useLanguage()
@@ -233,27 +233,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
   }, [selected])
 
   const row = (entry: TriageItem) => (
-    <Row
-      key={entry.id}
-      data-triage-id={entry.id}
-      lead={entry.lead}
-      title={entry.title}
-      lines={2}
-      reason={
-        entry.reason && (
-          <span className={entry.tone === 'bad' ? 'text-(--bad)' : entry.tone === 'need' ? 'text-(--need)' : undefined}>
-            {entry.reason}
-          </span>
-        )
-      }
-      meta={[entry.where, entry.at ? timeAgo(entry.at) : ''].filter(Boolean).join(' · ')}
-      selected={entry.id === selected}
-      // Selectable while its host is away, so its detail reads with the actions waiting for the host.
-      tooltip={entry.online ? undefined : t('Its host is offline; act on it once it reconnects')}
-      className={cn(!entry.online && '[&_.row-title]:text-muted-foreground')}
-      onClick={() => setChosen(entry.id)}
-      onDoubleClick={entry.open}
-    />
+    <TriageRow key={entry.id} item={entry} selected={entry.id === selected} onSelect={() => setChosen(entry.id)} />
   )
   const empty = !pending && !triage.items.count && !triage.offline.length
   return (
@@ -355,57 +335,117 @@ function ItemPane({
   ) : (
     <NeedsYouDetail.Provider value>{item.detail}</NeedsYouDetail.Provider>
   )
+  const context = [item.where, item.at ? timeAgo(item.at) : ''].filter(Boolean).join(' · ')
   return (
-    <article className="flex flex-col gap-4" aria-label={item.title}>
-      <header className="flex flex-col gap-1">
-        {item.where && <p className="m-0 truncate text-caption text-muted-foreground">{item.where}</p>}
+    <article className="flex min-w-0 flex-col gap-4" aria-label={item.title}>
+      <header className="flex min-w-0 flex-col gap-1">
         <h1 className="m-0 text-[length:var(--font-heading)] font-semibold [overflow-wrap:anywhere]">{item.title}</h1>
+        {context && <p className="m-0 truncate text-caption text-muted-foreground">{context}</p>}
       </header>
-      {item.host ? <HostProvider hostId={item.host}>{step}</HostProvider> : step}
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        {item.host ? <HostProvider hostId={item.host}>{step}</HostProvider> : step}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" onClick={item.open}>
           {t('Open thread')}
         </Button>
-        {item.later && !viewOnly && <LaterChoices disabled={!item.online} onLater={onLater} />}
+        {item.later && !viewOnly && <LaterMenu disabled={!item.online} onLater={onLater} />}
+        {item.later && !viewOnly && !item.answerable && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto text-muted-foreground hover:text-foreground"
+            disabled={!item.online}
+            title={t('Put it away until something changes')}
+            onClick={() => onLater({ kind: 'change' })}
+          >
+            {t('Dismiss')}
+          </Button>
+        )}
       </div>
     </article>
   )
 }
 
-/** Later's three ways back: tomorrow, once it changes, or a day the person picks. */
-function LaterChoices({ disabled, onLater }: { disabled: boolean; onLater: (choice: LaterChoice) => void }) {
+/** A Waiting row: the title, where it is and how long ago, and one muted line of what it asks. */
+function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: boolean; onSelect: () => void }) {
+  useLanguage()
+  const context = [item.where, item.at ? timeAgo(item.at) : ''].filter(Boolean).join(' · ')
+  return (
+    <RowButton
+      data-triage-id={item.id}
+      aria-current={selected || undefined}
+      // Selectable while its host is away, so its detail reads with the actions waiting for the host.
+      title={item.online ? undefined : t('Its host is offline; act on it once it reconnects')}
+      className={cn(
+        'relative min-h-0 flex-col items-stretch gap-0.5 rounded-(--radius-row) py-2 pr-3 pl-3',
+        selected &&
+          'bg-(--selected) before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary',
+      )}
+      onClick={onSelect}
+      onDoubleClick={item.open}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span
+          className="grid size-4 flex-none place-items-center text-muted-foreground [&_svg]:size-3.5"
+          aria-hidden="true"
+        >
+          {item.lead}
+        </span>
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate text-control font-medium',
+            item.online ? 'text-foreground' : 'text-muted-foreground',
+          )}
+        >
+          {item.title}
+        </span>
+      </span>
+      {context && <span className="truncate pl-6 text-caption text-(--text-3) tabular-nums">{context}</span>}
+      {item.reason && <span className="truncate pl-6 text-caption text-muted-foreground">{item.reason}</span>}
+    </RowButton>
+  )
+}
+
+/** Later's ways back in one menu: tomorrow, once it changes, or a day the person picks. */
+function LaterMenu({ disabled, onLater }: { disabled: boolean; onLater: (choice: LaterChoice) => void }) {
   useLanguage()
   const [picking, setPicking] = useState(false)
   const tomorrow = new Date(Date.now() + 86_400_000)
   const min = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
+  if (picking)
+    return (
+      <Input
+        type="date"
+        autoFocus
+        min={min}
+        aria-label={t('Until a date')}
+        className="h-7 w-auto"
+        onChange={(event) => {
+          const [year, month, day] = event.target.value.split('-').map(Number)
+          if (!year || !month || !day) return
+          onLater({ kind: 'date', at: new Date(year, month - 1, day).getTime() })
+        }}
+        onBlur={() => setPicking(false)}
+      />
+    )
   return (
-    <span className="flex flex-wrap items-center gap-1" role="group" aria-label={t('Later')}>
-      <span className="pr-1 text-caption text-muted-foreground">{t('Later')}</span>
-      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onLater({ kind: 'tomorrow' })}>
-        {t('Until tomorrow')}
-      </Button>
-      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onLater({ kind: 'change' })}>
-        {t('Until it changes')}
-      </Button>
-      {picking ? (
-        <Input
-          type="date"
-          autoFocus
-          min={min}
-          aria-label={t('Until a date')}
-          className="h-7 w-auto"
-          onChange={(event) => {
-            const [year, month, day] = event.target.value.split('-').map(Number)
-            if (!year || !month || !day) return
-            onLater({ kind: 'date', at: new Date(year, month - 1, day).getTime() })
-          }}
-          onBlur={() => setPicking(false)}
-        />
-      ) : (
-        <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setPicking(true)}>
-          {t('Until a date…')}
-        </Button>
-      )}
-    </span>
+    <Menu
+      standard
+      label={t('Later')}
+      disabled={disabled}
+      className="inline-flex min-h-7 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-control text-foreground hover:bg-hover aria-expanded:bg-hover"
+      icon={
+        <>
+          {t('Later')}
+          <ChevronDown size={14} aria-hidden="true" />
+        </>
+      }
+      items={[
+        { key: 'tomorrow', label: t('Until tomorrow'), keys: 'L', onSelect: () => onLater({ kind: 'tomorrow' }) },
+        { key: 'change', label: t('Until it changes'), keys: 'D', onSelect: () => onLater({ kind: 'change' }) },
+        { key: 'date', label: t('Until a date…'), onSelect: () => setPicking(true) },
+      ]}
+    />
   )
 }

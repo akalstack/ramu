@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BookOpen, Globe, Plug, type LucideIcon } from '@/icons'
+import { t, useLanguage } from '../i18n'
+import { useHost } from '../workspace/HostProvider'
+import { invokeUncachedOn } from '../ipc'
+import { useHostRuntime } from '../workspace/workspace'
+import { ListRow, SectionList } from '../navigation/SectionLayout'
+import { McpSection } from './McpSection'
+import { BuiltInConnectors } from './BuiltInConnectors'
+import { SkillsSection } from './SkillsSection'
+import { ProviderFound } from './ProviderFound'
+import { toolTabCounts } from './toolCounts'
+import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
+
+/** Its sections: what agents sign in to first (Connectors, then MCP servers as the other kind of connection), then Skills. */
+const PAGES: { id: ToolSettingsSection; label: string; Icon: LucideIcon }[] = [
+  { id: 'connectors', label: 'Connectors', Icon: Plug },
+  { id: 'mcp', label: 'MCP servers', Icon: Globe },
+  { id: 'skills', label: 'Skills', Icon: BookOpen },
+]
+const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
+/** The lists the counts are taken from. */
+const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get'] as const
+
+/**
+ * Each section's count, from the lists the sections themselves read. They are read again when the host says connectors
+ * or servers changed, and on each switch, since a section's own changes (a skill added) are made through its own calls.
+ */
+function useTabCounts(page: ToolSettingsSection) {
+  const { id: hostId } = useHost()
+  const { on } = useHostRuntime()
+  const client = useQueryClient()
+  // Query functions take the uncached call: the cached `invoke` reads through this same key and would wait on itself.
+  const connectors = useQuery({
+    queryKey: ['ipc', hostId, 'connectors.list'],
+    queryFn: () => invokeUncachedOn(hostId, 'connectors.list'),
+  })
+  const mcp = useQuery({
+    queryKey: ['ipc', hostId, 'mcpConnectors.status'],
+    queryFn: () => invokeUncachedOn(hostId, 'mcpConnectors.status'),
+  })
+  const learning = useQuery({
+    queryKey: ['ipc', hostId, 'learning.get'],
+    queryFn: () => invokeUncachedOn(hostId, 'learning.get'),
+  })
+  const refresh = useCallback(() => {
+    for (const method of COUNTED) void client.invalidateQueries({ queryKey: ['ipc', hostId, method] })
+  }, [client, hostId])
+  useEffect(() => {
+    const offConnectors = on('connectors:changed', refresh)
+    const offMcp = on('mcp:changed', refresh)
+    return () => {
+      offConnectors()
+      offMcp()
+    }
+  }, [on, refresh])
+  // Only a switch reads them again here; mounting already read them.
+  const shown = useRef(page)
+  useEffect(() => {
+    if (shown.current === page) return
+    shown.current = page
+    refresh()
+  }, [page, refresh])
+  return toolTabCounts({ connectors: connectors.data, mcp: mcp.data, skills: learning.data?.skills })
+}
+
+/**
+ * Customize: what agents reach beyond their own model. The list column holds Connectors, MCP servers and Skills with
+ * each one's count; the center shows the chosen one under its title, with its search and Add actions, opening on
+ * whatever a link asked for.
+ */
+export function CustomizePage() {
+  useLanguage()
+  const target = useToolSettingsTarget(ALL)
+  const [page, setPage] = useState<ToolSettingsSection>(() => target?.section ?? 'connectors')
+  useEffect(() => {
+    if (target) setPage(target.section)
+  }, [target])
+  const counts = useTabCounts(page)
+  // A link's target applies only on the section it named; choosing another from the list starts that one clean.
+  const asked = target?.section === page ? target : null
+  const item = asked?.item ? { id: asked.item } : null
+  const add = useMemo(() => (asked?.addConnector ? { name: asked.addConnector } : null), [asked])
+  return (
+    <>
+      <SectionList label={t('Customize')} title={t('Customize')}>
+        {PAGES.map(({ id, label, Icon }) => (
+          <ListRow
+            key={id}
+            icon={<Icon aria-hidden="true" />}
+            title={t(label)}
+            trailing={
+              counts[id] !== undefined && (
+                <span className="flex-none text-caption text-muted-foreground tabular-nums">{counts[id]}</span>
+              )
+            }
+            selected={page === id}
+            onClick={() => setPage(id)}
+          />
+        ))}
+      </SectionList>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
+          <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
+            {page === 'connectors' && <BuiltInConnectors open={item} add={add} />}
+            {page === 'mcp' && <McpSection open={item} />}
+            {page === 'skills' && (
+              <>
+                <SkillsSection
+                  onOpenConnectors={() => setPage('connectors')}
+                  open={item}
+                  install={asked?.installSkill ?? null}
+                />
+                <ProviderFound kind="skills" />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

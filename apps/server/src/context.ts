@@ -6,6 +6,7 @@ import { reviewImageType } from '@ramu/shared/review/reviewImages'
 import type { Workspace } from './workspace/workspace'
 import * as git from './workspace/git'
 import { readText, resolveEntryInRoot, resolveInRoot } from './workspace/files'
+import { skillHelperOf } from './memory/skillFiles'
 
 function field(text: string, key: string): string {
   const match = text.match(new RegExp(`^${key}:\\s*(.+)$`, 'm'))
@@ -67,6 +68,7 @@ export function discoverSkills(scope: AgentScope): SkillInfo[] {
                 ?.slice(0, 300) ||
               'Available skill',
             path,
+            ...skillHelperOf(text).helper,
           })
         return
       }

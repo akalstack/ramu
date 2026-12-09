@@ -29,7 +29,7 @@ import { useNeedsYouModel } from './useNeedsYou'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { placesOf, TRIAGE_ORDER, TRIAGE_TITLES, type NeedsYouPlace, type TriageGroup } from '@ramu/shared/needsYouOrder'
 import { useNeedsYouItems } from './useNeedsYouItems'
-import { heldDetail } from '../ramu/briefText'
+import { heldDetail } from './heldDetail'
 import { quietWhy } from './GoneQuiet'
 import { adjacentItem } from '@ramu/shared/navigation'
 import { sectionOf } from '@ramu/shared/sections'
@@ -186,6 +186,7 @@ export function NeedsYouList() {
     )),
     failed: rowsOf(items.groups.failed),
     reviews: rowsOf(items.groups.reviews),
+    goals: rowsOf(items.groups.goals),
     other: rowsOf(items.groups.other),
     reminders: items.reminders.map(({ host, notice }) => (
       <ListRow

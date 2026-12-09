@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'yaml'
-import type { AgentEvent, ManagedSkill } from '@ramu/shared/types'
+import type { AgentEvent, AgentModel, ManagedSkill, ReasoningEffort, SkillHelper } from '@ramu/shared/types'
+import { findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
 
 /** Provider skill names are bounded to 64 characters; retain identity when the Ramu prefix needs room. */
 export function skillExportName(name: string): string {
@@ -114,6 +115,93 @@ export function skillMetadata(markdown: string) {
     throw new Error('Skill needs a short kebab-case name and a description.')
   return { name: metadata.name, description: metadata.description.trim(), content: match[2]!, metadata }
 }
+
+const EFFORTS: readonly string[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+
+/**
+ * How a SKILL.md asks to run as a helper: its frontmatter's `model` (a model handle), `effort` and `read-only`. A value
+ * of `inherit`, or one Ramu can't read, is the same as leaving the key out.
+ */
+export function skillHelperFrontmatter(metadata: Record<string, unknown> | null | undefined): SkillHelper {
+  const text = (key: string) => {
+    const value = metadata?.[key]
+    return typeof value === 'string' && value.trim().toLowerCase() !== 'inherit' ? value.trim() : undefined
+  }
+  const model = text('model'),
+    effort = text('effort')?.toLowerCase(),
+    readOnly = metadata?.['read-only']
+  return {
+    ...(model && model.length <= 120 && /^[\w.:/[\]@-]+$/.test(model) ? { model } : {}),
+    ...(effort && EFFORTS.includes(effort) ? { effort: effort as ReasoningEffort } : {}),
+    ...(readOnly === true || readOnly === 'true' ? { readOnly: true } : {}),
+  }
+}
+
+/** The helper settings and instructions of a SKILL.md's text; a file without readable frontmatter has neither setting. */
+export function skillHelperOf(markdown: string): { helper: SkillHelper; content: string } {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(markdown)
+  if (!match) return { helper: {}, content: markdown }
+  try {
+    return {
+      helper: skillHelperFrontmatter(parse(match[1]!, { maxAliasCount: 0 }) as Record<string, unknown> | null),
+      content: match[2]!,
+    }
+  } catch {
+    return { helper: {}, content: match[2]! }
+  }
+}
+
+/**
+ * A helper choice checked against this host's models: a model becomes the handle agent_models lists, `inherit` (or
+ * nothing) follows the asking thread, and an effort must be one the chosen model offers.
+ */
+export function checkedSkillHelper(
+  input: { model?: string | null; effort?: string | null; readOnly?: boolean | null },
+  models: readonly AgentModel[],
+): SkillHelper {
+  const wanted = input.model?.trim()
+  const model = wanted && wanted.toLowerCase() !== 'inherit' ? findModelByHandle(models, wanted) : undefined
+  if (wanted && wanted.toLowerCase() !== 'inherit' && !model)
+    throw new Error(
+      `Name a model from: ${modelHandles(models).join(', ') || 'none signed in'}. agent_models lists them.`,
+    )
+  const effort = input.effort && input.effort !== 'inherit' ? input.effort : undefined
+  if (effort && !EFFORTS.includes(effort)) throw new Error(`Choose an effort from: ${EFFORTS.join(', ')}, or inherit.`)
+  if (effort && model && !model.efforts.includes(effort as ReasoningEffort))
+    throw new Error(
+      `${model.name || model.id} takes ${model.efforts.length ? model.efforts.join(', ') : 'no effort'}; choose one of those or inherit.`,
+    )
+  return helperFields({
+    ...(model ? { model: modelHandle(model) } : {}),
+    ...(effort ? { effort: effort as ReasoningEffort } : {}),
+    ...(input.readOnly ? { readOnly: true } : {}),
+  })
+}
+
+/**
+ * A skill in a folder Ramu found (its SKILL.md), as its helper runs it: the instructions after the frontmatter, cut to
+ * the size a managed skill holds. Null when the file can't be read.
+ */
+export function folderHelperSkill(
+  path: string,
+  name: string,
+): (SkillHelper & { name: string; content: string }) | null {
+  try {
+    const stat = statSync(path)
+    if (!stat.isFile() || stat.size > 1024 * 1024) return null
+    const { helper, content } = skillHelperOf(readFileSync(path, 'utf8'))
+    return { name, content: content.trim().slice(0, 24_000), ...helper }
+  } catch {
+    return null
+  }
+}
+
+/** Only the helper fields a skill sets, for copying them between records. */
+export const helperFields = ({ model, effort, readOnly }: SkillHelper): SkillHelper => ({
+  ...(model ? { model } : {}),
+  ...(effort ? { effort } : {}),
+  ...(readOnly ? { readOnly } : {}),
+})
 
 /** Reconcile Ramu-owned files without rewriting unchanged references during provider reads. */
 export function writeBundledSkill(dir: string, name: string, skill: ManagedSkill): void {

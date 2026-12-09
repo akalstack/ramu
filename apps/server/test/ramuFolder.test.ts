@@ -2,12 +2,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { NO_PROJECT, type AgentEvent, type AgentSessionInfo } from '@ramu/shared/types'
+import { NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { choreThread, profileRamuFolder, threadFolderName } from '../src/workspace/ramuFolder'
-import { RamuChat } from '../src/background/ramuChat'
-import { administratorAskHooks, projectFolderHooks } from '../src/agent/permissions'
+import { isChoreThread, profileRamuFolder, threadFolderName } from '../src/workspace/ramuFolder'
+import { administratorAskHooks } from '../src/agent/permissions'
 import { administratorCommand } from '../src/agent/dangerousCommands'
 
 let tmp: string, ramu: string, db: Db, ws: Workspace
@@ -89,7 +88,7 @@ describe('threads with no project', () => {
     expect(existsSync(folder)).toBe(true)
   })
 
-  it('sweeps empty folders of done and archived threads, never of open ones or the chat', async () => {
+  it('sweeps empty folders of done and archived threads, never of open ones', async () => {
     const done = await thread('Done chore')
     const archived = await thread('Archived chore')
     const open = await thread('Open chore')
@@ -101,6 +100,12 @@ describe('threads with no project', () => {
     expect(existsSync(join(ramu, 'Archived chore'))).toBe(false)
     expect(existsSync(join(ramu, 'Open chore'))).toBe(true)
     expect(existsSync(ramu)).toBe(true)
+  })
+
+  it('counts only threads with no project as chore threads', async () => {
+    const chore = await thread('Tidy downloads')
+    expect(isChoreThread(db, chore.id)).toBe(true)
+    expect(isChoreThread(db, 'missing')).toBe(false)
   })
 
   it('uses the Ramu folder itself for the No project view', () => {
@@ -120,76 +125,6 @@ describe('threads with no project', () => {
   })
 })
 
-describe('Ramu’s chat', () => {
-  const agents = (sessions: AgentSessionInfo[] = [], events: AgentEvent[] = [], percent = 0) => {
-    const fresh: string[] = []
-    return {
-      fresh,
-      agents: {
-        list: () => sessions,
-        get: (id: string) => sessions.find((s) => s.id === id)!,
-        userMessageSeqs: () => events.flatMap((e, i) => (e.kind === 'user' && !e.agentId ? [i + 1] : [])),
-        eventsOfKinds: (_id: string, kinds: AgentEvent['kind'][]) => events.filter((e) => kinds.includes(e.kind)),
-        context: () => ({ used: percent, max: 100, percent, at: 0 }),
-        startFresh: async (id: string) => {
-          fresh.push(id)
-        },
-        openIdle: (taskId: string) => {
-          const session = { id: `idle-${taskId}`, taskId } as AgentSessionInfo
-          sessions.push(session)
-          return session
-        },
-      } as unknown as ConstructorParameters<typeof RamuChat>[1],
-    }
-  }
-
-  it('is one thread working in the Ramu folder, made again after it is deleted', async () => {
-    const chat = new RamuChat(ws, agents().agents)
-    const [a, b] = await Promise.all([chat.ensure(), chat.ensure()])
-    expect(a).toEqual(b)
-    expect(a.folder).toBe(real(ramu))
-    expect(await chat.ensure()).toEqual(a)
-    expect(ws.getTask(a.taskId)).toMatchObject({
-      projectId: NO_PROJECT,
-      title: 'Main chat',
-      titleSource: 'manual',
-      kind: 'ramu-chat',
-    })
-    // A name automatic titling gave it before is taken back.
-    db.prepare("UPDATE tasks SET title = 'Greeting', title_source = 'generated' WHERE id = ?").run(a.taskId)
-    await chat.ensure()
-    expect(ws.getTask(a.taskId)).toMatchObject({ title: 'Main chat', titleSource: 'manual' })
-    // The name an older version gave it becomes the main chat's.
-    db.prepare("UPDATE tasks SET title = 'Ramu', title_source = 'manual' WHERE id = ?").run(a.taskId)
-    await chat.ensure()
-    expect(ws.getTask(a.taskId).title).toBe('Main chat')
-    expect(choreThread(db, a.taskId)).toBe('chat')
-    await ws.deleteTask(a.taskId, false)
-    // Deleting the chat never takes the Ramu folder with it.
-    expect(existsSync(ramu)).toBe(true)
-    const again = await chat.ensure()
-    expect(again.taskId).not.toBe(a.taskId)
-    expect(again.folder).toBe(real(ramu))
-  })
-
-  it('starts a fresh session before a message when the last one began on an earlier day or is too full', async () => {
-    const chat = new RamuChat(ws, agents().agents)
-    const { taskId } = await chat.ensure()
-    const yesterday = Date.now() - 86_400_000 * 2
-    const session = { id: 's1', taskId, state: 'idle', createdAt: yesterday } as AgentSessionInfo
-    const asked: AgentEvent[] = [{ kind: 'user', text: 'hi', at: yesterday }]
-    const old = agents([session], asked)
-    expect(await new RamuChat(ws, old.agents).rollIfDue('s1')).toBe(true)
-    expect(old.fresh).toEqual(['s1'])
-    const today = agents([{ ...session, createdAt: Date.now() }], asked)
-    expect(await new RamuChat(ws, today.agents).rollIfDue('s1')).toBe(false)
-    const full = agents([{ ...session, createdAt: Date.now() }], asked, 60)
-    expect(await new RamuChat(ws, full.agents).rollIfDue('s1')).toBe(true)
-    const other = agents([{ ...session, taskId: (await thread('Other')).id }], asked, 90)
-    expect(await new RamuChat(ws, other.agents).rollIfDue('s1')).toBe(false)
-  })
-})
-
 describe('chore guards', () => {
   const decide = async (hooks: ReturnType<typeof administratorAskHooks>, tool: string, input: unknown) =>
     hooks.PreToolUse![0]!.hooks[0]!(
@@ -199,22 +134,6 @@ describe('chore guards', () => {
         signal: new AbortController().signal,
       },
     )
-
-  it('keeps Ramu’s chat out of project folders and lets it write in the Ramu folder', async () => {
-    const project = join(tmp, 'code', 'shop')
-    mkdirSync(project, { recursive: true })
-    mkdirSync(ramu, { recursive: true })
-    const hooks = projectFolderHooks(ramu, () => [real(project)])
-    expect(await decide(hooks, 'Write', { file_path: join(project, 'src', 'new.ts') })).toMatchObject({
-      hookSpecificOutput: {
-        permissionDecision: 'deny',
-        permissionDecisionReason: expect.stringContaining('thread_start'),
-      },
-    })
-    expect(await decide(hooks, 'Edit', { file_path: join(ramu, 'notes.md') })).toEqual({})
-    expect(await decide(hooks, 'Write', { file_path: 'receipts.csv' })).toEqual({})
-    expect(await decide(hooks, 'Write', { file_path: join(tmp, 'elsewhere.txt') })).toEqual({})
-  })
 
   it('asks every time for a command with administrator rights', async () => {
     const hooks = administratorAskHooks()

@@ -18,16 +18,18 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { ThreadService, briefOf, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
+import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
 import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
-import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
-import { RAMU_CHAT } from '../src/workspace/ramuFolder'
+import { isHelperThread, isReadOnlyThread } from '../src/agent/readOnlyThreads'
+import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
+import { markConversationThread } from '../src/workspace/channelThreads'
 
 // Generators download and run real tools; these tests only follow what Ramu asks and records.
 const generatorRuns = vi.hoisted(() => [] as string[][])
@@ -67,6 +69,8 @@ let doneImpact: {
   turn: boolean
 }
 let calls: string[]
+/** This host's Default access; Auto here, as on a host whose person changed it. */
+let hostDefaultAccess: AgentSettings['access']
 let goals: { id: string; objective: string; verify?: string }[]
 let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
@@ -171,6 +175,7 @@ beforeEach(async () => {
   doneCards = []
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
+  hostDefaultAccess = 'auto'
   goals = []
   goalMode = 'auto'
   sessionGoals = new Map()
@@ -297,7 +302,7 @@ beforeEach(async () => {
         defaultStepId: 'b',
         sets: [{ id: 's', steps: [{ id: 'b', provider: 'codex', model: 'gpt-5.5', effort: 'high' }] }],
       }
-    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: 'auto' }
+    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess }
     if (method === 'agent.start') {
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       startedWith = args.slice(3)
@@ -348,6 +353,16 @@ beforeEach(async () => {
   service = new ThreadService(db, ws, agents, invoke, () => {}, remote)
   restartService = () => new ThreadService(db, ws, agents, invoke, () => {}, remote)
 })
+
+/** Makes the thread a chat app conversation's own thread, which still takes reports after a restart. */
+const inConversation = (taskId: string) =>
+  markConversationThread(
+    db,
+    taskId,
+    { id: 'tg', name: 'Telegram' },
+    { channelId: 'tg', conversationId: '1', thread: '' },
+    true,
+  )
 
 const callerIn = async (project: Project, access: AgentSettings['access'] = 'full') => {
   const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode: 'current' })
@@ -765,6 +780,8 @@ describe('thread_start', () => {
         { prompt: `@${modelHandle(opus)}\nReview the dueDate migration`, readOnly: true },
         { prompt: '@nobody please look at the API part' },
       ],
+      // Opus is on the caller's own provider: kept a thread here rather than its sub-agent.
+      subagent: false,
     })
     const settings = [...sessions.values()]
       .filter((entry) => entry.id.startsWith('started-'))
@@ -785,6 +802,8 @@ describe('thread_start', () => {
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
     expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
     expect(out.started[0].routing).toMatchObject({ model: 'GPT-5.5', why: 'room' })
+    // The card names the model and effort it starts on.
+    expect(out.started[0]).toMatchObject({ model: 'gpt-5.5', effort: 'high' })
     ws.setAppState('app-preferences', { balanceProviders: false })
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index' }] })
     expect(sessions.get('started-2')!.settings.provider).toBe('claude-code')
@@ -951,6 +970,15 @@ describe('thread_start', () => {
     expect(sessions.get('started-1')!.settings.access).toBe('edits')
   })
 
+  it('gives a started thread without access the Full access of its caller and leaves other threads as they were', async () => {
+    await callerIn(api)
+    const existing = await ws.createTask({ projectId: api.id, title: 'Older work', mode: 'current' })
+    session('older', existing.id, { access: 'edits' })
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+    expect(sessions.get('started-1')!.settings.access).toBe('full')
+    expect(sessions.get('older')!.settings.access).toBe('edits')
+  })
+
   it('refuses agent-started threads past the depth limit and a repeated brief, but no hourly quota', async () => {
     await callerIn(api)
     for (let level = 1; level <= MAX_DEPTH; level++) {
@@ -995,6 +1023,21 @@ describe('thread_start', () => {
   it('proposes this host’s own default model and access for a thread continued from another host', async () => {
     const plan = await service.prepareContinuation({ remoteUrl: 'https://example.com/none.git', repoName: 'none' })
     expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high', access: 'auto' })
+  })
+
+  it("starts a terminal's thread at this host's Default access, Full unless changed, or at the access it names", async () => {
+    hostDefaultAccess = 'full'
+    const existing = await ws.createTask({ projectId: api.id, title: 'Older work', mode: 'current' })
+    session('older', existing.id, { access: 'edits' })
+    await service.startForTerminal({ prompt: 'Fix the failing date test', project: 'api' })
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'full' })
+    await service.startForTerminal({ prompt: 'Read the date tests', project: 'api', access: 'edits' })
+    expect(sessions.get('started-2')!.settings.access).toBe('edits')
+    // A host whose person picked another default keeps it, and threads already running keep their own.
+    hostDefaultAccess = 'auto'
+    await service.startForTerminal({ prompt: 'Rename the date helper', project: 'api' })
+    expect(sessions.get('started-3')!.settings.access).toBe('auto')
+    expect(sessions.get('older')!.settings.access).toBe('edits')
   })
 
   it('continues on the model and access the person picked there with their attachments, and checks the pick again', async () => {
@@ -1296,6 +1339,10 @@ describe('Review before pull requests', () => {
     const { registered } = await reviewer()
     expect(Object.keys(registered)).toEqual([
       'review_before_pull_request',
+      'advisor',
+      'thread_list',
+      'project_list',
+      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -1316,8 +1363,17 @@ describe('Advisor', () => {
     return { task, ...tools('caller') }
   }
 
-  it('offers no advisor tool while the setting is off', async () => {
-    expect(Object.keys((await asker()).registered)).not.toContain('advisor')
+  it('with the setting off, asks only a model the agent names, as when the person asks @gpt-5.5 for its view', async () => {
+    const { call } = await asker()
+    await expect(call('advisor', { focus: 'Nullable?' })).rejects.toThrow(/turned off in Settings. Name a model/)
+    const out = await call('advisor', { focus: 'Is a nullable column right?', model: 'gpt-5.5' })
+    const advice = ws.getTask(out.advising)
+    expect(advice.title).toBe('Advice from gpt-5.5: Plan the dueDate field')
+    expect(isReadOnlyThread(db, advice.id)).toBe(true)
+    const started = [...sessions.values()].find((entry) => entry.taskId === advice.id)!
+    expect(started.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    expect((events.get(started.id)![0] as { text: string }).text).toContain('Is a nullable column right?')
+    await expect(call('advisor', { model: 'nope' })).rejects.toThrow(/Name a model from/)
   })
 
   it("starts a read-only review thread on the advisor's model, briefed with the conversation and the question", async () => {
@@ -1354,7 +1410,8 @@ describe('Advisor', () => {
     await service.tick()
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'queue' })
+    // The advisor is a helper: its answer goes into the asking turn rather than waiting for the next one.
+    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'steer' })
     expect(submitted[0]!.text).toContain('Make the column non-null with a default.')
     expect(submitted[0]!.from).toMatchObject({ kind: 'thread-report', taskId: out.advising, outcome: 'completed' })
   })
@@ -1382,6 +1439,9 @@ describe('Advisor', () => {
     const { call, registered } = await asker()
     expect(Object.keys(registered)).toEqual([
       'advisor',
+      'thread_list',
+      'project_list',
+      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -1396,10 +1456,14 @@ describe('Advisor', () => {
 describe('Let threads start threads', () => {
   const off = () => ws.setAppState('app-preferences', { threadsStartThreads: false })
 
-  it('offers only marking done and restoring to a thread that launches with it off', async () => {
+  it('offers reading, archiving, marking done and restoring to a thread that launches with it off', async () => {
     await callerIn(api)
     off()
     expect(Object.keys(tools('caller').registered)).toEqual([
+      'advisor',
+      'thread_list',
+      'project_list',
+      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -1729,10 +1793,9 @@ describe('related threads', () => {
   })
 })
 
-describe('Ramu’s chat and threads it did not start', () => {
+describe('a thread and threads it did not start', () => {
   const setup = async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id)
     const other = await ws.createTask({ projectId: web.id, title: 'Revamp the sidebar', mode: 'current' })
     session('other', other.id).state = 'idle'
@@ -1745,7 +1808,7 @@ describe('Ramu’s chat and threads it did not start', () => {
     return { chat, other }
   }
 
-  it('messages any thread on the host as Ramu’s chat, follows it, and gets its next report', async () => {
+  it('messages any thread on the host, follows it, and gets its next report', async () => {
     const { chat, other } = await setup()
     const status = await tools('chat').call('thread_status', { threadId: other.id })
     expect(status).toEqual([expect.objectContaining({ threadId: other.id, relation: 'unrelated', state: 'completed' })])
@@ -1757,15 +1820,8 @@ describe('Ramu’s chat and threads it did not start', () => {
     expect(out).toMatchObject({ sent: true, following: true })
     expect(submitted).toHaveLength(1)
     expect(submitted[0]).toMatchObject({ id: 'other', mode: 'queue' })
-    expect(submitted[0]!.text).toContain('Message from Ramu’s chat')
-    expect(submitted[0]!.text).toContain('not from the person')
-    expect(submitted[0]!.from).toEqual({
-      kind: 'thread-message',
-      taskId: chat.id,
-      title: 'Ramu’s chat',
-      ramuChat: true,
-      detail: 'Here is the brief.',
-    })
+    expect(submitted[0]!.text).toContain('Message from the thread "Ramu"')
+    expect(submitted[0]!.from).toMatchObject({ kind: 'thread-message', taskId: chat.id, detail: 'Here is the brief.' })
     expect(ws.getTask(other.id).followedBy).toEqual([{ taskId: chat.id, title: 'Ramu' }])
     expect(await tools('chat').call('thread_status', {})).toEqual([
       expect.objectContaining({ threadId: other.id, relation: 'following' }),
@@ -1792,8 +1848,9 @@ describe('Ramu’s chat and threads it did not start', () => {
     expect(again).not.toHaveProperty('following')
   })
 
-  it('still reports to Ramu’s chat after a restart left it restored, but not to a stopped one', async () => {
-    const { other } = await setup()
+  it('still reports to a conversation’s thread after a restart left it restored, but not to a stopped one', async () => {
+    const { chat, other } = await setup()
+    inConversation(chat.id)
     await tools('chat').call('thread_message', { threadId: other.id, text: 'Here is the brief.', mode: 'queue' })
     sessions.get('chat')!.state = 'restored'
     db.exec('PRAGMA foreign_keys = OFF')
@@ -1888,13 +1945,15 @@ describe('Ramu’s chat and threads it did not start', () => {
     expect(submitted).toEqual([])
   })
 
-  it('still refuses a project thread messaging or checking a thread it is not related to', async () => {
+  it('still refuses a thread another thread started messaging or checking a thread it is not related to', async () => {
     const { other } = await setup()
     await callerIn(api)
-    await expect(tools('caller').call('thread_message', { threadId: other.id, text: 'hi' })).rejects.toThrow(
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    submitted.length = 0
+    await expect(tools('started-1').call('thread_message', { threadId: other.id, text: 'hi' })).rejects.toThrow(
       /not related/,
     )
-    await expect(tools('caller').call('thread_status', { threadId: other.id })).rejects.toThrow(/not related/)
+    await expect(tools('started-1').call('thread_status', { threadId: other.id })).rejects.toThrow(/not related/)
     expect(submitted).toEqual([])
     expect(ws.getTask(other.id).followedBy).toBeUndefined()
   })
@@ -1912,8 +1971,8 @@ describe('reports across a restart', () => {
   /** Ramu's chat following threads, each in the state given, with what it last said already reported. */
   const following = async (states: AgentSessionInfo['state'][]) => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id).state = 'idle'
+    inConversation(chat.id)
     const threads: string[] = []
     for (const [index, state] of states.entries()) {
       const task = await ws.createTask({ projectId: web.id, title: `Thread ${index}`, mode: 'current' })
@@ -2020,7 +2079,6 @@ describe('thread_archive', () => {
   }
   const ramuChat = async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id)
     const other = await ws.createTask({ projectId: api.id, title: 'Revamp the sidebar', mode: 'current' })
     session('other', other.id).state = 'idle'
@@ -2073,25 +2131,26 @@ describe('thread_archive', () => {
     expect(ws.getTask(second!).status).not.toBe('archived')
   })
 
-  it('lets Ramu’s chat archive and restore a thread it did not start, with a card', async () => {
+  it('lets a thread the person talks to archive and restore a thread it did not start, with a card', async () => {
     const { chat, other } = await ramuChat()
     expect(await tools('chat').call('thread_archive', { threadId: other.id })).toMatchObject({ archived: true })
     expect(ws.getTask(other.id).status).toBe('archived')
     expect(archiveCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar' }])
     expect(await tools('chat').call('thread_unarchive', { threadId: other.id })).toMatchObject({ archived: false })
     expect(ws.getTask(other.id).status).not.toBe('archived')
-    await expect(tools('chat').call('thread_archive', {})).rejects.toThrow(/not archived/)
     expect(ws.getTask(chat.id).status).not.toBe('archived')
   })
 
-  it('offers thread_archive only to Ramu’s chat; a thread ends its work with thread_done', async () => {
+  it('offers thread_archive only to threads the person talks to; a started thread ends its work with thread_done', async () => {
     await ramuChat()
     await callerIn(web)
-    const thread = tools('caller').registered
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const thread = tools('started-1').registered
     expect(thread.thread_archive).toBeUndefined()
     expect(thread.thread_done).toBeDefined()
     expect(thread.thread_unarchive).toBeDefined()
     expect(tools('chat').registered.thread_archive).toBeDefined()
+    expect(tools('caller').registered.thread_archive).toBeDefined()
   })
 
   it('refuses a thread that is running or waits for the person, even with force', async () => {
@@ -2149,8 +2208,8 @@ describe('thread_archive', () => {
     expect(ws.getTask(second!).doneAt).toBeFalsy()
   })
 
-  it('lets Ramu’s chat mark a thread done and reopen it, refusing one that still runs things unless forced', async () => {
-    const { chat, other } = await ramuChat()
+  it('lets a thread the person talks to mark a thread done and reopen it, refusing one that still runs things unless forced', async () => {
+    const { other } = await ramuChat()
     doneImpact = { ...doneImpact, commands: 1, browserTabs: 2 }
     await expect(tools('chat').call('thread_done', { threadId: other.id })).rejects.toThrow(
       /1 background command, 2 browser tabs/,
@@ -2164,8 +2223,6 @@ describe('thread_archive', () => {
     })
     expect(await tools('chat').call('thread_reopen', { threadId: other.id })).toMatchObject({ done: false })
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
-    await expect(tools('chat').call('thread_done', {})).rejects.toThrow(/not marked done/)
-    expect(ws.getTask(chat.id).doneAt).toBeFalsy()
   })
 
   it('marks a running thread done once its turn ends, or now with force, as the person’s Mark done does', async () => {
@@ -2220,7 +2277,8 @@ describe('thread_archive', () => {
     service.cancelArchive(other.id)
     sessions.get('other')!.state = 'idle'
     await callerIn(web)
-    await expect(tools('caller').call('thread_done', { threadId: other.id })).rejects.toThrow(
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    await expect(tools('started-1').call('thread_done', { threadId: other.id })).rejects.toThrow(
       /may mark done only itself and the threads it started/,
     )
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
@@ -2331,7 +2389,8 @@ describe('threads.startInProject', () => {
     const task = ws.getTask(out.taskId)
     expect(task.projectId).toBe(web.id)
     expect(task.title).toBe('Show dueDate')
-    expect(task.startedFrom).toMatchObject({ taskId: null, title: null })
+    // Nothing reports back, so the thread lists as the person's own.
+    expect(task.startedFrom).toBeUndefined()
     expect((events.get('started-1')![0] as { text: string }).text).toBe('Show dueDate at checkout')
     await service.tick()
     expect(submitted).toEqual([])
@@ -2347,21 +2406,14 @@ describe('threads the host starts for Ramu', () => {
     requestId,
   })
 
-  it('starts a thread Ramu owns, shows it in Ramu’s chat, and never wakes the chat with its reports', async () => {
-    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
-    session('chat', chat.id)
-    const out = await service.startForRamu(
-      { taskId: chat.id, sessionId: 'chat' },
-      down('uptime-1'),
-      DEFAULT_AGENT_SETTINGS,
-    )
+  it('starts a thread Ramu owns, which reports to no thread', async () => {
+    const out = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
     expect(out).toMatchObject({ sessionId: 'started-1', continued: false })
     const task = ws.getTask(out.taskId)
     expect(task.projectId).toBe(api.id)
     expect(task.title).toBe('Down: shop.example')
     expect(threadStarter(task, (id) => ws.getTask(id))).toEqual({ kind: 'ramu' })
-    expect(recorded).toEqual([{ id: 'chat', threads: [expect.objectContaining({ taskId: out.taskId })] }])
+    expect(recorded).toEqual([])
     sessions.set('started-1', { ...sessions.get('started-1')!, state: 'idle' } as AgentSessionInfo)
     await service.tick()
     expect(submitted).toEqual([])
@@ -2369,52 +2421,25 @@ describe('threads the host starts for Ramu', () => {
 
   it('gives a thread Ramu starts its own worktree when that is the project default', async () => {
     checkoutDefault = 'worktree'
-    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    const out = await service.startForRamu(
-      { taskId: chat.id, sessionId: null },
-      down('uptime-w'),
-      DEFAULT_AGENT_SETTINGS,
-    )
+    const out = await service.startForRamu(down('uptime-w'), DEFAULT_AGENT_SETTINGS)
     expect(ws.getTask(out.taskId).mode).toBe('worktree')
   })
 
   it('continues the same incident thread on a repeat failure, and finds it again on a retry', async () => {
-    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    const first = await service.startForRamu(
-      { taskId: chat.id, sessionId: null },
-      down('uptime-1'),
-      DEFAULT_AGENT_SETTINGS,
-    )
-    const retry = await service.startForRamu(
-      { taskId: chat.id, sessionId: null },
-      down('uptime-1'),
-      DEFAULT_AGENT_SETTINGS,
-    )
+    const first = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
+    const retry = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
     expect(retry.taskId).toBe(first.taskId)
     expect(submitted).toEqual([])
-    const again = await service.startForRamu(
-      { taskId: chat.id, sessionId: null },
-      down('uptime-2'),
-      DEFAULT_AGENT_SETTINGS,
-    )
+    const again = await service.startForRamu(down('uptime-2'), DEFAULT_AGENT_SETTINGS)
     expect(again).toEqual({ taskId: first.taskId, sessionId: first.sessionId, continued: true })
     expect(submitted.at(-1)).toMatchObject({ id: first.sessionId, text: expect.stringContaining('stopped answering') })
     expect(ws.listTasks().filter((task) => task.projectId === api.id)).toHaveLength(1)
   })
 
   it('starts a new incident thread when the old one is archived', async () => {
-    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    const first = await service.startForRamu(
-      { taskId: chat.id, sessionId: null },
-      down('uptime-1'),
-      DEFAULT_AGENT_SETTINGS,
-    )
+    const first = await service.startForRamu(down('uptime-1'), DEFAULT_AGENT_SETTINGS)
     ws.setTaskStatus(first.taskId, 'archived')
-    const again = await service.startForRamu(
-      { taskId: chat.id, sessionId: null },
-      down('uptime-2'),
-      DEFAULT_AGENT_SETTINGS,
-    )
+    const again = await service.startForRamu(down('uptime-2'), DEFAULT_AGENT_SETTINGS)
     expect(again.continued).toBe(false)
     expect(again.taskId).not.toBe(first.taskId)
   })
@@ -2728,10 +2753,9 @@ describe('threads another host started here', () => {
   })
 })
 
-describe('work cards in Ramu’s chat', () => {
+describe('work cards', () => {
   const ramuChat = async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id, { access: 'full' })
     approvals.push(true)
     return chat
@@ -2792,7 +2816,8 @@ describe('work cards in Ramu’s chat', () => {
       taskId,
       sessionId,
       job: 'Fix red CI on main',
-      owner: { kind: 'ramu' },
+      // Started from a thread the person talks to, so the work is theirs.
+      owner: { kind: 'you' },
       project: { id: api.id, name: 'api' },
       identity: { name: 'Work' },
       host: 'studio',
@@ -2819,7 +2844,7 @@ describe('work cards in Ramu’s chat', () => {
     })
     expect(moved.taskId).not.toBe(oldId)
     expect(moved.project).toEqual({ id: web.id, name: 'web' })
-    expect(moved.owner).toEqual({ kind: 'ramu' })
+    expect(moved.owner).toEqual({ kind: 'you' })
     expect(moved.settings?.access).toBe('edits')
     expect((events.get(moved.sessionId!)![0] as { text: string }).text).toContain('CI is red on main, fix it')
     expect(interrupted).toEqual(['started-1'])
@@ -2878,7 +2903,7 @@ describe('work cards in Ramu’s chat', () => {
   })
 })
 
-describe('follow-ups in Ramu’s chat', () => {
+describe('follow-ups', () => {
   const finish = (sessionId: string, text: string) => {
     sessions.get(sessionId)!.state = 'idle'
     db.exec('PRAGMA foreign_keys = OFF')
@@ -2890,7 +2915,6 @@ describe('follow-ups in Ramu’s chat', () => {
   }
   const chatIn = async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id, { access: 'full' })
     // Starting threads from the chat asks the person; these tests start a few, each approved.
     approvals.push(true, true, true)
@@ -2923,16 +2947,9 @@ describe('follow-ups in Ramu’s chat', () => {
     expect(ws.getTask(chat.id).followUps![0]!.reported).toEqual([ids[0]])
     finish('started-2', 'Web done.')
     await service.tick()
-    // A report this soon after the last one waits for the window to end, so threads finishing together wake it once.
-    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
-    const now = Date.now()
-    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 121_000)
-    await service.tick()
-    later.mockRestore()
     expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(2)
     const last = submitted.at(-1)!
     expect(last).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: ids[1] } })
-    expect(last.from).not.toHaveProperty('also')
     expect(last.text).toContain('Your follow-up is due')
     expect(last.text).toContain('Verify both commits are on main, then push.')
     expect(last.from).toMatchObject({ followUps: ['Verify both commits are on main, then push.'] })
@@ -2940,34 +2957,6 @@ describe('follow-ups in Ramu’s chat', () => {
     expect(ws.getTask(chat.id).followUps).toEqual([])
     await service.tick()
     expect(submitted.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
-  })
-
-  it('sends reports that reach the chat close together as one update with a line per thread', async () => {
-    await chatIn()
-    const out = await tools('chat').call('thread_start', {
-      threads: [
-        { prompt: 'API part', project: api.id },
-        { prompt: 'Web part', project: web.id },
-        { prompt: 'Docs part', project: web.id },
-      ],
-    })
-    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
-    finish('started-1', 'API done.')
-    await service.tick()
-    finish('started-2', 'Web done.')
-    finish('started-3', 'Docs done.')
-    await service.tick()
-    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
-    const now = Date.now()
-    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 121_000)
-    await service.tick()
-    later.mockRestore()
-    const chatReports = submitted.filter((entry) => entry.id === 'chat')
-    expect(chatReports).toHaveLength(2)
-    const combined = chatReports[1]!
-    expect(combined.from).toMatchObject({ kind: 'thread-report', taskId: ids[1], also: [{ taskId: ids[2] }] })
-    expect(combined.text).toContain('Web done.')
-    expect(combined.text).toContain('Docs done.')
   })
 
   it('waits past a thread that asks the person, and counts archived threads as done', async () => {
@@ -2992,7 +2981,7 @@ describe('follow-ups in Ramu’s chat', () => {
     const chat = await chatIn()
     const stranger = await ws.createTask({ projectId: web.id, title: 'Someone else’s', mode: 'current' })
     await expect(tools('chat').call('follow_up', { threadIds: [stranger.id], note: 'x' })).rejects.toThrow(
-      /does not report to this chat/,
+      /does not report to you/,
     )
     const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'API part', project: api.id }] })
     const id = out.started[0].threadId
@@ -3027,21 +3016,16 @@ describe('follow-ups in Ramu’s chat', () => {
     finish('started-1', 'API done.')
     finish('started-2', 'Web done.')
     await service.tick()
-    const now = Date.now()
-    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 121_000)
-    await service.tick()
-    later.mockRestore()
     const woken = submitted.filter((entry) => entry.id === 'caller')
     expect(woken.at(-1)!.text).toContain('Merge both branches, then run the checks.')
     expect(woken.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
-    expect(ws.getTask(task.id).followUps).toBeUndefined()
+    expect(ws.getTask(task.id).followUps).toEqual([])
   })
 })
 
 describe('thread_list', () => {
-  it("lists the host's threads for Ramu's chat, newest first, by project and done state, and only there", async () => {
+  it("lists the host's threads, newest first, by project and done state, for threads the person talks to", async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat-session', chat.id)
     const fix = await ws.createTask({ projectId: api.id, title: 'Fix login', mode: 'current' })
     await ws.createTask({ projectId: web.id, title: 'Pricing page', mode: 'current' })
@@ -3060,14 +3044,13 @@ describe('thread_list', () => {
     ])
     expect(await call('thread_list', { limit: 1 })).toMatchObject({ more: 1 })
     await expect(call('thread_list', { project: 'nope' })).rejects.toThrow('No project named')
-    // A project thread reads its own related threads with thread_status instead.
+    // Reading what runs starts nothing, so every thread lists them.
     await callerIn(api)
-    expect(tools('caller').registered.thread_list).toBeUndefined()
+    expect(tools('caller').registered.thread_list).toBeDefined()
   })
 
   it('narrows the list by words, time and page, briefly or with shorter reports', async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat-session', chat.id)
     const hourAgo = Date.now() - 3_600_000
     const clock = vi.spyOn(Date, 'now').mockReturnValue(hourAgo - 86_400_000)
@@ -3122,7 +3105,6 @@ describe('thread_list', () => {
     })
     service.admission = admission
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat-session', chat.id, { access: 'full' })
     const { call } = tools('chat-session')
     approvals.push(true)
@@ -3144,7 +3126,6 @@ describe('thread_list', () => {
 describe("where Ramu's chat reads projects and threads", () => {
   const chatSession = async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat-session', chat.id)
     return tools('chat-session')
   }
@@ -3188,6 +3169,7 @@ describe("where Ramu's chat reads projects and threads", () => {
     ws.setAppState('app-preferences', { threadsStartThreads: false })
     const { call, registered } = await chatSession()
     expect(Object.keys(registered).sort()).toEqual([
+      'advisor',
       'project_list',
       'thread_archive',
       'thread_done',
@@ -3223,7 +3205,7 @@ describe("where Ramu's chat reads projects and threads", () => {
 })
 
 describe('thread_start parts', () => {
-  it('keeps parts by id to Ramu’s chat and a host per thread to parts', async () => {
+  it('keeps parts by id to hosts that run cards and a host per thread to parts', async () => {
     await callerIn(api)
     const { call } = tools('caller')
     await expect(
@@ -3234,7 +3216,7 @@ describe('thread_start parts', () => {
           { id: 'b', prompt: 'B', project: 'web', needs: ['a'] },
         ],
       }),
-    ).rejects.toThrow(/only in Ramu's chat/)
+    ).rejects.toThrow(/do not work on this host/)
     await expect(call('thread_start', { threads: [{ prompt: 'A', project: 'api', host: 'other' }] })).rejects.toThrow(
       /only for parts with ids/,
     )
@@ -3251,14 +3233,14 @@ describe('thread_message picks how a message reaches a busy thread', () => {
     db.exec('PRAGMA foreign_keys = ON')
   }
 
-  it('reads auto as steer from the starter and Ramu’s chat, and queue from a peer; an override wins', () => {
-    expect(messageMode('auto', { chat: false, relation: 'started' })).toBe('steer')
-    expect(messageMode('auto', { chat: true, relation: 'following' })).toBe('steer')
-    expect(messageMode('auto', { chat: true })).toBe('steer')
-    expect(messageMode('auto', { chat: false })).toBe('queue')
-    expect(messageMode('auto', { chat: false, relation: 'starter' })).toBe('queue')
-    expect(messageMode('queue', { chat: true })).toBe('queue')
-    expect(messageMode('steer', { chat: false })).toBe('steer')
+  it('reads auto as steer from the starter and a thread that follows, and queue from a peer; an override wins', () => {
+    expect(messageMode('auto', { follows: false, relation: 'started' })).toBe('steer')
+    expect(messageMode('auto', { follows: false, relation: 'following' })).toBe('steer')
+    expect(messageMode('auto', { follows: true })).toBe('steer')
+    expect(messageMode('auto', { follows: false })).toBe('queue')
+    expect(messageMode('auto', { follows: false, relation: 'starter' })).toBe('queue')
+    expect(messageMode('queue', { follows: true })).toBe('queue')
+    expect(messageMode('steer', { follows: false })).toBe('steer')
   })
 
   it('steers a correction from the starting thread into the running turn and says so, with its state and step', async () => {
@@ -3297,7 +3279,6 @@ describe('thread_message picks how a message reaches a busy thread', () => {
 
   it('steers Ramu’s chat into any running thread, and starts a turn on an idle one', async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id)
     const busy = await ws.createTask({ projectId: web.id, title: 'Sidebar', mode: 'current' })
     session('busy', busy.id)
@@ -3396,7 +3377,6 @@ describe('orchestrating threads', () => {
   }
   const mainChat = async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
-    ws.setAppState(RAMU_CHAT, chat.id)
     session('chat', chat.id).state = 'idle'
     return chat
   }
@@ -3552,15 +3532,15 @@ describe('orchestrating threads', () => {
         text: 'x',
         approval: ['commit'],
       }),
-    ).rejects.toThrow(/Only the thread that started it/)
+    ).rejects.toThrow(/only to the threads it started/)
   })
 
-  it('moves a thread’s reports to Ramu’s main chat, cancelling the old parent’s follow-ups on it', async () => {
+  it('moves a thread’s reports to another thread, cancelling the old parent’s follow-ups on it', async () => {
     const child = await startOne()
     const caller = ws.getTask(child).startedFrom!.taskId!
     await tools('caller').call('follow_up', { threadIds: [child], note: 'Check it landed.' })
     // The thread itself cannot move its reports, nor can an unrelated one.
-    await expect(tools('started-1').call('thread_update', { reportTo: 'main' })).rejects.toThrow(
+    await expect(tools('started-1').call('thread_update', { reportTo: caller })).rejects.toThrow(
       /does not move its own/,
     )
     const chat = await mainChat()
@@ -3568,7 +3548,7 @@ describe('orchestrating threads', () => {
     await expect(tools('chat').call('thread_update', { threadId: caller, reportTo: child })).rejects.toThrow(
       /reports, through its starters, to this one/,
     )
-    const out = await tools('caller').call('thread_update', { threadId: child, reportTo: 'main' })
+    const out = await tools('caller').call('thread_update', { threadId: child, reportTo: chat.id })
     expect(out).toMatchObject({
       changed: ['reportTo'],
       reportTo: { threadId: chat.id },
@@ -3581,15 +3561,209 @@ describe('orchestrating threads', () => {
     expect(ws.getTask(child).startedFrom?.taskId).toBe(chat.id)
     expect(service.related(chat.id)).toContainEqual({ taskId: child, relation: 'started' })
     expect(service.related(caller).some((entry) => entry.taskId === child)).toBe(false)
-    // Its next report goes to the main chat.
+    // Its next report goes to the new thread.
     sessions.get('started-1')!.state = 'idle'
     record('started-1', 2, { kind: 'text', text: 'Migration written.' })
     await service.tick()
     await service.tick()
     expect(submitted.some((entry) => entry.id === 'chat' && entry.text.includes(child))).toBe(true)
-    // Ramu's chat may move it on again, here back to the thread that started it.
+    // That thread may move it on again, here back to the thread that started it.
     expect(await tools('chat').call('thread_update', { threadId: child, reportTo: caller })).toMatchObject({
       reportTo: { threadId: caller },
+    })
+  })
+})
+
+describe('Helpers on a named model', () => {
+  const helperOf = (out: { started: { threadId: string }[] }) => ws.getTask(out.started[0]!.threadId)
+  const agentOf = (taskId: string) => [...sessions.values()].find((entry) => entry.taskId === taskId)!
+
+  it("reads the asking thread's checkout in place, with no worktree or setup, even where the project defaults to worktrees", async () => {
+    checkoutDefault = 'worktree'
+    const { task } = await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Second opinion on the dueDate column' }],
+      model: 'gpt-5.5',
+    })
+    const helper = helperOf(out)
+    expect(helper.mode).toBe(task.mode)
+    expect(helper.workspaceId).toBe(task.workspaceId)
+    expect(isHelperThread(db, helper.id)).toBe(true)
+    expect(isReadOnlyThread(db, helper.id)).toBe(true)
+    expect(agentOf(helper.id).settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    expect(calls).not.toContain('tasks.setup')
+    // A thread on a model nobody named keeps the project's own checkout and is no helper.
+    const plain = helperOf(await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the column' }] }))
+    expect(plain.mode).toBe('worktree')
+    expect(isHelperThread(db, plain.id)).toBe(false)
+  })
+
+  it('gets its own worktree only when it must write code beside the asking thread', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Write the dueDate migration', writes: true }],
+      model: 'gpt-5.5',
+    })
+    const helper = helperOf(out)
+    expect(helper.mode).toBe('worktree')
+    expect(isHelperThread(db, helper.id)).toBe(true)
+    expect(isReadOnlyThread(db, helper.id)).toBe(false)
+    expect(calls).toContain('tasks.setup')
+  })
+
+  it("runs as the asking agent's own sub-agent on the same provider, and as a thread otherwise", async () => {
+    await callerIn(api)
+    const { call } = tools('caller')
+    // The caller runs on Claude Code, and so does Opus: nothing starts in Ramu.
+    const native = await call('thread_start', { threads: [{ prompt: 'Review the dueDate change' }], model: 'opus' })
+    expect(native).toMatchObject({
+      started: [],
+      subagents: [{ model: 'opus', prompt: 'Review the dueDate change' }],
+      subagentsNext: expect.stringContaining('sub-agent tool'),
+    })
+    expect(calls).not.toContain('tasks.create')
+    expect(await call('advisor', { model: 'opus', focus: 'Nullable?' })).toMatchObject({
+      subagents: [{ model: 'opus', prompt: expect.stringContaining('Nullable?') }],
+    })
+    expect(calls).not.toContain('tasks.create')
+    // Asked to keep it a thread, or to write code in its own worktree, it starts as a thread on that model.
+    const kept = await call('thread_start', { threads: [{ prompt: 'Review it' }], model: 'opus', subagent: false })
+    expect(agentOf(kept.started[0].threadId).settings).toMatchObject({ provider: 'claude-code', model: 'opus' })
+    const writer = await call('thread_start', { threads: [{ prompt: 'Fix it', writes: true }], model: 'opus' })
+    expect(helperOf(writer).mode).toBe('worktree')
+    // Another provider's model is always a thread.
+    expect((await call('thread_start', { threads: [{ prompt: 'Review' }], model: 'gpt-5.5' })).started).toHaveLength(1)
+  })
+
+  it("names the model each runtime's sub-agent tool takes, and none it cannot run", () => {
+    const claude = providerAdapter('claude-code').native!.subagentModel!
+    expect(claude('claude-sonnet-4-5')).toBe('sonnet')
+    expect(claude('opus[1m]')).toBe('opus')
+    expect(claude('haiku')).toBe('haiku')
+    expect(claude('default')).toBeNull()
+    expect(providerAdapter('codex').native!.subagentModel!('gpt-5.5')).toBe('gpt-5.5')
+    expect(providerAdapter('opencode').native?.subagentModel).toBeUndefined()
+  })
+
+  it('sends its final answer into the asking turn as soon as it settles, without waiting for the next pass', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Second opinion on the column' }],
+      model: 'gpt-5.5',
+    })
+    const helper = agentOf(out.started[0].threadId)
+    helper.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      helper.id,
+      JSON.stringify({ kind: 'text', text: 'Make it non-null with a default.' }),
+    )
+    service.settled(helper.id)
+    await vi.waitFor(() => expect(submitted).toHaveLength(1))
+    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'steer', from: { kind: 'thread-report' } })
+    expect(submitted[0]!.text).toContain('Make it non-null with a default.')
+    // A thread that is no helper reports with the next pass, queued for the asking turn's end as before.
+    const plain = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the column' }] })
+    const worker = agentOf(plain.started[0].threadId)
+    worker.state = 'idle'
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      worker.id,
+      JSON.stringify({ kind: 'text', text: 'Column added.' }),
+    )
+    service.settled(worker.id)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(submitted).toHaveLength(1)
+    await service.tick()
+    expect(submitted.at(-1)).toMatchObject({ id: 'caller', mode: 'queue' })
+  })
+
+  describe('a skill named with @', () => {
+    const briefOfThread = (threadId: string) =>
+      (events.get(agentOf(threadId).id)![0] as { text: string }).text as string
+    beforeEach(() => {
+      const skills: Record<string, HelperSkill> = {
+        reviewer: {
+          name: 'reviewer',
+          content: 'Check each changed line.',
+          model: 'gpt-5.5',
+          effort: 'low',
+          readOnly: true,
+        },
+        tidy: { name: 'tidy', content: 'Tidy the imports.' },
+        'opus-5.5': { name: 'opus-5.5', content: 'A skill named like a model.' },
+        stale: { name: 'stale', content: 'Old model.', model: 'gemini-9', effort: 'max' },
+      }
+      service.skillNamed = (_taskId, name) => skills[name] ?? null
+    })
+
+    it("starts a read-only helper on the skill's model and effort, briefed with its instructions", async () => {
+      await callerIn(api)
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: '@reviewer check the dueDate change' }],
+      })
+      const helper = helperOf(out)
+      expect(isHelperThread(db, helper.id)).toBe(true)
+      expect(isReadOnlyThread(db, helper.id)).toBe(true)
+      expect(agentOf(helper.id).settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'low' })
+      expect(helper.title).toBe('reviewer: check the dueDate change')
+      const brief = briefOfThread(helper.id)
+      expect(brief).toContain('Check each changed line.')
+      expect(brief).toContain('check the dueDate change')
+      expect(brief).not.toContain('@reviewer')
+      expect(out.skills).toEqual([
+        expect.objectContaining({ skill: 'reviewer', effort: 'low', readOnly: true, model: 'Codex gpt-5.5' }),
+      ])
+      // A read-only skill's helper never writes.
+      await expect(
+        tools('caller').call('thread_start', { threads: [{ prompt: 'Fix it', skill: 'reviewer', writes: true }] }),
+      ).rejects.toThrow('only reads')
+    })
+
+    it("inherits the asking thread's model where the skill names none, and falls back from one not signed in", async () => {
+      const { session: caller } = await callerIn(api)
+      caller.settings = { ...caller.settings, provider: 'codex', model: 'gpt-5.5', effort: 'high' }
+      // On the asking thread's own model it is that runtime's sub-agent, briefed with the skill.
+      const native = await tools('caller').call('thread_start', { threads: [{ prompt: 'Tidy up', skill: 'tidy' }] })
+      expect(native).toMatchObject({
+        started: [],
+        subagents: [{ model: 'gpt-5.5', prompt: expect.stringContaining('Tidy the imports.') }],
+      })
+      const tidy = await tools('caller').call('thread_start', {
+        threads: [{ prompt: 'Tidy up', skill: 'tidy' }],
+        subagent: false,
+      })
+      // Inherited, not sized to the task: no routing.
+      expect(agentOf(helperOf(tidy).id).settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
+      expect(tidy.started[0].routing).toBeUndefined()
+      expect(isReadOnlyThread(db, helperOf(tidy).id)).toBe(true)
+      const stale = await tools('caller').call('thread_start', {
+        threads: [{ prompt: '@stale\nLook again' }],
+        subagent: false,
+      })
+      expect(agentOf(helperOf(stale).id).settings).toMatchObject({
+        provider: 'codex',
+        model: 'gpt-5.5',
+        effort: 'high',
+      })
+      expect(stale.skills[0].note).toContain('gemini-9 is not signed in')
+      expect(stale.skills[0].note).toContain('no max effort')
+    })
+
+    it('lets a model handle win over a skill of the same name, and refuses a skill that is not here', async () => {
+      await callerIn(api)
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: `@${modelHandle(opus)}\nReview the migration` }],
+        subagent: false,
+      })
+      expect(out.skills).toBeUndefined()
+      expect(briefOfThread(out.started[0].threadId)).not.toContain('A skill named like a model.')
+      expect(agentOf(out.started[0].threadId).settings.model).toBe('opus')
+      await expect(
+        tools('caller').call('thread_start', { threads: [{ prompt: 'Go', skill: 'missing' }] }),
+      ).rejects.toThrow('No active skill here is named missing')
+      // An @ that is neither a model nor a skill stays text.
+      const plain = await tools('caller').call('thread_start', { threads: [{ prompt: '@nobody look at it' }] })
+      expect(plain.skills).toBeUndefined()
     })
   })
 })

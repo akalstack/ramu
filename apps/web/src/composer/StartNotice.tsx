@@ -1,33 +1,41 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
 import { InlineAction } from '@/components/inline-action'
-import { AlertTriangle, Info } from '@/icons'
+import { AlertTriangle, CircleAlert, Info } from '@/icons'
 
 /**
- * One line above New thread's composer about where the thread will work: something worth knowing (`info`) or something
- * that went wrong (`warn`), with at most one action that fixes it. Every such line looks the same, lined up with the
- * chips under it, so the person reads it as part of the composer rather than as loose text.
+ * One line in New thread's composer tray, above the project and checkout chips: something worth knowing (`info`),
+ * something to fix before starting (`warn`) or what went wrong (`bad`), with at most one action that fixes it. Every such
+ * line has one shape, so the person reads it as part of the composer; only the icon carries the tone, and the text
+ * stays readable.
  */
 export function StartNotice({
   tone = 'info',
   action,
   children,
 }: {
-  tone?: 'info' | 'warn'
+  tone?: 'info' | 'warn' | 'bad'
   action?: { label: string; onSelect: () => void; disabled?: boolean; title?: string }
   children: ReactNode
 }) {
-  const Icon = tone === 'warn' ? AlertTriangle : Info
+  const Icon = tone === 'bad' ? CircleAlert : tone === 'warn' ? AlertTriangle : Info
   return (
     <p
-      role="status"
+      role={tone === 'bad' ? 'alert' : 'status'}
       className={cn(
-        'm-0 flex items-start gap-1.5 px-3 text-caption leading-[1.45]',
-        tone === 'warn' ? 'text-need' : 'text-muted-foreground',
+        'start-notice m-0 flex min-h-7 items-start gap-2 px-2 py-1 text-caption leading-[1.45]',
+        tone === 'info' ? 'text-muted-foreground' : 'text-foreground',
       )}
     >
-      <Icon size={13} aria-hidden className="mt-[2px] flex-none" />
-      <span className="min-w-0">
+      <Icon
+        size={13}
+        aria-hidden
+        className={cn(
+          'mt-[2px] flex-none',
+          tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-need' : 'text-muted-foreground',
+        )}
+      />
+      <span className="min-w-0 break-words">
         {children}
         {action && (
           <>

@@ -6,7 +6,6 @@ import type { ProviderConfiguration, ProviderSignIn, ProviderStatus } from '@ram
 import type { AgentProvider } from '@ramu/shared/types'
 import type { SelectionTransition } from './selectionTransition'
 import type { ProviderBrowserCapability } from '@ramu/shared/browser'
-import type { Ability } from '@ramu/shared/providers/abilities'
 
 export const parseProviderVersion = (output: string): string | null =>
   output.match(/\b\d{4}\.\d{2}\.\d{2}-[a-z0-9]+\b/i)?.[0] ??
@@ -76,19 +75,6 @@ export interface SkillsLaunch {
 }
 
 /**
- * An ability the runtime can provide and how Ramu invokes it: a built-in tool the model calls in a run limited to that
- * tool, or a model run with a context window of at least `contextWindow` tokens. A declaration is only a candidate: the host
- * offers it after a live check on the installed version passes.
- */
-export interface AbilityDeclaration {
-  ability: Ability
-  /** A tool the step may use, the context window it needs, or images it reads in its prompt. */
-  via: { tool: string } | { contextWindow: number } | { input: 'image' }
-  /** Models that have it, by id; absent means the login's default model. */
-  models?: string[]
-}
-
-/**
  * Features the provider has itself. Ramu uses them by default and adds its own tool only where the native one cannot
  * follow Ramu's flow (another provider or model, async answers, fallback across providers).
  */
@@ -108,8 +94,6 @@ export interface NativeFeatures {
    * commands.
    */
   terminals?: boolean
-  /** Abilities other providers' threads can borrow through Ramu's ability tools, and that this provider's own threads have. */
-  abilities?: AbilityDeclaration[]
   /**
    * The runtime runs shell commands in the background itself and reports each as a task Ramu tracks (Claude's
    * `local_bash` tasks). Ramu then offers `background_wait`, which marks the ones the agent is waiting on.
@@ -126,10 +110,13 @@ export interface NativeFeatures {
    * which would only add a second search and hide each tool's name from the runtime's approvals.
    */
   toolSearch?: boolean
+  /**
+   * The runtime's own sub-agent tool takes a model (Claude's Agent tool, Codex's spawn_agent): what that tool takes for
+   * one of the provider's catalog models, or null when it cannot run that model. A helper the agent asks for on its own
+   * provider then runs as its sub-agent, inline in its transcript, instead of as a separate thread.
+   */
+  subagentModel?: (modelId: string) => string | null
 }
-
-/** The smallest context window that counts as the long_context ability. */
-export const LONG_CONTEXT_TOKENS = 400_000
 
 /** Everything that varies per provider. Shared mechanics (spawning, caching, timeouts) stay in providers.ts / providerBinaries.ts. */
 export interface ProviderAdapter {

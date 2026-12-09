@@ -7,9 +7,14 @@ type Row = { threadId: string; title: string; project: string | null; state: str
 const json = { type: 'boolean', description: 'Print JSON' } as const
 
 const start = leaf('thread start', {
-  meta: { name: 'start', description: 'Start a thread here at Allow edits, labelled Started from a terminal' },
+  meta: { name: 'start', description: 'Start a thread here, labelled Started from a terminal' },
   args: {
     project: { type: 'string', required: true, valueHint: 'name', description: 'The project to start it in' },
+    access: {
+      type: 'enum',
+      options: ['edits', 'auto', 'full'] as ['edits', 'auto', 'full'],
+      description: "edits, auto or full (default: this host's Default access, Full access unless changed)",
+    },
     title: { type: 'string', valueHint: 't', description: 'Its title (default: from the prompt)' },
     as: { type: 'string', valueHint: 'name', description: 'Who started it, shown on the thread' },
     json,
@@ -30,6 +35,7 @@ const start = leaf('thread start', {
         project: args.project,
         ...(args.title ? { title: args.title } : {}),
         ...(args.as ? { as: args.as } : {}),
+        ...(args.access ? { access: args.access } : {}),
       },
     ])
     if (started.error) fail(started.error)

@@ -40,6 +40,12 @@ export const CONTROL_TEXT: Record<ControlState, string> = {
   settling: 'Waiting for the current browser action to finish',
 }
 
+/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
+export const BLOCKED_TEXT: Partial<Record<ControlState, string>> = {
+  agent: 'The agent is using this page. Take over to use it yourself.',
+  elsewhere: 'Another of your devices is using this page. Take over to use it here.',
+}
+
 /** Turns the host's refusal into the next step for the person. */
 export function viewerMessage(error: string): string {
   if (/not granted|ask the owning host to grant/i.test(error))

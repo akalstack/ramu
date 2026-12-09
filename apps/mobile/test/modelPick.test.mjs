@@ -53,7 +53,7 @@ test('changing one option keeps the login and never carries the old model back i
     serviceTier: 'standard',
     accountId: 'second',
   })
-  assert.deepEqual(withOptions({ ...value, settings: undefined }, {}).settings, { access: 'auto', autoFallback: true })
+  assert.deepEqual(withOptions({ ...value, settings: undefined }, {}).settings, { access: 'full', autoFallback: true })
 })
 
 test('closing applies only a real change', () => {

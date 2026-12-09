@@ -1,12 +1,5 @@
 import { messageParts } from './telegram'
-import type {
-  ChannelMark,
-  ChannelTransport,
-  IncomingEvent,
-  IncomingMessage,
-  OpenedThread,
-  OutgoingOptions,
-} from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://discord.com/api/v10'
 /** Discord's longest message. */
@@ -312,24 +305,6 @@ export class DiscordTransport implements ChannelTransport {
       if (message?.id) sent = message.id
     }
     return sent
-  }
-
-  /** A thread in a server's channel; a direct message has none. */
-  async openThread(conversationId: string, title: string): Promise<OpenedThread | null> {
-    const channel = await this.call<{ guild_id?: string }>('GET', `/channels/${conversationId}`)
-    if (!channel.guild_id) return null
-    // Type 11 is a public thread; it stays open a week after its last message.
-    const thread = await this.call<{ id?: string }>('POST', `/channels/${conversationId}/threads`, {
-      name: title.slice(0, 100),
-      type: 11,
-      auto_archive_duration: 10080,
-    })
-    if (!thread.id) return null
-    return {
-      conversationId: thread.id,
-      thread: thread.id,
-      link: `https://discord.com/channels/${channel.guild_id}/${thread.id}`,
-    }
   }
 
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {

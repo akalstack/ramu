@@ -5,7 +5,7 @@ import { Command, CommandInput, CommandShortcut } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
-import { Monitor } from '@/icons'
+import { ArrowDown, ArrowUp, CornerDownLeft, Monitor } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { formatKeys, type Command as PaletteCommand } from '../commands'
 import { t, useLanguage } from '../i18n'
@@ -24,19 +24,13 @@ import {
   everyHostThreadsSource,
   pullRequestsSource,
   settingsSource,
-  topicsSource,
   type SearchedHost,
 } from './everywhereSources'
-import { useQueries } from '@tanstack/react-query'
-import type { RamuTopic } from '@ramu/shared/types'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspacesOf } from '../workspace/workspace'
 import { useOpenPullRequestRows, showPullRequest } from '../git/PullRequestsPage'
 import { NO_ORIGIN, openThread } from '../navigation/openThread'
-import { selectTopic } from '../ramu/topics'
 import { showThreads } from '../sidebar/threadFilters'
 import { contentSource } from './contentSource'
 import { createPaletteEngine, type PaletteSnapshot } from './engine'
@@ -128,13 +122,8 @@ export function Palette({
       filesSource(ws, taskId, files),
       projectsSource(ws),
       everyHostThreadsSource(everywhere.hosts, (host, id) =>
-        host === hostId ? openThread(wsRef.current, host, id, NO_ORIGIN) : select(host, { kind: 'task', taskId: id }),
+        host === hostId ? openThread(wsRef.current, id, NO_ORIGIN) : select(host, { kind: 'task', taskId: id }),
       ),
-      topicsSource(everywhere.hosts, (host, topicId) => {
-        selectTopic(host, topicId)
-        if (host === hostId) wsRef.current.showSection('ramu', null)
-        else select(host, { kind: 'ramu' })
-      }),
       pullRequestsSource(everywhere.pullRequests, (row) => showPullRequest(wsRef.current, row.pr.url, false)),
       settingsSource(
         (section, title) =>
@@ -375,7 +364,7 @@ export function Palette({
             </div>
             <span
               className="inline-flex h-6 flex-none items-center gap-1.5 rounded-(--radius-chip) px-2 text-caption whitespace-nowrap text-(--text-2) shadow-[inset_0_0_0_1px_var(--line)]"
-              title={t('Threads, topics and pull requests come from every connected host')}
+              title={t('Threads and pull requests come from every connected host')}
             >
               <Monitor size={13} aria-hidden="true" />
               {t('Every host · {0}', { 0: everywhere.hosts.length })}
@@ -416,10 +405,16 @@ export function Palette({
               <ChoiceChip value="content"># {t('Text in files')}</ChoiceChip>
             </ChoiceChips>
             <span className="ml-auto flex items-center gap-1.5 text-caption text-(--text-3)" aria-hidden="true">
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
+              <Kbd>
+                <ArrowUp />
+              </Kbd>
+              <Kbd>
+                <ArrowDown />
+              </Kbd>
               <span className="mr-2">{t('move')}</span>
-              <Kbd>↵</Kbd>
+              <Kbd>
+                <CornerDownLeft />
+              </Kbd>
               <span className="mr-2">{t('open')}</span>
               <Kbd>esc</Kbd>
               <span>{t('close')}</span>
@@ -432,8 +427,8 @@ export function Palette({
 }
 
 /**
- * What ⌘K searches beyond the host on screen: every connected host's threads and topics, and every host's open pull
- * requests. A host whose store or topics have not loaded yet adds nothing until they have.
+ * What ⌘K searches beyond the host on screen: every connected host's threads, and every host's open pull requests. A
+ * host whose store has not loaded yet adds nothing until it has.
  */
 function useEverywhere(shown: string): {
   hosts: SearchedHost[]
@@ -443,19 +438,11 @@ function useEverywhere(shown: string): {
   const connected = computers.filter((computer) => computer.status === 'connected')
   const ids = connected.length ? connected.map((computer) => computer.id) : [shown]
   const stores = useWorkspacesOf(ids)
-  const topics = useQueries({
-    queries: ids.map((id) => ({
-      queryKey: ipcQueryKeyOn(id, 'ramuChat.topics'),
-      queryFn: () => queryInvokerFor(id)('ramuChat.topics'),
-      staleTime: 30_000,
-    })),
-  })
   const rows = useOpenPullRequestRows()
   // The rows are made anew on every render; the palette searches again only when what they say changes.
   const rowsKey = rows.map((row) => `${row.host} ${row.pr.url} ${row.pr.title}`).join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `rowsKey` stands for `rows`
   const pullRequests = useMemo(() => rows, [rowsKey])
-  const topicsKey = topics.map((query) => query.dataUpdatedAt).join(' ')
   const idsKey = ids.join(' ')
   const hosts = useMemo(
     () =>
@@ -464,10 +451,9 @@ function useEverywhere(shown: string): {
         name: computers.find((computer) => computer.id === id)?.name ?? '',
         tasks: stores[index]?.tasks ?? [],
         projects: stores[index]?.projects ?? [],
-        topics: (topics[index]?.data as RamuTopic[] | undefined) ?? [],
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys stand for `ids`, `computers` and `topics`
-    [idsKey, stores, topicsKey],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for `ids` and `computers`
+    [idsKey, stores],
   )
   return useMemo(() => ({ hosts, pullRequests }), [hosts, pullRequests])
 }

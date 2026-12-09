@@ -80,7 +80,6 @@ describe('What Ramu can do', () => {
       /aria-label="Browser control"[^>]*role="switch"|role="switch"[^>]*aria-label="Browser control"/,
     )
     expect(html).toContain('Let threads start threads')
-    expect(html).toContain('Morning brief')
   })
 })
 

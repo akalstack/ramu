@@ -9,7 +9,7 @@ import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestion
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { brandOf } from '@ramu/shared/brands'
-import { openToolSettings, reviewPluginInstall, reviewSkillInstall } from '../../../connectors/openToolSettings'
+import { reviewSkillInstall } from '../../../connectors/openToolSettings'
 import { ipcQueryKeyOn } from '../../../dataQueries'
 import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
@@ -22,7 +22,7 @@ import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 /**
  * A tool Ramu suggests from what this thread did: what it does, why, and the way to turn it on here or everywhere.
- * Turning it on is Settings' own path, so a connector opens its install review and a server asks for its sign-in.
+ * Turning it on is Settings' own path, so a skill opens its install review and a server asks for its sign-in.
  */
 export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   useLanguage()
@@ -35,10 +35,8 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   })
   const { refetch } = query
   useEffect(() => {
-    // Turning the tool on in Settings → Connectors and skills, here or on another device, changes what the card shows.
-    const stops = (['workspace:changed', 'plugins:changed', 'mcp:changed'] as const).map((channel) =>
-      on(channel, () => void refetch()),
-    )
+    // Turning the tool on in Customize, here or on another device, changes what the card shows.
+    const stops = (['workspace:changed', 'mcp:changed'] as const).map((channel) => on(channel, () => void refetch()))
     return () => stops.forEach((stop) => stop())
   }, [on, refetch])
   return query.data ? <Suggestion view={query.data} onChange={() => void refetch()} /> : null
@@ -68,7 +66,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     },
     [onChange],
   )
-  /** Gives the server to every signed-in login, as Settings → Connectors and skills does once a server is added. */
+  /** Gives the server to every signed-in login, as Customize does once a server is added. */
   const giveToAgents = useCallback(
     async (connection: Pick<McpConnectorConnection, 'id' | 'providers'>) => {
       const logins = mcpLogins(preferences, connection)
@@ -79,10 +77,6 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   )
   const turnOn = (projectId: string | null) =>
     run(async () => {
-      if (card.tool.kind === 'plugin') {
-        reviewPluginInstall(card.tool.index, card.tool.name, projectId ?? undefined)
-        return
-      }
       if (card.tool.kind === 'skill') {
         reviewSkillInstall(card.tool.source, card.tool.name, projectId ?? undefined)
         return
@@ -205,16 +199,6 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
           {canTurnOn && status.state === 'added' && (
             <Button variant="default" size="sm" disabled={busy} onClick={() => void finish(status.connectionId)}>
               {t('Turn on')}
-            </Button>
-          )}
-          {canTurnOn && status.state === 'needs-setup' && (
-            <Button
-              variant="default"
-              size="sm"
-              disabled={busy}
-              onClick={() => openToolSettings('plugins', status.pluginId)}
-            >
-              {t('Finish setup')}
             </Button>
           )}
         </div>

@@ -1,7 +1,7 @@
 import { SettingsLabel, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
 import type { AppPreferences } from '@ramu/shared/types'
-import { languagePacks, t, useLanguage } from '../i18n'
+import { t, useLanguage } from '../i18n'
 import { PasteTheme, ThemeEditor } from '../theme/ThemeEditor'
 import { keepImportedPictures } from '../theme/backdrop'
 import { selectTheme, themeLibrary, useSelectedTheme } from '../theme/themes'
@@ -32,16 +32,6 @@ function AccentSwatch({ accent, size = 10 }: { accent: AppPreferences['accent'];
       style={{ width: size, height: size, background: ACCENTS.find((entry) => entry.value === accent)?.color }}
     />
   )
-}
-
-/** A language's name in itself, such as Français for fr; the code when the system has no name for it. */
-function languageName(code: string) {
-  try {
-    const name = new Intl.DisplayNames([code], { type: 'language' }).of(code)
-    return name ? name.charAt(0).toLocaleUpperCase(code) + name.slice(1) : code
-  } catch {
-    return code
-  }
 }
 
 export function AppearanceSettings({
@@ -88,43 +78,19 @@ export function AppearanceSettings({
   }
   const current = useSelectedTheme()
   useLanguage()
-  // Languages the host's plugins add, by their own name for themselves. A chosen one whose plugin is gone still shows
-  // as chosen, in English meanwhile, until another is picked.
-  const offered = languagePacks()
-  const packs = [
-    ...offered.map((pack) => ({
-      code: pack.code,
-      label: t('{name} · from the {plugin} plugin', { name: languageName(pack.code), plugin: pack.plugin }),
-    })),
-    ...(draft.languagePack && !offered.some((pack) => pack.code === draft.languagePack)
-      ? [
-          {
-            code: draft.languagePack,
-            label: t('{name} · plugin not installed', { name: languageName(draft.languagePack) }),
-          },
-        ]
-      : []),
-  ]
   return (
     <div className={SETTINGS_FORM_CLASS}>
       <SettingsRow setting="language">
         <SettingsLabel title={t('Language')} help={t('Choose the language Ramu uses.')} />
         <Dropdown
           label={t('App language')}
-          value={draft.languagePack ? `pack:${draft.languagePack}` : draft.language}
+          value={draft.language}
           options={[
             { value: 'system', label: t('Follow system') },
             { value: 'id', label: 'Bahasa Indonesia' },
             { value: 'en', label: 'English' },
-            ...packs.map((pack) => ({ value: `pack:${pack.code}`, label: pack.label })),
           ]}
-          onChange={(value) =>
-            onChange(
-              value.startsWith('pack:')
-                ? { ...draft, language: 'en', languagePack: value.slice('pack:'.length) }
-                : { ...draft, language: value as AppPreferences['language'], languagePack: null },
-            )
-          }
+          onChange={(value) => onChange({ ...draft, language: value as AppPreferences['language'] })}
         />
       </SettingsRow>
       <SettingsRow>
@@ -137,7 +103,6 @@ export function AppearanceSettings({
           value={stagedOpenOn}
           options={[
             { value: 'last', label: t('Where you left off') },
-            { value: 'ramu', label: t('Ramu’s chat') },
             { value: 'threads', label: t('Threads') },
           ]}
           onChange={(value) => stageOpenOn(value as OpenOn)}

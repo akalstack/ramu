@@ -5,7 +5,7 @@ import type { WorkspaceUiState } from './types/ui'
  * agents can use) and Usage sit at its foot with the account controls, since they set up and watch the work rather
  * than hold it.
  */
-export const RAIL_SECTIONS = ['ramu', 'threads', 'needs-you', 'pulls', 'issues', 'routines', 'artifacts'] as const
+export const RAIL_SECTIONS = ['threads', 'needs-you', 'pulls', 'issues', 'routines', 'artifacts'] as const
 export const SECTIONS = [...RAIL_SECTIONS, 'customize', 'usage'] as const
 export type Section = (typeof SECTIONS)[number]
 
@@ -31,24 +31,23 @@ export function sectionSidebar(section: Section): Sidebar {
 }
 
 /**
- * Whether the center shows a thread: Threads' open thread or New thread (not its overview), the thread Needs you
- * opened for a request, or a thread opened from Ramu's list or chat (Ramu's chat itself shows when none is). Every
- * other section draws its own center.
+ * Whether the center shows a thread: Threads' open thread or New thread (not its overview), or the thread Needs you
+ * opened for a request. Every other section draws its own center.
  */
 export function showsThread(ui: Pick<WorkspaceUiState, 'sidebar' | 'activeTaskId'>, composing: boolean): boolean {
   const section = sectionOf(ui.sidebar)
-  if (section === 'needs-you' || section === 'ramu') return !!ui.activeTaskId
+  if (section === 'needs-you') return !!ui.activeTaskId
   return section === 'threads' && ui.sidebar !== 'work' && (!!ui.activeTaskId || composing)
 }
 
-/** ⌘1…⌘9 follow the rail from the top: the seven work sections, then Customize and Usage. */
+/** ⌘1…⌘8 follow the rail from the top: the six work sections, then Customize and Usage. */
 export function sectionForDigit(digit: number): Section | null {
   return SECTIONS[digit - 1] ?? null
 }
 
-/** What ⌘N starts in a section: a topic in Ramu, a routine in Routines, a thread everywhere else. */
-export function newActionOf(section: Section): 'topic' | 'routine' | 'thread' {
-  return section === 'ramu' ? 'topic' : section === 'routines' ? 'routine' : 'thread'
+/** What ⌘N starts in a section: a routine in Routines, a thread everywhere else. */
+export function newActionOf(section: Section): 'routine' | 'thread' {
+  return section === 'routines' ? 'routine' : 'thread'
 }
 
 /**

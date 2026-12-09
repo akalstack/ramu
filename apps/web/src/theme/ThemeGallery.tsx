@@ -1,22 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AskThemeThread } from './AskThemeThread'
-import {
-  Check,
-  ClipboardPaste,
-  Copy,
-  Download,
-  FileUp,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Puzzle,
-  Trash2,
-  Sparkles,
-  Upload,
-} from '@/icons'
+import { Check, ClipboardPaste, Copy, Download, FileUp, MoreHorizontal, Pencil, Plus, Trash2, Sparkles } from '@/icons'
 import { cn } from 'cn'
 import { DEFAULT_THEME, type RamuTheme } from '@ramu/shared/theme'
-import { pluginThemeId } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { useResolvedAppearance } from '../appearance'
@@ -33,10 +19,8 @@ import {
   startTrial,
   themeById,
 } from './themes'
-import { usePluginThemes, useSelectedTheme, useThemeLibrary } from './themes'
-import { openToolSettings } from '../connectors/openToolSettings'
+import { useSelectedTheme, useThemeLibrary } from './themes'
 import { shareTheme } from './ThemeEditor'
-import { PublishTheme } from './PublishTheme'
 
 /** The app in miniature, in the current appearance: threads, a message, a reply and the message box with its send button. */
 function Thumb({ theme }: { theme: RamuTheme }) {
@@ -103,14 +87,11 @@ function Tile({
   selected,
   onSelect,
   actions,
-  note,
 }: {
   theme: RamuTheme
   selected: boolean
   onSelect: () => void
   actions: MenuEntry[]
-  /** Where the theme comes from, under its name. */
-  note?: string
 }) {
   return (
     <div className="group relative flex w-full min-w-0 flex-col gap-1">
@@ -133,16 +114,11 @@ function Tile({
           </span>
         )}
       </Button>
-      <div className={`relative flex items-start ${note ? 'min-h-[22px]' : 'h-[22px]'}`}>
+      <div className="relative flex h-[22px] items-start">
         <span className="flex min-w-0 flex-1 flex-col pt-[3px]">
           <span className="truncate text-caption font-medium" title={theme.name}>
             {theme.name}
           </span>
-          {note && (
-            <span className="truncate text-micro text-(--text-3)" title={note}>
-              {note}
-            </span>
-          )}
         </span>
         <span className="absolute top-0 right-0 rounded-(--radius-chip) bg-surface opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-safe:transition-opacity [&_button]:size-[22px] [&_button]:rounded-(--radius-chip)">
           <Menu
@@ -176,16 +152,6 @@ export function ThemeGallery({
   onPaste: () => void
 }) {
   const saved = useThemeLibrary()
-  // A theme published from here comes back as its plugin's theme; the gallery keeps the person's own tile for it.
-  const pluginEntries = usePluginThemes()
-  const published = new Map(
-    pluginEntries.flatMap(({ plugin, theme }) =>
-      saved.filter((own) => pluginThemeId(plugin, own.id) === theme.id).map((own) => [theme.id, { own, plugin }]),
-    ),
-  )
-  const fromPlugins = pluginEntries.filter(({ theme }) => !published.has(theme.id))
-  const publishedAs = (own: RamuTheme) =>
-    [...published.values()].find((entry) => entry.own.id === own.id)?.plugin ?? null
   const current = useSelectedTheme()
   const { valueOf, stage } = useStaging()
   const chosen = valueOf('theme', current.id)
@@ -207,7 +173,6 @@ export function ThemeGallery({
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const [removing, setRemoving] = useState<RamuTheme | null>(null)
-  const [publishing, setPublishing] = useState<RamuTheme | null>(null)
   const builtIn = [DEFAULT_THEME, ...builtInThemes()]
 
   const copyActions = (theme: RamuTheme): MenuEntry[] => [
@@ -275,16 +240,6 @@ export function ThemeGallery({
       },
     },
     ...copyActions(theme),
-    {
-      key: 'publish',
-      label: (
-        <>
-          <Upload size={13} />
-          {t('Publish…')}
-        </>
-      ),
-      onSelect: () => setPublishing(theme),
-    },
     { key: 'separator', separator: true },
     {
       key: 'delete',
@@ -296,20 +251,6 @@ export function ThemeGallery({
         </>
       ),
       onSelect: () => setRemoving(theme),
-    },
-  ]
-  const pluginActions = (theme: RamuTheme, pluginId: string): MenuEntry[] => [
-    ...builtInActions(theme),
-    { key: 'separator', separator: true },
-    {
-      key: 'plugin',
-      label: (
-        <>
-          <Puzzle size={13} />
-          {t('Open plugin')}
-        </>
-      ),
-      onSelect: () => openToolSettings('plugins', pluginId),
     },
   ]
 
@@ -345,7 +286,7 @@ export function ThemeGallery({
           </Button>
         </span>
       </div>
-      {/* One strip, Built in · From plugins · Yours, split by hairlines; it wraps evenly rather than hiding themes. */}
+      {/* One strip, Built in · Yours, split by hairlines; it wraps evenly rather than hiding themes. */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-x-3 gap-y-2 pb-1">
         {builtIn.map((theme, index) => (
           <StripCell key={theme.id} group={index ? undefined : t('Built in')}>
@@ -357,17 +298,6 @@ export function ThemeGallery({
             />
           </StripCell>
         ))}
-        {fromPlugins.map(({ theme, plugin, pluginId }, index) => (
-          <StripCell key={theme.id} group={index ? undefined : t('From plugins')} divider={!index}>
-            <Tile
-              theme={theme}
-              selected={chosen === theme.id}
-              onSelect={() => choose(theme.id)}
-              actions={pluginActions(theme, pluginId)}
-              note={t('From the {0} plugin', { '0': plugin })}
-            />
-          </StripCell>
-        ))}
         {saved.length ? (
           saved.map((theme, index) => (
             <StripCell key={theme.id} group={index ? undefined : t('Yours')} divider={!index}>
@@ -376,10 +306,6 @@ export function ThemeGallery({
                 selected={chosen === theme.id}
                 onSelect={() => choose(theme.id)}
                 actions={yoursActions(theme)}
-                note={(() => {
-                  const plugin = publishedAs(theme)
-                  return plugin ? t('Published as the {0} plugin', { '0': plugin }) : undefined
-                })()}
               />
             </StripCell>
           ))
@@ -432,7 +358,6 @@ export function ThemeGallery({
         </Dialog>
       )}
       {asking && <AskThemeThread seed={current} onClose={() => setAsking(false)} />}
-      {publishing && <PublishTheme theme={publishing} onClose={() => setPublishing(null)} />}
     </div>
   )
 }

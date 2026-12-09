@@ -48,6 +48,11 @@ export type ViewDescriptor =
   | { kind: 'artifact'; id: string; artifactId: string; title: string }
   /** An integrated-browser tab of this computer's desktop app. The page itself lives in the shell; `url` is where a restored tab reopens. */
   | { kind: 'browser'; id: string; url?: string; tabId?: string; profileId?: string }
+  /**
+   * The thread's computer or test device, live, with its controls. One of each per workspace, like the browser: each
+   * thread sees its own screen in it, and a tab whose screen has ended says so until the thread has one again.
+   */
+  | { kind: 'screen'; id: string; screen: 'computer' | 'device' }
   /** Without a repoId the terminal starts where the task's agent runs (the workspace). */
   /** A project action's terminal carries its name and command; the command runs once, right after `runAt`, and not again when the view is restored. */
   | {
@@ -100,10 +105,10 @@ export const workTabsShown = (issuesAvailable: boolean, current: WorkTab): WorkT
   WORK_TABS.filter((tab) => tab !== 'issues' || issuesAvailable || current === 'issues')
 
 /**
- * The sections that show something other than the Threads section's thread: Ramu's chat, the threads overview (`work`),
+ * The sections that show something other than the Threads section's thread: the threads overview (`work`),
  * routines, issues, pull requests, artifacts, Needs you and Usage. The phone's Work tabs are the first few of them.
  */
-export const GLOBAL_PAGES = ['ramu', ...WORK_TABS, 'needs-you', 'customize', 'usage'] as const
+export const GLOBAL_PAGES = [...WORK_TABS, 'needs-you', 'customize', 'usage'] as const
 export type GlobalPage = (typeof GLOBAL_PAGES)[number]
 
 export function isGlobalPage(sidebar: string): sidebar is GlobalPage {

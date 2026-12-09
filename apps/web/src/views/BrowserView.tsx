@@ -33,6 +33,7 @@ const controllerText = (tab: BrowserTabInfo) =>
         ? t('You are using this page. The agent picks it up again when it needs it and you have stopped.')
         : t('Another of your devices has control. Take over to use it here.')
       : ''
+const BLOCKED_NOTICE_MS = 5000
 
 /**
  * One integrated-browser tab for this thread. The page itself is a native view the desktop shell places over this
@@ -124,6 +125,20 @@ export function LocalBrowserView({
   const pane = useRef<HTMLDivElement>(null)
   const [covered, setCovered] = useState(false)
   const tabId = tab?.id
+  // The page is a native view over the pane, so a click it refused can't be answered on top of it. The control line
+  // above it stands out for a moment instead, with Take over beside it. Only a click made while the pane is open counts.
+  const [nudged, setNudged] = useState(false)
+  const blockedAt = tab?.blockedAt
+  const seenBlock = useRef<{ tab?: string; at?: number }>({})
+  useEffect(() => {
+    const seen = seenBlock.current
+    seenBlock.current = { tab: tabId, at: blockedAt }
+    if (!blockedAt || seen.tab !== tabId || seen.at === blockedAt) return
+    setNudged(true)
+    const timer = setTimeout(() => setNudged(false), BLOCKED_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [tabId, blockedAt])
+  const blockedNotice = nudged && tab && !usable(tab) && !tab.paused ? controllerText(tab) : ''
 
   const run = useCallback(
     async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
@@ -571,27 +586,40 @@ export function LocalBrowserView({
           </Button>
         )}
       </form>
-      {(error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
-        <p
-          className="m-0 px-3 py-1 text-caption text-muted-foreground"
-          role={error || listError || tab?.crashed ? 'alert' : 'status'}
+      {blockedNotice && !error && !listError && !tab?.crashed ? (
+        <div
+          role="alert"
+          className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-(--line) bg-accent px-3 py-1.5 text-caption text-accent-foreground"
         >
-          {error ??
-            listError ??
-            (tab?.paused
-              ? t('Control disconnected. Use the page to continue.')
-              : tab?.free
-                ? t('Free to use. The agent picks it up again when it needs it.')
-                : tab?.released
-                  ? t('Handed back. The agent takes over on its next run.')
-                  : tab?.crashed
-                    ? t('This page stopped working. Reload it.')
-                    : mine(tab) && !tab?.inputReady
-                      ? t('Waiting for the current browser action to finish')
-                      : tab
-                        ? controllerText(tab)
-                        : '')}
-        </p>
+          <span className="min-w-0 flex-1">{blockedNotice}</span>
+          <Button type="button" size="sm" disabled={busy} onClick={() => void take()}>
+            <Hand size={14} />
+            {t('Take over')}
+          </Button>
+        </div>
+      ) : (
+        (error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
+          <p
+            className="m-0 px-3 py-1 text-caption text-muted-foreground"
+            role={error || listError || tab?.crashed ? 'alert' : 'status'}
+          >
+            {error ??
+              listError ??
+              (tab?.paused
+                ? t('Control disconnected. Use the page to continue.')
+                : tab?.free
+                  ? t('Free to use. The agent picks it up again when it needs it.')
+                  : tab?.released
+                    ? t('Handed back. The agent takes over on its next run.')
+                    : tab?.crashed
+                      ? t('This page stopped working. Reload it.')
+                      : mine(tab) && !tab?.inputReady
+                        ? t('Waiting for the current browser action to finish')
+                        : tab
+                          ? controllerText(tab)
+                          : '')}
+          </p>
+        )
       )}
 
       <div ref={area} className="min-h-0 flex-1" aria-label={t('Page')}>

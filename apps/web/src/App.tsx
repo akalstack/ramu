@@ -3,12 +3,10 @@ import { ProjectIcon } from './components/project-icon'
 import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
 import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
-import { receivePluginLink } from './plugins/pluginLinks'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
-import { ownHostId } from './hosts'
 import { openBrowser, presentBrowser } from './views/browserPane'
 import { animateThreadListChange } from './workspace/threadListMotion'
 import { offerThreadUndo } from './sidebar/projects/threadUndo'
@@ -84,13 +82,8 @@ import { WorkPage } from './work/WorkPage'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
-import { UsageSection } from './usage/UsageSection'
-import { ChoreSteps, RamuChatStatus, useRamuChat } from './ramu/RamuPage'
-import { RamuChatTools } from './ramu/RamuChatTools'
-import type { WorkspaceTool } from './workspace/WorkspaceTools'
-import { RamuList } from './ramu/RamuList'
-import { TopicHeader } from './ramu/TopicHeader'
-import { TopicInspector } from './ramu/TopicSettings'
+import { UsageDialog } from './usage/UsageDialog'
+import { SidebarThreads } from './navigation/SidebarThreads'
 import { ListColumnProvider, SectionMount } from './navigation/SectionLayout'
 import {
   newActionOf,
@@ -101,13 +94,6 @@ import {
   SECTIONS,
   type Section,
 } from '@ramu/shared/sections'
-import { selectTopic, useRamuTopics, useSelectedTopic } from './ramu/topics'
-import { discardTopicDraft, useTopicDraft } from './ramu/topicDraft'
-import { TopicDraftView } from './ramu/TopicDraftView'
-import { setShownRamuChat } from './ramu/shownChat'
-import { StaleTopicNote } from './ramu/TopicTabs'
-import { useClearChat } from './ramu/clearChat'
-import { isMainChat } from '@ramu/shared/workThreads'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
@@ -138,13 +124,14 @@ import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
-import { ChatBreadcrumb, ShowInLink } from './navigation/NavHeader'
+import { ShowInLink } from './navigation/NavHeader'
 import { reselectShowsThreadList } from './navigation/railReselect'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { TaskPane } from './workspace/TaskPane'
-import { FOLDED_TOOL_PAGES, openToolSettings, type ToolSettingsSection } from './connectors/openToolSettings'
+import { openToolSettings, toolPageOf } from './connectors/openToolSettings'
+import { CustomizePage } from './connectors/CustomizePage'
 import {
   isWorkspaceCtx,
   worktreeCtx,
@@ -228,7 +215,7 @@ function Shell() {
   )
   const hostEvents = useHostRuntime()
   const { activeHost, select } = useHostSelection()
-  const { id: shownHost, invoke: hostInvoke, status: shownHostStatus } = useHost()
+  const { id: shownHost, invoke: hostInvoke } = useHost()
   const { ui } = ws
   const { model: needsYouModel, count: needsYouCount } = useNeedsYouItems()
   const openPullRequests = useOpenPullRequestRows()
@@ -241,20 +228,17 @@ function Shell() {
   // the request it lists; every other section draws its own center.
   const section = sectionOf(ui.sidebar)
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
-  const ramuPage = section === 'ramu'
   const threadShown = showsThread(ui, !!ws.composing)
   // An open thread takes the whole pane, as in the thread mockup: Work's list column steps aside and stays mounted, so
   // going back finds its filters and scroll where they were. Needs you keeps its list beside the thread it opened.
   const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
-  const topicId = useSelectedTopic(shownHost)
   const navHistory = useNavHistory({
     ws,
     location: {
       host: shownHost,
       sidebar: ui.sidebar,
       taskId: threadShown && !ws.composing ? ui.activeTaskId : null,
-      topicId: ramuPage ? topicId : null,
     },
     select,
   })
@@ -274,16 +258,15 @@ function Shell() {
       () => !!document.querySelector('.shell.no-sidebar'),
     )
   /*
-   * Threads, Needs you and Ramu each show a thread of their own: leaving one remembers the thread it showed, and coming back
+   * Threads and Needs you each show a thread of their own: leaving one remembers the thread it showed, and coming back
    * puts it back. Every other section keeps its own selection by staying mounted (SectionMount).
    */
   const sectionThreads = useRef(new Map<string, string | null>())
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
-    // Connectors, MCP servers, Plugins and Skills are one Settings section; ⌘8, links and commands naming Customize open it.
-    if (next === 'customize') return openToolSettings('connectors')
+    if (next === 'usage') return setUsageOpen(true)
     const memory = sectionThreads.current
-    if (section === 'threads' || section === 'needs-you' || section === 'ramu')
+    if (section === 'threads' || section === 'needs-you')
       memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
     if (next === section) {
       // Pressing Threads again goes back to its list, which kept its filters and scroll, never to the thread left last.
@@ -293,22 +276,21 @@ function Shell() {
     const known = (id: string | null | undefined) => (id && ws.tasks.some((task) => task.id === id) ? id : null)
     if (next === 'threads') {
       const remembered = memory.get(`${shownHost}:threads`)
-      const id =
-        remembered === undefined
-          ? section === 'needs-you' || section === 'ramu'
-            ? null
-            : ui.activeTaskId
-          : known(remembered)
+      const id = remembered === undefined ? (section === 'needs-you' ? null : ui.activeTaskId) : known(remembered)
       ws.showSection(sectionSidebar('threads'), id)
-    } else if (next === 'needs-you' || next === 'ramu') ws.showSection(next, known(memory.get(`${shownHost}:${next}`)))
+    } else if (next === 'needs-you') ws.showSection(next, known(memory.get(`${shownHost}:${next}`)))
     else ws.setSidebar(sectionSidebar(next))
   }
   showSectionRef.current = showSection
-  // A window saved on Customize, which is now a Settings section, opens on Ramu with that section over it.
+  // A window saved on Usage, which now opens over the window, opens on Threads with Usage over it.
   useEffect(() => {
-    if (section !== 'customize') return
-    ws.setSidebar('ramu')
-    openToolSettings('connectors')
+    if (section !== 'usage') return
+    ws.setSidebar(sectionSidebar('threads'))
+    setUsageOpen(true)
+  }, [section, ws])
+  // A window saved on Ramu's chat, which threads replaced, opens on Threads with the thread it had open.
+  useEffect(() => {
+    if ((section as string) === 'ramu') ws.setSidebar(sectionSidebar('threads'))
   }, [section, ws])
   const { preferences } = useAppSettings()
   // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
@@ -356,6 +338,8 @@ function Shell() {
   const [settingsTarget, setSettingsTarget] = useState<string | undefined>()
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Usage opens over the window, as Settings does, so its charts and tables have room.
+  const [usageOpen, setUsageOpen] = useState(false)
   const [searchingChats, setSearchingChats] = useState(false)
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
@@ -376,9 +360,9 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
-      // Plugins, Skills and MCP servers are tabs of Connectors and skills; links and commands naming them land there.
-      if (detail?.section && FOLDED_TOOL_PAGES.includes(detail.section))
-        return openToolSettings(detail.section as ToolSettingsSection)
+      // Connectors, MCP servers and Skills are the Customize place; links and commands naming them as Settings land there.
+      const toolPage = toolPageOf(detail?.section, detail?.target)
+      if (toolPage) return openToolSettings(toolPage)
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
@@ -398,10 +382,7 @@ function Shell() {
       offerPairLink(link)
       window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'remote' } }))
     })
-    const offPluginLink = ramu.on('plugin:link', ({ link }) => {
-      if (receivePluginLink(link)) openToolSettings('plugins')
-    })
-    const offChatLink = ramu.on('chat:link', () => window.dispatchEvent(new Event('ramu:main-chat')))
+    // A copied link to Ramu's chat, which threads replaced, opens the thread list.
     // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
     const close = () => setSettingsOpen(false)
     window.addEventListener('ramu:settings', open)
@@ -410,8 +391,6 @@ function Shell() {
       window.removeEventListener('ramu:settings-close', close)
       off()
       offLink()
-      offPluginLink()
-      offChatLink()
       window.removeEventListener('ramu:settings', open)
     }
   }, [])
@@ -419,8 +398,14 @@ function Shell() {
   // Saved project actions join the command list, so they show in the palette and their shortcuts work everywhere.
   const actionContext = ui.activeTaskId
   const projectActions = useProjectActions(actionContext ? ws.projectOf(actionContext)?.id : undefined)
-  const clearMainChat = useClearChat()
-  const mainChatId = ws.tasks.find(isMainChat)?.id
+  /** New thread, on the host the window is scoped to, else on the one on screen in Threads. */
+  const startThread = () => {
+    if (computers?.scope) select(computers.scope, { kind: 'new' })
+    else {
+      if (section !== 'threads') ws.showSection('projects')
+      ws.newTask()
+    }
+  }
   const commands = useMemo(
     () => [
       ...buildCommands(
@@ -444,14 +429,8 @@ function Shell() {
           },
           showSection,
           newInSection: () => {
-            const action = newActionOf(section)
-            if (action === 'topic') window.dispatchEvent(new Event('ramu:new-topic'))
-            else if (action === 'routine') setCreateRoutineRequested(true)
-            else if (computers?.scope) select(computers.scope, { kind: 'new' })
-            else {
-              if (section !== 'threads') ws.showSection('projects')
-              ws.newTask()
-            }
+            if (newActionOf(section) === 'routine') setCreateRoutineRequested(true)
+            else startThread()
           },
           showSidebar: (tab) => {
             if (tab === 'projects') setSidebarHidden(false)
@@ -470,7 +449,7 @@ function Shell() {
         category: t('Thread'),
         run: () => showThreads({ status: 'archived' }),
       },
-      // ⌘K searches every host: threads, topics, pull requests, settings and actions.
+      // ⌘K searches every host: threads, pull requests, settings and actions.
       {
         id: 'search.everything',
         title: t('Search everything'),
@@ -479,17 +458,6 @@ function Shell() {
         run: () => setPalette('all'),
         when: () => !document.activeElement?.closest('.monaco-editor'),
       },
-      // The shown host's main chat, asked first; Undo in its toast brings the conversation back.
-      ...(mainChatId
-        ? [
-            {
-              id: 'chat.clearMain',
-              title: t('Clear main chat'),
-              category: t('Thread'),
-              run: () => clearMainChat.ask({ taskId: mainChatId }),
-            },
-          ]
-        : []),
       {
         id: 'chat.search',
         title: t('Search thread messages'),
@@ -537,7 +505,6 @@ function Shell() {
       projectActions,
       addProject.busy,
       preferences.defaultTerminalDock,
-      mainChatId,
     ],
   )
   useKeybindings(commands, palette === null && !settingsOpen && !searchingChats)
@@ -620,28 +587,6 @@ function Shell() {
     return () => window.removeEventListener('ramu:open-page', show)
   }, [ws])
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
-  // With nothing open the window shows Ramu's chat; New thread without a project starts its own thread there instead.
-  const ramuChat = useRamuChat(ramuPage)
-  // A topic tab shows that topic's own chat in the same place; the main chat is the first tab.
-  // The sidebar lists the topics in every place, so they load whatever is on screen.
-  const ramuTopics = useRamuTopics(shownHost, shownHostStatus !== 'offline')
-  const openTopic = ramuTopics.data?.find((topic) => topic.id === topicId)
-  // + New topic's draft stands in for the chat until its first message makes the topic; leaving Ramu's chat, or this
-  // host, lets it go.
-  const onRamuChat = ramuPage && !threadShown
-  const topicDraft = useTopicDraft(shownHost)
-  const drafting = onRamuChat && !!topicDraft
-  useEffect(() => {
-    if (!onRamuChat) discardTopicDraft()
-  }, [onRamuChat])
-  useEffect(() => discardTopicDraft, [shownHost])
-  // A thread opened from Ramu's list or chat takes the center until a chat in the list is chosen again.
-  const ramuChatId = onRamuChat && !drafting ? (openTopic?.taskId ?? ramuChat.data?.taskId) : undefined
-  // A reply in the chat on screen is already read, so it raises no notice and no unread mark.
-  useEffect(() => {
-    setShownRamuChat(shownHost, ramuChatId ?? null)
-    return () => setShownRamuChat(shownHost, null)
-  }, [shownHost, ramuChatId])
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   const startProject =
@@ -660,21 +605,14 @@ function Shell() {
     : null
   // New chat in a project always runs in that project's pane, so it has the same rail and tools as its chats.
   if (startContext && (panes.has(startContext) || startProject !== NO_PROJECT)) panes.set(startContext, startContext)
-  // Ramu's chat is a thread with no project, so it is its own pane, shown only on the Ramu page.
-  if (ramuChatId) panes.set(ramuChatId, ramuChatId)
-  // Its Files, Search and Changes open in its own rail; the Ramu list stays beside it, so they leave the sidebar alone.
-  const [chatTool, setChatTool] = useState<WorkspaceTool | null>(null)
-  const chatTools = useMemo(() => ({ tool: chatTool, close: () => setChatTool(null), pick: setChatTool }), [chatTool])
 
   // A host keeps many threads open. Each pane mounts the first time it is shown, so bringing a host on screen builds
   // the one thread it opens, not all of them; a pane then stays mounted, keeping its scroll and editors.
   const visiblePane =
-    ramuChatId ??
     [...panes].find(
       ([workspace, taskId]) =>
         threadShown && !landing && (startProject ? workspace === startContext : ui.activeTaskId === taskId),
-    )?.[0] ??
-    null
+    )?.[0] ?? null
   const [shownPanes, setShownPanes] = useState({ host: shownHost, workspaces: new Set<string>() })
   if (shownPanes.host !== shownHost || (visiblePane && !shownPanes.workspaces.has(visiblePane))) {
     const earlier = shownPanes.host === shownHost ? shownPanes.workspaces : []
@@ -830,7 +768,8 @@ function Shell() {
         disabled={!ui.activeTaskId}
         className={`ghost bg-transparent border-transparent hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center ${browserShown ? 'text-brand bg-brand-wash' : 'text-muted-foreground'}`}
         items={[
-          ...(typeof window.ramu?.invoke === 'function' && activeHost === ownHostId()
+          // Another host's thread uses that host's browser, drawn here from its frames, so every thread offers it.
+          ...(typeof window.ramu?.invoke === 'function'
             ? [
                 {
                   key: 'browser',
@@ -854,7 +793,7 @@ function Shell() {
             key: 'computer',
             label: <PlaceItem icon={<Monitor aria-hidden />} label={t('Open computer')} keys="mod+alt+m" />,
             onSelect: () => {
-              if (ui.activeTaskId) void openComputer(hostInvoke as never, ui.activeTaskId)
+              if (ui.activeTaskId) void openComputer(hostInvoke as never, ws, ui.activeTaskId)
             },
           },
         ]}
@@ -880,47 +819,29 @@ function Shell() {
   const runningEverywhere = computers?.computers.length
     ? computers.computers.reduce((sum, computer) => sum + (computer.status === 'connected' ? computer.running : 0), 0)
     : ws.tasks.filter((task) => task.status === 'running').length
-  // The place marked in the sidebar: Ramu only while its main chat is on screen, since a topic marks its own row.
-  // The Ramu place is this host's main chat; another host's main chat is a row of its own in the merged chat list.
-  const currentPlace: Section | null = ramuPage
-    ? openTopic || threadShown || drafting || shownHost !== ownHostId()
-      ? null
-      : 'ramu'
-    : section
   const openSettings = () => {
     setSettingsSection('appearance')
     setSettingsOpen(true)
   }
-  // Always this host's main chat: other hosts' chats are rows in the list under it.
-  const openMainChat = () => {
-    const own = ownHostId()
-    selectTopic(own, null)
-    if (shownHost !== own) select(own, { kind: 'ramu' })
-    else if (section !== 'ramu' || threadShown) ws.showSection('ramu', null)
-  }
-  const openMainChatRef = useRef(openMainChat)
-  openMainChatRef.current = openMainChat
-  // A copied main chat link opened on this computer.
-  useEffect(() => {
-    const open = () => openMainChatRef.current()
-    window.addEventListener('ramu:main-chat', open)
-    return () => window.removeEventListener('ramu:main-chat', open)
-  }, [])
   const sidebar = (
     <AppSidebar
       collapsed={sidebarCollapsed}
-      current={currentPlace}
+      current={section}
       counts={{ running: runningEverywhere, needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
-        if (place === 'ramu') openMainChat()
-        else showSection(place)
+        showSection(place)
       }}
-      chats={<RamuList topics={ramuTopics.data ?? []} topic={ramuPage && !drafting ? (openTopic ?? null) : null} />}
+      onNewThread={() => {
+        closeResources()
+        startThread()
+      }}
+      onSearch={() => setPalette('all')}
+      threads={<SidebarThreads />}
       footer={
         <HostsFooter
           collapsed
-          usageOpen={currentPlace === 'usage'}
+          usageOpen={usageOpen}
           onUsage={() => {
             closeResources()
             showSection('usage')
@@ -973,9 +894,7 @@ function Shell() {
             <div className="ml-auto flex items-center">{sidebarToggle}</div>
           </div>
           {pageShown ? (
-            <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]">
-              {ramuChatId && <RamuChatTools chatId={ramuChatId} tool={chatTool} onTool={setChatTool} />}
-            </header>
+            <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
           ) : (
             <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
           )}
@@ -1020,8 +939,6 @@ function Shell() {
             <ResizablePanel id="main" minSize={360}>
               {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
               <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] ml-px mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)]">
-                {openTopic && ramuChatId && <TopicHeader key={`topic-header:${openTopic.id}`} topic={openTopic} />}
-                {openTopic && ramuChatId && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
                 <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
                   {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
                     page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
@@ -1029,12 +946,6 @@ function Shell() {
                     ref={setListColumn}
                     className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
                   />
-                  <SectionMount section="ramu" active={ramuPage}>
-                    {drafting && <TopicDraftView scopeId={ramuChat.data?.taskId} />}
-                    {!threadShown && !ramuChatId && !drafting && (
-                      <RamuChatStatus error={ramuChat.error} onRetry={() => void ramuChat.refetch()} />
-                    )}
-                  </SectionMount>
                   <SectionMount section="threads" active={section === 'threads'}>
                     {/* New thread fills the center while one is being started. With no thread open the center is Work's
                         page, which stays mounted under an open thread so its filters and scroll are kept; `work`, the
@@ -1063,8 +974,8 @@ function Shell() {
                   <SectionMount section="artifacts" active={section === 'artifacts'}>
                     <PagesPage />
                   </SectionMount>
-                  <SectionMount section="usage" active={section === 'usage'}>
-                    <UsageSection />
+                  <SectionMount section="customize" active={section === 'customize'}>
+                    <CustomizePage />
                   </SectionMount>
                   {startProject && !panes.has(startContext!) && (
                     <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
@@ -1073,17 +984,10 @@ function Shell() {
                   {[...panes]
                     .filter(([workspace]) => shownPanes.workspaces.has(workspace))
                     .map(([workspace, taskId]) => (
-                      <TaskPane
-                        key={workspace}
-                        taskId={taskId}
-                        visible={workspace === visiblePane}
-                        tools={taskId === ramuChatId ? chatTools : undefined}
-                      />
+                      <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
                     ))}
-                  {openTopic && ramuChatId && <TopicInspector topic={openTopic} />}
                   <ResourcesPage />
                 </div>
-                {ramuChatId && <ChoreSteps key={`chores:${shownHost}:${ramuChatId}`} taskId={ramuChatId} />}
                 <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
               </main>
             </ResizablePanel>
@@ -1101,8 +1005,8 @@ function Shell() {
             onClose={() => setSettingsOpen(false)}
           />
         )}
+        {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
         {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
-        {clearMainChat.dialog}
         {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
         <Notifications />
         <WindowViewerLayer />
@@ -1224,43 +1128,48 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                   setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
                 },
               },
-              {
-                key: 'archive',
-                label: (
-                  <>
-                    <Archive size={14} />
-                    {t('Archive')}
-                  </>
-                ),
-                onSelect: async () => {
-                  if (!canWrite()) return
-                  const archived = await animateThreadListChange(() =>
-                    runThreadAction(
-                      ws,
-                      task.id,
-                      { status: 'archived' },
-                      async () => {
-                        await invoke('tasks.archive', task.id, true)
-                        ws.forgetTask(task.id)
-                      },
-                      `${task.id}:archive`,
-                    ),
-                  )
-                  if (archived)
-                    offerThreadUndo('archived', 1, () =>
-                      animateThreadListChange(async () => {
+              // The owner's direct-message thread with a chat app stays while the app is linked; /clear starts it over.
+              ...(task.channel?.kept
+                ? []
+                : [
+                    {
+                      key: 'archive',
+                      label: (
+                        <>
+                          <Archive size={14} />
+                          {t('Archive')}
+                        </>
+                      ),
+                      onSelect: async () => {
                         if (!canWrite()) return
-                        await runThreadAction(
-                          ws,
-                          task.id,
-                          { status: 'idle' },
-                          () => invoke('tasks.archive', task.id, false),
-                          `${task.id}:archive`,
+                        const archived = await animateThreadListChange(() =>
+                          runThreadAction(
+                            ws,
+                            task.id,
+                            { status: 'archived' },
+                            async () => {
+                              await invoke('tasks.archive', task.id, true)
+                              ws.forgetTask(task.id)
+                            },
+                            `${task.id}:archive`,
+                          ),
                         )
-                      }),
-                    )
-                },
-              },
+                        if (archived)
+                          offerThreadUndo('archived', 1, () =>
+                            animateThreadListChange(async () => {
+                              if (!canWrite()) return
+                              await runThreadAction(
+                                ws,
+                                task.id,
+                                { status: 'idle' },
+                                () => invoke('tasks.archive', task.id, false),
+                                `${task.id}:archive`,
+                              )
+                            }),
+                          )
+                      },
+                    },
+                  ]),
             ]
           : []),
       ]
@@ -1273,7 +1182,6 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
       onContextMenu={task ? contextMenu.onContextMenu : undefined}
     >
       <div className="header-center">
-        {task && <ChatBreadcrumb task={task} />}
         {project && !starting && (
           <span className="flex flex-none" title={project.name}>
             <ProjectIcon project={project} size={18} />
@@ -1344,7 +1252,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
   )
 }
 
-/** `appOnly` on Ramu, Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
+/** `appOnly` on Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
 function StatusBar({ appOnly }: { appOnly: boolean }) {
   useLanguage()
 

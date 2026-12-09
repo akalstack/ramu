@@ -5,9 +5,9 @@ import { useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
 import { identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { isRamuChat } from '@ramu/shared/workThreads'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { groupByWork, workGroup } from '@ramu/shared/workGroups'
+import { NO_PROJECT } from '@ramu/shared/types'
 import {
   BackHandler,
   Platform,
@@ -22,7 +22,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   MessagesSquare,
   Search,
-  MemoryStick,
+  ChevronDown,
   Plus,
   SquarePen,
   WifiOff,
@@ -35,8 +35,8 @@ import {
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import type { Chat } from '../runtime/types'
-import { useT } from '../i18n'
+import type { Chat, ComputerStatus } from '../runtime/types'
+import { useSay, useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { HostResources } from './HostResources'
@@ -46,11 +46,12 @@ import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { Button, Chip, ConnectionDot, Row, SectionLabel, Sheet, T } from './ui'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
-import { useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
+import { SEARCH_HEIGHT } from './ListSearch'
 import { useBulkThreadActions } from './BulkThreadActions'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
@@ -79,12 +80,12 @@ const DONE_KEY = 'section:done'
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
- * Work → Threads: the hosts' cards, then open threads by what they need (Needs you, Running, Waiting for room, Ready
- * to land, Idle) across projects, each row naming its project, then Done, with Work's segments under the title.
- * `hosts` shows the Hosts segment instead: each host's resources and disk in full. Projects and their menus are in New
- * thread's project picker, as on the desktop.
+ * The Threads tab: the hosts' cards, then open threads by what they need (Needs you, Running, Waiting for room, Ready
+ * to land, Idle) across projects, each row naming its project, then Chat apps and Done. **Hosts** at the top left
+ * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
+ * their menus are in New thread's project picker, as on the desktop.
  */
-export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }) {
+export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
   const { c } = useTheme()
   // The first read's progress line sits about where the empty list's note will.
   const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
@@ -93,8 +94,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   const edge = useScrolledUnderBar<LegendListRef>(40)
   const store = useStore()
   const { projects, selected, computers, outbox: allOutbox } = store
-  // Ramu's chats open from the Chat tab, never as a row here.
-  const chats = useMemo(() => store.chats.filter((chat) => !isRamuChat(chat)), [store.chats])
+  const chats = store.chats
   // With several hosts the list merges all of them by default; picking one host shows just that host.
   const multi = computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
@@ -121,7 +121,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   }
   const [historyLimit, setHistoryLimit] = useState(20)
   const pc = computers.find((x) => x.id === selected)
-  const actions = useTabActions()
   const selection = useThreadSelection()
   const bulk = useBulkThreadActions()
   const picked = useMemo(() => chats.filter((chat) => selection.ids.has(chat.id)), [chats, selection.ids])
@@ -146,25 +145,24 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     ).finally(() => setPulling(false))
   }
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [resourcesOpen, setResourcesOpen] = useState(false)
+  const [resourcesOpen, setResourcesOpen] = useState(hostsOpen)
+  useEffect(() => {
+    if (hostsOpen) setResourcesOpen(true)
+  }, [hostsOpen])
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed' | 'archived'
-  // A link can ask for a filter: Settings for archived threads, the morning brief for running ones or for Done.
+  // Settings links here with `filter=archived` to show archived threads.
   const { filter: linked } = useLocalSearchParams<{ filter?: string }>()
-  const linkedFilter = (value: string | undefined): StatusFilter =>
-    value === 'archived' || value === 'running' ? value : 'all'
+  const linkedFilter = (value: string | undefined): StatusFilter => (value === 'archived' ? value : 'all')
   const [filter, setFilter] = useState<StatusFilter>(() => linkedFilter(linked))
   // Folded sections and sections showing all their threads, by key.
   // Done starts folded, as on the desktop: it stays reachable without crowding the threads.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(linked === 'done' ? [] : [DONE_KEY]))
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set([DONE_KEY]))
   // The tab stays mounted, so a link followed while it is open is applied here rather than on mount.
   const [seenLink, setSeenLink] = useState(linked)
   if (linked !== seenLink) {
     setSeenLink(linked)
-    if (linked) {
-      setFilter(linkedFilter(linked))
-      if (linked === 'done') setCollapsed((current) => new Set([...current].filter((key) => key !== DONE_KEY)))
-    }
+    if (linked) setFilter(linkedFilter(linked))
   }
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: typeof setCollapsed, key: string) => {
@@ -332,8 +330,13 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
       const identity = identityOf(computerId, projectId)
       return !only || !identity || identity === only
     }
+    // A chat app's conversation thread idles between messages for as long as the app is linked, so idle ones gather
+    // under Chat apps after the other sections instead of crowding Idle, as on the desktop.
+    const conversation = (chat: Chat) => chat.projectId === NO_PROJECT && !!chat.channel && sectionOf(chat) === 'idle'
+    const mine = listed.filter((chat) => ofIdentity(chat.computerId, chat.projectId))
+    const conversations = mine.filter(conversation)
     const sections = groupByWork(
-      listed.filter((chat) => ofIdentity(chat.computerId, chat.projectId)),
+      mine.filter((chat) => !conversation(chat)),
       { limit: PER_SECTION, expanded, goalOf },
     )
     for (const section of sections) {
@@ -357,7 +360,14 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           : []),
       ])
     }
-    pushDone(sections.length ? space.m : 0)
+    if (conversations.length) {
+      out.push({ key: 'label:chat-apps', kind: 'label', text: 'Chat apps' })
+      group(
+        'chat-apps',
+        conversations.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
+      )
+    }
+    pushDone(sections.length || conversations.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
@@ -381,8 +391,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     store.notices,
     store.chats,
   ])
-  // A row names its topic beside its project, so threads of one subject read as one at a glance.
-  const topics = useThreadTopics(!hosts)
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
   const firstLabel = rows.find((row) => row.kind === 'label')?.key
   const renderRow = (row: HomeRow) => {
@@ -421,7 +429,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           earlierRuns={row.earlierRuns}
           queued={queued.get(row.chat.id)}
           selectable
-          topic={topics.get(`${row.chat.computerId}:${row.chat.taskId}`)}
         />
       ) : row.kind === 'done' ? (
         <Pressable
@@ -540,20 +547,14 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
       }
     />
   ) : null
-  // Material puts a top bar's actions after the title, so on Android they join Search and Settings on the right.
-  const hostTools = (
-    <>
-      {/* What each host's threads hold in memory, and Stop: the desktop's status-bar Resources. */}
-      {computers.some((host) => (merged || host.id === selected) && host.access !== 'viewer') ? (
-        <HeaderButton
-          actionId="tab-resources"
-          icon={MemoryStick}
-          label={say('Resources')}
-          systemIcon="memorychip"
-          onPress={() => setResourcesOpen(true)}
-        />
-      ) : null}
-    </>
+  // Settings lives under More. The host line under the title opens each host's memory, processor and disk, what its
+  // threads hold, and Stop: the desktop's hosts footer.
+  const hostLine = (
+    <HostLine
+      label={merged || !pc ? say('All hosts') : shortHostName(pc.name)}
+      status={merged ? undefined : pc?.status}
+      onPress={() => setResourcesOpen(true)}
+    />
   )
   return (
     <Screen>
@@ -563,32 +564,26 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           large
           scrollEdge
           collapsed={edge.scrolled}
-          title={say('Work')}
-          // Usage and Resources lead the bar: with Search and Settings on the right there is room for the centred
-          // title once the large one scrolls away, which iOS hides when the buttons crowd it.
-          left={Platform.OS === 'android' ? undefined : hostTools}
+          title={say('Threads')}
+          // New thread stands alone on the right; Search sits under the title. Android starts a thread from the
+          // floating button, as Material apps do.
           right={
-            <>
-              {Platform.OS === 'android' ? hostTools : null}
-              {actions}
-              {/* Android starts one from the floating button, as Material apps do. */}
-              {Platform.OS === 'android' ? null : (
-                <HeaderButton
-                  actionId="new-thread"
-                  icon={Plus}
-                  label={t.newChat}
-                  systemIcon="plus"
-                  onPress={() => router.push('/new')}
-                />
-              )}
-            </>
+            Platform.OS === 'android' ? undefined : (
+              <HeaderButton
+                actionId="new-thread"
+                icon={Plus}
+                label={t.newChat}
+                systemIcon="plus"
+                onPress={() => router.push('/new')}
+              />
+            )
           }
         />
       )}
       <PageLegendList
         ref={edge.ref}
         fullWidth
-        data={hosts ? [] : rows}
+        data={rows}
         keyExtractor={(row) => row.key}
         renderItem={({ item: row }) => renderRow(row)}
         getItemType={(row) => row.kind}
@@ -603,14 +598,10 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.text2} />}
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Work')}</LargeTitle>
-            {tabs}
-            {hosts ? (
-              <View style={{ paddingTop: space.l }}>
-                <HostResources host={null} />
-              </View>
-            ) : null}
-            {hosts ? null : <WorkPinned />}
+            <LargeTitle>{say('Threads')}</LargeTitle>
+            {hostLine}
+            <SearchEntry label={t.search} onPress={() => router.push('/search')} />
+            <WorkPinned />
             {!merged && pc?.status === 'offline' ? (
               <View
                 style={{
@@ -660,94 +651,90 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                 </View>
               </Pressable>
             ) : null}
-            {hosts ? null : (
-              <>
-                {/* The row leads with the host once there is one to choose, then identities, then the status filters
+            <>
+              {/* The row leads with the host once there is one to choose, then identities, then the status filters
                     once a status other than All has threads; with nothing to choose it is not drawn. */}
-                {filterChips.length > 1 || multi || identityList ? (
-                  <HScroll
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps="handled"
-                    style={{ flexGrow: 0 }}
-                    contentContainerStyle={{
-                      paddingHorizontal: space.l,
-                      paddingTop: space.m,
-                      paddingBottom: space.xs,
-                      gap: space.s,
-                    }}
-                  >
-                    {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
-                    {identityList ? (
-                      <>
-                        {identityList.map((identity) => (
-                          <Chip
-                            key={identity.id}
-                            label={translate(store.language, 'Only {name}', { name: identity.name })}
-                            selected={identityView === `only:${identity.id}`}
-                            onPress={() =>
-                              store.setDraft(
-                                IDENTITY_VIEW_KEY,
-                                identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
-                              )
-                            }
-                          />
-                        ))}
-                      </>
-                    ) : null}
-                    {filterChips.map((chip) => (
-                      <Chip
-                        key={chip.key}
-                        label={chip.label}
-                        selected={filter === chip.key}
-                        onPress={() => setFilter(chip.key)}
-                      />
-                    ))}
-                  </HScroll>
-                ) : null}
-                <WorkLive host={merged ? null : selected} />
-                <HostActivity host={merged ? null : selected} />
-              </>
-            )}
+              {filterChips.length > 1 || multi || identityList ? (
+                <HScroll
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  style={{ flexGrow: 0 }}
+                  contentContainerStyle={{
+                    paddingHorizontal: space.l,
+                    paddingTop: space.m,
+                    paddingBottom: space.xs,
+                    gap: space.s,
+                  }}
+                >
+                  {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
+                  {identityList ? (
+                    <>
+                      {identityList.map((identity) => (
+                        <Chip
+                          key={identity.id}
+                          label={translate(store.language, 'Only {name}', { name: identity.name })}
+                          selected={identityView === `only:${identity.id}`}
+                          onPress={() =>
+                            store.setDraft(
+                              IDENTITY_VIEW_KEY,
+                              identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
+                            )
+                          }
+                        />
+                      ))}
+                    </>
+                  ) : null}
+                  {filterChips.map((chip) => (
+                    <Chip
+                      key={chip.key}
+                      label={chip.label}
+                      selected={filter === chip.key}
+                      onPress={() => setFilter(chip.key)}
+                    />
+                  ))}
+                </HScroll>
+              ) : null}
+              <WorkLive host={merged ? null : selected} />
+              <HostActivity host={merged ? null : selected} />
+            </>
           </>
         }
         ListHeaderComponentStyle={{ zIndex: 2, elevation: 2 }}
         ListFooterComponent={
-          hosts ? null : (
-            <>
-              {filtering && !mine.length ? (
-                <Nothing
-                  icon={Search}
-                  title={t.homeNoMatch}
-                  detail=""
-                  action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
-                />
-              ) : null}
-              {filtering || mine.length ? null : sync === 'loading' ? (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: space.xl * 2,
-                    minHeight: emptyHeight,
-                  }}
-                >
-                  <SyncLine what="threads" />
-                </View>
-              ) : (
-                <Nothing
-                  icon={sync === 'offline' ? WifiOff : MessagesSquare}
-                  title={sync === 'offline' ? say('Host is offline') : t.empty}
-                  detail=""
-                />
-              )}
-            </>
-          )
+          <>
+            {filtering && !mine.length ? (
+              <Nothing
+                icon={Search}
+                title={t.homeNoMatch}
+                detail=""
+                action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
+              />
+            ) : null}
+            {filtering || mine.length ? null : sync === 'loading' ? (
+              <View
+                style={{
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: space.xl * 2,
+                  minHeight: emptyHeight,
+                }}
+              >
+                <SyncLine what="threads" />
+              </View>
+            ) : (
+              <Nothing
+                icon={sync === 'offline' ? WifiOff : MessagesSquare}
+                title={sync === 'offline' ? say('Host is offline') : t.empty}
+                detail=""
+              />
+            )}
+          </>
         }
       />
 
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Resources')}>
+      <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Hosts')}>
         {resourcesOpen ? (
           <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />
         ) : null}
@@ -760,32 +747,62 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   )
 }
 
-/** Each thread's topic (name and emoji), by `host:taskId`, read from the online hosts while `active`. */
-function useThreadTopics(active: boolean): ReadonlyMap<string, { title: string; icon?: string }> {
-  const store = useStore()
-  const key = store.computers
-    .filter((pc) => pc.status === 'online')
-    .map((pc) => pc.id)
-    .join(',')
-  const [icons, setIcons] = useState<ReadonlyMap<string, { title: string; icon?: string }>>(new Map())
-  useEffect(() => {
-    if (!active || !key) return
-    let live = true
-    void Promise.all(
-      key.split(',').map((host) =>
-        store
-          .invoke(host, 'ramuChat.topics')
-          .then((topics) =>
-            topics.flatMap((topic) =>
-              topic.threadIds.map((taskId) => [`${host}:${taskId}`, { title: topic.title, icon: topic.icon }] as const),
-            ),
-          )
-          .catch(() => []),
-      ),
-    ).then((entries) => live && setIcons(new Map(entries.flat())))
-    return () => {
-      live = false
-    }
-  }, [active, key, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
-  return icons
+/** Search every host's threads: drawn as the app's search field, opening the search page where typing happens. */
+function SearchEntry({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="search"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.s,
+        marginHorizontal: space.l,
+        marginTop: space.xs,
+        marginBottom: space.s,
+        height: SEARCH_HEIGHT,
+        paddingHorizontal: space.m,
+        borderRadius: radius.full,
+        backgroundColor: c.fill,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Search size={16} color={c.text2} />
+      <T size={font.body} tone="text3" numberOfLines={1}>
+        {label}
+      </T>
+    </Pressable>
+  )
+}
+
+/** The host under the Threads title, with its connection, opening Hosts: where you are, one tap from what it holds. */
+function HostLine({ label, status, onPress }: { label: string; status?: ComputerStatus; onPress: () => void }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say('Hosts')}
+      accessibilityValue={{ text: label }}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: space.s,
+        marginHorizontal: space.l,
+        marginBottom: space.s,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {status ? <ConnectionDot status={status} /> : null}
+      <T size={font.control} tone="text2" numberOfLines={1}>
+        {label}
+      </T>
+      <ChevronDown size={14} color={c.text2} />
+    </Pressable>
+  )
 }

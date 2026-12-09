@@ -1,9 +1,8 @@
 import type { MergedPullRequestRow } from '@ramu/shared/pullRequests'
-import type { RamuTopic, Task } from '@ramu/shared/types'
-import { mainChatTitle } from '@ramu/shared/workThreads'
+import type { Task } from '@ramu/shared/types'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { threadStatus, statusKind } from '@ramu/shared/chat/threadStatus'
-import { GitPullRequest, Hash, MessageSquare, Settings } from '@/icons'
+import { GitPullRequest, Settings } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
@@ -13,13 +12,12 @@ import { fuzzy } from '../lib/fuzzy'
 import { pageLabel, searchSettings } from '../settings/settingsSearch'
 import { rankTop, type PaletteResult, type PaletteSource } from './sources'
 
-/** One host as ⌘K searches it: its name, and its threads and topics once its store and list have loaded. */
+/** One host as ⌘K searches it: its name, and its threads once its store has loaded. */
 export interface SearchedHost {
   id: string
   name: string
   tasks: readonly Task[]
   projects: readonly { id: string; name: string }[]
-  topics: readonly RamuTopic[]
 }
 
 const typed = { debounceMs: 0, minLength: 1 }
@@ -78,47 +76,6 @@ export function everyHostThreadsSource(
               .filter(Boolean)
               .join(' · ') || undefined,
           run: () => open(entry.host.id, entry.task.id),
-        })),
-      }
-    },
-  }
-}
-
-/** Ramu's topics on every connected host; choosing one opens its chat. */
-export function topicsSource(
-  hosts: readonly SearchedHost[],
-  open: (host: string, topicId: string | null) => void,
-): PaletteSource {
-  return {
-    id: 'topics',
-    label: t('Topics'),
-    priority: 15,
-    modes: ['all'],
-    ...typed,
-    limit: 20,
-    initialShow: 5,
-    query(text) {
-      // Each host's main chat by the name it shows in the sidebar, then its topics.
-      const all = hosts.flatMap((host) => [
-        { host, topic: null, title: mainChatTitle([...host.tasks]) ?? t('Main chat') },
-        ...host.topics.map((topic) => ({ host, topic, title: topic.title })),
-      ])
-      const found = ranked(all, text, (entry) => entry.title, 20)
-      return {
-        limited: found.total > found.items.length,
-        results: found.items.map((entry) => ({
-          key: `${entry.host.id}:${entry.topic?.id ?? 'main'}`,
-          icon: entry.topic?.icon ? (
-            <span className="text-[13px] leading-none">{entry.topic.icon}</span>
-          ) : entry.topic ? (
-            <Hash size={14} />
-          ) : (
-            <MessageSquare size={14} />
-          ),
-          label: entry.title,
-          hits: found.hits.get(entry),
-          detail: entry.host.name || undefined,
-          run: () => open(entry.host.id, entry.topic?.id ?? null),
         })),
       }
     },

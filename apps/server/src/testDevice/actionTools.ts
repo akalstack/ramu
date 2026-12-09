@@ -3,6 +3,7 @@ import { MAX_COMPUTER_TEXT } from '@ramu/shared/computerBridge'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { z } from 'zod'
 import { screenActions, SCREEN_INPUT } from '../computer/screenTools'
+import { TEST_DEVICE_KEYS } from './deviceKeyCodes'
 import type { ComputerService } from '../computer/service'
 import { ComputerRefusal } from '../computer/session'
 
@@ -63,10 +64,11 @@ export function registerDeviceActionTools(server: McpServer, devices: ComputerSe
   server.registerTool(
     'test_device_key',
     {
-      description: `Press a key or device action on the test device: Enter, Return, Escape, Back, Home, DismissKeyboard, AppSwitcher (plus Backspace, Delete, Tab on Android). ${then}`,
-      inputSchema: { observationId: SCREEN_INPUT.key.observationId, key: SCREEN_INPUT.key.key },
+      description: `Press a key, a shortcut (key with modifiers, such as a with Meta to select all on iOS) or a device action on the test device: ${TEST_DEVICE_KEYS}. Home alone is the Home button. ${then}`,
+      inputSchema: SCREEN_INPUT.key,
     },
-    ({ observationId, key }, extra) => act(observationId, { kind: 'key', key }, extra.signal),
+    ({ observationId, key, modifiers }, extra) =>
+      act(observationId, { kind: 'key', key, ...(modifiers?.length ? { modifiers } : {}) }, extra.signal),
   )
   server.registerTool(
     'test_device_scroll',

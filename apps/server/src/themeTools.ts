@@ -14,7 +14,7 @@ const variant = (overlay: 'black' | 'white') =>
     colors: z.record(z.string().max(40), z.string().max(16)),
   })
 
-/** A picture this thread holds: an attachment id (an image the person sent or generate_image made) or a file path. */
+/** A picture this thread holds: an attachment id (an image the person sent) or a file path. */
 const picture = z.string().min(1).max(1000)
 
 const backdrop = z.object({
@@ -31,7 +31,7 @@ const GUIDE = `Draft a theme for Ramu when the person asks for one in this conve
 Colors: give a name and both appearances (light uses overlay "black", dark uses "white"). Every color is a lowercase #rrggbb value, and every role is required:
 ${THEME_ROLES.map((role) => `- ${role}: ${ROLE_MEANING[role]}`).join('\n')}
 Readability is checked: text on canvas at least 7:1; body, secondary, muted text and accent on canvas at least 4.5:1; text on primary at least 4.5:1; placeholder, success, warning and error on canvas at least 3:1. Success, warning and error must stay recognisably green, amber and red and differ from each other. If the result lists failures, fix only those and call again.
-Backgrounds (optional): desktop and phone each have their own, since a wide window and a tall phone need different framing. A background is a picture (an image attachment id this thread holds, such as one generate_image made or the person sent, or a PNG, JPEG, WebP or GIF file in this thread's folder) or, on desktop only, seeThrough to show the desktop behind the window. Make wallpapers with generate_image: wide (16:10) for desktop and tall (9:19.5) for phone. fit, focus (0..1 each), blur (px, up to 40), dim (0..0.9) and panels (how solid sidebar, canvas and code are, 0.2..1) are optional; panels are raised automatically to keep text readable.
+Backgrounds (optional): desktop and phone each have their own, since a wide window and a tall phone need different framing. A background is a picture (an image attachment id the person sent in this thread, or a PNG, JPEG, WebP or GIF file in this thread's folder) or, on desktop only, seeThrough to show the desktop behind the window. Wallpapers are wide (16:10) for desktop and tall (9:19.5) for phone. fit, focus (0..1 each), blur (px, up to 40), dim (0..0.9) and panels (how solid sidebar, canvas and code are, 0.2..1) are optional; panels are raised automatically to keep text readable.
 Style (optional): font and codeFont (an installed font's family name, letters, digits, spaces and hyphens), iconWeight (thin, regular, bold), iconShape (classic, soft, sharp), iconTint (muted, accent), logoTint (text, accent).
 Icons (optional): replace app icons by name with your own pictures, keyed by these names: ${THEMEABLE_ICONS.join(', ')}. Give each an svg (a complete <svg> document with viewBox="0 0 24 24", at most ${THEME_ICON_MAX_BYTES / 1024} KB) or a picture as above. mode "shape" (default) shows the icon in the surrounding text color, so draw on a transparent background and use currentColor for every stroke and fill in an svg; mode "color" shows it in its own colors. An svg must be self-contained: one that links to anything outside itself is not drawn. Keep a consistent style across the set and replace the most visible icons first (PanelLeft, Plus, Search, Settings, Archive, MessageSquare, Folder, GitBranch, Send, Paperclip, Mic, X, Check, ChevronDown, ChevronRight, Ellipsis, House, Inbox, GitPullRequest, SquarePen). The same icons show on desktop and phone.`
 

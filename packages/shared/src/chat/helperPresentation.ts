@@ -7,6 +7,9 @@ import {
   parseTaskStop,
 } from '@ramu/shared/chat/agentTasks'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { effortName } from '@ramu/shared/providers/providers'
+import { modelDisplayName, shortModelName } from '@ramu/shared/providers/modelLabel'
+import { modelTitle } from '@ramu/shared/usageCost'
 
 export const helperIdentity = (host: string, session: string, helper: string): string =>
   JSON.stringify([host, session, helper])
@@ -148,6 +151,30 @@ export function helperRole(task: Pick<AgentTask, 'taskType' | 'agentType'>): {
     label: 'Sub-agent',
     ...(task.agentType && !/^general/i.test(task.agentType) ? { detail: task.agentType } : {}),
   }
+}
+
+/** Claude ids and the Agent tool's family names (`opus`), which read as Claude names without "Claude" or a date. */
+const CLAUDE_MODEL = /^(?:claude-|opus|sonnet|haiku|fable)/i
+
+/** A helper's model as its rows name it: "Opus 5.5" for `claude-opus-5-5` or "Sonnet" for `sonnet`, "GPT-5.5" for `gpt-5.5`. */
+const helperModelName = (model: string): string =>
+  CLAUDE_MODEL.test(model) ? shortModelName(modelTitle(model.replace(/-\d{8}(?=$|\[)/, ''))) : modelDisplayName(model)
+
+/**
+ * What a helper runs on, beside its name, the same on desktop and phone: its model and effort ("Opus 5.5 · High"),
+ * only the effort when its name already says the model, and "High effort" when only the effort is known. Empty when
+ * neither is. `translate` puts the words in the reader's language.
+ */
+export function helperModelLabel(
+  task: Pick<AgentTask, 'name' | 'model' | 'effort'>,
+  translate: (text: string, values?: Record<string, string>) => string = (text, values) =>
+    text.replace('{0}', values?.['0'] ?? ''),
+): string {
+  const effort = task.effort ? translate(effortName(task.effort)) : ''
+  if (!task.model) return effort && translate('{0} effort', { 0: effort })
+  const model = helperModelName(task.model)
+  const named = task.name.toLowerCase().includes(model.toLowerCase())
+  return [named ? '' : model, effort].filter(Boolean).join(' · ')
 }
 
 /** The status words a helper's report back uses, the same as its card's. */

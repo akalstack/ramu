@@ -4,7 +4,7 @@ import { Button } from '@/components/desktop-button'
 import { MessageCircleDashed, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Aside, type Attachment } from '@ramu/shared/types'
-import { asideDraft } from '@ramu/shared/chat/asideDraft'
+import { asideDraft, asideExchange } from '@ramu/shared/chat/asideDraft'
 import {
   questionCount,
   quotedQuestion,
@@ -26,7 +26,6 @@ import { useHost } from '../../../workspace/HostProvider'
 import { type AsideTarget } from '../types'
 import { ChatStatus } from '../../../chat/ChatMotion'
 import { AssistantText } from './AssistantText'
-import { CopyButton } from './CopyButton'
 import {
   GHOST_TEXT_BUTTON_CLASS,
   ICON_BUTTON_CLASS,
@@ -286,25 +285,20 @@ export function AsidePanel({
                 />
               )}
               {!message.error && (
-                <div className="aside-answer-actions [&_.ghost.small]:text-muted-foreground [&_.ghost.small]:gap-[5px] flex items-center gap-0.5 ml-[-8px]">
+                // One action per answer: the question and its answer go into the thread's message, where the person
+                // can trim them before sending.
+                <div className="aside-answer-actions [&_.ghost.small]:text-muted-foreground [&_.ghost.small]:gap-[5px] flex items-center ml-[-8px]">
                   <Button
                     variant="ghost"
                     size="sm"
                     className={GHOST_TEXT_BUTTON_CLASS}
-                    onClick={() => onQuote(message.text)}
+                    disabled={readOnly}
+                    title={translate('Adds this question and answer to your message in the thread. Nothing is sent.')}
+                    onClick={() => onQuote(asideExchange(messages[index - 1]?.text ?? '', message.text))}
                   >
                     <Quote size={12} />
-                    {translate('Quote in message')}
+                    {translate('Add to message')}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={GHOST_TEXT_BUTTON_CLASS}
-                    onClick={() => onQuote(`${messages[index - 1]?.text ?? ''}\n\n${message.text}`)}
-                  >
-                    {translate('Add Q&A to message')}
-                  </Button>
-                  <CopyButton text={message.text} />
                 </div>
               )}
             </div>

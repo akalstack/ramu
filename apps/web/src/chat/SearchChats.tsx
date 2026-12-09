@@ -10,6 +10,7 @@ import { useHost } from '../workspace/HostProvider'
 import { timeAgo } from '../Menu'
 import { SearchInput } from '../SearchInput'
 import { useWorkspace } from '../workspace/workspace'
+import { ProviderIcon } from '../models/ProviderIcon'
 
 /** Case-insensitive matches of `query` in `text`, wrapped in <mark>. */
 function marked(text: string, query: string): ReactNode {
@@ -40,7 +41,7 @@ const LOAD_AHEAD = 200
 export function SearchChats({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
-  const { invoke, id: host } = useHost()
+  const { invoke } = useHost()
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<ChatSearchHit[]>([])
   const [loading, setLoading] = useState(false)
@@ -141,7 +142,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
 
   const open = (result: Result) => {
     onClose()
-    openThread(ws, host, result.task.id, NO_ORIGIN)
+    openThread(ws, result.task.id, NO_ORIGIN)
     if (!result.hit) return
     ws.openView(result.task.id, { kind: 'agent', sessionId: result.hit.sessionId })
     const query = needle
@@ -152,6 +153,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
   const row = (result: Result, index: number) => {
     const { task, hit } = result
     const where = [projectName(task), timeAgo(task.lastActiveAt)].filter(Boolean).join(' · ')
+    const lead = task.providers?.at(-1)
     return (
       <div
         key={result.key}
@@ -163,7 +165,15 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
         onClick={() => open(result)}
       >
         <span className="palette-icon text-muted-foreground flex flex-none">
-          {!hit ? <MessageSquare size={15} /> : hit.role === 'user' ? <User size={15} /> : <Sparkles size={15} />}
+          {!hit ? (
+            <MessageSquare size={15} />
+          ) : hit.role === 'user' ? (
+            <User size={15} />
+          ) : lead ? (
+            <ProviderIcon provider={lead} size={15} />
+          ) : (
+            <Sparkles size={15} />
+          )}
         </span>
         {hit ? (
           <span className="chat-search-text flex flex-col gap-0.5 min-w-0 flex-1">

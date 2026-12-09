@@ -40,7 +40,6 @@ import { CopyButton } from './CopyAddressButton'
 import { ProviderAddAccount, type ProviderPrefs } from './ProviderAccountControls'
 import { ProviderLoginRow } from './ProviderLoginRow'
 import { ProviderCompatibility } from './ProviderCompatibility'
-import { ProviderAbilities } from './AbilitySettings'
 import { compatibilityPlan } from './compatibilityPlan'
 import { automaticallyInstallable } from '@ramu/shared/providers/compatibility'
 
@@ -390,11 +389,6 @@ export function ProviderCard({
           />
         </SettingsRow>
       )}
-      {enabled && status?.installed && status.abilities?.length ? (
-        <SettingsRow className="settings-stack">
-          <ProviderAbilities status={status} onChecked={onCheckAgain} />
-        </SettingsRow>
-      ) : null}
       {enabled &&
         [status?.versionError, status?.error].filter(Boolean).map((message) => (
           <SettingsRow key={message} className="settings-stack">

@@ -1,12 +1,9 @@
 import { mergeText } from '@ramu/shared/textMerge'
 import {
-  DATA_SOURCE_ID,
-  DATA_SOURCE_ROWS_MAX,
   DOC_MAX_SOURCE,
   pageCalendarQuery,
   pageMailQuery,
   pageMailRead,
-  pageServiceQuery,
   parseDocSource,
 } from '@ramu/shared/artifactSource'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
@@ -89,7 +86,6 @@ const field = z.enum([
 const fields = z.record(z.string().max(40), field).refine((value) => Object.keys(value).length <= 40)
 const shape = z.union([fields, z.tuple([fields])]).optional()
 const name = z.string().min(1).max(40)
-const dataSourceId = z.string().regex(DATA_SOURCE_ID)
 const json = z.unknown()
 const query = z
   .object({
@@ -134,7 +130,6 @@ const grants = z
     notify: z.boolean().optional(),
     folder: z.boolean().optional(),
     ramu: z.union([z.array(z.enum(['activity', 'threads', 'pullRequests'])).max(3), z.literal(false)]).optional(),
-    services: z.union([z.array(dataSourceId).max(8), z.literal(false)]).optional(),
     mail: z.union([z.array(z.string().min(1).max(120)).max(20), z.literal(false)]).optional(),
     calendar: z.union([z.array(z.string().min(1).max(120)).max(20), z.literal(false)]).optional(),
   })
@@ -166,19 +161,24 @@ const frameCall = z.discriminatedUnion('method', [
       z.object({ shape, images: z.array(z.string().max(3_000_000)).max(4).optional() }).default({}),
     ]),
   }),
-  z.object({ method: z.literal('ai.image'), args: z.tuple([z.string().trim().min(1).max(4000)]) }),
   z.object({ method: z.literal('files.add'), args: z.tuple([z.string().max(3_000_000)]) }),
   z.object({ method: z.literal('files.get'), args: z.tuple([z.string().max(100)]) }),
   z.object({ method: z.literal('notify'), args: z.tuple([z.string().max(80), z.string().max(240)]) }),
   z.object({ method: z.literal('folder.list'), args: z.tuple([z.string().max(400)]).or(z.tuple([])) }),
   z.object({ method: z.literal('folder.read'), args: z.tuple([z.string().min(1).max(400)]) }),
   z.object({ method: z.literal('ramu.read'), args: z.tuple([z.enum(['activity', 'threads', 'pullRequests'])]) }),
-  z.object({ method: z.literal('services.query'), args: z.tuple([pageServiceQuery]) }),
   z.object({ method: z.literal('mail.list'), args: z.tuple([pageMailQuery]) }),
   z.object({ method: z.literal('mail.read'), args: z.tuple([pageMailRead]) }),
   z.object({ method: z.literal('calendar.events'), args: z.tuple([pageCalendarQuery]) }),
 ])
 type FrameCall = z.infer<typeof frameCall>
+const FRAME_METHODS = new Set<string>(frameCall.options.map((option) => option.shape.method.value))
+
+/** A frame call checked against what this host offers; a page written for an API Ramu no longer has is told so. */
+function parseFrameCall(method: string, args: unknown[]): FrameCall {
+  if (!FRAME_METHODS.has(method)) throw new Error(`ramuContent ${method} is not available in this version of Ramu.`)
+  return frameCall.parse({ method, args })
+}
 
 /** Calls a viewer reaching the page through a share link may make; adding records only when the link allows it. */
 const SHARED_READS = new Set(['records.list', 'records.get', 'records.sum', 'files.get', 'ai.ask'])
@@ -211,8 +211,6 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
         shape: call.args[1].shape as AnswerShape | undefined,
         images: call.args[1].images,
       })
-    case 'ai.image':
-      return pageImage(ctx, artifactId, call.args[0])
     case 'files.add':
       return pages.addFile(artifactId, call.args[0])
     case 'files.get':
@@ -223,8 +221,6 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
       return readPageFolder(ctx, artifactId, call.args[0], 'read')
     case 'ramu.read':
       return readRamuData(ctx, artifactId, call.args[0])
-    case 'services.query':
-      return queryDataSource(ctx, artifactId, call.args[0])
     case 'mail.list':
       return accountParts(ctx).then((parts) =>
         pageMail(grantedParts(ctx.pages!.get(artifactId), 'mail', parts, call.args[0].account), call.args[0]),
@@ -288,16 +284,16 @@ async function readPageFolder(ctx: HandlerContext, artifactId: string, path: str
 
 /** Every signed-in Google or Microsoft mail and calendar part, each with its connector id and account address. */
 async function accountParts(ctx: HandlerContext): Promise<PageAccountPart[]> {
-  const plugins = ctx.plugins
-  if (!plugins) throw new Error('Update this host for artifacts that read mail or calendar.')
-  const installed = plugins.list()
-  const parts = await plugins.suiteParts([...MAIL_SERVERS, ...CALENDAR_SERVERS], null)
+  const connectors = ctx.connectors
+  if (!connectors) throw new Error('Update this host for artifacts that read mail or calendar.')
+  const installed = connectors.list()
+  const parts = await connectors.suiteParts([...MAIL_SERVERS, ...CALENDAR_SERVERS], null)
   return parts.map((entry) => {
     const id = entry.source.split(':')[0]!
-    const plugin = installed.find((item) => item.id === id)
+    const connector = installed.find((item) => item.id === id)
     return {
       id,
-      account: plugin?.credentials.find((slot) => slot.account)?.account ?? entry.part.label,
+      account: connector?.credentials.find((slot) => slot.account)?.account ?? entry.part.label,
       part: entry.part,
       api: entry.api,
     }
@@ -309,40 +305,6 @@ async function accountParts(ctx: HandlerContext): Promise<PageAccountPart[]> {
  * and states, and pull requests on threads. Threads and pull requests are those of the page's project when it has one.
  * Never transcripts, files, credentials or settings.
  */
-/** What an app icon is drawn from: the artifact's name and emoji, and what the person asked for, if anything. */
-export function appIconPrompt(title: string, emoji: string, idea?: string): string {
-  return [
-    `A square app icon for an app called "${title.replace(/["\n]/g, ' ')}".`,
-    idea?.trim() ? `It should show: ${idea.trim().replace(/\n/g, ' ')}.` : `Its theme is the emoji ${emoji}.`,
-    'One simple, bold symbol centered on a solid or softly graded background that fills the whole square, with no text, letters, border or rounded corners, readable at 32 pixels.',
-  ].join(' ')
-}
-
-/** An image the page's AI asked for, within its AI grant and daily budget, as a data URL the page can show. */
-async function pageImage(ctx: HandlerContext, artifactId: string, prompt: string): Promise<string> {
-  ctx.pages!.requireGrant(artifactId, 'ai')
-  if (!ctx.abilities) throw new Error('Update this host for images in artifacts.')
-  ctx.pages!.spend(artifactId, 'ai')
-  const image = await ctx.abilities.pageImage(prompt)
-  const mime = image.extension === 'jpg' || image.extension === 'jpeg' ? 'image/jpeg' : `image/${image.extension}`
-  return `data:${mime};base64,${image.bytes.toString('base64')}`
-}
-
-/**
- * A plugin data source the page declared and the person allowed, queried with the credential saved for its plugin:
- * rows as objects of the columns it asked for, at most 5,000.
- */
-async function queryDataSource(ctx: HandlerContext, artifactId: string, spec: z.infer<typeof pageServiceQuery>) {
-  const page = ctx.pages!.get(artifactId)
-  if (!page.capabilities.services?.services.includes(spec.id))
-    throw new Error(`This artifact did not declare ${spec.id}.`)
-  if (!page.grants.services || !page.grants.services.includes(spec.id))
-    throw new Error(`This artifact is not allowed to read ${spec.id}. Allow it in Artifact settings.`)
-  if (!ctx.plugins) throw new Error('Update this host for artifacts that read data sources.')
-  const { columns, ...query } = spec
-  return ctx.plugins.query(spec.id, query, columns, DATA_SOURCE_ROWS_MAX, page.projectId)
-}
-
 function readRamuData(ctx: HandlerContext, artifactId: string, source: RamuDataSource) {
   const page = ctx.pages!.get(artifactId)
   if (!page.capabilities.ramu?.sources.includes(source))
@@ -504,7 +466,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
     /** The Google and Microsoft accounts a page may be granted for mail or calendar. */
     'artifacts.accounts': {
       args: z.tuple([]),
-      run: async () => (ctx.plugins ? pageAccounts(await accountParts(ctx)) : []),
+      run: async () => (ctx.connectors ? pageAccounts(await accountParts(ctx)) : []),
     },
     'artifacts.exists': { args: z.tuple([id]), run: (artifactId: string) => need().pages.has(artifactId) },
     'artifacts.versions': { args: z.tuple([id]), run: (artifactId: string) => need().pages.versions(artifactId) },
@@ -562,17 +524,6 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: (artifactId: string) => need().pages.appIcon(artifactId),
     },
-    'artifacts.generateAppIcon': {
-      args: z.tuple([id, z.string().trim().max(500).optional()]),
-      run: async (artifactId: string, idea?: string) => {
-        if (!ctx.abilities) throw new Error('Update this host to make app icons.')
-        const page = need().pages.get(artifactId)
-        // The person asked from the artifact's menu, so this is their image call, not the artifact's AI budget.
-        const image = await ctx.abilities.pageImage(appIconPrompt(page.title, page.icon, idea))
-        const mime = image.extension === 'jpg' || image.extension === 'jpeg' ? 'image/jpeg' : `image/${image.extension}`
-        return `data:${mime};base64,${image.bytes.toString('base64')}`
-      },
-    },
     'artifacts.delete': {
       args: z.tuple([id]),
       run: async (artifactId: string) => {
@@ -608,7 +559,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().max(40), z.array(json).max(4)]),
       run: (artifactId: string, method: string, args: unknown[]) => {
         need()
-        return runFrameCall(ctx, artifactId, frameCall.parse({ method, args }))
+        return runFrameCall(ctx, artifactId, parseFrameCall(method, args))
       },
     },
     'artifacts.runStart': {
@@ -814,7 +765,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
         const share = pages.resolveShare(token)
         if (!SHARED_READS.has(method) && !(share.canAdd && SHARED_WRITES.has(method)))
           throw new Error('This share link does not allow that.')
-        return runFrameCall(ctx, share.artifactId, frameCall.parse({ method, args }))
+        return runFrameCall(ctx, share.artifactId, parseFrameCall(method, args))
       },
     },
   }

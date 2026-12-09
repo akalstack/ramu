@@ -66,9 +66,9 @@ it('sends reads and actions to the host Settings edits, never to a linked host i
     peers: [{ id: 'b', viewOnly: false }],
   } as SettingsScope
   const route = useScopedInvoke(linked)
-  await route('abilities.checks')
-  await route('abilities.check', 'claude-code')
-  expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'abilities.checks', [])
-  expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'abilities.check', ['claude-code'])
+  await route('providers.updates')
+  await route('providers.statusOf', 'claude-code')
+  expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'providers.updates', [])
+  expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'providers.statusOf', ['claude-code'])
   expect(state.invoke).not.toHaveBeenCalledWith('computers.settings.invoke', 'b', expect.anything(), expect.anything())
 })

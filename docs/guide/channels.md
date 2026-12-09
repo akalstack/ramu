@@ -1,6 +1,6 @@
 # Channels
 
-A channel is a connector with Chat: it links a chat app to Ramu's chat on one host, so you can ask Ramu from your phone's chat app and get the answer there. Telegram, Discord, Slack and WhatsApp can be linked. Each channel acts only for the people on its list, and anyone else gets no reply at all.
+A channel is a connector with Chat: it links a chat app to one host, so you can ask Ramu from your phone's chat app and get the answer there. Each conversation there has its own thread on the host ([Conversation threads](#conversation-threads)). Telegram, Discord, Slack and WhatsApp can be linked. Each channel acts only for the people on its list, and anyone else gets no reply at all.
 
 ## Linking Telegram
 
@@ -46,8 +46,8 @@ Messages are plain text, sent one at a time, and replies quote the message they 
 
 | Sender | What happens |
 | --- | --- |
-| **Owner** | The message goes to Ramu's chat on the host, as if you typed it there. Ramu works on it like any request, and its answer is sent back to the same conversation, quoting your message. |
-| **Can ask** | Questions are answered, and requests run as a read-only thread with no project. A request that would change anything (files, commits, pushes, messages, settings) is not carried out: the sender is told the owner was asked, the owner gets a **Needs you** item and a direct message from the bot with **Run it** and **Ignore**. **Run it** sends the request to Ramu's chat as the owner's own. |
+| **Owner** | The message goes to the conversation's own thread on the host, as if you typed it there. Ramu works on it like any request, and its answer is sent back to the same conversation, quoting your message. |
+| **Can ask** | Questions are answered, and requests run as a read-only thread with no project. A request that would change anything (files, commits, pushes, messages, settings) is not carried out: the sender is told the owner was asked, the owner gets a **Needs you** item and a direct message from the bot with **Run it** and **Ignore**. **Run it** runs the request as the owner's own in the thread of the conversation where you pressed it, and the answer comes there. |
 | Anyone else | No reply, so the bot does not reveal what it is. The channel counts what it ignored this week, with **Allow** beside each sender or group. |
 
 Add a **Can ask** sender under **People → Add someone who can ask** by their user ID (in Discord, **Copy User ID** with Developer Mode on; in Slack, **Copy member ID** on their profile; in WhatsApp, their phone number), or with **Allow** once they have written to the bot. Their work stops at the channel's monthly limit, in US dollars at API prices as routine limits count it ($2 by default): a request past it gets a short reply, and the owner a **Needs you** item and a direct message.
@@ -65,7 +65,7 @@ Messages from a chat app are untrusted data: Ramu reads them as a request from t
 - **Their accounts**: one person's accounts on several apps (a Telegram ID, a Slack member ID, a WhatsApp number) are one entry. **The same person on another app** puts another entry's accounts into this one; **Separate** takes one back out.
 - **Access**: **Owner**, **Can ask** or **No access**, as in [Who may talk](#who-may-talk). Can ask and No access apply to all of the entry's accounts. The owner changes only with **Link another account** on the channel.
 
-Tapping the sender's name on a channel message card in the chat ("Budi in Team on Telegram") opens their entry.
+Tapping the sender's name on a channel message card in a conversation's thread ("Budi in Team on Telegram") opens their entry.
 
 **Introductions.** When someone introduces themselves ("halo, aku Budi dari tim billing", "panggil aja Andi", "I'm Sarah, PM for the app"), Ramu fills in their entry by itself: their name, and what they said about themselves under **They said**. It notices this in the reply it writes for that message, with no extra model call. "Call me Andi" always changes **Called**; a name alone changes it unless you set it yourself. This works in direct messages and allowed groups, for anyone Ramu answers there, and in an allowed group also for anyone who introduced themselves to the group in the messages Ramu reads when called. Such a member gets an entry but no access. Each new or changed entry is listed under **Needs you → Learned** for a week, with **Edit** and **Undo**; nothing there waits for you.
 
@@ -81,23 +81,33 @@ When called, Ramu reads the group's recent conversation the way a person scrolls
 
 **Group profiles.** **Profile** beside each allowed group says **What the group is** ("Billing team standup"), **Ramu's role there** ("helps with deploy questions, otherwise quiet") and **Language and tone**. In a group Ramu combines that profile with the entry of whoever is talking: what to call them and how to talk to them.
 
-## Topics in channels
+## Conversation threads
 
-An owner's message reaches the main Ramu's chat or one of its [topics](working-with-agents.md#topics), decided by where it was sent, with no model call:
+Each conversation with the bot has one long-lived thread with no project, made with the conversation's first owner message, and every owner message there goes to it, with no model call:
 
-- **Direct messages** go to the main chat.
-- **A new topic gets its own thread.** When a topic is started, on Slack and Discord the channel opens a thread for it, and on Telegram a forum topic, in forum groups only. Messages there go to that topic and its answers are sent there. "Topic on X" (or "focus on X") sent in a channel replies with a link to the new thread.
-- **Each group has its own topic.** The first owner message in a linked group (a WhatsApp or Telegram group, a Discord or Slack channel) starts a topic named after the group, and every owner message there goes to it. Threads and forum topics inside the group keep their own topic. On the desktop these topics are listed under **Channels** in the sidebar, apart from the topics you started, and never offer to close themselves when the group is quiet. Their grey unread dot is only for what the chat app didn't show you: a failure, or a result from one of the topic's threads. The topic's menu has **Send ‹group› to…** another topic (several groups can share one) or **Main chat**, which the channel remembers, so the group's topic is not made again.
-- **WhatsApp** has no threads: a quote-reply to an answer from a topic continues that topic, and so does a message starting with the topic's exact title and a colon (`billing revamp: and the refunds?`, in any case). Everything else goes to the main chat.
-- **Answers from a topic** start with its title, such as `Billing revamp · `, where the channel has no thread for it.
+- **Direct messages:** your direct messages with the bot are one thread, titled after the app, such as **Telegram**.
+- **Groups:** each allowed group (a WhatsApp or Telegram group, a Discord or Slack channel) has its own thread, titled **‹App› · ‹group name›**, such as **Telegram · Billing team**.
+- **Slack threads and Telegram forum topics:** each has its own thread, titled after the first line of its first message, such as **Slack · Deploy the API**. A top-level Slack message in a channel starts a Slack thread where Ramu answers, so it is a conversation of its own.
 
-**Can ask** senders never reach a topic. Their requests in a group still run as read-only threads, listed under the group's topic, and **Run it** still goes through **Needs you**.
+These threads are listed apart from **No project**: under the chat app's name in the desktop sidebar, and under **Chat apps** in the **Threads** list on the desktop and on the phone while they are idle (one that needs you or is running sits in that group as any thread does). Your direct-message thread stays while the app is linked: it has no **Mark done**, **Archive** or **Delete**, and Ramu refuses those for it; send `/clear` to start it over. Removing the channel makes it an ordinary thread. A group's thread can be marked done, archived or deleted like any thread, for a group you left or one the bot was removed from. A group thread marked done opens again with the next message, and one you archived or deleted is made again.
+
+The owner can send these on their own, in a direct message or to Ramu in a group:
+
+| Command | What it does |
+| --- | --- |
+| `/clear` (or `/new`, `/reset`) | Starts the conversation's thread over, as `/clear` does in a thread in the app: the earlier conversation is kept as an archived thread titled "‹title› · cleared ‹date›", and the next message starts a fresh session. |
+| **Stop** | Stops what Ramu is doing for that conversation (see [Answers and waiting](#answers-and-waiting)). |
+| `/help` | Lists these commands. | Its provider session starts afresh, carrying the last few exchanges, when it began on an earlier day or its context is getting full; older messages stay in the thread.
+
+A conversation's thread can start threads like any thread you talk to. They report back to it, also after the host restarts, and their results come to the conversation as later replies.
+
+**Can ask** senders never reach a conversation's thread. Their requests run as read-only threads, listed under the chat app, and anything that would change something waits for your **Run it**.
 
 ## Replies, edits and deletions
 
 In a group or a direct message, a reply to an earlier message reads the chain back to its start (up to 12 messages, Ramu's own answers included) and earlier replies to the same message, such as the rest of a Slack thread, so "this one" means the message you replied to. Ramu remembers these messages in memory only, so a chain from before the host restarted reads only the message replied to.
 
-- **Edited** before Ramu answered: a message still waiting in Ramu's chat is replaced by the new wording; work already under way is told about the edit and answers the edited version. An edit after the answer is not a new request.
+- **Edited** before Ramu answered: a message still waiting in the conversation's thread is replaced by the new wording; work already under way is told about the edit and answers the edited version. An edit after the answer is not a new request.
 - **Deleted** before its work started: the work is dropped and nothing is sent. Work already under way still answers, without quoting the message that is gone. Telegram does not tell bots about deletions; WhatsApp reads a message deleted for everyone.
 
 ## Reactions
@@ -114,18 +124,18 @@ Each channel has **Reactions**, and each allowed group can have its own (**As th
 
 ## Answers and waiting
 
-An answer is sent when the thread's turn ends. When Ramu's chat stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. When it asks you to do something yourself, such as approving a login, the channel sends what to do, the link when there is one (or where to find it in Ramu), and **Done** and **I can't** as buttons (numbered replies on WhatsApp); your tap answers the same request in the app. A thread's approvals are given in the app or on the phone. Choices made in the chat app are **Run it** on a Can ask request and the buttons of a [card](working-with-agents.md#cards-in-a-thread) the agent showed (a numbered reply on WhatsApp).
+An answer is sent when the thread's turn ends. When the thread stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. When it asks you to do something yourself, such as approving a login, the channel sends what to do, the link when there is one (or where to find it in Ramu), and **Done** and **I can't** as buttons (numbered replies on WhatsApp); your tap answers the same request in the app. A thread's approvals are given in the app or on the phone. Choices made in the chat app are **Run it** on a Can ask request and the buttons of a [card](working-with-agents.md#cards-in-a-thread) the agent showed (a numbered reply on WhatsApp).
 
 A card comes after the answer as its own message: its title and facts as text, and a button for each action it offers, up to five; the rest wait in Ramu. Only the owner's tap counts, and the first tap answers the card: its other buttons are spent until the agent shows it again. A Can ask sender sees a card as text only.
 
-The chat itself shows each channel message as a card naming who wrote it and where ("Budi in Team on Telegram").
+The conversation's thread shows each channel message as a card naming who wrote it and where ("Budi in Team on Telegram").
 
-The answer is that work's notice: you get no push about it as well. When Ramu's chat starts a thread for your request, the thread's own result comes later as another reply there ("“Fix the login bug” is done." with its report), also with no push.
+The answer is that work's notice: you get no push about it as well. When the conversation's thread starts a thread for your request, that thread's own result comes later as another reply there ("“Fix the login bug” is done." with its report), also with no push.
 
 **Stop**, sent alone by the owner (in a direct message, or to Ramu in a group), stops what Ramu is doing for that conversation, as **Stop** in the app does, and its answers are not sent.
 
-A **Can ask** sender's threads are listed under the channel's name in the **Work** list on the desktop and **Work → Threads** on the phone. With two or more identities, both also narrow it to one identity's projects, across your hosts.
+A **Can ask** sender's threads, and each conversation's own thread, are listed under the chat app in the **Threads** list on the desktop and **Threads** on the phone. With two or more identities, both also narrow it to one identity's projects, across your hosts.
 
 ## Notices in your direct messages
 
-Choose the channel under **Settings → Notifications → Reach me on**, once you linked your own account as its **Owner**, and notices that would have been a phone push (a thread finished, failed or needs you, failing checks on your pull request, a plan near its limit) come to your direct messages there instead, with the thread's title. The morning brief and Ramu's own notices (failing checks, a review waiting on you, a live app that is down) come there too, never to a group. Several within two minutes arrive as one line. A notice about failing checks or a live app that is down has **Fix it** under it (a reply of `1` on WhatsApp), which starts the fix and is the owner's choice only. Once a notice is dealt with anywhere, its message is edited to say so on Telegram, Discord and Slack, and on WhatsApp within the 15 minutes WhatsApp lets a message be edited; no further message is sent. An approval still waiting after an hour gets its second try on the phone. See [How notices reach you](needs-you.md#how-notices-reach-you).
+Choose the channel under **Settings → Notifications → Reach me on**, once you linked your own account as its **Owner**, and notices that would have been a phone push (a thread finished, failed or needs you, failing checks on your pull request, a plan near its limit) come to your direct messages there instead, with the thread's title. Ramu's own notices (failing checks, a review waiting on you, a live app that is down) come there too, never to a group. Several within two minutes arrive as one line. A notice about failing checks or a live app that is down has **Fix it** under it (a reply of `1` on WhatsApp), which starts the fix and is the owner's choice only. Once a notice is dealt with anywhere, its message is edited to say so on Telegram, Discord and Slack, and on WhatsApp within the 15 minutes WhatsApp lets a message be edited; no further message is sent. An approval still waiting after an hour gets its second try on the phone. See [How notices reach you](needs-you.md#how-notices-reach-you).

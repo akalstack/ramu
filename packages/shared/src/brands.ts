@@ -46,7 +46,6 @@ export const BRAND_IDS = [
   'sharepoint',
   'teams',
   'upstash',
-  'salesforce',
 ] as const
 
 export type BrandId = (typeof BRAND_IDS)[number]
@@ -65,7 +64,7 @@ export function forgeBrand(service: ForgeService): BrandId {
   return FORGE_BRANDS[service]
 }
 
-/** A plugin's or server's brand, when its name is one Ramu has a mark for. */
+/** A connector's or server's brand, when its name is one Ramu has a mark for. */
 export function brandOf(name: string): BrandId | null {
   // "Google calendar" and "google_calendar" are the server "google-calendar".
   const key = name

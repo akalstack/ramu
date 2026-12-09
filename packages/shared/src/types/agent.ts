@@ -162,6 +162,8 @@ export interface ProviderWaitFields {
 export interface ApprovalFact {
   kind: 'project' | 'checkout' | 'model' | 'access' | 'goal' | 'check' | 'host' | 'server' | 'branch' | 'repo'
   text: string
+  /** A model fact's provider, so the card shows that provider's logo. */
+  provider?: AgentProvider
 }
 
 /**
@@ -415,7 +417,7 @@ export type MessageOrigin =
       taskId?: string
       title: string
       host?: string
-      /** Ramu's chat or one of its topics sent it, as the agent managing the host rather than a thread. */
+      /** An earlier host's main chat sent it, as the agent managing the host rather than a thread. */
       ramuChat?: boolean
       /** What the other thread's agent wrote, without the framing the agent here reads. */
       detail?: string
@@ -576,18 +578,6 @@ type AgentEventBody =
   /** Threads this thread's agent started; each opens on its own. */
   | { kind: 'threads-started'; threads: StartedThread[] }
   /**
-   * A topic closed, in Ramu's main chat: its title and its threads as they stood, so the main chat keeps one line about
-   * it with no turn of the chat.
-   */
-  /**
-   * Ramu's chat offers to start the person's latest message as a thread of its own, shown under it with **Start this as
-   * a thread**; `prompt` is what they wrote.
-   */
-  | { kind: 'thread-offer'; offerId: string; prompt: string; projectId?: string; projectName?: string }
-  | { kind: 'topic-closed'; title: string; threads: { title: string; status: import('./workspace').TaskStatus }[] }
-  /** The conversation from here on moved to a new topic, in Ramu's main chat: the line links to it. */
-  | { kind: 'topic-moved'; topicId: string; title: string }
-  /**
    * An agent archived a thread with `thread_archive`; `afterTurn` when the thread archived itself, which happens once
    * its turn ends. The card offers Undo.
    */
@@ -623,12 +613,8 @@ type AgentEventBody =
   | { kind: 'review-draft'; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** Settings the agent asked to change in one call; the card itself is read from the host by id. */
   | { kind: 'settings-change'; cardId: string }
-  /** Settings an agent set on a topic in one call, with Undo; the card itself is read from the host by id. */
-  | { kind: 'topic-change'; cardId: string }
   /** A tool Ramu suggests from what the thread did; the card itself is read from the host by id. */
   | { kind: 'tool-suggestion'; cardId: string }
-  /** One ability call (an image, a web search, a long read) that Ramu ran on a provider that has the ability. */
-  | { kind: 'ability'; call: import('../providers/abilities').AbilityCall }
   /** A recording of the thread's test device or a browser tab, shown where it ended. */
   | { kind: 'recording'; recording: import('../recording').ThreadRecording }
   | ({ kind: 'provider-wait' } & ProviderWaitFields)
@@ -899,6 +885,11 @@ export interface McpConnection {
   sharingProjectId?: string
   /** Claude only: Ramu's question tools are in use, so Claude Code's own `AskUserQuestion` is turned off. */
   replaceQuestions?: boolean
+  /**
+   * A helper's process: Ramu's own server only (no repository, shared or connector servers, skills or plugins) and
+   * the short helper prompt in `instructions`.
+   */
+  helper?: boolean
 }
 
 export interface StartedThread {
@@ -915,6 +906,9 @@ export interface StartedThread {
   note?: string
   /** The model Ramu picked for it when the agent named none: its name, the task's size and why that provider. */
   routing?: StartRouting
+  /** The model and effort it starts on, when its settings name them rather than the provider's defaults. */
+  model?: string
+  effort?: ReasoningEffort | null
   /** Tokens a thread an agent started here typically used over the last 30 days, when enough such threads finished. */
   estimate?: number
 }

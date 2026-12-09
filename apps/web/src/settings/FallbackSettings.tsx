@@ -386,7 +386,7 @@ export function FallbackSettings({
   )
 }
 
-/** Settings › Advisor: a model on any provider that main chat agents consult at decision points. */
+/** Settings › Advisor: a model on any provider that threads' agents consult at decision points. */
 export function AdvisorSettings({
   value,
   onChange,

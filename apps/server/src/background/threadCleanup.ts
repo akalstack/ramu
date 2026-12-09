@@ -4,18 +4,13 @@ import type { Task } from '@ramu/shared/types'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { stageNeedsYou } from '@ramu/shared/pullRequests'
 import {
-  cleanupWeek,
   diskLow,
   doneByItself,
   dueForArchive,
   dueForDelete,
   heldStillDue,
-  keptPasses,
   lowDiskOrder,
-  undoableThreads,
-  type CleanupPass,
   type CleanupThread,
-  type CleanupWeek,
   type HeldThread,
 } from '@ramu/shared/threadCleanup'
 
@@ -23,8 +18,8 @@ import {
 export interface ThreadCleanupHost {
   /** Every thread as the lists show it. */
   threads(): Promise<Task[]>
-  /** The threads archived now. */
-  archived(): Set<string>
+  /** A chat app conversation's thread, which lives as long as the conversation: cleanup leaves it alone. */
+  lasting(taskId: string): boolean
   /** When each thread was last opened and archived. */
   marks(): Map<string, { openedAt: number | null; archivedAt: number | null }>
   /** When each thread's last result came. */
@@ -35,8 +30,8 @@ export interface ThreadCleanupHost {
   unsaved(taskId: string): Promise<HeldThread['reason'] | null>
   markDone(taskId: string): void
   archive(taskId: string, archived: boolean): void
-  /** Deletes the thread and the worktrees only it uses; what that removed. */
-  remove(taskId: string, discardChanges: boolean): Promise<{ worktrees: number; bytes: number }>
+  /** Deletes the thread and the worktrees only it uses. */
+  remove(taskId: string, discardChanges: boolean): Promise<void>
   push(taskId: string): Promise<void>
   /** Free and total bytes on the host's data disk, or null when it cannot be read. */
   disk(): Promise<{ free: number; total: number } | null>
@@ -49,16 +44,15 @@ export interface ThreadCleanupHost {
 }
 
 interface CleanupState {
-  /** Threads the person chose to keep, or brought back with **Undo**. */
+  /** Threads the person chose to keep. */
   kept: string[]
   /** Threads cleanup marked done once; a person who reopens one is not overruled. */
   autoDone: string[]
   held: HeldThread[]
-  passes: CleanupPass[]
 }
 
 const STATE_KEY = 'thread-cleanup'
-const EMPTY: CleanupState = { kept: [], autoDone: [], held: [], passes: [] }
+const EMPTY: CleanupState = { kept: [], autoDone: [], held: [] }
 /** Threads one low-disk pass takes at most, so one pass never holds the host for long. */
 const LOW_DISK_BATCH = 50
 const MAX_MARKS = 5000
@@ -99,10 +93,15 @@ export class ThreadCleanup {
 
   private save(state: CleanupState) {
     this.host.setState(STATE_KEY, {
-      ...state,
       kept: state.kept.slice(-MAX_MARKS),
       autoDone: state.autoDone.slice(-MAX_MARKS),
+      held: state.held,
     })
+  }
+
+  /** The threads cleanup may mark done, archive or delete. */
+  private async tidyable(): Promise<Task[]> {
+    return (await this.host.threads()).filter((task) => !this.host.lasting(task.id))
   }
 
   /** One pass; a pass already under way is joined rather than run twice. */
@@ -113,14 +112,13 @@ export class ThreadCleanup {
 
   private async pass(now: number) {
     const state = this.state()
-    const tasks = await this.host.threads()
+    const tasks = await this.tidyable()
     const marks = this.host.marks()
     const results = this.host.results()
     const kept = new Set(state.kept)
     const autoDone = new Set(state.autoDone)
     const threads = tasks.map((task) => this.cleanupThread(task, marks, results, kept, autoDone))
     const byId = new Map(threads.map((thread) => [thread.id, thread]))
-    const pass: CleanupPass = { at: now, archived: [], deleted: 0, worktrees: 0, bytes: 0 }
     let changed = false
 
     for (const { id } of doneByItself(threads, now)) {
@@ -144,7 +142,6 @@ export class ThreadCleanup {
         this.host.archive(thread.id, true)
         thread.archived = true
         thread.archivedAt = now
-        pass.archived.push(thread.id)
         changed = true
       } catch {
         // Tried again on the next pass.
@@ -155,10 +152,7 @@ export class ThreadCleanup {
       try {
         const unsaved = await this.host.unsaved(thread.id)
         if (unsaved) return hold(thread, unsaved, 'delete')
-        const removed = await this.host.remove(thread.id, false)
-        pass.deleted++
-        pass.worktrees += removed.worktrees
-        pass.bytes += removed.bytes
+        await this.host.remove(thread.id, false)
         changed = true
       } catch {
         // Tried again on the next pass.
@@ -169,7 +163,6 @@ export class ThreadCleanup {
     for (const id of dueForDelete(threads, this.host.archivedDays(), now)) await remove(byId.get(id)!)
 
     if (diskLow(await this.host.disk())) {
-      pass.lowDisk = true
       let taken = 0
       for (const id of lowDiskOrder(threads)) {
         if (taken >= LOW_DISK_BATCH || !diskLow(await this.host.disk())) break
@@ -182,14 +175,13 @@ export class ThreadCleanup {
       if (taken) console.warn(`Cleanup: the host's disk is below 10% free, so ${taken} finished threads went early.`)
     }
 
-    // Read again: a Keep, Push or Undo may have landed while this pass waited on Git.
+    // Read again: a Keep or Push may have landed while this pass waited on Git.
     const current = this.state()
     const live = new Set(tasks.map((task) => task.id))
     this.save({
       kept: current.kept.filter((id) => live.has(id)),
       autoDone: [...new Set([...current.autoDone, ...autoDone])].filter((id) => live.has(id)),
       held: [...held.values()].filter((entry) => !current.kept.includes(entry.taskId)),
-      passes: keptPasses(current.passes, changed ? pass : null, now),
     })
     if (changed) this.host.changed()
   }
@@ -221,7 +213,6 @@ export class ThreadCleanup {
     return {
       id: task.id,
       projectId: task.projectId,
-      ramuChat: task.kind === 'ramu-chat',
       archived: task.status === 'archived',
       createdAt: task.createdAt,
       lastActiveAt: task.lastActiveAt,
@@ -254,7 +245,7 @@ export class ThreadCleanup {
   private async recheck(now: number): Promise<HeldThread[]> {
     const stored = this.state().held
     if (!stored.length) return stored
-    const tasks = await this.host.threads()
+    const tasks = await this.tidyable()
     const marks = this.host.marks()
     const results = this.host.results()
     const { kept, autoDone } = this.state()
@@ -313,32 +304,11 @@ export class ThreadCleanup {
   }
 
   /** **Discard**: the thread is deleted with its worktrees and the changes in them. */
-  async discard(taskId: string, now = Date.now()): Promise<void> {
+  async discard(taskId: string): Promise<void> {
     this.heldOnly(taskId)
-    const removed = await this.host.remove(taskId, true)
+    await this.host.remove(taskId, true)
     const state = this.state()
-    this.save({
-      ...state,
-      held: state.held.filter((entry) => entry.taskId !== taskId),
-      passes: keptPasses(state.passes, { at: now, archived: [], deleted: 1, ...removed }, now),
-    })
+    this.save({ ...state, held: state.held.filter((entry) => entry.taskId !== taskId) })
     this.host.changed()
-  }
-
-  /** What cleanup did this week, or null when it did nothing. */
-  week(now = Date.now()): CleanupWeek | null {
-    const archived = this.host.archived()
-    return cleanupWeek(this.state().passes, now, (id) => archived.has(id))
-  }
-
-  /** **Undo**: threads cleanup archived this week come back, and cleanup leaves them alone from then on. */
-  undo(now = Date.now()): number {
-    const archived = this.host.archived()
-    const ids = undoableThreads(this.state().passes, now, (id) => archived.has(id))
-    for (const id of ids) this.host.archive(id, false)
-    const state = this.state()
-    this.save({ ...state, kept: [...new Set([...state.kept, ...ids])] })
-    if (ids.length) this.host.changed()
-    return ids.length
   }
 }

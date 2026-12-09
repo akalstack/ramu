@@ -56,13 +56,8 @@ export function useHostIssues(state: IssueListState) {
     lists,
     // Only a page with nothing kept waits; kept lists show while the hosts read again.
     loaded: lists.length > 0 || onlineHosts.every((host) => issues.settled(host, state)),
+    /** Whether a paired host has a tracker connected, as last read for any state; kept while the hosts read again. */
+    available: issues.available(store.computers.map((pc) => pc.id)) || lists.some(({ list }) => list.available),
     reload: () => read(true),
   }
-}
-
-/** Whether a paired host has a tracker connected, so Work shows its Issues segment; kept while the hosts read again. */
-export function useIssuesAvailable(): boolean {
-  const store = useStore()
-  useHostIssues('open')
-  return issues.available(store.computers.map((pc) => pc.id))
 }

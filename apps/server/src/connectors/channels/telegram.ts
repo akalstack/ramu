@@ -1,11 +1,4 @@
-import type {
-  ChannelMark,
-  ChannelTransport,
-  IncomingEvent,
-  IncomingMessage,
-  OpenedThread,
-  OutgoingOptions,
-} from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
@@ -271,24 +264,6 @@ export class TelegramTransport implements ChannelTransport {
       if (message?.message_id !== undefined) sent = String(message.message_id)
     }
     return sent
-  }
-
-  /** A forum topic, only in a group with topics turned on; any other chat has none. */
-  async openThread(conversationId: string, title: string): Promise<OpenedThread | null> {
-    const chat = await this.call<{ is_forum?: boolean; username?: string }>('getChat', { chat_id: conversationId })
-    if (!chat.is_forum) return null
-    const topic = await this.call<{ message_thread_id: number }>('createForumTopic', {
-      chat_id: conversationId,
-      name: title.slice(0, 128),
-    })
-    const thread = String(topic.message_thread_id)
-    // A public group links by its name; a private one by its id without Telegram's -100 prefix.
-    const link = chat.username
-      ? `https://t.me/${chat.username}/${thread}`
-      : conversationId.startsWith('-100')
-        ? `https://t.me/c/${conversationId.slice(4)}/${thread}`
-        : undefined
-    return { conversationId, thread, ...(link ? { link } : {}) }
   }
 
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {

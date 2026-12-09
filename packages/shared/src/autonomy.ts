@@ -38,7 +38,6 @@ export type AutonomyGroupId =
   | 'people'
   | 'merges'
   | 'publishing'
-  | 'paid'
   | 'remote-delete'
   | 'computer'
 
@@ -97,11 +96,9 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'thread_list',
       'thread_status',
       'thread_board',
-      'thread_offer',
       'resources_free',
       'follow_up',
       'follow_up_cancel',
-      'topic_create',
       'card_update',
       'card_cancel',
       'branches_combine',
@@ -252,11 +249,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tools: [
       'skill_find',
       'tool_suggest',
-      'plugin_search',
       'agent_models',
       'project_list',
-      'topic_status',
-      'chat_setup_status',
       'settings_find',
       'status',
       'resources_status',
@@ -292,14 +286,14 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'undo',
     label: 'Settings',
     detail: 'Applies at once with Undo on its card. Access, security and accounts only the person changes.',
-    tools: ['settings_change', 'topic_update', 'chat_update'],
+    tools: ['settings_change'],
   },
   {
     id: 'installs',
     tier: 'undo',
-    label: 'Catalog skills and plugins',
+    label: 'Catalog skills',
     detail: 'Installs from Ramu’s catalog; anything else asks.',
-    tools: ['skill_install', 'skill_create', 'skill_update', 'plugin_install'],
+    tools: ['skill_install', 'skill_create', 'skill_update'],
   },
   {
     id: 'projects',
@@ -326,7 +320,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'archive',
     tier: 'undo',
     label: 'Archive threads',
-    detail: 'Ramu’s chat archives only when the person asks to tidy up. With force, it asks.',
+    detail: 'A thread archives another only when the person asks to tidy up. With force, it asks.',
     tools: ['thread_archive'],
   },
   {
@@ -360,23 +354,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'ask',
     label: 'Public publishing',
     detail: 'Anything anyone with the link can see.',
-    tools: ['artifact_publish', 'plugin_create'],
-  },
-  {
-    id: 'paid',
-    tier: 'ask',
-    label: 'Paid generation and fallbacks',
-    detail: 'Spends money: image, video, sound and model generation, and paid overage.',
-    tools: [
-      'generate_image',
-      'edit_image',
-      'make_video',
-      'make_music',
-      'make_sound',
-      'make_model',
-      'speak',
-      'platform_cli',
-    ],
+    tools: ['artifact_publish'],
   },
   {
     id: 'remote-delete',

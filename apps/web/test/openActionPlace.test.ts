@@ -37,7 +37,22 @@ it('opens the thread’s browser tab through its workspace', async () => {
   expect(opened.browser).toEqual([[ws, 't', { id: 'tab-1' }]])
 })
 
-it('keeps a device asked for from Needs you until the thread’s device viewer takes it, once', async () => {
+it('opens the thread’s test device or computer as a tab through its workspace', async () => {
+  const openView = vi.fn()
+  const showThread = vi.fn()
+  const ws = { openView } as never
+  await openActionPlace({ kind: 'device', label: 'Open device' }, { taskId: 't', ws, showThread })
+  await openActionPlace({ kind: 'computer', label: 'Open computer' }, { taskId: 't', ws, showThread })
+  expect(showThread).toHaveBeenCalledTimes(2)
+  expect(openView.mock.calls).toEqual([
+    ['t', { kind: 'screen', screen: 'device' }],
+    ['t', { kind: 'screen', screen: 'computer' }],
+  ])
+  expect(events).toEqual([])
+  expect(takeWaitingScreen('t', 'device')).toBe(false)
+})
+
+it('keeps a device asked for without its workspace until the thread’s device row opens its tab, once', async () => {
   await openActionPlace({ kind: 'device', label: 'Open device' }, { taskId: 't', showThread: () => {} })
   expect(events).toEqual([{ type: 'ramu:open-computer', detail: { taskId: 't', device: true } }])
   expect(takeWaitingScreen('t', 'computer')).toBe(false)

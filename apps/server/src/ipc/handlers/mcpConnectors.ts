@@ -50,9 +50,10 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
       [entry.key]: false,
     })
   }
-  /** The name of the plugin that added a connection, if one did. */
-  const pluginOf = (connectionId: string) =>
-    ctx.plugins?.list().find((plugin) => plugin.mcpConnections.some(({ id }) => id === connectionId))?.name ?? null
+  /** The service's name of the built-in connector that added a connection, if one did. */
+  const connectorOf = (connectionId: string) =>
+    ctx.connectors?.list().find((connector) => connector.mcpConnections.some(({ id }) => id === connectionId))?.label ??
+    null
   const service = () => {
     if (!ctx.getMcpConnector) throw new Error('Update this host for MCP connector management')
     return ctx.getMcpConnector()
@@ -70,16 +71,16 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           (seen[provider] ?? []).map((name) => ({ provider, name })),
         )
         const owners = new Map(
-          (ctx.plugins?.list() ?? []).flatMap((plugin) =>
-            plugin.mcpConnections.map(({ id }) => [id, { id: plugin.id, name: plugin.name }] as const),
+          (ctx.connectors?.list() ?? []).flatMap((connector) =>
+            connector.mcpConnections.map(({ id }) => [id, { id: connector.id, name: connector.name }] as const),
           ),
         )
         const list = service().list()
         return {
           ...list,
           connections: list.connections.map((entry) => {
-            const plugin = owners.get(entry.connection.id)
-            return plugin ? { ...entry, plugin } : entry
+            const connector = owners.get(entry.connection.id)
+            return connector ? { ...entry, connector } : entry
           }),
           ...(providerManaged.length ? { providerManaged } : {}),
           canAdminister: ctx.host.canAdministerIntegrations?.() === true,
@@ -90,15 +91,13 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([mcpConnectorDefinition, id.optional()]),
       run: (input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, connectionId?: string) => {
         const manager = admin()
-        const plugin = connectionId ? pluginOf(connectionId) : null
-        if (plugin) {
-          // A plugin's server can be turned off and on here; what it runs and where comes from the plugin.
+        const connector = connectionId ? connectorOf(connectionId) : null
+        if (connector) {
+          // A connector's server can be turned off and on here; what it runs and where comes from the connector.
           const current = manager.policy.snapshot().connections.find((entry) => entry.id === connectionId)
           const { id: _id, hostId: _host, revision: _revision, ...kept } = current ?? ({} as McpConnectorConnection)
           if (!current || canonical({ ...kept, enabled: input.enabled }) !== canonical(input))
-            throw new Error(
-              `This server comes from the ${plugin} plugin. Change it by updating or removing the plugin.`,
-            )
+            throw new Error(`This server comes from the ${connector} connector. Change it in Customize → Connectors.`)
         }
         return manager.save(input, connectionId)
       },
@@ -243,11 +242,9 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
     'mcpConnectors.remove': {
       args: z.tuple([id]),
       run: async (id: string) => {
-        const plugin = pluginOf(id)
-        if (plugin)
-          throw new Error(
-            `This server comes from the ${plugin} plugin. Remove the plugin in Settings → Work and tools → Plugins.`,
-          )
+        const connector = connectorOf(id)
+        if (connector)
+          throw new Error(`This server comes from the ${connector} connector. Remove it in Customize → Connectors.`)
         await admin().remove(id)
         // An imported server stops replacing the declared copy: give back the sharing it displaced.
         const workspace = ctx.workspace

@@ -121,10 +121,8 @@ const connectorRuleSchema = z.object({
     .optional(),
   tracker: z
     .string()
-    .regex(
-      /^(jira|linear|github|gitlab|connector:[a-z][a-z0-9-]{0,39})$/,
-      'Use jira, linear, github, gitlab or connector:<id>',
-    )
+    // `connector:<id>` named a plugin's issue source; routines saved with one still save, and match no issue.
+    .regex(/^(jira|linear|github|gitlab|connector:[a-z][a-z0-9-]{0,39})$/, 'Use jira, linear, github or gitlab')
     .optional(),
 })
 export const ruleSchema = z.discriminatedUnion('kind', [

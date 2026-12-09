@@ -1,7 +1,5 @@
 import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { briefTimes } from '@ramu/shared/morningBrief'
-import { briefAccountChoices } from '@ramu/shared/briefAccounts'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
@@ -41,7 +39,7 @@ const CHECK_EVERY = QUIET_CHECK_HOURS.map((hours) => ({
 }))
 const AFTER_DAYS = [1, 2, 3, 5, 7, 14]
 
-/** Settings → You → Notifications: the brief, where notices reach the person when away, and when they stay quiet. */
+/** Settings → You → Notifications: where notices reach the person when away, and when they stay quiet. */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
   const invoke = useSettingsInvoke()
@@ -64,58 +62,8 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const quiet = notifications.quietUntilNeeded ?? DEFAULT_QUIET_UNTIL_NEEDED
   const setQuietUntilNeeded = (next: Partial<NotificationPreferences['quietUntilNeeded']>) =>
     set({ quietUntilNeeded: { ...quiet, ...next } })
-  const times = briefTimes(draft.morningBrief)
-  // Signed-in Google and Microsoft accounts on this host; the brief reads none of them until the person turns it on.
-  const plugins = useQuery({ queryKey: ['plugins', hostKey], queryFn: () => invoke('plugins.list') })
-  const briefAccounts = briefAccountChoices(plugins.data ?? [])
-  const setBriefAccount = (id: string, on: boolean) =>
-    onChange({
-      ...draft,
-      morningBriefAccounts: on
-        ? [...new Set([...draft.morningBriefAccounts, id])]
-        : draft.morningBriefAccounts.filter((entry) => entry !== id),
-    })
   return (
     <div className={SETTINGS_FORM_CLASS}>
-      <SettingsRow setting="morningBrief">
-        <SettingsLabel
-          title={t('Morning brief')}
-          help={t(
-            'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
-          )}
-        />
-        <Dropdown
-          label={t('Morning brief')}
-          value={draft.morningBrief}
-          disabled={busy}
-          options={[{ value: 'off', label: t('Off') }, ...times.map((time) => ({ value: time, label: time }))]}
-          onChange={(value) => onChange({ ...draft, morningBrief: value })}
-        />
-      </SettingsRow>
-      {draft.morningBrief !== 'off' &&
-        briefAccounts.map((account, index) => {
-          const label = [account.name, account.account].filter(Boolean).join(' · ')
-          return (
-            <SettingsRow key={account.id} {...(index === 0 ? { setting: 'morningBriefAccounts' } : {})}>
-              <SettingsLabel
-                title={t('Mail and calendar in the brief: {0}', { 0: label })}
-                help={
-                  index === 0
-                    ? t(
-                        'The brief lists email that waits on your reply, with a reply drafted and never sent, and today’s meetings that clash or have nothing to prepare from. One model call per brief.',
-                      )
-                    : undefined
-                }
-              />
-              <Switch
-                aria-label={t('Mail and calendar in the brief: {0}', { 0: label })}
-                checked={draft.morningBriefAccounts.includes(account.id)}
-                disabled={busy}
-                onCheckedChange={(on) => setBriefAccount(account.id, on)}
-              />
-            </SettingsRow>
-          )
-        })}
       <SettingsRow setting="notifications.reachMeOn">
         <SettingsLabel
           title={t('Reach me on')}

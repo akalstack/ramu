@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
-import { EMOJI_GROUPS } from '@ramu/shared/topicEmoji'
+import { EMOJI_GROUPS } from '@ramu/shared/emojiChoices'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { useSheetInputStyle } from './SheetOptions'
 import { Button, T, tap } from './ui'
 
 /**
- * Emoji for what the person names and owns (a topic, an artifact), as the desktop's picker offers them: a grid by
+ * Emoji for what the person names and owns (such as an artifact), as the desktop's picker offers them: a grid by
  * group, a field for any other emoji, and Remove when the thing can go without one.
  */
 export function EmojiGrid({

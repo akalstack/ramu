@@ -1,9 +1,45 @@
+import type { AgentProvider } from './agent'
+
 export interface GoalPreferences {
   mode: 'auto' | 'manual'
   /** Automatic follow-up turns per goal; null means unlimited. Initial and user turns do not count. */
   maxTurns: number | null
+  /** Goals use each provider's own /goal loop when it has one. A host from before the setting sends none: read it as on. */
+  native: boolean
+  /** Per provider, whether its own /goal loop drives goals: `default` follows `native` (Cursor's stays off). */
+  providerOverrides: Record<NativeGoalProvider, NativeGoalChoice>
 }
-export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = { mode: 'auto', maxTurns: 10 }
+export type NativeGoalChoice = 'default' | 'on' | 'off'
+type NativeGoalProvider = 'codex' | 'claude-code' | 'opencode' | 'cursor'
+export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = {
+  mode: 'auto',
+  maxTurns: 10,
+  native: true,
+  providerOverrides: { codex: 'default', 'claude-code': 'default', opencode: 'default', cursor: 'default' },
+}
+
+/**
+ * Which providers have a /goal loop Ramu can drive. `on`: used unless the person turns it off. `opt-in`: used only when
+ * the person turns it on for that provider (its loop is known to misbehave). Absent: Ramu's own loop always.
+ */
+export const NATIVE_GOAL_SUPPORT: Record<NativeGoalProvider, 'on' | 'opt-in'> = {
+  codex: 'on',
+  'claude-code': 'on',
+  opencode: 'on',
+  cursor: 'opt-in',
+}
+
+/** Whether goals on `provider` should be driven by its own /goal loop, by the settings alone. */
+export function wantsNativeGoal(
+  preferences: { native?: boolean; providerOverrides?: Partial<GoalPreferences['providerOverrides']> },
+  provider: AgentProvider,
+) {
+  if (!(provider in NATIVE_GOAL_SUPPORT)) return false
+  const support = NATIVE_GOAL_SUPPORT[provider as NativeGoalProvider]
+  const override = preferences.providerOverrides?.[provider as NativeGoalProvider]
+  if (override === 'on' || override === 'off') return override === 'on'
+  return support === 'on' && preferences.native !== false
+}
 /** The automatic follow-up turns this goal may take: its own limit when the person set one, else Settings'. */
 export function goalTurnLimit(goal: Pick<ChatGoal, 'maxTurns'>, preferences: Pick<GoalPreferences, 'maxTurns'>) {
   return goal.maxTurns === undefined ? preferences.maxTurns : goal.maxTurns
@@ -100,4 +136,26 @@ export interface ChatGoal {
    * never continues by itself. Reopening the thread drops this and leaves the goal paused, for Resume.
    */
   closed?: { at: number; verified: boolean }
+  /** The provider's own /goal loop this goal was handed to; absent while Ramu's own loop drives it. */
+  native?: NativeGoalState
+}
+
+/** A goal handed to a provider's own /goal loop: what that loop last reported, as Ramu keeps it. */
+export interface NativeGoalState {
+  provider: AgentProvider
+  /** The provider's loop is driving the turns now; false once it stopped, was cleared or handed the goal back. */
+  armed: boolean
+  /** Rounds the provider's loop ran. */
+  rounds?: number
+  /** Tokens and seconds the provider counted for its goal. */
+  tokens?: number
+  seconds?: number
+  /** The provider's last reason, such as its evaluator's verdict. */
+  reason?: string
+  /** The provider's loop said the goal is met; Ramu's own checks decide. */
+  done?: boolean
+  /** Ramu's checks failed once after the provider said done and the goal went back to the provider; a second failure blocks it. */
+  retried?: boolean
+  /** What Ramu sends with its own next turn before handing the goal back: why its checks did not accept the claim. */
+  handBack?: string
 }

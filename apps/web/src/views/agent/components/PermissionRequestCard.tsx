@@ -33,6 +33,7 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { pickHostFolder } from '../../../workspace/addProject'
+import { ProviderIcon } from '../../../models/ProviderIcon'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentEvent, ApprovalFact, PermissionScope } from '@ramu/shared/types'
 import { errorText } from '../../../lib/errors'
@@ -60,7 +61,7 @@ export function PermissionRequestCard({
   sessionId: string
   pending: boolean
   outcome: string | undefined
-  /** Shown outside its thread (a strip in Ramu's chat): no keys, and no message box below it to type into. */
+  /** Shown outside its thread (in Needs you): no keys, and no message box below it to type into. */
   elsewhere?: boolean
   /** The open card sits above the message box (the thread view), so the transcript keeps one quiet line for it. */
   docked?: boolean
@@ -281,9 +282,7 @@ export function PermissionRequestCard({
           {
             key: 'always',
             label: translate('Always allow {0}', { '0': e.approvalAlways }),
-            title: translate(
-              'Always allow lets this tool run without asking. Change it back in Settings → Connectors and skills.',
-            ),
+            title: translate('Always allow lets this tool run without asking. Change it back in Customize.'),
             onSelect: () => void act(true, 'user'),
           },
         ]
@@ -413,7 +412,10 @@ export function PermissionRequestCard({
               {view.facts.map((fact, index) => {
                 const FactIcon = FACT_ICONS[fact.kind]
                 return (
-                  <FactChip key={index} icon={<FactIcon />}>
+                  <FactChip
+                    key={index}
+                    icon={fact.provider ? <ProviderIcon provider={fact.provider} size={12} /> : <FactIcon />}
+                  >
                     {TRANSLATED_FACTS.has(fact.kind) ? translate(fact.text) : fact.text}
                   </FactChip>
                 )

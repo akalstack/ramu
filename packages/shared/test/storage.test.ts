@@ -114,13 +114,13 @@ it('groups Free up space by what removing does, in undo order, the unsaved group
   expect(groups.flatMap((group) => group.items).map((item) => item.id)).not.toContain('open')
 })
 
-it('lets Ramu’s chat free safe items of its own threads and asks for the rest', () => {
-  const chat = { kind: 'ramu-chat' as const, related: new Set(['t1']) }
-  expect(storageFreeDecision(chat, worktree())).toBe('allow')
-  expect(storageFreeDecision(chat, worktree({ taskId: 'other' }))).toBe('ask')
-  expect(storageFreeDecision(chat, worktree({ work: 'unpushed' }))).toBe('ask')
+it('lets a thread free safe items of the threads it started and asks for the rest', () => {
+  const caller = { taskId: 'own', related: new Set(['t1']) }
+  expect(storageFreeDecision(caller, worktree())).toBe('allow')
+  expect(storageFreeDecision(caller, worktree({ taskId: 'other' }))).toBe('ask')
+  expect(storageFreeDecision(caller, worktree({ work: 'unpushed' }))).toBe('ask')
   expect(
-    storageFreeDecision(chat, {
+    storageFreeDecision(caller, {
       id: 'trash',
       category: 'trash',
       label: 'Trash',
@@ -130,14 +130,14 @@ it('lets Ramu’s chat free safe items of its own threads and asks for the rest'
       undo: 'none',
     }),
   ).toBe('ask')
-  expect(storageFreeDecision(chat, worktree({ removable: false }))).toBe('refuse')
+  expect(storageFreeDecision(caller, worktree({ removable: false }))).toBe('refuse')
 })
 
-it('lets a thread free only its own build caches', () => {
-  const thread = { kind: 'thread' as const, taskId: 't1' }
-  expect(storageFreeDecision(thread, cache())).toBe('allow')
-  expect(storageFreeDecision(thread, cache({ taskId: 't2' }))).toBe('refuse')
-  expect(storageFreeDecision(thread, worktree())).toBe('refuse')
+it('lets a thread free its own build caches without asking', () => {
+  const caller = { taskId: 't1', related: new Set<string>() }
+  expect(storageFreeDecision(caller, cache())).toBe('allow')
+  expect(storageFreeDecision(caller, cache({ taskId: 't2' }))).toBe('ask')
+  expect(storageFreeDecision(caller, worktree())).toBe('ask')
 })
 
 it('finds ignored cache folders and never ignored files such as .env', () => {

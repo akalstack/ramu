@@ -18,7 +18,6 @@ import {
   ArrowRightToLine as BaseArrowRightToLine,
   ArrowUp as BaseArrowUp,
   ArrowUpRight as BaseArrowUpRight,
-  BarChart3 as BaseBarChart3,
   BedDouble as BaseBedDouble,
   Bell as BaseBell,
   BellOff as BaseBellOff,
@@ -75,6 +74,7 @@ import {
   Columns2 as BaseColumns2,
   Copy as BaseCopy,
   CopyPlus as BaseCopyPlus,
+  CornerDownLeft as BaseCornerDownLeft,
   CornerDownRight as BaseCornerDownRight,
   Cpu as BaseCpu,
   CreditCard as BaseCreditCard,
@@ -127,7 +127,6 @@ import {
   GripVertical as BaseGripVertical,
   Hand as BaseHand,
   HardDrive as BaseHardDrive,
-  Hash as BaseHash,
   Heading as BaseHeading,
   Heart as BaseHeart,
   HeartOff as BaseHeartOff,
@@ -135,7 +134,6 @@ import {
   Hourglass as BaseHourglass,
   House as BaseHouse,
   Image as BaseImage,
-  ImageIcon as BaseImageIcon,
   Inbox as BaseInbox,
   Info as BaseInfo,
   Italic as BaseItalic,
@@ -205,7 +203,6 @@ import {
   Plus as BasePlus,
   Presentation as BasePresentation,
   Printer as BasePrinter,
-  Puzzle as BasePuzzle,
   QrCode as BaseQrCode,
   Quote as BaseQuote,
   Radar as BaseRadar,
@@ -249,7 +246,6 @@ import {
   StarHalf as BaseStarHalf,
   StarOff as BaseStarOff,
   Strikethrough as BaseStrikethrough,
-  Sunrise as BaseSunrise,
   Table as BaseTable,
   Tablet as BaseTablet,
   Target as BaseTarget,
@@ -299,7 +295,6 @@ export const ArrowRightLeft = themed('ArrowRightLeft', BaseArrowRightLeft)
 export const ArrowRightToLine = themed('ArrowRightToLine', BaseArrowRightToLine)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
 export const ArrowUpRight = themed('ArrowUpRight', BaseArrowUpRight)
-export const BarChart3 = themed('ChartColumn', BaseBarChart3)
 export const BedDouble = themed('BedDouble', BaseBedDouble)
 export const Bell = themed('Bell', BaseBell)
 export const BellOff = themed('BellOff', BaseBellOff)
@@ -356,6 +351,7 @@ export const Code2 = themed('Code2', BaseCode2)
 export const Columns2 = themed('Columns2', BaseColumns2)
 export const Copy = themed('Copy', BaseCopy)
 export const CopyPlus = themed('CopyPlus', BaseCopyPlus)
+export const CornerDownLeft = themed('CornerDownLeft', BaseCornerDownLeft)
 export const CornerDownRight = themed('CornerDownRight', BaseCornerDownRight)
 export const Cpu = themed('Cpu', BaseCpu)
 export const CreditCard = themed('CreditCard', BaseCreditCard)
@@ -408,7 +404,6 @@ export const Globe = themed('Globe', BaseGlobe)
 export const GripVertical = themed('GripVertical', BaseGripVertical)
 export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
-export const Hash = themed('Hash', BaseHash)
 export const Heading = themed('Heading', BaseHeading)
 export const Heart = themed('Heart', BaseHeart)
 export const HeartOff = themed('HeartOff', BaseHeartOff)
@@ -416,7 +411,6 @@ export const History = themed('History', BaseHistory)
 export const Hourglass = themed('Hourglass', BaseHourglass)
 export const House = themed('House', BaseHouse)
 export const Image = themed('Image', BaseImage)
-export const ImageIcon = themed('Image', BaseImageIcon)
 export const Inbox = themed('Inbox', BaseInbox)
 export const Info = themed('Info', BaseInfo)
 export const Italic = themed('Italic', BaseItalic)
@@ -486,7 +480,6 @@ export const Plug = themed('Plug', BasePlug)
 export const Plus = themed('Plus', BasePlus)
 export const Presentation = themed('Presentation', BasePresentation)
 export const Printer = themed('Printer', BasePrinter)
-export const Puzzle = themed('Puzzle', BasePuzzle)
 export const QrCode = themed('QrCode', BaseQrCode)
 export const Quote = themed('Quote', BaseQuote)
 export const Radar = themed('Radar', BaseRadar)
@@ -530,7 +523,6 @@ export const Star = themed('Star', BaseStar)
 export const StarHalf = themed('StarHalf', BaseStarHalf)
 export const StarOff = themed('StarOff', BaseStarOff)
 export const Strikethrough = themed('Strikethrough', BaseStrikethrough)
-export const Sunrise = themed('Sunrise', BaseSunrise)
 export const Table = themed('Table', BaseTable)
 export const Tablet = themed('Tablet', BaseTablet)
 export const Target = themed('Target', BaseTarget)

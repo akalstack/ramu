@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { EMOJI_GROUPS } from '@ramu/shared/topicEmoji'
+import { EMOJI_GROUPS } from '@ramu/shared/emojiChoices'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { t, useLanguage } from '../i18n'
 
 /**
- * A square button showing what the person named and owns (a topic, an artifact) by its emoji, opening a grid of emoji
+ * A square button showing what the person named and owns (such as an artifact) by its emoji, opening a grid of emoji
  * to pick from. Any other emoji can be typed or pasted; Remove, when offered, goes back to the fallback.
  */
 export function EmojiPicker({

@@ -13,7 +13,6 @@ describe('autonomy policy', () => {
     expect(autonomyTier('routine_create')).toBe('undo')
     expect(autonomyTier('pull_request_open')).toBe('undo')
     expect(autonomyTier('pull_request_merge')).toBe('ask')
-    expect(autonomyTier('generate_image')).toBe('ask')
     expect(autonomyTier('not_a_tool')).toBe('ask')
   })
 

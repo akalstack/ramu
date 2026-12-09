@@ -451,7 +451,6 @@ export async function importThemeBytes(bytes: Uint8Array): Promise<ImportedTheme
 
 /**
  * Reads a theme laid out as a package is: `theme.json` beside `pictures/<sha256>.<ext>` and `icons/<sha256>.<ext>`.
- * A plugin's `themes/` folder uses the same layout, so both are checked the same way.
  */
 export async function readThemeEntries(entries: Record<string, Uint8Array>): Promise<ImportedTheme> {
   const json = entries['theme.json']

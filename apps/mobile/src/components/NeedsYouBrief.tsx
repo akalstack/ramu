@@ -2,9 +2,8 @@ import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pul
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, TextInput, View } from 'react-native'
 import {
-  ChevronRight,
   CircleAlert,
   GitMerge,
   GitPullRequest,
@@ -24,7 +23,6 @@ import { confirmDone } from './confirmDone'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { approvalSheetText } from '../runtime/needsYouItems'
 import { useStore } from '../runtime/store'
-import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
@@ -33,9 +31,8 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
-import { Button, Divider, ROW_INSET, T, paletteTone } from './ui'
+import { Button, T } from './ui'
 import { showError } from '../runtime/toast'
-import { ActivityPill } from './ActivityPill'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
   failed: CircleAlert,
@@ -132,7 +129,8 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
               needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
-  const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.need : c.text2
+  // What waits on the person is marked in the primary accent, as the desktop and the tab badge do.
+  const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.accent : c.text2
   const allow = (scope: 'once' | 'thread') =>
     request &&
     act(
@@ -147,29 +145,46 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       () => invoke(hostId, 'agent.replyPermission', request.sessionId, request.requestId, false, undefined, 'once'),
       `answer:${request.requestId}`,
     )
+  const markDone = (
+    <Button
+      kind="secondary"
+      title={say('Mark done')}
+      disabled={off}
+      onPress={() =>
+        act(
+          { doneAt: Date.now() },
+          async () => {
+            const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
+            if (!finish) throw new ActionCancelled()
+            await invoke(hostId, 'tasks.done', ...finish(taskId))
+          },
+          'done',
+        )
+      }
+    />
+  )
   const failureActions = (
     <>
       <Button title={say('Retry')} disabled={off} onPress={() => run(() => retryThread(invoke, { hostId, taskId }))} />
+      {markDone}
+    </>
+  )
+  // A goal at its turn limit continues with a fresh count or finishes with the thread; a blocked one waits for a reply.
+  const goalKind = row.kind === 'blocker' ? row.blocker.kind : null
+  const turnLimitActions = (
+    <>
       <Button
-        kind="secondary"
-        title={say('Mark done')}
-        disabled={off}
-        onPress={() =>
-          act(
-            { doneAt: Date.now() },
-            async () => {
-              const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
-              if (!finish) throw new ActionCancelled()
-              await invoke(hostId, 'tasks.done', ...finish(taskId))
-            },
-            'done',
-          )
-        }
+        title={say('Continue')}
+        disabled={off || !chat}
+        onPress={() => chat && run(async () => store.toggleGoal(chat.id))}
       />
+      {markDone}
     </>
   )
   const actions = viewOnly ? null : row.kind === 'failure' ? (
     failureActions
+  ) : goalKind === 'turn-limit' ? (
+    turnLimitActions
   ) : row.kind === 'low-memory' ? (
     row.memory.low.idleThreads.length ? (
       <Button
@@ -229,105 +244,43 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     go,
     allow,
     deny,
+    goalKind,
+    run,
   }
 }
 
-/** A thread's Needs you row on the home chat: tapping it opens the thread, and its usual step sits under it. */
-export function BriefRowView({
-  row,
-  divider,
-  where,
-  chip = false,
-  others = 0,
-}: {
-  row: BriefRow
-  divider: boolean
-  where: (chat: Chat) => string
-  /**
-   * One chip in the row above a message box that opens the thread, its mark and its title: the step itself is taken in
-   * that thread.
-   */
-  chip?: boolean
-  /** With `chip`: how many more things need the person besides this one. */
-  others?: number
-}) {
-  const { say, c, chat, request, title, detail, look, Mark, toneColor, actions, go, error, online } = useBriefRow(row)
-  const [open, setOpen] = useState(false)
-  const answer =
-    request && !request.choices && request.kind !== 'approval' ? (
-      <Button
-        kind="secondary"
-        title={open ? say('Hide') : say('Answer')}
-        disabled={!online}
-        onPress={() => setOpen((value) => !value)}
-      />
-    ) : null
-  if (chip)
-    return (
-      <ActivityPill
-        icon={Mark}
-        lead={<Mark size={14} color={toneColor} />}
-        label={others ? `${title} +${others}` : title}
-        tone="attention"
-        accessibilityLabel={[title, detail, others ? say('+{0} more', { 0: others }) : ''].filter(Boolean).join(', ')}
-        {...(chat ? { onPress: go } : {})}
-      />
-    )
-  const place = chat ? where(chat) : ''
-  const steps = actions || answer
-  // Tapping the row opens the thread; the buttons under it finish the step from here.
+/**
+ * The reply a blocked goal waits for, sent to its thread as the person's message, which resumes the goal there. The
+ * agent's reason is the line above it, so the box asks nothing of its own.
+ */
+function GoalReply({ disabled, send }: { disabled: boolean; send: (text: string) => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const [text, setText] = useState('')
+  const message = text.trim()
   return (
-    <View>
-      {divider ? <Divider inset={ROW_INSET} /> : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[title, detail, place].filter(Boolean).join(', ')}
-        accessibilityState={{ disabled: !chat }}
-        disabled={!chat}
-        onPress={() => {
-          go()
-        }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.m,
+    <View style={{ gap: space.s }}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={100_000}
+        editable={!disabled}
+        placeholder={say('Reply to continue the goal')}
+        accessibilityLabel={say('Reply to continue the goal')}
+        placeholderTextColor={c.text3}
+        style={{
+          color: c.text,
+          fontSize: font.body,
+          backgroundColor: c.raised2,
+          borderRadius: radius.m,
           paddingHorizontal: space.l,
-          paddingTop: space.m,
-          paddingBottom: steps || error ? space.s : space.m,
-          backgroundColor: pressed ? c.pressed : 'transparent',
-        })}
-      >
-        <Mark size={16} color={toneColor} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="500" numberOfLines={1}>
-            {title}
-          </T>
-          <T size={font.control} tone="text2" numberOfLines={2}>
-            <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
-              {detail}
-            </T>
-            {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
-            {place ? ` · ${place}` : ''}
-          </T>
-        </View>
-        {chat ? <ChevronRight size={16} color={c.text3} /> : null}
-      </Pressable>
-      {error || steps || (open && chat) ? (
-        <View style={{ paddingLeft: ROW_INSET, paddingRight: space.l, paddingBottom: space.m, gap: space.s }}>
-          {error ? (
-            <T size={font.caption} tone="bad">
-              {error}
-            </T>
-          ) : null}
-          {steps ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-              {actions}
-              {answer}
-            </View>
-          ) : null}
-          {open && chat ? <InputRequests chat={chat} /> : null}
-        </View>
-      ) : null}
+          paddingVertical: space.m,
+          minHeight: 96,
+          textAlignVertical: 'top',
+        }}
+      />
+      <Button title={say('Send')} disabled={disabled || !message} onPress={() => send(message)} />
     </View>
   )
 }
@@ -346,7 +299,6 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     request,
     title,
     detail,
-    look,
     Mark,
     toneColor,
     actions,
@@ -355,6 +307,8 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     viewOnly,
     allow,
     deny,
+    goalKind,
+    run,
   } = useBriefRow(row, acted)
   const permission =
     request?.kind === 'approval'
@@ -373,6 +327,10 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
     acted()
     go()
   }
+  const asking = !!request && !!chat && !(request.kind === 'approval' && plain && !viewOnly)
+  const context = [permission ? title : asking ? '' : detail, row.more ? say('+{0} more', { 0: row.more }) : '', gone]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <View style={{ paddingHorizontal: space.l, gap: space.m }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
@@ -381,13 +339,12 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
           {permission ? say(permission.view.question.text, permission.view.question.values) : title}
         </T>
       </View>
-      <T size={font.control} tone="text2">
-        <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
-          {permission ? title : detail}
+      {/* A question's own form below says what it asks, so the line above it does not repeat it. */}
+      {context ? (
+        <T size={font.control} tone="text2">
+          {context}
         </T>
-        {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
-        {gone ? ` · ${gone}` : ''}
-      </T>
+      ) : null}
       {plain && shown?.input ? (
         <ScrollView
           nestedScrollEnabled
@@ -431,6 +388,8 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
         </View>
       ) : request && chat ? (
         <InputRequests chat={chat} />
+      ) : goalKind === 'goal-blocked' && chat && !viewOnly ? (
+        <GoalReply disabled={off} send={(text) => run(() => store.send(chat.id, text, 'queue'))} />
       ) : actions ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
       ) : null}

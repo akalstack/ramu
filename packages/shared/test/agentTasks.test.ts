@@ -12,7 +12,7 @@ import {
   taskMessagePrompt,
   withPendingMessages,
 } from '../src/chat/agentTasks'
-import { helperGroupStartsOpen, helperResult } from '../src/chat/helperPresentation'
+import { helperGroupStartsOpen, helperModelLabel, helperResult } from '../src/chat/helperPresentation'
 
 describe('isStaleProgress', () => {
   it('rejects running progress after a helper ended, unless it resumed later', () => {
@@ -154,5 +154,25 @@ describe('a report handed back with SubagentHandback', () => {
   it('starts several agents closed and one open', () => {
     expect(helperGroupStartsOpen([1])).toBe(true)
     expect(helperGroupStartsOpen([1, 2])).toBe(false)
+  })
+})
+
+describe('helperModelLabel', () => {
+  it('names the model and effort a helper runs on', () => {
+    expect(helperModelLabel({ name: 'Map auth', model: 'claude-opus-5-5', effort: 'high' })).toBe('Opus 5.5 · High')
+    expect(helperModelLabel({ name: 'Map auth', model: 'sonnet' })).toBe('Sonnet')
+    expect(helperModelLabel({ name: 'Map auth', model: 'claude-haiku-4-5-20251001' })).toBe('Haiku 4.5')
+    expect(helperModelLabel({ name: 'Review', model: 'gpt-5.5', effort: 'xhigh' })).toBe('GPT-5.5 · Extra High')
+  })
+
+  it('translates the effort and leaves out a model the name already says', () => {
+    expect(
+      helperModelLabel({ name: 'Opus 5.5', model: 'claude-opus-5-5', effort: 'low' }, (text) => `id:${text}`),
+    ).toBe('id:Low')
+  })
+
+  it('names only the effort when the model is not known, and nothing when neither is', () => {
+    expect(helperModelLabel({ name: 'Map auth', effort: 'high' })).toBe('High effort')
+    expect(helperModelLabel({ name: 'Map auth' })).toBe('')
   })
 })

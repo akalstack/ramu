@@ -1004,7 +1004,7 @@ export default function PageScreen() {
                           .map((account) => account.label)
                           .join(', ')
                       : say(
-                          'No Google or Microsoft account is signed in with this on. Add one in Settings → Work and tools → Connectors.',
+                          'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.',
                         )}
                   </T>
                 ) : null}
@@ -1071,11 +1071,6 @@ function grantText(say: ReturnType<typeof useSay>, name: ArtifactCapability, pag
       return say('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
     case 'ramu':
       return say('Reads what you see in Ramu, read-only: {purpose}', { purpose: c.ramu?.purpose ?? '' })
-    case 'services':
-      return say('Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}', {
-        services: (c.services?.services ?? []).join(', '),
-        purpose: c.services?.purpose ?? '',
-      })
     case 'mail':
       return say(
         'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.',
@@ -1091,24 +1086,26 @@ function allowAll(page: ArtifactInfo, accounts: ArtifactAccount[]) {
     const ids = accounts.filter((account) => account[kind]).map((account) => account.id)
     return ids.length ? ids : false
   }
+  const declared = declaredCapabilities(page.capabilities)
+  // An older host may still ask about a capability this phone no longer knows; that one stays unanswered.
   return Object.fromEntries(
-    page.pendingGrants.map((name) => [
-      name,
-      name === 'ai'
-        ? {
-            model: page.capabilities.ai?.quality ?? 'fast',
-            daily: page.capabilities.ai?.daily ?? 200,
-            // MCP connectors are granted one by one in Artifact settings on the desktop.
-            ...(page.capabilities.ai?.web ? { web: true } : {}),
-          }
-        : name === 'ramu'
-          ? (page.capabilities.ramu?.sources ?? [])
-          : name === 'services'
-            ? (page.capabilities.services?.services ?? [])
+    page.pendingGrants
+      .filter((name) => declared.includes(name))
+      .map((name) => [
+        name,
+        name === 'ai'
+          ? {
+              model: page.capabilities.ai?.quality ?? 'fast',
+              daily: page.capabilities.ai?.daily ?? 200,
+              // MCP connectors are granted one by one in Artifact settings on the desktop.
+              ...(page.capabilities.ai?.web ? { web: true } : {}),
+            }
+          : name === 'ramu'
+            ? (page.capabilities.ramu?.sources ?? [])
             : name === 'mail' || name === 'calendar'
               ? allowed(name)
               : true,
-    ]),
+      ]),
   )
 }
 

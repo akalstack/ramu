@@ -83,9 +83,10 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  /* Radii: kbd 4, chip and row 8, button 10, pane, strip and approval 12, composer 16, sheet 22. */
+  /* Radii: kbd 4, chip, field, menu item and button 8, row 10, pane, strip and approval 12, large surfaces 20, composer
+     24. Only the composer's own controls (model, access, attachments, its tray chips) and counts and dots are pills. */
   --radius-xs: 4px;
-  --radius-chip: 999px;
+  --radius-chip: 8px;
   --radius-s: 8px;
   --radius-row: 10px;
   --radius-m: 12px;
@@ -809,7 +810,7 @@ kbd,
     @apply [scroll-behavior:auto]!;
   }
 }
-/* Badges are chips: a 6px corner, never a pill; a chip badge has the hairline drawn inside, not a border. */
+/* Badges are chips: the chip corner, never a pill; a chip badge has the hairline drawn inside, not a border. */
 [data-slot='badge'] {
   @apply rounded-(--radius-chip);
 }

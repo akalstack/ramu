@@ -24,13 +24,12 @@ import {
   PinOff,
   Play,
   RotateCcw,
-  Hash,
   Sparkles,
   Trash2,
   X,
 } from '@/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Task, ThreadInputRequest } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
 import { useContextMenu, type MenuEntry } from '../../Menu'
@@ -107,14 +106,14 @@ export function TaskRow({
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
   /**
-   * Work's full-width row: one line with the glyph first, the title, what it is doing with its state word, its project
-   * with its topic (`topic`: its emoji and name together, left out for a thread with no topic or a list of that topic), its host when there are several, and its time. The row's actions show over its end
+   * Work's full-width row: one line with the glyph first, the title, what it is doing with its state word, its project,
+   * its host when there are several, and its time. The row's actions show over its end
    * on hover, so the columns stay lined up down the list.
    */
-  wide?: { topic?: { title: string; icon?: string } }
+  wide?: boolean
   /**
-   * A chat's thread in Ramu's sidebar tree. The chat decides when it shows as chosen and how it opens, so Ramu's page
-   * stays around it; the row itself, its menu, renaming and actions are the same as every other sidebar thread's.
+   * A thread in the sidebar's thread list, which decides when it shows as chosen and how it opens; the row itself, its
+   * menu, renaming and actions are the same as every other thread row's.
    */
   chat?: { selected: boolean; open: () => void }
 }) {
@@ -134,9 +133,13 @@ export function TaskRow({
     !hideHost && computers && computers.computers.length > 1
       ? computers.computers.find((c) => c.id === host.id)?.name
       : undefined
-  const place = [hostName, projectName].filter(Boolean).join(' · ')
+  // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
+  const placeName = task.projectId === NO_PROJECT && task.channel ? task.channel.name : projectName
+  const place = [hostName, placeName].filter(Boolean).join(' · ')
   const projectMark =
-    projectIcon && projectName ? <ProjectIcon project={projectIcon} size={12} className="flex-none" /> : null
+    projectIcon && placeName === projectName && projectName ? (
+      <ProjectIcon project={projectIcon} size={12} className="flex-none" />
+    ) : null
   // Threads of the host on screen can be picked together for a bulk action, where the list offers one.
   const bulk = useBulkActionsContext()
   const picked = useThreadSelection()
@@ -180,6 +183,8 @@ export function TaskRow({
   const archived = task.status === 'archived'
   // A thread still delivering reads as delivering, not done, and offers Mark done rather than Reopen.
   const done = shownDone(task)
+  // The owner's direct-message thread with a chat app stays while the app is linked; /clear in it starts it over.
+  const kept = !!task.channel?.kept && !archived && !done
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
   // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.
@@ -462,7 +467,7 @@ export function TaskRow({
           })
       },
     },
-    ...(!archived
+    ...(!archived && !kept
       ? [
           {
             key: 'done',
@@ -475,25 +480,31 @@ export function TaskRow({
           },
         ]
       : []),
-    archived
-      ? {
-          key: 'unarchive',
-          label: (
-            <>
-              <ArchiveRestore size={14} /> {t(' Unarchive')}
-            </>
-          ),
-          onSelect: () => void unarchive(),
-        }
-      : {
-          key: 'archive',
-          label: (
-            <>
-              <Archive size={14} /> {t(' Archive')}
-            </>
-          ),
-          onSelect: () => void archive(),
-        },
+    ...(archived
+      ? [
+          {
+            key: 'unarchive',
+            label: (
+              <>
+                <ArchiveRestore size={14} /> {t(' Unarchive')}
+              </>
+            ),
+            onSelect: () => void unarchive(),
+          },
+        ]
+      : kept
+        ? []
+        : [
+            {
+              key: 'archive',
+              label: (
+                <>
+                  <Archive size={14} /> {t(' Archive')}
+                </>
+              ),
+              onSelect: () => void archive(),
+            },
+          ]),
     ...(onScreen && ws?.ui.openTaskIds.includes(task.id)
       ? [
           {
@@ -508,19 +519,23 @@ export function TaskRow({
           },
         ]
       : []),
-    { key: 'sep', separator: true },
-    {
-      key: 'delete',
-      label: (
-        <>
-          <Trash2 size={14} /> {t(' Delete…')}
-        </>
-      ),
-      danger: true,
-      onSelect: () => {
-        if (canWrite()) setDeleting(true)
-      },
-    },
+    ...(kept
+      ? []
+      : [
+          { key: 'sep', separator: true as const },
+          {
+            key: 'delete',
+            label: (
+              <>
+                <Trash2 size={14} /> {t(' Delete…')}
+              </>
+            ),
+            danger: true,
+            onSelect: () => {
+              if (canWrite()) setDeleting(true)
+            },
+          },
+        ]),
   ]
 
   // A view-only device may copy a thread's ID; everything else here changes the host and would be refused.
@@ -564,22 +579,24 @@ export function TaskRow({
           {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        disabled={unavailable}
-        aria-label={archived ? t('Unarchive thread') : done ? t('Reopen thread') : t('Mark thread done')}
-        title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (archived) void unarchive()
-          else if (done) void reopen()
-          else void markDone()
-        }}
-      >
-        {archived ? <ArchiveRestore size={14} /> : done ? <RotateCcw size={14} /> : <Check size={14} />}
-      </Button>
+      {!kept && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={unavailable}
+          aria-label={archived ? t('Unarchive thread') : done ? t('Reopen thread') : t('Mark thread done')}
+          title={archived ? t('Unarchive') : done ? t('Reopen') : t('Mark done')}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (archived) void unarchive()
+            else if (done) void reopen()
+            else void markDone()
+          }}
+        >
+          {archived ? <ArchiveRestore size={14} /> : done ? <RotateCcw size={14} /> : <Check size={14} />}
+        </Button>
+      )}
     </>
   )
   const title = (className: string) => (
@@ -638,31 +655,14 @@ export function TaskRow({
           )}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
-          {/* Where it lives, then what it is on: [project icon] project · [topic] · what it is on (the branch) · host. */}
+          {/* Where it lives, then what it is on: [project icon] project or chat app · what it is on (the branch) · host. */}
           {(() => {
             const parts: ReactNode[] = []
-            if (projectName)
+            if (placeName)
               parts.push(
                 <span key="project" className="flex min-w-0 flex-[0_1_auto] items-center gap-1">
                   {projectMark}
-                  <span className="truncate">{projectName}</span>
-                </span>,
-              )
-            if (wide?.topic)
-              parts.push(
-                <span
-                  key="topic"
-                  className="task-topic flex min-w-0 flex-[0_1_auto] items-center gap-1"
-                  title={wide.topic.title}
-                >
-                  {wide.topic.icon ? (
-                    <span className="flex-none" aria-hidden="true">
-                      {wide.topic.icon}
-                    </span>
-                  ) : (
-                    <Hash size={12} className="flex-none" aria-hidden="true" />
-                  )}
-                  <span className="truncate">{wide.topic.title}</span>
+                  <span className="truncate">{placeName}</span>
                 </span>,
               )
             if (reason?.detail)

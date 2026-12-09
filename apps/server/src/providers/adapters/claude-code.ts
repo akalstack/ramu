@@ -1,7 +1,7 @@
 import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { defineAdapter, LONG_CONTEXT_TOKENS, npmLatest, runCli, selfUpdate } from '../adapter'
+import { defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
 
 /** Claude Code's own config home for the default account, where your user-level settings, skills and rules live. */
 export const claudeConfigHome = (env: NodeJS.ProcessEnv = process.env) =>
@@ -125,11 +125,9 @@ export const claudeCodeAdapter = defineAdapter({
     toolSearch: true,
     blockingQuestions: true,
     backgroundCommands: true,
-    abilities: [
-      { ability: 'web_search', via: { tool: 'WebSearch' } },
-      { ability: 'long_context', via: { contextWindow: LONG_CONTEXT_TOKENS } },
-      { ability: 'vision', via: { input: 'image' } },
-    ],
+    // The Agent tool takes a model family, not a full model id.
+    subagentModel: (modelId) =>
+      /\b(opus|sonnet|haiku)\b/i.exec(modelId.replace(/[-_[\]]/g, ' '))?.[1]?.toLowerCase() ?? null,
   },
   // A local plugin adds the export as `ramu-managed:<skill>` without touching ~/.claude or the project.
   skillsLaunch: (exportDir) => ({ plugins: [exportDir] }),

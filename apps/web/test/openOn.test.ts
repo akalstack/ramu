@@ -11,12 +11,15 @@ const { openOn, setOpenOn } = await import('../src/openOn')
 describe('Open Ramu on', () => {
   it('starts where the person left off until they choose a fixed section', () => {
     expect(openOn()).toBe('last')
-    setOpenOn('ramu')
-    expect(openOn()).toBe('ramu')
     setOpenOn('threads')
     expect(openOn()).toBe('threads')
     setOpenOn('last')
     expect(openOn()).toBe('last')
     expect(localStorage.getItem('ramu.open-on')).toBeNull()
+  })
+
+  it("starts on Threads on a device that chose Ramu's chat", () => {
+    localStorage.setItem('ramu.open-on', 'ramu')
+    expect(openOn()).toBe('threads')
   })
 })

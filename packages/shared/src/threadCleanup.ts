@@ -17,8 +17,6 @@ export const LOW_DISK_SHARE = 0.1
 export interface CleanupThread {
   id: string
   projectId: string
-  /** The host's Ramu chat, which cleanup never touches. */
-  ramuChat: boolean
   archived: boolean
   createdAt: number
   lastActiveAt: number
@@ -38,15 +36,14 @@ export interface CleanupThread {
   resultAt: number | null
   /** When a person last wrote in it. */
   messageAt: number | null
-  /** The person chose **Keep** for it, or undid cleanup of it: cleanup leaves it alone for good. */
+  /** The person chose **Keep** for it: cleanup leaves it alone for good. */
   kept: boolean
   /** Cleanup marked it done once already, so a person who reopened it is not overruled. */
   autoDone: boolean
 }
 
-/** Running, pinned, waiting on the person, kept, or the Ramu chat: cleanup never touches these. */
-export const untouchable = (thread: CleanupThread) =>
-  thread.outcome === 'busy' || thread.pinned || thread.kept || thread.ramuChat
+/** Running, pinned, waiting on the person, or kept: cleanup never touches these. */
+export const untouchable = (thread: CleanupThread) => thread.outcome === 'busy' || thread.pinned || thread.kept
 
 /** Why a thread was marked done without the person: `delivered` is set by the host when the thread's report arrives. */
 export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'
@@ -184,66 +181,3 @@ export function heldStillDue(
       : thread.archived && (remove.has(thread.id) || early.has(thread.id))
   })
 }
-
-/** One pass that changed something, kept for the weekly line. */
-export interface CleanupPass {
-  at: number
-  /** Threads it archived, for **Undo**. */
-  archived: string[]
-  deleted: number
-  worktrees: number
-  bytes: number
-  /** It ran sooner because the disk was low. */
-  lowDisk?: true
-}
-
-/** What cleanup did in the last seven days, for the morning brief's one line. */
-export interface CleanupWeek {
-  archived: number
-  deleted: number
-  worktrees: number
-  bytes: number
-  /** Archived threads still archived, which **Undo** brings back. */
-  undoable: number
-  /** It ran sooner at least once because the disk was low. */
-  lowDisk: boolean
-}
-
-/** Passes are kept this long, so the weekly line and its **Undo** always have the last week. */
-const PASS_DAYS = 14
-const MAX_PASSES = 200
-/** Archived threads one pass remembers for **Undo**. */
-const MAX_UNDO = 500
-
-/** The passes to keep after `pass`: recent ones only, bounded. */
-export function keptPasses(passes: CleanupPass[], pass: CleanupPass | null, now: number): CleanupPass[] {
-  return [...passes, ...(pass ? [{ ...pass, archived: pass.archived.slice(0, MAX_UNDO) }] : [])]
-    .filter((entry) => now - entry.at < PASS_DAYS * DAY)
-    .slice(-MAX_PASSES)
-}
-
-/** The last seven days of passes as one line's numbers; null when cleanup did nothing. */
-export function cleanupWeek(
-  passes: CleanupPass[],
-  now: number,
-  stillArchived: (taskId: string) => boolean,
-): CleanupWeek | null {
-  const week = passes.filter((pass) => now - pass.at < 7 * DAY)
-  const archived = new Set(week.flatMap((pass) => pass.archived))
-  const total = {
-    archived: archived.size,
-    deleted: week.reduce((sum, pass) => sum + pass.deleted, 0),
-    worktrees: week.reduce((sum, pass) => sum + pass.worktrees, 0),
-    bytes: week.reduce((sum, pass) => sum + pass.bytes, 0),
-  }
-  if (!total.archived && !total.deleted && !total.worktrees) return null
-  return {
-    ...total,
-    undoable: [...archived].filter(stillArchived).length,
-    lowDisk: week.some((pass) => pass.lowDisk),
-  }
-}
-
-/** The threads **Undo** brings back: archived by cleanup in the last seven days and still archived. */
-export const undoableThreads = (passes: CleanupPass[], now: number, stillArchived: (taskId: string) => boolean) =>
-  [...new Set(passes.filter((pass) => now - pass.at < 7 * DAY).flatMap((pass) => pass.archived))].filter(stillArchived)

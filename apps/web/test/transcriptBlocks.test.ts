@@ -76,28 +76,23 @@ describe('transcript blocks', () => {
     ])
   })
 
-  it('shows an ability call once, as its own row, even when the call was refused', () => {
-    const events: AgentEvent[] = [
-      { kind: 'tool-use', toolUseId: 'u', name: 'mcp__ramu__generate_image', summary: '{"prompt":"Hero"}', at: 1 },
-      { kind: 'tool-result', toolUseId: 'u', isError: true, summary: '{"status":"refused"}', at: 2 },
+  it('opens an older transcript with an ability call, drawing nothing for the ability row', () => {
+    const events = [
+      { kind: 'user', text: 'Make a hero image', at: 1 },
       {
         kind: 'ability',
         call: {
           id: 'c',
           ability: 'image_generation',
           tool: 'generate_image',
-          status: 'refused',
-          refusal: 'unavailable',
-          args: { prompt: 'Hero' },
-          sent: { prompt: 'Hero', inputs: [] },
-          summary: 'No signed-in provider here has image generation.',
+          status: 'done',
+          summary: 'A hero image.',
         },
-        at: 3,
+        at: 2,
       },
-    ]
-    expect(toBlocks(events).map((block) => (block.kind === 'event' ? block.event.kind : block.kind))).toEqual([
-      'ability',
-    ])
+    ] as unknown as AgentEvent[]
+    const blocks = toBlocks(events)
+    expect(blocks.map((block) => (block.kind === 'event' ? block.event.kind : block.kind))).toEqual(['user', 'ability'])
   })
 
   it('shows the same error back to back once, with its count, and keeps different ones apart', () => {

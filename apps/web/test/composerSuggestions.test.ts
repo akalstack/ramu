@@ -66,7 +66,8 @@ it('loads file suggestions without requiring skills and preserves full paths on 
     throw new Error('Skills unavailable')
   })
   const suggestions = await load('@')
-  expect(state.invoke).toHaveBeenCalledExactlyOnceWith('files.all', 'task')
+  // `@` also asks for the models and skills it can run as helpers; their failure leaves the files listed.
+  expect(state.invoke.mock.calls.filter(([method]) => method === 'files.all')).toEqual([['files.all', 'task']])
   expect(suggestions.loadError).toBeNull()
   expect(suggestions.choices).toHaveLength(1)
   expect(suggestions.choose(suggestions.choices[0]!).value).toBe(`@"project/${path}" `)
@@ -147,17 +148,17 @@ it('offers files after @', async () => {
   expect(all.choices.map((choice) => [choice.label, choice.kind])).toEqual([['project/codex.ts', 'File']])
 })
 
-it('offers /goal in a thread but not in Ramu’s chat or its topics', async () => {
+it('offers /goal in a thread but not where there is no goal to set', async () => {
   state.invoke.mockResolvedValue([])
   const thread = await load('/goal')
   expect(thread.choices.map((choice) => choice.label)).toContain('/goal')
   state.values = []
   state.effects = []
   state.index = 0
-  useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, undefined, false)
+  useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, false)
   state.effects.splice(0).forEach((run) => run())
   for (let i = 0; i < 8; i++) await Promise.resolve()
   state.index = 0
-  const chat = useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, undefined, false)
+  const chat = useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, false)
   expect(chat.choices.map((choice) => choice.label).filter((label) => label.startsWith('/goal'))).toEqual([])
 })

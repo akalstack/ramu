@@ -32,7 +32,7 @@ const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
 
 /**
  * The thread's inspector (DIRECTION.md change #6), the desktop's right pane as a sheet: its goal and every check the host
- * saw by exit code, read from the same card the main chat's strip reads. Changes have their own screen.
+ * saw by exit code, read from the host's card for the thread. Changes have their own screen.
  */
 export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boolean; onClose: () => void }) {
   const say = useSay()

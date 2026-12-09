@@ -1,4 +1,3 @@
-import { guardMainChat } from '../../background/ramuChat'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
 import { generateBranchName } from '../../workspace/branchNaming'
 import { currentBranch } from '../../workspace/git'
@@ -583,7 +582,6 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'tasks.rename': {
       args: z.tuple([id, z.string().max(200)]),
       run: (t: string, title: string) => {
-        guardMainChat(workspace, t, 'rename')
         return threadTitles ? threadTitles.rename(t, title) : workspace.renameTask(t, title)
       },
     },

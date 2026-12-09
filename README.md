@@ -25,7 +25,7 @@
 
 ---
 
-Ramu opens on one chat. Say what you want there, and Ramu starts a thread in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for. One sidebar lists **Ramu**, **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**, then your topics; **Needs you** holds what waits on you. Each thread keeps its worktree, diff, terminal, undo and review, and when one plan runs out, the thread moves to the next with its context.
+Start a thread and say what you want. Ramu runs it in the right project with **Claude Code, Codex, OpenCode, Cursor or Antigravity**, on the plans you already pay for, and any thread you talk to can start and manage other threads for you. One sidebar lists **Threads**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Docs**; **Needs you** holds what waits on you. Each thread keeps its worktree, diff, terminal, undo and review, and when one plan runs out, the thread moves to the next with its context.
 
 - **No Ramu account.** Signing in is optional: it adds encrypted settings backups and lets your devices find your hosts.
 - **Nothing to host.** Agents run on your own computer.
@@ -72,7 +72,7 @@ The Flatpak runs in a sandbox that changes how agents reach your system's tools;
 You need one coding agent on the computer: Claude Code, Codex, OpenCode, Cursor or Antigravity.
 
 1. Open Ramu. Setup finds your agents and signs you in ([providers](docs/guide/providers.md)).
-2. Say what you want in Ramu's chat, or open a project and start a thread yourself.
+2. Start a thread and say what you want, in a project or with **Auto** picking one.
 3. For the phone, open the hosts list at the foot of the sidebar on your computer, choose **Connect a phone** and scan the code with the phone's camera ([mobile guide](apps/mobile/README.md)).
 
 <a id="android-closed-testing"></a>**Android** is in closed testing on Google Play, so its store page opens only for testers:
@@ -87,18 +87,18 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 
 |  |  |
 | --- | --- |
-| 💬 **One chat, nothing to set up** | Say what you want in Ramu's chat, from the desktop, the phone, Telegram, Discord, Slack or WhatsApp. Ramu picks the project, starts the thread and tells you when it needs you. There are no agents to make, name or pick. [Chat, Threads and Needs you →](docs/guide/needs-you.md) |
+| 💬 **Threads, nothing to set up** | Say what you want in a thread, from the desktop, the phone, Telegram, Discord, Slack or WhatsApp. Ramu picks the project, starts the work and tells you when it needs you. There are no agents to make, name or pick. [Threads and Needs you →](docs/guide/needs-you.md) |
 | 🔁 **Usage limits don't stop you** | Rank your providers. When one runs out, the thread moves to the next with its context, and comes back when your first choice has room. If all are limited, Ramu waits and resumes, even after a restart. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback) |
 | 🔍 **See what really changed** | Every thread works in its own worktree with a recorded diff, undo and review. With **Review before pull requests** on, a read-only review on a second model checks the branch before the pull request opens. [Review →](docs/guide/working-with-agents.md#review-before-pull-requests) |
 | 🎯 **Work that finishes itself** | For longer tasks the agent sets a goal and keeps going across turns and providers. Ramu calls it done only when the checks pass and the changes are really in the repo. [Goals →](docs/guide/goals.md) |
 
 ## What's inside
 
-**💬 Chat, Threads and Needs you**
+**💬 Threads and Needs you**
 
-- **Ramu's chat** answers questions about your hosts, projects and threads, does quick chores in a `~/Ramu` folder with **Undo**, and starts threads for project changes.
-- One sidebar holds **Search** (⌘K) across every host, then the places on ⌘1…⌘7: **Ramu** (the main chat), **Work** (every thread, grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines** and **Docs**; then your topics and the threads Ramu looks after. Each place's list opens at the start of its page. The hosts footer at its foot has each host's status and plan usage, **Usage and limits** and **Connect a phone**.
-- **Needs you** is one queue for approvals, questions, failures and what Ramu learned. A **morning brief** says what finished, what waits and what runs today, with no model call.
+- Any thread you talk to answers questions about your hosts, projects and threads, starts and messages other threads, and delivers or tidies them when you ask. Threads with no project do quick chores in a `~/Ramu` folder with **Undo**.
+- One sidebar holds **New thread** and **Search** (⌘K) across every host, then the places: **Threads** (every thread, grouped by what they need), **Needs you**, **Pull requests** (grouped by what they wait on), **Issues** from your connected trackers, **Routines** and **Docs**. Each place's list opens at the start of its page. The hosts footer at its foot has each host's status and plan usage, **Usage and limits** and **Connect a phone**.
+- **Needs you** is one queue for approvals, questions, failures and what Ramu learned.
 - Finished threads are cleaned up without asking: done, archived and deleted on a schedule, never while they hold unpushed changes.
 
 **🤖 Agents that keep going**
@@ -111,7 +111,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 
 **📄 Artifacts you keep**
 
-- Agents make **Pages** (apps, charts, decks, dashboards, mockups) and **Docs** (reports and notes with diagrams), in Ramu's chat or any thread.
+- Agents make **Pages** (apps, charts, decks, dashboards, mockups) and **Docs** (reports and notes with diagrams), in any thread.
 - Find them in **Docs**, edit them in place, open them on your phone, and export to Word, PDF or HTML. [Artifacts →](docs/guide/artifacts.md)
 
 **🛠️ A full workspace**
@@ -125,17 +125,16 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 - Ask an agent to change a setting: it shows the old and new value, and you apply or undo it.
 - Themes, English and Bahasa Indonesia.
 
-**🌐 Plugins, connectors, channels and shipping**
+**🌐 Connectors, channels and shipping**
 
-- [Plugins](docs/guide/plugins.md) add a service in one install from Ramu's plugin index or another: its skills, MCP servers, CLI and credential, for every provider. Browse them at [getramu.dev/plugins](https://getramu.dev/plugins).
 - [Connectors](docs/guide/connectors.md) are what Ramu signs in to: Jira, Linear, Google and Microsoft built in, and MCP servers, with each tool set to **Ask**, **Allow** or **Off**.
-- [Channels](docs/guide/channels.md) reach Ramu's chat from Telegram, Discord, Slack or WhatsApp, with an allowlist of who may ask.
-- Agents deploy to your own Vercel, Netlify, Railway, Cloudflare or Fly.io account with the platform's CLI or plugin. Production always waits for your OK, and migrations run first. [Deploying →](docs/guide/deploy.md)
+- [Channels](docs/guide/channels.md) reach Ramu from Telegram, Discord, Slack or WhatsApp, each conversation with its own thread, with an allowlist of who may ask.
+- Agents deploy to your own Vercel, Netlify, Railway, Cloudflare or Fly.io account with the platform's CLI or MCP server. Production always waits for your OK, and migrations run first. [Deploying →](docs/guide/deploy.md)
 - **Set up CI** in one pull request. After a push, the thread hears how its checks went (GitHub and GitLab).
 
 **📱 Anywhere**
 
-- **Phone app** for iOS and Android with tabs for **Ramu**, **Work** (threads, routines, issues, pull requests and artifacts), **Needs you** and **Settings**, plus review, Git, terminals and push notifications. On the [App Store](https://apps.apple.com/app/id6836786013), in [closed testing on Google Play](#android-closed-testing), or [build it from source](apps/mobile/README.md).
+- **Phone app** for iOS and Android with tabs for **Threads**, **Needs you**, **Pull requests**, **Issues** and **More** (routines and artifacts), with **Settings** at the top of **Threads**, plus review, Git, terminals and push notifications. On the [App Store](https://apps.apple.com/app/id6836786013), in [closed testing on Google Play](#android-closed-testing), or [build it from source](apps/mobile/README.md).
 - **Several hosts** from one desktop: every host runs its own chat, and a thread continues on another machine.
 - **Your network:** LAN, Tailscale, NetBird, SSH or your own tunnel. [Remote hosts →](docs/guide/remote-hosts.md)
 - **Headless server** and a `ramu` CLI for servers and terminals.
