@@ -80,7 +80,7 @@
   min-height: 24px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-chip);
+  border-radius: var(--radius-full);
   /* No edge of its own: the tray around the chips is the outlined surface, and a ring on each chip doubled it. The fill
      comes on hover or while its card is open, as the new-thread chips do. */
   background: transparent;

@@ -58,7 +58,7 @@
   --color-ring: var(--accent);
   /* shadcn's scale maps onto Ramu's one radius scale (styles.css :root). */
   --radius-sm: var(--radius-xs);
-  --radius-md: var(--radius-chip);
+  --radius-md: var(--radius-s);
   --radius-lg: var(--radius-row);
   --radius-xl: var(--radius-m);
 }

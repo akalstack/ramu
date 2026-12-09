@@ -11,7 +11,7 @@ export const GHOST_BUTTON_CLASS =
 export const GHOST_ICON_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)`
 
 /**
- * A chip (DIRECTION.md): 24px, a 6px corner, caption text in the second text colour and a hairline drawn inside. Chosen
+ * A chip (DIRECTION.md): 28px, an 8px corner, caption text in the second text colour and a hairline drawn inside. Chosen
  * or open, it takes the quiet fill instead of the hairline, as the composer's model chip does. Filters, choices and
  * small labels all use it, so they read as one family.
  */
