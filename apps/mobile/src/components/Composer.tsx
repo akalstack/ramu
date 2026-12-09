@@ -146,6 +146,7 @@ import {
   useVoiceSettings,
 } from '../runtime/useDictation'
 import { ImagePreview } from './ImagePreview'
+import { GalleryItem, ImageGalleryProvider } from './ImageGallery'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
 import { QuoteSheet } from './QuoteSheet'
 
@@ -1012,6 +1013,7 @@ export function Composer({
   const [attachments, setAttachments] = useState<import('@ramu/shared/types').Attachment[]>(() =>
     decodeDraft('attachments', []),
   )
+  const attachmentIds = useMemo(() => attachments.map((attachment) => attachment.id), [attachments])
   const [context, setContext] = useState<FileContext[]>(() => decodeDraft('context', []))
   const [mentions, setMentions] = useState<
     { file: { repoId: string; path: string }; insertion: string; token?: string }[]
@@ -1642,30 +1644,34 @@ export function Composer({
               open={() => void files.openLink(fileAtCaret)}
             />
           ) : null}
-          {attachments.map((a) =>
-            attachmentPreview(a.id) ? (
-              <AttachmentThumb
-                key={a.id}
-                uri={attachmentPreview(a.id)!}
-                name={a.name}
-                remove={() => setAttachments((old) => old.filter((x) => x.id !== a.id))}
-              />
-            ) : (
-              <ContextChip
-                key={a.id}
-                icon={<FileIcon path={a.name} size={13} />}
-                label={a.name}
-                // Read before sending, as on the desktop.
-                open={() => setReading(a)}
-                detail={
-                  draftKey && store.drafts[`${draftKey}:restored-attachments`] === 'yes'
-                    ? t.attachmentNeedsCheck
-                    : undefined
-                }
-                remove={() => setAttachments((old) => old.filter((x) => x.id !== a.id))}
-              />
-            ),
-          )}
+          {/* The pictures waiting to be sent open as one set, stepped through in order, as on the desktop. */}
+          <ImageGalleryProvider items={attachmentIds}>
+            {attachments.map((a) =>
+              attachmentPreview(a.id) ? (
+                <GalleryItem.Provider key={a.id} value={a.id}>
+                  <AttachmentThumb
+                    uri={attachmentPreview(a.id)!}
+                    name={a.name}
+                    remove={() => setAttachments((old) => old.filter((x) => x.id !== a.id))}
+                  />
+                </GalleryItem.Provider>
+              ) : (
+                <ContextChip
+                  key={a.id}
+                  icon={<FileIcon path={a.name} size={13} />}
+                  label={a.name}
+                  // Read before sending, as on the desktop.
+                  open={() => setReading(a)}
+                  detail={
+                    draftKey && store.drafts[`${draftKey}:restored-attachments`] === 'yes'
+                      ? t.attachmentNeedsCheck
+                      : undefined
+                  }
+                  remove={() => setAttachments((old) => old.filter((x) => x.id !== a.id))}
+                />
+              ),
+            )}
+          </ImageGalleryProvider>
           {arrivingHere.map((file) => (
             <ArrivingFile key={file.uri} file={file} />
           ))}

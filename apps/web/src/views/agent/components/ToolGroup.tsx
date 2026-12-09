@@ -8,14 +8,14 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { isViewImageTool, readImageContent, toolImageName } from '../lib/toolImage'
 import { splitToolContent } from '../lib/toolContent'
 import { AgentContentView, AgentRead } from '../../../chat/AgentContentView'
-import { toolKind, KIND_VERB } from '@ramu/shared/chat/agentTools'
+import { groupMarkIndex, toolKind, KIND_VERB } from '@ramu/shared/chat/agentTools'
 import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fileTools'
 import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
 import { Brain, ChevronRight, CircleX } from '@/icons'
-import { toolFailure } from '@ramu/shared/chat/toolFailure'
+import { toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
@@ -91,23 +91,19 @@ function queuedHeadline(hold: Parameters<typeof queuedCall>[0], toolUseId: strin
 }
 
 /**
- * What a failed call said, at the end of its own row so the row stays one line: a command its exit code and last output
- * line, any other tool its error. The rest of the output is in the tooltip, and opening the row shows all of it.
+ * What a failed call said, at the end of its own row so the row stays one line: its exit code and the line that names
+ * the error. The rest of the output is in the tooltip, and opening the row shows all of it.
  */
 function ToolFailureNote({ output }: { output: string | undefined }) {
+  const line = toolFailureLine(output, translate)
+  if (!line) return <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
   const { exit, lines } = toolFailure(output)
-  const last = lines.at(-1)
-  if (!last && exit === undefined)
-    return <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
-  const text = [exit !== undefined ? translate('Exit code {0}', { 0: exit }) : '', last ?? '']
-    .filter(Boolean)
-    .join(' · ')
   return (
     <span
       className="tool-failure tool-state min-w-0 flex-initial truncate font-mono text-caption text-bad"
       title={[exit !== undefined ? translate('Exit code {0}', { 0: exit }) : '', ...lines].filter(Boolean).join('\n')}
     >
-      {text}
+      {line}
     </span>
   )
 }
@@ -157,6 +153,9 @@ export function ToolGroup({
   // While the group is still growing, an open list that is read to its end keeps its newest call in view.
   const bodyRef = useScrollFade<HTMLDivElement>(live && active)
   const primaryTool = status.current ?? (live ? tools.at(-1)! : tools[0]!)
+  // A settled group wears the mark of what it changed: one that also wrote files is not a terminal.
+  const markTool =
+    running || live ? primaryTool : (tools[groupMarkIndex(tools.map((tool) => toolKind(tool)))] ?? primaryTool)
   // The live group's newest step may be a thought, so its headline reads what the agent is considering now.
   const latest = entries.at(-1)
   const thought = live && !running && latest?.kind === 'thinking' ? latest : undefined
@@ -164,7 +163,10 @@ export function ToolGroup({
   // the closed group the moment a call finishes.
   const lastThought = live && !thought ? entries.findLast((entry) => entry.kind === 'thinking') : undefined
   const lastFailed = tools.findLast((tool) => failedResult(tool, results.get(tool.toolUseId)))
-  const lastFailedLine = lastFailed ? toolFailure(results.get(lastFailed.toolUseId)?.summary).lines.at(-1) : undefined
+  const lastFailedLine = lastFailed ? toolFailureLine(results.get(lastFailed.toolUseId)?.summary, translate) : null
+  // The failed step is named under the headline only when the headline does not already name it; then what it said.
+  const failedLine = lastFailed ? toolRow(lastFailed, results.get(lastFailed.toolUseId), cwd, active).line : ''
+  const failedStep = failedLine && !describeTools(tools, results, active, cwd).includes(failedLine) ? failedLine : ''
   const waitingHeadline =
     running && toolIsRunning(results.get(primaryTool.toolUseId), active)
       ? queuedHeadline(hold, primaryTool.toolUseId)
@@ -206,8 +208,8 @@ export function ToolGroup({
               <Brain size={14} className={TOOL_ICON_CLASS} />
             ) : (
               <ToolIcon
-                tool={primaryTool}
-                content={results.get(primaryTool.toolUseId)?.content}
+                tool={markTool}
+                content={results.get(markTool.toolUseId)?.content}
                 className={TOOL_ICON_CLASS}
               />
             )}
@@ -238,10 +240,13 @@ export function ToolGroup({
             commands", or while the group is live its latest thought. The live group keeps that line even when it is
             empty, as T3 Code's work rows keep one height, so the end of the chat does not move as thoughts and steps
             come and go; it leaves with the newer row that ends the group's turn. */}
-        {entries.length > 1 && !open && !running && lastFailed ? (
-          <div className="ml-[22px] min-w-0 truncate pb-1 text-caption text-muted-foreground">
-            {toolRow(lastFailed, results.get(lastFailed.toolUseId), cwd, active).line}
-            {lastFailedLine ? `: ${lastFailedLine}` : null}
+        {entries.length > 1 && !open && !running && lastFailed && (failedStep || lastFailedLine) ? (
+          <div
+            className="ml-[22px] min-w-0 truncate pb-1 text-caption text-muted-foreground"
+            title={[failedStep, lastFailedLine].filter(Boolean).join('\n')}
+          >
+            {failedStep && `${failedStep}${lastFailedLine ? ': ' : ''}`}
+            {lastFailedLine && <span className="font-mono text-bad">{lastFailedLine}</span>}
           </div>
         ) : entries.length > 1 && !open && live && active ? (
           <div className="flex min-h-[1lh] min-w-0 items-center gap-2 pb-1 text-caption text-muted-foreground">

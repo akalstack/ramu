@@ -11,6 +11,7 @@ import { committedDeliverConfig, committedShipConfig, committedStackCommand } fr
 import { hasWork } from '../src/background/delivery'
 import { landBatch } from '../src/background/lander'
 import type { LandResult } from '../src/background/delivery'
+import type { DeliveryEntry } from '@ramu/shared/ship'
 
 vi.mock('../src/workspace/git', () => ({
   commitBranchInfo: vi.fn(),
@@ -51,6 +52,8 @@ let watch: ReturnType<
 >
 let viewer: string | null, live: string | null
 let archived: string[]
+let marked: [string, boolean][]
+let steps: ReturnType<typeof vi.fn>
 
 const texts = () => enqueue.mock.calls.map((call) => call[1] as string)
 const checkout = { sessionId: 'session', cwd: '/repo', branch: 'fix', url: 'https://github.com/ana/shop/pull/7' }
@@ -68,7 +71,13 @@ beforeEach(() => {
     Workspace['listBindings']
   >)
   enqueue = vi.fn()
-  const agents = { get: () => session, enqueueBackground: enqueue } as unknown as AgentService
+  steps = vi.fn()
+  const agents = {
+    get: () => session,
+    list: () => [session],
+    enqueueBackground: enqueue,
+    deliveryStep: steps,
+  } as unknown as AgentService
   watched = new Map()
   watch = vi.fn(async (_cwd: string, _repoId: string, url: string, sessionId: string | null) => {
     watched.set(url, sessionId)
@@ -76,6 +85,7 @@ beforeEach(() => {
   viewer = 'ana'
   live = null
   archived = []
+  marked = []
   vi.spyOn(ws, 'getRepository').mockReturnValue({
     id: 'repo',
     projectId: 'project',
@@ -95,6 +105,9 @@ beforeEach(() => {
       viewer: () => viewer,
       archiveDelivered: async (taskId) => {
         archived.push(taskId)
+      },
+      markDone: async (taskId, done) => {
+        marked.push([taskId, done])
       },
       runCheck: async () => ({ ok: true, output: '' }),
     },
@@ -559,6 +572,88 @@ describe('delivering every finished thread', () => {
     expect(archived).toEqual(['task'])
   })
 
+  /** The delivery steps noted in the thread's transcript, by delivery. */
+  const noted = () =>
+    steps.mock.calls.map(([sessionId, deliveryId, entry]) => ({
+      sessionId: sessionId as string,
+      deliveryId: deliveryId as string,
+      ...(entry as DeliveryEntry),
+    }))
+
+  it('notes each step in the thread’s transcript and moves it to Done once the turn that reports the landing ends', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true, push: true } })
+    vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abcdef1234', { pushed: true }) }))
+    await ship.goalCompleted('session')
+    await settle()
+    expect(noted().map((entry) => entry.step)).toEqual(['requested', 'queued', 'merging', 'landed'])
+    expect(noted()[0]).toMatchObject({ sessionId: 'session', by: 'auto' })
+    expect(noted()[1]).toMatchObject({ position: 1 })
+    expect(noted()[3]).toMatchObject({ branch: 'main', commit: 'abcdef1234', pushed: true })
+    expect(new Set(noted().map((entry) => entry.deliveryId)).size).toBe(1)
+    // Landed is not done until the thread has told the person.
+    expect(marked).toEqual([])
+    ship.observeState('session', 'running')
+    ship.observeState('session', 'idle')
+    await settle()
+    expect(marked).toEqual([['task', true]])
+    expect(noted().at(-1)).toMatchObject({ step: 'done', deliveryId: noted()[0]!.deliveryId })
+    // Not archived: the project did not ask for it.
+    expect(archived).toEqual([])
+  })
+
+  it('notes who asked when the person delivers, and each check with its command and result', async () => {
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge' })
+    vi.mocked(landBatch).mockImplementation(async (input) => {
+      await input.run('/lander', 'pnpm rpc-results')
+      return batch({ session: landedAs('abc') })
+    })
+    await ship.deliver('task', undefined, 'person')
+    await settle()
+    expect(noted()[0]).toMatchObject({ step: 'requested', by: 'person' })
+    expect(noted().filter((entry) => entry.step === 'checking' || entry.step === 'check')).toMatchObject([
+      { step: 'checking', command: 'pnpm rpc-results' },
+      { step: 'check', command: 'pnpm rpc-results', ok: true },
+    ])
+  })
+
+  it('opens a thread marked done while in line again when its delivery goes back to it', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+    vi.mocked(ws.getTask).mockReturnValue({
+      id: 'task',
+      projectId: 'project',
+      status: 'idle',
+      doneAt: 5,
+    } as ReturnType<Workspace['getTask']>)
+    vi.mocked(landBatch).mockResolvedValueOnce(
+      batch({ session: { kind: 'conflict', branch: 'fix', defaultBranch: 'main', files: ['src/app.ts'] } }),
+    )
+    await ship.goalCompleted('session')
+    await settle()
+    expect(marked).toEqual([['task', false]])
+    expect(noted().at(-1)).toMatchObject({ step: 'returned', reason: 'conflict', files: ['src/app.ts'] })
+    const first = noted()[0]!.deliveryId
+    // Back in line after the fix: a new delivery, so a new card.
+    ship.observeState('session', 'running')
+    ship.observeState('session', 'idle')
+    expect(noted().at(-1)).toMatchObject({ step: 'queued', again: true })
+    expect(noted().at(-1)!.deliveryId).not.toBe(first)
+  })
+
+  it('holds a thread from marking itself done while it delivers, or while its branch has work main lacks', async () => {
+    // A pull-request project: nothing holds it.
+    expect(await ship.doneHold('task')).toBeNull()
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push' })
+    expect(await ship.doneHold('task')).toBe('undelivered')
+    vi.mocked(hasWork).mockResolvedValue(false)
+    expect(await ship.doneHold('task')).toBeNull()
+    vi.mocked(hasWork).mockResolvedValue(true)
+    session.state = 'running'
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+    await ship.goalCompleted('session')
+    expect(ship.deliveryPlace('task')).toMatchObject({ state: 'queued' })
+    expect(await ship.doneHold('task')).toBe('delivering')
+  })
+
   it('hands a conflict back to the thread and lands it after the turn that fixes it', async () => {
     ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
     vi.mocked(landBatch).mockResolvedValueOnce(
@@ -577,6 +672,32 @@ describe('delivering every finished thread', () => {
     await settle()
     expect(landBatch).toHaveBeenCalledTimes(2)
     expect(texts().at(-1)).toContain('Ramu delivered')
+  })
+
+  it('keeps a thread in line without handing it anything when only main is in the way, and tries again later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true } })
+      const reason = 'main itself needs attention: they conflict in readme.md'
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: { kind: 'wait', reason } }))
+      await ship.goalCompleted('session')
+      await settle()
+      expect(enqueue).not.toHaveBeenCalled()
+      expect(marked).toEqual([])
+      expect(ship.deliveryReturn('task')).toBeNull()
+      expect(ship.deliveryPlace('task')).toEqual({ position: 1, state: 'queued' })
+      expect(noted().slice(-2)).toMatchObject([{ step: 'blocked', reason }, { step: 'queued' }])
+      // Not before its time comes round.
+      await settle()
+      expect(landBatch).toHaveBeenCalledTimes(1)
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('d00d') }))
+      vi.setSystemTime(Date.now() + 61_000)
+      await settle()
+      expect(landBatch).toHaveBeenCalledTimes(2)
+      expect(texts().at(-1)).toContain('Ramu delivered')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('lands threads waiting in one repository as one batch, and hands back only the one at fault', async () => {

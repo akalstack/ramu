@@ -1,4 +1,5 @@
 import type { AgentSettings, UsageReading } from '@ramu/shared/types'
+import { usageScopeOf, windowForReset } from '@ramu/shared/usage/limits'
 import { classifyLimit, parseResetTime } from './limitClassifier'
 
 // Providers without a usage API (OpenCode, Cursor, Antigravity) only reveal a limit through what they say or fail with.
@@ -19,17 +20,27 @@ export function limitResetsAt(text: string, now = Date.now()): number | undefine
   return parseResetTime(text, { now })?.at
 }
 
-/** The reading recorded when a provider without a usage API says it is limited, so routing avoids it until it lifts. */
-export function limitedReading(settings: Pick<AgentSettings, 'provider' | 'accountId'>, text: string): UsageReading {
-  const resetsAt = limitResetsAt(text)
+/**
+ * The reading recorded when a provider without a usage API says it is limited, so routing avoids it until it lifts.
+ * The notice names no window, so its window follows from how far away the reset is, and on a provider that meters model
+ * groups apart (Antigravity) it limits only the group of the model that failed.
+ */
+export function limitedReading(
+  settings: Pick<AgentSettings, 'provider' | 'accountId'> & { model?: string },
+  text: string,
+  now = Date.now(),
+): UsageReading {
+  const resetsAt = limitResetsAt(text, now)
+  const scope = usageScopeOf(settings.provider, settings.model)
   return {
     provider: settings.provider,
     ...(settings.accountId && settings.accountId !== 'default' ? { accountId: settings.accountId } : {}),
-    window: 'five_hour',
+    window: windowForReset(resetsAt, now),
+    ...(scope ? { scope } : {}),
     usedPercent: 100,
     status: 'limited',
     source: 'notice',
     ...(resetsAt ? { resetsAt } : {}),
-    updatedAt: Date.now(),
+    updatedAt: now,
   }
 }

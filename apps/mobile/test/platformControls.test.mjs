@@ -20,6 +20,7 @@ import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
+import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
 import * as sentRow from '../src/runtime/sentRow.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as modelPick from '../src/runtime/modelPick.ts'
@@ -165,6 +166,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/useMinute': { useMinute: () => 0 },
     '../../../runtime/sentRow': sentRow,
     '@ramu/shared/chat/asideMark': asideMarks,
+    '@ramu/shared/chat/threadDone': threadDone,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
     '../runtime/threadGroups': threadGroups,
@@ -3794,7 +3796,8 @@ for (const scenario of ['unsupported', 'folder', 'line']) {
       assert.ok(nodes(tree).some((node) => String(node.props?.children).includes('Bindings refused')))
     } else if (scenario === 'folder') {
       assert.ok(calls.every((call) => call[1] !== 'git.diff'))
-      assert.ok(nodes(tree).some((node) => node.props?.children === 'No Git in this folder'))
+      // Shown as the page's empty state.
+      assert.ok(nodes(tree).some((node) => node.type === 'Nothing' && node.props.title === 'No Git in this folder'))
       assert.equal(find(tree, 'Segmented').props.options.length, 1)
     } else {
       const list = find(tree, 'PageLegendList')
@@ -6472,11 +6475,11 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
     find(tree, 'Row').props.onPress()
     assert.deepEqual(JSON.parse(JSON.stringify(destination)), { pathname: '/chat/[id]', params: { id: 'a:t' } })
-    // A finished thread with nothing to report is a two-line row: its reply is read in the thread, and by VoiceOver.
+    // A finished thread with nothing to report is a two-line row of where it runs: its reply is read in the thread.
     const reply = 'Fixed the login bug and added a test.'
     tree = ChatRow({ chat: { ...chat, inputSummary: undefined, lastReply: reply } })
     assert.ok(!nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
+    assert.doesNotMatch(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
     // What the thread needs from the person comes first; its reply waits.
     tree = ChatRow({ chat: { ...chat, lastReply: reply } })
     assert.ok(!nodes(tree).some((node) => node.props?.children === reply))
@@ -6487,9 +6490,9 @@ for (const os of ['ios', 'android']) {
     host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
-    // Offline is on the line that says where the thread runs, after its host, so the host's state is not mistaken for
+    // Offline is on the line that says where the thread runs, in its host part after the host, so the host's state is not mistaken for
     // the thread's.
-    assert.ok(nodes(tree).some((node) => / · Offline$/.test(node.props?.children)))
+    assert.ok(nodes(tree).some((node) => /(^| · )Offline$/.test(node.props?.children)))
     // A thread handed from Claude to Codex keeps both agents, the leading one last.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(nodes(tree).some((node) => JSON.stringify(node.props?.agents) === '["claude-code","codex"]'))
@@ -6508,7 +6511,7 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
+    assert.doesNotMatch(find(tree, 'Row').props.accessibilityLabel, /Fixed the login bug/)
     const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
@@ -6516,22 +6519,22 @@ for (const os of ['ios', 'android']) {
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
-    // The second line says what it is on (with nothing else to say, its branch), then where it runs: the project.
+    // The second line says where it runs, the project, then its branch, then its host.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
-    assert.ok(says('main') && says('· ramu'))
+    assert.ok(says('main') && says('ramu'))
     // Two lines, also before the first reply: no placeholder line for a reply that has not come.
     assert.ok(!says('No replies yet'))
     // With several hosts each row names its own after the project, as the desktop's rows do, and says when it cannot be
     // reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: placed })
-    assert.ok(says('· ramu · mac-mini'))
+    assert.ok(says('ramu') && says('mac-mini'))
     host = 'offline'
     tree = ChatRow({ chat: placed })
-    assert.ok(says('· ramu · mac-mini · Offline'))
-    assert.match(find(tree, 'Row').props.accessibilityLabel, /main, .*ramu · mac-mini · Offline/)
+    assert.ok(says('mac-mini · Offline'))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
     hosts = []
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
@@ -6697,6 +6700,32 @@ test('a thread shows an Aside pill only while it has one, and says when an answe
   assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Aside', false])
 })
 
+test('a steer is not counted as queued: it waits in the transcript, as on the desktop', () => {
+  const hooks = hookHarness()
+  const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
+    '../runtime/threadActivity': {
+      mobileThreadActivity: () => ({
+        model: { primary: 'queue', secondary: [], counts: { active: 0 } },
+        requests: [],
+        groups: [],
+        helpers: [],
+      }),
+    },
+  })
+  const queue = [
+    { id: 'q1', text: 'later', mode: 'queue' },
+    { id: 's1', text: 'now', mode: 'steer' },
+  ]
+  const tree = hooks.render(() => ThreadActivity({ chat: { computerId: 'a', queue } }))
+  const labels = nodes(tree)
+    .map((node) => node.props?.label)
+    .filter(Boolean)
+  assert.ok(labels.includes('1 queued'), JSON.stringify(labels))
+  hooks.dispose()
+})
+
 test('mobile composer tools remain reachable in a horizontal row without a generic Working action', () => {
   const hooks = hookHarness()
   const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
@@ -6737,7 +6766,7 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
   hooks.dispose()
 })
 
-test("Approval needed points at the thread's own request card, and opens the sheet only when there is none", () => {
+test("a request chip opens the thread's approval sheet when it has one, else the requests in a sheet over the thread", () => {
   for (const found of [true, false]) {
     const hooks = hookHarness()
     const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
@@ -6768,6 +6797,8 @@ test("Approval needed points at the thread's own request card, and opens the she
     pill.props.onPress()
     assert.equal(asked, 1)
     assert.equal(find(draw(), 'Sheet').props.open, !found)
+    // A drawer over the thread, not a screen that hides it.
+    assert.equal(find(draw(), 'Sheet').props.presentation, 'sheet')
     hooks.dispose()
   }
 })
@@ -7608,7 +7639,7 @@ test('routine callbacks recheck the current host role before every RPC, includin
     react: { ...require('react'), ...hooks.react, useEffect() {} },
     './store': { useStore: () => store },
     './routineModel': routineModel,
-    './needsYou': { buildNeedsYou: () => null },
+    './needsYouItems': { needsYouModel: () => null, quietHosts: () => [] },
     '@ramu/shared/goneQuiet': { quietInput: () => ({}) },
     '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
   })
@@ -10609,7 +10640,9 @@ for (const status of ['online', 'offline', 'revoked', null]) {
     if (status === 'online' || status === 'offline') {
       assert.equal(tree.type, RamuHome)
     } else {
-      const pair = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Pair host')
+      // Pairing is the empty state's step, under its words.
+      const pair = find(tree, 'Nothing').props.action
+      assert.equal(pair.props.title, 'Pair host')
       pair.props.onPress()
       // A revoked host pairs again; a phone with none opens the welcome screen's ways to pair.
       assert.deepEqual(pushed, [status ? '/pair' : '/welcome'])
@@ -13698,12 +13731,18 @@ test('the image viewer says an image was saved or copied, or why not, above the 
     'react-native-reanimated': {
       default: { View: 'AnimatedView' },
       Easing: { out: (easing) => easing },
+      cancelAnimation() {},
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: () => ({}),
     },
-    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    'react-native-gesture-handler': {
+      GestureHandlerRootView: 'GestureHandlerRootView',
+      GestureDetector: 'GestureDetector',
+      // Every builder method hands back the same gesture, as the library's chain does.
+      Gesture: new Proxy({}, { get: () => () => new Proxy({}, { get: (_target, _key, gesture) => () => gesture }) }),
+    },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    '../runtime/imageGallery': { restBox: (screen) => screen },
+    '../runtime/imageGallery': { restBox: (screen) => screen, fitBox: (rest) => rest, maxScale: () => 5 },
   })
   const press = async (label) => {
     const tree = nodes(hookHarness().render(() => ImageViewer({ images: [{ uri: 'a' }], index: 0, onClose() {} })))
@@ -13808,4 +13847,23 @@ test('the phone thread inspector caps long checks behind Show more and leaves ch
   assert.match(texts, /Show 3 more/)
   assert.doesNotMatch(texts, /src\/f-0\.ts/)
   assert.doesNotMatch(texts, /Changes/)
+})
+
+test('only a page list whose own child is the scroll view sits in the native scroll-edge marker', () => {
+  const native = {
+    'react-native': {
+      Platform: { OS: 'ios' },
+      UIManager: { hasViewManagerConfig: () => true },
+    },
+    'react-native-screens/experimental': { ScrollViewMarker: 'ScrollViewMarker' },
+  }
+  const screen = load('components/Screen.tsx', 'ios', native)
+  assert.equal(screen.nativeScrollEdge, true)
+  assert.equal(screen.PageLegendList({ data: [] }).type.name, 'PrimaryScroll')
+  // The keyboard-aware list wraps its scroll view in the keyboard library's clipping view, which the marker cannot see
+  // through: its debug assertion aborted the app.
+  const chat = screen.PageKeyboardLegendList({ data: [{ id: 'a' }], alignItemsAtEnd: true })
+  assert.notEqual(chat.type?.name, 'PrimaryScroll')
+  assert.ok(!nodes(chat).some((node) => node.type === 'ScrollViewMarker' || node.type?.name === 'PrimaryScroll'))
+  assert.equal(chat.props.alignItemsAtEnd, true)
 })

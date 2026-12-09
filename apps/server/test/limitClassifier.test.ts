@@ -135,6 +135,23 @@ describe('classification rules', () => {
   })
 })
 
+describe('limitedReading', () => {
+  it('names the window from how far away the reset is, never a 5-hour one by default', () => {
+    const now = Date.parse('2026-12-09T00:00:00Z')
+    const reading = (text: string) => limitedReading({ provider: 'antigravity', model: 'gemini-3-pro' }, text, now)
+    expect(reading('Try again in 2 hours.').window).toBe('five_hour')
+    expect(reading('Quota exceeded. Resets 2026-12-15T16:00:00Z').window).toBe('weekly')
+    expect(reading('You have reached your quota.').window).toBe('quota')
+  })
+  it('limits only the model group that failed on Antigravity', () => {
+    expect(limitedReading({ provider: 'antigravity', model: 'gemini-3-pro' }, 'Quota exceeded.').scope).toBe('Gemini')
+    expect(limitedReading({ provider: 'antigravity', model: 'claude-sonnet-5' }, 'Quota exceeded.').scope).toBe(
+      'Claude and GPT',
+    )
+    expect(limitedReading({ provider: 'cursor', model: 'gpt-6' }, 'Quota exceeded.').scope).toBeUndefined()
+  })
+})
+
 describe('parseResetTime', () => {
   const at = (text: string, now = NOW, hostZone = HOST) => parseResetTime(text, { now, hostZone })
   it('reads relative times with the 31-day cap', () => {

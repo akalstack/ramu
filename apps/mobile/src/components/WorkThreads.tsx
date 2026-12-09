@@ -46,7 +46,8 @@ import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
@@ -85,7 +86,7 @@ const IDENTITY_VIEW_KEY = 'pref-device:identityView'
  */
 export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }) {
   const { c } = useTheme()
-  // The empty list's note sits in the middle of the screen, as every page's empty state does.
+  // The first read's progress line sits about where the empty list's note will.
   const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
   const t = useT()
   const router = useRouter()
@@ -380,15 +381,8 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     store.notices,
     store.chats,
   ])
-  // A row leads with its topic's emoji, else its project's initial, so threads of one subject read as one at a glance.
-  const icons = useTopicIcons(!hosts)
-  const avatarOf = (chat: Chat) =>
-    icons.get(`${chat.computerId}:${chat.taskId}`) ??
-    projects
-      .find((project) => project.computerId === chat.computerId && project.id === chat.projectId)
-      ?.name.charAt(0)
-      .toUpperCase() ??
-    '·'
+  // A row names its topic beside its project, so threads of one subject read as one at a glance.
+  const topics = useThreadTopics(!hosts)
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
   const firstLabel = rows.find((row) => row.kind === 'label')?.key
   const renderRow = (row: HomeRow) => {
@@ -427,7 +421,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           earlierRuns={row.earlierRuns}
           queued={queued.get(row.chat.id)}
           selectable
-          avatar={avatarOf(row.chat)}
+          topic={topics.get(`${row.chat.computerId}:${row.chat.taskId}`)}
         />
       ) : row.kind === 'done' ? (
         <Pressable
@@ -722,19 +716,12 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           hosts ? null : (
             <>
               {filtering && !mine.length ? (
-                <View style={{ alignItems: 'center', padding: space.xl * 2, gap: space.m }}>
-                  <Search size={26} color={c.text3} />
-                  <T tone="text2">{t.homeNoMatch}</T>
-                  <Pressable
-                    onPress={() => {
-                      setFilter('all')
-                    }}
-                  >
-                    <T tone="accent" weight="500">
-                      {t.homeClearFilters}
-                    </T>
-                  </Pressable>
-                </View>
+                <Nothing
+                  icon={Search}
+                  title={t.homeNoMatch}
+                  detail=""
+                  action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
+                />
               ) : null}
               {filtering || mine.length ? null : sync === 'loading' ? (
                 <View
@@ -748,22 +735,11 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
                   <SyncLine what="threads" />
                 </View>
               ) : (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: space.xl * 2,
-                    gap: space.m,
-                    minHeight: emptyHeight,
-                  }}
-                >
-                  {sync === 'offline' ? (
-                    <WifiOff size={28} color={c.text3} />
-                  ) : (
-                    <MessagesSquare size={28} color={c.text3} />
-                  )}
-                  <T tone="text2">{sync === 'offline' ? say('Host is offline') : t.empty}</T>
-                </View>
+                <Nothing
+                  icon={sync === 'offline' ? WifiOff : MessagesSquare}
+                  title={sync === 'offline' ? say('Host is offline') : t.empty}
+                  detail=""
+                />
               )}
             </>
           )
@@ -784,14 +760,14 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   )
 }
 
-/** Each thread's topic emoji, by `host:taskId`, read from the online hosts while `active`. */
-function useTopicIcons(active: boolean): ReadonlyMap<string, string> {
+/** Each thread's topic (name and emoji), by `host:taskId`, read from the online hosts while `active`. */
+function useThreadTopics(active: boolean): ReadonlyMap<string, { title: string; icon?: string }> {
   const store = useStore()
   const key = store.computers
     .filter((pc) => pc.status === 'online')
     .map((pc) => pc.id)
     .join(',')
-  const [icons, setIcons] = useState<ReadonlyMap<string, string>>(new Map())
+  const [icons, setIcons] = useState<ReadonlyMap<string, { title: string; icon?: string }>>(new Map())
   useEffect(() => {
     if (!active || !key) return
     let live = true
@@ -801,7 +777,7 @@ function useTopicIcons(active: boolean): ReadonlyMap<string, string> {
           .invoke(host, 'ramuChat.topics')
           .then((topics) =>
             topics.flatMap((topic) =>
-              topic.icon ? topic.threadIds.map((taskId) => [`${host}:${taskId}`, topic.icon!] as const) : [],
+              topic.threadIds.map((taskId) => [`${host}:${taskId}`, { title: topic.title, icon: topic.icon }] as const),
             ),
           )
           .catch(() => []),

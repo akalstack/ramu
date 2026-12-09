@@ -93,6 +93,8 @@ import {
   workspaceOfTask,
   worktreeCtx,
   type ViewInput,
+  openChat,
+  withoutDuplicateChats,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
 import type { HostDestination } from '@ramu/shared/hostOverview'
@@ -757,6 +759,12 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           persistence.touch(task.id)
           persistence.touch(ctx)
         }
+        for (const [id, state] of Object.entries(saved.tasks)) {
+          const single = withoutDuplicateChats(state)
+          if (single === state) continue
+          saved.tasks[id] = single
+          persistence.touch(id)
+        }
         setTaskUi(saved.tasks)
         if (resume) for (const id of Object.keys(saved.tasks)) persistence.touch(id)
         const contexts = Object.keys(saved.tasks).filter((ctx) => contextsToRestore.has(ctx))
@@ -1226,18 +1234,20 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (owner !== taskId && desc.kind !== 'terminal')
           updateTaskUi(taskId, (own) => ({ ...own, activeViewId: desc.id }))
         updateTaskUi(owner, (s) => {
-          const existing = s.views.find((v) => v.id === desc.id)
+          const twin = previous ? undefined : openChat(s.views, desc)
+          const shown: ViewDescriptor = twin ? { ...desc, id: twin.id } : desc
+          const existing = s.views.find((v) => v.id === shown.id)
           // The new preview replaces the previous one, unless that one has unsaved edits.
           const keep = s.views.filter(
             (entry) =>
               existing ||
-              !isPreviewable(desc) ||
-              !desc.preview ||
+              !isPreviewable(shown) ||
+              !shown.preview ||
               !isPreviewable(entry) ||
               !entry.preview ||
               dirty[entry.id],
           )
-          const views = existing ? s.views.map((entry) => (entry.id === desc.id ? desc : entry)) : [...keep, desc]
+          const views = existing ? s.views.map((entry) => (entry.id === shown.id ? shown : entry)) : [...keep, shown]
           return focus(
             {
               ...s,
@@ -1251,7 +1261,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
                   }
                 : {}),
             },
-            desc,
+            shown,
             preferences.defaultTerminalDock,
           )
         })

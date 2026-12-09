@@ -100,7 +100,14 @@ export function RamuThreads({
                 <SectionLabel>{say(group.label)}</SectionLabel>
               )}
               {(group.key !== 'finished' || finishedOpen) &&
-                group.threads.map((chat, index) => <ChatRow key={chat.id} chat={chat} divider={index > 0} />)}
+                group.threads.map((chat, index) => (
+                  <ChatRow
+                    key={chat.id}
+                    chat={chat}
+                    divider={index > 0}
+                    hideProjectIcon={!!topic?.projects[0] && chat.projectId === topic.projects[0].id}
+                  />
+                ))}
             </Fragment>
           ))}
         </ThreadPicker.Provider>

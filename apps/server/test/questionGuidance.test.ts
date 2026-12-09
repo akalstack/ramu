@@ -201,3 +201,18 @@ it('lets Ramu’s chat use subagents for reading and research only, and sends pr
   // A thread does not get the chat's rule.
   expect(sessionGuidance({ ...base, chores: undefined })).not.toContain('subagents are for reading')
 })
+
+it('tells a thread that pushing its own branch is not delivering it, where work lands through Deliver', () => {
+  const guidance = sessionGuidance({
+    questions: 'async',
+    advisor: false,
+    goal: null,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+    done: true,
+  })
+  expect(guidance).toContain('call thread_done as your last step')
+  expect(guidance).toContain("pushing this thread's own branch is not delivering it")
+  expect(guidance).toContain('Ramu moves the thread to Done itself once it lands')
+})

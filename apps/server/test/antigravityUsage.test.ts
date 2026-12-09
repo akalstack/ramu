@@ -102,7 +102,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity quota read', () => {
     )
     mkdirSync(appData, { recursive: true })
     writeFileSync(join(appData, 'antigravity-oauth-token'), 'work-token')
-    const readings = await antigravityUsage('work')
+    const readings = (await antigravityUsage('work')) ?? []
     expect(readings.map((r) => `${r.scope} ${r.window} ${r.usedPercent}`)).toEqual([
       'Gemini weekly 27',
       'Gemini five_hour 0',
@@ -115,7 +115,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity quota read', () => {
     const copy = join(appData, 'usage-home', '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
     mkdirSync(join(copy, '..'), { recursive: true })
     writeFileSync(copy, 'old')
-    expect(await antigravityUsage('work')).toEqual([])
+    expect(await antigravityUsage('work')).toBeNull()
     expect(existsSync(copy)).toBe(false)
   })
 

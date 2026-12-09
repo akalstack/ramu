@@ -7,9 +7,10 @@ import { openDb, type Db } from '../src/db'
 import { registerQuestionTools } from '../src/agent/questionTools'
 import { readInputSummaries } from '../src/agent/inputSummaries'
 import { questionKey } from '@ramu/shared/chat/questions'
-import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentEvent } from '@ramu/shared/types'
 
 let db: Db, agents: AgentService, server: McpServer, client: Client, sessionId: string
+let emitEvent: (event: AgentEvent) => void
 beforeEach(async () => {
   db = openDb(':memory:')
   db.exec(
@@ -23,6 +24,7 @@ beforeEach(async () => {
     },
     (_scope, _settings, emit) => ({
       start: async () => {
+        emitEvent = emit
         emit({ kind: 'state', state: 'running' })
       },
       send: async () => {},
@@ -252,4 +254,56 @@ it('refuses a link that is not https', async () => {
   })
   expect(result.isError).toBe(true)
   expect(agents.events(sessionId).some((event) => event.kind === 'question')).toBe(false)
+})
+
+const askToAct = (open: Record<string, string>) =>
+  client.callTool({ name: 'request_action', arguments: { task: 'Tap Get started on the device', open } })
+const openCard = async () => {
+  await expect.poll(() => agents.openQuestions(sessionId).length).toBe(1)
+  return agents.openQuestions(sessionId)[0]!
+}
+const outcomeOf = (requestId: string) => {
+  const event = agents
+    .events(sessionId)
+    .findLast((entry) => entry.kind === 'request-resolved' && entry.requestId === requestId)
+  return event?.kind === 'request-resolved' ? event.outcome : undefined
+}
+
+it('ends an action card whose device was closed, and the waiting call returns cancelled', async () => {
+  const call = askToAct({ kind: 'device' })
+  const card = await openCard()
+  // A browser tab closing says nothing about a device card.
+  agents.endActions(sessionId, 'The browser tab was closed.', (place) => place.kind === 'browser')
+  expect(agents.openQuestions(sessionId)).toHaveLength(1)
+  agents.endActions(sessionId, 'The test device was closed.', (place) => place.kind === 'device')
+  expect((await call).isError).toBe(true)
+  expect(outcomeOf(card.requestId)).toBe('cancelled')
+  expect(agents.openQuestions(sessionId)).toEqual([])
+  expect(agents.get(sessionId).state).toBe('running')
+  expect(readInputSummaries(db, 't').get(sessionId)?.requests ?? []).toEqual([])
+})
+
+it("ends the card once the agent's own call returns, as when its client gave up waiting", async () => {
+  void askToAct({ kind: 'browser', tabId: 'tab-1' }).catch(() => {})
+  emitEvent({ kind: 'tool-use', toolUseId: 'u1', name: 'mcp__ramu__request_action', summary: '' })
+  const card = await openCard()
+  // Another tool finishing leaves it open.
+  emitEvent({ kind: 'tool-use', toolUseId: 'u2', name: 'Bash', summary: '' })
+  emitEvent({ kind: 'tool-result', toolUseId: 'u2', isError: false, summary: '' })
+  await Promise.resolve()
+  expect(agents.openQuestions(sessionId)).toHaveLength(1)
+  emitEvent({ kind: 'tool-result', toolUseId: 'u1', isError: true, summary: 'sent no response or progress for 300s' })
+  await expect.poll(() => outcomeOf(card.requestId)).toBe('cancelled')
+  expect(agents.openQuestions(sessionId)).toEqual([])
+})
+
+it('ends an action card when the turn ends', async () => {
+  void askToAct({ kind: 'computer' }).catch(() => {})
+  const card = await openCard()
+  emitEvent({ kind: 'result', isError: false, text: 'Done for now.', costUsd: null })
+  await expect.poll(() => outcomeOf(card.requestId)).toBe('cancelled')
+  const reason = agents
+    .events(sessionId)
+    .findLast((event) => event.kind === 'question-state' && event.requestId === card.requestId && 'reason' in event)
+  expect(reason).toMatchObject({ reason: 'The turn ended before this was done.' })
 })

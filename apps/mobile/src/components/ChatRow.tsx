@@ -10,10 +10,10 @@ import {
   Check,
   Clock,
   CloudOff,
-  Folder,
   GitBranch,
   GitFork,
   GitMerge,
+  Hash,
   ListChecks,
   Pin,
   RotateCcw,
@@ -22,7 +22,7 @@ import {
 } from '../icons'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, space, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import type { AgentProvider } from '@ramu/shared/types'
 import { providerStack } from '@ramu/shared/chat/threadProviders'
@@ -30,21 +30,19 @@ import { markXml, stackedMarkXml } from './Logos'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import type { StatusKind } from '@ramu/shared/tokens'
 import { StatusGlyph } from './StatusGlyph'
-import { needsYouBlocker } from '@ramu/shared/needsYou'
-import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { Divider, Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
 import { Monitor, Smartphone } from '../icons'
-import { useAppLanguage, useStoreValue } from '../runtime/store'
+import { useStoreValue } from '../runtime/store'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { PullRequestGlyph } from './PullRequestParts'
+import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
 
 /** Statuses where the thread waits on the person. */
@@ -85,11 +83,10 @@ type ChatRowProps = {
   selectable?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
-  /**
-   * Work's lead mark: the thread's topic emoji, or its project's initial, with the state as a badge on its corner in
-   * place of the glyph beside the time.
-   */
-  avatar?: string
+  /** The thread's topic, named with its emoji (a # mark when it has none); left out for no topic or a list of that topic. */
+  topic?: { title: string; icon?: string }
+  /** The list is of one project (or a topic's own), so its icon before the project name would repeat on every row. */
+  hideProjectIcon?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -97,7 +94,9 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
-  a.avatar === b.avatar &&
+  a.topic?.title === b.topic?.title &&
+  a.topic?.icon === b.topic?.icon &&
+  a.hideProjectIcon === b.hideProjectIcon &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -105,10 +104,18 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
 /**
  * A chat in a full-width list, as the standard 60pt two-line row, as the desktop's Work rows read: its title, then where
  * it stands as a coloured word (Working, Needs input…) just before its age, so a list scans down one column of states;
- * under it what it is on (a question, a command, a branch), then its project and host, with its small marks and agents
- * at the end. The latest reply is read in the thread, and by VoiceOver here. `divider` draws the inset hairline above it.
+ * under it its project and host, then its branch or a wait for the host, with its small marks and agents at the end.
+ * What the agent is on and what it said are read in the thread. `divider` draws the inset hairline above it.
  */
-export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued, avatar }: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({
+  chat,
+  divider,
+  selectable,
+  earlierRuns,
+  queued,
+  topic,
+  hideProjectIcon,
+}: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
@@ -117,7 +124,6 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
   const strings = useT()
-  const language = useAppLanguage()
   useMinute()
   const { screens } = useComputerUse(chat.computerId, chat.taskId)
   // Unread, shared with the desktop: the computer keeps a "finished" notice until the chat is opened on any device.
@@ -154,7 +160,6 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
-  const blocker = status && WAITING.has(status.kind) ? needsYouBlocker(chat) : null
   const tone = status ? toneOf(status.kind) : 'text2'
   // Where it stands, as a coloured word at the end of the title line before its age; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
@@ -165,19 +170,14 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
       : shortText!
   const wordTone = chat.pending ? 'text2' : working ? 'run' : tone
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
-  // What it is on, first on the line under the title: what it asks of you, the command or file the agent is on, a wait
-  // in its own words, when a limit retries, else its branch.
+  // After where it runs: a wait for the host in its own words, when a limit retries, else its branch. What the agent is
+  // on and what it asks are read in the thread, so the line keeps room for the project and host.
   const detail =
-    (status && WAITING.has(status.kind)
-      ? chat.inputSummary?.requests[0]?.title ||
-        (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : null)
-      : status && (status.kind === 'waiting' || status.kind === 'checks')
-        ? fullText!
-        : status?.kind === 'limit' && chat.waitingUntil
-          ? say('retries in {0}', { 0: until(chat.waitingUntil) })
-          : working
-            ? chat.step?.detail || (chat.step?.label ? say(chat.step.label) : null)
-            : null) || branch
+    (status && (status.kind === 'waiting' || status.kind === 'checks')
+      ? fullText!
+      : status?.kind === 'limit' && chat.waitingUntil
+        ? say('retries in {0}', { 0: until(chat.waitingUntil) })
+        : null) || branch
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
   // Its place in its repository's line to deliver, or the step under way, in the lifecycle chip's words.
@@ -186,10 +186,6 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
       ? say(chat.delivery.step ? DELIVERY_STEP_LABELS[chat.delivery.step] : 'Delivering')
       : say('In line to deliver · {2}', { 2: ordinal(chat.delivery.position) })
     : null
-  // Without a state to report, the reply says what the thread came to, which is what a person scans the list for; a
-  // thread at work with nothing said yet shows its step.
-  const reply =
-    word || detail !== branch ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
   // Where it runs: the project, then the host when there are several. A host that cannot be reached says so beside its
   // name.
   const hostName = useStoreValue(({ computers }) =>
@@ -198,14 +194,8 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
   const projectName = useStoreValue(
     ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
   )
-  const where = [
-    projectName ?? say('No project'),
-    hostName ? shortHostName(hostName) : '',
-    online ? '' : strings.offline,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  const WhereIcon = !online ? CloudOff : Folder
+  const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
+  const where = [projectName ?? say('No project'), topic?.title, hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
   // leading now, with a count for those past the three shown.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
@@ -253,12 +243,11 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
           accessibilityLabel={[
             chat.title,
             fullText ?? (chat.pending ? word : null),
-            detail || null,
-            reply || null,
             !online ? strings.threadOffline : null,
+            where,
+            detail || null,
             prLabel,
             delivery,
-            where,
             allAgents.map((provider) => providerNames[provider]).join(', '),
           ]
             .filter(Boolean)
@@ -282,8 +271,6 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                 {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
               </View>
             </View>
-          ) : avatar ? (
-            <Avatar mark={avatar} status={chat.pending || !status ? null : statusKind(status)} label={fullText} />
           ) : null}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -318,7 +305,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
               {/* The thread's mark, as in the desktop sidebar, then where it stands as a word just before its time. */}
               {chat.pending ? (
                 <Clock size={13} color={c.text2} />
-              ) : status && !avatar ? (
+              ) : status ? (
                 <StatusGlyph status={statusKind(status)} label={fullText!} />
               ) : null}
               {word ? (
@@ -337,23 +324,76 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                 </T>
               )}
             </View>
-            {/* One line under the title: what the thread is on, then its project and host. */}
+            {/* One line under the title: its project and host, then its branch or a wait. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                {detail ? (
+                {/* [project icon] project · [topic] · what it is on (the branch) · host. */}
+                {[
                   <Fact
+                    key="project"
                     size={font.control}
-                    max="70%"
-                    icon={detail === branch ? <GitBranch size={11} color={c.text2} /> : undefined}
+                    icon={
+                      projectName && !hideProjectIcon ? (
+                        <ProjectIcon
+                          project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
+                          size={11}
+                        />
+                      ) : undefined
+                    }
+                    grow
                   >
-                    {detail}
-                  </Fact>
-                ) : null}
-                {where ? (
-                  <Fact size={font.control} icon={detail ? undefined : <WhereIcon size={11} color={c.text2} />} grow>
-                    {detail ? `· ${where}` : where}
-                  </Fact>
-                ) : null}
+                    {projectName ?? say('No project')}
+                  </Fact>,
+                  topic ? (
+                    <Fact
+                      key="topic"
+                      size={font.control}
+                      icon={
+                        topic.icon ? (
+                          <T size={11} tone="text2" accessible={false}>
+                            {topic.icon}
+                          </T>
+                        ) : (
+                          <Hash size={11} color={c.text2} />
+                        )
+                      }
+                      grow
+                    >
+                      {topic.title}
+                    </Fact>
+                  ) : null,
+                  detail ? (
+                    <Fact
+                      key="detail"
+                      size={font.control}
+                      icon={detail === branch ? <GitBranch size={11} color={c.text2} /> : undefined}
+                      grow
+                    >
+                      {detail}
+                    </Fact>
+                  ) : null,
+                  hostPart ? (
+                    <Fact
+                      key="host"
+                      size={font.control}
+                      icon={!online ? <CloudOff size={11} color={c.text2} /> : undefined}
+                      grow
+                    >
+                      {hostPart}
+                    </Fact>
+                  ) : null,
+                ]
+                  .filter(Boolean)
+                  .flatMap((part, index) =>
+                    index
+                      ? [
+                          <T key={`dot${index}`} size={font.control} tone="text2">
+                            ·
+                          </T>,
+                          part,
+                        ]
+                      : [part],
+                  )}
               </View>
               {/* The pull request's shape and number, its stage in the glyph's colour and the spoken label. */}
               {pr ? (
@@ -539,43 +579,5 @@ function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need'
     >
       {text}
     </T>
-  )
-}
-
-/** Work's lead mark on a row: a rounded tile holding the emoji or initial, with the thread's state on its corner. */
-function Avatar({ mark, status, label }: { mark: string; status: StatusKind | null; label?: string }) {
-  const { c } = useTheme()
-  return (
-    <View style={{ width: 36, height: 36 }}>
-      <View
-        style={{
-          flex: 1,
-          borderRadius: radius.m,
-          backgroundColor: c.raised2,
-          borderWidth: 0.5,
-          borderColor: c.line,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <T size={18} weight="600" tone="text2" accessible={false}>
-          {mark}
-        </T>
-      </View>
-      {status ? (
-        <View
-          style={{
-            position: 'absolute',
-            right: -4,
-            bottom: -4,
-            padding: 2,
-            borderRadius: 10,
-            backgroundColor: c.window,
-          }}
-        >
-          <StatusGlyph status={status} size={11} label={label} />
-        </View>
-      ) : null}
-    </View>
   )
 }

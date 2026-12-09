@@ -24,11 +24,12 @@ import {
   PinOff,
   Play,
   RotateCcw,
+  Hash,
   Sparkles,
   Trash2,
   X,
 } from '@/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Task, ThreadInputRequest } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
@@ -56,11 +57,13 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
+import { ProjectIcon } from '../../components/project-icon'
 import { roomAction, statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
 import { canOpenOffline } from '../../workspace/selectionRoute'
+import { shownDone } from '@ramu/shared/chat/threadDone'
 
 /**
  * One thread in the sidebar, on whichever host it lives: the host comes from the nearest `HostScope` (or the store on
@@ -69,6 +72,7 @@ import { canOpenOffline } from '../../workspace/selectionRoute'
 export function TaskRow({
   task,
   projectName,
+  projectIcon,
   hidePin,
   earlierRuns,
   depth = 0,
@@ -82,6 +86,8 @@ export function TaskRow({
 }: {
   task: Task
   projectName?: string
+  /** The project whose icon shows before its name, in lists that mix projects; left out where it would repeat. */
+  projectIcon?: { id: string; name: string }
   /**
    * What the second line says in place of the branch, such as a thread's live line or its outcome; `tone` `bad` for a
    * failure. Null says nothing there, and no branch either.
@@ -102,10 +108,10 @@ export function TaskRow({
   onOpen?: () => void
   /**
    * Work's full-width row: one line with the glyph first, the title, what it is doing with its state word, its project
-   * with its topic's emoji (`icon`), its host when there are several, and its time. The row's actions show over its end
+   * with its topic (`topic`: its emoji and name together, left out for a thread with no topic or a list of that topic), its host when there are several, and its time. The row's actions show over its end
    * on hover, so the columns stay lined up down the list.
    */
-  wide?: { icon?: string }
+  wide?: { topic?: { title: string; icon?: string } }
   /**
    * A chat's thread in Ramu's sidebar tree. The chat decides when it shows as chosen and how it opens, so Ramu's page
    * stays around it; the row itself, its menu, renaming and actions are the same as every other sidebar thread's.
@@ -129,6 +135,8 @@ export function TaskRow({
       ? computers.computers.find((c) => c.id === host.id)?.name
       : undefined
   const place = [hostName, projectName].filter(Boolean).join(' · ')
+  const projectMark =
+    projectIcon && projectName ? <ProjectIcon project={projectIcon} size={12} className="flex-none" /> : null
   // Threads of the host on screen can be picked together for a bulk action, where the list offers one.
   const bulk = useBulkActionsContext()
   const picked = useThreadSelection()
@@ -170,7 +178,8 @@ export function TaskRow({
   const [error, setError] = useState<string | null>(null)
   const active = chat ? chat.selected : onScreen && ws?.ui.activeTaskId === task.id && !ws.composing
   const archived = task.status === 'archived'
-  const done = !!task.doneAt
+  // A thread still delivering reads as delivering, not done, and offers Mark done rather than Reopen.
+  const done = shownDone(task)
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
   // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.
@@ -231,11 +240,13 @@ export function TaskRow({
       ) : (
         task.mode === 'worktree' &&
         !branch && (
-          <GitBranch
-            size={12}
-            className="muted text-muted-foreground mode-icon flex-none"
-            aria-label={t('Isolated worktrees')}
-          />
+          <span className="flex flex-none items-center" title={t('Isolated worktree')}>
+            <GitBranch
+              size={12}
+              className="muted text-muted-foreground mode-icon flex-none"
+              aria-label={t('Isolated worktree')}
+            />
+          </span>
         )
       )}
     </>
@@ -627,26 +638,60 @@ export function TaskRow({
           )}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
-          {/* Only with something to say, so an empty reason takes no gap and the place starts at the title's edge. */}
-          {reason?.detail && (
-            <span
-              className="task-reason min-w-0 flex-[0_1_auto] truncate text-caption text-muted-foreground"
-              title={reason.title}
-            >
-              {reason.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason.detail}
-            </span>
-          )}
-          {(projectName || hostName) && (
-            <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
-              {wide?.icon && (
-                <span className="flex-none" aria-hidden="true">
-                  {wide.icon}
-                </span>
-              )}
-              {reason?.detail && <span aria-hidden="true">·</span>}
-              <span className="truncate">{[projectName, hostName].filter(Boolean).join(' · ')}</span>
-            </span>
-          )}
+          {/* Where it lives, then what it is on: [project icon] project · [topic] · what it is on (the branch) · host. */}
+          {(() => {
+            const parts: ReactNode[] = []
+            if (projectName)
+              parts.push(
+                <span key="project" className="flex min-w-0 flex-[0_1_auto] items-center gap-1">
+                  {projectMark}
+                  <span className="truncate">{projectName}</span>
+                </span>,
+              )
+            if (wide?.topic)
+              parts.push(
+                <span
+                  key="topic"
+                  className="task-topic flex min-w-0 flex-[0_1_auto] items-center gap-1"
+                  title={wide.topic.title}
+                >
+                  {wide.topic.icon ? (
+                    <span className="flex-none" aria-hidden="true">
+                      {wide.topic.icon}
+                    </span>
+                  ) : (
+                    <Hash size={12} className="flex-none" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{wide.topic.title}</span>
+                </span>,
+              )
+            if (reason?.detail)
+              parts.push(
+                <span key="detail" className="task-reason min-w-0 flex-[0_1_auto] truncate" title={reason.title}>
+                  {reason.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason.detail}
+                </span>,
+              )
+            if (hostName)
+              parts.push(
+                <span key="host" className="min-w-0 flex-[0_1_auto] truncate">
+                  {hostName}
+                </span>,
+              )
+            return parts.length ? (
+              <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
+                {parts.flatMap((part, index) =>
+                  index
+                    ? [
+                        <span key={`dot${index}`} aria-hidden="true">
+                          ·
+                        </span>,
+                        part,
+                      ]
+                    : [part],
+                )}
+              </span>
+            ) : null
+          })()}
           {subthreads && <SubthreadsToggle {...subthreads} />}
           <span className="flex flex-none items-center gap-1">
             {markers}
@@ -741,7 +786,10 @@ export function TaskRow({
                         </span>
                       )}
                       {!request && place && (
-                        <span className="task-project max-w-[60%] flex-none truncate">{place}</span>
+                        <span className="task-project flex max-w-[60%] flex-none items-center gap-1 truncate">
+                          {projectMark}
+                          <span className="truncate">{place}</span>
+                        </span>
                       )}
                       {!request && place && (branch || line) && <span aria-hidden>·</span>}
                       {!request && line && (

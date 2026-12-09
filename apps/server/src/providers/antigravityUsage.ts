@@ -79,7 +79,7 @@ export function antigravityUsageReadings(stdout: string, now = Date.now()): Usag
   )
 }
 
-function run(file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
+function run(file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string): Promise<string | null> {
   const start = runnable(file, args)
   return new Promise((resolve, reject) =>
     execFile(
@@ -89,7 +89,7 @@ function run(file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string):
       (error, stdout, stderr) => {
         if (!error) return resolve(stdout)
         // The read follows this login's sign-in; a login that signed out has no quota to show.
-        if (/please sign in/i.test(stderr)) return resolve('')
+        if (/please sign in/i.test(stderr)) return resolve(null)
         reject(new Error('Antigravity could not read its usage.'))
       },
     ),
@@ -100,12 +100,13 @@ function run(file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string):
  * One login's quota, read with the CLI's own `agy usage` without starting a chat. The command reads the sign-in from
  * `$HOME/.gemini/antigravity-cli`, while Ramu keeps each login's in its ACP folder, so the token is copied into a
  * private home beside it on every read: the read always follows the login's current sign-in. Logins signed in with a
- * key have no account quota and read nothing.
+ * key have no account quota and read nothing (null). A read that succeeds returns its windows, possibly none, so a limit
+ * notice printed earlier gives way to it.
  */
-export async function antigravityUsage(accountId?: string): Promise<UsageReading[]> {
+export async function antigravityUsage(accountId?: string): Promise<UsageReading[] | null> {
   const binary = providerBinary('antigravity')
   const version = antigravityCliVersion(binary)
-  if (version && newerVersion(ANTIGRAVITY_USAGE_MIN, version)) return []
+  if (version && newerVersion(ANTIGRAVITY_USAGE_MIN, version)) return null
   const env = providerEnvironment('antigravity', undefined, accountId)
   const appData = join(env.GEMINI_HOME || join(homedir(), '.gemini'), ANTIGRAVITY_APP_DATA)
   const token = join(appData, TOKEN_FILE)
@@ -113,7 +114,7 @@ export async function antigravityUsage(accountId?: string): Promise<UsageReading
   const copy = join(home, '.gemini', 'antigravity-cli', TOKEN_FILE)
   if (!existsSync(token)) {
     rmSync(copy, { force: true })
-    return []
+    return null
   }
   mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true, mode: 0o700 })
   copyFileSync(token, copy)
@@ -124,5 +125,5 @@ export async function antigravityUsage(accountId?: string): Promise<UsageReading
     { ...env, HOME: home, USERPROFILE: home, AGY_ACP_FORCE_FILE_STORAGE: '1', AGY_CLI_DISABLE_AUTO_UPDATE: '1' },
     home,
   )
-  return stdout ? antigravityUsageReadings(stdout) : []
+  return stdout === null ? null : antigravityUsageReadings(stdout)
 }

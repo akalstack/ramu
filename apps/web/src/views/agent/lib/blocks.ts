@@ -8,6 +8,7 @@ import { foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { latestSurfaces } from '@ramu/shared/chat/inlineUi'
 import { failureEchoes } from '@ramu/shared/chat/turnResult'
+import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
 import type { AgentTask } from '@ramu/shared/types'
 
 const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context'])
@@ -26,6 +27,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const cards = latestSurfaces(events)
   const outcomes = requestOutcomes(events)
   const echoes = failureEchoes(events)
+  const deliveries = foldDeliveries(events)
   const failed = new Set(
     events.flatMap((event) => (event.kind === 'tool-result' && event.isError ? [event.toolUseId] : [])),
   )
@@ -66,6 +68,12 @@ export function toBlocks(events: AgentEvent[]): Block[] {
       !failed.has(event.toolUseId)
     )
       continue
+    // A delivery is one card where it started, holding every step since; its later steps draw nothing of their own.
+    if (event.kind === 'delivery') {
+      const card = deliveries.get(event)
+      if (card) blocks.push({ kind: 'event', event: card })
+      continue
+    }
     // A goal leaves a line at each turning point; the rest of its ticks live in the tray.
     if (event.kind === 'goal' && goalNotes.has(event)) {
       blocks.push({ kind: 'event', event })

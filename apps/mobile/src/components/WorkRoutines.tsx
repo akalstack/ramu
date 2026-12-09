@@ -138,14 +138,12 @@ export function WorkRoutines() {
             ))}
           </View>
         ) : loaded || !anyOnline ? (
-          <View style={{ flexGrow: 1 }}>
-            {/* New routine is the header's (Android's floating) button; the empty list only says what routines do. */}
-            <Nothing
-              icon={CalendarClock}
-              title={t.noRoutines}
-              detail={viewOnly ? '' : anyOnline ? `${t.noRoutinesHint} ${t.routinesHint}` : t.offlineNeeded}
-            />
-          </View>
+          // New routine is the header's (Android's floating) button; the empty list only says what routines do.
+          <Nothing
+            icon={CalendarClock}
+            title={t.noRoutines}
+            detail={viewOnly ? '' : anyOnline ? `${t.noRoutinesHint} ${t.routinesHint}` : t.offlineNeeded}
+          />
         ) : null}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}

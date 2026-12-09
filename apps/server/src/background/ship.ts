@@ -22,8 +22,10 @@ import {
   shipOptions,
   shipStep,
   viaPullRequest,
+  type DeliveryNote,
   type DeliveryPlace,
   type DeliveryRecommendation,
+  type DeliveryRequester,
   type DeliveryReturn,
   type DeliveryStep,
   type FinishLine,
@@ -83,6 +85,9 @@ const CI_TIMEOUT = 90 * 60_000
 const CI_NO_CHECKS = 5 * 60_000
 /** Files that tell a repository runs CI on pushes, as each Git host names them. */
 const CI_FILES = ['.github/workflows', '.gitlab-ci.yml', 'azure-pipelines.yml', 'bitbucket-pipelines.yml']
+/** How long a line waits before trying again when main moved or needs attention, doubling each try up to the cap. */
+const WAIT_FIRST = 60_000
+const WAIT_CAP = 30 * 60_000
 
 /** A thread waiting in its repositories' line to land on main. */
 interface QueueEntry {
@@ -98,6 +103,10 @@ interface QueueEntry {
   returned?: { at: number; started: boolean }
   /** Times the thread was handed a fix; past the project's check-fixing rounds the person is asked. */
   returns: number
+  /** Main moved under it or needs attention itself: it stays in line and tries again after `until`. */
+  waiting?: { until: number; reason: string; tries: number }
+  /** Names this time in line, so its steps in the thread's transcript read as one delivery. Older entries lack it. */
+  deliveryId?: string
 }
 
 /** How a landing went in one of a thread's repositories. */
@@ -111,12 +120,21 @@ interface Landing {
 
 /** A check's log as a thread is shown it: without the secrets Ramu knows or recognizes. */
 const redact = (text: string) => redactSecrets(redactKnownSecrets(text))
+/** The end of a failing check's log, as its delivery card keeps it. */
+const clipOutput = (text: string) => {
+  const trimmed = text.trim()
+  return trimmed.length > 2000 ? `…${trimmed.slice(-2000)}` : trimmed
+}
 
 /** A thread to archive once the turn that reports its delivery ends. */
 interface ArchiveMark {
   sessionId: string
   taskId: string
   started: boolean
+  /** Moves the landed thread to Done once the turn that reports it ends; a mark without it archives. */
+  done?: { deliveryId?: string }
+  /** Archives it as well, as the project's options say. */
+  archive?: boolean
 }
 
 interface ShipRun {
@@ -195,6 +213,8 @@ export interface ShipHost {
   protectedBranch?(root: string, branch: string): Promise<boolean | null>
   /** Archives a delivered thread and removes its worktrees and branches, as far as nothing would be lost. */
   archiveDelivered?(taskId: string): Promise<void>
+  /** Moves a thread to Done, or opens it again, as the person's Mark done does. */
+  markDone?(taskId: string, done: boolean): Promise<void>
   /** Runs one of the project's checks in a checkout, within `timeoutMs` when given. */
   runCheck?(cwd: string, command: string, timeoutMs?: number): Promise<CheckRun>
   /** The lander's own worktree for a repository, kept between batches. */
@@ -421,6 +441,8 @@ export class ShipService implements ShipRounds {
     automatic = false,
     /** The finish line the person chose for this one delivery, in place of the project's; committed limits still apply. */
     chosen?: FinishLine,
+    /** Who asked, for the delivery's first line in the thread's transcript. */
+    by: DeliveryRequester = automatic ? 'auto' : 'thread',
   ): Promise<{ finishLine: FinishLine; instructions: string }> {
     const session = this.agents.get(sessionId)
     if (session.parentId) throw new Error('Ship from the thread itself, not a helper.')
@@ -467,7 +489,7 @@ export class ShipService implements ShipRounds {
     this.save([...this.runs().filter((entry) => entry.sessionId !== sessionId), run])
     if (firstRelease) return { finishLine, instructions: firstReleaseInstructions(optionsOf(run)) }
     if (!viaPullRequest(finishLine)) {
-      this.enqueue(sessionId)
+      this.enqueue(sessionId, by)
       return { finishLine, instructions: MAIN_INSTRUCTIONS }
     }
     const onGitHost = this.workspace
@@ -570,7 +592,7 @@ export class ShipService implements ShipRounds {
   }
 
   /** Puts a thread at the end of its project's line to land on main, once; a thread handed a fix keeps its count. */
-  private enqueue(sessionId: string): void {
+  private enqueue(sessionId: string, by: DeliveryRequester): void {
     const session = this.agents.get(sessionId)
     const { projectId } = this.workspace.getTask(session.taskId)
     const queue = this.queue()
@@ -578,18 +600,39 @@ export class ShipService implements ShipRounds {
     if (existing && !existing.returned) return
     this.clearReturn(session.taskId)
     const repoIds = [...new Set(this.checkouts(sessionId).map((binding) => binding.repoId))]
-    this.saveQueue([
-      ...queue.filter((entry) => entry.sessionId !== sessionId),
-      {
-        sessionId,
-        taskId: session.taskId,
-        projectId,
-        repoIds,
-        ...(existing?.push !== undefined ? { push: existing.push } : {}),
-        at: Date.now(),
-        returns: existing?.returns ?? 0,
-      },
-    ])
+    const entry: QueueEntry = {
+      sessionId,
+      taskId: session.taskId,
+      projectId,
+      repoIds,
+      ...(existing?.push !== undefined ? { push: existing.push } : {}),
+      at: Date.now(),
+      returns: existing?.returns ?? 0,
+      deliveryId: randomUUID(),
+    }
+    this.saveQueue([...queue.filter((candidate) => candidate.sessionId !== sessionId), entry])
+    this.note(entry, { step: 'requested', by })
+    this.noteQueued(entry)
+  }
+
+  /** Keeps a step of the delivery in the thread's transcript; an entry from before delivery ids has no card. */
+  private note(entry: Pick<QueueEntry, 'sessionId' | 'deliveryId'>, step: DeliveryNote): void {
+    if (!entry.deliveryId) return
+    try {
+      this.agents.deliveryStep(entry.sessionId, entry.deliveryId, { ...step, at: Date.now() })
+    } catch (error) {
+      console.error('Recording a delivery step:', error)
+    }
+  }
+
+  private noteQueued(entry: QueueEntry, again = false): void {
+    const position = this.lineOf(entry).indexOf(entry) + 1
+    this.note(entry, { step: 'queued', position: Math.max(1, position), ...(again ? { again } : {}) })
+  }
+
+  /** The thread's place in line now, by its task. */
+  private entryOf(taskId: string): QueueEntry | undefined {
+    return this.queue().find((candidate) => candidate.taskId === taskId)
   }
 
   /** The line a queue entry waits in: its repositories, or its project for an entry saved before repositories were. */
@@ -627,6 +670,7 @@ export class ShipService implements ShipRounds {
   async deliver(
     taskId: string,
     asked?: 'pr' | 'merge' | 'push',
+    by: DeliveryRequester = 'person',
   ): Promise<{ mode: 'pr' | 'merge' | 'push'; place: DeliveryPlace | null }> {
     const main = this.agents
       .list(taskId)
@@ -660,7 +704,7 @@ export class ShipService implements ShipRounds {
       return { mode, place: null }
     }
     const push = mode === 'push' && !limits.some((config) => config?.push === false)
-    const run = await this.start(main.id, 'main', false, 'main')
+    const run = await this.start(main.id, 'main', false, 'main', by)
     if (viaPullRequest(run.finishLine)) throw new Error('This project ships through pull requests only.')
     // Starting joined the line; this delivery's mode decides whether it pushes.
     this.saveQueue(this.queue().map((entry) => (entry.sessionId === main.id ? { ...entry, push } : entry)))
@@ -691,6 +735,35 @@ export class ShipService implements ShipRounds {
     const position = this.lineOf(entry, queue).indexOf(entry) + 1
     const step = this.steps.get(taskId)
     return step ? { position: 1, state: 'landing', step } : { position, state: 'queued' }
+  }
+
+  /**
+   * Why a thread may not mark itself done yet, in a project whose work lands through its line: it waits in the line
+   * (`delivering`, and Ramu moves it to Done once it lands), or its branch has work main lacks (`undelivered`). Pushing
+   * its own branch is not delivering it. Null when nothing holds it.
+   */
+  async doneHold(taskId: string): Promise<'delivering' | 'undelivered' | null> {
+    if (this.deliveryPlace(taskId)) return 'delivering'
+    const main = this.agents
+      .list(taskId)
+      .filter((session) => !session.parentId)
+      .at(-1)
+    if (!main) return null
+    let projectId: string
+    try {
+      projectId = this.workspace.getTask(taskId).projectId
+    } catch {
+      return null
+    }
+    const saved = this.choice(projectId)
+    const shipsEveryThread = saved.decided && shipOptions(saved.options).autoShip && saved.finishLine === 'main'
+    for (const binding of this.checkouts(main.id)) {
+      const root = this.workspace.getRepository(binding.repoId).root
+      const mode = (await committedDeliverConfig(root).catch(() => null))?.mode
+      if (!shipsEveryThread && mode !== 'merge' && mode !== 'push') continue
+      if (await hasWork(binding.cwd, root).catch(() => false)) return 'undelivered'
+    }
+    return null
   }
 
   /**
@@ -756,10 +829,15 @@ export class ShipService implements ShipRounds {
         )
       else if (state === 'idle' && entry.returned.started) {
         this.clearReturn(entry.taskId)
-        this.saveQueue([
-          ...queue.filter((candidate) => candidate !== entry),
-          { ...entry, returned: undefined, at: Date.now() },
-        ])
+        const again: QueueEntry = {
+          ...entry,
+          returned: undefined,
+          waiting: undefined,
+          at: Date.now(),
+          deliveryId: randomUUID(),
+        }
+        this.saveQueue([...queue.filter((candidate) => candidate !== entry), again])
+        this.noteQueued(again, true)
       }
     }
     const marks = this.workspace.getAppState<ArchiveMark[]>(ARCHIVE_AFTER, [])
@@ -770,19 +848,28 @@ export class ShipService implements ShipRounds {
         ARCHIVE_AFTER,
         marks.map((candidate) => (candidate === mark ? { ...mark, started: true } : candidate)),
       )
-    else if (state === 'idle' && mark.started) {
+    else if ((state === 'idle' && mark.started) || state === 'failed' || state === 'stopped') {
       this.workspace.setAppState(
         ARCHIVE_AFTER,
         marks.filter((candidate) => candidate !== mark),
       )
-      void this.host
-        .archiveDelivered?.(mark.taskId)
-        .catch((error) => console.error('Archiving a delivered thread:', error))
-    } else if (state === 'failed' || state === 'stopped')
-      this.workspace.setAppState(
-        ARCHIVE_AFTER,
-        marks.filter((candidate) => candidate !== mark),
-      )
+      // Landed work is done whatever became of the turn that reports it; archiving waits for a report that ended well.
+      if (mark.done) void this.moveToDone(mark)
+      if ((mark.archive ?? !mark.done) && state === 'idle')
+        void this.host
+          .archiveDelivered?.(mark.taskId)
+          .catch((error) => console.error('Archiving a delivered thread:', error))
+    }
+  }
+
+  /** Moves a landed thread to Done and says so at the end of its delivery card. */
+  private async moveToDone(mark: ArchiveMark): Promise<void> {
+    try {
+      if (!this.workspace.getTask(mark.taskId).doneAt) await this.host.markDone?.(mark.taskId, true)
+      this.note({ sessionId: mark.sessionId, deliveryId: mark.done?.deliveryId }, { step: 'done' })
+    } catch (error) {
+      console.error('Moving a delivered thread to Done:', error)
+    }
   }
 
   /** Archives the thread once the turn that tells the person it was delivered ends. */
@@ -792,6 +879,28 @@ export class ShipService implements ShipRounds {
     this.workspace.setAppState(ARCHIVE_AFTER, [
       ...marks,
       { sessionId: run.sessionId, taskId: run.taskId, started: false },
+    ])
+  }
+
+  /**
+   * Moves the thread to Done, and archives it when the project says so, once the turn that tells the person it landed
+   * ends.
+   */
+  private afterReport(
+    run: Pick<ShipRun, 'sessionId' | 'taskId'>,
+    deliveryId: string | undefined,
+    archive: boolean,
+  ): void {
+    const marks = this.workspace.getAppState<ArchiveMark[]>(ARCHIVE_AFTER, [])
+    this.workspace.setAppState(ARCHIVE_AFTER, [
+      ...marks.filter((mark) => mark.sessionId !== run.sessionId),
+      {
+        sessionId: run.sessionId,
+        taskId: run.taskId,
+        started: false,
+        done: deliveryId ? { deliveryId } : {},
+        archive,
+      },
     ])
   }
 
@@ -817,6 +926,7 @@ export class ShipService implements ShipRounds {
     }
     for (const entry of waiting) {
       if (this.steps.has(entry.taskId)) continue
+      if (entry.waiting && entry.waiting.until > Date.now()) continue
       const lanes = this.lanes(entry)
       if (lanes.some((lane) => this.landing.has(lane))) continue
       // First come, first served: an earlier thread in any of its repositories goes first.
@@ -835,7 +945,19 @@ export class ShipService implements ShipRounds {
           )
         : [entry]
       for (const lane of lanes) this.landing.add(lane)
-      for (const member of batch) this.steps.set(member.taskId, 'merging')
+      for (const member of batch) {
+        this.steps.set(member.taskId, 'merging')
+        const others = batch
+          .filter((candidate) => candidate !== member)
+          .flatMap((candidate) => {
+            try {
+              return [this.workspace.getTask(candidate.taskId).title]
+            } catch {
+              return []
+            }
+          })
+        this.note(member, { step: 'merging', ...(others.length ? { with: others } : {}) })
+      }
       this.changed()
       const work = (single ? this.landTogether(single, batch) : this.land(entry))
         .catch((error) => console.error('Landing on main:', error))
@@ -853,7 +975,25 @@ export class ShipService implements ShipRounds {
   private step(taskId: string, step: DeliveryStep): void {
     if (this.steps.get(taskId) === step) return
     this.steps.set(taskId, step)
+    // A check notes itself with its command as it runs.
+    const entry = this.entryOf(taskId)
+    if (entry && step !== 'checking') this.note(entry, { step })
     this.changed()
+  }
+
+  /** Runs a command for a delivery, noting it in each thread's card as it starts and how it ended. */
+  private async tracked(taskIds: string[], command: string, work: () => Promise<CheckRun>): Promise<CheckRun> {
+    const entries = taskIds.flatMap((taskId) => this.entryOf(taskId) ?? [])
+    for (const entry of entries) this.note(entry, { step: 'checking', command })
+    const result = await work()
+    for (const entry of entries)
+      this.note(entry, {
+        step: 'check',
+        command,
+        ok: result.ok,
+        ...(result.ok ? {} : { output: clipOutput(redact(result.output)) }),
+      })
+    return result
   }
 
   /** The thread whose recent landing in a repository changed any of `files`: the other side of a conflict. */
@@ -951,7 +1091,12 @@ export class ShipService implements ShipRounds {
       checks,
       quickCheck,
       settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
-      run: (cwd, command) => this.runCheck(cwd, command),
+      run: (cwd, command) =>
+        this.tracked(
+          members.map((member) => member.entry.taskId),
+          command,
+          () => this.runCheck(cwd, command),
+        ),
       suite: (cwd, oid, commands) =>
         this.suite({ root, cwd, oid, commands, place, push, taskIds: members.map((member) => member.entry.taskId) }),
       onStep: (ids, step) => {
@@ -990,11 +1135,24 @@ export class ShipService implements ShipRounds {
     if (where === 'ci') {
       for (const taskId of input.taskIds) this.step(taskId, 'ci')
       const result = await this.ciSuite(input.root, input.oid)
-      if (result) return { ...result, output: redact(result.output) }
+      if (result) {
+        for (const taskId of input.taskIds) {
+          const entry = this.entryOf(taskId)
+          if (entry)
+            this.note(entry, {
+              step: 'check',
+              command: result.command || 'CI',
+              ok: result.ok,
+              ...(result.ok ? {} : { output: clipOutput(redact(result.output)) }),
+            })
+        }
+        return { ...result, output: redact(result.output) }
+      }
       for (const taskId of input.taskIds) this.step(taskId, 'checking')
     }
     for (const command of input.commands) {
-      const run = () => this.runCheck(input.cwd, command, SUITE_TIMEOUT)
+      const check = () => this.runCheck(input.cwd, command, SUITE_TIMEOUT)
+      const run = () => this.tracked(input.taskIds, command, check)
       const result = this.host.heavy ? await this.host.heavy(input.taskIds[0] ?? '', command, run) : await run()
       if (!result.ok) return { ok: false, command, output: redact(result.output) }
     }
@@ -1069,7 +1227,7 @@ export class ShipService implements ShipRounds {
         message: task.title,
         push: entry.push ?? options.push,
         checks: await this.fullSuite(root, deliver),
-        run: (cwd, command) => this.runCheck(cwd, command, SUITE_TIMEOUT),
+        run: (cwd, command) => this.tracked([entry.taskId], command, () => this.runCheck(cwd, command, SUITE_TIMEOUT)),
         settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
         onStep: (step) => this.step(entry.taskId, step),
       })
@@ -1093,6 +1251,24 @@ export class ShipService implements ShipRounds {
     this.report(entry, run, results)
   }
 
+  /**
+   * Keeps a thread in line when nothing is wrong with its branch, only with main, so it is not handed work it cannot
+   * do; it tries again later, less often the longer main stays stuck.
+   */
+  private hold(entry: QueueEntry, reason: string): void {
+    const current = this.queue().find((candidate) => candidate.sessionId === entry.sessionId)
+    if (!current) return
+    const tries = (current.waiting?.tries ?? 0) + 1
+    const until = Date.now() + Math.min(WAIT_CAP, WAIT_FIRST * 2 ** (tries - 1))
+    if (current.waiting?.reason !== reason) this.note(entry, { step: 'blocked', reason })
+    this.saveQueue(
+      this.queue().map((candidate) =>
+        candidate.sessionId === entry.sessionId ? { ...candidate, waiting: { until, reason, tries } } : candidate,
+      ),
+    )
+    this.noteQueued({ ...current, waiting: { until, reason, tries } })
+  }
+
   /** Tells a thread how its landing went, and keeps it in line for a fix or lets it go. */
   private report(entry: QueueEntry, run: ShipRun, results: Landing[], how: { batch?: boolean } = {}): void {
     const leave = () => this.saveQueue(this.queue().filter((candidate) => candidate.sessionId !== entry.sessionId))
@@ -1102,14 +1278,25 @@ export class ShipService implements ShipRounds {
         item.result.kind !== 'landed' && item.result.kind !== 'nothing',
     )
     const where = results[0] ?? { cwd: this.agents.get(entry.sessionId).cwd, branch: '' }
+    const landed = results.filter(
+      (item): item is typeof item & { result: Extract<LandResult, { kind: 'landed' }> } =>
+        item.result.kind === 'landed',
+    )
+    for (const { result } of landed)
+      this.note(entry, {
+        step: 'landed',
+        branch: result.defaultBranch,
+        commit: result.oid.slice(0, 12),
+        pushed: result.pushed,
+        ...(result.settled.length ? { settled: result.settled.slice(0, 50) } : {}),
+      })
     if (!failed) {
       leave()
       this.finish(run)
-      const landed = results.filter(
-        (item): item is typeof item & { result: Extract<LandResult, { kind: 'landed' }> } =>
-          item.result.kind === 'landed',
-      )
-      if (!landed.length) return
+      if (!landed.length) {
+        this.note(entry, { step: 'blocked', reason: 'Nothing on this thread’s branch that main does not have.' })
+        return
+      }
       const summary = landed
         .map(
           ({ repo, result }) =>
@@ -1122,11 +1309,19 @@ export class ShipService implements ShipRounds {
         { cwd: where.cwd, branch: where.branch },
         ramuMessage('Merged into main'),
       )
-      if (options.archive) this.archiveAfterTurn(run)
+      // Landed is delivered: the thread moves to Done once it has told the person.
+      this.afterReport(run, entry.deliveryId, options.archive)
       return
     }
     const result = failed.result
+    if (result.kind === 'wait') {
+      this.hold(entry, result.reason)
+      return
+    }
+    // Work that went back to the thread is not done, even if something marked it done while it waited in line.
+    void this.reopen(entry.taskId)
     if (result.kind === 'blocked') {
+      this.note(entry, { step: 'blocked', reason: result.reason })
       leave()
       this.finish(run)
       this.agents.enqueueBackground(
@@ -1137,6 +1332,11 @@ export class ShipService implements ShipRounds {
       )
       return
     }
+    this.note(entry, {
+      step: 'returned',
+      reason: result.kind === 'conflict' ? 'conflict' : 'checks',
+      ...(result.kind === 'conflict' ? { files: result.files.slice(0, 50) } : { command: result.command }),
+    })
     if (entry.returns >= run.limits.maxCiFixes) {
       leave()
       this.finish(run)
@@ -1191,6 +1391,14 @@ export class ShipService implements ShipRounds {
       { cwd: failed.cwd, branch: failed.branch },
       ramuMessage(result.kind === 'conflict' ? 'Merging main conflicts' : 'Checks failed before merging into main'),
     )
+  }
+
+  private async reopen(taskId: string): Promise<void> {
+    try {
+      if (this.workspace.getTask(taskId).doneAt) await this.host.markDone?.(taskId, false)
+    } catch (error) {
+      console.error('Reopening a thread its delivery went back to:', error)
+    }
   }
 
   private runCheck(cwd: string, command: string, timeoutMs?: number): Promise<CheckRun> {

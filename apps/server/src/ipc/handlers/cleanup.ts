@@ -127,6 +127,9 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     threads,
     projects: () => workspace.listProjects(),
     results: () => workspace.lastResults(),
+    archived: () =>
+      new Set([...workspace.cleanupMarks()].flatMap(([taskId, marks]) => (marks.archivedAt ? [taskId] : []))),
+    reply: (taskId) => workspace.lastReply(taskId),
     routines: () => routines.list(),
     cleanup: () => cleanup.week(),
     notices: () => notices?.list() ?? [],

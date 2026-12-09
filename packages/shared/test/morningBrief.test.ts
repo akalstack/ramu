@@ -7,6 +7,7 @@ import {
   briefLine,
   briefMinutes,
   dayKey,
+  outcomeLine,
   type MorningBrief,
 } from '../src/morningBrief'
 import type { Task } from '../src/types'
@@ -50,6 +51,8 @@ describe('what the brief holds', () => {
     task('finished', { projectId: 'shop' }),
     task('old', {}),
     task('done', { doneAt: at(5, 6) }),
+    // Marked done this morning, but its last turn ended days ago: not news.
+    task('marked', { doneAt: at(5, 7) }),
     task('asks', {
       executionState: 'needs-input',
       inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] },
@@ -68,6 +71,8 @@ describe('what the brief holds', () => {
     projects: [{ id: 'shop', name: 'Shop' }],
     results: new Map([
       ['finished', at(5, 3)],
+      ['done', at(5, 5)],
+      ['marked', at(2, 9)],
       ['old', at(3, 3)],
       ['failed', at(5, 2)],
       ['archived', at(5, 1)],
@@ -101,7 +106,7 @@ describe('what the brief holds', () => {
   })
 
   it('says it in one line for its notice', () => {
-    expect(briefLine(brief)).toBe('2 finished · 2 wait on you · 1 running · 2 routines today')
+    expect(briefLine(brief)).toBe('2 wait on you · 2 finished · 1 running · 2 routines today')
   })
 
   it('shows five of a long list and counts the rest', () => {
@@ -120,6 +125,88 @@ describe('what the brief holds', () => {
   })
 })
 
+describe('what counts as news', () => {
+  const now = at(9, 8)
+  const brief = (since: number, fields: Partial<Parameters<typeof assembleBrief>[0]> = {}) =>
+    assembleBrief({
+      day: '2026-12-09',
+      at: now,
+      since,
+      now,
+      tasks: [
+        task('today', {
+          projectId: 'shop',
+          pullRequest: { url: 'https://x/pr/12', number: 12, state: 'open' } as never,
+        }),
+        task('days-ago'),
+        task('old-chat'),
+        task('topic', { kind: 'ramu-chat', topic: { id: 'topic', title: 'Shop' } }),
+      ],
+      projects: [{ id: 'shop', name: 'Shop' }],
+      results: new Map([
+        ['today', at(9, 3)],
+        ['days-ago', at(7, 15)],
+        ['old-chat', at(9, 2)],
+        ['topic', at(9, 4)],
+      ]),
+      routines: [],
+      cleanup: null,
+      ...fields,
+    })
+
+  it('counts what finished from the last brief, but never more than a day back', () => {
+    // The person skipped two days: what finished three days ago is not news.
+    const skipped = brief(at(6, 8))
+    expect(skipped.since).toBe(at(8, 8))
+    expect(skipped.finished.items.map((item) => item.taskId)).toEqual(['today', 'old-chat'])
+    // A brief yesterday evening counts from then.
+    expect(brief(at(8, 20)).since).toBe(at(8, 20))
+  })
+
+  it('leaves out Ramu’s chats and topics, and threads the host marked archived whatever their status says', () => {
+    const shown = brief(at(8, 8), { archived: new Set(['old-chat']) })
+    expect(shown.finished.items.map((item) => item.taskId)).toEqual(['today'])
+    expect(shown.finished.count).toBe(1)
+  })
+
+  it('gives each finished row its outcome in its own words and where its work went', () => {
+    const shown = brief(at(8, 8), {
+      archived: new Set(['old-chat']),
+      reply: (taskId) => (taskId === 'today' ? '## Done\n\nAll four fixes **landed**. Tests pass.' : null),
+    })
+    expect(shown.finished.items[0]).toMatchObject({
+      taskId: 'today',
+      project: 'Shop',
+      outcome: 'All four fixes landed. Tests pass.',
+      delivered: { via: 'pull-request', number: 12 },
+    })
+  })
+})
+
+describe('a thread’s outcome line', () => {
+  it('is the first sentence of its first paragraph, without Markdown', () => {
+    expect(
+      outcomeLine(
+        'The review of [#136](https://example.com/136) is drafted with `request changes`. It waits for you.\n\nMore.',
+      ),
+    ).toBe('The review of #136 is drafted with request changes.')
+  })
+
+  it('adds the next sentence when the first says little, and skips a heading or code', () => {
+    expect(outcomeLine('Summary:\n\n```sh\npnpm test\n```\nBoth changes work. Web and phone tests pass.')).toBe(
+      'Both changes work. Web and phone tests pass.',
+    )
+  })
+
+  it('keeps snake_case names and cuts a long sentence at a word', () => {
+    expect(outcomeLine('Used thread_message to send it.')).toBe('Used thread_message to send it.')
+    const long = outcomeLine(`${'word '.repeat(80)}end.`)
+    expect(long.length).toBeLessThanOrEqual(200)
+    expect(long.endsWith('word…')).toBe(true)
+    expect(outcomeLine('')).toBe('')
+  })
+})
+
 describe('what the card shows', () => {
   const none = { items: [], count: 0 }
   const brief = (fields: Partial<MorningBrief>): MorningBrief => ({
@@ -134,11 +221,12 @@ describe('what the card shows', () => {
     cleanup: null,
     ...fields,
   })
-  it('leaves out what Needs you already lists below it: waiting threads and live apps that stopped answering', () => {
+  it('shows what waits on the person, and leaves live apps that stopped answering to Needs you', () => {
     const waiting = { items: [{ taskId: 't', title: 'T', project: null, at: 0, kind: 'waiting' as const }], count: 1 }
     const incident = { id: 'incident:p', kind: 'incident' as const, title: 'Down', body: '', at: 0, action: null }
     const check = { id: 'check:1', kind: 'check' as const, title: 'CI', body: '', at: 0, action: 'fix' as const }
-    expect(briefEmpty(brief({ waiting, alerts: [incident] }))).toBe(true)
+    expect(briefEmpty(brief({ alerts: [incident] }))).toBe(true)
+    expect(briefEmpty(brief({ waiting, alerts: [incident] }))).toBe(false)
     expect(briefAlerts(brief({ alerts: [incident, check] }))).toEqual([check])
     expect(briefEmpty(brief({ alerts: [check] }))).toBe(false)
   })

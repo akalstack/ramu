@@ -1,13 +1,16 @@
+import { shownDone } from '@ramu/shared/chat/threadDone'
 import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
 
 /**
  * As on the desktop, threads marked done leave their states and Pinned for one Done list, most recently finished
- * first. Sending a message reopens a thread, which brings it back.
+ * first. Sending a message reopens a thread, which brings it back. One still delivering stays out until it lands.
  */
-export function splitDone<T extends { doneAt?: number | null }>(threads: readonly T[]): { open: T[]; done: T[] } {
+export function splitDone<T extends { doneAt?: number | null; delivery?: unknown }>(
+  threads: readonly T[],
+): { open: T[]; done: T[] } {
   return {
-    open: threads.filter((thread) => !thread.doneAt),
-    done: threads.filter((thread) => thread.doneAt).sort((a, b) => b.doneAt! - a.doneAt!),
+    open: threads.filter((thread) => !shownDone(thread)),
+    done: threads.filter(shownDone).sort((a, b) => b.doneAt! - a.doneAt!),
   }
 }
 

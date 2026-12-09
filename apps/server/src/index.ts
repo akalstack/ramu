@@ -1148,6 +1148,10 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
   released: (taskId) => {
     recordings.endSource(taskId, 'device')
     testDeviceScreens.end(taskId)
+    // A card asking the person to act on the device has nothing left to act on.
+    for (const session of agents.list(taskId))
+      if (!session.parentId)
+        agents.endActions(session.id, 'The test device was closed.', (place) => place.kind === 'device')
   },
 })
 testDevices.start()
@@ -1746,6 +1750,9 @@ const ship = new ShipService(
             .catch((error: unknown) => console.error('Moving a delivered thread:', error))
       send('workspace:changed', {})
     },
+    markDone: async (taskId, done) => {
+      await origin.run({ network: false }, () => dispatcher.invoke('tasks.done', [taskId, done]))
+    },
   },
   () => send('workspace:changed', {}),
 )
@@ -1844,6 +1851,14 @@ function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
       }
     },
     after: (name, args, result) => {
+      // The tab a card asks the person to use is gone once the agent closes it.
+      const closedTab = name === 'browser_close' ? (args as { tabId?: unknown } | null)?.tabId : undefined
+      if (typeof closedTab === 'string')
+        agents.endActions(
+          source.id,
+          'The browser tab was closed.',
+          (place) => place.kind === 'browser' && place.tabId === closedTab,
+        )
       if (autonomyTier(name, args, overrides()) !== 'undo') return
       const text = result.content.find((part) => part.type === 'text')
       let value: Record<string, unknown> = {}
@@ -3999,7 +4014,12 @@ const mcpHttp = createServer(async (req, res) => {
     },
   )
   registry.expose()
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+  // Claude Code gives up on a call that sends nothing for five minutes, and Ramu never hears it did. Its calls are
+  // answered as a stream so a long wait (a question, a command) can send progress; other clients keep plain JSON.
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: source.provider !== 'claude-code',
+  })
   res.on('close', () => {
     void transport.close()
     void server.close()

@@ -11,7 +11,7 @@ export const providerCommands = (chat: Chat) =>
   (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' }))
 
 /** A request in the transcript still waiting on the person: its card there is where it is answered. */
-export const isOpenRequest = (item: TranscriptItem) =>
+const isOpenRequest = (item: TranscriptItem) =>
   (item.kind === 'permission' && item.decision === undefined) ||
   (item.kind === 'question' && item.answers === undefined) ||
   (item.kind === 'elicitation' && item.outcome === undefined) ||
@@ -60,7 +60,8 @@ export function mobileThreadActivity(chat: Chat, connected: boolean) {
       // The limit tray above the composer covers a thread waiting at its limit; the pill marks only a try in progress,
       // when the tray steps aside.
       providerWait: Boolean(wait) && !afterWait && !chat.doneAt && chat.status === 'running',
-      queue: chat.queue.length,
+      // Steers wait in the transcript, as on the desktop; only queued messages are the queue.
+      queue: chat.queue.filter((message) => message.mode !== 'steer').length,
       goal,
     }),
   }

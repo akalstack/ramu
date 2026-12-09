@@ -1,28 +1,38 @@
 import { Spinner } from './Spinner'
-import { useEffect, useRef, useState } from 'react'
-import { FlatList, Image, Modal, PixelRatio, Pressable, StatusBar, useWindowDimensions, View } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Image, Modal, PixelRatio, Pressable, StatusBar, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Reanimated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDecay,
+  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
-import { scheduleOnRN } from 'react-native-worklets'
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Copy, Download, Share as ShareIcon, X, type LucideIcon } from '../icons'
+import { ChevronLeft, ChevronRight, Copy, Download, Share as ShareIcon, X, type LucideIcon } from '../icons'
 import { useSay } from '../i18n'
 import {
   backdropOpacity,
   clamp,
-  clampScale,
   detailScale,
   dismisses,
   doubleTapScale,
+  fitBox,
+  focalOffset,
   maxScale,
+  pageAfterSwipe,
   panLimit,
   restBox,
+  rubberBand,
+  rubberScale,
+  settleZoom,
+  splitPastEdge,
+  zoomAt,
   type GalleryImage,
 } from '../runtime/imageGallery'
 import { font, space } from '../theme'
@@ -32,18 +42,33 @@ import { showToast } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
 import { UndoToast } from './UndoToast'
 
-/** Eases to a stop without going past it: the viewer moves but never bounces. */
+/** Eases to a stop without going past it. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
+/** Brings a zoom or a drag back inside its bounds, close to critically damped so it barely overshoots. */
+const SPRING = { mass: 1, stiffness: 300, damping: 34 }
+const PAGE_TURN = { duration: 260, easing: Easing.out(Easing.cubic) }
 
 const TOP_BAR = 52
 const BOTTOM_BAR = 64
 /** Invisible over the black around a picture at rest, and still readable over a zoomed one. */
 const BAR_COLOR = 'rgba(0,0,0,0.78)'
 
+type Size = { width: number; height: number }
+/** What the gestures measure the current image against, kept on the UI thread. */
+type Frame = { width: number; height: number; fitWidth: number; fitHeight: number; fill: number; most: number }
+
+/** What a one-finger drag does, decided when it starts. */
+const NONE = 0
+const LOOK = 1
+const PAGE = 2
+const CLOSE = 3
+const IDLE = 4
+
 /**
  * A thread's images full screen: each rests between a bar that names it and one with what can be done with it. Swipe
- * sideways between them, pinch or double-tap to zoom, which clears the bars away, and drag to look around; tap for the
+ * sideways between them or tap the arrows at the sides, pinch or double-tap to zoom and drag to look around; tap for the
  * bars, and swipe down to close.
+ * The bars change only when tapped, never because of a zoom or a drag.
  */
 export function ImageViewer({
   images,
@@ -57,13 +82,10 @@ export function ImageViewer({
   const say = useSay()
   const insets = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
-  const [page, setPage] = useState(index)
-  const [zoomed, setZoomed] = useState(false)
+  const [page, setPage] = useState(() => Math.min(Math.max(0, index), images.length - 1))
   const [chrome, setChrome] = useState(true)
   const [busy, setBusy] = useState(false)
-  // The drag of the image on screen, which fades the backdrop and the bars as it closes.
-  const drag = useSharedValue(0)
-  const list = useRef<FlatList>(null)
+  const [sizes, setSizes] = useState<Record<string, Size | null>>({})
   const current = images[page] ?? images[0]
   // Hiding the status bar takes its inset away on some phones; the room for it stays, so the image does not move.
   const [edges, setEdges] = useState({ width, top: insets.top, bottom: insets.bottom })
@@ -74,13 +96,52 @@ export function ImageViewer({
     { width, height },
     { top: edges.top + TOP_BAR, bottom: edges.bottom + BOTTOM_BAR, left: insets.left, right: insets.right },
   )
-  const zoom = (next: boolean) => {
-    if (next === zoomed) return
-    setZoomed(next)
-    setChrome(!next)
-  }
-  const backdrop = useAnimatedStyle(() => ({ opacity: backdropOpacity(drag.value, height) }))
-  const bars = useAnimatedStyle(() => ({ opacity: drag.value > 4 ? 0 : 1 }))
+  const restWidth = rest.width
+  const restHeight = rest.height
+  const view = useViewer(index, width, images.length)
+  const size = current ? sizes[current.uri] : undefined
+  // The gestures read the current image's bounds from here; a late size or a turn of the phone changes only the
+  // bounds, never the zoom the person left.
+  useEffect(() => {
+    const fit = fitBox({ width: restWidth, height: restHeight }, size ?? null)
+    const fill = width / fit.width
+    const native = size ? size.width / PixelRatio.getPixelSizeForLayoutSize(fit.width) : Infinity
+    view.frame.value = {
+      width,
+      height,
+      fitWidth: fit.width,
+      fitHeight: fit.height,
+      fill,
+      most: maxScale(fill, native),
+    }
+  }, [view.frame, width, height, restWidth, restHeight, size])
+  useEffect(() => {
+    view.count.value = images.length
+  }, [view.count, images.length])
+  // Turning the phone keeps the same page in view. A page turned by a swipe is already in place, and a new swipe may
+  // have begun by the time React hears of it, so the strip is left alone then.
+  const placed = useRef(width)
+  useEffect(() => {
+    if (placed.current === width && view.page.value === page) return
+    placed.current = width
+    cancelAnimation(view.pager)
+    view.pager.value = -page * width
+    view.page.value = page
+  }, [view.pager, view.page, page, width])
+  const close = useRef(onClose)
+  close.current = onClose
+  const { gesture: gestures, turn } = useViewerGestures(
+    view,
+    useCallback((next: number) => setPage(next), []),
+    useCallback(() => setChrome((shown) => !shown), []),
+    useCallback(() => close.current(), []),
+  )
+  const onSize = useCallback((uri: string, measured: Size | null) => {
+    setSizes((known) => (uri in known ? known : { ...known, [uri]: measured }))
+  }, [])
+  const backdrop = useAnimatedStyle(() => ({ opacity: backdropOpacity(view.drag.value, height) }))
+  const bars = useAnimatedStyle(() => ({ opacity: view.drag.value > 4 ? 0 : 1 }))
+  const strip = useAnimatedStyle(() => ({ transform: [{ translateX: view.pager.value }] }))
   const run = async (action: 'share' | 'copy' | 'save') => {
     if (!current || busy) return
     setBusy(true)
@@ -101,6 +162,8 @@ export function ImageViewer({
     }
   }
   if (!current) return null
+  // Only this page and the ones beside it are drawn: each holds its picture at full size.
+  const shown = [page - 1, page, page + 1].filter((at) => at >= 0 && at < images.length)
   return (
     <Modal
       visible
@@ -117,46 +180,34 @@ export function ImageViewer({
           pointerEvents="none"
           style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000' }, backdrop]}
         />
-        <FlatList
-          ref={list}
-          data={images}
-          horizontal
-          pagingEnabled
-          bounces={false}
-          overScrollMode="never"
-          scrollEnabled={!zoomed && images.length > 1}
-          initialScrollIndex={index}
-          // Each page holds its picture at full size, so only this page and the ones beside it stay drawn.
-          windowSize={3}
-          initialNumToRender={1}
-          maxToRenderPerBatch={1}
-          getItemLayout={(_, item) => ({ length: width, offset: width * item, index: item })}
-          keyExtractor={(image, item) => `${item}:${image.uri.slice(0, 120)}`}
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={(event) => {
-            const next = Math.round(event.nativeEvent.contentOffset.x / width)
-            if (next !== page) {
-              setPage(next)
-              setZoomed(false)
-            }
-          }}
-          renderItem={({ item, index: at }) => (
-            <ZoomableImage
-              image={item}
-              width={width}
-              height={height}
-              rest={rest}
-              active={at === page}
-              drag={drag}
-              onZoom={zoom}
-              onToggleChrome={() => setChrome((shown) => !shown)}
-              onDismiss={onClose}
-            />
-          )}
-        />
+        <GestureDetector gesture={gestures}>
+          <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
+            <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, width, height }, strip]}>
+              {shown.map((at) => {
+                const image = images[at]!
+                return (
+                  <ZoomableImage
+                    key={`${at}:${image.uri.slice(0, 120)}`}
+                    image={image}
+                    left={at * width}
+                    width={width}
+                    height={height}
+                    restWidth={restWidth}
+                    restHeight={restHeight}
+                    active={at === page}
+                    view={view}
+                    onSize={onSize}
+                  />
+                )
+              })}
+            </Reanimated.View>
+          </View>
+        </GestureDetector>
         {chrome ? (
           <>
+            {/* The bars take a touch only on their buttons: a pinch begun over them still reaches the image. */}
             <Reanimated.View
+              pointerEvents="box-none"
               style={[
                 {
                   position: 'absolute',
@@ -175,7 +226,7 @@ export function ImageViewer({
               ]}
             >
               <BarButton icon={X} label={say('Close')} onPress={onClose} />
-              <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: space.s }}>
+              <View pointerEvents="none" style={{ flex: 1, alignItems: 'center', paddingHorizontal: space.s }}>
                 {current.alt ? (
                   <T size={font.control} weight="600" numberOfLines={1} style={{ color: '#fff' }}>
                     {current.alt}
@@ -192,9 +243,10 @@ export function ImageViewer({
                 ) : null}
               </View>
               {/* As wide as Close, so the name stays centred. */}
-              <View style={{ width: 44 }} />
+              <View pointerEvents="none" style={{ width: 44 }} />
             </Reanimated.View>
             <Reanimated.View
+              pointerEvents="box-none"
               style={[
                 {
                   position: 'absolute',
@@ -235,12 +287,302 @@ export function ImageViewer({
                 onPress={() => void run('save')}
               />
             </Reanimated.View>
+            {/* With several pictures, the previous and next are a tap away at the sides, as on the desktop; each
+                shows only while there is a picture that way. */}
+            {images.length > 1
+              ? ([-1, 1] as const).map((direction) =>
+                  images[page + direction] ? (
+                    <Reanimated.View
+                      key={direction}
+                      pointerEvents="box-none"
+                      style={[
+                        {
+                          position: 'absolute',
+                          top: height / 2 - 22,
+                          ...(direction < 0 ? { left: insets.left + space.s } : { right: insets.right + space.s }),
+                        },
+                        bars,
+                      ]}
+                    >
+                      <StepButton
+                        icon={direction < 0 ? ChevronLeft : ChevronRight}
+                        label={say(direction < 0 ? 'Previous image' : 'Next image')}
+                        onPress={() => turn(direction)}
+                      />
+                    </Reanimated.View>
+                  ) : null,
+                )
+              : null}
           </>
         ) : null}
         {/* A modal covers the app's own toasts, so what a save or share says is drawn in here too. */}
         <UndoToast />
       </GestureHandlerRootView>
     </Modal>
+  )
+}
+
+/** The viewer's state on the UI thread: the current image's zoom, the page strip, and the drag that closes it. */
+type Viewer = {
+  scale: SharedValue<number>
+  x: SharedValue<number>
+  y: SharedValue<number>
+  /** The page strip's offset; at rest, minus the page's index times the screen's width. */
+  pager: SharedValue<number>
+  page: SharedValue<number>
+  count: SharedValue<number>
+  drag: SharedValue<number>
+  frame: SharedValue<Frame>
+}
+
+function useViewer(index: number, width: number, count: number): Viewer {
+  const scale = useSharedValue(1)
+  const x = useSharedValue(0)
+  const y = useSharedValue(0)
+  const pager = useSharedValue(-index * width)
+  const page = useSharedValue(index)
+  const shared = useSharedValue(count)
+  const drag = useSharedValue(0)
+  const frame = useSharedValue<Frame>({ width, height: 0, fitWidth: 1, fitHeight: 1, fill: 1, most: 5 })
+  return useMemo(
+    () => ({ scale, x, y, pager, page, count: shared, drag, frame }),
+    [scale, x, y, pager, page, shared, drag, frame],
+  )
+}
+
+/**
+ * Pinch, drag and taps for the whole viewer, made once so a render never drops a gesture in progress. Everything runs
+ * on the UI thread; React hears only of a page turned, a tap for the bars, and a close.
+ */
+function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: () => void, onDismiss: () => void) {
+  const start = useSharedValue({ scale: 1, x: 0, y: 0, focalX: 0, focalY: 0 })
+  const focal = useSharedValue({ x: 0, y: 0 })
+  const pinching = useSharedValue(false)
+  const rebase = useSharedValue(true)
+  const mode = useSharedValue(NONE)
+  const from = useSharedValue({ x: 0, y: 0 })
+  return useMemo(() => {
+    const { scale, x, y, pager, page, count, drag, frame } = view
+    const turnTo = (next: number) => {
+      'worklet'
+      const target = -next * frame.value.width
+      pager.value = withTiming(target, PAGE_TURN, (finished) => {
+        if (!finished || next === page.value) return
+        // The page left is off screen by now, so its zoom goes back to fit unseen, as Photos does.
+        page.value = next
+        scale.value = 1
+        x.value = 0
+        y.value = 0
+        scheduleOnRN(onPage, next)
+      })
+    }
+    const zoomTo = (to: { scale: number; x: number; y: number }) => {
+      'worklet'
+      scale.value = withSpring(to.scale, SPRING)
+      x.value = withSpring(to.x, SPRING)
+      y.value = withSpring(to.y, SPRING)
+    }
+    const pinch = Gesture.Pinch()
+      .onStart((event) => {
+        const f = frame.value
+        pinching.value = true
+        cancelAnimation(scale)
+        cancelAnimation(x)
+        cancelAnimation(y)
+        // A swipe or a drag down already under way gives way to the pinch.
+        if (pager.value !== -page.value * f.width) turnTo(page.value)
+        if (drag.value !== 0) drag.value = withTiming(0, SETTLE)
+        mode.value = NONE
+        start.value = {
+          scale: scale.value,
+          x: x.value,
+          y: y.value,
+          focalX: event.focalX - f.width / 2,
+          focalY: event.focalY - f.height / 2,
+        }
+        focal.value = { x: start.value.focalX, y: start.value.focalY }
+      })
+      .onUpdate((event) => {
+        // With one finger lifted the focal point jumps; the pinch picks up again from where it is when the finger returns.
+        if (event.numberOfPointers < 2) {
+          rebase.value = true
+          return
+        }
+        const f = frame.value
+        const fx = event.focalX - f.width / 2
+        const fy = event.focalY - f.height / 2
+        // The start is chosen so this update leaves the zoom where it is, under the fingers where they are now.
+        if (rebase.value) {
+          rebase.value = false
+          start.value = { scale: scale.value / event.scale, x: x.value, y: y.value, focalX: fx, focalY: fy }
+        }
+        const s = start.value
+        const next = rubberScale(s.scale * event.scale, f.most)
+        const nextX = focalOffset(s.x, s.focalX, fx, s.scale, next)
+        const nextY = focalOffset(s.y, s.focalY, fy, s.scale, next)
+        scale.value = next
+        x.value = rubberBand(nextX, panLimit(f.fitWidth, f.width, next), f.width)
+        y.value = rubberBand(nextY, panLimit(f.fitHeight, f.height, next), f.height)
+        focal.value = { x: fx, y: fy }
+      })
+      .onEnd(() => {
+        const f = frame.value
+        zoomTo(
+          settleZoom(
+            { scale: scale.value, x: x.value, y: y.value },
+            focal.value,
+            { width: f.fitWidth, height: f.fitHeight },
+            f,
+            f.most,
+          ),
+        )
+      })
+      .onFinalize(() => {
+        pinching.value = false
+        // A finger left on the screen carries on as a drag from where the pinch left the image.
+        rebase.value = true
+      })
+    const pan = Gesture.Pan()
+      .minDistance(8)
+      .averageTouches(true)
+      .onStart(() => {
+        mode.value = NONE
+        rebase.value = true
+      })
+      .onUpdate((event) => {
+        if (pinching.value) return
+        const f = frame.value
+        const base = -page.value * f.width
+        if (mode.value === NONE) {
+          if (scale.value > 1.01) mode.value = LOOK
+          else if (pager.value !== base || Math.abs(event.translationX) > Math.abs(event.translationY))
+            mode.value = PAGE
+          else mode.value = event.translationY > 0 ? CLOSE : IDLE
+          rebase.value = true
+        }
+        if (rebase.value) {
+          rebase.value = false
+          cancelAnimation(x)
+          cancelAnimation(y)
+          cancelAnimation(pager)
+          if (mode.value === LOOK)
+            from.value = { x: x.value + pager.value - base - event.translationX, y: y.value - event.translationY }
+          else if (mode.value === PAGE) from.value = { x: pager.value - base - event.translationX, y: 0 }
+          else from.value = { x: 0, y: drag.value - event.translationY }
+        }
+        const first = page.value === 0
+        const last = page.value >= count.value - 1
+        if (mode.value === LOOK) {
+          // The image moves to its edge; a drag on past it turns the page, or stretches at the first and last.
+          const wanted = from.value.x + event.translationX
+          const limit = panLimit(f.fitWidth, f.width, scale.value)
+          const { offset, past } = splitPastEdge(wanted, limit)
+          if ((past > 0 && first) || (past < 0 && last)) {
+            x.value = rubberBand(wanted, limit, f.width)
+            pager.value = base
+          } else {
+            x.value = offset
+            pager.value = base + past
+          }
+          y.value = rubberBand(
+            from.value.y + event.translationY,
+            panLimit(f.fitHeight, f.height, scale.value),
+            f.height,
+          )
+        } else if (mode.value === PAGE) {
+          const moved = from.value.x + event.translationX
+          pager.value = base + ((moved > 0 && first) || (moved < 0 && last) ? rubberBand(moved, 0, f.width) : moved)
+        } else if (mode.value === CLOSE) drag.value = from.value.y + event.translationY
+      })
+      .onEnd((event) => {
+        const f = frame.value
+        const base = -page.value * f.width
+        if (mode.value === LOOK || mode.value === PAGE) {
+          const swiped = pager.value - base
+          if (Math.abs(swiped) > 0.5 || mode.value === PAGE) {
+            turnTo(pageAfterSwipe(page.value, count.value, swiped, event.velocityX, f.width))
+            if (mode.value === PAGE) return
+          }
+          // Let go inside the edges, the image glides on and stops at them; let go past them, it springs back.
+          const glide = (value: SharedValue<number>, velocity: number, limit: number) => {
+            if (Math.abs(value.value) > limit) value.value = withSpring(clamp(value.value, limit), SPRING)
+            else value.value = withDecay({ velocity, clamp: [-limit, limit], rubberBandEffect: true })
+          }
+          glide(x, Math.abs(swiped) > 0.5 ? 0 : event.velocityX, panLimit(f.fitWidth, f.width, scale.value))
+          glide(y, event.velocityY, panLimit(f.fitHeight, f.height, scale.value))
+        } else if (mode.value === CLOSE) {
+          if (dismisses(drag.value, event.velocityY, f.height)) {
+            drag.value = withTiming(f.height, { duration: 180 })
+            scheduleOnRN(onDismiss)
+          } else drag.value = withTiming(0, SETTLE)
+        }
+      })
+      .onFinalize(() => {
+        mode.value = NONE
+      })
+    const doubleTap = Gesture.Tap()
+      .numberOfTaps(2)
+      .maxDistance(24)
+      .onEnd((event, success) => {
+        if (!success) return
+        const f = frame.value
+        if (scale.value > 1.01) {
+          zoomTo({ scale: 1, x: 0, y: 0 })
+          return
+        }
+        cancelAnimation(x)
+        cancelAnimation(y)
+        zoomTo(
+          zoomAt(
+            { x: event.x - f.width / 2, y: event.y - f.height / 2 },
+            doubleTapScale(1, f.fill),
+            { width: f.fitWidth, height: f.fitHeight },
+            f,
+          ),
+        )
+      })
+    // Waits for a second tap to fail, and loses to any pinch or drag, so only a lone tap shows or hides the bars.
+    const singleTap = Gesture.Tap()
+      .maxDistance(10)
+      .onEnd((_event, success) => {
+        if (success) scheduleOnRN(onTap)
+      })
+    // A button press turns the page from React; the turn itself runs where the swipes do.
+    const step = (direction: 1 | -1) => {
+      'worklet'
+      const next = Math.min(count.value - 1, Math.max(0, page.value + direction))
+      if (next !== page.value) turnTo(next)
+    }
+    return {
+      gesture: Gesture.Race(Gesture.Simultaneous(pinch, pan), Gesture.Exclusive(doubleTap, singleTap)),
+      turn: (direction: 1 | -1) => scheduleOnUI(step, direction),
+    }
+  }, [view, onPage, onTap, onDismiss, start, focal, pinching, rebase, mode, from])
+}
+
+/** Steps to the previous or next picture: round, so it reads over the picture as well as over the black around it. */
+function StepButton({ icon: I, label, onPress }: { icon: LucideIcon; label: string; onPress(): void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: BAR_COLOR,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <I size={22} color="#fff" strokeWidth={1.8} />
+    </Pressable>
   )
 }
 
@@ -291,31 +633,34 @@ function BarButton({
   )
 }
 
-/** One page: the image fitted between the bars, zoomed over the whole screen and moved by its own gestures. */
-function ZoomableImage({
+/**
+ * One page of the strip: the image fitted between the bars. The current page follows the viewer's zoom; the ones beside
+ * it rest at fit.
+ */
+const ZoomableImage = memo(function ZoomableImage({
   image,
+  left,
   width,
   height,
-  rest,
+  restWidth,
+  restHeight,
   active,
-  drag,
-  onZoom,
-  onToggleChrome,
-  onDismiss,
+  view,
+  onSize,
 }: {
   image: Pick<GalleryImage, 'uri' | 'alt'>
+  left: number
   width: number
   height: number
   /** The room the image fits when it is not zoomed, clear of the bars and the notch. */
-  rest: { width: number; height: number }
+  restWidth: number
+  restHeight: number
   active: boolean
-  drag: SharedValue<number>
-  onZoom(zoomed: boolean): void
-  onToggleChrome(): void
-  onDismiss(): void
+  view: Viewer
+  onSize(uri: string, size: Size | null): void
 }) {
   const say = useSay()
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const [size, setSize] = useState<Size | null>(null)
   // The picture is drawn only once its size is known: one drawn first at a guessed size keeps that blurred copy when it
   // grows.
   const [measured, setMeasured] = useState(false)
@@ -326,163 +671,87 @@ function ZoomableImage({
       image.uri,
       (w, h) => {
         if (!alive) return
-        if (w && h) setSize({ width: w, height: h })
+        const known = w && h ? { width: w, height: h } : null
+        setSize(known)
         setMeasured(true)
+        onSize(image.uri, known)
       },
-      () => alive && setMeasured(true),
+      () => {
+        if (!alive) return
+        setMeasured(true)
+        onSize(image.uri, null)
+      },
     )
     return () => {
       alive = false
     }
-  }, [image.uri])
-  const ratio = size ? size.width / size.height : rest.width / rest.height
-  // The image's size at rest; zoom and pan are measured against it.
-  const fit =
-    ratio > rest.width / rest.height
-      ? { width: rest.width, height: rest.width / ratio }
-      : { width: rest.height * ratio, height: rest.height }
-  const fill = width / fit.width
-  // The zoom at which one of the picture's pixels fills one of the screen's.
-  const native = size ? size.width / PixelRatio.getPixelSizeForLayoutSize(fit.width) : Infinity
-  const closest = maxScale(fill, native)
-  const scale = useSharedValue(1)
-  const startScale = useSharedValue(1)
-  const x = useSharedValue(0)
-  const y = useSharedValue(0)
-  const startX = useSharedValue(0)
-  const startY = useSharedValue(0)
-  const [zoomed, setZoomed] = useState(false)
-  // Every page is laid out at the picture's own size from the start and shrunk to fit by its transform, so a pinch has
-  // its pixels to show. The size never changes while the page is mounted: a picture that grows after it was drawn keeps
-  // its first, smaller copy and shows blurred. The list keeps only the pages beside this one, which bounds the memory.
+  }, [image.uri, onSize])
+  const fit = fitBox({ width: restWidth, height: restHeight }, size)
+  // Every page is laid out at the picture's own size and shrunk to fit by its transform, so a pinch has its pixels to
+  // show: a picture that grows after it was drawn keeps its first, smaller copy and shows blurred.
   const detail = size ? detailScale(size.width, PixelRatio.getPixelSizeForLayoutSize(fit.width)) : 1
-  const report = (next: boolean) => {
-    setZoomed(next)
-    onZoom(next)
-  }
-  // Leaving a page puts its image back to fit, as Photos does.
-  useEffect(() => {
-    if (active) return
-    scale.value = 1
-    x.value = 0
-    y.value = 0
-    setZoomed(false)
-  }, [active, scale, x, y])
-  // The image's edges stay at the screen's, so a drag or a pinch never has to bring them back.
-  const move = (nextX: number, nextY: number) => {
-    'worklet'
-    x.value = clamp(nextX, panLimit(fit.width, width, scale.value))
-    y.value = clamp(nextY, panLimit(fit.height, height, scale.value))
-  }
-  const pinch = Gesture.Pinch()
-    .onStart(() => {
-      startScale.value = scale.value
-      startX.value = x.value
-      startY.value = y.value
-    })
-    .onUpdate((event) => {
-      const next = clampScale(startScale.value * event.scale, closest)
-      // The point between the fingers stays under them while the image grows around it.
-      const focusX = event.focalX - width / 2
-      const focusY = event.focalY - height / 2
-      const grow = next / startScale.value
-      scale.value = next
-      move(focusX - (focusX - startX.value) * grow, focusY - (focusY - startY.value) * grow)
-    })
-    .onEnd(() => scheduleOnRN(report, scale.value > 1.01))
-  // Zoomed, a drag looks around the image; at fit, a vertical drag closes it and a sideways one turns the page.
-  const pan = zoomed
-    ? Gesture.Pan()
-        .averageTouches(true)
-        .onStart(() => {
-          startX.value = x.value
-          startY.value = y.value
-        })
-        .onUpdate((event) => {
-          move(startX.value + event.translationX, startY.value + event.translationY)
-        })
-    : Gesture.Pan()
-        .activeOffsetY([-12, 12])
-        .failOffsetX([-12, 12])
-        .maxPointers(1)
-        .onUpdate((event) => {
-          drag.value = event.translationY
-        })
-        .onEnd((event) => {
-          if (dismisses(event.translationY, event.velocityY, height)) {
-            drag.value = withTiming(height, { duration: 180 })
-            scheduleOnRN(onDismiss)
-          } else drag.value = withTiming(0, SETTLE)
-        })
-  const doubleTap = Gesture.Tap()
-    .numberOfTaps(2)
-    .onEnd((event) => {
-      const target = doubleTapScale(scale.value, fill)
-      if (target === 1) {
-        x.value = withTiming(0, SETTLE)
-        y.value = withTiming(0, SETTLE)
-      } else {
-        // Zooms in on the spot tapped, as far as the image's edges allow.
-        x.value = withTiming(clamp(-(event.x - width / 2) * (target - 1), panLimit(fit.width, width, target)), SETTLE)
-        y.value = withTiming(
-          clamp(-(event.y - height / 2) * (target - 1), panLimit(fit.height, height, target)),
-          SETTLE,
-        )
-      }
-      scale.value = withTiming(target, SETTLE)
-      scheduleOnRN(report, target > 1)
-    })
-  const singleTap = Gesture.Tap().onEnd(() => scheduleOnRN(onToggleChrome))
-  const gestures = Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap))
-  const moved = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: x.value },
-      { translateY: y.value + (active ? Math.max(0, drag.value) : 0) },
-      {
-        scale: (scale.value * (active && drag.value > 0 ? Math.max(0.75, 1 - drag.value / (height * 2)) : 1)) / detail,
-      },
-    ],
-  }))
+  const { scale, x, y, drag } = view
+  const moved = useAnimatedStyle(() => {
+    if (!active) return { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 / detail }] }
+    const down = Math.max(0, drag.value)
+    return {
+      transform: [
+        { translateX: x.value },
+        { translateY: y.value + down },
+        { scale: (scale.value * (down > 0 ? Math.max(0.75, 1 - down / (height * 2)) : 1)) / detail },
+      ],
+    }
+  })
   return (
-    <GestureDetector gesture={gestures}>
-      <View style={{ width, height, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        {/* Placed by its own size rather than centred by layout, which pins a box wider than the screen to the left. */}
-        <Reanimated.View
-          style={[
-            {
-              position: 'absolute',
-              left: (width - fit.width * detail) / 2,
-              top: (height - fit.height * detail) / 2,
-              width: fit.width * detail,
-              height: fit.height * detail,
-            },
-            moved,
-          ]}
+    <View style={{ position: 'absolute', left, top: 0, width, height, overflow: 'hidden' }}>
+      {/* Placed by its own size rather than centred by layout, which pins a box wider than the screen to the left. */}
+      <Reanimated.View
+        style={[
+          {
+            position: 'absolute',
+            left: (width - fit.width * detail) / 2,
+            top: (height - fit.height * detail) / 2,
+            width: fit.width * detail,
+            height: fit.height * detail,
+          },
+          moved,
+        ]}
+      >
+        {measured ? (
+          <Image
+            source={{ uri: image.uri }}
+            resizeMode="contain"
+            accessibilityLabel={image.alt}
+            accessibilityIgnoresInvertColors
+            onLoad={() => setState('shown')}
+            onError={() => setState((now) => (now === 'shown' ? now : 'failed'))}
+            style={{ width: '100%', height: '100%' }}
+          />
+        ) : null}
+      </Reanimated.View>
+      {state === 'shown' ? null : (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: space.l,
+          }}
         >
-          {measured ? (
-            <Image
-              source={{ uri: image.uri }}
-              resizeMode="contain"
-              accessibilityLabel={image.alt}
-              accessibilityIgnoresInvertColors
-              onLoad={() => setState('shown')}
-              onError={() => setState((now) => (now === 'shown' ? now : 'failed'))}
-              style={{ width: '100%', height: '100%' }}
-            />
-          ) : null}
-        </Reanimated.View>
-        {state === 'shown' ? null : (
-          <View pointerEvents="none" style={{ position: 'absolute', padding: space.l }}>
-            {state === 'loading' ? (
-              <Spinner color="#fff" />
-            ) : (
-              <T size={font.control} style={{ color: QUIET, textAlign: 'center' }}>
-                {say('This image could not be loaded.')}
-              </T>
-            )}
-          </View>
-        )}
-      </View>
-    </GestureDetector>
+          {state === 'loading' ? (
+            <Spinner color="#fff" />
+          ) : (
+            <T size={font.control} style={{ color: QUIET, textAlign: 'center' }}>
+              {say('This image could not be loaded.')}
+            </T>
+          )}
+        </View>
+      )}
+    </View>
   )
-}
+})

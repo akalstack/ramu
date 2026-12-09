@@ -124,13 +124,41 @@ describe('Claude on-demand usage', () => {
     ])
     expect(claudeUsageReadings({ rate_limits: null })).toEqual([])
   })
+
+  it('reads model-scoped weekly allowances as windows of their own model', () => {
+    const readings = claudeUsageReadings(
+      {
+        rate_limits: {
+          seven_day: { utilization: 40, resets_at: null },
+          model_scoped: [
+            { display_name: 'Fable', utilization: 100, resets_at: '2026-12-14T00:00:00Z' },
+            { display_name: 'Opus', utilization: 10, resets_at: null },
+            { utilization: 5 },
+          ],
+        },
+      },
+      9,
+    )
+    expect(readings.map((r) => `${r.scope ?? '-'} ${r.window} ${r.usedPercent} ${r.status}`)).toEqual([
+      '- weekly 40 ok',
+      'Fable weekly 100 limited',
+      'Opus weekly 10 ok',
+    ])
+  })
 })
 
 it('keeps only limit notices for providers that report usage only at a limit', () => {
   const service = new UsageService(
     () => [
       { provider: 'opencode', window: 'weekly', usedPercent: 40, status: 'ok', updatedAt: 1 },
-      { provider: 'cursor', window: 'five_hour', usedPercent: 100, status: 'limited', source: 'notice', updatedAt: 1 },
+      {
+        provider: 'cursor',
+        window: 'five_hour',
+        usedPercent: 100,
+        status: 'limited',
+        source: 'notice',
+        updatedAt: Date.now(),
+      },
       { provider: 'codex', window: 'weekly', usedPercent: 5, status: 'ok', updatedAt: 1 },
       { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 40, status: 'ok', updatedAt: 1 },
     ],
@@ -147,7 +175,7 @@ it("replaces a login's limit notice once its quota is read, and keeps it while n
     usedPercent: 100,
     status: 'limited',
     source: 'notice',
-    updatedAt: 1,
+    updatedAt: Date.now(),
   }
   const service = new UsageService(
     () => [notice, { ...notice, accountId: 'work' }],
@@ -162,6 +190,51 @@ it("replaces a login's limit notice once its quota is read, and keeps it while n
   expect(service.all()).toEqual([
     { ...notice, accountId: 'work' },
     { provider: 'antigravity', window: 'weekly', scope: 'Gemini', usedPercent: 27, status: 'ok', updatedAt: 2 },
+  ])
+})
+
+it('clears a limit notice when a read succeeds without any window, and keeps it when the read fails', () => {
+  const now = Date.now()
+  const notice: UsageReading = {
+    provider: 'antigravity',
+    window: 'weekly',
+    usedPercent: 100,
+    resetsAt: now + 6 * 24 * 3_600_000,
+    status: 'limited',
+    source: 'notice',
+    updatedAt: now,
+  }
+  const service = new UsageService(
+    () => [notice],
+    () => {},
+    () => {},
+  )
+  service.update([])
+  expect(service.all()).toEqual([notice])
+  service.update([], [{ provider: 'antigravity' }])
+  expect(service.all()).toEqual([])
+})
+
+it('lifts a limit on the clock: a lapsed notice is gone and a lapsed window starts over', () => {
+  const now = Date.now()
+  const service = new UsageService(
+    () => [
+      {
+        provider: 'antigravity',
+        window: 'five_hour',
+        usedPercent: 100,
+        resetsAt: now - 1,
+        status: 'limited',
+        source: 'notice',
+        updatedAt: now - 3_600_000,
+      },
+      { provider: 'codex', window: 'five_hour', usedPercent: 100, resetsAt: now - 1, status: 'limited', updatedAt: 1 },
+    ],
+    () => {},
+    () => {},
+  )
+  expect(service.all(now)).toEqual([
+    { provider: 'codex', window: 'five_hour', usedPercent: 0, status: 'ok', updatedAt: 1 },
   ])
 })
 
