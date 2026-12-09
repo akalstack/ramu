@@ -29,7 +29,7 @@ export function landedDelivery(
 
 /**
  * What only the host can observe about a thread's work, for its lifecycle state: the checks it saw pass after the last
- * change (`verified`), and new commits on its own branch that the remote has (`delivered`). A list reads the last facts
+ * change (`verified`), and new commits on its own branch that the remote copy of its base branch has (`delivered`). A list reads the last facts
  * at once and they are refreshed after it, for threads that changed or were not looked at for a while, so listing
  * threads never waits on Git.
  */
@@ -128,12 +128,7 @@ export class LifecycleFactsService {
           .at(-1)
         const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
         if (!start || !head || start === head) continue
-        const base = binding.baseRef
-        const upstream = base.startsWith('refs/remotes/')
-          ? base
-          : `refs/remotes/${(
-              await git(binding.cwd, ['rev-parse', '--abbrev-ref', `${base}@{upstream}`]).catch(() => `origin/${base}`)
-            ).trim()}`
+        const upstream = await baseUpstream(binding.cwd, binding.baseRef)
         const commits = Number((await git(binding.cwd, ['rev-list', '--count', `${upstream}..HEAD`])).trim())
         if (commits > 0) return { commits }
       } catch {
@@ -143,31 +138,44 @@ export class LifecycleFactsService {
     return undefined
   }
 
-  /** New commits on the thread's own branch, with its head on a remote branch (its own, or the one it was pushed to). */
+  /**
+   * New commits on the thread's own branch that the remote copy of its base branch holds: pushed to main, by hand or
+   * from Source Control. A push of the thread's own branch is not delivered; Deliver still has it to take.
+   */
   private async pushed(taskId: string): Promise<LifecycleFacts['delivered']> {
     for (const binding of this.host.workspace.listBindings(taskId)) {
-      if (!binding.taskBranch || !existsSync(binding.cwd)) continue
+      if (!binding.taskBranch || !binding.baseRef || !existsSync(binding.cwd)) continue
       try {
-        const branch = binding.taskBranch
         // The branch's reflog starts where the worktree was made, so its first entry is where the thread began.
-        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', branch])).trim().split('\n').at(-1)
+        const start = (await git(binding.cwd, ['reflog', 'show', '--format=%H', binding.taskBranch]))
+          .trim()
+          .split('\n')
+          .at(-1)
         const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
         if (!start || !head || start === head) continue
-        const remote = (
-          await git(binding.cwd, [
-            'for-each-ref',
-            '--count=1',
-            '--format=%(refname)',
-            '--contains',
-            head,
-            'refs/remotes',
-          ])
-        ).trim()
-        if (remote) return { via: 'pushed', commit: head.slice(0, 12), branch }
+        const upstream = await baseUpstream(binding.cwd, binding.baseRef)
+        const onBase = await git(binding.cwd, ['merge-base', '--is-ancestor', head, upstream]).then(
+          () => true,
+          () => false,
+        )
+        if (onBase)
+          return {
+            via: 'pushed',
+            commit: head.slice(0, 12),
+            branch: upstream.replace(/^refs\/remotes\/[^/]+\//, ''),
+          }
       } catch {
         // Not readable now: not counted as delivered.
       }
     }
     return undefined
   }
+}
+
+/** The remote branch a thread's base tracks: itself when it is one, else its upstream, else `origin/<base>`. */
+async function baseUpstream(cwd: string, base: string): Promise<string> {
+  if (base.startsWith('refs/remotes/')) return base
+  const short = base.replace(/^refs\/heads\//, '')
+  const tracked = await git(cwd, ['rev-parse', '--abbrev-ref', `${short}@{upstream}`]).catch(() => `origin/${short}`)
+  return `refs/remotes/${tracked.trim()}`
 }

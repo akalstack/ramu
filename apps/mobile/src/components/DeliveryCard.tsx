@@ -1,0 +1,65 @@
+import { View } from 'react-native'
+import { DELIVERY_TITLES, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
+import type { DeliveryEntry } from '@ramu/shared/ship'
+import { Check, CircleX, GitMerge } from '../icons'
+import { useSay } from '../i18n'
+import { font, radius, space, useTheme } from '../theme'
+import { Spinner } from './Spinner'
+import { T } from './ui'
+
+/**
+ * A thread's delivery through its repository's line, as on the desktop: one card where it started, each finished step a
+ * line and the step under way last, so the history still reads once it has landed or gone back to the thread.
+ */
+export function DeliveryCard({ entries }: { entries: DeliveryEntry[] }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const outcome = deliveryOutcome(entries)
+  const failed = outcome === 'returned' || outcome === 'blocked'
+  return (
+    <View
+      style={{
+        gap: space.xs,
+        marginVertical: space.s,
+        paddingHorizontal: space.m,
+        paddingVertical: space.s,
+        borderRadius: radius.m,
+        borderWidth: 0.5,
+        borderColor: c.line,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <GitMerge size={14} color={failed ? c.bad : c.text2} />
+        <T size={font.caption} weight="600" tone={failed ? 'bad' : 'text2'}>
+          {say(DELIVERY_TITLES[outcome])}
+        </T>
+      </View>
+      {deliveryLines(entries).map((line, index) => (
+        <View key={index} style={{ gap: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            {line.state === 'live' ? (
+              <Spinner size={13} color={c.text} />
+            ) : line.state === 'failed' ? (
+              <CircleX size={13} color={c.bad} />
+            ) : (
+              <Check size={13} color={c.text2} />
+            )}
+            <T
+              size={font.caption}
+              tone={line.state === 'failed' ? 'bad' : line.state === 'live' ? 'text' : 'text2'}
+              style={{ flex: 1 }}
+              numberOfLines={1}
+            >
+              {say(line.label, line.values)}
+            </T>
+          </View>
+          {line.detail ? (
+            <T size={font.caption} tone="text3" mono numberOfLines={12} style={{ marginLeft: 13 + space.s }} copyable>
+              {line.detail}
+            </T>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  )
+}

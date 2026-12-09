@@ -20,6 +20,7 @@ import { compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
+import { foldDeliveries } from '@ramu/shared/chat/deliveryTimeline'
 import type { TranslationValues } from '@ramu/shared/i18n'
 
 /**
@@ -106,6 +107,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const cards = latestSurfaces(events)
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
   const echoes = failureEchoes(events)
+  const deliveries = foldDeliveries(events)
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
   const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
@@ -260,7 +262,11 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'live') items.push({ kind: 'live', id, card: e.card })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'work-split') items.push({ kind: 'work-split', id, splitId: e.splitId })
-    else if (e.kind === 'review-draft')
+    // A delivery's later steps join the card where it started, so it updates in place.
+    else if (e.kind === 'delivery') {
+      const card = deliveries.get(e)
+      if (card) items.push({ kind: 'delivery', id, entries: card.entries })
+    } else if (e.kind === 'review-draft')
       items.push({ kind: 'review-draft', id, url: e.url, number: e.number, repoId: e.repoId, drafts: e.drafts })
     else if (e.kind === 'test-device-wait') items.push({ kind: 'test-device-wait', id, platform: e.platform })
     else if (e.kind === 'recording') items.push({ kind: 'recording', id, recording: e.recording })

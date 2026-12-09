@@ -63,6 +63,7 @@ import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
 import { canOpenOffline } from '../../workspace/selectionRoute'
+import { shownDone } from '@ramu/shared/chat/threadDone'
 
 /**
  * One thread in the sidebar, on whichever host it lives: the host comes from the nearest `HostScope` (or the store on
@@ -177,7 +178,8 @@ export function TaskRow({
   const [error, setError] = useState<string | null>(null)
   const active = chat ? chat.selected : onScreen && ws?.ui.activeTaskId === task.id && !ws.composing
   const archived = task.status === 'archived'
-  const done = !!task.doneAt
+  // A thread still delivering reads as delivering, not done, and offers Mark done rather than Reopen.
+  const done = shownDone(task)
   // The thread's agents, as the phone shows them: an earlier agent stays tucked behind the leading one. They end
   // the row (after the time, or under it on the context line), so every row's agents share one right edge.
   // A chat's tree is narrow: its rows keep to the title, the mark and the time, with where the work lands under them.

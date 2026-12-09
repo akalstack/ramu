@@ -26,10 +26,10 @@ const CHORE_SAFETY =
 
 /**
  * A thread marks itself done once its work is delivered, so finished work stays in Done for the person; archiving is
- * theirs and cleanup's. Ramu's chat is never marked done, so it gets its own line.
+ * theirs and cleanup's. Work that lands through the lander is done when it lands, which Ramu marks itself. Ramu's chat is never marked done, so it gets its own line.
  */
 const THREAD_DONE_PREAMBLE =
-  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
+  "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Where the project lands work on main through Deliver, delivered means landed on main: pushing this thread's own branch is not delivering it, and Ramu moves the thread to Done itself once it lands, so do not call thread_done for it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
 /** Ramu's chat frees disk space through Ramu's own measurements, never with rm on its folders. */
 const RAMU_CHAT_STORAGE =
   "When the person asks to free disk space, or a thread waits because the disk is nearly full, read storage_status and free what it lists with storage_free, by id: safe items of threads you started or follow go at once, anything else asks the person on an approval card. Never remove worktrees, caches or Ramu's data with rm."

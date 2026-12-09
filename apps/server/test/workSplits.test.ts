@@ -512,7 +512,7 @@ describe('requests across projects', () => {
 
   it('shows a project’s threads as a board with scope and branch, and delivers one through the host’s line', async () => {
     const deliver = vi.fn(async () => ({ mode: 'merge' as const, place: { position: 1, state: 'queued' as const } }))
-    service.ship = { deliver, deliveryLine: () => [] }
+    service.ship = { deliver, deliveryLine: () => [], deliveryPlace: () => null, doneHold: async () => null }
     await ramuChat()
     const out = await tools('chat')('thread_start', {
       threads: [
@@ -539,7 +539,7 @@ describe('requests across projects', () => {
     expect(deliver).not.toHaveBeenCalled()
     sessions.get('started-1')!.state = 'idle'
     expect(await tools('chat')('thread_deliver', { threadId: header })).toMatchObject({ mode: 'merge', position: 1 })
-    expect(deliver).toHaveBeenCalledWith(header, undefined)
+    expect(deliver).toHaveBeenCalledWith(header, undefined, 'ramu-chat')
   })
 
   it('lets threads of one project message each other, labelled with the sender, but not threads of another', async () => {

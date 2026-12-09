@@ -1750,6 +1750,9 @@ const ship = new ShipService(
             .catch((error: unknown) => console.error('Moving a delivered thread:', error))
       send('workspace:changed', {})
     },
+    markDone: async (taskId, done) => {
+      await origin.run({ network: false }, () => dispatcher.invoke('tasks.done', [taskId, done]))
+    },
   },
   () => send('workspace:changed', {}),
 )
