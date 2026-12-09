@@ -20,6 +20,8 @@ import { helperActive, helperGroups, holdsTurn } from '@ramu/shared/chat/helperP
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
+import { isMainChat } from '@ramu/shared/workThreads'
+import { NewThreadMenu } from '../work/NewThreadMenu'
 import { focusComposer } from '../composer/ComposerInput'
 import { MainChatBrief, RamuStart } from '../ramu/RamuStart'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
@@ -643,6 +645,9 @@ export const AgentView = memo(function AgentView({
   }, [working])
   const ws = useWorkspaceActions()
   const clearing = useClearChat()
+  // The main chat starts threads with the same New thread as Work; a topic's header has its own.
+  const chatTask = ramuChat && session?.taskId ? ws.task(session.taskId) : undefined
+  const mainChat = !!chatTask && isMainChat(chatTask)
   // A goal blocked only on the threads it started has nothing for the person to answer, so its bar says so quietly.
   const goalWaitsOnThreads = useMemo(
     () =>
@@ -1345,6 +1350,7 @@ export const AgentView = memo(function AgentView({
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
             bare={ramuChat}
+            newThread={mainChat && <NewThreadMenu />}
             inspectorOpen={inspectorOpen}
             onToggleInspector={ramuChat ? undefined : () => toggleInspector()}
             goal={

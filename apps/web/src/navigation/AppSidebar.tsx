@@ -22,7 +22,7 @@ export function RamuMark({ size }: { size: number }) {
 
 const PLACES: Record<Place, { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }> = {
   ramu: { label: 'Ramu', Icon: ({ size }) => <RamuMark size={size ?? 16} /> },
-  threads: { label: 'Work', Icon: Briefcase },
+  threads: { label: 'Threads', Icon: Briefcase },
   'needs-you': { label: 'Needs you', Icon: Inbox },
   pulls: { label: 'Pull requests', Icon: GitPullRequest },
   issues: { label: 'Issues', Icon: CircleDot },

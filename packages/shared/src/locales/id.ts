@@ -1,6 +1,9 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  'New on {0}': 'Baru di {0}',
+  'New…': 'Baru…',
+  'Choose where to start a thread': 'Pilih tempat memulai thread',
   'Unattended starts wait for room': 'Mulai tanpa pengawasan menunggu ruang',
   'Safe items are pre-checked; unsaved work never is.': 'Item aman sudah dicentang; kerja yang belum disimpan tidak pernah.',
   'By what it undoes': 'Menurut cara mengembalikannya',
@@ -1801,7 +1804,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Chats': 'Obrolan',
   'All states': 'Semua status',
   'Filter chats and threads': 'Saring obrolan dan thread',
-  'New topic on {0}': 'Topik baru di {0}',
   '{0} pull requests': '{0} pull request',
   'Settings → Git': 'Pengaturan → Git',
   'Long press for more actions': 'Tekan lama untuk tindakan lain',
@@ -10688,7 +10690,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} of {1} online': '{0} dari {1} online',
   Docs: 'Dokumen',
   'Connectors and skills': 'Konektor dan skill',
-  'Show Work': 'Tampilkan Kerja',
   'Show Docs': 'Tampilkan Dokumen',
   'Open connectors and skills': 'Buka konektor dan skill',
   '1 claim not seen': '1 klaim tidak terlihat',

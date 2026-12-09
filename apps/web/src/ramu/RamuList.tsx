@@ -56,6 +56,8 @@ import { moveHost, ramuHosts } from './hostGroups'
 import { deviceStorage } from '../deviceStorage'
 import { dropFolder, dropTopic } from './topicLayout'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { useAddProject } from '../workspace/addProject'
+import { newThreadItems } from '../work/newThreadItems'
 
 /** Each linked channel's app on this host, so a topic a chat-app group talks to shows that app's mark. */
 function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelKind> {
@@ -324,9 +326,11 @@ function OtherHostChats({ host, counts, query }: { host: Computer; counts: HostC
       icon={Monitor}
       actions={
         host.status === 'connected' && (
-          <NewTopicButton
-            label={t('New topic on {0}', { 0: host.name })}
-            onClick={() => {
+          <HostNewMenu
+            hostId={host.id}
+            hostName={host.name}
+            projects={source.projects}
+            onNewTopic={() => {
               openTopicDraft(host.id)
               select(host.id, { kind: 'ramu' })
             }}
@@ -374,6 +378,7 @@ function HostChats({
   const host = useHost()
   const ws = useWorkspace()
   const handle = useContext(HostHandle)
+  const hostName = useComputers()?.computers.find((entry) => entry.id === host.id)?.name ?? ''
   // The sidebar stays in every place, so a chat shows as chosen only while Ramu's chat is the page on screen; a thread
   // opened from the list below (or from a chat) takes the center, and choosing a chat puts the chat back.
   const onRamu = sectionOf(ws.ui.sidebar) === 'ramu'
@@ -500,7 +505,16 @@ function HostChats({
           handle={handle}
           title={title}
           icon={many ? Monitor : undefined}
-          actions={!viewOnly && <NewTopicButton label={t('New topic')} onClick={() => newTopic()} />}
+          actions={
+            !viewOnly && (
+              <HostNewMenu
+                hostId={host.id}
+                hostName={hostName}
+                projects={host.status !== 'offline' ? ws.projects : []}
+                onNewTopic={() => newTopic()}
+              />
+            )
+          }
         >
           <div>
             <MainChatRow
@@ -641,7 +655,7 @@ function ChatThreads({
   )
 }
 
-/** The + on the Topics header and on a folder's header, shown while the header is pointed at or focused. */
+/** The + on a folder's header, shown while the header is pointed at or focused. */
 function NewTopicButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Button
@@ -654,6 +668,54 @@ function NewTopicButton({ label, onClick }: { label: string; onClick: () => void
     >
       <Plus size={14} />
     </Button>
+  )
+}
+
+/**
+ * The + on a host's header: New thread in one of the host's projects or none (the normal new-thread screen, no Ramu
+ * turn), New topic, and Add project…, all on that host, so nothing has to be switched first.
+ */
+function HostNewMenu({
+  hostId,
+  hostName,
+  projects,
+  onNewTopic,
+}: {
+  hostId: string
+  hostName: string
+  /** The host's projects; none while it is away, so only No project is offered. */
+  projects: Pick<Project, 'id' | 'name'>[]
+  onNewTopic: () => void
+}) {
+  useLanguage()
+  const { select } = useHostSelection()
+  const addProject = useAddProject(hostId)
+  const threads = newThreadItems({
+    sources: [{ host: hostId, projects }],
+    computers: [{ id: hostId, name: hostName, status: 'connected' }],
+    noProjectHost: hostId,
+    start: ({ host, projectId }) => select(host, { kind: 'new', projectId }),
+  }).filter((entry) => !entry.separator)
+  const items: MenuEntry[] = [
+    { key: 'threads', heading: t('New thread') },
+    ...threads,
+    { key: 'separator', separator: true },
+    { key: 'topic', label: t('New topic'), onSelect: onNewTopic },
+    { key: 'project', label: t('Add project…'), disabled: addProject.busy, onSelect: () => void addProject.add() },
+  ]
+  return (
+    <Menu
+      standard
+      label={hostName ? t('New on {0}', { 0: hostName }) : t('New…')}
+      align="end"
+      items={items}
+      menuClassName="max-h-[60vh] overflow-auto"
+      className={cn(
+        ICON_BUTTON_CLASS,
+        'opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100',
+      )}
+      icon={<Plus size={14} />}
+    />
   )
 }
 
