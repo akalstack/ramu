@@ -26,7 +26,7 @@ const task = (id: string, fields: Partial<Task> = {}): Task => ({
 /** A host whose threads, disk and Git state the test sets, recording what cleanup does to them. */
 function fakeHost(
   tasks: Task[],
-  options: { unsaved?: Record<string, HeldThread['reason']>; diskFree?: number[] } = {},
+  options: { unsaved?: Record<string, HeldThread['reason']>; diskFree?: number[]; lasting?: string[] } = {},
 ) {
   const state = new Map<string, unknown>()
   const unsaved = { ...options.unsaved }
@@ -43,6 +43,7 @@ function fakeHost(
       new Map(tasks.map((entry) => [entry.id, { openedAt: null, archivedAt: archivedAt.get(entry.id) ?? null }])),
     results: () => new Map(tasks.map((entry) => [entry.id, 1])),
     commandsLive: () => false,
+    lasting: (id) => !!options.lasting?.includes(id),
     unsaved: async (id) => unsaved[id] ?? null,
     markDone: (id) => {
       done.push(id)
@@ -94,6 +95,13 @@ describe('cleanup without asking', () => {
     // A person who reopens it is not overruled on the next pass.
     await cleanup.run(NOW + DAY)
     expect(fake.done).toEqual(['merged'])
+  })
+
+  it('leaves a chat app conversation’s thread alone, as it lasts as long as the conversation', async () => {
+    const fake = fakeHost([task('telegram', { doneAt: NOW - 8 * DAY })], { lasting: ['telegram'] })
+    await new ThreadCleanup(fake.host).run(NOW)
+    expect(fake.archived).toEqual([])
+    expect(fake.done).toEqual([])
   })
 
   it('holds a thread with unsaved work for Keep, Push or Discard instead of cleaning it', async () => {

@@ -23,6 +23,8 @@ import {
 export interface ThreadCleanupHost {
   /** Every thread as the lists show it. */
   threads(): Promise<Task[]>
+  /** A chat app conversation's thread, which lives as long as the conversation: cleanup leaves it alone. */
+  lasting(taskId: string): boolean
   /** The threads archived now. */
   archived(): Set<string>
   /** When each thread was last opened and archived. */
@@ -105,6 +107,11 @@ export class ThreadCleanup {
     })
   }
 
+  /** The threads cleanup may mark done, archive or delete. */
+  private async tidyable(): Promise<Task[]> {
+    return (await this.host.threads()).filter((task) => !this.host.lasting(task.id))
+  }
+
   /** One pass; a pass already under way is joined rather than run twice. */
   run(now = Date.now()): Promise<void> {
     this.running ??= this.pass(now).finally(() => (this.running = null))
@@ -113,7 +120,7 @@ export class ThreadCleanup {
 
   private async pass(now: number) {
     const state = this.state()
-    const tasks = await this.host.threads()
+    const tasks = await this.tidyable()
     const marks = this.host.marks()
     const results = this.host.results()
     const kept = new Set(state.kept)
@@ -253,7 +260,7 @@ export class ThreadCleanup {
   private async recheck(now: number): Promise<HeldThread[]> {
     const stored = this.state().held
     if (!stored.length) return stored
-    const tasks = await this.host.threads()
+    const tasks = await this.tidyable()
     const marks = this.host.marks()
     const results = this.host.results()
     const { kept, autoDone } = this.state()

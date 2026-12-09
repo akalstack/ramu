@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { folderBytes, ThreadCleanup } from '../../background/threadCleanup'
 import * as gitCli from '../../workspace/git'
+import { conversationThreadKey } from '../../workspace/channelThreads'
 import { threadOps } from '../threadOps'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
@@ -31,6 +32,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   }
   const cleanup = new ThreadCleanup({
     threads,
+    lasting: (taskId) => workspace.getAppState(conversationThreadKey(taskId), null) !== null,
     archived: () =>
       new Set(
         workspace
