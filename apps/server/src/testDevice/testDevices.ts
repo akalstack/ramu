@@ -8,6 +8,7 @@ import {
   type ComputerAction,
   type ComputerBackend,
   type ComputerCapture,
+  type ComputerModifier,
   type ComputerTarget,
 } from '@ramu/shared/computerBridge'
 import {
@@ -27,6 +28,7 @@ import { redactSecrets } from '@ramu/shared/secrets'
 import { AgentDeviceSession, elementsText, type DeviceElement } from './agentDevice'
 import { DeviceVideoFeed } from './deviceVideo'
 import { DeviceInput } from './deviceInput'
+import { androidKeyCode, androidModifiers, hidModifiers, hidUsage, TEST_DEVICE_KEYS } from './deviceKeyCodes'
 import {
   AGENT_DEVICE_VERSION,
   simlock,
@@ -64,7 +66,7 @@ const ANDROID_LANDSCAPE_NATIVE: Record<TestDeviceOrientation, TestDeviceOrientat
 }
 
 /** The thread's tools for test devices, which work beside its computer and browser. */
-export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap or long-press one with test_device_tap and its element ref (x and y are optional when ref is given, or used as fallback), type or fill/clear a field with test_device_type (pass ref to replace text), use test_device_scroll and test_device_drag, and test_device_key for Enter, Return, Back, Home, DismissKeyboard, AppSwitcher (plus Backspace, Delete, Tab on Android). Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the project has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
+export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap or long-press one with test_device_tap and its element ref (x and y are optional when ref is given, or used as fallback), type or fill/clear a field with test_device_type (pass ref to replace text), use test_device_scroll and test_device_drag, and test_device_key for keys and shortcuts (arrows, Backspace, Tab, letters with modifiers) and the device actions Back, Home, DismissKeyboard and AppSwitcher. Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the project has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
 
 /** One thread's device: its agent-device session, the Simlock lease that session holds, and how to reach the device. */
 interface Held {
@@ -990,7 +992,9 @@ export class TestDevices {
     const dir = await mkdtemp(join(tmpdir(), 'ramu-sim-'))
     try {
       const file = join(dir, 'screen.png')
-      await this.command(['simctl', 'io', device.address, 'screenshot', '--type=png', file])
+      // iOS paints the Dynamic Island into the screen only now and then; the display's mask draws it, and the rounded
+      // corners, in every picture, so it doesn't blink in and out of the viewer.
+      await this.command(['simctl', 'io', device.address, 'screenshot', '--type=png', '--mask=black', file])
       return await readFile(file)
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -1069,22 +1073,15 @@ export class TestDevices {
           if (action.ref) await entry.session.fill(action.ref.replace(/^@/, ''), action.text)
           else await entry.session.type(action.text)
         } else if (action.kind === 'key') {
-          if (action.key === 'Enter' || action.key === 'Return') await entry.session.command(['keyboard', 'enter'])
-          else if (action.key === 'Escape' || action.key === 'Back') await entry.session.back()
-          else if (action.key === 'Home') await entry.session.home()
+          const chord = (action.modifiers?.length ?? 0) > 0
+          if (!chord && (action.key === 'Enter' || action.key === 'Return'))
+            await entry.session.command(['keyboard', 'enter'])
+          else if (!chord && (action.key === 'Escape' || action.key === 'Back')) await entry.session.back()
+          else if (!chord && action.key === 'Home') await entry.session.home()
           else if (action.key === 'DismissKeyboard' || action.key === 'HideKeyboard')
             await entry.session.dismissKeyboard()
           else if (action.key === 'AppSwitcher') await entry.session.appSwitcher()
-          else if (
-            entry.platform === 'android' &&
-            (action.key === 'Backspace' || action.key === 'Delete' || action.key === 'Tab')
-          ) {
-            const code = action.key === 'Backspace' ? '67' : action.key === 'Delete' ? '112' : '61'
-            await this.command(['adb', '-s', entry.address, 'shell', 'input', 'keyevent', code])
-          } else
-            throw new ComputerNotRun(
-              `A test device accepts Enter, Return, Escape, Back, Home, DismissKeyboard, AppSwitcher (plus Backspace, Delete, Tab on Android; use test_device_type with ref and clear=true to edit iOS fields), not ${action.key}.`,
-            )
+          else await this.pressKey(entry, action.key, action.modifiers)
         } else if (action.kind === 'scroll') {
           const rawFrom = at(action.x ?? 0, action.y ?? 0)
           const rawTo = at((action.x ?? 0) - action.dx, (action.y ?? 0) - action.dy)
@@ -1113,24 +1110,51 @@ export class TestDevices {
     }
   }
 
+  /** The lease's input socket, opened on first use. */
+  private input(entry: Held): DeviceInput {
+    entry.input ??= new DeviceInput(
+      `${simlockUrl().replace(/^http/, 'ws')}/v1/leases/${encodeURIComponent(entry.leaseId)}/input`,
+      entry.token,
+    )
+    return entry.input
+  }
+
+  /**
+   * A keyboard key, alone or with modifiers, as a hardware keyboard sends it: a key event on Android, and a HID key on
+   * the iOS Simulator's input socket, which agent-device has no command for.
+   */
+  private async pressKey(entry: Held, key: string, modifiers: ComputerModifier[] = []) {
+    if (entry.platform === 'android') {
+      const code = androidKeyCode(key)
+      if (code === null) throw new ComputerNotRun(`A test device accepts ${TEST_DEVICE_KEYS}, not ${key}.`)
+      const codes = [...androidModifiers(modifiers), code].map(String)
+      await this.command(
+        codes.length > 1
+          ? ['adb', '-s', entry.address, 'shell', 'input', 'keycombination', ...codes]
+          : ['adb', '-s', entry.address, 'shell', 'input', 'keyevent', ...codes],
+      )
+      return
+    }
+    const usage = hidUsage(key)
+    if (usage === null) throw new ComputerNotRun(`A test device accepts ${TEST_DEVICE_KEYS}, not ${key}.`)
+    await this.input(entry).key(usage, hidModifiers(modifiers))
+  }
+
   /** Sends the person's action over the input socket, as fractions of the screen. */
   private async personInput(entry: Held, action: ComputerAction, scale: number) {
     const width = entry.points! * scale
     const height = entry.pointsHigh! * scale
     const at = (x: number, y: number) => ({ x: x / width, y: y / height })
-    entry.input ??= new DeviceInput(
-      `${simlockUrl().replace(/^http/, 'ws')}/v1/leases/${encodeURIComponent(entry.leaseId)}/input`,
-      entry.token,
-    )
-    const input = entry.input
+    const input = this.input(entry)
     if (action.kind === 'click' && !action.ref && action.x !== undefined && action.y !== undefined)
       return input.tap(at(action.x, action.y))
     if (action.kind === 'drag') return input.drag(at(action.fromX, action.fromY), at(action.toX, action.toY))
     if (action.kind === 'scroll' && action.x !== undefined && action.y !== undefined)
       return input.scroll(at(action.x, action.y), action.dx / width, action.dy / height)
-    if (action.kind === 'key' && action.key === 'Home') return input.button('home')
-    if (action.kind === 'key' && (action.key === 'Escape' || action.key === 'Back')) return input.button('back')
-    if (action.kind === 'key' && (action.key === 'Enter' || action.key === 'Return')) return input.enter()
+    const key = action.kind === 'key' && !action.modifiers?.length ? action.key : null
+    if (key === 'Home') return input.button('home')
+    if (key === 'Escape' || key === 'Back') return input.button('back')
+    if (key === 'Enter' || key === 'Return') return input.enter()
     throw new Error('Typed text goes through agent-device.')
   }
 

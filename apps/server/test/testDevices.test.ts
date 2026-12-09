@@ -851,6 +851,11 @@ it('clamps test_device_scroll swipe endpoints inside screen bounds and wires lon
   expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '67'])
   expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '112'])
   expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '61'])
+  await backend.perform(target, { kind: 'key', key: 'ArrowLeft' })
+  expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '21'])
+  await backend.perform(target, { kind: 'key', key: 'a', modifiers: ['Control'] })
+  expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keycombination', '113', '29'])
+  await expect(backend.perform(target, { kind: 'key', key: 'F13' })).rejects.toThrow(/arrow keys/)
 })
 
 it('rotates Android emulators via accelerometer (including landscape-native tablets) and non-emulators via user-rotation', async () => {

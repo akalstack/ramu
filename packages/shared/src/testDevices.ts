@@ -180,6 +180,41 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   return { width: view.getUint32(16), height: view.getUint32(20) }
 }
 
+/** An iPhone's screen width in points, for the models with a Dynamic Island; null for the rest. */
+function islandPhoneWidth(name: string): number | null {
+  const model = /iPhone\s+(\d+)\s*(Pro Max|Pro|Plus|e)?\b|iPhone\s+Air/i.exec(name)
+  if (!model) return null
+  if (!model[1]) return 420
+  const generation = Number(model[1])
+  const kind = (model[2] ?? '').toLowerCase()
+  if (kind === 'e' || generation < 14 || (generation === 14 && !kind.startsWith('pro'))) return null
+  if (kind === 'pro max' || kind === 'plus') return generation >= 16 && kind === 'pro max' ? 440 : 430
+  return generation >= 17 || (generation === 16 && kind === 'pro') ? 402 : 393
+}
+
+/**
+ * Where the Dynamic Island sits on an upright iPhone's screen, as fractions of a picture `width` × `height`. iOS paints
+ * it into the screen only now and then, so the live view draws it itself and it doesn't blink. Null for a phone
+ * without one or one turned sideways.
+ */
+export function dynamicIsland(
+  name: string,
+  width: number,
+  height: number,
+): { left: number; top: number; width: number; height: number } | null {
+  const points = islandPhoneWidth(name)
+  if (!points || !(height > width) || width <= 0) return null
+  const pointsHigh = (points * height) / width
+  // Measured on the Simulator: the newer, wider screens place it a little lower.
+  const [islandWidth, islandHeight, top] = points === 393 || points === 430 ? [126, 37.33, 11] : [125.33, 36.67, 14]
+  return {
+    left: (points - islandWidth) / 2 / points,
+    top: top / pointsHigh,
+    width: islandWidth / points,
+    height: islandHeight / pointsHigh,
+  }
+}
+
 /** Orientations an iOS Simulator turns to; Android emulators and physical phones are refused by Simlock. */
 export const TEST_DEVICE_ORIENTATIONS = [
   'portrait',

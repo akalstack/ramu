@@ -10,6 +10,7 @@ import { openScreen, rememberDeviceName, showScreen, useScreenShowing, type Thre
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { useAppSettings } from '../settings/AppSettings'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
+import { dynamicIsland } from '@ramu/shared/testDevices'
 import { COMPUTER_FRAME_STALE_MS, MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
 import {
   computerKeyAction,
@@ -138,6 +139,12 @@ function Viewer({
   // The main display and an app's window both stream from this computer; an app falls back to snapshots when locked.
   const video = useComputerVideo(taskId, streamsVideo(session.runtime.id))
   const live = video.status === 'live'
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
+  // A simulator's video shows the Dynamic Island only now and then, so the viewer draws it and it holds still.
+  const island =
+    videoSize && isTestDevice(session.runtime.id)
+      ? dynamicIsland(session.target.name, videoSize.width, videoSize.height)
+      : null
   const [liveSession, setLiveSession] = useState(session)
   const current = live ? liveSession : session
   // Control on another of the person's devices shows that device has it; Take control moves it here.
@@ -458,14 +465,37 @@ function Viewer({
         }}
       >
         {live ? (
-          <video
-            ref={videoElement}
-            autoPlay
-            muted
-            playsInline
-            aria-hidden
-            className="pointer-events-none h-full w-full object-contain"
-          />
+          <>
+            <video
+              ref={videoElement}
+              autoPlay
+              muted
+              playsInline
+              aria-hidden
+              className="pointer-events-none h-full w-full object-contain"
+              onResize={(event) =>
+                setVideoSize({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })
+              }
+            />
+            {island && videoSize && (
+              // Letterboxed the way the video is, so the island lands on the picture whatever the pane's shape.
+              <svg
+                aria-hidden
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                viewBox={`0 0 ${videoSize.width} ${videoSize.height}`}
+                preserveAspectRatio="xMidYMid meet"
+              >
+                <rect
+                  x={island.left * videoSize.width}
+                  y={island.top * videoSize.height}
+                  width={island.width * videoSize.width}
+                  height={island.height * videoSize.height}
+                  rx={(island.height * videoSize.height) / 2}
+                  fill="black"
+                />
+              </svg>
+            )}
+          </>
         ) : frame ? (
           <img
             alt=""
