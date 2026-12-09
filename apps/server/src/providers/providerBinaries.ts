@@ -426,7 +426,8 @@ export function providerEnvironment(
   if (provider === 'claude-code' && /^(?:1|true)$/i.test(extended.CLAUDE_CODE_USE_BEDROCK ?? ''))
     for (const key of Object.keys(extended)) if (key.startsWith('AWS_')) keep.add(key)
   const scrubbed = agentEnvironment(extended, keep, cwd)
-  // Claude Code's own scrub keeps its sign-in out of the shells, hooks and MCP servers it starts.
-  if (provider === 'claude-code') scrubbed.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1'
+  // Claude Code's own scrub also forces every session into its default permission mode, so Auto, Edits and Full
+  // access would all ask about each action. Drop it even when the host's environment sets it.
+  if (provider === 'claude-code') delete scrubbed.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
   return scrubbed
 }

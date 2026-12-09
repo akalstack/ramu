@@ -63,6 +63,7 @@ describe('agent environments', () => {
     vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'aws-secret-value')
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-key-value')
     vi.stubEnv('JAVA_HOME', '/opt/java')
+    vi.stubEnv('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB', '1')
     configureProviderEnvironment({ global: [{ key: 'SENTRY_AUTH_TOKEN', value: 'set-for-agents-in-ramu' }] })
     const claude = providerEnvironment('claude-code', {}, 'default', dir)
     expect(claude.GITHUB_TOKEN).toBeUndefined()
@@ -70,7 +71,8 @@ describe('agent environments', () => {
     expect(claude.ANTHROPIC_API_KEY).toBe('sk-ant-test-key-value')
     expect(claude.SENTRY_AUTH_TOKEN).toBe('set-for-agents-in-ramu')
     expect(claude.JAVA_HOME).toBe('/opt/java')
-    expect(claude.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe('1')
+    // Claude Code's scrub would force its default permission mode, so Auto would ask about every action.
+    expect(claude.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBeUndefined()
     // Another provider's key is not this one's sign-in.
     expect(providerEnvironment('codex', {}, 'default', dir).ANTHROPIC_API_KEY).toBeUndefined()
     // What was taken out is redacted wherever it shows up later.
