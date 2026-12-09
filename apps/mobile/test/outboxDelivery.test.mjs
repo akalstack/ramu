@@ -184,3 +184,17 @@ test('a follow-up in doubt that its thread never shows goes out again once by it
   const first = { ...item, kind: 'chat' }
   assert.deepEqual(reconcileDelivered([first], [chat()], failedAt + RESEND_AFTER_MS), [first])
 })
+
+test('a message sent again after its copy reached the host late is seen as delivered', async () => {
+  const { sendBaseline } = await import('../src/runtime/transcript.ts')
+  const failedAt = 1_000
+  const item = { ...outgoing(chat(), 'uncertain'), kind: 'message', failedAt }
+  // The host's copy shows up after the phone gave up waiting, and the phone sends the message again.
+  const late = chat([user('Go')])
+  const [again] = reconcileDelivered([item], [chat()], failedAt + 60_000)
+  const resent = { ...again, state: 'sending', deliveryBaseline: sendBaseline(again, late) }
+  assert.equal(deliveryVisible(resent, late), true)
+  // A first send still counts the copies already there, so an older one is not taken for it.
+  const fresh = { ...outgoing(chat(), 'waiting'), failedAt: undefined }
+  assert.equal(deliveryVisible({ ...fresh, deliveryBaseline: sendBaseline(fresh, late) }, late), false)
+})

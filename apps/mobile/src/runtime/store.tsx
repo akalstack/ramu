@@ -141,6 +141,7 @@ import {
   holdsQueue,
   reconcileDelivered,
   resendsItself,
+  sendBaseline,
   transcript,
   visibleText,
 } from './transcript'
@@ -1497,9 +1498,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ? {
                   ...o,
                   state: 'sending',
-                  deliveryBaseline: deliveryBaseline(
+                  deliveryBaseline: sendBaseline(
+                    o,
                     s.chats.find((chat) => chat.id === o.chatId)!,
-                    o.text,
                   ),
                 }
               : o,

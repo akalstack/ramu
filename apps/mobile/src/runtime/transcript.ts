@@ -12,13 +12,7 @@ import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem } from './types'
 import type { OutboxItem } from './store'
 import { parseTaskMessage, parseTaskReport, parseTaskStop } from '@ramu/shared/chat/agentTasks'
-import {
-  answerChoices,
-  answerPairs,
-  requestOutcomes,
-  parseAnswerMessage,
-  questionState,
-} from '@ramu/shared/chat/questions'
+import { requestOutcomes, questionState } from '@ramu/shared/chat/questions'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
@@ -88,30 +82,6 @@ function pendingTextBlocks(events: AgentEvent[]): Set<number> {
  */
 const settledTools = new WeakMap<AgentEvent, { result: AgentEvent; item: TranscriptItem }>()
 
-/**
- * Sent answers as the note shows them: each question, then every choice it offered with the picked ones marked, so the
- * answer reads in context. A question without choices shows the answer as typed.
- */
-function answersDetail(events: AgentEvent[], answers: { requestId: string; body: string }): string {
-  const asked = events.find((e) => e.kind === 'question' && e.requestId === answers.requestId)
-  const questions = asked?.kind === 'question' ? asked.questions : []
-  return answerPairs(answers.body)
-    .map((pair) => {
-      const choices = answerChoices(
-        questions.find((q) => q.question === pair.question),
-        pair.answer,
-      )
-      const lines = choices
-        ? [
-            ...choices.options.map((option) => `${option.chosen ? '✓' : '·'} ${option.label}`),
-            ...(choices.typed ? [choices.typed] : []),
-          ]
-        : [pair.answer]
-      return [...(pair.question ? [pair.question] : []), ...lines].join('\n')
-    })
-    .join('\n\n')
-}
-
 export function transcript(events: AgentEvent[], seqs?: number[], completeBlocksOnly = false): TranscriptItem[] {
   const pending = completeBlocksOnly ? pendingTextBlocks(events) : new Set<number>()
   const items: TranscriptItem[] = []
@@ -166,14 +136,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       (parseTaskReport(e.text) ||
         parseTaskStop(e.text) ||
         parseTaskMessage(e.text) ||
-        parseAnswerMessage(e.text) ||
         parseInlineUiActionMessage(e.text))
     ) {
       // Messages Ramu writes on your behalf are status lines, not something you typed, as on the desktop.
       const report = parseTaskReport(e.text),
         stop = parseTaskStop(e.text),
         relay = parseTaskMessage(e.text),
-        answers = parseAnswerMessage(e.text),
         pressed = parseInlineUiActionMessage(e.text)
       items.push(
         report
@@ -195,25 +163,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
                   ...noteTitle('Message to {0}', { 0: relay.name }),
                   detail: relay.body,
                 }
-              : pressed
-                ? { kind: 'note', id, icon: 'card', ...noteTitle('From a card'), detail: pressed.summary }
-                : events.some((event) => event.kind === 'question' && event.requestId === answers!.requestId)
-                  ? // The question's card above already shows the answer; this line only marks when it was sent.
-                    ({
-                      kind: 'note',
-                      id,
-                      icon: 'answers',
-                      ...(answerPairs(answers!.body).length === 1
-                        ? noteTitle('Answered 1 question')
-                        : noteTitle('Answered {0} questions', { 0: answerPairs(answers!.body).length })),
-                    } as TranscriptItem)
-                  : ({
-                      kind: 'note',
-                      id,
-                      icon: 'answers',
-                      ...noteTitle("Answers to the agent's questions"),
-                      detail: answersDetail(events, answers!),
-                    } as TranscriptItem),
+              : { kind: 'note', id, icon: 'card', ...noteTitle('From a card'), detail: pressed!.summary },
       )
     } else if (e.kind === 'goal' && goals.has(e)) {
       const { type, goal } = goals.get(e)!
@@ -647,6 +597,17 @@ export function deliveryVisible(item: OutboxItem, chat: Chat): boolean {
       (row) => visibleText(row.text) === shown && !item.deliveryBaseline!.queueIds.includes(row.id),
     )
   )
+}
+
+/**
+ * What a message going out is measured against. One sent before keeps the count from that send: its copy may have
+ * reached the host late, and counting that copy again would wait for a second one that never comes, saying "Sending…"
+ * for good.
+ */
+export function sendBaseline(item: OutboxItem, chat: Chat) {
+  return item.failedAt !== undefined && item.deliveryBaseline
+    ? item.deliveryBaseline
+    : deliveryBaseline(chat, item.text)
 }
 
 /** An acknowledgement alone cannot remove the only visible copy of a message. */

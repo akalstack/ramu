@@ -48,3 +48,16 @@ test('agents stay where they started, also from before what is loaded and when r
   ]
   assert.deepEqual(kinds(recovered), ['user', 'before', 'agents', 'after', 'user', 'latest'])
 })
+
+test('a sent answer keeps its questions and answers, as on the desktop, even with the question’s card above', async () => {
+  const { parseAnswerMessage } = await import('@ramu/shared/chat/questions')
+  const text =
+    'Answer to your earlier question (request q-1). Apply these answers if still relevant; if work is already complete, explain any changes needed.\n\nWhich **plan**?\nStarter'
+  const rows = transcript([
+    { kind: 'question', requestId: 'q-1', questions: [{ question: 'Which **plan**?', options: [] }], at: 1 },
+    { kind: 'user', text, at: 2 },
+  ])
+  const sent = rows.find((row) => row.kind === 'user')
+  assert.ok(sent, 'the answer is drawn by the answered note, not a bare divider')
+  assert.equal(parseAnswerMessage(sent.raw ?? sent.text)?.requestId, 'q-1')
+})

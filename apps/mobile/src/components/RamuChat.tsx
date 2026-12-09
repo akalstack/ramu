@@ -9,7 +9,7 @@ import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { ChatView } from '../app/chat/[id]/index'
 import { HomeDecision } from './HomeDecision'
-import { MorningBriefChip } from './MorningBrief'
+import { MorningBriefSheet, morningBriefButton, useMorningBrief } from './MorningBrief'
 import { Header, HeaderButton, Screen } from './Screen'
 import { T } from './ui'
 import { ActivityPill } from './ActivityPill'
@@ -112,6 +112,8 @@ export function RamuChat({
   })
   const [detailsShown, setDetailsShown] = useState(false)
   const [mainMenu, setMainMenu] = useState(false)
+  const brief = useMorningBrief(computerId)
+  const [briefOpen, setBriefOpen] = useState(false)
   useEffect(() => {
     if (!openDetails || detailsShown || !topic) return
     setDetailsShown(true)
@@ -127,14 +129,18 @@ export function RamuChat({
         onPress={() => setEditingId(topic.id)}
       />
     ) : !topicId && info ? (
-      // The main chat's own menu, as its long-press in the list has it: Rename, Mark read, Clear, Copy link.
-      <HeaderButton
-        actionId="ramu-main-chat-menu"
-        icon={Ellipsis}
-        label={say('Main chat options')}
-        systemIcon="ellipsis.circle"
-        onPress={() => setMainMenu(true)}
-      />
+      <>
+        {/* The morning brief lives in the main chat only, never in a topic or in Needs you. */}
+        {morningBriefButton(brief, say, () => setBriefOpen(true))}
+        {/* The main chat's own menu, as its long-press in the list has it: Rename, Mark read, Clear, Copy link. */}
+        <HeaderButton
+          actionId="ramu-main-chat-menu"
+          icon={Ellipsis}
+          label={say('Main chat options')}
+          systemIcon="ellipsis.circle"
+          onPress={() => setMainMenu(true)}
+        />
+      </>
     ) : null
   // A "Moved to the topic" line opens that topic, once the host still lists it.
   const openTopic = useCallback(
@@ -187,8 +193,6 @@ export function RamuChat({
                   {/* What else needs the person leads the row, as one chip that opens that thread. */}
                   {topic || !started || !shownTask ? null : <HomeDecision computerId={computerId} taskId={shownTask} />}
                   <RamuThreads computerId={computerId} topic={topic} topics={topics ?? []} />
-                  {/* The morning brief lives in the main chat only, never in a topic or in Needs you. */}
-                  {topic ? null : <MorningBriefChip computerId={computerId} />}
                   <RamuFollowUps computerId={computerId} taskId={shownTask} />
                   {viewer || !shownTask ? null : <ChoreSteps computerId={computerId} taskId={shownTask} />}
                 </>
@@ -219,6 +223,9 @@ export function RamuChat({
             />
           )}
         </Screen>
+      )}
+      {topicId ? null : (
+        <MorningBriefSheet computerId={computerId} brief={brief} open={briefOpen} onClose={() => setBriefOpen(false)} />
       )}
       <MainChatSheet
         chat={mainMenu && info ? { computerId, taskId: info.taskId, ...(info.name ? { name: info.name } : {}) } : null}

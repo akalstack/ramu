@@ -306,6 +306,9 @@ export function ChatView({
   const steeringShown = useRef<QueuedMessage[]>([])
   // The keys the list showed last render, so a row that replaces others can keep one of their keys.
   const shownKeys = useRef<string[]>([])
+  // When a message from here last reached the host, by this phone's clock, and whether one was still on its way.
+  const handedAt = useRef(0)
+  const wasPending = useRef(false)
   const shownRows = useRef<ListRow[]>([])
   const rowKey = (item: ListRow) => aliases.current.get(item.id) ?? item.id
   const [contentScreenFocused, setContentScreenFocused] = useState(false)
@@ -1048,8 +1051,15 @@ export function ChatView({
   // The host took the newest message a moment ago and has not reported its turn yet: the end of the chat keeps saying
   // Working instead of going blank between Sending… and the turn's first report.
   const newest = chat.items.at(-1)
+  if (wasPending.current && !pending.length) handedAt.current = Date.now()
+  wasPending.current = pending.length > 0
+  // The host's time for the message can run behind this phone's clock, which blanked the line for a moment, so the
+  // moment the message arrived here counts too.
   const turnStarting =
-    !running && chat.status !== 'failed' && newest?.kind === 'user' && Date.now() - newest.at < STARTING_GRACE_MS
+    !running &&
+    chat.status !== 'failed' &&
+    newest?.kind === 'user' &&
+    (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
   // A message on its way is a row of the list, as T3 Code does it, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
@@ -1964,7 +1974,8 @@ export function ChatView({
                             inline
                             timed={!turnCounts}
                             chat={chat}
-                            sending={pending.length > 0}
+                            // Only a message going out now: one in doubt or waiting for a host says so on its own row.
+                            sending={pending.some((item) => outboxDelivering(item, !offline, viewOnly))}
                             starting={turnStarting}
                           />
                         </View>

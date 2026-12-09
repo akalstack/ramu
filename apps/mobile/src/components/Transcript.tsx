@@ -984,7 +984,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       if (item.from)
         return <ThreadMessageCards from={item.from} chat={chat} answered={reportAnswered(chat.items, item.id)} />
       {
-        const answers = parseAnswerMessage(item.text)
+        const answers = parseAnswerMessage(item.raw ?? item.text)
         if (answers) return <AnsweredNote requestId={answers.requestId} body={answers.body} />
       }
       return (

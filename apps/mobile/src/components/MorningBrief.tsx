@@ -26,7 +26,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useOpenThread } from './paneContext'
 import { BriefReplySheet } from './BriefReplySheet'
 import { Card, Divider, IconButton, ROW_INSET, Row, Sheet, T, ToneMark, toneColor, type Icon } from './ui'
-import { ActivityPill } from './ActivityPill'
+import { HeaderButton } from './Screen'
 import { ShipActivityList } from './ShipActivity'
 
 /** The brief's one line: "8 finished, 2 running, across 2 hosts". */
@@ -589,17 +589,13 @@ function BriefRow({
 }
 
 /**
- * The morning brief's place: a chip in the main chat's row above the message box, shown once the host has a brief or
- * notices the person missed. It opens the brief as a sheet with what Ship did on its own and the missed notices. The
- * brief shows nowhere else; Needs you lists only what waits on the person.
+ * The morning brief's place: a sunrise button in the main chat's header, shown once the host has a brief or notices the
+ * person missed, so it is in reach wherever the chat is scrolled and leaves the row above the message box to the chat.
+ * It opens the brief as a sheet with what Ship did on its own and the missed notices. The brief shows nowhere else;
+ * Needs you lists only what waits on the person.
  */
-export function MorningBriefChip({ computerId }: { computerId: string }) {
-  const say = useSay()
-  const t = useT()
-  const { c } = useTheme()
+export function useMorningBrief(computerId: string) {
   const store = useStore()
-  const openThread = useOpenThread()
-  const [open, setOpen] = useState(false)
   const online = store.isOnline(computerId)
   const briefs = useMorningBriefs(online ? [computerId] : [])
   // What the brief already shows is not listed again among missed notices.
@@ -614,18 +610,52 @@ export function MorningBriefChip({ computerId }: { computerId: string }) {
       notice.kind !== 'brief' &&
       !onBrief.has(notice.id),
   )
-  if (!briefs.briefs.length && !missed.length) return null
+  return { briefs, missed, shown: briefs.briefs.length > 0 || missed.length > 0 }
+}
+
+/** The header's sunrise button for the brief, while there is one; a native bar button, so it sits with the others. */
+export function morningBriefButton(
+  brief: ReturnType<typeof useMorningBrief>,
+  say: ReturnType<typeof useSay>,
+  onPress: () => void,
+) {
+  if (!brief.shown) return null
+  return (
+    <HeaderButton
+      actionId="morning-brief"
+      icon={Sunrise}
+      label={
+        brief.missed.length
+          ? `${say('Morning brief')}, ${say('{0} missed', { 0: brief.missed.length })}`
+          : say('Morning brief')
+      }
+      systemIcon="sunrise"
+      onPress={onPress}
+    />
+  )
+}
+
+/** The brief as a sheet: today's brief, what Ship did on its own and the notices the person missed. */
+export function MorningBriefSheet({
+  computerId,
+  brief,
+  open,
+  onClose,
+}: {
+  computerId: string
+  brief: ReturnType<typeof useMorningBrief>
+  open: boolean
+  onClose: () => void
+}) {
+  const say = useSay()
+  const t = useT()
+  const { c } = useTheme()
+  const store = useStore()
+  const openThread = useOpenThread()
+  const { briefs, missed } = brief
   return (
     <>
-      <ActivityPill
-        icon={Sunrise}
-        label={missed.length ? `${say('Morning brief')} · ${missed.length}` : say('Morning brief')}
-        accessibilityLabel={
-          missed.length ? `${say('Morning brief')}, ${say('{0} missed', { 0: missed.length })}` : say('Morning brief')
-        }
-        onPress={() => setOpen(true)}
-      />
-      <Sheet open={open} onClose={() => setOpen(false)} title={say('Morning brief')} scroll>
+      <Sheet open={open} onClose={onClose} title={say('Morning brief')} scroll>
         <MorningBriefCard briefs={briefs.briefs} onChanged={briefs.reload} />
         {/* What Ship did on its own waits on nobody, so it joins the brief. */}
         <ShipActivityList hostId={computerId} />
@@ -640,7 +670,7 @@ export function MorningBriefChip({ computerId }: { computerId: string }) {
                 <Row
                   onPress={() => {
                     store.dismissNotice(computerId, notice.id)
-                    setOpen(false)
+                    onClose()
                     // A pull request alert is about no thread; it opens the pull request where the person reviews it.
                     if (notice.url && !notice.taskId) void Linking.openURL(notice.url).catch(showError)
                     else openThread(store.resolveChat(computerId, notice.taskId))

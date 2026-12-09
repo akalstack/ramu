@@ -21,13 +21,16 @@ export default function RamuScreen() {
   return (
     <Screen>
       <Header title={say('Chat')} back={false} />
-      <View style={{ flex: 1, justifyContent: 'center', padding: space.l, gap: space.l }}>
-        <Nothing
-          icon={Monitor}
-          title={host ? t.revokedTitle : t.noComputer}
-          detail={host ? t.revokedHint : t.noComputerHint}
-        />
-        <Button title={t.pair} onPress={() => router.push(host ? '/pair' : '/welcome')} />
+      <View style={{ flex: 1, justifyContent: 'center', padding: space.l }}>
+        {/* The button stays under the words: as its own row at the bottom it sat behind the floating tab bar. */}
+        <View style={{ gap: space.l }}>
+          <Nothing
+            icon={Monitor}
+            title={host ? t.revokedTitle : t.noComputer}
+            detail={host ? t.revokedHint : t.noComputerHint}
+          />
+          <Button title={t.pair} onPress={() => router.push(host ? '/pair' : '/welcome')} />
+        </View>
       </View>
     </Screen>
   )

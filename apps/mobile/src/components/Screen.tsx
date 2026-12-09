@@ -136,6 +136,8 @@ export function PageScrollView({
       automaticallyAdjustKeyboardInsets={!horizontal}
       keyboardShouldPersistTaps="handled"
       contentInset={horizontal ? undefined : keyboardInset}
+      // Lets a page go back to its top above 0, where it rests under a transparent bar (see `useScrolledUnderBar`).
+      scrollToOverflowEnabled={!horizontal}
       {...props}
       {...readable}
       ref={ref}
@@ -163,6 +165,8 @@ export function PageLegendList<T>({
         {...props}
         {...readable}
         ref={ref}
+        // Lets a page go back to its top above 0, where it rests under a transparent bar (see `useScrolledUnderBar`).
+        scrollToOverflowEnabled={!props.horizontal}
         recycleItems={recycleItems}
         style={[{ backgroundColor: c.page }, props.style]}
       />
@@ -758,47 +762,49 @@ export function useScrolledUnderBar<V extends TopScrollable = ScrollViewInstance
   const insets = useSafeAreaInsets()
   const [scrolled, setScrolled] = useState(false)
   const ref = useRef<V>(null)
-  const place = useRef<{ inset: number; atTop: boolean } | null>(null)
-  const leftAtTop = useRef(false)
+  const offset = useRef<number | null>(null)
+  // Where the page rests at its top: the offset its first report gives, as it opens there under the bar.
+  const home = useRef<number | null>(null)
+  const leftAt = useRef<number | null>(null)
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const inset = event.nativeEvent.contentInset?.top ?? insets.top + BAR
-      const offset = event.nativeEvent.contentOffset.y
-      place.current = { inset, atTop: offset <= -inset + 1 }
-      setScrolled(pastScrollEdge(offset, inset, past))
+      offset.current = event.nativeEvent.contentOffset.y
+      if (home.current === null && offset.current <= 0) home.current = offset.current
+      setScrolled(pastScrollEdge(offset.current, event.nativeEvent.contentInset?.top ?? insets.top + BAR, past))
     },
     [past, insets.top],
   )
-  /** Back to the top with the title in full; under a large title the top is minus the inset the header takes. */
-  const toTop = useCallback(() => {
-    const inset = place.current?.inset
-    if (inset === undefined) return
+  // Offsets are measured rather than worked out: with the inset UIKit adds for the bar the event's own inset is 0, and
+  // going to 0 tucked the large title under the bar on every return to a tab.
+  const go = useCallback((y: number | null) => {
+    if (y === null || offset.current === y) return
     const view: TopScrollable | null = ref.current
-    if (view && 'scrollTo' in view) view.scrollTo({ y: -inset, animated: false })
-    else view?.scrollToOffset({ offset: -inset, animated: false })
+    // A LegendList keeps its offsets at 0 or more, so its scroll view is moved directly.
+    const scroller = view && 'getNativeScrollRef' in view ? view.getNativeScrollRef() : view
+    scroller?.scrollTo({ y, animated: false })
   }, [])
+  /** Back to the top with the title in full. */
+  const toTop = useCallback(() => go(home.current), [go])
   useFocusEffect(
     useCallback(() => {
       // Where it was when it was left decides: the move iOS makes on the way back reports a scroll of its own.
-      const wasAtTop = leftAtTop.current
-      if (wasAtTop) toTop()
+      const restore = () => go(leftAt.current)
+      restore()
       // The way back ends after focus, and iOS may move the page then.
-      // Once the back transition settles, the list may have shifted under the bar again.
-      const settled = wasAtTop ? setTimeout(toTop, 400) : undefined
+      const settled = leftAt.current === null ? undefined : setTimeout(restore, 400)
       return () => {
         clearTimeout(settled)
-        // A page never scrolled was at its top.
-        leftAtTop.current = place.current?.atTop ?? true
+        // Only a page left at its top is put back; one read further down stays where iOS keeps it.
+        leftAt.current = offset.current !== null && offset.current <= 0 ? offset.current : null
       }
-    }, [toTop]),
+    }, [go]),
   )
   return { scrolled, onScroll, ref, toTop }
 }
 
+type Scroller = { scrollTo: (options: { y: number; animated: boolean }) => void }
 /** A page's scroll view or list, as `useScrolledUnderBar` returns it to its top. */
-type TopScrollable =
-  | { scrollTo: (options: { y: number; animated: boolean }) => void }
-  | { scrollToOffset: (options: { offset: number; animated: boolean }) => void }
+type TopScrollable = Scroller | { getNativeScrollRef: () => Scroller }
 
 /** Large title for builds without the native one: sits left-aligned at the top of the content, then the bar title takes over. */
 export function LargeTitle({ children }: { children: string }) {
