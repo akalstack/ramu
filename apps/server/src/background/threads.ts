@@ -237,7 +237,6 @@ const REQUEST_ID = z
   .optional()
   .describe('Any unique string; sending the same call again returns the first result instead of repeating it.')
 // Checked by the folder calls it goes through, as the folder browser's folders are.
-const ARGV = z.array(z.string().min(1).max(500)).min(1).max(40)
 const PARENT_FOLDER = z
   .string()
   .min(1)
