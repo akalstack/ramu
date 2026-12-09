@@ -154,6 +154,8 @@
 .composer-tray-card > .composer-tray-details {
   /* The card adds 2px under its content, so the rows sit the same distance from the header's line and the card's. */
   padding-block: 6px 4px;
+  /* The card's own 6px is the inset: rows keep their 8px inner padding, so their icons line up with the title's. */
+  padding-inline: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
