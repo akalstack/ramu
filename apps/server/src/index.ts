@@ -1191,60 +1191,58 @@ const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return [...stopped]
 }
-const resources: ResourceService = new ResourceService(
-  {
-    roots: threadRoots,
-    room: () => {
-      const counts = roomCounts()
-      return {
-        ...counts,
-        used: roomInUse(counts),
-        limit: agentLimit(),
-        automatic: chosenAgentLimit() === undefined,
-        waiting: admission.queued().flatMap((taskId) => {
-          const wait = admission.waitOf(taskId)
-          if (!wait) return []
-          try {
-            return [{ taskId, title: workspace.getTask(taskId).title, position: wait.position, why: wait.why }]
-          } catch {
-            return []
-          }
-        }),
-      }
-    },
-    idleThreads: (): Set<string> => {
-      const sessions = agents.all()
-      // A thread waiting for room is about to work, and one whose queue is held is paused, not idle.
-      const busy = new Set(
-        sessions
-          .filter(
-            ({ id, state, taskId }) =>
-              ['starting', 'running', 'needs-input'].includes(state) ||
-              admission.waiting(taskId) ||
-              agents.queuePaused(id),
-          )
-          .map(({ taskId }) => taskId),
-      )
-      return new Set(sessions.map(({ taskId }) => taskId).filter((taskId) => !busy.has(taskId)))
-    },
-    idleFor: (taskId) => {
-      try {
-        return Date.now() - workspace.getTask(taskId).lastActiveAt
-      } catch {
-        return 0
-      }
-    },
-    stopAgents: stopIdleAgents,
-    // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
-    // again. A person's own terminals are never touched.
-    stopServers: async (taskIds) => {
-      for (const taskId of taskIds)
-        for (const command of terminals.listBackground(taskId))
-          if ((command.state === 'running' || command.state === 'stopping') && longRunningCommand(command.command))
-            terminals.stopBackground(taskId, command.id)
-    },
+const resources: ResourceService = new ResourceService({
+  roots: threadRoots,
+  room: () => {
+    const counts = roomCounts()
+    return {
+      ...counts,
+      used: roomInUse(counts),
+      limit: agentLimit(),
+      automatic: chosenAgentLimit() === undefined,
+      waiting: admission.queued().flatMap((taskId) => {
+        const wait = admission.waitOf(taskId)
+        if (!wait) return []
+        try {
+          return [{ taskId, title: workspace.getTask(taskId).title, position: wait.position, why: wait.why }]
+        } catch {
+          return []
+        }
+      }),
+    }
   },
-)
+  idleThreads: (): Set<string> => {
+    const sessions = agents.all()
+    // A thread waiting for room is about to work, and one whose queue is held is paused, not idle.
+    const busy = new Set(
+      sessions
+        .filter(
+          ({ id, state, taskId }) =>
+            ['starting', 'running', 'needs-input'].includes(state) ||
+            admission.waiting(taskId) ||
+            agents.queuePaused(id),
+        )
+        .map(({ taskId }) => taskId),
+    )
+    return new Set(sessions.map(({ taskId }) => taskId).filter((taskId) => !busy.has(taskId)))
+  },
+  idleFor: (taskId) => {
+    try {
+      return Date.now() - workspace.getTask(taskId).lastActiveAt
+    } catch {
+      return 0
+    }
+  },
+  stopAgents: stopIdleAgents,
+  // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
+  // again. A person's own terminals are never touched.
+  stopServers: async (taskIds) => {
+    for (const taskId of taskIds)
+      for (const command of terminals.listBackground(taskId))
+        if ((command.state === 'running' || command.state === 'stopping') && longRunningCommand(command.command))
+          terminals.stopBackground(taskId, command.id)
+  },
+})
 /**
  * Turns nobody started just now wait here while the host is under pressure or runs as many agents as it may. Booted
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they

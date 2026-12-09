@@ -79,7 +79,9 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
       <View style={{ padding: space.l, gap: space.m }}>
         <T weight="600">{project.name}</T>
         <T tone="text2">
-          {t('Choose for me matches these names in your first message. The description is shared with the model that chooses.')}
+          {t(
+            'Choose for me matches these names in your first message. The description is shared with the model that chooses.',
+          )}
         </T>
         <TextInput
           autoFocus

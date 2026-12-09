@@ -6,8 +6,7 @@
  * Where a thread was opened from. `none` is an entry point with no place of its own: a notification, a link, the
  * command palette, search or a push.
  */
-export type NavOrigin =
-  { kind: 'needs-you' } | { kind: 'threads' } | { kind: 'none' }
+export type NavOrigin = { kind: 'needs-you' } | { kind: 'threads' } | { kind: 'none' }
 
 /** A thread to open. */
 export interface NavThread {
