@@ -495,9 +495,8 @@ test('the phone offers what the desktop does for provider updates', () => {
   assert.ok(updates.every((row) => row.kind === 'toggle' && row.path.startsWith('providerBinaries.')))
 })
 
-test('Notifications has the desktop’s rows: brief, reach me on, quiet hours, second try and muted kinds', () => {
+test('Notifications has the desktop’s rows: reach me on, quiet hours, second try and muted kinds', () => {
   const settings = [
-    setting('morningBrief', '08:00'),
     setting('notifications.reachMeOn', 'phone'),
     setting('notifications.quietHours.enabled', false),
     setting('notifications.quietHours.start', '22:00'),
@@ -509,7 +508,6 @@ test('Notifications has the desktop’s rows: brief, reach me on, quiet hours, s
   const paths = (list) => rows(list).map((row) => row.path)
   // The start and end show only while quiet hours are on.
   assert.deepEqual(paths(settings), [
-    'morningBrief',
     'notifications.reachMeOn',
     'notifications.quietHours.enabled',
     'notifications.secondTry',
@@ -518,7 +516,7 @@ test('Notifications has the desktop’s rows: brief, reach me on, quiet hours, s
   const quiet = settings.map((entry) =>
     entry.path === 'notifications.quietHours.enabled' ? { ...entry, value: true } : entry,
   )
-  assert.deepEqual(paths(quiet).slice(2, 5), [
+  assert.deepEqual(paths(quiet).slice(1, 4), [
     'notifications.quietHours.enabled',
     'notifications.quietHours.start',
     'notifications.quietHours.end',
@@ -527,8 +525,6 @@ test('Notifications has the desktop’s rows: brief, reach me on, quiet hours, s
   const start = rows(quiet).find((row) => row.path === 'notifications.quietHours.start')
   assert.equal(start.options.length, 24)
   assert.equal(allowedOptions(start.options, undefined, '22:30')[0].value, '22:30')
-  // An older host without the notification settings still shows the brief.
-  assert.deepEqual(paths([setting('morningBrief', 'off')]), ['morningBrief'])
   // Each is found by search, on the Notifications page.
   for (const query of ['quiet hours', 'reach me on', 'second try', 'muted'])
     assert.ok(
@@ -560,13 +556,12 @@ test('a muted kind switched back on leaves the list, and one switched off joins 
 test('a menu row shows its section’s current value, named where the value alone would not say what it is', () => {
   const settings = [
     setting('pullRequestReview.enabled', true),
-    setting('morningBrief', '08:00'),
     setting('defaultAccess', 'auto'),
     setting('memory.enabled', false),
   ]
   assert.deepEqual(sectionSummary('review', settings), ['On'])
   assert.deepEqual(sectionSummary('memory', settings), ['Off'])
-  assert.deepEqual(sectionSummary('notifications', settings), ['Morning brief', '08:00'])
+  assert.equal(sectionSummary('notifications', settings), null)
   assert.deepEqual(sectionSummary('agent-setup', settings), ['Default access', 'Auto'])
   // Not read from the host yet, or a section with nothing short to show.
   assert.equal(sectionSummary('git', settings), null)

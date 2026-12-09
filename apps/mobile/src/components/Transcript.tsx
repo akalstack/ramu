@@ -205,7 +205,6 @@ import { RamuGlyph } from './AnimatedMark'
 import { PullRequestWritesCard } from './PullRequestWritesCard'
 import { TestDeviceWaitCard } from './TestDeviceWaitCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
-import { TopicChangeCard } from './TopicChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
 import AttachmentVideo from './AttachmentVideo'
@@ -213,15 +212,11 @@ import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { LearningTurnLine } from './LearningReviews'
 import { LiveChatCard } from './LiveCard'
-import { WorkCards } from './WorkCard'
 import { SplitCard } from './SplitCard'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
-
-/** Opens one of Ramu's topics by id, false when it is gone; set only where Ramu's chat shows its topics. */
-export const OpenTopic = createContext<((topicId: string) => boolean) | null>(null)
 
 /**
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
@@ -1052,11 +1047,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'ability':
       return <AbilityCard call={item.call} chat={chat} />
     case 'threads':
-      return chat.kind === 'ramu-chat' ? (
-        <WorkCards threads={item.threads} computerId={chat.computerId} />
-      ) : (
-        <StartedThreadsCard threads={item.threads} chat={chat} />
-      )
+      return <StartedThreadsCard threads={item.threads} chat={chat} />
     case 'live':
       return <LiveChatCard host={chat.computerId} card={item.card} />
     case 'pull-request-writes':
@@ -1073,8 +1064,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <RecordingCard recording={item.recording} chat={chat} />
     case 'settings-change':
       return <SettingsChangeCard computerId={chat.computerId} cardId={item.cardId} />
-    case 'topic-change':
-      return <TopicChangeCard computerId={chat.computerId} cardId={item.cardId} />
     case 'tool-suggestion':
       return <ToolSuggestionCard computerId={chat.computerId} cardId={item.cardId} />
     case 'continued':
@@ -1292,7 +1281,7 @@ function ThreadMessageCards({
 }
 
 /**
- * A note another thread sent this one, or a message from Ramu's chat or a linked chat app: who sent it and a way
+ * A note another thread sent this one, or a message from a linked chat app: who sent it and a way
  * there, with its words open unless long. A thread's report is a card of its own.
  */
 function ThreadMessageCard({
@@ -1313,7 +1302,7 @@ function ThreadMessageCard({
   return <MessageCard from={from} chat={chat} at={at} />
 }
 
-/** A message from another thread, Ramu's chat or a linked chat app, as the desktop's card: who and when, then its words. */
+/** A message from another thread or a linked chat app, as the desktop's card: who and when, then its words. */
 function MessageCard({
   from,
   chat,
@@ -1332,20 +1321,11 @@ function MessageCard({
   const [open, setOpen] = useState(false)
   const thread = from.kind === 'channel-message' ? null : from
   const label =
-    from.kind === 'channel-message'
-      ? channelOriginTitle(from, say)
-      : from.ramuChat
-        ? say('Message from Ramu’s chat')
-        : say('Message from {0}', { '0': from.title })
-  const title =
-    from.kind === 'channel-message'
-      ? label
-      : from.ramuChat
-        ? say('From Ramu’s chat')
-        : say('From {0}', { '0': from.title })
+    from.kind === 'channel-message' ? channelOriginTitle(from, say) : say('Message from {0}', { '0': from.title })
+  const title = from.kind === 'channel-message' ? label : say('From {0}', { '0': from.title })
   const taskId = thread?.taskId
   const go =
-    taskId && !thread.host && !thread.ramuChat
+    taskId && !thread.host
       ? () => {
           router.push({
             pathname: '/chat/[id]',
@@ -1629,7 +1609,6 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
   const cancelPending = useContext(CancelPendingSettings)
-  const openTopic = useContext(OpenTopic)
   // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
   const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
     setUndoing(true)
@@ -1748,7 +1727,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   return (
     <View
       // One element for the screen reader, unless it holds buttons, which that would hide from it.
-      accessible={!undo && !item.pending && !item.held && !(item.topicId && openTopic)}
+      accessible={!undo && !item.pending && !item.held}
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
@@ -1772,20 +1751,6 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
           <T size={font.caption} tone="text3" style={{ textAlign: 'center' }}>
             {item.detailIsCopy ? say(item.detail) : item.detail}
           </T>
-        ) : null}
-        {item.topicId && openTopic ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              if (!openTopic(item.topicId!)) Alert.alert(say('This topic is closed'))
-            }}
-            hitSlop={8}
-            style={{ marginTop: 2 }}
-          >
-            <T size={font.caption} weight="600" tone="accent">
-              {say('Open topic')}
-            </T>
-          </Pressable>
         ) : null}
         {item.pending ? (
           <Pressable

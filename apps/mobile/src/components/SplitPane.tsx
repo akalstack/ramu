@@ -5,7 +5,6 @@ import { useRouter } from 'expo-router'
 import { MessagesSquare, Search, SquarePen } from '../icons'
 import { Nothing } from './NeedsYouParts'
 import { translate } from '@ramu/shared/i18n'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { type Chat } from '../runtime/types'
@@ -73,8 +72,7 @@ function ThreadListPane({ openId }: { openId: string }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const store = useStore()
-  // Ramu's chats open from the Chat tab, never as a row in a thread list.
-  const chats = useMemo(() => store.chats.filter((chat) => !isRamuChat(chat)), [store.chats])
+  const chats = store.chats
   const [limit, setLimit] = useState(PAGE)
   const list = useMemo(() => paneThreads(chats, openId, limit), [chats, openId, limit])
   type PaneRow =

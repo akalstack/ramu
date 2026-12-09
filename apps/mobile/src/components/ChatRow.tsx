@@ -13,7 +13,6 @@ import {
   GitBranch,
   GitFork,
   GitMerge,
-  Hash,
   ListChecks,
   Pin,
   RotateCcw,
@@ -83,10 +82,6 @@ type ChatRowProps = {
   selectable?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
-  /** The thread's topic, named with its emoji (a # mark when it has none); left out for no topic or a list of that topic. */
-  topic?: { title: string; icon?: string }
-  /** The list is of one project (or a topic's own), so its icon before the project name would repeat on every row. */
-  hideProjectIcon?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -94,9 +89,6 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
-  a.topic?.title === b.topic?.title &&
-  a.topic?.icon === b.topic?.icon &&
-  a.hideProjectIcon === b.hideProjectIcon &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -107,15 +99,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
  * under it its project and host, then its branch or a wait for the host, with its small marks and agents at the end.
  * What the agent is on and what it said are read in the thread. `divider` draws the inset hairline above it.
  */
-export const ChatRow = memo(function ChatRow({
-  chat,
-  divider,
-  selectable,
-  earlierRuns,
-  queued,
-  topic,
-  hideProjectIcon,
-}: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
@@ -195,7 +179,7 @@ export const ChatRow = memo(function ChatRow({
     ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
   )
   const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
-  const where = [projectName ?? say('No project'), topic?.title, hostPart].filter(Boolean).join(' · ')
+  const where = [projectName ?? say('No project'), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
   // leading now, with a count for those past the three shown.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
@@ -327,13 +311,13 @@ export const ChatRow = memo(function ChatRow({
             {/* One line under the title: its project and host, then its branch or a wait. */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                {/* [project icon] project · [topic] · what it is on (the branch) · host. */}
+                {/* [project icon] project · what it is on (the branch) · host. */}
                 {[
                   <Fact
                     key="project"
                     size={font.control}
                     icon={
-                      projectName && !hideProjectIcon ? (
+                      projectName ? (
                         <ProjectIcon
                           project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
                           size={11}
@@ -344,24 +328,6 @@ export const ChatRow = memo(function ChatRow({
                   >
                     {projectName ?? say('No project')}
                   </Fact>,
-                  topic ? (
-                    <Fact
-                      key="topic"
-                      size={font.control}
-                      icon={
-                        topic.icon ? (
-                          <T size={11} tone="text2" accessible={false}>
-                            {topic.icon}
-                          </T>
-                        ) : (
-                          <Hash size={11} color={c.text2} />
-                        )
-                      }
-                      grow
-                    >
-                      {topic.title}
-                    </Fact>
-                  ) : null,
                   detail ? (
                     <Fact
                       key="detail"

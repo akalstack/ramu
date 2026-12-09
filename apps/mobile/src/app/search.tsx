@@ -7,8 +7,6 @@ import { Search } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
 import { useStore } from '../runtime/store'
-import { homeRoute } from '../runtime/ramuHosts'
-import { EVERYTHING } from '../runtime/ramuTopics'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
@@ -179,7 +177,10 @@ export default function SearchScreen() {
     return (
       <View>
         {row.divider ? <Divider inset={space.l} /> : null}
-        <Row onPress={() => router.push(homeRoute(chat, EVERYTHING))} style={{ paddingVertical: 11 }}>
+        <Row
+          onPress={() => router.push({ pathname: '/chat/[id]', params: { id: chat.id } })}
+          style={{ paddingVertical: 11 }}
+        >
           <View style={{ flex: 1, gap: 2 }}>
             <T weight="500" numberOfLines={1}>
               {chat.title}

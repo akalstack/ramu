@@ -122,8 +122,6 @@ export interface RowGroup {
 const choice = (values: Value[], label: (value: Value) => string): Option[] =>
   values.map((value) => ({ value, label: label(value) }))
 const count = (n: number) => String(n)
-/** The morning brief's choices; the host takes any `HH:MM`, and an agent may set another. */
-const BRIEF_TIMES = ['off', '06:00', '07:00', '08:00', '09:00', '10:00']
 /** Quiet hours start and end on the hour; a time set on the desktop to the minute is still shown as it is. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
 /** Each kind of notification, in the desktop's words. */
@@ -719,14 +717,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       rows: [
         {
           kind: 'choice',
-          path: 'morningBrief',
-          title: 'Morning brief',
-          help: 'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
-          words: 'brief morning daily summary digest time notification',
-          options: choice(BRIEF_TIMES, (value) => (value === 'off' ? 'Off' : String(value))),
-        },
-        {
-          kind: 'choice',
           path: 'notifications.reachMeOn',
           title: 'Reach me on',
           help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
@@ -1067,13 +1057,12 @@ export function searchSettings(
 
 /**
  * The setting whose current value a section shows on its menu row, with the row's own name where the value alone would
- * not say what it is about ("Morning brief · 08:00"). Sections with nothing short to show are left out.
+ * not say what it is about ("Default access · Auto"). Sections with nothing short to show are left out.
  */
 const SUMMARIES: Partial<Record<SettingsSection, { path: string; named?: true }>> = {
   workflows: { path: 'goals.mode', named: true },
   review: { path: 'pullRequestReview.enabled' },
   memory: { path: 'memory.enabled' },
-  notifications: { path: 'morningBrief', named: true },
   git: { path: 'defaultCheckoutMode' },
   'agent-setup': { path: 'defaultAccess', named: true },
   system: { path: 'keepAwake' },

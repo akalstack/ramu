@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { missingThread, openThreadLoad, ramuChatLoad } from '../src/runtime/conversationOpen.ts'
+import { missingThread, openThreadLoad } from '../src/runtime/conversationOpen.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -37,13 +37,6 @@ test('a host that went away mid-load says it is not reachable', () => {
   assert.equal(open({ status: 'offline', openReady: 's1', error: 'Connection lost' }), 'offline')
   // While it reconnects the thread is loading again: the read runs once it is back.
   assert.equal(open({ status: 'connecting', openReady: 's1', error: 'Connection lost' }), 'loading')
-})
-
-test("Ramu's chat and topics wait, fail and go offline the same way", () => {
-  assert.equal(ramuChatLoad('online', null), 'loading')
-  assert.equal(ramuChatLoad('connecting', null), 'loading')
-  assert.equal(ramuChatLoad('offline', null), 'offline')
-  assert.equal(ramuChatLoad('online', 'No chat'), 'error')
 })
 
 test('a thread the phone does not hold is loading until its host has listed its threads', () => {

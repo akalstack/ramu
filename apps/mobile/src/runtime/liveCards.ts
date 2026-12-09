@@ -1,5 +1,5 @@
 // The phone's Live cards and incidents: what the host's `deploy.cards` and Needs you notices hold, arranged for the Work
-// tab, Ramu's chat and Needs you. No React Native in here, so it is unit tested.
+// tab, threads and Needs you. No React Native in here, so it is unit tested.
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { liveHealth, sortLiveCards } from '@ramu/shared/liveCard'
 import type { LiveCard } from '@ramu/shared/types/deploy'

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Image, Platform } from 'react-native'
+import { Platform } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Tabs as JsTabs } from 'expo-router/js-tabs'
 import { NativeTabs } from 'expo-router/native-tabs'
@@ -13,12 +13,10 @@ import { useNeedsYouCount } from '../../runtime/needsYouWaiting'
 import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { useSay, useT } from '../../i18n'
-import chatMark from '../../../assets/tabs/chat.png'
-import chatMarkSelected from '../../../assets/tabs/chat-selected.png'
 
-// The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Chat, Work, Needs you and More, which
-// holds Settings, Pull requests, Routines and Artifacts. Each tab holds its own stack, so a thread, Ramu's main chat or a
-// topic opened from any of them pushes on the root stack above the bar, full screen.
+// The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Work (the threads, where the app opens),
+// Needs you and More, which holds Settings, Pull requests, Routines and Artifacts. Each tab holds its own stack, so a
+// thread opened from any of them pushes on the root stack above the bar, full screen.
 export default function TabsLayout() {
   // A chat, a thread, a sheet or Settings over the tabs: everything under it, the bar's counts included, keeps the store
   // and the background work as they were instead of following every change, and its working animations rest. Both
@@ -79,11 +77,6 @@ function Tabs({ covered }: { covered: boolean }) {
     // On iPad the bar can become UIKit's sidebar (iPadOS 18+), so a wide screen gets the side navigation iPad apps use.
     <ScreenCovered value={covered}>
       <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
-        <NativeTabs.Trigger name="(ramu)">
-          {/* Ramu's r., as on the desktop's rail: a template image tinted like the symbols beside it, heavier when selected. */}
-          <NativeTabs.Trigger.Icon src={{ default: chatMark, selected: chatMarkSelected }} renderingMode="template" />
-          <NativeTabs.Trigger.Label>{say('Chat')}</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
         <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
           <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
@@ -105,7 +98,7 @@ function Tabs({ covered }: { covered: boolean }) {
 
 /**
  * The web build's bar. Expo's native tabs draw a floating pill at the top on the web, which clipped the last tab; this
- * is the same four places at the bottom, as on iOS and Android, so the web build shows the app as the phone has it.
+ * is the same three places at the bottom, as on iOS and Android, so the web build shows the app as the phone has it.
  */
 function WebTabs({
   needsYou,
@@ -137,15 +130,6 @@ function WebTabs({
         sceneStyle: { backgroundColor: c.stage },
       }}
     >
-      <JsTabs.Screen
-        name="(ramu)"
-        options={{
-          title: say('Chat'),
-          tabBarIcon: ({ color, size }) => (
-            <Image source={chatMark} tintColor={color} resizeMode="contain" style={{ width: size, height: size }} />
-          ),
-        }}
-      />
       <JsTabs.Screen
         name="work"
         options={{ title: say('Work'), tabBarIcon: ({ color, size }) => <Layers size={size} color={color} /> }}

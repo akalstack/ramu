@@ -62,8 +62,8 @@ const QUIET_MARKS = { 'pull-request': GitPullRequest, mail: Mail, thread: Messag
  * Needs you, as on the desktop, as a triage inbox. **Waiting** lists what waits on the person in four groups:
  * **Decide** (questions, approvals and sign-ins, threads held by cleanup, stopped goals and low memory, reminders),
  * **Failed** (failures, threads stuck on an offline host, live apps down), **Ready for review** (pull requests, what
- * pinned pages raised) and **Gone quiet**. Rows are plain; tapping one opens a sheet with its steps and **Later**. The
- * morning brief is the main chat's, not this page's. Its count is the tab bar's badge. **Later** lists
+ * pinned pages raised) and **Gone quiet**. Rows are plain; tapping one opens a sheet with its steps and **Later**. Its
+ * count is the tab bar's badge. **Later** lists
  * what was put away, with **Bring back**; **Learned** holds learning reviews and learned rules with Undo. As a pane
  * (`pane`) it sits beside a thread opened from it on a wide window.
  */

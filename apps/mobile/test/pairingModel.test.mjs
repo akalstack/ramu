@@ -36,10 +36,10 @@ test('pairing failures read as what to do next, never as a bare status', () => {
 })
 
 test('the welcome screen shows only on a phone with no host that opened on the home list', () => {
-  assert.equal(showWelcome({ hosts: 0, dismissed: false, path: '/' }), true)
-  assert.equal(showWelcome({ hosts: 1, dismissed: false, path: '/' }), false)
-  assert.equal(showWelcome({ hosts: 0, dismissed: true, path: '/' }), false)
-  assert.equal(showWelcome({ hosts: 0, dismissed: false, path: '/pair' }), false)
+  assert.equal(showWelcome({ hosts: 0, dismissed: false, start: true }), true)
+  assert.equal(showWelcome({ hosts: 1, dismissed: false, start: true }), false)
+  assert.equal(showWelcome({ hosts: 0, dismissed: true, start: true }), false)
+  assert.equal(showWelcome({ hosts: 0, dismissed: false, start: false }), false)
 })
 
 test('a new host is named by its link, or by its address until it reports its own name', () => {

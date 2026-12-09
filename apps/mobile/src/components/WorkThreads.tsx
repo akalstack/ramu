@@ -6,7 +6,6 @@ import { recentThreads } from '../runtime/recentThreads'
 import { identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { isRamuChat } from '@ramu/shared/workThreads'
 import { groupByWork, workGroup } from '@ramu/shared/workGroups'
 import {
   BackHandler,
@@ -93,8 +92,7 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
   const edge = useScrolledUnderBar<LegendListRef>(40)
   const store = useStore()
   const { projects, selected, computers, outbox: allOutbox } = store
-  // Ramu's chats open from the Chat tab, never as a row here.
-  const chats = useMemo(() => store.chats.filter((chat) => !isRamuChat(chat)), [store.chats])
+  const chats = store.chats
   // With several hosts the list merges all of them by default; picking one host shows just that host.
   const multi = computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
@@ -381,8 +379,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
     store.notices,
     store.chats,
   ])
-  // A row names its topic beside its project, so threads of one subject read as one at a glance.
-  const topics = useThreadTopics(!hosts)
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.
   const firstLabel = rows.find((row) => row.kind === 'label')?.key
   const renderRow = (row: HomeRow) => {
@@ -421,7 +417,6 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
           earlierRuns={row.earlierRuns}
           queued={queued.get(row.chat.id)}
           selectable
-          topic={topics.get(`${row.chat.computerId}:${row.chat.taskId}`)}
         />
       ) : row.kind === 'done' ? (
         <Pressable
@@ -758,34 +753,4 @@ export function WorkThreads({ tabs, hosts }: { tabs: ReactNode; hosts: boolean }
       )}
     </Screen>
   )
-}
-
-/** Each thread's topic (name and emoji), by `host:taskId`, read from the online hosts while `active`. */
-function useThreadTopics(active: boolean): ReadonlyMap<string, { title: string; icon?: string }> {
-  const store = useStore()
-  const key = store.computers
-    .filter((pc) => pc.status === 'online')
-    .map((pc) => pc.id)
-    .join(',')
-  const [icons, setIcons] = useState<ReadonlyMap<string, { title: string; icon?: string }>>(new Map())
-  useEffect(() => {
-    if (!active || !key) return
-    let live = true
-    void Promise.all(
-      key.split(',').map((host) =>
-        store
-          .invoke(host, 'ramuChat.topics')
-          .then((topics) =>
-            topics.flatMap((topic) =>
-              topic.threadIds.map((taskId) => [`${host}:${taskId}`, { title: topic.title, icon: topic.icon }] as const),
-            ),
-          )
-          .catch(() => []),
-      ),
-    ).then((entries) => live && setIcons(new Map(entries.flat())))
-    return () => {
-      live = false
-    }
-  }, [active, key, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
-  return icons
 }

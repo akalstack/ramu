@@ -142,7 +142,7 @@ export type TranscriptItem = (
   /** A project's Live card the agent showed. */
   | { kind: 'live'; id: string; card: import('@ramu/shared/types/deploy').LiveCard }
   | { kind: 'pull-request-writes'; id: string; cardId: string }
-  /** A request Ramu's chat split across projects; the card is read from the host by id. */
+  /** A request a thread split across projects; the card is read from the host by id. */
   | { kind: 'work-split'; id: string; splitId: string }
   /** A delivery through the repository's line: every step so far, shown as one card where it started. */
   | { kind: 'delivery'; id: string; entries: import('@ramu/shared/ship').DeliveryEntry[] }
@@ -151,7 +151,6 @@ export type TranscriptItem = (
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
   | { kind: 'settings-change'; id: string; cardId: string }
-  | { kind: 'topic-change'; id: string; cardId: string }
   /** A tool Ramu suggests from what the thread did. */
   | { kind: 'tool-suggestion'; id: string; cardId: string }
   /** This thread continues on another host. */
@@ -296,8 +295,6 @@ export type TranscriptItem = (
       held?: boolean
       /** How many times this same note happened back to back, shown once. */
       repeats?: number
-      /** A "Moved to the topic" line: the topic it opens. */
-      topicId?: string
       /** The mark drawn before the title, as the desktop's rows carry one. */
       icon?: NoteIcon
       /** A background command's note: drawn as a goal's note is, its first line in the row and the whole when opened. */

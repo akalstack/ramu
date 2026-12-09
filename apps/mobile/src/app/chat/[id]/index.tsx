@@ -6,14 +6,13 @@ import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
-import { HomeToday } from '../../../components/HomeToday'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
 import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   Alert,
   AppState,
@@ -26,7 +25,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
-import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useThreadViewing } from '../../../runtime/threadViewing'
 import {
   Activity,
@@ -57,9 +56,7 @@ import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
-import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
-import { homeRoute } from '../../../runtime/ramuHosts'
-import { EVERYTHING } from '../../../runtime/ramuTopics'
+import { useChat, useLatestStore, useStoreFields, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
@@ -147,8 +144,6 @@ import { ContextMeter } from '../../../components/ContextMeter'
 import { useCompactOffer, useContextUsage } from '../../../runtime/useContextUsage'
 import { Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
 import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
-import { confirmClearChat } from '../../../components/clearChat'
-import { isMainChat } from '@ramu/shared/workThreads'
 import { runChatAction } from '../../../runtime/threadActions'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
@@ -218,12 +213,6 @@ export default function ChatScreen() {
     /** Opened to answer an approval (a notification, Needs you): its sheet comes up over the thread. */
     approve?: string
   }>()
-  // A link to a Ramu conversation as a thread opens it as its chat instead, the one screen every way in shares.
-  const conversation = useStoreValue((s) => {
-    const chat = s.chats.find((entry) => entry.id === id)
-    return chat?.kind === 'ramu-chat' ? chat : null
-  })
-  if (conversation) return <Redirect href={homeRoute(conversation, EVERYTHING)} />
   return (
     <ThreadSplit id={id} from={from}>
       <ChatView key={id} id={id} started={started} approve={approve === '1'} />
@@ -231,26 +220,7 @@ export default function ChatScreen() {
   )
 }
 
-/** One of Ramu's chats opened from the Chat list: its own name, header actions and chips above the message box. */
-export interface RamuChrome {
-  right: ReactNode
-  /** The header's title in place of "Ramu": the chat's own name once it is opened from Ramu's list. */
-  title?: string
-  /** Pills that join the chat's activity row, such as the threads it looks after, so they add no row of their own. */
-  pills?: ReactNode
-}
-
-export function ChatView({
-  id,
-  started,
-  ramu,
-  approve = false,
-}: {
-  id: string
-  started?: ThreadArrival
-  ramu?: RamuChrome
-  approve?: boolean
-}) {
+function ChatView({ id, started, approve = false }: { id: string; started?: ThreadArrival; approve?: boolean }) {
   const [approving, setApproving] = useState(approve)
   const tr = useSay()
   const chat = useChat(id)
@@ -504,7 +474,7 @@ export function ChatView({
   const hasNotice = Boolean(chat?.sessionId && (shown.notices ?? []).some((n) => n.sessionId === chat.sessionId))
   useThreadViewing(store.invoke, chat?.computerId, chat?.sessionId, focused)
   // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
-  const parked = useParkedThread(chat, !!ramu)
+  const parked = useParkedThread(chat)
   useEffect(() => {
     if (focused && hasNotice && chat) store.acknowledge(chat.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [focused, hasNotice, chat?.id] by design; the values it reads beyond these are current as of that run
@@ -958,7 +928,7 @@ export function ChatView({
   // With nothing of the thread held here, the list says why in its place: its shape while it loads, why it failed with
   // Retry, or that its host is away. Never an empty page.
   const loadState = openThreadLoad({
-    held: !!chat && (!!chat.items?.length || (!!ramu && !chat.sessionId)),
+    held: !!chat && !!chat.items?.length,
     sessionId: chat?.sessionId,
     openReady,
     status: computer?.status,
@@ -1439,7 +1409,7 @@ export function ChatView({
           <Header
             align="left"
             back
-            title={ramu ? (ramu.title ?? tr('Ramu')) : chat.title}
+            title={chat.title}
             subtitle={
               chat.projectId !== STANDALONE ? (
                 // The one line that tells threads apart: the project, then the host when there is more than one, else where
@@ -1535,152 +1505,137 @@ export function ChatView({
                       }
                     />
                   )}
-                  {ramu ? (
-                    <>
-                      {/* Ramu's chat replaces the thread menu, so its terminal in the Ramu folder gets its own button. */}
-                      <HeaderButton
-                        icon={SquareTerminal}
-                        label={tr('Terminal')}
-                        systemIcon="terminal"
-                        onPress={openTerminal}
-                      />
-                      {ramu.right}
-                    </>
-                  ) : (
-                    <HeaderMenu
-                      label={tr('Thread actions')}
-                      onPress={() => setActions('menu')}
-                      actions={[
-                        // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
-                        ...chatExtras
-                          .filter((extra) => extra.onPress)
-                          .map((extra) => ({
-                            label: extra.label,
-                            onPress: extra.onPress!,
-                            icon: extra.symbol,
-                            // Continue and Tools share one section, each a row that opens its own submenu.
-                            section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
-                            submenu: submenus[extra.group],
-                          })),
-                        ...(!viewOnly
-                          ? [
-                              {
-                                label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
-                                icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
-                                section: 'thread',
-                                onPress: () => {
-                                  if (viewerNow()) return
-                                  void runChatAction(
-                                    () => latestStore.current,
-                                    chat.id,
-                                    { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
-                                    () =>
-                                      latestStore.current.invoke(
-                                        chat.computerId,
-                                        'tasks.pin',
-                                        chat.taskId,
-                                        chat.pinnedAt === null,
-                                      ),
-                                    `${chat.id}:pin`,
-                                  )
-                                },
+                  <HeaderMenu
+                    label={tr('Thread actions')}
+                    onPress={() => setActions('menu')}
+                    actions={[
+                      // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
+                      ...chatExtras
+                        .filter((extra) => extra.onPress)
+                        .map((extra) => ({
+                          label: extra.label,
+                          onPress: extra.onPress!,
+                          icon: extra.symbol,
+                          // Continue and Tools share one section, each a row that opens its own submenu.
+                          section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
+                          submenu: submenus[extra.group],
+                        })),
+                      ...(!viewOnly
+                        ? [
+                            {
+                              label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
+                              icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
+                              section: 'thread',
+                              onPress: () => {
+                                if (viewerNow()) return
+                                void runChatAction(
+                                  () => latestStore.current,
+                                  chat.id,
+                                  { pinnedAt: chat.pinnedAt === null ? Date.now() : null },
+                                  () =>
+                                    latestStore.current.invoke(
+                                      chat.computerId,
+                                      'tasks.pin',
+                                      chat.taskId,
+                                      chat.pinnedAt === null,
+                                    ),
+                                  `${chat.id}:pin`,
+                                )
                               },
-                              {
-                                label: say_('Rename'),
-                                icon: 'pencil' as const,
-                                section: 'thread',
-                                onPress: () => {
-                                  if (!viewerNow()) setActions('rename')
-                                },
+                            },
+                            {
+                              label: say_('Rename'),
+                              icon: 'pencil' as const,
+                              section: 'thread',
+                              onPress: () => {
+                                if (!viewerNow()) setActions('rename')
                               },
-                              {
-                                label: say_('Schedule a message…'),
-                                icon: 'calendar.badge.clock' as const,
-                                section: 'thread',
-                                onPress: () => {
-                                  if (viewerNow()) return
-                                  router.push({
-                                    pathname: '/routine-edit',
-                                    params: { computer: chat.computerId, thread: chat.id },
-                                  })
-                                },
+                            },
+                            {
+                              label: say_('Schedule a message…'),
+                              icon: 'calendar.badge.clock' as const,
+                              section: 'thread',
+                              onPress: () => {
+                                if (viewerNow()) return
+                                router.push({
+                                  pathname: '/routine-edit',
+                                  params: { computer: chat.computerId, thread: chat.id },
+                                })
                               },
-                              ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
-                                ? [
-                                    {
-                                      label:
-                                        chat.titleGenerationState === 'failed'
-                                          ? t.retryTitleGeneration
-                                          : t.renameWithAI,
-                                      icon: 'sparkles' as const,
-                                      section: 'thread',
-                                      onPress: () => {
-                                        if (viewerNow()) return
-                                        void latestStore.current
-                                          .invoke(
-                                            chat.computerId,
-                                            'tasks.generateTitle',
-                                            chat.taskId,
-                                            chat.settings!,
-                                            true,
-                                          )
-                                          .then(() => store.refresh(chat.computerId))
-                                          .catch((error) => showError(String(error)))
-                                      },
+                            },
+                            ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
+                              ? [
+                                  {
+                                    label:
+                                      chat.titleGenerationState === 'failed' ? t.retryTitleGeneration : t.renameWithAI,
+                                    icon: 'sparkles' as const,
+                                    section: 'thread',
+                                    onPress: () => {
+                                      if (viewerNow()) return
+                                      void latestStore.current
+                                        .invoke(
+                                          chat.computerId,
+                                          'tasks.generateTitle',
+                                          chat.taskId,
+                                          chat.settings!,
+                                          true,
+                                        )
+                                        .then(() => store.refresh(chat.computerId))
+                                        .catch((error) => showError(String(error)))
                                     },
-                                  ]
-                                : []),
-                              {
-                                label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
-                                icon: 'archivebox' as const,
-                                section: 'thread',
-                                onPress: () => {
-                                  if (viewerNow()) return
-                                  const archiving = chat.status !== 'archived'
-                                  void runChatAction(
-                                    () => latestStore.current,
-                                    chat.id,
-                                    { status: archiving ? 'archived' : 'idle' },
-                                    () =>
-                                      latestStore.current.invoke(
-                                        chat.computerId,
-                                        'tasks.archive',
-                                        chat.taskId,
-                                        archiving,
-                                      ),
-                                    `${chat.id}:archive`,
-                                  ).then((changed) => {
-                                    // Archiving leaves the thread, as the sheet's Archive does.
-                                    if (!changed || !archiving) return
-                                    offerThreadUndo(latestStore.current, chat, 'archived')
-                                    goBackOrHome(router)
-                                  })
-                                },
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
+                              icon: 'archivebox' as const,
+                              section: 'thread',
+                              onPress: () => {
+                                if (viewerNow()) return
+                                const archiving = chat.status !== 'archived'
+                                void runChatAction(
+                                  () => latestStore.current,
+                                  chat.id,
+                                  { status: archiving ? 'archived' : 'idle' },
+                                  () =>
+                                    latestStore.current.invoke(
+                                      chat.computerId,
+                                      'tasks.archive',
+                                      chat.taskId,
+                                      archiving,
+                                    ),
+                                  `${chat.id}:archive`,
+                                ).then((changed) => {
+                                  // Archiving leaves the thread, as the sheet's Archive does.
+                                  if (!changed || !archiving) return
+                                  offerThreadUndo(latestStore.current, chat, 'archived')
+                                  goBackOrHome(router)
+                                })
                               },
-                            ]
-                          : []),
-                        ...(!viewOnly
-                          ? [
-                              {
-                                label: say_('Delete…'),
-                                icon: 'trash' as const,
-                                destructive: true,
-                                section: 'danger',
-                                onPress: () => {
-                                  if (!viewerNow())
-                                    void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
-                                },
+                            },
+                          ]
+                        : []),
+                      ...(!viewOnly
+                        ? [
+                            {
+                              label: say_('Delete…'),
+                              icon: 'trash' as const,
+                              destructive: true,
+                              section: 'danger',
+                              onPress: () => {
+                                if (!viewerNow())
+                                  void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
                               },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  )}
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </>
               ) : null
             }
           />
-          {!ramu ? <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} /> : null}
+          <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
           <ApprovalSheet
             chat={chat}
             open={approving}
@@ -1860,9 +1815,7 @@ export function ChatView({
                     applyWorkaroundForContentInsetHitTestBug
                     // An empty home chat opens on the day's brief, as the desktop opens it on Ramu's start.
                     ListEmptyComponent={
-                      ramu && (!chat.sessionId || loadState === 'empty') ? (
-                        <HomeToday />
-                      ) : parked.data ? (
+                      parked.data ? (
                         <ParkedBrief
                           parked={parked.data}
                           computerId={chat.computerId}
@@ -2061,27 +2014,17 @@ export function ChatView({
                               inlineStatus
                               onShowRequest={showRequest}
                               // The goal, its checks and the changes share one sheet, as the desktop's inspector.
-                              onShowGoal={
-                                ramu
-                                  ? undefined
-                                  : () => {
-                                      setInspectorOpen(true)
-                                      return true
-                                    }
-                              }
+                              onShowGoal={() => {
+                                setInspectorOpen(true)
+                                return true
+                              }}
                               // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
-                              // it; it shows again when the thread is reopened. Ramu's chat and its topics use no goals,
-                              // so one set there before never shows.
-                              chat={chat.doneAt || ramu ? { ...chat, goal: null } : chat}
+                              // it; it shows again when the thread is reopened.
+                              chat={chat.doneAt ? { ...chat, goal: null } : chat}
                               onEditQueued={offline ? undefined : editQueued}
                               leading={
                                 <>
-                                  {/* Ramu's chat brings its follow-ups with its pills; any other thread shows its own here. */}
-                                  {ramu ? (
-                                    ramu.pills
-                                  ) : (
-                                    <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
-                                  )}
+                                  <RamuFollowUps computerId={chat.computerId} taskId={chat.taskId} />
                                   <AsideNotice
                                     chat={chat}
                                     onOpen={() =>
@@ -2151,28 +2094,6 @@ export function ChatView({
                             setMcpOpen(true)
                             return
                           }
-                          // In Ramu's chat, "/new" starts a new session in the same chat, as on the desktop; the next
-                          // message carries the last few exchanges.
-                          if (ramu && text.trim() === '/new' && !attachments?.length) {
-                            if (chat.sessionId)
-                              await store
-                                .invoke(chat.computerId, 'ramuChat.startFresh', chat.taskId)
-                                .catch((reason: unknown) =>
-                                  showError(reason instanceof Error ? reason.message : String(reason)),
-                                )
-                            return
-                          }
-                          // "/clear" in Ramu's chat asks to clear its conversation, as on the desktop.
-                          if (ramu && /^\/clear$/i.test(text.trim()) && !attachments?.length) {
-                            if (chat.sessionId)
-                              confirmClearChat(store, tr, {
-                                computerId: chat.computerId,
-                                taskId: chat.taskId,
-                                topic: !isMainChat(chat),
-                                working: chat.status === 'running' || chat.status === 'needs-input',
-                              })
-                            return
-                          }
                           // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
                           const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
                           if (side && !attachments?.length && chat.sessionId)
@@ -2201,10 +2122,10 @@ export function ChatView({
                           readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0
                         }
                         header={
-                          (!ramu && chat.hold) ||
+                          chat.hold ||
                           readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                             <>
-                              {ramu ? null : <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />}
+                              <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />
                               {readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                                 <TerminalExcerpts draftKey={terminalKey} />
                               ) : null}
@@ -2225,7 +2146,6 @@ export function ChatView({
                         onMcp={() => setMcpOpen(true)}
                         onFindQuote={(quote) => findQuote(quote)}
                         computerId={chat.computerId}
-                        ramuMentions={!!ramu}
                         draftKey={queuedEdit.draftKey}
                         nextMessages={nextMessages}
                         onStop={() => store.stop(chat.id)}
@@ -2323,11 +2243,9 @@ export function ChatView({
                                       })
                                     : '',
                                 )
-                              : ramu
-                                ? tr('Ask Ramu')
-                                : parked.data
-                                  ? tr('Add to its brief. Its agent reads this when it starts.')
-                                  : undefined
+                              : parked.data
+                                ? tr('Add to its brief. Its agent reads this when it starts.')
+                                : undefined
                         }
                       />
                     )}

@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import {
-  ChevronRight,
   CircleAlert,
   GitMerge,
   GitPullRequest,
@@ -24,7 +23,6 @@ import { confirmDone } from './confirmDone'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { approvalSheetText } from '../runtime/needsYouItems'
 import { useStore } from '../runtime/store'
-import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
 import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
@@ -33,9 +31,8 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
-import { Button, Divider, ROW_INSET, T, paletteTone } from './ui'
+import { Button, T, paletteTone } from './ui'
 import { showError } from '../runtime/toast'
-import { ActivityPill } from './ActivityPill'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
   failed: CircleAlert,
@@ -230,106 +227,6 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     allow,
     deny,
   }
-}
-
-/** A thread's Needs you row on the home chat: tapping it opens the thread, and its usual step sits under it. */
-export function BriefRowView({
-  row,
-  divider,
-  where,
-  chip = false,
-  others = 0,
-}: {
-  row: BriefRow
-  divider: boolean
-  where: (chat: Chat) => string
-  /**
-   * One chip in the row above a message box that opens the thread, its mark and its title: the step itself is taken in
-   * that thread.
-   */
-  chip?: boolean
-  /** With `chip`: how many more things need the person besides this one. */
-  others?: number
-}) {
-  const { say, c, chat, request, title, detail, look, Mark, toneColor, actions, go, error, online } = useBriefRow(row)
-  const [open, setOpen] = useState(false)
-  const answer =
-    request && !request.choices && request.kind !== 'approval' ? (
-      <Button
-        kind="secondary"
-        title={open ? say('Hide') : say('Answer')}
-        disabled={!online}
-        onPress={() => setOpen((value) => !value)}
-      />
-    ) : null
-  if (chip)
-    return (
-      <ActivityPill
-        icon={Mark}
-        lead={<Mark size={14} color={toneColor} />}
-        label={others ? `${title} +${others}` : title}
-        tone="attention"
-        accessibilityLabel={[title, detail, others ? say('+{0} more', { 0: others }) : ''].filter(Boolean).join(', ')}
-        {...(chat ? { onPress: go } : {})}
-      />
-    )
-  const place = chat ? where(chat) : ''
-  const steps = actions || answer
-  // Tapping the row opens the thread; the buttons under it finish the step from here.
-  return (
-    <View>
-      {divider ? <Divider inset={ROW_INSET} /> : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={[title, detail, place].filter(Boolean).join(', ')}
-        accessibilityState={{ disabled: !chat }}
-        disabled={!chat}
-        onPress={() => {
-          go()
-        }}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.m,
-          paddingHorizontal: space.l,
-          paddingTop: space.m,
-          paddingBottom: steps || error ? space.s : space.m,
-          backgroundColor: pressed ? c.pressed : 'transparent',
-        })}
-      >
-        <Mark size={16} color={toneColor} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="500" numberOfLines={1}>
-            {title}
-          </T>
-          <T size={font.control} tone="text2" numberOfLines={2}>
-            <T size={font.control} tone={look.tone === 'neutral' ? 'text2' : paletteTone(look.tone)}>
-              {detail}
-            </T>
-            {row.more ? ` · ${say('+{0} more', { 0: row.more })}` : ''}
-            {place ? ` · ${place}` : ''}
-          </T>
-        </View>
-        {chat ? <ChevronRight size={16} color={c.text3} /> : null}
-      </Pressable>
-      {error || steps || (open && chat) ? (
-        <View style={{ paddingLeft: ROW_INSET, paddingRight: space.l, paddingBottom: space.m, gap: space.s }}>
-          {error ? (
-            <T size={font.caption} tone="bad">
-              {error}
-            </T>
-          ) : null}
-          {steps ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-              {actions}
-              {answer}
-            </View>
-          ) : null}
-          {open && chat ? <InputRequests chat={chat} /> : null}
-        </View>
-      ) : null}
-    </View>
-  )
 }
 
 /**

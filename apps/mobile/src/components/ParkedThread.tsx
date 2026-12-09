@@ -21,15 +21,15 @@ import { Button, Card, IconButton, Sheet, T } from './ui'
 /**
  * A thread's parked start, as on the desktop: read while it has no agent and again whenever the host says it changed,
  * with the calls that edit it, message it and move it up the line. Null data once its agent started or when it never
- * waited, and always for Ramu's chat.
+ * waited.
  */
-export function useParkedThread(chat: Chat | undefined, skip = false) {
+export function useParkedThread(chat: Chat | undefined) {
   const store = useStore()
   const [data, setData] = useState<ParkedThread | null>(null)
   const [version, setVersion] = useState(0)
   const host = chat?.computerId
   const taskId = chat?.taskId
-  const wanted = !!chat && !skip && !chat.sessionId && !!taskId
+  const wanted = !!chat && !chat.sessionId && !!taskId
   // Each read of the host's list after it changed carries a new snapshot time; the hold moves with the place in line.
   const hold = JSON.stringify(chat?.hold ?? null)
   useEffect(() => {

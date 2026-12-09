@@ -44,12 +44,6 @@ import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
-  refuseFilesWithMention,
-  sendToRunningThread,
-  threadMessage,
-  type MentionThread,
-} from '@ramu/shared/ramuMentions'
-import {
   ArrowUp,
   Pencil,
   ChevronRight,
@@ -893,13 +887,7 @@ export function Composer({
   compaction,
   nextMessages,
   textOnly,
-  ramuMentions,
 }: {
-  /**
-   * Ramu's message box: `@` also lists every host's running threads, and a message naming one goes straight into it
-   * with no Ramu turn. Everything else, starting work in a project included, goes to Ramu.
-   */
-  ramuMentions?: boolean
   /** Messages go out as words only (to a sub-agent, through the thread's agent): no files and no model to pick. */
   textOnly?: boolean
   /** The predicted next message for an empty box: its placeholder, which Send sends as it is. */
@@ -1070,10 +1058,7 @@ export function Composer({
     text: field.text,
     caret,
     onSecret: viewOnly ? undefined : () => setSecretSheet(true),
-    ramuMentions: !!ramuMentions,
   })
-  // The threads picked from `@` in this draft, newest first, as the desktop keeps them.
-  const [picked, setPicked] = useState<MentionThread[]>([])
   // Each change the person makes to the box, so a send put back after failing never covers what they typed since.
   const edits = useRef(0)
   const save = (next: string) => {
@@ -1160,8 +1145,6 @@ export function Composer({
   }
   const pick = (choice: Parameters<typeof suggest.choose>[0]) => {
     const next = suggest.choose(choice)
-    const { thread } = next
-    if (thread) setPicked((old) => [thread, ...old])
     // Inline like the desktop: the mention stays in the sentence, as a short @name (coloured like a badge). A text field can't
     // swap its text for a view, so the full @"repo/path" is only filled in when the message is sent.
     if (next.file) {
@@ -1529,22 +1512,16 @@ export function Composer({
           else takeBack.current(sentState)
         } else if (submittedOwner) returnUnsent(submittedOwner, sentState, () => latestStore().drafts, store.setDraft)
       }
-      // A thread picked from `@` in Ramu's message box takes the message on its own host instead of Ramu.
-      const direct = ramuMentions ? threadMessage(expanded, picked) : null
       clearBox()
       const editsAtSend = edits.current
       let accepted: void | false = undefined
       try {
-        if (direct) refuseFilesWithMention(sentState.attachments.length, say)
-        if (direct) await sendToRunningThread(direct.thread, direct.text, store.invoke, say)
-        else
-          accepted = await onSend(
-            expanded,
-            running ? sendMode : 'send',
-            sentState.attachments.map((a) => a.id),
-            merged,
-          )
-        if (direct) setPicked([])
+        accepted = await onSend(
+          expanded,
+          running ? sendMode : 'send',
+          sentState.attachments.map((a) => a.id),
+          merged,
+        )
       } catch (error) {
         await putBack()
         throw error

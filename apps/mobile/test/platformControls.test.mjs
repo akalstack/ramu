@@ -51,7 +51,6 @@ import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts
 import * as places from '../src/runtime/places.ts'
 import * as workThreads from '../../../packages/shared/src/workThreads.ts'
 import * as startMark from '../../../packages/shared/src/startMark.ts'
-import * as ramuMentions from '../../../packages/shared/src/ramuMentions.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -961,7 +960,6 @@ test('What Ramu can do on the phone turns browser control on in one step, throug
         threadsStartThreads: true,
         keepAwake: false,
         defaultAccess: 'full',
-        morningBrief: '08:00',
         notifications: { muted: [] },
       },
     },
@@ -3334,108 +3332,6 @@ test('Send clears the message box even when the saved draft no longer matches it
   assert.deepEqual(sent, ['Ship it'])
   assert.equal(store.drafts['a:chat:task'], '')
   assert.equal(find(tree, 'TextInput').props.value ?? '', '')
-  hooks.dispose()
-})
-
-test('in Ramu’s chat, a thread picked from @ takes the message on its own host, a project named in words goes to Ramu, and an offline host keeps it', async () => {
-  const hooks = hookHarness()
-  const calls = []
-  const alerts = []
-  const store = {
-    selected: 'a',
-    computers: [
-      { id: 'a', status: 'online' },
-      { id: 'b', name: 'Mac mini', status: 'online' },
-    ],
-    projects: [],
-    chats: [{ id: 'a:chat', taskId: 'chat', computerId: 'a', projectId: 'no-project' }],
-    missingMethods: {},
-    appPreferences: {},
-    drafts: {},
-    isOnline: () => true,
-    mayUse: () => true,
-    setDraft: (key, value) => {
-      store.drafts[key] = value
-    },
-    clearComposerDraft: () => true,
-    invoke: async (...args) => {
-      calls.push(args)
-      return args[1] === 'agent.list' ? [{ id: 'session-1', parentId: null }] : undefined
-    },
-  }
-  const thread = { host: 'b', hostName: 'Mac mini', taskId: 't1', title: 'Fix CI', projectName: 'web', online: true }
-  let chosen = null
-  const { Composer } = load('components/Composer.tsx', 'ios', {
-    react: hooks.react,
-    'expo-router': { useFocusEffect() {} },
-    'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
-    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
-    '@ramu/shared/chat/composerDraft': {
-      composerDraft: (text) => ({ chips: [], segments: [{ kind: 'text', source: text }] }),
-    },
-    '../runtime/store': { useStore: () => store },
-    '../i18n': { useT: () => ({}) },
-    '../runtime/goalVerify': { canEditVerify: () => false },
-    '@ramu/shared/ramuMentions': ramuMentions,
-    // The picker hands back what it would insert, with the thread it names; nothing picked inserts plain words.
-    './ComposerSuggest': {
-      SuggestionList: 'SuggestionList',
-      useComposerSuggest: () => ({
-        visible: true,
-        choices: [],
-        loading: false,
-        choose: () => {
-          const insertion = chosen ? `@"${chosen.title}" ` : 'in web '
-          return { text: insertion, caret: insertion.length, insertion, ...(chosen ? { thread } : {}) }
-        },
-      }),
-    },
-  })
-  const sent = []
-  const props = {
-    computerId: 'a',
-    taskId: 'chat',
-    draftKey: 'a:chat:chat',
-    running: false,
-    model: { provider: 'claude-code', model: 'opus' },
-    onModel() {},
-    onSend: async (text) => void sent.push(text),
-    ramuMentions: true,
-  }
-  const render = () => hooks.render(() => Composer(props))
-  const write = async (words) => {
-    find(render(), 'SuggestionList').props.onChoose({})
-    find(render(), 'TextInput').props.onChangeText(`${store.drafts['a:chat:chat']}${words}`)
-    nodes(render())
-      .find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Send')
-      .props.onPress()
-    await settle()
-    // The emptied box is drawn before a failed send's words come back.
-    render()
-    await settle()
-  }
-  // Work in a project is Ramu's to start: the message goes to Ramu's chat, never straight to the project.
-  await write('add a dark mode toggle')
-  assert.deepEqual(calls, [])
-  assert.deepEqual(sent, ['in web add a dark mode toggle'])
-  chosen = thread
-  await write('use the release scheme')
-  assert.deepEqual(calls, [
-    ['b', 'agent.list', 't1'],
-    ['b', 'agent.submit', 'session-1', 'use the release scheme', 'queue'],
-  ])
-  assert.deepEqual(sent, ['in web add a dark mode toggle'])
-  assert.deepEqual(alerts, [])
-  // A host that is offline says so, and the message stays in the box to send later.
-  thread.online = false
-  await write('ship it')
-  assert.equal(calls.length, 2)
-  assert.equal(alerts.length, 1)
-  assert.equal(alerts[0][0], 'Could not send')
-  // The composer runs in its own realm here, so the shared module's Error reaches the alert as text.
-  assert.match(alerts[0][1], /Mac mini is offline, so the message was not sent\.$/)
-  assert.equal(store.drafts['a:chat:chat'], '@"Fix CI" ship it')
-  assert.deepEqual(sent, ['in web add a dark mode toggle'])
   hooks.dispose()
 })
 
@@ -6803,30 +6699,6 @@ test("a request chip opens the thread's approval sheet when it has one, else the
   }
 })
 
-test("above Ramu's message box, Needs you is one chip about other threads; the chat's own request stays on its card", () => {
-  const own = { kind: 'blocker', chat: { computerId: 'mac', taskId: 'ramu' } }
-  const other = { kind: 'blocker', chat: { computerId: 'mac', taskId: 'fix' } }
-  const failed = { kind: 'failure', chat: { computerId: 'mac', taskId: 'build' } }
-  let rows = [own, other, failed]
-  const { HomeDecision } = load('components/HomeDecision.tsx', 'ios', {
-    '@ramu/shared/needsYou': {
-      briefRows: () => rows,
-      briefRowHost: (row) => row.chat.computerId,
-      isHostRow: (row) => row.kind === 'low-memory' || row.kind === 'low-disk',
-    },
-    '../runtime/backgroundWork': { useBackgroundWork: () => ({ needsYou: {} }) },
-    '../runtime/threadPlace': { useThreadPlace: () => () => '' },
-    '../i18n': { useSay: () => english },
-    './NeedsYouBrief': { BriefRowView: 'BriefRowView' },
-  })
-  const row = find(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), 'BriefRowView')
-  assert.equal(row.props.row, other)
-  assert.equal(row.props.chip, true)
-  assert.equal(row.props.others, 1)
-  rows = [own]
-  assert.equal(HomeDecision({ computerId: 'mac', taskId: 'ramu' }), null)
-})
-
 test('a row of pills wider than the phone fades out at each end that has more, with no button over the pills', () => {
   const hooks = hookHarness()
   const { OverflowRow } = load('components/OverflowRow.tsx', 'ios', { react: hooks.react })
@@ -7522,7 +7394,7 @@ test('a test device’s pill names it by its model, never as a computer, and sto
 })
 
 test('tab stacks have blank initial titles and no generated back labels', () => {
-  for (const layout of ['(tabs)/(ramu)', '(tabs)/work', '(tabs)/needs-you', '(tabs)/more']) {
+  for (const layout of ['(tabs)/work', '(tabs)/needs-you', '(tabs)/more']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
     })
@@ -7548,11 +7420,6 @@ test('each tab list starts under the same transparent large-title header it draw
     const drawn = find(screen.Header({ title: tab, large: true, scrollEdge: true, back: false }), 'StackScreen')
     assert.equal(drawn.props.options.headerTransparent, index.props.options.headerTransparent)
     assert.equal(drawn.props.options.headerStyle.backgroundColor, index.props.options.headerStyle.backgroundColor)
-  }
-  // Ramu's chat draws a compact bar of its own, as a thread does.
-  for (const tab of ['(ramu)']) {
-    const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', ios)
-    assert.equal(Layout().props.children, undefined)
   }
   const screen = load('components/Screen.tsx', 'ios', ios)
   const compact = find(screen.Header({ title: 'Select threads', back: false }), 'StackScreen')
@@ -9682,8 +9549,6 @@ for (const os of ['ios', 'android']) {
           pushTarget: (data, known) => (known.includes(data.computerId) ? { kind: 'thread', ...data } : null),
         },
         '../runtime/threadViewing': { useAppPresence() {} },
-        '../runtime/ramuHosts': { homeRoute: () => assert.fail('a thread is no Ramu conversation') },
-        '../runtime/ramuTopics': { EVERYTHING: 'everything' },
       },
       { Date: { now: () => now } },
     )
@@ -10622,23 +10487,32 @@ test('the top toolbar Search action opens the root search screen', () => {
   assert.deepEqual(pushed, ['/search'])
 })
 
-const ramuTab = (computers, pushed = []) => {
-  const RamuHome = () => null
-  const { default: RamuTab } = load('app/(tabs)/(ramu)/index.tsx', 'ios', {
-    '../../../components/RamuHome': { RamuHome },
+const workTab = (computers, pushed = []) => {
+  const WorkThreads = () => null
+  const { default: WorkTab } = load('app/(tabs)/work/index.tsx', 'ios', {
+    '../../../components/WorkThreads': { WorkThreads },
+    '../../../components/WorkTabs': { WorkTabs: 'WorkTabs' },
+    '../../../components/WorkIssues': { WorkIssues: 'WorkIssues' },
+    '../../../runtime/places': { workHref: () => '/more', workSegmentOf: () => 'threads', workTabOf: () => 'threads' },
     '../../../runtime/store': { useStore: () => ({ selected: 'a', computers }) },
     '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
-    'expo-router': { useRouter: () => ({ push: (path) => pushed.push(path) }) },
+    'expo-router': {
+      Redirect: 'Redirect',
+      useLocalSearchParams: () => ({}),
+      useRouter: () => ({ push: (path) => pushed.push(path) }),
+    },
   })
-  return { tree: RamuTab(), RamuHome }
+  const tree = WorkTab()
+  // The pairing step is its own small screen; draw it as the tab would.
+  return { tree: tree.type === WorkThreads ? tree : tree.type(tree.props), WorkThreads }
 }
 
 for (const status of ['online', 'offline', 'revoked', null]) {
-  test(`Ramu tab ${status ?? 'unpaired'} opens the host's list of chats or provides pairing`, () => {
+  test(`the threads tab ${status ?? 'unpaired'} lists the threads or provides pairing`, () => {
     const pushed = []
-    const { tree, RamuHome } = ramuTab(status ? [{ id: 'a', status }] : [], pushed)
+    const { tree, WorkThreads } = workTab(status ? [{ id: 'a', status }] : [], pushed)
     if (status === 'online' || status === 'offline') {
-      assert.equal(tree.type, RamuHome)
+      assert.equal(tree.type, WorkThreads)
     } else {
       // Pairing is the empty state's step, under its words.
       const pair = find(tree, 'Nothing').props.action
@@ -10651,12 +10525,12 @@ for (const status of ['online', 'offline', 'revoked', null]) {
   })
 }
 
-test('Ramu tab lists the hosts still paired when the selected one was revoked', () => {
-  const { tree, RamuHome } = ramuTab([
+test('the threads tab lists the hosts still paired when the selected one was revoked', () => {
+  const { tree, WorkThreads } = workTab([
     { id: 'a', status: 'revoked' },
     { id: 'b', status: 'online' },
   ])
-  assert.equal(tree.type, RamuHome)
+  assert.equal(tree.type, WorkThreads)
 })
 
 test('iOS dialogs use a native sheet, navigation stack, close action and scroll-edge surface', () => {

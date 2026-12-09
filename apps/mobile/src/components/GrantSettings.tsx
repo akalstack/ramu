@@ -78,7 +78,6 @@ export function grantPreferences(host: Host): GrantPreferences {
     threadsStartThreads: read('threadsStartThreads', defaults.threadsStartThreads),
     keepAwake: read('keepAwake', defaults.keepAwake),
     defaultAccess: read('defaultAccess', defaults.defaultAccess),
-    morningBrief: read('morningBrief', defaults.morningBrief),
     notifications: {
       ...defaults.notifications,
       muted: read('notifications.muted', defaults.notifications.muted),

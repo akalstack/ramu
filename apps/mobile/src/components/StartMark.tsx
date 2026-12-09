@@ -1,10 +1,10 @@
 import { Text, View } from 'react-native'
 import type { StartMark as Mark } from '@ramu/shared/startMark'
-import { Folder, Hash } from '../icons'
+import { Folder } from '../icons'
 import { radius, useTheme } from '../theme'
 import { AnimatedMark } from './AnimatedMark'
 
-/** A start screen's big mark (see `startMark`), as on the desktop: Ramu's logo, a project's initial or folder, or a topic's icon. */
+/** A start screen's big mark (see `startMark`), as on the desktop: Ramu's logo, or a project's initial or folder. */
 export function StartMark({ mark, size = 48 }: { mark: Mark; size?: number }) {
   const { c } = useTheme()
   if (mark.kind === 'ramu') return <AnimatedMark size={size} />
@@ -22,14 +22,10 @@ export function StartMark({ mark, size = 48 }: { mark: Mark; size?: number }) {
         justifyContent: 'center',
       }}
     >
-      {mark.kind === 'initial' || (mark.kind === 'topic' && mark.icon) ? (
-        <Text style={{ fontSize: glyph, fontWeight: '600', color: c.text2 }}>
-          {mark.kind === 'initial' ? mark.letter : mark.icon}
-        </Text>
-      ) : mark.kind === 'folder' ? (
-        <Folder size={glyph} color={c.text2} />
+      {mark.kind === 'initial' ? (
+        <Text style={{ fontSize: glyph, fontWeight: '600', color: c.text2 }}>{mark.letter}</Text>
       ) : (
-        <Hash size={glyph} color={c.text2} />
+        <Folder size={glyph} color={c.text2} />
       )}
     </View>
   )

@@ -3,13 +3,11 @@ import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Command, FileText, MessageSquare, Sparkles } from '../icons'
+import { Command, FileText, Sparkles } from '../icons'
 import type { SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
-import { threadInsertion, type MentionThread } from '@ramu/shared/ramuMentions'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { ramuMentionTargets } from '../runtime/ramuMentions'
 import { workHref } from '../runtime/places'
 import { T, tap } from './ui'
 
@@ -17,13 +15,11 @@ export interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Thread'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File'
   insertion?: string
   file?: { repoId: string; path: string }
-  thread?: MentionThread
   run?: () => void
 }
-const NO_TARGETS = { threads: [] }
 
 interface Loaded {
   computerId: string
@@ -46,7 +42,6 @@ export function useComposerSuggest({
   text,
   caret,
   onSecret,
-  ramuMentions = false,
 }: {
   computerId: string
   scope?: string
@@ -58,10 +53,6 @@ export function useComposerSuggest({
   caret: number
   /** Opens the masked secret sheet for `/secret`; absent where the phone cannot send. */
   onSecret?: () => void
-  /**
-   * Ramu's message box: `@` lists every host's running threads before files. A message naming one goes straight to it.
-   */
-  ramuMentions?: boolean
 }) {
   const store = useStore()
   const say = useSay()
@@ -77,10 +68,6 @@ export function useComposerSuggest({
   const visible = Boolean(mode) && dismissed !== signature
   const online = store.isOnline(computerId)
   const offersSecret = !!onSecret
-  // Read only while `@` is open, and kept as text so another thread's streaming leaves the list as it is.
-  const listed =
-    ramuMentions && mode === '@' ? JSON.stringify(ramuMentionTargets(store.computers, store.projects, store.chats)) : ''
-  const targets = useMemo(() => (listed ? (JSON.parse(listed) as { threads: MentionThread[] }) : NO_TARGETS), [listed])
   useEffect(() => {
     setDismissed(null)
   }, [mode, query])
@@ -130,18 +117,13 @@ export function useComposerSuggest({
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
     const commands: Choice[] = [
       { id: 'new', label: '/new', description: say('Start a new thread'), kind: 'Command', run: go('/new') },
-      // Ramu's chat and its topics work without goals.
-      ...(ramuMentions
-        ? []
-        : [
-            {
-              id: 'goal',
-              label: '/goal',
-              description: say('Keep working until a goal is complete'),
-              kind: 'Command' as const,
-              insertion: '/goal ',
-            },
-          ]),
+      {
+        id: 'goal',
+        label: '/goal',
+        description: say('Keep working until a goal is complete'),
+        kind: 'Command',
+        insertion: '/goal ',
+      },
       ...(onSecret
         ? [
             {
@@ -154,7 +136,7 @@ export function useComposerSuggest({
             },
           ]
         : []),
-      ...(chatId && !ramuMentions
+      ...(chatId
         ? [
             {
               id: 'goal-pause',
@@ -281,29 +263,12 @@ export function useComposerSuggest({
           )
         },
       },
-      // In Ramu's chat it clears the conversation, asked first; elsewhere it empties the draft.
-      ramuMentions
-        ? {
-            id: 'clear',
-            label: '/clear',
-            description: say('Clear this conversation; Undo brings it back'),
-            kind: 'Command',
-            insertion: '/clear',
-          }
-        : { id: 'clear', label: '/clear', description: say('Clear this draft'), kind: 'Command', insertion: '' },
+      { id: 'clear', label: '/clear', description: say('Clear this draft'), kind: 'Command', insertion: '' },
     ]
     const names = data?.names ?? {}
     const options: Choice[] =
       mode === '@'
         ? [
-            ...targets.threads.map((thread): Choice => ({
-              id: `thread:${thread.host}:${thread.taskId}`,
-              label: thread.title,
-              description: [thread.projectName, thread.hostName].filter(Boolean).join(' · '),
-              kind: 'Thread',
-              insertion: threadInsertion(thread),
-              thread,
-            })),
             ...(data?.files ?? []).map((file) => ({
               id: `${file.repoId}:${file.path}`,
               label: `${names[file.repoId] ?? ''}${names[file.repoId] ? '/' : ''}${file.path}`,
@@ -326,8 +291,8 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered, the threads offered, Ramu's message box] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret, targets, ramuMentions])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
+  }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret])
 
   return {
     // `$` is ordinary text unless a skill matches, so it never shows an empty picker.
@@ -346,7 +311,6 @@ export function useComposerSuggest({
         text: next.value,
         caret: next.caret,
         file: choice.file,
-        thread: choice.thread,
         insertion,
       }
     },
@@ -389,8 +353,6 @@ export function SuggestionList({
           >
             {choice.kind === 'File' ? (
               <FileText size={15} color={c.text2} />
-            ) : choice.kind === 'Thread' ? (
-              <MessageSquare size={15} color={c.text2} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
             ) : (
