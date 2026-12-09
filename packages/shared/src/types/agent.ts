@@ -162,6 +162,8 @@ export interface ProviderWaitFields {
 export interface ApprovalFact {
   kind: 'project' | 'checkout' | 'model' | 'access' | 'goal' | 'check' | 'host' | 'server' | 'branch' | 'repo'
   text: string
+  /** A model fact's provider, so the card shows that provider's logo. */
+  provider?: AgentProvider
 }
 
 /**

@@ -33,6 +33,7 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { pickHostFolder } from '../../../workspace/addProject'
+import { ProviderIcon } from '../../../models/ProviderIcon'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentEvent, ApprovalFact, PermissionScope } from '@ramu/shared/types'
 import { errorText } from '../../../lib/errors'
@@ -413,7 +414,10 @@ export function PermissionRequestCard({
               {view.facts.map((fact, index) => {
                 const FactIcon = FACT_ICONS[fact.kind]
                 return (
-                  <FactChip key={index} icon={<FactIcon />}>
+                  <FactChip
+                    key={index}
+                    icon={fact.provider ? <ProviderIcon provider={fact.provider} size={12} /> : <FactIcon />}
+                  >
                     {TRANSLATED_FACTS.has(fact.kind) ? translate(fact.text) : fact.text}
                   </FactChip>
                 )

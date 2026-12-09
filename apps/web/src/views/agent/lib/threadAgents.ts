@@ -5,7 +5,7 @@ import type { AgentProvider, AgentTask } from '@ramu/shared/types'
 export const ThreadAgents = createContext<readonly AgentTask[]>([])
 
 /**
- * The provider the thread's own agent runs on. A native helper runs inside that agent and carries no provider of its
- * own (a helper's `provider` is set only when Ramu ran it elsewhere), so it shows this one's logo.
+ * The provider the thread's own agent runs on. Every helper icon shows its own `provider` first, then this one; older
+ * helpers recorded before Ramu stamped one carry none.
  */
 export const ThreadProvider = createContext<AgentProvider | undefined>(undefined)

@@ -4,6 +4,8 @@ import type { AgentProvider } from '@ramu/shared/types'
 import type { BrandId } from '@ramu/shared/brands'
 import { svgs } from '../assets/svgs'
 import { useTheme } from '../theme'
+import type { LucideProps } from '../icons'
+import type { Icon } from './ui'
 
 const marks: Readonly<Record<string, string>> = svgs
 
@@ -28,6 +30,19 @@ export function ProviderIcon({
       <SvgXml xml={markXml(provider, scheme)!} width={size} height={size} />
     </View>
   )
+}
+
+const markIcons = new Map<AgentProvider, Icon>()
+
+/** A provider's mark where an icon is expected, such as a sheet row, so a model shows its provider's logo. Stable per provider. */
+export function providerMarkIcon(provider: AgentProvider): Icon {
+  const known = markIcons.get(provider)
+  if (known) return known
+  const Mark = ({ size }: LucideProps) => (
+    <ProviderIcon provider={provider} size={typeof size === 'number' ? size : 16} />
+  )
+  markIcons.set(provider, Mark)
+  return Mark
 }
 
 /**

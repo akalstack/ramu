@@ -1155,7 +1155,12 @@ const threadRoots = (): ProcessRoot[] => {
             {
               pid,
               taskId: session.taskId,
-              item: { kind: 'agent' as const, id: sessionId, name: session.title || session.provider },
+              item: {
+                kind: 'agent' as const,
+                id: sessionId,
+                name: session.title || session.provider,
+                provider: session.provider,
+              },
             },
           ]
         : []
@@ -2115,7 +2120,7 @@ const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
   ready: (tracker) => plugins.issueLinkReady(tracker),
   choice: (tracker) => {
-    // A plugin's issue source has no tool choices of its own to follow, so its link always asks.
+    // Only built-in trackers are ever ready to link; anything else asks rather than follow a choice it has none of.
     if (!isBuiltInTracker(tracker)) return 'ask'
     const servers = plugins.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
     return writeChoice(

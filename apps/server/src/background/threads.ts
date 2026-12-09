@@ -4231,7 +4231,7 @@ ${ORCHESTRATOR_DECISIONS}`,
               project: entry.projectName,
               checkout: entry.readOnly ? 'current' : entry.mode,
             })),
-            { ...(await this.modelNamed(settings)), access: settings.access },
+            { ...(await this.modelNamed(settings)), provider: settings.provider, access: settings.access },
           ),
         },
       )

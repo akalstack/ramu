@@ -349,7 +349,12 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   style={{ display: chatView?.id === v.id ? 'flex' : 'none' }}
                 >
                   <ErrorBoundary resetKey={v.id}>
-                    <ThreadProvider.Provider value={sessions.find((session) => session.id === v.sessionId)?.provider}>
+                    <ThreadProvider.Provider
+                      value={
+                        sessions.find((session) => session.id === v.sessionId)?.provider ??
+                        ws.task(taskId)?.providers?.at(-1)
+                      }
+                    >
                       <AgentView
                         view={v}
                         visible={visible && chatView?.id === v.id}

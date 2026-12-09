@@ -3114,6 +3114,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
                 key={index}
                 icon={FACT_ICONS[fact.kind]}
                 label={TRANSLATED_FACTS.has(fact.kind) ? say(fact.text) : fact.text}
+                {...(fact.provider ? { provider: fact.provider } : {})}
               />
             ))
           : null

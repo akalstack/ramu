@@ -41,7 +41,9 @@ export class AgentTasks {
     if (defined.resumedAt && current?.status !== 'running' && defined.resumedAt >= (current?.endedAt ?? 0))
       defined.resumedAt = Math.max(defined.resumedAt, (current?.endedAt ?? 0) + 1)
     if (isStaleProgress(current, defined)) return
-    const next: AgentTask = { name: 'Agent', status: 'running', ...current, ...defined, agentId }
+    // A helper keeps the provider it ran on, so its logo stays right after the thread switches provider.
+    const provider = defined.provider ?? current?.provider ?? this.host.get(id).provider
+    const next: AgentTask = { name: 'Agent', status: 'running', ...current, ...defined, agentId, provider }
     if (next.awaited === false) delete next.awaited
     if (defined.status === 'running' && defined.resumedAt) {
       delete next.endedAt

@@ -616,6 +616,32 @@ describe('AgentService', () => {
     svc.stopAll()
   })
 
+  it('records a native helper with the provider it ran on', async () => {
+    const query: QueryFn = () => {
+      async function* run(): AsyncGenerator<SDKMessage> {
+        yield { type: 'system', subtype: 'init', session_id: 'provider-1', model: 'fake', cwd } as SDKMessage
+        yield {
+          type: 'system',
+          subtype: 'task_started',
+          task_id: 'helper',
+          tool_use_id: 'spawn',
+          description: 'Helper',
+          task_type: 'local_agent',
+        } as unknown as SDKMessage
+        yield { type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 } as SDKMessage
+      }
+      return Object.assign(run(), { interrupt: async () => undefined }) as unknown as Query
+    }
+    const svc = new AgentService(db, () => {}, query)
+    const chat = svc.start('t', scopeOf(cwd), 'Helpers', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    await until(() => svc.events(chat.id).some((event) => event.kind === 'agent'))
+    expect(svc.events(chat.id).find((event) => event.kind === 'agent')).toMatchObject({
+      agentId: 'helper',
+      provider: 'claude-code',
+    })
+    svc.stopAll()
+  })
+
   it('streams Claude text before completion and replaces partial rows with durable final IDs for main and helper messages', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => {

@@ -23,7 +23,8 @@ import { Attachments } from '../../../composer/Attachments'
 import { answerChoices, answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { visibleText } from '../lib/messages'
-import { ThreadAgents } from '../lib/threadAgents'
+import { ThreadAgents, ThreadProvider } from '../lib/threadAgents'
+import { ProviderIcon } from '../../../models/ProviderIcon'
 import { HelperIcon, RoleTag, TaskStatusIcon } from './TaskStatus'
 import { REPORT_STATUS } from '@ramu/shared/chat/helperPresentation'
 import { MessageTime } from './MessageTime'
@@ -250,7 +251,7 @@ export function UserMessage({
       header={
         relay ? (
           <>
-            <Bot size={12} />
+            <RelayIcon name={relay.name} address={relay.address} />
             {translate('To ')}
             {relay.name}
           </>
@@ -297,6 +298,15 @@ const REPORT_ICON: Record<string, AgentTask['status'] | undefined> = {
   finished: 'completed',
   failed: 'failed',
   stopped: 'stopped',
+}
+
+/** The logo of the helper a relayed message went to: the same mark its row and report show. */
+function RelayIcon({ name, address }: { name: string; address: string }) {
+  const agents = useContext(ThreadAgents)
+  const threadProvider = useContext(ThreadProvider)
+  const agent = agents.findLast((task) => task.address === address || task.agentId === address || task.name === name)
+  const provider = agent?.provider ?? threadProvider
+  return provider ? <ProviderIcon provider={provider} size={12} /> : <Bot size={12} />
 }
 
 /**

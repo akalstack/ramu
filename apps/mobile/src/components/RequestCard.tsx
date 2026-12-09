@@ -4,6 +4,8 @@ import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Card, T, tap, type Icon } from './ui'
+import { ProviderIcon } from './Logos'
+import type { AgentProvider } from '@ramu/shared/types'
 
 /**
  * As on the desktop, the layout every card that asks the person something uses: an icon and a plain question, the
@@ -52,7 +54,8 @@ export function RequestCard({
 }
 
 /** One fact about the request as a small chip: the project, the checkout, the model. */
-export function FactChip({ icon: I, label }: { icon: Icon; label: string }) {
+/** `provider` shows that provider's logo in place of the icon, for a model fact. */
+export function FactChip({ icon: I, label, provider }: { icon: Icon; label: string; provider?: AgentProvider }) {
   const { c } = useTheme()
   return (
     <View
@@ -67,7 +70,7 @@ export function FactChip({ icon: I, label }: { icon: Icon; label: string }) {
         backgroundColor: c.fill,
       }}
     >
-      <I size={11} color={c.text2} />
+      {provider ? <ProviderIcon provider={provider} size={11} /> : <I size={11} color={c.text2} />}
       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </T>

@@ -1,7 +1,6 @@
 import {
   Archive,
   ArrowRight,
-  Bot,
   CalendarClock,
   Copy,
   FileDiff,
@@ -37,7 +36,8 @@ import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { font, space } from '../theme'
 import { LifecycleChip } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Sheet, T } from './ui'
+import { Sheet, T, type Icon } from './ui'
+import { providerMarkIcon } from './Logos'
 
 const STEP_LABELS = { running: 'Running', verified: 'Verified', delivered: 'Delivered' } as const
 
@@ -134,7 +134,7 @@ export function ThreadInfoSheet({
     other.delivery!.state === 'landing' && other.delivery!.step
       ? say(DELIVERY_STEP_LABELS[other.delivery!.step])
       : say('In line to deliver · {2}', { 2: ordinal(other.delivery!.position) })
-  const row = (icon: LucideIcon, value: string, label: string, onPress?: () => void) => (
+  const row = (icon: Icon, value: string, label: string, onPress?: () => void) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} />
   )
   return (
@@ -229,7 +229,7 @@ export function ThreadInfoSheet({
           ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
           : null}
         {row(
-          Bot,
+          providerMarkIcon(chat.provider),
           [model?.name ?? (chat.model || providerNames[chat.provider]), effort].filter(Boolean).join(' · '),
           say('Model'),
         )}
