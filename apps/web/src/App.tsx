@@ -7,7 +7,6 @@ import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
-import { ownHostId } from './hosts'
 import { openBrowser, presentBrowser } from './views/browserPane'
 import { animateThreadListChange } from './workspace/threadListMotion'
 import { offerThreadUndo } from './sidebar/projects/threadUndo'
@@ -776,7 +775,8 @@ function Shell() {
         disabled={!ui.activeTaskId}
         className={`ghost bg-transparent border-transparent hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center ${browserShown ? 'text-brand bg-brand-wash' : 'text-muted-foreground'}`}
         items={[
-          ...(typeof window.ramu?.invoke === 'function' && activeHost === ownHostId()
+          // Another host's thread uses that host's browser, drawn here from its frames, so every thread offers it.
+          ...(typeof window.ramu?.invoke === 'function'
             ? [
                 {
                   key: 'browser',
