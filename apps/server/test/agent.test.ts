@@ -1422,6 +1422,37 @@ describe('AgentService', () => {
     svc.stop(s.id)
   })
 
+  it('starts a fork as Claude’s own fork of the source session at the reply, on the same account only', () => {
+    const calls: Options[] = []
+    const svc = new AgentService(db, () => {}, fakeQuery(calls))
+    const fork = {
+      provider: 'claude-code' as const,
+      accountId: 'default',
+      providerSessionId: 'source-provider',
+      at: 'reply-uuid',
+      prompt: 'Say where things stand.',
+    }
+    svc.forkOnStart('t', fork)
+    const forked = svc.start('t', scopeOf(cwd), 'brief prompt', DEFAULT_AGENT_SETTINGS)
+    expect(calls[0]).toMatchObject({ resume: 'source-provider', forkSession: true, resumeSessionAt: 'reply-uuid' })
+    expect(svc.events(forked.id).find((event) => event.kind === 'user')).toMatchObject({
+      text: 'Say where things stand.',
+    })
+    svc.stop(forked.id)
+
+    // Another account cannot read the source session, so the thread starts fresh from its brief.
+    svc.forkOnStart('t', { ...fork, accountId: 'other' })
+    const fresh = svc.start('t', scopeOf(cwd), 'brief prompt', DEFAULT_AGENT_SETTINGS)
+    expect(calls[1]!.resume).toBeUndefined()
+    expect(calls[1]).not.toHaveProperty('forkSession')
+    svc.stop(fresh.id)
+
+    // A pending fork is used once.
+    const later = svc.start('t', scopeOf(cwd), 'next', DEFAULT_AGENT_SETTINGS)
+    expect(calls[2]).not.toHaveProperty('forkSession')
+    svc.stop(later.id)
+  })
+
   it('reports sessions as restored (not running) after a restart, and resumes natively on send', async () => {
     const calls: Options[] = []
     const first = new AgentService(db, () => {}, fakeQuery(calls))

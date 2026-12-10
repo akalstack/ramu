@@ -449,6 +449,7 @@ export class SessionProcess {
     return { resume: native, built }
   }
 
+  /** `forkAt` forks `resume` as a new provider session ending at that message (Claude Code only), leaving it as it is. */
   launch(
     id: string,
     prompt: string,
@@ -456,6 +457,7 @@ export class SessionProcess {
     recordUser = true,
     attachments: Attachment[] = [],
     from?: MessageOrigin,
+    forkAt?: string,
   ): void {
     const s = this.host.get(id)
     const explicitGoal = takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
@@ -687,6 +689,7 @@ export class SessionProcess {
         abort,
         canUseTool,
         resume,
+        forkAt,
         preferences: this.host.preferencesSource(),
         longCache: !connection?.helper && this.host.waitsOnOthers(s.taskId),
         hooks: claudeHooks(

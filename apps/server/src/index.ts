@@ -298,6 +298,7 @@ import { PullRequestWrites } from './background/pullRequestWrites'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
+import { ThreadForks } from './background/threadForks'
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
@@ -2385,6 +2386,13 @@ threads.deliveries = {
   landedOn: (taskId) => ship.landedWork(taskId),
 }
 threads.ship = ship
+const threadForks = new ThreadForks({
+  agents,
+  workspace,
+  threads,
+  ship,
+  invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
+})
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -2843,6 +2851,7 @@ const dispatcher = createDispatcher(
     noticeFixes,
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
+    threadForks,
     workSplits,
     channels,
     inAppChat,

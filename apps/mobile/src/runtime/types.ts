@@ -180,7 +180,8 @@ export type TranscriptItem = (
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
   /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
   | { kind: 'turn-diff'; id: string; diff: string }
-  | { kind: 'text'; id: string; text: string }
+  /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */
+  | { kind: 'text'; id: string; text: string; seq?: number }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
   /** Work from earlier in a long thread, read from its host when opened. */

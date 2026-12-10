@@ -59,3 +59,9 @@ it('waits for a streaming reply to finish before offering message actions', () =
 it('preserves explicit opt-outs in embedded transcripts', () => {
   expect(render({ actions: false })).not.toContain('aria-label="Copy"')
 })
+
+it('offers Fork from here only on replies the thread can fork from', () => {
+  expect(render({ forkSeq: 7 })).toContain('aria-label="Fork from here"')
+  expect(render()).not.toContain('aria-label="Fork from here"')
+  expect(render({ forkSeq: 7, generating: true, latest: true })).not.toContain('aria-label="Fork from here"')
+})

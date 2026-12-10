@@ -56,6 +56,7 @@ import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
+import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
 import type { Workspace } from '../workspace/workspace'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
@@ -372,6 +373,8 @@ interface Planned extends ThreadRequest {
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
   routing?: StartRouting
+  /** A fork that starts on the provider's own session when its first start runs where the reply was written. */
+  fork?: NativeFork
 }
 
 export interface StartOptions {
@@ -4827,6 +4830,7 @@ With continue (the default), a thread with no project moves into this project wh
         if (entry.checkWith) markCheckRun(this.db, task.id)
         if (entry.scope?.length) saveScope(this.workspace, task.id, entry.scope)
         if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
+        if (entry.fork) this.agents.forkOnStart(task.id, entry.fork)
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         // A thread given a goal is told so, or it reads its brief as open-ended work and sets a second goal of its own.
@@ -4894,6 +4898,9 @@ With continue (the default), a thread with no project moves into this project wh
         started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry, options.settings) })
       } catch (error) {
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
+      } finally {
+        // A start that did not take the fork (it failed or queued) must not leave it for a later one.
+        if (entry.fork) this.agents.forkOnStart(task.id, null)
       }
     }
     this.changed()
@@ -5062,7 +5069,7 @@ With continue (the default), a thread with no project moves into this project wh
     return !!link?.source_task_id && link.source_task_id !== taskId && !this.gone(link.source_task_id)
   }
 
-  private depthOf(taskId: string): number {
+  depthOf(taskId: string): number {
     const row = this.db.prepare('SELECT depth FROM thread_links WHERE target_task_id = ?').get(taskId) as
       { depth: number } | undefined
     return row?.depth ?? 0

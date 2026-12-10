@@ -1,5 +1,6 @@
 import type { Task, ThreadOrigin } from '../types'
 import { continuedFrom } from '../continuation'
+import { forkedFrom } from '../chat/threadFork'
 
 export type ThreadState = 'running' | 'waiting' | 'failed' | 'finished' | 'stopped'
 
@@ -22,6 +23,7 @@ type Translate = (text: string, values?: Record<string, string>) => string
 export function threadOriginLabel(origin: ThreadOrigin, t: Translate): string {
   if (startedFromTerminal(origin))
     return origin.host ? t('Started from a terminal by {0}', { '0': origin.host }) : t('Started from a terminal')
+  if (forkedFrom(origin)) return t('Forked from {0}', { '0': origin.title ?? '' })
   if (continuedFrom(origin) && origin.host)
     return t('Continued from {0} on {1}', { '0': origin.title ?? '', '1': origin.host })
   if (origin.host) return t('Started by an agent on {0}', { '0': origin.host })

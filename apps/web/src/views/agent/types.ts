@@ -81,6 +81,8 @@ export interface TranscriptContext {
   /** Whether a source message was requested, so folded work keeps its block indexes for navigation. */
   hasSourceSeq: boolean
   eventSequences: Map<AgentEvent, number>
+  /** Replies offer Fork from here: the thread's own transcript, on a device that may change it. */
+  canFork?: boolean
   /** Every document's versions in this chat, so only the newest is a full card. */
   interactive: {
     revisions: Map<string, import('@ramu/shared/interactiveRevisions').InteractiveRevision>

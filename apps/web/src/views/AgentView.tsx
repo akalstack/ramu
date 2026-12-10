@@ -90,6 +90,7 @@ import { useTurnFolds } from './agent/hooks/useTurnFolds'
 import { useSidePanels } from './agent/hooks/useSidePanels'
 import { useTurnPaging } from './agent/hooks/useTurnPaging'
 import { useContinueInNewChat } from './agent/hooks/useContinueInNewChat'
+import { useThreadFork } from './agent/hooks/useThreadFork'
 import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
@@ -132,6 +133,7 @@ import {
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
+import { MergeBackDialog } from './agent/components/MergeBackDialog'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
 import { QueuedMessages } from './agent/components/QueuedMessages'
@@ -704,6 +706,7 @@ export const AgentView = memo(function AgentView({
     pendingSettings,
     setError,
   })
+  const threadFork = useThreadFork(session)
   const attached = pendingComments(reviews, view.sessionId)
   // Editing keeps history and offers a provider-independent file restore before resending.
   /** Sends a pending settings change to the host before the message that follows it. */
@@ -766,10 +769,12 @@ export const AgentView = memo(function AgentView({
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))
   // Quote, Ask aside and Quote in new chat from a message's action row (MessageQuoteActions).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
-  messageAction.current = ({ action, text, from }) => {
+  messageAction.current = ({ action, text, from, seq }) => {
     if (action === 'quote') quoteIntoDraft(text)
     else if (action === 'quote-new') quoteIntoNewChat(text)
-    else setOpenAside({ quote: text, from })
+    else if (action === 'fork') {
+      if (seq !== undefined && !viewOnly) void threadFork.forkFromReply(seq)
+    } else setOpenAside({ quote: text, from })
   }
   useEffect(() => {
     const el = root.current
@@ -1135,6 +1140,7 @@ export const AgentView = memo(function AgentView({
     onRetry: viewOnly || providerWait || hostOffline ? undefined : onRetry,
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
+    canFork: !viewOnly && !hostOffline && !!session && !session.parentId,
   })
   useTurnFolds(chatKey, turns, transcript, eventSequences)
 
@@ -1347,6 +1353,9 @@ export const AgentView = memo(function AgentView({
             continuing={continuing}
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
+            mergeTarget={threadFork.mergeTarget?.title}
+            onMergeBack={threadFork.openMerge}
+            forking={threadFork.forking}
             inspectorOpen={inspectorOpen}
             onToggleInspector={() => toggleInspector()}
             goal={liveGoal && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />}
@@ -1393,6 +1402,16 @@ export const AgentView = memo(function AgentView({
                   canUseWorktree={canUseWorktree}
                   onCancel={() => setConfirmContinue(false)}
                   onConfirm={(worktree) => void continueInNewChat(worktree)}
+                />
+              )}
+              {threadFork.merging && threadFork.mergeTarget && (
+                <MergeBackDialog
+                  sourceTitle={threadFork.mergeTarget.title}
+                  ownCheckout={threadFork.ownCheckout}
+                  busy={threadFork.merging === 'busy'}
+                  error={threadFork.mergeError}
+                  onCancel={threadFork.closeMerge}
+                  onConfirm={(choice) => void threadFork.mergeBack(choice)}
                 />
               )}
               {continueHost && session && (

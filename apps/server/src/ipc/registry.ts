@@ -38,6 +38,7 @@ import { registerTerminalHandlers } from './handlers/terminals'
 import { registerUiHandlers } from './handlers/ui'
 import { registerThreadStartHandlers } from './handlers/threadStart'
 import { registerThreadCardHandlers } from './handlers/threadCards'
+import { registerThreadForkHandlers } from './handlers/threadForks'
 import { registerChannelHandlers } from './handlers/channels'
 import { registerWorkspaceHandlers } from './handlers/workspace'
 import { registerCleanupHandlers } from './handlers/cleanup'
@@ -106,6 +107,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerCiHandlers(ctx),
     registerShipHandlers(ctx),
     registerThreadCardHandlers(ctx),
+    registerThreadForkHandlers(ctx),
     registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
     registerSearchHandlers(ctx),

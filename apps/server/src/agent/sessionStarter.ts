@@ -76,12 +76,38 @@ export interface SessionStarterHost
   preferences(): import('@ramu/shared/types').AppPreferences | undefined
 }
 
+/**
+ * A fork's start on the provider's own session: Claude Code resumes `providerSessionId` as a new session cut at the
+ * message `at`, so the fork has the whole conversation to that reply (tool results included) without a brief.
+ */
+export interface NativeFork {
+  provider: 'claude-code'
+  accountId: string
+  providerSessionId: string
+  /** The provider's id of the reply's message, where the new session ends. */
+  at: string
+  /** The first message for the forked session, which needs no transcript of its own. */
+  prompt: string
+}
+
 /** Starting a chat and sending it follow-ups. */
 export class SessionStarter {
   constructor(
     private readonly host: SessionStarterHost,
     private readonly db: Db,
   ) {}
+
+  /** Native forks waiting for their thread's first start, by thread. */
+  private readonly forks = new Map<string, NativeFork>()
+
+  /**
+   * The next start in `taskId` forks the provider's session when it runs on that provider and login; any other start
+   * (a fallback model, a busy checkout that queues the message) goes ahead with its own prompt, which carries a brief.
+   */
+  forkOnStart(taskId: string, fork: NativeFork | null): void {
+    if (fork) this.forks.set(taskId, fork)
+    else this.forks.delete(taskId)
+  }
 
   async startReviewed(
     taskId: string,
@@ -173,7 +199,14 @@ export class SessionStarter {
     this.host.attempted.set(session.id, new Set([stepKey(settings)]))
     this.host.attemptedAccounts.delete(session.id)
     this.host.lowConfidenceRetried.delete(session.id)
-    this.host.launch(session.id, prompt, null, true, attachments, from)
+    const pending = this.forks.get(taskId)
+    this.forks.delete(taskId)
+    const fork =
+      pending && settings.provider === pending.provider && (settings.accountId ?? 'default') === pending.accountId
+        ? pending
+        : null
+    if (fork) this.host.launch(session.id, fork.prompt, fork.providerSessionId, true, attachments, from, fork.at)
+    else this.host.launch(session.id, prompt, null, true, attachments, from)
     return this.host.get(session.id)
   }
 

@@ -1,15 +1,17 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircleDashed, Quote, SquarePen } from '@/icons'
+import { GitBranch, MessageCircleDashed, Quote, SquarePen } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { ICON_BUTTON_CLASS } from '../styles'
 
-export type MessageAction = 'quote' | 'aside' | 'quote-new'
+export type MessageAction = 'quote' | 'aside' | 'quote-new' | 'fork'
 export const MESSAGE_ACTION_EVENT = 'ramu:message-action'
 export interface MessageActionDetail {
   action: MessageAction
   text: string
   from: 'assistant' | 'user'
+  /** The message's event number in its thread, for Fork from here. */
+  seq?: number
 }
 
 /**
@@ -51,5 +53,30 @@ export function MessageQuoteActions({ text, from = 'assistant' }: { text: string
         </Button>
       ))}
     </>
+  )
+}
+
+/** **Fork from here** on a reply: a new thread that knows the conversation up to this reply (event `seq`). */
+export function ForkFromHereButton({ seq }: { seq: number }) {
+  useLanguage()
+  const label = translate('Fork from here')
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className={`${ICON_BUTTON_CLASS} copy-btn`}
+      aria-label={label}
+      title={translate('Fork from here: try another direction in a new thread')}
+      onClick={(event) =>
+        event.currentTarget.dispatchEvent(
+          new CustomEvent<MessageActionDetail>(MESSAGE_ACTION_EVENT, {
+            bubbles: true,
+            detail: { action: 'fork', text: '', from: 'assistant', seq },
+          }),
+        )
+      }
+    >
+      <GitBranch />
+    </Button>
   )
 }
