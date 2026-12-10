@@ -26,6 +26,7 @@ import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
+import { SYMBOL_CODES } from './shortcutOverrides'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -692,8 +693,15 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
 
 const isShown = (element: Element) => element.checkVisibility()
 
+const SYMBOL_KEYS: Record<string, string> = Object.fromEntries(
+  Object.entries(SYMBOL_CODES).map(([code, symbol]) => [symbol, code]),
+)
+
 /** Matches a keydown against "mod+shift+p"-style bindings. */
-function matches(e: KeyboardEvent, keys: string): boolean {
+function matches(
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+  keys: string,
+): boolean {
   const parts = keys.split('+')
   const key = parts.pop()!
   const want = new Set(parts)
@@ -708,17 +716,12 @@ function matches(e: KeyboardEvent, keys: string): boolean {
     up: 'ArrowUp',
     down: 'ArrowDown',
     tab: 'Tab',
+    enter: 'Enter',
   }
   if (named[key]) return e.key === named[key]
   // Use the physical key for symbols so shift and keyboard layouts don't change the binding.
-  const code: Record<string, string> = {
-    '`': 'Backquote',
-    '[': 'BracketLeft',
-    ']': 'BracketRight',
-    '.': 'Period',
-    '\\': 'Backslash',
-  }
-  if (code[key]) return e.code === code[key]
+  const code = SYMBOL_KEYS[key]
+  if (code) return e.code === code
   if (/^\d$/.test(key)) return e.code === `Digit${key}`
   // With ⌥ held, macOS changes e.key (⌥B → ∫), so match the physical letter.
   if (want.has('alt') && /^[a-z]$/.test(key)) return e.code === `Key${key.toUpperCase()}`

@@ -45,6 +45,7 @@ import {
 } from '@/icons'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
+import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
 import { AppSidebar, SidebarTitle } from './navigation/AppSidebar'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
@@ -433,7 +434,7 @@ function Shell() {
       ws.newTask()
     }
   }
-  const commands = useMemo(
+  const builtCommands = useMemo(
     () => [
       ...buildCommands(
         {
@@ -533,6 +534,12 @@ function Shell() {
       addProject.busy,
       preferences.defaultTerminalDock,
     ],
+  )
+  // The person's own keys, set in Settings › Shortcuts, replace the defaults everywhere a key is matched or shown.
+  const [shortcutOverrides] = useShortcutOverrides()
+  const commands = useMemo(
+    () => applyShortcutOverrides(builtCommands, shortcutOverrides),
+    [builtCommands, shortcutOverrides],
   )
   useKeybindings(commands, palette === null && !settingsOpen && !searchingChats)
   useEffect(() => {
@@ -1027,9 +1034,13 @@ function Shell() {
               initialSection={settingsSection}
               initialTarget={settingsTarget}
               initialHost={settingsHost}
-              shortcuts={commands
-                .filter((command) => command.keys)
-                .map((command) => ({ title: command.title, category: command.category, keys: command.keys! }))}
+              shortcuts={commands.map(({ id, title, category, keys, defaultKeys }) => ({
+                id,
+                title,
+                category,
+                keys,
+                defaultKeys,
+              }))}
               onClose={() => setSettingsOpen(false)}
             />
           )}
