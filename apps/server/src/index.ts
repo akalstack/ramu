@@ -139,6 +139,7 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
@@ -848,16 +849,17 @@ const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_D
 const screens = new ThreadScreens(computer, testDeviceScreens)
 const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
-  (name, data) => attachmentStore.add(name, data),
-  (video) => readFileSync(attachmentStore.get(video.id).path),
+  (name, data) => attachmentStore.save(name, data),
+  (video) => readFile(attachmentStore.get(video.id).path),
 )
 /** A run's recording is shown in its thread, also when a helper made it. */
 const recordings = new Recordings({
   changed: (taskId) => send('recording:changed', { taskId }),
-  finished: (ended, result) => {
+  finished: async (ended, result) => {
     try {
+      const recording = await finishedRecordings.save(ended, result)
       const run = agents.get(ended.runId)
-      agents.recordingFinished(run.parentId ?? run.id, finishedRecordings.save(ended, result))
+      agents.recordingFinished(run.parentId ?? run.id, recording)
     } catch {
       // The thread was deleted meanwhile, and its recording with it.
     }
@@ -3507,7 +3509,7 @@ const mcpHttp = createServer(async (req, res) => {
       // An attachment the thread holds is fetched by the device as is; a file in its folder becomes one.
       if (/^[a-f0-9-]{36}$/.test(ref)) return readPicture(found.path, found.name, ref)
       const read = readPicture(found.path, found.name)
-      return { ...read, attachment: attachmentStore.add(found.name, read.bytes).id }
+      return { ...read, attachment: (await attachmentStore.save(found.name, read.bytes)).id }
     },
   )
   registerSettingsTools(server, source.id, settingsChanges)

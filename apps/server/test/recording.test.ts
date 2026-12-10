@@ -226,12 +226,12 @@ it('ends a tab’s recording when its access is refused or control came and went
   }
 })
 
-it('keeps a video for its thread alone, and says why one could not be made', () => {
+it('keeps a video for its thread alone, and says why one could not be made', async () => {
   const video = { id: 'file', name: '', size: 1, mimeType: 'video/mp4', path: '/v' }
   const names: string[] = []
   const kept = new FinishedRecordings(
-    (name) => (names.push(name), video),
-    () => Buffer.from('mp4'),
+    async (name) => (names.push(name), video),
+    async () => Buffer.from('mp4'),
   )
   const ended = {
     id: 'r',
@@ -242,15 +242,15 @@ it('keeps a video for its thread alone, and says why one could not be made', () 
     endedBy: 'person',
   } as const
   const made = { ...ended, frames: 2, seconds: 1, averageFps: 2, peakFps: 2, times: [0, 5] }
-  expect(kept.save(ended, { ...made, video: { data: Buffer.from('x'), type: 'mp4' } })).toMatchObject({
+  expect(await kept.save(ended, { ...made, video: { data: Buffer.from('x'), type: 'mp4' } })).toMatchObject({
     video,
     frames: 2,
     endedBy: 'person',
   })
   expect(names).toEqual(['My Page one.mp4'])
-  expect(kept.get('thread', 'r').times).toEqual([0, 5])
-  expect(() => kept.get('another', 'r')).toThrow(/no longer has/)
-  expect(kept.save(ended, new Error('No picture arrived.'))).toMatchObject({
+  expect((await kept.get('thread', 'r')).times).toEqual([0, 5])
+  await expect(kept.get('another', 'r')).rejects.toThrow(/no longer has/)
+  expect(await kept.save(ended, new Error('No picture arrived.'))).toMatchObject({
     error: 'No picture arrived.',
     frames: 0,
   })

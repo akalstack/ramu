@@ -62,7 +62,7 @@ export class Recordings {
       /** A recording started or ended, so its thread shows or hides it. */
       changed(threadId: string): void
       /** One that ended any way, with its video or why it has none. Nothing else keeps it. */
-      finished(recording: EndedRecording, result: FinishedRecording | Error): void
+      finished(recording: EndedRecording, result: FinishedRecording | Error): void | Promise<void>
       now?: () => number
       limits?: typeof LIMITS
       encode?: { h264: typeof h264Video; jpeg: typeof jpegVideo }

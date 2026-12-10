@@ -22,12 +22,18 @@ export class FinishedRecordings {
   private readonly kept = new Map<string, { threadId: string; times: number[]; video: Attachment }>()
 
   constructor(
-    private readonly add: (name: string, data: Buffer) => Attachment,
-    private readonly read: (video: Attachment) => Buffer,
+    private readonly add: (name: string, data: Buffer) => Promise<Attachment>,
+    private readonly read: (video: Attachment) => Promise<Buffer>,
   ) {}
 
-  /** Keeps the video and describes the recording for its thread, or says why it has none. */
-  save({ threadId, id, name, kind, endedBy }: EndedRecording, result: FinishedRecording | Error): ThreadRecording {
+  /**
+   * Keeps the video and describes the recording for its thread, or says why it has none. A video runs to megabytes, so
+   * it is written without holding up the host's other threads.
+   */
+  async save(
+    { threadId, id, name, kind, endedBy }: EndedRecording,
+    result: FinishedRecording | Error,
+  ): Promise<ThreadRecording> {
     const about = { id, name, kind, endedBy, seconds: 0, frames: 0, averageFps: 0, peakFps: 0 }
     if (result instanceof Error) return { ...about, error: result.message }
     const { seconds, frames, averageFps, peakFps } = result
@@ -38,7 +44,7 @@ export class FinishedRecordings {
           .replace(/[^\p{L}\p{N}._-]+/gu, ' ')
           .trim()
           .slice(0, 80) || 'Recording'
-      const video = this.add(`${file}.${result.video.type}`, result.video.data)
+      const video = await this.add(`${file}.${result.video.type}`, result.video.data)
       this.kept.set(id, { threadId, times: result.times, video })
       for (const old of [...this.kept.keys()].slice(0, -KEPT)) this.kept.delete(old)
       return { ...measured, video }
@@ -47,10 +53,10 @@ export class FinishedRecordings {
     }
   }
 
-  get(threadId: string, id: string) {
+  async get(threadId: string, id: string) {
     const entry = this.kept.get(id)
     if (entry?.threadId !== threadId) throw new Error('This thread no longer has that recording to look at.')
-    return { times: entry.times, video: this.read(entry.video) }
+    return { times: entry.times, video: await this.read(entry.video) }
   }
 }
 
@@ -229,7 +235,7 @@ export function registerRecordingTools(
     },
     async ({ recordingId, fromMs, toMs, pictures }) => {
       try {
-        const { times, video } = finished.get(run().taskId, recordingId)
+        const { times, video } = await finished.get(run().taskId, recordingId)
         const seen = await look(times, video, fromMs, toMs, pictures)
         return { content: [...result({ recordingId, pictureTimesMs: seen.at }).content, ...seen.content] }
       } catch (error) {
