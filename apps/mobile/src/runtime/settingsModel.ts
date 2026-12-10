@@ -62,11 +62,11 @@ const menuSection = (id: SettingsSection, group: SettingsGroup, label: Text) => 
 
 /** `host` pages edit the selected computer's shared preferences; `phone` pages only touch this device. */
 export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; scope: 'host' | 'phone'; label: Text }[] =
-  SETTINGS_MENU.filter((entry) => entry.phone).flatMap((entry) =>
-    // The phone's Ramu account sits with the accounts and providers it signs in to.
-    entry.id === 'providers'
-      ? [menuSection(entry.id, entry.group, text(entry.label)), menuSection('account', 'You', text('Ramu account'))]
-      : [menuSection(entry.id, entry.group, text(entry.label))],
+  SETTINGS_MENU.filter((entry) => entry.phone).map((entry) =>
+    // The phone's Ramu account stands where the desktop keeps Accounts; provider logins are signed in on the host.
+    entry.id === 'accounts'
+      ? menuSection('account', 'You', text('Ramu account'))
+      : menuSection(entry.id, entry.group, text(entry.label)),
   )
 
 /** The desktop sections the phone leaves to the host, named once under the menu. */

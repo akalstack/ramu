@@ -1,13 +1,3 @@
-import type { Task } from '@ramu/shared/types'
-
-/** Pinned chats lead their list (most recently pinned first); the rest follow by recent activity. */
-export const pinnedFirst = (a: Task, b: Task) =>
-  (a.pinnedAt ? 1 : 0) !== (b.pinnedAt ? 1 : 0)
-    ? (b.pinnedAt ? 1 : 0) - (a.pinnedAt ? 1 : 0)
-    : a.pinnedAt && b.pinnedAt
-      ? b.pinnedAt - a.pinnedAt
-      : b.lastActiveAt - a.lastActiveAt
-
 /** Shared look of the small ghost icon buttons in section heads and rows. */
 export const ICON_BUTTON_CLASS =
   'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'

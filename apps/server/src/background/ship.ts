@@ -215,6 +215,8 @@ export interface ShipHost {
   archiveDelivered?(taskId: string): Promise<void>
   /** Moves a thread to Done, or opens it again, as the person's Mark done does. */
   markDone?(taskId: string, done: boolean): Promise<void>
+  /** Whether a thread hands its finished work to the thread that started it instead of being delivered by itself. */
+  handsOff?(taskId: string): boolean
   /** Runs one of the project's checks in a checkout, within `timeoutMs` when given. */
   runCheck?(cwd: string, command: string, timeoutMs?: number): Promise<CheckRun>
   /** The lander's own worktree for a repository, kept between batches. */
@@ -423,6 +425,7 @@ export class ShipService implements ShipRounds {
     }
     const saved = this.choice(projectId)
     if (!saved.decided || !shipOptions(saved.options).autoShip) return null
+    if (this.host.handsOff?.(taskId)) return HANDOFF_INSTRUCTIONS
     const line = saved.finishLine ?? null
     return [
       'Delivery: this project ships every finished thread. When your goal is verified, Ramu delivers the work itself' +
@@ -768,7 +771,8 @@ export class ShipService implements ShipRounds {
 
   /**
    * A thread's goal was verified. In a project that ships every finished thread, Ramu delivers its work now: to main
-   * through the line, or along the pull request steps. A thread with nothing to deliver, or already shipping, is left.
+   * through the line, or along the pull request steps. A thread with nothing to deliver, already shipping, or handing its
+   * work to the thread that started it, is left.
    */
   async goalCompleted(sessionId: string): Promise<void> {
     let session
@@ -786,6 +790,9 @@ export class ShipService implements ShipRounds {
     }
     const saved = this.choice(projectId)
     if (!saved.decided || !shipOptions(saved.options).autoShip) return
+    // A thread another thread started hands its work back: that thread delivers it, combines it with its other parts
+    // into one branch or pull request, or leaves it for the person.
+    if (this.host.handsOff?.(session.taskId)) return
     const checkouts = this.checkouts(sessionId)
     const work = await Promise.all(
       checkouts.map((binding) =>
@@ -1876,6 +1883,10 @@ function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishL
     'Approving, and anything not named above as running on its own, waits for the person. When you are done or blocked, say so in one line.',
   ].join('\n')
 }
+
+/** What a thread that another thread started is told about delivery: its work goes back to that thread. */
+const HANDOFF_INSTRUCTIONS =
+  'Delivery: another thread started this one, so Ramu does not deliver it by itself. When your goal is verified, end your turn with your work committed on this branch; your report hands it to the thread that started you, which delivers it, combines it with its other parts into one branch or pull request, or leaves it for the person. Never merge, push to the default branch or open a pull request by hand unless the person or that thread asks you to.'
 
 /** What a thread reruns after bringing its branch up to date with main; the lander runs the full suite. */
 const AFTER_UPDATE =

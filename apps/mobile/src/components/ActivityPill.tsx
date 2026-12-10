@@ -61,7 +61,7 @@ export function ActivityPill({
         justifyContent: 'center',
         paddingLeft: iconOnly ? 7 : space.s + 2,
         paddingRight: trailing ? 0 : iconOnly ? 7 : space.s + 2,
-        borderRadius: radius.chip,
+        borderRadius: radius.full,
         backgroundColor: pressed && onPress ? c.pressed : c.fill,
         overflow: 'hidden',
       })}

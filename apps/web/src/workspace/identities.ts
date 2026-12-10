@@ -7,12 +7,7 @@ import { invokerFor, ramu } from '../ipc'
 const snapshots = new Map<string, IdentitySnapshot | null>()
 const listeners = new Set<() => void>()
 const loading = new Map<string, Promise<void>>()
-/** Moves on every change, so a view reading several hosts redraws when any of them changes. */
-let version = 0
-const emit = () => {
-  version++
-  listeners.forEach((listener) => listener())
-}
+const emit = () => listeners.forEach((listener) => listener())
 
 function load(hostId: string) {
   const pending = loading.get(hostId)
@@ -75,19 +70,6 @@ export function useIdentities(hostId: string): IdentitySnapshot | null {
     return refreshWhileShown(hostId)
   }, [hostId])
   return snapshot
-}
-
-/** Several hosts' identities at once, for lists across hosts: each host's snapshot, or null before it is read. */
-export function useHostsIdentities(hostIds: string[]): (hostId: string) => IdentitySnapshot | null {
-  useSyncExternalStore(subscribe, () => version)
-  const key = hostIds.join('\n')
-  useEffect(() => {
-    const ids = key ? key.split('\n') : []
-    for (const hostId of ids) if (!snapshots.has(hostId)) void load(hostId)
-    const stops = ids.map(refreshWhileShown)
-    return () => stops.forEach((stop) => stop())
-  }, [key])
-  return (hostId) => snapshots.get(hostId) ?? null
 }
 
 /** A project's identity, shown only once the host has two or more: with one, nothing new appears. */

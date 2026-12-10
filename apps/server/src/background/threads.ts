@@ -1663,12 +1663,22 @@ ${ORCHESTRATOR_DECISIONS}`,
       'branches_combine',
       {
         description:
-          "Ship several threads' work together: starts one thread in their project that merges their branches, in the order given, onto the default branch freshly fetched, resolves conflicts that are only mechanical, runs the project's committed test and build commands, and reports back here with the conflicts it could not resolve. Each thread must have its own worktree branch in the same project and must have stopped. The combined thread does not push or open a pull request unless push or pullRequest says the person asked for it. The person may be asked to approve the start.",
+          "Ship several threads' work together: starts one thread in their project that merges their branches, in the order given, onto the default branch freshly fetched, resolves conflicts that are only mechanical, runs the project's committed test and build commands, and reports back here with the conflicts it could not resolve. Each thread must have its own worktree branch in the same project and must have stopped. The combined thread does not push or open a pull request unless push or pullRequest says the person asked for it, or the threads are ones this thread started and their project ships every finished thread: then pass the project's way, push for one that lands on main and pullRequest for one that ships through pull requests. The person may be asked to approve the start.",
         inputSchema: {
           threadIds: z.array(z.string().min(1).max(100)).min(2).max(MAX_THREADS_PER_CALL),
           title: z.string().min(1).max(200).optional(),
-          push: z.boolean().optional().describe('The person asked for the combined branch to be pushed.'),
-          pullRequest: z.boolean().optional().describe('The person asked for a pull request of the combined branch.'),
+          push: z
+            .boolean()
+            .optional()
+            .describe(
+              'The person asked for the combined branch to be pushed, or the project lands every finished thread.',
+            ),
+          pullRequest: z
+            .boolean()
+            .optional()
+            .describe(
+              'The person asked for a pull request of the combined branch, or the project ships every finished thread through pull requests.',
+            ),
           requestId: REQUEST_ID,
         },
       },
@@ -2255,7 +2265,9 @@ ${ORCHESTRATOR_DECISIONS}`,
         }
       if (hold === 'undelivered')
         throw new Error(
-          'Not marked done: this project lands work on main through Deliver, and this thread’s branch has work main does not have yet. Pushing its own branch does not deliver it. End your turn: Ramu delivers it when its goal is verified, or call thread_deliver if the person asked to deliver it; it moves to Done once it lands.',
+          this.handsOff(task.id)
+            ? 'Not marked done: this project lands work on main through Deliver, and this thread’s branch has work main does not have yet. Pushing its own branch does not deliver it. End your turn with your work committed: the thread that started this one delivers it, combines it with its other parts or leaves it for the person; it moves to Done once it lands.'
+            : 'Not marked done: this project lands work on main through Deliver, and this thread’s branch has work main does not have yet. Pushing its own branch does not deliver it. End your turn: Ramu delivers it when its goal is verified, or call thread_deliver if the person asked to deliver it; it moves to Done once it lands.',
         )
       this.afterTurn(caller.id, task.id, true)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
@@ -4898,6 +4910,17 @@ ${ORCHESTRATOR_DECISIONS}`,
     return !started && !routine
   }
 
+  /**
+   * Whether a thread hands its finished work to the thread that started it rather than being delivered by itself: it
+   * reports back to a starter that is still there. A thread started with reportBack false is the person's own work, and
+   * one whose starter is archived or deleted has nobody to hand it to.
+   */
+  handsOff(taskId: string): boolean {
+    const link = this.db.prepare('SELECT source_task_id FROM thread_links WHERE target_task_id = ?').get(taskId) as
+      { source_task_id: string | null } | undefined
+    return !!link?.source_task_id && link.source_task_id !== taskId && !this.gone(link.source_task_id)
+  }
+
   private depthOf(taskId: string): number {
     const row = this.db.prepare('SELECT depth FROM thread_links WHERE target_task_id = ?').get(taskId) as
       { depth: number } | undefined
@@ -5741,6 +5764,12 @@ ${ORCHESTRATOR_DECISIONS}`,
         }.`,
         outcome.error && outcome.error !== NOT_STARTED ? said : '',
         deliveryLine(delivery),
+        // Ramu does not deliver a thread that reports back, so its finished work waits on this thread.
+        outcome.status === 'completed' &&
+        (delivery.delivery === 'local' || delivery.delivery === 'pushed') &&
+        summary.lifecycle?.state !== 'delivered'
+          ? HANDOFF
+          : '',
         completion,
         latest ? `Its latest message:\n${latest}` : '',
         outcome.status === 'needs-input' ? this.questionsLine(row.targetTaskId) : '',
@@ -6164,6 +6193,10 @@ function deliveryLine({ branch, commit, pushed, landed, checks, delivery }: Deli
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')}.` : ''
 }
+
+/** What a starter reads when a thread it started finished with work that has not landed. */
+const HANDOFF =
+  'Its work is handed to you, not delivered: Ramu leaves a thread that reports back for the thread that started it to deliver. Deliver it with thread_deliver, combine it with your other started threads into one branch or one pull request with branches_combine (pullRequest when the project ships through pull requests), or leave it for the person. Deliver only when the person asked or the project ships every finished thread.'
 
 const REPORTS: Record<ThreadReportOutcome, string> = {
   completed: 'it finished',

@@ -39,7 +39,7 @@ export function AccountSignIn({ onError }: { onError(message: string): void }) {
               {user.name || user.email}
             </>
           }
-          help={t('Signed in to your Ramu account. Turn on backups in Settings › Accounts and providers.')}
+          help={t('Signed in to your Ramu account. Turn on backups in Settings › Accounts.')}
         />
         <Row
           title={t('Let my signed-in devices connect')}

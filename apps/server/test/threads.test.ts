@@ -1537,6 +1537,8 @@ describe('related threads', () => {
       delivery: 'local',
     })
     expect(submitted[0]!.text).toMatch(/commit [0-9a-f]{12}, not pushed/)
+    // Ramu does not deliver it, so the report hands the work to the thread that started it.
+    expect(submitted[0]!.text).toContain('Its work is handed to you, not delivered')
   })
 
   it('reports each check with its result, short name, exit code and time', async () => {

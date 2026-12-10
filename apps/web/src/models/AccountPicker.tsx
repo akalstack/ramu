@@ -113,7 +113,7 @@ export function AccountList({
     {
       key: 'settings',
       label: t('Manage logins…'),
-      onSelect: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } })),
+      onSelect: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'accounts' } })),
     },
   ]
   return (

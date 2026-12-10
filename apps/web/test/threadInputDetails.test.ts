@@ -101,7 +101,7 @@ it('opens the exact forwarded request through the displayed host workspace witho
 it('shows approval, bounded request context and helper origin in the existing thread card', () => {
   const markup = render()
   expect(markup).toContain('Approval needed')
-  expect(markup).toContain('4 input requests')
+  expect(markup).not.toContain('4 input requests')
   expect(markup).toContain('Run build')
   expect(markup).toContain('From Builder')
   expect(state.queries[0]!.queryKey).toContain('host-a')

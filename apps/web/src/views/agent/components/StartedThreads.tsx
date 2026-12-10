@@ -524,9 +524,7 @@ function ThreadReportRow({
           ))}
           {message && (
             <CardFold folded={longMessage && !open} data-report-message="">
-              <MarkdownText density="compact" className="msg assistant pt-1 text-foreground">
-                {message}
-              </MarkdownText>
+              <MarkdownText className="msg assistant pt-1 text-foreground">{message}</MarkdownText>
             </CardFold>
           )}
           {pictures.length > 0 && (
@@ -716,9 +714,7 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
       {detail && (
         <CardBody>
           <CardFold folded={long && !open}>
-            <MarkdownText density="compact" className="msg assistant text-foreground">
-              {detail}
-            </MarkdownText>
+            <MarkdownText className="msg assistant text-foreground">{detail}</MarkdownText>
           </CardFold>
         </CardBody>
       )}

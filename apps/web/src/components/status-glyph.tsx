@@ -7,7 +7,8 @@ import { t, useLanguage } from '../i18n'
  *
  * `<StatusGlyph status="running" | "needs-you" | "failed" | "done" | "idle" size? label? className? />`
  *
- * - running: a violet dot with a slow breathing halo, the only looping animation; Reduce Motion stills the halo.
+ * - running: a violet dot with a slow breathing halo, the only looping animation; Reduce Motion stills the halo. Goal
+ *   work rings the dot, the goal's target.
  * - needs-you: an amber dot with a halo. failed: a red dot. done: a green check. idle: a hollow grey circle.
  *
  * Colour always comes with shape. Every state draws in the same square box, so a row that changes state swaps the glyph
@@ -19,8 +20,11 @@ export function StatusGlyph({
   size = 14,
   label,
   className,
+  goal,
 }: {
   status: StatusKind
+  /** A running thread that works toward a goal: a ring around the breathing dot, so goal work reads apart at a glance. */
+  goal?: boolean
   size?: number
   label?: string | null
   className?: string
@@ -44,7 +48,13 @@ export function StatusGlyph({
         aria-hidden="true"
         focusable="false"
       >
-        {status === 'running' ? (
+        {status === 'running' && goal ? (
+          <>
+            <circle cx="7" cy="7" r="6" fill="none" stroke="var(--run)" strokeWidth="1.4" />
+            <circle className="status-glyph-pulse" cx="7" cy="7" r="4" fill="var(--run)" />
+            <circle cx="7" cy="7" r="2.2" fill="var(--run)" />
+          </>
+        ) : status === 'running' ? (
           <>
             {/* A steady violet dot that breathes, not a spinner: a thread at work is alive, not loading. */}
             <circle className="status-glyph-pulse" cx="7" cy="7" r="6" fill="var(--run)" />

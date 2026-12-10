@@ -128,7 +128,7 @@ export function Palette({
       settingsSource(
         (section, title) =>
           window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section, target: title } })),
-        () => showThreads({ status: 'archived' }),
+        () => showThreads({ archived: true }),
       ),
       actionsSource(commands, remember),
     ]

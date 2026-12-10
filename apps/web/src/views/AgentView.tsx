@@ -68,7 +68,7 @@ import { createDraftState, useDraftSelector } from '../composer/draftState'
 import { DraftComposer, DraftPersistence, type DrawnDraft } from '../composer/DraftComposer'
 import { useHost } from '../workspace/HostProvider'
 import { RunCommandProvider } from '../chat/runCommand'
-import { outbox, useOutbox } from '../composer/outbox'
+import { outbox, useOutbox, type OutboxItem } from '../composer/outbox'
 import { sendToThread } from '../composer/sendToThread'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
@@ -656,6 +656,26 @@ export const AgentView = memo(function AgentView({
     useDelayedStatus(view.sessionId, syncing && !hydrating && !hostOffline && turns.length > 0 ? 'syncing' : null) !==
     null
   const pending = useOutbox(view.sessionId, host.id)
+  // A message queued behind a running turn goes straight to the queue it will sit in, instead of showing as the next
+  // turn and jumping into the tray when the host's copy arrives.
+  const queueing = busyAgent
+    ? shownSubmissions.filter((item) => item.state !== 'failed' && item.payload.mode === 'queue')
+    : []
+  const transcriptSubmissions = queueing.length
+    ? shownSubmissions.filter((item) => !queueing.includes(item))
+    : shownSubmissions
+  const trayPending: OutboxItem[] = [
+    ...queueing.map((item) => ({
+      id: item.id,
+      sessionId: view.sessionId,
+      text: item.text,
+      attachments: item.attachments,
+      context: item.payload.context,
+      createdAt: item.sentAt,
+      state: 'sending' as const,
+    })),
+    ...pending,
+  ]
   const supportsSteering = !!session
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
@@ -1145,7 +1165,7 @@ export const AgentView = memo(function AgentView({
           turn={turn}
           // A message just sent after a finished turn already starts the next one: until the host's copy arrives, the
           // thread turning busy must not read as this turn resuming.
-          isLast={ti === pageTurns.length - 1 && !(shownSubmissions.length > 0 && turn.ended)}
+          isLast={ti === pageTurns.length - 1 && !(transcriptSubmissions.length > 0 && turn.ended)}
           dateSeparator={pageTurnDate(turnDates, hiddenTurns, ti)}
           dateNow={dateNow}
           reviews={turnReviews.get(turn.key)}
@@ -1212,7 +1232,7 @@ export const AgentView = memo(function AgentView({
         />
       ),
     })),
-    ...shownSubmissions.map((item, index) => {
+    ...transcriptSubmissions.map((item, index) => {
       // Laid out as the turn it becomes, day separator included, so the host's copy lands in the same place instead of
       // pushing it down.
       const date = index === 0 ? nextTurnDate(turns, item.sentAt) : undefined
@@ -1519,7 +1539,7 @@ export const AgentView = memo(function AgentView({
                   liveGoal ||
                   followUps.length > 0 ||
                   trayQueued.length > 0 ||
-                  pending.length > 0 ||
+                  trayPending.length > 0 ||
                   (!!session && trayAgents.length > 0) ||
                   dockQuestions.length > 0 ? (
                     <ComposerTray className="chat-tray">
@@ -1579,12 +1599,12 @@ export const AgentView = memo(function AgentView({
                             onStop={stopCommand}
                           />
                         )}
-                        {(trayQueued.length > 0 || pending.length > 0) && (
+                        {(trayQueued.length > 0 || trayPending.length > 0) && (
                           <QueuedMessages
                             sessionId={view.sessionId}
                             queued={trayQueued}
                             readOnly={viewOnly}
-                            pending={pending}
+                            pending={trayPending}
                             paused={queuePaused}
                             hostName={hostName}
                             hostOffline={hostOffline}
@@ -1629,6 +1649,7 @@ export const AgentView = memo(function AgentView({
                         draft={draft}
                         attachments={attachments}
                         onAttachmentsChange={setAttachments}
+                        attachmentsDraft={{ key: `files:${view.sessionId}`, host: host.id }}
                         stop={{
                           // Unreachable, the host can neither stop nor resume: a message to it can still be written.
                           active: live && busyAgent && !hostOffline,

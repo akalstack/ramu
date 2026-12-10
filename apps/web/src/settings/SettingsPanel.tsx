@@ -280,14 +280,17 @@ export function SettingsPanel({
                   section={page}
                   onOpen={(section, title) => (title ? openAt(section, title) : setPage(section))}
                 />
-                {page === 'providers' && (
+                {page === 'accounts' && (
                   <>
                     <AccountSettings />
                     {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
                     {scope.primaryId === scope.currentId && <SettingsTransfer />}
-                    <SettingsGroupTitle>{t('Providers')}</SettingsGroupTitle>
-                    <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} />
+                    <SettingsGroupTitle>{t('Provider logins')}</SettingsGroupTitle>
+                    <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} view="accounts" />
                   </>
+                )}
+                {page === 'providers' && (
+                  <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} view="providers" />
                 )}
                 {page === 'remote' && <DevicesAccessSettings {...draftProps} />}
                 {page === 'agent-setup' && <AccessSettings {...draftProps} />}

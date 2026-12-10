@@ -52,9 +52,10 @@ export interface PlaceCounts {
 }
 
 /**
- * The sidebar: a rail of icons down the window's left edge (Ramu's mark with New thread and Search under it, Ramu's
- * places and the hosts footer), and beside it the person's threads, each host's under it. Nothing in it changes with the
- * place on screen; each place's own lists and filters are in its page. Folded, only the rail stays.
+ * The sidebar: a rail of icons down the window's left edge (Ramu's places and the hosts footer), and beside it Ramu's
+ * mark with Search and New thread over the person's threads, one list across every host. Nothing in it changes with the
+ * place on screen; each place's own lists and filters are in its page. Folded, only the rail stays, and it takes the
+ * mark, Search and New thread at its top.
  */
 export function AppSidebar({
   collapsed,
@@ -83,7 +84,7 @@ export function AppSidebar({
   return (
     <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
       <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
-        <RailTop onNewThread={onNewThread} onSearch={onSearch} />
+        {collapsed && <RailTop onNewThread={onNewThread} onSearch={onSearch} />}
         <PlaceIcons places={RAIL_SECTIONS} label={t('Places')} current={current} counts={counts} onPlace={onPlace} />
         <span className="flex-1" />
         <PlaceIcons places={FOOT_PLACES} label={t('Setup')} current={current} counts={counts} onPlace={onPlace} />
@@ -91,15 +92,69 @@ export function AppSidebar({
       </div>
       {!collapsed && (
         <OverlayScrollArea className="min-h-0 min-w-0 flex-1">
-          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">{threads}</div>
+          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">
+            <ListTop onNewThread={onNewThread} onSearch={onSearch} />
+            {threads}
+          </div>
         </OverlayScrollArea>
       )}
     </nav>
   )
 }
 
+/** The thread list's top: Ramu's mark and name, then Search and New thread, with their shortcuts in their tooltips. */
+function ListTop({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {
+  useLanguage()
+  const search = `${t('Search')} (${formatKeys('mod+k')})`
+  const create = `${t('New thread')} (${formatKeys('mod+n')})`
+  return (
+    <div className="flex h-9 flex-none items-center gap-1 pb-1">
+      <span className="flex min-w-0 flex-1 items-center gap-2 px-1.5" role="img" aria-label="Ramu">
+        <RamuMark size={16} />
+        <span className="truncate text-control font-semibold text-foreground" aria-hidden="true">
+          Ramu
+        </span>
+      </span>
+      <ListTopButton label={search} onClick={onSearch}>
+        <Search size={15} strokeWidth={1.6} />
+      </ListTopButton>
+      <ListTopButton label={create} onClick={onNewThread} className="sidebar-new-thread">
+        <SquarePen size={15} strokeWidth={1.6} />
+      </ListTopButton>
+    </div>
+  )
+}
+
+function ListTopButton({
+  label,
+  onClick,
+  className,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={cn(
+        'size-[30px] flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
+        className,
+      )}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+}
+
 /**
- * The rail's top: Ramu's mark, then New thread and Search, the two ways to start from anywhere, with their shortcuts in
+ * The folded rail's top: Ramu's mark, then New thread and Search, the two ways to start from anywhere, with their shortcuts in
  * their tooltips.
  */
 function RailTop({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {

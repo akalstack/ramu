@@ -3,7 +3,7 @@ import { Platform, ScrollView, UIManager, View, type StyleProp, type ViewStyle }
 import RNCMaskedView from '@react-native-masked-view/masked-view'
 
 // Its class typing predates React 19's JSX types; these are the props it takes.
-const MaskedView = RNCMaskedView as unknown as ComponentType<{ maskElement: ReactElement; children: ReactNode }>
+export const MaskedView = RNCMaskedView as unknown as ComponentType<{ maskElement: ReactElement; children: ReactNode }>
 import { rowOverflow } from '../runtime/rowOverflow'
 import { useTheme } from '../theme'
 import { ChromeScroll } from './Screen'
@@ -15,7 +15,7 @@ const FADE = 28
  * Whether this app binary can mask a view. The row then fades its own pills out, which reads right over any surface,
  * the message box's glass included; without it a strip of the window's colour is laid over the edge instead.
  */
-const canMask = (() => {
+export const canMask = (() => {
   if (Platform.OS === 'web') return false
   try {
     return UIManager.hasViewManagerConfig('RNCMaskedView')
@@ -24,7 +24,7 @@ const canMask = (() => {
   }
 })()
 
-const gradientStyle = (gradient: string): ViewStyle =>
+export const gradientStyle = (gradient: string): ViewStyle =>
   Platform.OS === 'web'
     ? ({ backgroundImage: gradient } as ViewStyle)
     : ({ experimental_backgroundImage: gradient } as ViewStyle)

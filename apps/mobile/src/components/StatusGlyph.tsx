@@ -38,11 +38,11 @@ const breath = sharedLoop((value) => {
 })
 
 /** A steady dot (r 3.6 of 14) in a halo (r 6) whose opacity and scale breathe, on the UI thread. */
-function RunningDot({ size, color }: { size: number; color: string }) {
+function RunningDot({ size, color, goal }: { size: number; color: string; goal?: boolean }) {
   const reduced = useReducedMotion()
   const covered = useScreenCovered()
   breath.useRunning(!reduced && !covered)
-  const halo = (size * 12) / 14
+  const halo = (size * (goal ? 8 : 12)) / 14
   const breathing = useAnimatedStyle(() => {
     const t = reduced ? 1 : breath.value.value
     return { opacity: reduced ? 0.16 : 0.08 + 0.18 * t, transform: [{ scale: reduced ? 1 : 0.62 + 0.38 * t }] }
@@ -56,7 +56,14 @@ function RunningDot({ size, color }: { size: number; color: string }) {
         ]}
       />
       <Svg width={size} height={size} viewBox="0 0 14 14">
-        <Circle cx={7} cy={7} r={3.6} fill={color} />
+        {goal ? (
+          <>
+            <Circle cx={7} cy={7} r={6} stroke={color} strokeWidth={1.4} fill="none" />
+            <Circle cx={7} cy={7} r={2.2} fill={color} />
+          </>
+        ) : (
+          <Circle cx={7} cy={7} r={3.6} fill={color} />
+        )}
       </Svg>
     </View>
   )
@@ -66,8 +73,11 @@ export function StatusGlyph({
   status,
   size = 14,
   label,
+  goal,
 }: {
   status: StatusKind
+  /** A running thread that works toward a goal: a ring around the breathing dot, its goal's target, as on the desktop. */
+  goal?: boolean
   size?: number
   label?: string | null
 }) {
@@ -83,7 +93,7 @@ export function StatusGlyph({
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
     >
       {status === 'running' ? (
-        <RunningDot size={size} color={color} />
+        <RunningDot size={size} color={color} goal={goal} />
       ) : (
         <Svg width={size} height={size} viewBox="0 0 14 14">
           {status === 'needs-you' ? (

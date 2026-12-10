@@ -54,6 +54,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   routines: CalendarClock,
   identities: UsersRound,
   account: CircleUserRound,
+  accounts: CircleUserRound,
   workflows: Sparkles,
   memory: Brain,
   system: Laptop,

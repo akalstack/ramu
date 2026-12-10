@@ -163,7 +163,7 @@ export const ChatRow = memo(function ChatRow({
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
   const tone = status ? toneOf(status.kind) : 'text2'
-  // Where it stands, as a coloured word at the end of the title line before its age; a thread that finished and was
+  // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   const word = chat.pending
     ? say('Waiting to send')
@@ -231,8 +231,14 @@ export const ChatRow = memo(function ChatRow({
             removes: true,
           },
         ]
+  // Where it stands goes at the end of the last line, beside its agents, so the title keeps the width of its line.
   const badges = (
     <>
+      {word ? (
+        <T size={font.caption} weight="500" tone={wordTone} numberOfLines={1} style={{ flexShrink: 0 }}>
+          {word}
+        </T>
+      ) : null}
       {/* The pull request's shape and number, its stage in the glyph's colour and the spoken label. */}
       {pr ? (
         <View
@@ -373,16 +379,15 @@ export const ChatRow = memo(function ChatRow({
                 <Sparkles size={12} color={c.text2} accessibilityLabel={say('Naming thread')} />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              {/* The thread's mark, as in the desktop sidebar, then where it stands as a word just before its time. */}
+              {/* The thread's mark, as in the desktop sidebar, just before its time. */}
               {chat.pending ? (
                 <Clock size={13} color={c.text2} />
               ) : status ? (
-                <StatusGlyph status={statusKind(status)} label={fullText!} />
-              ) : null}
-              {word ? (
-                <T size={font.caption} weight="500" tone={wordTone} numberOfLines={1} style={{ flexShrink: 0 }}>
-                  {word}
-                </T>
+                <StatusGlyph
+                  status={statusKind(status)}
+                  goal={status.kind === 'goal' || status.kind === 'verifying'}
+                  label={fullText!}
+                />
               ) : null}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
               {chat.pending ? null : working && online ? (
@@ -411,7 +416,8 @@ export const ChatRow = memo(function ChatRow({
                         />
                       ) : undefined
                     }
-                    grow
+                    // The project is read first, so it keeps its name and the branch after it is shortened instead.
+                    max="45%"
                   >
                     {projectName ?? say('No project')}
                   </Fact>,

@@ -10,6 +10,23 @@ import { useSay, useT, fill } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Button, Sheet, T } from './ui'
 
+/** Asks before a host paired over an encrypted route moves to the plain local network; resolves with the answer. */
+export function confirmPlainLan(say: ReturnType<typeof useSay>, name: string): Promise<boolean> {
+  return new Promise((resolve) =>
+    Alert.alert(
+      say('Use the local network for {0}?', { 0: name }),
+      say(
+        'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
+      ),
+      [
+        { text: say('Cancel'), style: 'cancel', onPress: () => resolve(false) },
+        { text: say('Use local network'), onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  )
+}
+
 /** Device-local recovery; the pairing credential and drafts stay bound to the same verified host. */
 export function HostAddressSheet({ computer, onClose }: { computer: Computer; onClose: () => void }) {
   const { c } = useTheme()
@@ -32,10 +49,13 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
     unreachable: t.nearbyUnreachable,
     mismatch: fill(t.nearbyMismatch, computer.name),
     unsupported: fill(t.nearbyUnsupported, computer.name),
-    insecure: fill(t.nearbyInsecure, computer.name),
   }
-  const apply = async (target = address, allowPlain = false) => {
+  const apply = async (target = address, allowPlain = false): Promise<void> => {
     if (pending.current || !target.trim()) return
+    // Leaving an encrypted route for the plain local network asks first, once for this host; nothing is checked before.
+    const plain = /^http:\/\//i.test(target.trim()) || !/^[a-z]+:\/\//i.test(target.trim())
+    if (!allowPlain && !computer.plainLan && routeEncrypted(computer.address) && plain && !routeEncrypted(target.trim()))
+      return (await confirmPlainLan(say, computer.name)) && mounted.current ? apply(target, true) : undefined
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
@@ -46,6 +66,12 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
       if (result === 'moved' || result === 'unchanged') {
         if (result === 'unchanged' && computer.status !== 'online') retry(computer.id)
         onClose()
+      } else if (result === 'insecure' && !allowPlain) {
+        // Leaving an encrypted route for the plain local network asks once for this host, then switches.
+        if ((await confirmPlainLan(say, computer.name)) && mounted.current && !controller.signal.aborted) {
+          pending.current = null
+          return await apply(target, true)
+        }
       } else setError(messages[result] ?? t.nearbyUnreachable)
     } catch (failure) {
       if (mounted.current && !controller.signal.aborted)
@@ -54,20 +80,6 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
       pending.current = null
       if (mounted.current) setBusy(false)
     }
-  }
-  /** Manual switches to plain HTTP explain the network exposure before changing the route. */
-  const choose = (target: string) => {
-    if (!routeEncrypted(computer.address) || routeEncrypted(target) || computer.plainLan) return void apply(target)
-    Alert.alert(
-      say('Use the local network for {0}?', { 0: computer.name }),
-      say(
-        'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-      ),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        { text: say('Use local network'), onPress: () => void apply(target, true) },
-      ],
-    )
   }
   const automatic = computer.routeMode !== 'manual'
   const routes = learnedRoutes([computer.address, ...(computer.routes ?? [])]).sort(
@@ -137,7 +149,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
             onPress={() => {
               setAddress(route)
               setError(null)
-              choose(route)
+              void apply(route)
             }}
             style={{
               minHeight: 52,

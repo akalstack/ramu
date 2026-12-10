@@ -10,7 +10,7 @@ it('opens the page that owns each moved setting in one step', () => {
   expect(first('emulator')).toMatchObject({ kind: 'page', section: 'devices' })
   expect(first('environment')).toMatchObject({ kind: 'page', section: 'agent-setup', title: 'Environment variables' })
   expect(first('fallback')).toMatchObject({ kind: 'page', section: 'models' })
-  expect(first('export settings')).toMatchObject({ kind: 'page', section: 'providers', title: 'Copy settings' })
+  expect(first('export settings')).toMatchObject({ kind: 'page', section: 'accounts', title: 'Copy settings' })
 })
 
 it('finds archived threads as the sidebar view, not a settings page', () => {

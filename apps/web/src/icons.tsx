@@ -149,6 +149,7 @@ import {
   List as BaseList,
   ListCollapse as BaseListCollapse,
   ListEnd as BaseListEnd,
+  ListFilter as BaseListFilter,
   ListOrdered as BaseListOrdered,
   ListTodo as BaseListTodo,
   ListTree as BaseListTree,
@@ -426,6 +427,7 @@ export const Link2 = themed('Link2', BaseLink2)
 export const List = themed('List', BaseList)
 export const ListCollapse = themed('ListCollapse', BaseListCollapse)
 export const ListEnd = themed('ListEnd', BaseListEnd)
+export const ListFilter = themed('ListFilter', BaseListFilter)
 export const ListOrdered = themed('ListOrdered', BaseListOrdered)
 export const ListTodo = themed('ListTodo', BaseListTodo)
 export const ListTree = themed('ListTree', BaseListTree)

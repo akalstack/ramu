@@ -38,7 +38,7 @@ import { Message, MessageContent } from '@/components/ui/message'
 import { UserBubble } from './UserMessage'
 
 const QUOTE_CLASS =
-  'aside-quote m-0 p-[8px_12px] [border-left:2px_solid_var(--line-2)] text-muted-foreground text-control leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] max-h-[160px] overflow-auto'
+  'aside-quote m-0 p-[8px_12px] [border-left:2px_solid_var(--line-2)] text-muted-foreground text-chat leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere] max-h-[160px] overflow-auto'
 
 /**
  * The thread's one side chat, like Claude's /btw: questions about the work that the agent never sees, answered

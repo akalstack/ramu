@@ -28,7 +28,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { FileIcon } from '../editor/FileIcon'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Attachment } from '@ramu/shared/types'
 // Copying, saving and revealing happen on this computer (main process); what is copied or saved comes from the host.
 import { copyText, invoke } from '../ipc'
@@ -195,7 +195,7 @@ function AttachmentPreview({
         </>
       }
     >
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="group/viewer relative flex min-h-0 flex-1 flex-col">
         {content?.image ? (
           <ImageCanvas
             key={file.id}
@@ -256,21 +256,21 @@ function AttachmentPreview({
         )}
         {files.length > 1 &&
           ([-1, 1] as const).map((direction) => (
+            // A slim frosted tab on the edge, quiet until the pointer is over the viewer, so it never sits on the picture.
             <Button
               key={direction}
               data-image-chrome
-              variant="secondary"
-              size="icon"
+              variant="ghost"
               className={cn(
-                'absolute top-1/2 -translate-y-1/2 rounded-full [box-shadow:var(--shadow-float)] disabled:opacity-0',
-                direction < 0 ? 'left-3' : 'right-3',
+                'absolute top-1/2 h-16 w-9 -translate-y-1/2 rounded-(--radius-m) border border-white/10 bg-black/40 p-0 text-white/85 opacity-60 backdrop-blur-md transition-[opacity,background-color] group-hover/viewer:opacity-100 hover:bg-black/60 hover:text-white focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-5',
+                direction < 0 ? 'left-2' : 'right-2',
               )}
               aria-label={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
               title={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
               disabled={!files[index + direction]}
               onClick={() => step(direction)}
             >
-              {direction < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+              {direction < 0 ? <ChevronLeft /> : <ChevronRight />}
             </Button>
           ))}
       </div>
@@ -424,12 +424,15 @@ export function Attachments({
   size = 'normal',
   names = false,
   className,
+  trailing,
 }: {
   files: Attachment[]
   onRemove?: (id: string) => void
   size?: 'normal' | 'small'
   names?: boolean
   className?: string
+  /** Files still on their way, after the attached ones in the same row, so a new one lands at the end. */
+  trailing?: ReactNode
 }) {
   useLanguage()
   const host = useHost()
@@ -459,6 +462,7 @@ export function Attachments({
           }}
         />
       ))}
+      {trailing}
       {index >= 0 && (
         <AttachmentPreview
           files={files}

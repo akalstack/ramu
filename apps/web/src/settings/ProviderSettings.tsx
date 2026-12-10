@@ -43,11 +43,14 @@ export function ProviderSettings({
   value,
   onChange,
   onOpenSection,
+  view,
 }: {
   value: AppPreferences
   onChange: (value: AppPreferences) => void
   /** Opens another Settings page, used by Update Ramu. */
   onOpenSection?: (section: 'about') => void
+  /** Accounts lists each provider's logins; Providers the CLIs and their updates. */
+  view: 'accounts' | 'providers'
 }) {
   const invoke = useSettingsInvoke()
   const on = useSettingsEvents()
@@ -206,10 +209,13 @@ export function ProviderSettings({
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [config, invoke, viewOnly] by design; the values it reads beyond these are current as of that run
   }, [config, invoke, viewOnly])
-  /** After a sign-in elsewhere: only the provider being signed in when one is, otherwise every provider. */
+  /**
+   * After a sign-in elsewhere: only the provider being signed in when one is, otherwise every provider. The provider
+   * stays pending until its login reads as signed in: coming back to the window before the CLI saved the login, then
+   * again after, must ask that provider afresh, not take the full check's minute-old answer.
+   */
   const recheckLogin = (quiet: boolean) => {
     const provider = loginPending.current
-    loginPending.current = null
     void refresh(false, quiet && !provider, provider ? [provider] : undefined)
   }
   const change = (provider: AgentProvider, patch: Partial<NonNullable<(typeof config)[AgentProvider]>>) =>
@@ -226,7 +232,11 @@ export function ProviderSettings({
   // A login signed in from another device or a terminal shows its new account here without a manual refresh.
   useEffect(() => {
     if (viewOnly) return
-    return on('logins:changed', () => recheckLogin(false))
+    return on('logins:changed', () => {
+      // The host saw a login change, so the one being signed in has landed: this check is its last.
+      recheckLogin(false)
+      loginPending.current = null
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [config, invoke, viewOnly] by design; the values it reads beyond these are current as of that run
   }, [config, invoke, viewOnly, on])
   useEffect(() => {
@@ -281,7 +291,11 @@ export function ProviderSettings({
       if (!target) return undefined
       return (await invoke('providers.statusOf', target.provider, config)).signIn?.[target.accountId]
     },
-    () => signing.current && refresh(false, true, [signing.current.provider]),
+    () => {
+      if (!signing.current) return
+      loginPending.current = null
+      return refresh(false, true, [signing.current.provider])
+    },
   )
   const login = async (provider: AgentProvider, accountId = config[provider]?.accountId || 'default') => {
     if (!allowed()) return
@@ -360,33 +374,35 @@ export function ProviderSettings({
     <div className="settings-form [&_p]:m-0 [&_p]:leading-[1.55] flex flex-col gap-3 provider-settings">
       {viewOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
       <fieldset disabled={viewOnly} className="contents">
-        <SettingsRow setting="providerUpdateChecks" className="settings-toggle [&:not(:has(+_.settings-row))]:mb-0">
-          <span>
-            <SettingsTitle>{t('Check provider updates')}</SettingsTitle>
-            <span className="muted text-muted-foreground block small text-caption">
-              {t('Runs in the background, even while Ramu is closed.')}
+        {view === 'providers' && (
+          <SettingsRow setting="providerUpdateChecks" className="settings-toggle [&:not(:has(+_.settings-row))]:mb-0">
+            <span>
+              <SettingsTitle>{t('Check provider updates')}</SettingsTitle>
+              <span className="muted text-muted-foreground block small text-caption">
+                {t('Runs in the background, even while Ramu is closed.')}
+              </span>
             </span>
-          </span>
-          <span className="flex flex-none items-center gap-2.5">
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void refresh(true)}>
-              <RefreshCw size={14} className={busy ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
-              {busy ? t('Checking providers…') : t('Check now')}
-            </Button>
-            <Switch
-              aria-label={t('Check provider updates')}
-              checked={value.providerUpdateChecks}
-              onCheckedChange={(checked) => {
-                if (allowed()) onChange({ ...value, providerUpdateChecks: checked })
-              }}
-            />
-          </span>
-        </SettingsRow>
+            <span className="flex flex-none items-center gap-2.5">
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void refresh(true)}>
+                <RefreshCw size={14} className={busy ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+                {busy ? t('Checking providers…') : t('Check now')}
+              </Button>
+              <Switch
+                aria-label={t('Check provider updates')}
+                checked={value.providerUpdateChecks}
+                onCheckedChange={(checked) => {
+                  if (allowed()) onChange({ ...value, providerUpdateChecks: checked })
+                }}
+              />
+            </span>
+          </SettingsRow>
+        )}
         {error && (
           <p className="error text-bad small text-caption" role="alert">
             {error}
           </p>
         )}
-        {updatable.length > 1 && (
+        {view === 'providers' && updatable.length > 1 && (
           <div className="flex items-center gap-3 rounded-(--radius-m) bg-fill px-3 py-2">
             <Download size={15} className="flex-none text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 flex-1 text-caption text-muted-foreground">
@@ -408,9 +424,12 @@ export function ProviderSettings({
           // The draft decides, so the switch answers instantly; the status only catches up after the next check.
           const enabled = providerEnabled(config, provider),
             onCount = AGENT_PROVIDERS.filter((item) => providerEnabled(config, item)).length
+          // Logins belong to a provider that is on and installed; the others are set up on Providers.
+          if (view === 'accounts' && !(enabled && status?.installed)) return null
           return (
             <ProviderCard
               key={provider}
+              view={view}
               provider={provider}
               status={status}
               preferences={preferences}

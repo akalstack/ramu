@@ -287,7 +287,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   // Nothing the phone can use is missing, and nothing only the host's keyboard needs is offered.
   assert.deepEqual(
     SETTINGS_MENU.filter((entry) => entry.phone)
-      .map((entry) => entry.id)
+      .map((entry) => (entry.id === 'accounts' ? 'account' : entry.id))
       .filter((id) => !shown.includes(id)),
     [],
   )
@@ -298,10 +298,11 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
     SETTINGS_GROUPS.map((group) => group.id),
     ['You', 'Work and tools', 'Hosts and devices', 'App'],
   )
-  assert.deepEqual(byGroup('You'), ['identities', 'providers', 'account', 'memory', 'notifications'])
+  assert.deepEqual(byGroup('You'), ['identities', 'account', 'memory', 'notifications'])
   assert.deepEqual(byGroup('Work and tools'), [
     'workflows',
     'review',
+    'providers',
     'models',
     'connectors',
     'skills',

@@ -160,7 +160,8 @@ test('a failed verification, a stall and the completion evidence get their own l
   assert.ok(notes.every((note) => note.objective === goal().objective))
   assert.equal(notes[0].detail, undefined)
   const done = items.find((item) => item.kind === 'goal')
-  assert.equal(done.detail, 'Checks: pnpm test (passed)\nChanged: src/login.ts')
+  // The agent's completion evidence (its checks and changed files) is not shown with the goal.
+  assert.equal(done.detail, undefined)
 })
 
 test('published interactive content stays visible after provider completion and replay', () => {

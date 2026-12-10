@@ -164,10 +164,12 @@ export function goalLoop(goal: ChatGoal): GoalLoop {
 export interface GoalFacts {
   verify?: string
   check?: { ok: boolean; command: string; how: string; outcome: CheckOutcome; tail: string }
-  evidence?: { checks: { name: string; passed: boolean }[]; changedFiles: string[]; unlisted: string[] }
 }
 
-/** What a goal knows beyond its objective and reason: the verification command and its latest result, and the completion evidence. */
+/**
+ * What a goal shows beyond its objective and reason: the verification command and its latest result. The agent's
+ * completion evidence (its checks and changed files) is for Ramu's completion check, not shown with the goal.
+ */
 export function goalFacts(goal: ChatGoal): GoalFacts {
   const facts: GoalFacts = {}
   if (goal.verify) facts.verify = goal.verify
@@ -179,27 +181,15 @@ export function goalFacts(goal: ChatGoal): GoalFacts {
       outcome: checkOutcome(goal.check),
       tail: goal.check.ok ? '' : checkTail(goal.check),
     }
-  if (goal.evidence)
-    facts.evidence = {
-      checks: goal.evidence.checks.map(({ name, passed }) => ({ name, passed })),
-      changedFiles: goal.evidence.changedFiles,
-      unlisted: goal.evidence.unlisted ?? [],
-    }
   return facts
 }
 
 /** The same facts as plain lines, for a surface without room for structure. */
 export function goalFactLines(goal: ChatGoal): string[] {
-  const { check, evidence } = goalFacts(goal)
+  const { check } = goalFacts(goal)
   const lines: string[] = []
   if (check && !check.ok) lines.push(`${check.command} · ${check.how}`, ...(check.tail ? [check.tail] : []))
   else if (check) lines.push(`Verified: ${check.command}`)
-  if (evidence) {
-    if (evidence.checks.length)
-      lines.push(`Checks: ${evidence.checks.map((c) => `${c.name} (${c.passed ? 'passed' : 'failed'})`).join(', ')}`)
-    if (evidence.changedFiles.length) lines.push(`Changed: ${evidence.changedFiles.join(', ')}`)
-    if (evidence.unlisted.length) lines.push(`Also changed in this checkout: ${evidence.unlisted.join(', ')}`)
-  }
   return lines
 }
 

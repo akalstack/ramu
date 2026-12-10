@@ -227,7 +227,7 @@ function RestoreDialog({
                     {asking.error ??
                       (asking.code
                         ? t('Check that your other device shows {code}, then approve there.', { code: asking.code })
-                        : t('Open Settings → Accounts and providers on a device you have.'))}
+                        : t('Open Settings → Accounts on a device you have.'))}
                   </span>
                 )}
               </div>
@@ -313,7 +313,7 @@ function RestoreDialog({
 }
 
 /**
- * Settings › Accounts and providers: the optional Ramu account and settings backups. Who is signed in comes first, then backups and
+ * Settings › Accounts: the optional Ramu account and settings backups. Who is signed in comes first, then backups and
  * restore; rare and destructive actions wait under Advanced. Whether the account's devices may connect to this host is
  * set in Hosts and phones with the other ways in, and the hosts listed on the account are under Hosts you use there.
  */

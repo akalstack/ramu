@@ -68,7 +68,17 @@ import { errorText } from './workspace/TaskPane'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { hostStorageFor } from './hostStorage'
-import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from './composer/drafts'
+import {
+  draftKey,
+  draftStore,
+  loadDraft,
+  loadJsonDraft,
+  saveDraft,
+  saveJsonDraft,
+  useDraftPersistence,
+} from './composer/drafts'
+import { useJsonDraft } from './composer/useJsonDraft'
+import { isAttachmentList } from './composer/pendingAttachments'
 import { notifyError } from './chat/Notifications'
 import { useWorkspaceDraft } from './composer/useWorkspaceDraft'
 import { loadRouteChoice, saveRouteChoice, type RouteCandidate } from './composer/routeChoice'
@@ -411,9 +421,23 @@ export function NewThread({
           leftChanges: (thread) => !!options.data?.uncommittedThreads?.includes(thread.id),
         }),
       )
-  const [attachments, setAttachments] = useState<Attachment[]>([])
+  // Uploaded files wait with the text, so an upload that finishes after the person left is here when they return.
+  const filesKey = `${draftKey.newChat(projectId)}:files`
+  const [attachments, setAttachments] = useJsonDraft<Attachment[]>(
+    filesKey,
+    host.id,
+    [],
+    isAttachmentList,
+    (files) => files.length === 0,
+  )
   const [prompt, setPrompt] = useState(() => loadDraft(draftKey.newChat(projectId), draftStore(host.id)))
   const consumeDraft = useDraftPersistence(draftKey.newChat(projectId), prompt, host.id)
+  // A sent message takes its files with it; the saved ones would otherwise come back with the next new thread.
+  const consumeMessage = () => {
+    saveJsonDraft(filesKey, host.id, [], () => true)
+    setAttachments([])
+    return consumeDraft()
+  }
   const [busy, setBusy] = useState(false)
   // The message being started, shown as the thread it starts (its header, transcript and message box where the thread
   // draws them) until the real one opens.
@@ -476,11 +500,12 @@ export function NewThread({
       // it is not found there later and sent a second time.
       saveDraft(moved.fromKey, '', draftStore(moved.fromHost))
       setPrompt(moved.text)
-      // Files were sent to the host they were attached on, so they stay only while the host does.
-      if (moved.fromHost !== host.id) setAttachments([])
+      // Files were sent to the host they were attached on, so they follow only to the same host.
+      const carried = loadJsonDraft(`${moved.fromKey}:files`, moved.fromHost, isAttachmentList, [])
+      saveJsonDraft(`${moved.fromKey}:files`, moved.fromHost, [], () => true)
+      if (moved.fromHost === host.id && carried.length) setAttachments(carried)
     } else {
       setPrompt(loadDraft(key, draftStore(host.id)))
-      setAttachments([])
     }
     // Coming back from a thread that could not start, the reason comes back too. Without it the thread simply
     // vanished: the reason was set on this screen just before this reset ran, or on a copy of it that was gone.
@@ -494,7 +519,7 @@ export function NewThread({
       setPrompt(asked.typed)
       setIssueText(asked.hidden)
     }
-  }, [host.id, projectId, ws.composing, ws.composingWorkspace])
+  }, [host.id, projectId, ws.composing, ws.composingWorkspace, setAttachments])
   // Asked for while this screen is already open on the issue's project.
   useEffect(() => {
     const take = () => {
@@ -578,7 +603,7 @@ export function NewThread({
     )
     if (started.error || !started.taskId) throw new Error(started.error || t('The thread did not start.'))
     setChoices(null)
-    const consumed = consumeDraft()
+    const consumed = consumeMessage()
     if (consumed.unchanged && consumed.persisted) agentDraft.consume()
     setRouteNote(t('Started in {0} on {1}', { '0': target.name, '1': target.hostName ?? '' }))
     hostSelection.select(target.hostId, { kind: 'task', taskId: started.taskId })
@@ -613,7 +638,7 @@ export function NewThread({
       started.push({ hostId: place.hostId, taskId: result.taskId })
     }
     setChoices(null)
-    const consumed = consumeDraft()
+    const consumed = consumeMessage()
     if (consumed.unchanged && consumed.persisted) agentDraft.consume()
     setRouteNote(t('Started a thread in each of {0}', { 0: places.map((place) => place.name).join(', ') }))
     await ws.refresh()
@@ -658,7 +683,7 @@ export function NewThread({
         settings: agentDraft.settings,
         context,
       })
-      const consumed = consumeDraft()
+      const consumed = consumeMessage()
       if (consumed.unchanged && consumed.persisted) agentDraft.consume()
       return
     }
@@ -931,7 +956,7 @@ export function NewThread({
       if (trackedIssue) void host.invoke('issues.attach', task.id, trackedIssue).catch(() => {})
       setIssue(null)
       setTrackedIssue(null)
-      const consumed = consumeDraft()
+      const consumed = consumeMessage()
       if (!consumed.persisted) notifyError(t('Message sent, but the local draft could not be cleared.'), 'Draft')
       if (consumed.unchanged && consumed.persisted) {
         if (!auto) clearWorkspaceDraft(projectId, draftStore(host.id), workspaceDraft.choice)
@@ -1457,6 +1482,7 @@ export function NewThread({
             // The message is in the transcript above while it starts; the draft stays, to come back if starting fails.
             attachments={pending ? [] : attachments}
             onAttachmentsChange={setAttachments}
+            attachmentsDraft={{ key: filesKey, host: host.id }}
             autoFocus
             controls={<AgentControls settings={settings} onChange={agentDraft.change} disabled={busy} />}
             value={pending ? '' : prompt}

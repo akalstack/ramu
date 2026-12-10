@@ -4,7 +4,7 @@ import { pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
-import { GitBranch, Target } from '@/icons'
+import { Bot, GitBranch, Target } from '@/icons'
 import { PullRequestIcon, StageChip } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
@@ -87,7 +87,7 @@ export function ThreadHoverCard(props: CardProps) {
       align="start"
       sideOffset={6}
       alignOffset={-4}
-      className="thread-hover-card relative z-1200 w-[320px] max-w-[calc(100vw_-_24px)] p-2 flex flex-col gap-1.5 rounded-(--radius-m) [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [box-shadow:var(--shadow-float)]"
+      className="thread-hover-card relative z-1200 w-[320px] max-w-[calc(100vw_-_24px)] p-3 flex flex-col gap-2 rounded-(--radius-m) [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [box-shadow:var(--shadow-float)]"
     >
       <ThreadCardBody {...props} />
     </HoverCardContent>
@@ -140,26 +140,32 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   const titleNote = titleSourceNote(task.titleSource)
   return (
     <>
-      <div className="flex items-start gap-2">
+      {/* The title, then the state as a coloured word with how long it has worked, as the rows say it. */}
+      <div className="flex flex-col gap-0.5">
         <strong
-          className="line-clamp-2 flex-1 min-w-0 font-semibold [overflow-wrap:anywhere]"
+          className="line-clamp-2 min-w-0 font-semibold leading-snug [overflow-wrap:anywhere]"
           title={[task.title, titleNote && t(titleNote)].filter(Boolean).join('\n')}
         >
           {task.title}
         </strong>
-        {/* The state as a coloured word, as the rows say it, not a filled pill. */}
-        <LifecycleChip task={task} size="caption" className="mt-px bg-transparent px-0 py-0" />
-      </div>
-      {(since !== null || facts.length > 0) && (
-        <div className="text-caption text-muted-foreground tabular-nums">
-          {since !== null && <WorkingFor since={since} goal={task.goalState?.status === 'active'} />}
-          {since !== null && facts.length > 0 && ' · '}
-          {facts.join(' · ')}
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-caption text-muted-foreground tabular-nums">
+          <LifecycleChip task={task} size="caption" className="bg-transparent px-0 py-0 font-medium" />
+          {since !== null && (
+            <>
+              <span aria-hidden="true">·</span>
+              <WorkingFor since={since} goal={task.goalState?.status === 'active'} />
+            </>
+          )}
+          {facts.map((fact) => (
+            <span key={fact} className="contents">
+              <span aria-hidden="true">·</span>
+              <span>{fact}</span>
+            </span>
+          ))}
         </div>
-      )}
+      </div>
       {!!task.inputSummary?.count && (
         <div className="flex flex-col gap-1 text-caption" aria-label={t('Pending requests')}>
-          <span className="text-muted-foreground">{t('{0} input requests', { 0: task.inputSummary.count })}</span>
           <span className="text-muted-foreground">{inputCountText(task.inputSummary)}</span>
           {task.inputSummary.requests.map((request) => (
             <div
@@ -190,20 +196,23 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         </div>
       )}
       {task.goalState && <GoalLine goal={task.goalState} working={working} taskId={task.id} />}
-      {hostName && <div className="text-caption text-muted-foreground">{hostName}</div>}
-      {/* What the row leaves out to stay short: who started the thread, and which agents worked in it. */}
-      {(task.startedFrom || !!task.providers?.length) && (
-        <div className="text-caption text-muted-foreground">
-          {[
-            task.startedFrom ? threadOriginLabel(task.startedFrom, t) : '',
-            (task.providers ?? []).map((provider) => providerName(provider)).join(', '),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+      {/* What the row leaves out to stay short: which agents worked in it, who started it and on which host. */}
+      {(hostName || task.startedFrom || !!task.providers?.length) && (
+        <div className="flex items-start gap-2 text-caption text-muted-foreground">
+          <Bot size={14} className="mt-0.5 flex-none" aria-hidden="true" />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            {[
+              (task.providers ?? []).map((provider) => providerName(provider)).join(', '),
+              task.startedFrom ? threadOriginLabel(task.startedFrom, t) : '',
+              hostName ?? '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
         </div>
       )}
       {offline && <div className="text-caption text-need">{t('Offline · last-known activity')}</div>}
-      <div className="h-px [background:var(--line)]" />
+      <div className="-mx-3 h-px [background:var(--line)]" />
       {task.pullRequest && (
         <div className="flex items-center gap-2 text-caption text-muted-foreground">
           <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={14} />
@@ -227,7 +236,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
       ) : (
         list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }, index) => (
           <div key={binding.repoId} className="flex flex-col gap-0.5">
-            <PlaceLine>
+            <PlaceLine note={index === 0 ? place : undefined}>
               {list.length > 1 && <span className="text-muted-foreground">{binding.repoName} · </span>}
               {binding.folderOnly
                 ? t('Plain folder')
@@ -240,8 +249,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
                       : (branch ?? t('No commits yet'))}
             </PlaceLine>
             {/* Where it works, then the folder; the end of a path says which folder it is, so a long one loses its start. */}
-            <div className="flex min-w-0 gap-1 pl-[22px] text-caption text-muted-foreground">
-              {index === 0 && place && <span className="flex-none">{place} ·</span>}
+            <div className="flex min-w-0 pl-[22px] text-caption text-muted-foreground/80">
               <span className="min-w-0 truncate text-left [direction:rtl]" title={binding.cwd}>
                 <bdi>{binding.cwd}</bdi>
               </span>
@@ -281,7 +289,7 @@ function PlaceLine({ note, children }: { note?: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 text-caption text-muted-foreground">
       <GitBranch size={14} className="flex-none text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="min-w-0 flex-1 truncate text-foreground/90">{children}</span>
       {note && (
         <span className="max-w-[50%] flex-none truncate" title={note}>
           {note}

@@ -39,8 +39,8 @@ export function SplitButton({
         menuClassName="max-h-[60vh] overflow-auto"
         className={
           variant === 'default'
-            ? 'primary inline-flex min-h-7 items-center rounded-l-none rounded-r-[10px] border-transparent bg-primary px-1.5 text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground aria-expanded:bg-primary-hover'
-            : 'inline-flex min-h-7 items-center rounded-l-none rounded-r-[10px] border-transparent bg-hover px-1.5 text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover'
+            ? 'primary inline-flex min-h-7 items-center rounded-l-none rounded-r-(--radius-s) border-transparent bg-primary px-1.5 text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground aria-expanded:bg-primary-hover'
+            : 'inline-flex min-h-7 items-center rounded-l-none rounded-r-(--radius-s) border-transparent bg-hover px-1.5 text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover'
         }
         icon={<ChevronDown size={14} aria-hidden="true" />}
       />

@@ -36,7 +36,14 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
     status.kind === 'limit' && task.waitingUntil
       ? t('Limit reached · resumes around {0}', { '0': resumeTime(task.waitingUntil) })
       : t(status.full, status.values)
-  return <StatusGlyph status={statusKind(status)} label={label} className="task-state" />
+  return (
+    <StatusGlyph
+      status={statusKind(status)}
+      goal={status.kind === 'goal' || status.kind === 'verifying'}
+      label={label}
+      className="task-state"
+    />
+  )
 }
 
 /**

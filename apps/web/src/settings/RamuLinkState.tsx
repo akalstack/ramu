@@ -37,7 +37,7 @@ const LINK_REASON: Record<string, string> = {
 export const OWN_RELAY_GUIDE = 'https://github.com/akalstack/ramu/tree/main/apps/link#run-your-own'
 const TAILSCALE_DOWNLOAD = 'https://tailscale.com/download'
 
-const openSignIn = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
+const openSignIn = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'accounts' } }))
 const open = (url: string) => void ramu.invoke('app.openExternal', url).catch(() => {})
 
 /**

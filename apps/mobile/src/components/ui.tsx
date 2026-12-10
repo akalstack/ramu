@@ -279,7 +279,7 @@ export function Button({
       }}
       style={({ pressed }) => [
         styles.button,
-        Platform.OS === 'android' && { minHeight: 48, borderRadius: radius.full, overflow: 'hidden' },
+        Platform.OS === 'android' && { minHeight: 48, overflow: 'hidden' },
         { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
         style,
       ]}
@@ -326,8 +326,8 @@ export function Toggle({
 }
 
 /**
- * The app's one chip: filters, scopes, set pickers, dropdowns. Like the search field it sits beside, a filled pill with
- * no border: 32pt tall with 15pt words and a 16pt mark (`small`, inside cards and rows: 28pt, 13pt words, 14pt mark).
+ * The app's one chip: filters, scopes, set pickers, dropdowns. Like the search field it sits beside, filled with no border
+ * and the desktop's 8pt corner: 32pt tall with 15pt words and a 16pt mark (`small`, inside cards and rows: 28pt, 13pt words, 14pt mark).
  * Selected it takes the quiet violet fill, with the same weight so its width never changes.
  */
 export function Chip({
@@ -396,7 +396,7 @@ export function Chip({
         gap: small ? 5 : 6,
         minHeight: small ? 28 : 32,
         paddingHorizontal: small ? 10 : space.m,
-        borderRadius: radius.full,
+        borderRadius: radius.chip,
         backgroundColor: selected ? c.accentSoft : pressed ? c.pressed : c.fill,
         opacity: selected && pressed ? 0.8 : 1,
       })}
@@ -1185,7 +1185,7 @@ export const styles = StyleSheet.create({
   button: {
     minHeight: 44,
     paddingVertical: space.s,
-    borderRadius: radius.l,
+    borderRadius: radius.m,
     paddingHorizontal: space.l,
     flexDirection: 'row',
     alignItems: 'center',

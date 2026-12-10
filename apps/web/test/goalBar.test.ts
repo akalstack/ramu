@@ -62,7 +62,7 @@ it('shows a failed verification with its command, exit and the end of its output
   expect(html).not.toContain('Command exited with code')
 })
 
-it('shows completion evidence, and nothing for a goal that has none', () => {
+it('shows the verification result without the completion evidence, and nothing for a goal that has none', () => {
   const html = renderToStaticMarkup(
     createElement(GoalFacts, {
       goal: goal({
@@ -79,11 +79,8 @@ it('shows completion evidence, and nothing for a goal that has none', () => {
     }),
   )
   expect(html).toContain('Verified')
-  expect(html).toContain('✓ pnpm test')
-  expect(html).toContain('✗ lint')
-  expect(html).toContain('src/f7.ts')
-  expect(html).not.toContain('src/f8.ts')
-  expect(html).toContain('+2 more')
+  expect(html).not.toContain('lint')
+  expect(html).not.toContain('src/f0.ts')
   expect(renderToStaticMarkup(createElement(GoalFacts, { goal: goal() }))).toBe('')
 })
 

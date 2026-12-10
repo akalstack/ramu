@@ -21,6 +21,7 @@ import {
   Brain,
   CalendarClock,
   Code,
+  CircleUser,
   Cpu,
   FolderClosed,
   GitBranch,
@@ -55,6 +56,7 @@ export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
 
 const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   identities: UsersRound,
+  accounts: CircleUser,
   providers: Cpu,
   memory: Brain,
   notifications: Bell,
@@ -139,7 +141,7 @@ export function SettingsPage({
     setQuery('')
     // Unsaved changes keep Settings open beneath the view rather than discarding them.
     if (!changes) onClose()
-    showThreads({ status: 'archived' })
+    showThreads({ archived: true })
   }
   /**
    * Scrolls to the row with this title and highlights it. A section can still be loading its host settings, so the row is
@@ -242,11 +244,10 @@ export function SettingsPage({
             {t('Settings')}
           </DialogTitle>
           <SearchInput
-            className="settings-search h-[30px]! w-[300px] min-w-[160px] flex-initial border-transparent! bg-transparent! shadow-[inset_0_0_0_1px_var(--line)]!"
+            className="settings-search h-[30px]! w-[300px] min-w-[160px] flex-initial"
             aria-label={t('Find settings')}
             placeholder={t('Search settings')}
             value={query}
-            disabled={busy}
             onChange={(event) => setQuery(event.target.value)}
             onClear={() => setQuery('')}
             onKeyDown={(event) => {
@@ -258,7 +259,7 @@ export function SettingsPage({
             }}
           />
           <span className="min-w-0 flex-1" />
-          <SettingsAccountRow disabled={busy || navigationLocked} onOpen={() => onSection('providers')} />
+          <SettingsAccountRow disabled={navigationLocked} onOpen={() => onSection('accounts')} />
           {scope && (
             <>
               <span aria-hidden="true" className="mx-1 h-[18px] w-px flex-none bg-(--line-2)" />
@@ -297,7 +298,7 @@ export function SettingsPage({
                       key={result.key}
                       size="sm"
                       className="settings-result items-start! rounded-(--radius-row) px-2 py-1.5 [&_svg]:mt-[3px] [&_svg]:flex-none [&_svg]:text-(--text-3)"
-                      disabled={busy || navigationLocked}
+                      disabled={navigationLocked}
                       onClick={() => choose(result)}
                     >
                       <ResultIcon result={result} />
@@ -335,7 +336,7 @@ export function SettingsPage({
                           ? 'on [&_.row-lead]:text-foreground [&_.row-title]:font-medium'
                           : '[&_.row-lead]:text-(--text-3) [&_.row-title]:text-muted-foreground',
                       )}
-                      disabled={busy || navigationLocked}
+                      disabled={navigationLocked}
                       onClick={() => onSection(entry.id)}
                     />
                   ))}
@@ -383,9 +384,11 @@ export function SettingsPage({
                 <h3 className="m-0 mb-1 flex h-8 items-center text-heading font-semibold tracking-[-0.01em]">
                   {t(SETTINGS_SECTIONS.find((entry) => entry.id === section)!.label)}
                 </h3>
+                {/* Saving does not disable the page: every control greying out and back on each save read as the page
+                    reloading. Save itself waits while one is under way, and anything changed meanwhile stays unsaved. */}
                 <fieldset
                   className="settings-fields p-0 m-0 [border:0] min-w-0"
-                  disabled={busy || scope?.loading || (scope && !scope.ready) || undefined}
+                  disabled={scope?.loading || (scope && !scope.ready) || undefined}
                 >
                   {!scope || scope.ready ? (
                     <div key={scope?.loadKey}>{children}</div>

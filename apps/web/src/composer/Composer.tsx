@@ -5,7 +5,7 @@ import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
-import { ArrowUp, CornerDownRight, ListEnd, LoaderCircle, Paperclip, Play, Square, X } from '@/icons'
+import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, Square, X } from '@/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -18,6 +18,16 @@ import {
   type ComposerHelpers,
 } from './ComposerSuggestions'
 import { ArrivingAttachment, Attachments, type ArrivingFile } from './Attachments'
+import {
+  arrivingSource,
+  attachmentOwner,
+  deliverAttachments,
+  finishUpload,
+  removeArriving as dropArriving,
+  startUpload,
+  updateArriving,
+  usePendingAttachments,
+} from './pendingAttachments'
 import { keepAttachmentImage } from './attachmentImages'
 import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
@@ -71,6 +81,7 @@ export function Composer({
   actions,
   attachments = [],
   onAttachmentsChange,
+  attachmentsDraft,
   stop,
   resume,
   chips,
@@ -100,6 +111,8 @@ export function Composer({
   actions?: ReactNode
   attachments?: Attachment[]
   onAttachmentsChange?: (files: Attachment[]) => void
+  /** The saved draft the attachments belong to; an upload that finishes after the composer closed is added there. */
+  attachmentsDraft?: { key: string; host: string }
   /** While a turn is running and the box is empty, the send button becomes a stop button. */
   stop?: { active: boolean; onStop: () => void }
   /**
@@ -153,10 +166,18 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false)
   const submissionPending = useRef(false)
   const submissionOrigin = useRef<{ host: string; scope: string | null } | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [arrivingFiles, setArrivingFiles] = useState<ArrivingFile[]>([])
-  /** Each arriving file's own bytes, kept until it is attached or removed so a failed one can be tried again. */
-  const arrivingSources = useRef(new Map<string, File>())
+  const [placing, setUploading] = useState(false)
+  // Uploads belong to the draft, not to this box: they keep going when the person leaves, and show again on return.
+  const [ownId] = useState(() => crypto.randomUUID())
+  const owner = attachmentOwner(attachmentsDraft, ownId)
+  const pendingFiles = usePendingAttachments(owner, (added) => {
+    if (currentFiles.current.length + added.length > 10)
+      return setAttachmentError(t('Attach up to 10 files per message.'))
+    currentFiles.current = [...currentFiles.current, ...added]
+    onAttachmentsChange?.(currentFiles.current)
+  })
+  const uploading = placing || pendingFiles.running > 0
+  const arrivingFiles = pendingFiles.files
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
   // Notices about files that did not fit go away on their own.
   useEffect(() => {
@@ -293,8 +314,6 @@ export function Composer({
         picker.oncancel = () => resolve(false)
         picker.click()
       })
-    pendingUploads.current++
-    setUploading(true)
     // Reading a file and sending it to the host takes a moment, longer for a host elsewhere. Each file shows at once
     // as being attached, a picture with its own bytes read here as soon as they are, so a drop or paste is seen to have
     // landed. One that fails stays, with Retry.
@@ -308,18 +327,16 @@ export function Composer({
         }
         const read = file.size > MAX_FILE_BYTES ? Promise.reject(new Error(file.name)) : readDataUrl(file)
         read.catch(() => {})
-        arrivingSources.current.set(entry.key, file)
         if (entry.isImage)
           void read.then(
-            (preview) =>
-              setArrivingFiles((current) =>
-                current.map((item) => (item.key === entry.key ? { ...item, preview } : item)),
-              ),
+            (preview) => updateArriving(uploadOwner, entry.key, { preview }),
             () => {},
           )
         return { entry, file, read }
       })
-    if (arriving.length) setArrivingFiles((current) => [...current, ...arriving.map((item) => item.entry)])
+    const uploadOwner = owner
+    const uploadDraft = attachmentsDraft
+    startUpload(uploadOwner, arriving)
     const failed = new Map<string, string>()
     const operation = uploadQueue.current.then(async () => {
       setAttachmentError(null)
@@ -361,27 +378,18 @@ export function Composer({
               failed.set(entry.key, result.reason instanceof Error ? result.reason.message : errorText(result.reason))
           })
         } else selected = await ownInvoke('attachments.pick')
-        if (selected.length + currentFiles.current.length > 10) throw new Error(t('Attach up to 10 files per message.'))
-        currentFiles.current = [...currentFiles.current, ...selected]
-        onAttachmentsChange(currentFiles.current)
+        deliverAttachments(uploadOwner, selected, uploadDraft)
         return failed.size === 0
       } catch (error) {
         failed.clear()
         setAttachmentError(error instanceof Error ? error.message : errorText(error))
         return false
       } finally {
-        if (arriving.length) {
-          setArrivingFiles((current) =>
-            current.flatMap((item) => {
-              if (!arriving.some((entry) => entry.entry.key === item.key)) return [item]
-              const error = failed.get(item.key)
-              if (error) return [{ ...item, error }]
-              arrivingSources.current.delete(item.key)
-              return []
-            }),
-          )
-        }
-        if (--pendingUploads.current === 0) setUploading(false)
+        finishUpload(
+          uploadOwner,
+          arriving.map((item) => item.entry.key),
+          failed,
+        )
       }
     })
     uploadQueue.current = operation.then(() => {})
@@ -397,29 +405,24 @@ export function Composer({
       keepAttachmentImage(checkpointHost, attachment.id, `data:${attachment.mimeType};base64,${encoded}`)
     return attachment
   }
-  const removeArriving = (key: string) => {
-    arrivingSources.current.delete(key)
-    setArrivingFiles((current) => current.filter((item) => item.key !== key))
-  }
+  const removeArriving = (key: string) => dropArriving(owner, key)
   /** Tries a file that did not reach the host again, from the copy this device still holds. */
   const retryArriving = (key: string) => {
-    const file = arrivingSources.current.get(key)
+    const file = arrivingSource(key)
     if (!file || !onAttachmentsChange) return
-    setArrivingFiles((current) => current.map((item) => (item.key === key ? { ...item, error: undefined } : item)))
-    pendingUploads.current++
-    setUploading(true)
+    const uploadOwner = owner
+    const uploadDraft = attachmentsDraft
+    updateArriving(uploadOwner, key, { error: undefined })
+    startUpload(uploadOwner)
+    const failed = new Map<string, string>()
     const operation = uploadQueue.current.then(async () => {
       try {
         if (currentFiles.current.length >= 10) throw new Error(t('Attach up to 10 files per message.'))
-        const attachment = await uploadFile(file, readDataUrl(file))
-        currentFiles.current = [...currentFiles.current, attachment]
-        onAttachmentsChange(currentFiles.current)
-        removeArriving(key)
+        deliverAttachments(uploadOwner, [await uploadFile(file, readDataUrl(file))], uploadDraft)
       } catch (error) {
-        const message = error instanceof Error ? error.message : errorText(error)
-        setArrivingFiles((current) => current.map((item) => (item.key === key ? { ...item, error: message } : item)))
+        failed.set(key, error instanceof Error ? error.message : errorText(error))
       } finally {
-        if (--pendingUploads.current === 0) setUploading(false)
+        finishUpload(uploadOwner, [key], failed)
       }
     })
     uploadQueue.current = operation
@@ -753,23 +756,19 @@ export function Composer({
             )}
           </div>
         )}
-        {attachments.length > 0 && (
+        {(attachments.length > 0 || arrivingFiles.length > 0) && (
           <Attachments
             files={attachments}
             onRemove={(id) => onAttachmentsChange?.(attachments.filter((file) => file.id !== id))}
-          />
-        )}
-        {arrivingFiles.length > 0 && (
-          <div className="flex flex-wrap items-start gap-2 pt-1" aria-label={t('Adding files…')}>
-            {arrivingFiles.map((file) => (
+            trailing={arrivingFiles.map((file) => (
               <ArrivingAttachment
                 key={file.key}
                 file={file}
-                onRetry={arrivingSources.current.has(file.key) ? () => retryArriving(file.key) : undefined}
+                onRetry={arrivingSource(file.key) ? () => retryArriving(file.key) : undefined}
                 onRemove={() => removeArriving(file.key)}
               />
             ))}
-          </div>
+          />
         )}
         {viewOnly && (
           <div className="text-muted-foreground small text-caption" role="status">
@@ -966,13 +965,13 @@ export function Composer({
               size="icon-xs"
               className="icon small-icon hover:bg-fill-hover dark:hover:bg-fill-hover"
               // Files picked in the dialog are copied to the host before they show; until then the button says so.
-              aria-label={uploading ? t('Adding files…') : t('Attach files')}
-              aria-busy={uploading}
-              title={uploading ? t('Adding files…') : t('Attach files')}
-              disabled={viewOnly || uploading || attachments.length >= 10}
+              // More files can be added while others are still on their way; each shows its own progress in the row.
+              aria-label={t('Attach files')}
+              title={t('Attach files')}
+              disabled={viewOnly || attachments.length + arrivingFiles.length >= 10}
               onClick={() => void importFiles()}
             >
-              {uploading ? <LoaderCircle size={15} className="animate-spin" /> : <Paperclip size={15} />}
+              <Paperclip size={15} />
             </Button>
           )}
           {controls ? (

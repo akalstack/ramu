@@ -127,7 +127,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {
-    section: 'providers',
+    section: 'accounts',
     title: 'Ramu account',
     words: 'sign in backup restore recovery code github gist your hosts pair',
   },
@@ -558,9 +558,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'terminal tab tabs position top right side horizontal vertical layout',
   },
   {
+    section: 'accounts',
+    title: 'Provider logins',
+    words: 'claude codex opencode cursor antigravity login sign in account api key subscription switch backup',
+  },
+  {
     section: 'providers',
     title: 'Provider binaries',
-    words: 'claude codex opencode cursor antigravity install setup path executable login',
+    words: 'claude codex opencode cursor antigravity install setup path executable update',
   },
   {
     section: 'agent-setup',
@@ -763,7 +768,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'remote server use another host switch host pair address link ssh alias connect to a host',
   },
   {
-    section: 'providers',
+    section: 'accounts',
     title: 'Copy settings',
     words: 'export import transfer settings copy from another host file new machine move restore',
   },

@@ -15,11 +15,12 @@ export type SettingsMenuGroup = (typeof SETTINGS_MENU_GROUPS)[number]
  */
 export const SETTINGS_MENU = [
   { id: 'identities', label: 'Identities', group: 'You', phone: true },
-  { id: 'providers', label: 'Accounts and providers', group: 'You', phone: true },
+  { id: 'accounts', label: 'Accounts', group: 'You', phone: true },
   { id: 'memory', label: 'Memory and learning', group: 'You', phone: true },
   { id: 'notifications', label: 'Notifications', group: 'You', phone: true },
   { id: 'workflows', label: 'What Ramu can do', group: 'Work and tools', phone: true },
   { id: 'review', label: 'Review before pull requests', group: 'Work and tools', phone: true },
+  { id: 'providers', label: 'Providers', group: 'Work and tools', phone: true },
   { id: 'models', label: 'Models', group: 'Work and tools', phone: true },
   // The desktop's Customize place (Connectors, MCP servers, Skills) under its old id, which links still name. The
   // desktop leaves it and Skills out of its menu and opens them on the sidebar; the phone keeps them here.

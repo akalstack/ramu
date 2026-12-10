@@ -31,11 +31,12 @@ export function ErrorNote({
   const card = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const { title, action } = agentErrorView(message)
-  const providers = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
+  const settings = (section: 'accounts' | 'providers') =>
+    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
   const chooseModel = () => {
     const trigger = card.current?.closest('.agent-view')?.querySelector<HTMLElement>('.model-bar-trigger')
     if (trigger) openModelList(trigger)
-    else providers()
+    else settings('providers')
   }
   return (
     <div ref={card} role="alert" className="my-2 flex items-start gap-2.5 rounded-(--radius-m) bg-fill p-[10px_12px]">
@@ -63,8 +64,9 @@ export function ErrorNote({
           </Button>
         )}
         {action === 'providers' && (
-          <Button variant="secondary" size="sm" onClick={providers}>
-            {t('Open providers')}
+          // A sign-in, plan or subscription problem: the logins live on Accounts.
+          <Button variant="secondary" size="sm" onClick={() => settings('accounts')}>
+            {t('Open accounts')}
           </Button>
         )}
         {action === 'retry' && onRetry && (

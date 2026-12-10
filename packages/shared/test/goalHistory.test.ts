@@ -157,7 +157,7 @@ it('describes how a check ended and trims its output to the tail', () => {
   expect(checkTail(failedCheck({ output: 'x'.repeat(5000) }), 12, 100).length).toBeLessThanOrEqual(101)
 })
 
-it('collects the verification command, its result and the completion evidence', () => {
+it('shows the verification command and its result, and leaves out the completion evidence', () => {
   const done = goal({
     status: 'completed',
     verify: 'pnpm test',
@@ -170,13 +170,9 @@ it('collects the verification command, its result and the completion evidence', 
   expect(goalFacts(done)).toMatchObject({
     verify: 'pnpm test',
     check: { ok: true, how: 'Passed', tail: '' },
-    evidence: { checks: [{ name: 'pnpm test', passed: true }], changedFiles: ['src/login.ts', 'test/login.test.ts'] },
   })
-  expect(goalFactLines(done)).toEqual([
-    'Verified: pnpm test',
-    'Checks: pnpm test (passed)',
-    'Changed: src/login.ts, test/login.test.ts',
-  ])
+  expect(goalFacts(done)).not.toHaveProperty('evidence')
+  expect(goalFactLines(done)).toEqual(['Verified: pnpm test'])
   expect(goalFactLines(goal({ check: failedCheck() }))).toEqual([
     'pnpm test · Exit 1',
     'FAIL login.test.ts\nexpected 200, got 500',

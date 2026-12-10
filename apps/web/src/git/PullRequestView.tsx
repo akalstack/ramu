@@ -26,7 +26,6 @@ import {
   RotateCcw,
   SquareArrowOutUpRight,
   TriangleAlert,
-  X,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ContentSkeleton } from '@/components/content-skeleton'
@@ -496,7 +495,8 @@ export function PullRequestView({
                 </Button>
               )
             )}
-            {open && !mine && !thread && !outside && (
+            {/* The next-step line below offers the review when it is the next step; it is not offered twice. */}
+            {open && !mine && !thread && !outside && step !== 'review' && (
               <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => void openThread('review')}>
                 <Bot size={13} />
                 {busy === 'review' ? t('Starting…') : t('Review with agent')}
@@ -532,17 +532,10 @@ export function PullRequestView({
                       : t('Update branch')}
                 </Button>
               )}
-            {open ? (
-              <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => setClosing(true)}>
-                <X size={13} />
-                {t('Close')}
+            {!open && pr.state === 'closed' && (
+              <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void act({ kind: 'reopen' })}>
+                {t('Reopen')}
               </Button>
-            ) : (
-              pr.state === 'closed' && (
-                <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void act({ kind: 'reopen' })}>
-                  {t('Reopen')}
-                </Button>
-              )
             )}
             {open && (
               <Menu
@@ -555,6 +548,7 @@ export function PullRequestView({
                   pr,
                   onDraft: () => void act({ kind: 'draft' }),
                   onRerun: () => void write('rerun-checks', { kind: 'rerun-checks' }),
+                  onClose: () => afterMenuCloses(() => setClosing(true)),
                   onPeople: (kind) => {
                     setError(null)
                     afterMenuCloses(() => setPeople(kind))
@@ -693,8 +687,9 @@ export function PullRequestView({
             {batch && <ReviewDraftsCard key={batch.id} batch={batch} onDone={() => void refresh()} />}
 
             <section ref={threadsSectionRef} aria-label={t('Review threads')} className="flex flex-col gap-1.5">
-              <div className="flex min-h-6 flex-wrap items-center gap-1.5">
-                <h3 className="m-0 flex items-center gap-1.5 text-caption font-semibold text-(--text-3)">
+              {/* One line: the search gives way before the heading or the filters wrap under it. */}
+              <div className="flex min-h-6 items-center gap-1.5">
+                <h3 className="m-0 flex flex-none items-center gap-1.5 text-caption font-semibold whitespace-nowrap text-(--text-3)">
                   {t('Review threads')}
                   {openThreads.length > 0 && (
                     <span
@@ -723,7 +718,7 @@ export function PullRequestView({
                     onChange={setThreadSearch}
                     label={t('Search review threads')}
                     placeholder={t('Search comments, people or files')}
-                    className="w-44"
+                    className="w-44 min-w-20 shrink"
                     size="sm"
                   />
                   <ChipMenu
@@ -881,14 +876,17 @@ function moreActions({
   pr,
   onDraft,
   onRerun,
+  onClose,
   onPeople,
 }: {
   service: ForgeService
   pr: PullRequestSummary
   onDraft: () => void
   onRerun: () => void
+  onClose: () => void
   onPeople: (kind: PullRequestPickerKind) => void
 }): MenuEntry[] {
+  // Closing ends the menu, set apart and marked, so it is never taken for one of the edits above it.
   return [
     ...(supportsPullRequest(service, 'reviewers')
       ? [{ key: 'reviewers', label: t('Reviewers…'), onSelect: () => onPeople('reviewers') }]
@@ -908,5 +906,7 @@ function moreActions({
     ...(supportsPullRequest(service, 'draft') && !pr.draft
       ? [{ key: 'draft', label: t('Back to draft'), onSelect: onDraft }]
       : []),
+    { key: 'close-separator', separator: true },
+    { key: 'close', label: t('Close pull request'), danger: true, onSelect: onClose },
   ]
 }

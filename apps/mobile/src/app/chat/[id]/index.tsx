@@ -1029,6 +1029,17 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
   const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly))
+  // A message queued while the agent works belongs in the queue tray from the moment it is sent, as the host's copy will
+  // be, rather than at the end of the transcript and then jumping into the tray.
+  const queueing = running
+    ? pending.filter(
+        (item) =>
+          item.kind === 'message' &&
+          item.mode === 'queue' &&
+          (!item.state || item.state === 'waiting' || item.state === 'sending' || item.state === 'accepted'),
+      )
+    : []
+  const inTranscript = queueing.length ? pending.filter((item) => !queueing.includes(item)) : pending
   // Until the host reports the new turn its top is drawn here, so the "Working for…" row arriving with the host's copy
   // takes the same place instead of adding a row and moving the chat. It counts from the host's time for the message
   // once that is here, as the turn's own row will; before, it says only Working, so the count does not jump back. The
@@ -1086,12 +1097,12 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
   const listRows: ListRow[] =
-    pending.length || steering.length || opening.length
+    inTranscript.length || steering.length || opening.length
       ? shareRows(shownRows.current, [
           ...pageRows,
           ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
           ...steering.map((message) => ({ kind: 'steering' as const, id: `steering:${message.id}`, message })),
-          ...pending.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
+          ...inTranscript.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
         ])
       : pageRows
   shownRows.current = listRows
@@ -2115,7 +2126,10 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                         onStop={() => store.stop(chat.id)}
                         // The goal is pinned under the header instead of sitting in the message box's tray.
                         goal={null}
-                        queue={chat.queue?.filter((message) => message.mode !== 'steer')}
+                        queue={[
+                          ...(chat.queue ?? []).filter((message) => message.mode !== 'steer'),
+                          ...queueing.map(outboxAsQueued),
+                        ]}
                         queuePaused={chat.queuePaused}
                         onResumeQueue={
                           chat.sessionId
@@ -2129,9 +2143,10 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                         onToggleGoal={() => store.toggleGoal(chat.id)}
                         onClearGoal={() => confirmClearGoal(tr, () => store.clearGoal(chat.id))}
                         onVerifyGoal={chat.sessionId ? (command) => store.setGoalVerify(chat.id, command) : undefined}
-                        onRemoveQueued={(q) => store.removeQueued(chat.id, q)}
-                        onSendQueuedNow={offline ? undefined : (q) => store.sendQueuedNow(chat.id, q)}
-                        onSteerQueued={offline ? undefined : (q) => store.steerQueued(chat.id, q)}
+                        onRemoveQueued={(q) => (onPhone(q) ? store.cancelOutbox(q) : store.removeQueued(chat.id, q))}
+                        // One still on its way to the host can only be acted on there once it has arrived.
+                        onSendQueuedNow={offline ? undefined : (q) => !onPhone(q) && store.sendQueuedNow(chat.id, q)}
+                        onSteerQueued={offline ? undefined : (q) => !onPhone(q) && store.steerQueued(chat.id, q)}
                         onEditQueued={offline ? undefined : editQueued}
                         onMoveQueued={
                           offline || !chat.sessionId

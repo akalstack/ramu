@@ -6,10 +6,11 @@ const pages = (group: string) => SETTINGS_MENU.filter((entry) => entry.group ===
 describe('settings menu', () => {
   it('has four groups named for what the person is doing there', () => {
     expect(SETTINGS_MENU_GROUPS).toEqual(['You', 'Work and tools', 'Hosts and devices', 'App'])
-    expect(pages('You')).toEqual(['identities', 'providers', 'memory', 'notifications'])
+    expect(pages('You')).toEqual(['identities', 'accounts', 'memory', 'notifications'])
     expect(pages('Work and tools')).toEqual([
       'workflows',
       'review',
+      'providers',
       'models',
       'connectors',
       'skills',
@@ -33,7 +34,8 @@ describe('settings menu', () => {
     const label = (id: string) => SETTINGS_MENU.find((entry) => entry.id === id)?.label
     // Customize keeps the id links and saved commands name.
     expect(label('connectors')).toBe('Customize')
-    expect(label('providers')).toBe('Accounts and providers')
+    expect(label('accounts')).toBe('Accounts')
+    expect(label('providers')).toBe('Providers')
     expect(label('agent-setup')).toBe('Rules and environment')
     expect(label('usage')).toBe('Usage and limits')
     expect(label('devices')).toBe('Test devices')

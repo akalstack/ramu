@@ -150,7 +150,7 @@ it.each(['viewer', 'host switch'])('refuses retained host-browser administration
 it('does not launch a provider login terminal when access changes during command lookup', async () => {
   const RenderProviders = () => {
     state.cursor = 0
-    return ProviderSettings({ value: DEFAULT_APP_PREFERENCES, onChange: state.change })
+    return ProviderSettings({ value: DEFAULT_APP_PREFERENCES, onChange: state.change, view: 'providers' })
   }
   let finish!: (value: unknown) => void
   state.invoke.mockImplementationOnce(

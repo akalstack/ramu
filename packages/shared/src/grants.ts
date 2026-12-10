@@ -237,7 +237,7 @@ export function settingsAttention(input: AttentionInput): SettingsAttention[] {
       text: '{0} is signed out',
       values: { 0: provider },
       action: 'Sign in',
-      section: 'providers',
+      section: 'accounts',
     })
   for (const grant of input.grants ?? [])
     if (grant.attention)

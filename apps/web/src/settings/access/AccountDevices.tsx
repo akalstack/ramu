@@ -11,7 +11,7 @@ import { useSettingsEvents, useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
 import { accountAccess, accountSwitches, type AccountAccess, type AccountSwitches } from './accountTrust'
 
-const openAccount = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
+const openAccount = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'accounts' } }))
 
 /**
  * Whether devices signed in to this host's Ramu account connect without a code, and whether the person allows each

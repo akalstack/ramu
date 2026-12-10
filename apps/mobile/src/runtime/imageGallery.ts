@@ -95,26 +95,6 @@ export function clampScale(scale: number, most = MAX_SCALE): number {
   return Math.min(most, Math.max(1, scale))
 }
 
-/** How stiffly a pinch resists past fit or the closest zoom: 0 holds it, 1 follows the fingers. */
-const SCALE_GIVE = 0.35
-
-/** A pinch past fit or the closest zoom still moves, ever more slowly, then springs back when the fingers lift. */
-export function rubberScale(scale: number, most = MAX_SCALE): number {
-  'worklet'
-  if (scale > most) return most * Math.pow(scale / most, SCALE_GIVE)
-  if (scale < 1) return Math.pow(Math.max(scale, 0.01), SCALE_GIVE)
-  return scale
-}
-
-/** A drag past an edge moves less the further it goes, as a scroll view does at its ends. */
-export function rubberBand(value: number, limit: number, dimension: number): number {
-  'worklet'
-  const past = Math.abs(value) - limit
-  if (past <= 0) return value
-  const give = (1 - 1 / ((past * 0.55) / Math.max(1, dimension) + 1)) * dimension
-  return Math.sign(value) * (limit + give)
-}
-
 /**
  * The image's offset that keeps the point first under the fingers under them now: it grows around that point by
  * `scale / startScale` and follows the fingers as they move. Points are measured from the screen's centre.

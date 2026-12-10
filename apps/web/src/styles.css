@@ -959,17 +959,11 @@ body {
   ):hover:not(:disabled) {
   @apply [background:var(--fill-hover)];
 }
-/* A Settings row's select is the quiet outlined control: 28px, sized to its choice, a hairline inside and filled only
-   under the pointer, so a page of rows reads as text with controls rather than a stack of fields. */
+/* A Settings row's select matches every other picker: 28px, sized to its choice, filled and borderless. */
 .settings-page-content .settings-row .dropdown-trigger {
   @apply h-7;
   @apply min-h-7;
   @apply w-auto;
-  @apply [background:transparent];
-  @apply [box-shadow:inset_0_0_0_1px_var(--line-2)];
-}
-.settings-page-content .settings-row .dropdown-trigger:hover:not(:disabled) {
-  @apply [background:var(--hover)];
 }
 :is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   textarea {
