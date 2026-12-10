@@ -1,6 +1,6 @@
 import { Spinner } from '../../../components/Spinner'
 import { draftsReady } from '@ramu/shared/pullRequestRoles'
-import { ownComment, threadWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
+import { ownComment, threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { ThreadReply } from '../../../components/ThreadReply'
@@ -400,18 +400,24 @@ export default function PullRequestScreen() {
   const run = async (
     label: string,
     work: () => Promise<unknown>,
-    changes: 'pull-request' | 'threads' = 'pull-request',
+    changes: 'pull-request' | 'threads' | PullRequestWrite = 'pull-request',
   ) => {
     if (!canWrite) return false
     setBusy(label)
     setError(null)
+    // A write on the pull request shows at once; the service refusing it puts back what was shown.
+    const before = pr
+    if (typeof changes === 'object' && before) setPr(withPullRequestWrite(before, changes))
     try {
       await work()
-      // Starting or briefing a thread changes nothing on the service, and the screen moves to that thread.
+      // Starting or briefing a thread changes nothing on the service, and the screen moves to that thread. A write
+      // already shows; the host cleared its cache for it, so the read behind it needs no force.
       if (changes === 'pull-request') await read(true)
+      else if (typeof changes === 'object') void read(false)
       setRevision((value) => value + 1)
       return true
     } catch (e) {
+      if (typeof changes === 'object') setPr(before)
       setError(message(e))
       return false
     } finally {
@@ -419,7 +425,10 @@ export default function PullRequestScreen() {
     }
   }
   const act = (action: PullRequestAction) =>
-    run(action.kind, () => store.invoke(computerId, 'forge.pullRequestAction', taskId, repoId, url, action))
+    run(action.kind, () => store.invoke(computerId, 'forge.pullRequestAction', taskId, repoId, url, action), {
+      kind: 'action',
+      action,
+    })
   /**
    * The person's own actions go through the call an agent's card posts with. A reply, a thread's status or a comment's
    * edit shows at once and is confirmed by reading the threads again, not the whole pull request list, which waits on
@@ -427,7 +436,7 @@ export default function PullRequestScreen() {
    */
   const write = async (label: string, change: PullRequestWrite) => {
     const send = () => store.invoke(computerId, 'forge.pullRequestWrite', taskId, repoId, url, change)
-    if (!threadWrite(change)) return run(label, send)
+    if (!threadWrite(change)) return run(label, send, change)
     if (!canWrite) return false
     setBusy(label)
     setError(null)
@@ -464,24 +473,28 @@ export default function PullRequestScreen() {
 
   /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
   const updateBranch = () =>
-    run('update-branch', async () => {
-      setNotice(null)
-      const result = await store.invoke(computerId, 'forge.updateBranch', taskId, repoId, url)
-      if (result.conflicts && result.taskId) {
-        setNotice(
-          say(
-            '{0} files have conflicts. Choose a side for each in Source Control → Merge changes, then continue the merge.',
-            { 0: result.conflicts },
-          ),
-        )
-        // The merge stopped in that thread's checkout: its Source Control lists the files to choose a side for.
-        await store.refresh(computerId, new Set([result.taskId])).catch(() => {})
-        router.push({
-          pathname: '/chat/[id]/scm',
-          params: { id: store.resolveChat(computerId, result.taskId) },
-        })
-      } else if (result.pushed) setNotice(say('The base branch was merged in and pushed.'))
-    })
+    run(
+      'update-branch',
+      async () => {
+        setNotice(null)
+        const result = await store.invoke(computerId, 'forge.updateBranch', taskId, repoId, url)
+        if (result.conflicts && result.taskId) {
+          setNotice(
+            say(
+              '{0} files have conflicts. Choose a side for each in Source Control → Merge changes, then continue the merge.',
+              { 0: result.conflicts },
+            ),
+          )
+          // The merge stopped in that thread's checkout: its Source Control lists the files to choose a side for.
+          await store.refresh(computerId, new Set([result.taskId])).catch(() => {})
+          router.push({
+            pathname: '/chat/[id]/scm',
+            params: { id: store.resolveChat(computerId, result.taskId) },
+          })
+        } else if (result.pushed) setNotice(say('The base branch was merged in and pushed.'))
+      },
+      { kind: 'action', action: { kind: 'update-branch' } },
+    )
 
   const openTask = (hostTaskId: string) =>
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, hostTaskId) } })
