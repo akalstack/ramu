@@ -1,4 +1,5 @@
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
+import { streamTurns } from './agent/streamShare'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
 import { ReadPool } from './agent/readPool'
@@ -1370,6 +1371,8 @@ eventWrites(db).offScreen = {
   busy: () => admission.heavyLoad(),
   onScreen: (sessionId) => mobilePush.onScreen(sessionId),
 }
+// When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
+streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
 agents.quickCheckCommand = async (taskId) => {
   const projectId = identityProject(taskId)
   const root = projectId ? workspace.listProjects().find((project) => project.id === projectId)?.root : null

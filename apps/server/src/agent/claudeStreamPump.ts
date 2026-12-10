@@ -214,7 +214,7 @@ export class ClaudeStreamPump {
       // Keep token bursts from causing a database write and renderer update per token.
       timer ??= setTimeout(flush, 50)
     }
-    const slice = streamShare()
+    const slice = streamShare(id, { subAgent: !!this.host.get(id).parentId })
     try {
       for await (const msg of query) {
         const turn = slice.share()
