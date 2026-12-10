@@ -16,7 +16,10 @@ export class ProjectPlaces {
   private folders: { at: number; entries: [string, string][] } | null = null
 
   constructor(
-    private readonly workspace: Pick<Workspace, 'listProjects' | 'listRepositories' | 'listTasks' | 'listBindings'>,
+    private readonly workspace: Pick<
+      Workspace,
+      'listProjects' | 'listRepositories' | 'listTaskBasics' | 'listBindings'
+    >,
     private readonly chatsRoot: string,
   ) {}
 
@@ -68,7 +71,7 @@ export class ProjectPlaces {
     if (!this.folders || Date.now() - this.folders.at > 5_000) {
       const entries: [string, string][] = []
       for (const place of this.places()) for (const folder of place.folders) entries.push([folder, place.id])
-      for (const task of this.workspace.listTasks()) {
+      for (const task of this.workspace.listTaskBasics()) {
         if (task.projectId === NO_PROJECT) continue
         entries.push([join(this.chatsRoot, task.id), task.projectId])
         try {

@@ -7,6 +7,7 @@ import { channelThreadKey, conversationThreadKey, keptThreadKey } from './channe
 import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
+import { eachLimited } from '../eachLimited'
 import { randomUUID } from 'node:crypto'
 import { clipText, cleanLabel } from '@ramu/shared/text'
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
@@ -136,6 +137,8 @@ export const isProjectCtx = (ctx: string) => ctx.startsWith(PROJECT_PREFIX)
 const PROJECT_PARENT = 'project-parent'
 /** What a deleted thread keeps of its last result, and how many deleted threads are remembered. */
 const DELETED_RESULT_CHARS = 600
+/** Repositories of one project fetched, planned or set up at once for a new thread. */
+const REPOSITORY_SETUPS = 4
 const DELETED_THREADS_KEPT = 5000
 const USUAL_PROJECT_FOLDERS = ['Projects', 'Developer', 'Code', 'code', 'src', 'dev', 'repos', 'workspace'] as const
 const pathExists = (path: string) =>
@@ -654,9 +657,39 @@ export class Workspace {
   }
 
   getTask(id: string): Task {
-    const t = this.db.prepare(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE id = ?`).get(id) as unknown as Task | undefined
+    const t = this.findTask(id)
     if (!t) throw new Error(`Unknown thread ${id}`)
-    return taskOf(t)
+    return t
+  }
+
+  /**
+   * Every thread's own columns, without the activity, links and follow-ups `listTasks` works out per thread: for callers
+   * that only match ids, titles, projects or status.
+   */
+  listTaskBasics(): Pick<Task, 'id' | 'projectId' | 'title' | 'mode' | 'workspaceId' | 'status'>[] {
+    return this.db
+      .prepare(
+        'SELECT id, project_id AS projectId, title, mode, workspace_id AS workspaceId, status FROM tasks ORDER BY created_at',
+      )
+      .all() as unknown as Pick<Task, 'id' | 'projectId' | 'title' | 'mode' | 'workspaceId' | 'status'>[]
+  }
+
+  /** The thread, or null when there is none: one row, so a caller never reads the whole thread list to look one up. */
+  findTask(id: string): Task | null {
+    const t = this.db.prepare(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE id = ?`).get(id) as unknown as Task | undefined
+    return t ? taskOf(t) : null
+  }
+
+  hasTask(id: string): boolean {
+    return this.db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(id) !== undefined
+  }
+
+  /** Whether a thread other than `taskId` works in the isolated workspace. */
+  sharesWorkspace(workspaceId: string, taskId: string): boolean {
+    return (
+      this.db.prepare('SELECT 1 FROM tasks WHERE workspace_id = ? AND id != ? LIMIT 1').get(workspaceId, taskId) !==
+      undefined
+    )
   }
 
   setTaskStatus(id: string, status: TaskStatus): void {
@@ -990,8 +1023,9 @@ export class Workspace {
     const root = first ? this.roots.rootFor(first) : this.worktreesRoot
     const taskDir = await this.uniqueDir(join(root, slugify(project.name), slug))
     const suffix = basename(taskDir).slice(slug.length) // "" or "-2", "-3"...
-    const plan: WorktreePlanEntry[] = []
-    for (const repoId of repoIds) {
+    // Each repository fetches its default branch over the network, so a project of several plans them side by side.
+    const plan: (WorktreePlanEntry | undefined)[] = []
+    await eachLimited(repoIds, REPOSITORY_SETUPS, async (repoId, index) => {
       const repo = this.getRepository(repoId)
       if (repo.projectId !== projectId) throw new Error(`Repository ${repo.name} is not in this project`)
       if (!(await pathExists(join(repo.root, '.git'))))
@@ -999,8 +1033,8 @@ export class Workspace {
           `${repo.name} is not a Git repository. Initialize it in Source Control to use isolated worktrees.`,
         )
       if (checkout?.repoId === repoId) {
-        plan.push(await this.checkoutPlan(repo, checkout, join(taskDir, repo.name)))
-        continue
+        plan[index] = await this.checkoutPlan(repo, checkout, join(taskDir, repo.name))
+        return
       }
       // A full local ref (refs/heads/…) is another thread's branch here, which may not be pushed; a repository of the
       // project without it starts from its current branch. With no base named, the remote's default branch is fetched
@@ -1035,9 +1069,9 @@ export class Workspace {
         if (n > 1000) throw new Error('No available worktree branch name')
         taskBranch = `${stem}-${n}`
       }
-      plan.push({ repoId, repoName: repo.name, baseRef, baseOid, taskBranch, path: join(taskDir, repo.name) })
-    }
-    return plan
+      plan[index] = { repoId, repoName: repo.name, baseRef, baseOid, taskBranch, path: join(taskDir, repo.name) }
+    })
+    return plan.filter((entry) => entry !== undefined)
   }
 
   private async uniqueDir(base: string): Promise<string> {
@@ -1269,8 +1303,9 @@ export class Workspace {
   }
 
   private async setupBindings(taskId: string): Promise<RepositoryBinding[]> {
-    for (const b of this.listBindings(taskId)) {
-      if (b.mode !== 'worktree' || b.setupState === 'ready') continue
+    const pending = this.listBindings(taskId).filter((b) => b.mode === 'worktree' && b.setupState !== 'ready')
+    // Each repository's worktree is its own Git work, so a project of several sets them up side by side.
+    await eachLimited(pending, REPOSITORY_SETUPS, async (b) => {
       const repo = this.getRepository(b.repoId)
       try {
         const workspaceId = this.workspaceIdOf(taskId)!
@@ -1330,7 +1365,7 @@ export class Workspace {
           .prepare("UPDATE bindings SET setup_state = 'failed', setup_error = ? WHERE task_id = ? AND repo_id = ?")
           .run(err instanceof Error ? err.message : String(err), this.workspaceIdOf(taskId)!, b.repoId)
       }
-    }
+    })
     return this.listBindings(taskId)
   }
 

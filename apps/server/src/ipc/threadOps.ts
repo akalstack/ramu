@@ -137,11 +137,7 @@ export function threadOps({
     const covers = workspace.explorerBindings(taskId).map((binding) => binding.cwd)
     return lock.runMany([`delete-task:${taskId}`, ...covers.map((cwd) => `checkout:${cwd}`)], async () => {
       const task = workspace.getTask(taskId)
-      if (
-        removeWorktrees &&
-        task.workspaceId &&
-        workspace.listTasks().some((other) => other.id !== taskId && other.workspaceId === task.workspaceId)
-      )
+      if (removeWorktrees && task.workspaceId && workspace.sharesWorkspace(task.workspaceId, taskId))
         throw new Error(
           'This isolated workspace is used by other threads. Delete only this thread or remove the other threads first.',
         )

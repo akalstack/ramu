@@ -232,7 +232,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async () => {
         atHost()
         if (installingApps) throw new Error('Open Computer Use installation is already running.')
-        if (workspace.listTasks().some((task) => computer?.session(task.id)))
+        if (workspace.listTaskBasics().some((task) => computer?.session(task.id)))
           throw new Error('Stop computer use in every thread before updating.')
         if (process.env.RAMU_OCU_PATH)
           throw new Error('This host uses a custom Open Computer Use path. Update it on the owning host.')
@@ -259,7 +259,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async () => {
         const service = admin()
         workspace.setAppState('computer:globalPointer', false)
-        for (const task of workspace.listTasks()) service.revoke(task.id)
+        for (const task of workspace.listTaskBasics()) service.revoke(task.id)
         const locked = await lockedUse.status()
         if (locked.enabled) await lockedUse.disable()
       },

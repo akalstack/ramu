@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb } from '../src/db'
 import { PathEscapeError, listFolderFiles, readText, resolveInRoot, writeText } from '../src/workspace/files'
 import { withContext } from '../src/context'
@@ -66,6 +66,7 @@ function fingerprint(dir: string) {
 
 let tmp: string
 let ws: Workspace
+let db: ReturnType<typeof openDb>
 let web: string
 let api: string
 
@@ -74,7 +75,8 @@ beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'ramu test '))
   web = makeDirtyRepo(join(tmp, 'code', 'web app'))
   api = makeDirtyRepo(join(tmp, 'code', 'api'), 'develop')
-  ws = new Workspace(openDb(':memory:'), join(tmp, 'worktrees'))
+  db = openDb(':memory:')
+  ws = new Workspace(db, join(tmp, 'worktrees'))
 })
 
 afterEach(() => rmSync(tmp, { recursive: true, force: true }))
@@ -397,6 +399,38 @@ describe('isolated worktrees (optional)', () => {
     expect(bindings.every((b) => b.setupState === 'ready')).toBe(true)
     expect(existsSync(webMarker)).toBe(true) // the ready worktree was not recreated
   })
+
+  it('plans and sets up the worktrees of several repositories side by side, keeping their order', async () => {
+    const project = ws.createProject('Shop')
+    const rWeb = await ws.addRepository(project.id, web)
+    const rApi = await ws.addRepository(project.id, api)
+    let running = 0,
+      most = 0
+    const overlapping =
+      <A extends unknown[], R>(real: (...args: A) => Promise<R>) =>
+      async (...args: A) => {
+        most = Math.max(most, ++running)
+        try {
+          return await real(...args)
+        } finally {
+          running--
+        }
+      }
+    const realBranches = overlapping(git.branches),
+      realAdd = overlapping(git.worktreeAddExistingBranch)
+    const branches = vi.spyOn(git, 'branches').mockImplementation(realBranches)
+    const plan = await ws.planWorktrees(project.id, 'Side by side', [rWeb.id, rApi.id])
+    expect(plan.map((entry) => entry.repoId)).toEqual([rWeb.id, rApi.id])
+    expect(most).toBe(2)
+    branches.mockRestore()
+    most = 0
+    const add = vi.spyOn(git, 'worktreeAddExistingBranch').mockImplementation(realAdd)
+    const task = await ws.createTask({ projectId: project.id, title: 'Side by side', mode: 'worktree' }, plan)
+    const bindings = await ws.setupTask(task.id)
+    add.mockRestore()
+    expect(most).toBe(2)
+    expect(bindings.every((b) => b.setupState === 'ready')).toBe(true)
+  })
 })
 
 describe('path guard', () => {
@@ -545,6 +579,37 @@ describe('task lifecycle', () => {
     expect(markers.map((key) => ws.getAppState(key, null))).toEqual([null, null, null])
     expect(fingerprint(web)).toEqual(before)
     expect(() => ws.removeProject(project.id)).not.toThrow()
+  })
+
+  it('looks up one thread, its plain columns and a shared workspace without reading the thread list', async () => {
+    const project = ws.createProject('Shop')
+    await ws.addRepository(project.id, web)
+    const first = await ws.createTask({ projectId: project.id, title: 'First', mode: 'current' })
+    const second = await ws.createTask({ projectId: project.id, title: 'Second', mode: 'current' })
+    const workspaceId = 'shared-workspace'
+    db.prepare('INSERT INTO workspaces (id, project_id, name, created_at) VALUES (?, ?, ?, 1)').run(
+      workspaceId,
+      project.id,
+      'Shared',
+    )
+    db.prepare('UPDATE tasks SET workspace_id = ? WHERE id IN (?, ?)').run(workspaceId, first.id, second.id)
+    expect(ws.hasTask(first.id)).toBe(true)
+    expect(ws.hasTask('missing')).toBe(false)
+    expect(ws.findTask('missing')).toBeNull()
+    expect(ws.findTask(first.id)).toEqual(ws.getTask(first.id))
+    expect(ws.listTaskBasics()).toEqual(
+      ws.listTasks().map(({ id, projectId, title, mode, workspaceId, status }) => ({
+        id,
+        projectId,
+        title,
+        mode,
+        workspaceId,
+        status,
+      })),
+    )
+    expect(ws.sharesWorkspace(workspaceId, first.id)).toBe(true)
+    db.prepare('UPDATE tasks SET workspace_id = NULL WHERE id = ?').run(second.id)
+    expect(ws.sharesWorkspace(workspaceId, first.id)).toBe(false)
   })
 
   it('removes clean worktrees on delete, keeps their branches, and refuses dirty ones', async () => {

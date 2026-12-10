@@ -585,7 +585,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
             body: withoutAgentCredits(ctx, input.body),
           })
           // The thread that opened it shows it on its row; a project or worktree view has no thread to link.
-          if (status.pullRequest && workspace.listTasks().some((task) => task.id === taskId))
+          if (status.pullRequest && workspace.hasTask(taskId))
             ctx.pullRequestIndex?.link(taskId, repoId, {
               url: status.pullRequest.url,
               number: status.pullRequest.number,
@@ -752,7 +752,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         // A checkout that has the branch: the linked thread's first, then the one this view belongs to.
         const candidates = [
           ...(ctx.pullRequestIndex?.threadsFor(url) ?? []).reverse(),
-          ...(workspace.listTasks().some((task) => task.id === taskId) ? [taskId] : []),
+          ...(workspace.hasTask(taskId) ? [taskId] : []),
         ]
         for (const candidate of candidates) {
           let checkout: string
@@ -807,7 +807,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         const pr = (await find(false)) ?? (await find(true))
         if (!pr) throw new Error('That pull request was not found. Refresh the list and try again.')
         const existingId = (ctx.pullRequestIndex?.threadsFor(url) ?? [])
-          .map((id) => workspace.listTasks().find((task) => task.id === id))
+          .map((id) => workspace.findTask(id))
           .filter((task) => task && task.status !== 'archived')
           .at(-1)
         const service = await forge.serviceOf(cwd)

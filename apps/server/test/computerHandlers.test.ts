@@ -51,7 +51,7 @@ function setup(deviceId: string | undefined, admin: boolean, text?: string, elig
     },
     workspace: {
       getTask: () => ({}),
-      listTasks: () => [{ id: 't1' }],
+      listTaskBasics: () => [{ id: 't1' }],
       getAppState: (key: string, fallback: unknown) => (state.has(key) ? state.get(key) : fallback),
       setAppState: (key: string, value: unknown) => state.set(key, value),
     },

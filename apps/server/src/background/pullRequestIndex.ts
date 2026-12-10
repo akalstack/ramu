@@ -274,7 +274,7 @@ export class PullRequestIndex {
       )
     const titles = new Map(
       this.workspace
-        .listTasks()
+        .listTaskBasics()
         .filter((task) => task.status !== 'archived')
         .map((task) => [task.id, task.title]),
     )
@@ -691,7 +691,7 @@ export class PullRequestIndex {
   private liveRepos(now: number): Map<string, string> {
     if (this.repoList && now - this.repoList.at < 60_000) return this.repoList.repos
     const repos = new Map<string, string>()
-    for (const task of this.workspace.listTasks()) {
+    for (const task of this.workspace.listTaskBasics()) {
       if (task.status === 'archived') continue
       try {
         for (const binding of this.workspace.listBindings(task.id))

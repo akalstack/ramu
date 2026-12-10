@@ -24,7 +24,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   const ownWorktrees = async (taskId: string) => {
     const task = workspace.getTask(taskId)
     if (!task.workspaceId) return []
-    if (workspace.listTasks().some((other) => other.id !== taskId && other.workspaceId === task.workspaceId)) return []
+    if (workspace.sharesWorkspace(task.workspaceId, taskId)) return []
     const ready = workspace
       .listBindings(taskId)
       .filter((binding) => binding.mode === 'worktree' && binding.setupState === 'ready')

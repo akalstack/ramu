@@ -1289,7 +1289,7 @@ export class MemoryService {
     if (now - last < DREAM_INTERVAL || this.changesSince(last) < DREAM_MIN_CHANGES) return
     if (
       this.workspace
-        .listTasks()
+        .listTaskBasics()
         .some((task) =>
           this.agents.list(task.id).some((session) => ['starting', 'running', 'needs-input'].includes(session.state)),
         )
