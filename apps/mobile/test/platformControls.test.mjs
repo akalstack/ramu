@@ -1615,6 +1615,18 @@ for (const os of ['android', 'ios']) {
           useSay: () => (text) => text,
         },
         '../components/Overlays': { useTabActions: () => null },
+        // Pull requests, settings and places are found by `searchEverywhere`, tested on its own; here only where
+        // their sections go.
+        '../runtime/searchEverywhere': {
+          findPullRequests: () => [],
+          findSettings: () => [],
+          findPlaces: (_places, query) =>
+            query === 'usage' ? [{ key: 'usage', label: 'Usage and limits', pathname: '/usage' }] : [],
+        },
+        '../runtime/places': { SEARCH_PLACES: [] },
+        '../runtime/settingsModel': { settingsHref: () => '/settings' },
+        '../runtime/pullRequestCopy': { pullRequestCopy: { read: () => null } },
+        '@ramu/shared/pullRequests': { mergedPullRequestRows: () => [] },
       },
       {
         requestAnimationFrame: (callback) => {
@@ -1681,6 +1693,12 @@ for (const os of ['android', 'ios']) {
     assert.equal(drawn(render()).filter((node) => node.type === 'ChatRow').length, 1, 'rerendering keeps the query')
     search.props.onCancelButtonPress()
     assert.equal(drawn(render()).filter((node) => node.type === 'ChatRow').length, 2)
+    // A place found by name comes under Actions, after threads and messages, as in the desktop's ⌘K.
+    search.props.onChangeText({ nativeEvent: { text: 'usage' } })
+    assert.deepEqual(
+      [...drawn(render()).filter((node) => node.type === 'Section')].map((node) => node.props.title),
+      ['Actions'],
+    )
   })
 }
 

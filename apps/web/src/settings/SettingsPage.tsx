@@ -43,7 +43,7 @@ import {
   ChartColumn,
 } from '@/icons'
 import { SearchInput } from '../SearchInput'
-import { pageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
+import { pageLabel, searchSettings, type SettingsSearchResult } from '@ramu/shared/settingsSearch'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'

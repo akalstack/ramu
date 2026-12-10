@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
-import { pageLabel, searchSettings } from '../src/settings/settingsSearch'
+import { SETTINGS_MENU } from '../src/settingsMenu'
+import { pageLabel, searchSettings } from '../src/settingsSearch'
 
 const label = (section: string) => SETTINGS_MENU.find((entry) => entry.id === section)!.label
 const first = (query: string, translate = (text: string) => text) => searchSettings(query, translate, label)[0]

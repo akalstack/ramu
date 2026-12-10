@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
 import type { ChatSearchHit } from '@ramu/shared/types'
-import { Search } from '../icons'
+import { mergedPullRequestRows, type MergedPullRequestRow } from '@ramu/shared/pullRequests'
+import { ArrowRight, GitPullRequest, Search, Settings } from '../icons'
+import { pullRequestCopy } from '../runtime/pullRequestCopy'
+import { findPlaces, findPullRequests, findSettings } from '../runtime/searchEverywhere'
+import { SEARCH_PLACES } from '../runtime/places'
+import { settingsHref } from '../runtime/settingsModel'
 import { font, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
 import { useStore } from '../runtime/store'
@@ -23,8 +28,21 @@ type SearchRow =
   | { kind: 'chat'; key: string; chat: Chat; divider: boolean }
   | { kind: 'hit'; key: string; chat: Chat; hit: ChatSearchHit; divider: boolean }
   | { kind: 'more'; key: string }
+  | { kind: 'pull'; key: string; row: MergedPullRequestRow; divider: boolean }
+  | {
+      kind: 'setting'
+      key: string
+      title: string
+      page: string
+      href: ReturnType<typeof settingsHref>
+      divider: boolean
+    }
+  | { kind: 'place'; key: string; place: (typeof SEARCH_PLACES)[number]; divider: boolean }
 
-/** Threads on every paired computer, found by title, last message, project or computer. */
+/**
+ * Search across every paired computer, as the desktop's ⌘K: threads by title, last message, project or computer, what
+ * was said in them, pull requests this phone has read, settings, and places to go.
+ */
 export default function SearchScreen() {
   const { c } = useTheme()
   const t = useT()
@@ -114,6 +132,24 @@ export default function SearchScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [q, online] by design; the values it reads beyond these are current as of that run
   }, [q, online])
+  // Pull requests as this phone last read them on each host, so they are found without waiting on the network.
+  const pullRows = useMemo(
+    () =>
+      q.length < 2
+        ? []
+        : mergedPullRequestRows(
+            store.computers.map((pc) => ({
+              host: pc.id,
+              repositories: pullRequestCopy.read(pc.id, 'forge.allPullRequests', false, false) ?? [],
+            })),
+            store.computers.filter((pc) => pc.status === 'online').map((pc) => pc.id),
+          ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when a search starts or the hosts change
+    [q.length < 2, store.computers],
+  )
+  const pulls = findPullRequests(pullRows, q)
+  const settings = findSettings(q, say, settingsHref)
+  const places = findPlaces(SEARCH_PLACES, q, say)
   const pending = cursors.query === q ? cursors.next : {}
   const moreMessages = () => {
     if (loadingMore) return
@@ -167,12 +203,69 @@ export default function SearchScreen() {
           ...(Object.keys(pending).length ? [{ kind: 'more' as const, key: 'more' }] : []),
         ]
       : []),
+    ...(pulls.length
+      ? [
+          { kind: 'head' as const, key: 'head:pulls', title: say('Pull requests'), count: pulls.length },
+          ...pulls.map((row, i) => ({ kind: 'pull' as const, key: `pull:${row.pr.url}`, row, divider: i > 0 })),
+        ]
+      : []),
+    ...(settings.length
+      ? [
+          { kind: 'head' as const, key: 'head:settings', title: say('Settings'), count: settings.length },
+          ...settings.map((entry, i) => ({ kind: 'setting' as const, ...entry, divider: i > 0 })),
+        ]
+      : []),
+    ...(places.length
+      ? [
+          { kind: 'head' as const, key: 'head:places', title: say('Actions'), count: 0 },
+          ...places.map((place, i) => ({ kind: 'place' as const, key: `place:${place.key}`, place, divider: i > 0 })),
+        ]
+      : []),
   ]
   const renderRow = (row: SearchRow) => {
     if (row.kind === 'head') return <Section title={row.title} count={row.count || undefined} />
     if (row.kind === 'chat') return <ChatRow chat={row.chat} divider={row.divider} />
     if (row.kind === 'more')
       return <Button kind="ghost" title={say('Show more messages')} busy={loadingMore} onPress={moreMessages} />
+    if (row.kind === 'pull')
+      return (
+        <FoundRow
+          divider={row.divider}
+          icon={<GitPullRequest size={18} color={c.text2} />}
+          title={row.row.pr.title}
+          detail={`${row.row.repoName} #${row.row.pr.number}`}
+          onPress={() =>
+            router.push({
+              pathname: '/pull-request',
+              params: {
+                computer: row.row.host,
+                project: row.row.projectId,
+                repoId: row.row.repoId,
+                url: row.row.pr.url,
+              },
+            })
+          }
+        />
+      )
+    if (row.kind === 'setting')
+      return (
+        <FoundRow
+          divider={row.divider}
+          icon={<Settings size={18} color={c.text2} />}
+          title={row.title}
+          detail={row.page}
+          onPress={() => router.push(row.href)}
+        />
+      )
+    if (row.kind === 'place')
+      return (
+        <FoundRow
+          divider={row.divider}
+          icon={<ArrowRight size={18} color={c.text2} />}
+          title={say(row.place.label)}
+          onPress={() => router.push(row.place.pathname)}
+        />
+      )
     const { chat, hit } = row
     return (
       <View>
@@ -239,5 +332,39 @@ export default function SearchScreen() {
         }
       />
     </Screen>
+  )
+}
+
+/** A pull request, setting or place Search found: its mark, name and where it is. */
+function FoundRow({
+  divider,
+  icon,
+  title,
+  detail,
+  onPress,
+}: {
+  divider: boolean
+  icon: ReactNode
+  title: string
+  detail?: string
+  onPress: () => void
+}) {
+  return (
+    <View>
+      {divider ? <Divider inset={space.l} /> : null}
+      <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m }}>
+        {icon}
+        <View style={{ flex: 1, gap: 2 }}>
+          <T weight="500" numberOfLines={1}>
+            {title}
+          </T>
+          {detail ? (
+            <T size={font.control} tone="text2" numberOfLines={1}>
+              {detail}
+            </T>
+          ) : null}
+        </View>
+      </Row>
+    </View>
   )
 }

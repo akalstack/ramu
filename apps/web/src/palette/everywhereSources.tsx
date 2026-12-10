@@ -8,8 +8,8 @@ import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
 import { commandsSource } from './builtinSources'
 import { t } from '../i18n'
-import { fuzzy } from '../lib/fuzzy'
-import { pageLabel, searchSettings } from '../settings/settingsSearch'
+import { fuzzy } from '@ramu/shared/fuzzy'
+import { pageLabel, searchSettings } from '@ramu/shared/settingsSearch'
 import { rankTop, type PaletteResult, type PaletteSource } from './sources'
 
 /** One host as ⌘K searches it: its name, and its threads once its store has loaded. */

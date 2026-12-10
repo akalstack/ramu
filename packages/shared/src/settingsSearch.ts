@@ -1,10 +1,15 @@
 import { SETTINGS_MENU, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { SETTINGS_CATALOG, SETTINGS_VIEWS } from '@ramu/shared/settingsCatalog'
-import { fuzzy } from '../lib/fuzzy'
+import { fuzzy } from '@ramu/shared/fuzzy'
 
-export type SettingsSearchResult = { key: string; title: string; hits: number[]; label: string } & (
-  { kind: 'page'; section: SettingsMenuId } | { kind: 'view'; view: 'archived' }
-)
+export type SettingsSearchResult = {
+  key: string
+  title: string
+  /** The English title, which links name a row by (`target`). */
+  target: string
+  hits: number[]
+  label: string
+} & ({ kind: 'page'; section: SettingsMenuId } | { kind: 'view'; view: 'archived' })
 
 /**
  * The best dozen matches for `query` among every setting and view, by translated title first, then by its search words
@@ -42,6 +47,7 @@ export function searchSettings(
       return {
         ...entry,
         title,
+        target: source.title,
         hits: inTitle?.hits ?? [],
         score: (inTitle?.score ?? 0) * 2 + (inWords?.score ?? 0),
       }

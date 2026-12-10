@@ -34,3 +34,18 @@ export function workHref(tab: WorkTab, params: Readonly<Record<string, string>> 
   if (tab === 'artifacts') return { pathname: '/more/docs' as const, params: { ...params } }
   return { pathname: '/work' as const, params: { ...params } }
 }
+
+/**
+ * The places Search opens by name, as the desktop's ⌘K runs its actions: the tabs, every page under More, Settings and
+ * the screens a person otherwise reaches only through a menu.
+ */
+export const SEARCH_PLACES = [
+  { key: 'new', label: 'New thread', pathname: '/new' },
+  { key: 'needs-you', label: 'Needs you', pathname: '/needs-you' },
+  { key: 'pulls', label: 'Pull requests', pathname: '/pulls' },
+  { key: 'issues', label: 'Issues', pathname: '/issues' },
+  ...MORE_PAGES,
+  { key: 'memory', label: 'Memory', pathname: '/memory' },
+  { key: 'devices', label: 'Devices', pathname: '/devices' },
+  MORE_SETTINGS,
+] as const
