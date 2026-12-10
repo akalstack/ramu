@@ -94,3 +94,21 @@ it('is not drawn again when a call in another group finishes', () => {
   expect(state.icons).toHaveLength(1)
   dom.unmount()
 })
+
+it('draws only the new row when a live group gains a call', () => {
+  const dom = mountFake()
+  const memory = new OpenMemory([['tools:e0', true]])
+  const live = (tools: ToolUse[], results: Map<string, ToolResult>) =>
+    createElement(ToolGroup, { tools, results, cwd: '/p', active: true, live: true })
+  const first = edits.slice(0, 10)
+  const results = new Map(first.map((tool) => [tool.toolUseId, done(tool)]))
+  dom.render(within(memory, live(first, results)))
+  state.icons = []
+  // The next call arrives: a new tools array and a new results map, the earlier calls' entries unchanged.
+  const next = edits.slice(0, 11)
+  dom.render(within(memory, live(next, new Map([...results, ['e10', done(edits[10]!)]]))))
+  // The headline names the newest call and the new row draws; the ten earlier rows do not draw again.
+  expect(state.icons.filter((id) => id !== 'e10')).toEqual([])
+  expect(state.icons).toContain('e10')
+  dom.unmount()
+})
