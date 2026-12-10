@@ -111,7 +111,7 @@ const of =
  */
 export function reduceTranscript(previous: TranscriptModel | null, events: readonly AgentEvent[]): TranscriptModel {
   if (previous?.events === events) return previous
-  if (!previous) return build(null, events, { changed: [], atEnd: false }, null)
+  if (!previous) return build(null, events, { changed: [], from: 0, placesKept: false }, null)
   const from = sharedPrefix(previous.events, events)
   // The rows after the change that are the same objects in both, so an earlier row read again counts alone.
   const room = Math.min(previous.events.length, events.length) - from
@@ -121,18 +121,26 @@ export function reduceTranscript(previous: TranscriptModel | null, events: reado
     ...previous.events.slice(from, previous.events.length - after),
     ...events.slice(from, events.length - after),
   ]
-  return build(previous, events, { changed, atEnd: after === 0 }, extend(previous, events, from))
+  return build(
+    previous,
+    events,
+    { changed, from, placesKept: after === 0 || previous.events.length === events.length },
+    extend(previous, events, from),
+  )
 }
 
 function build(
   previous: TranscriptModel | null,
   events: readonly AgentEvent[],
-  /** The events added, replaced or removed, and whether they are all at the end. */
-  update: { changed: readonly AgentEvent[]; atEnd: boolean },
+  /**
+   * The events added, replaced or removed; where the first of them is; and whether every event before the end keeps
+   * its place (they were all at the end, or replaced as many as they were).
+   */
+  update: { changed: readonly AgentEvent[]; from: number; placesKept: boolean },
   extended: { blocks: Block[]; turns: Turn[] } | null,
 ): TranscriptModel {
   const list = events as AgentEvent[]
-  const { changed, atEnd } = update
+  const { changed, from, placesKept } = update
   // A lookup that reads only `test`'s events stays when none of them was added, replaced or removed.
   const keeps = (test: (event: AgentEvent) => boolean) => !!previous && !changed.some(test)
   const was = previous ?? undefined
@@ -158,12 +166,15 @@ function build(
       was && keeps(of('question')) ? was.askedQuestions : shareMap(was?.askedQuestions, askedQuestionsOf(list)),
     interactive:
       was && keeps(of('interactive', 'tool-use', 'tool-result')) ? was.interactive : interactiveOf(was, events),
-    // Goal notes also read the work between goals, and helper groups where events are: both stay only for rows that
-    // changed at the end, after everything they read.
-    goalNotes: was && atEnd && keeps(goalAt) ? was.goalNotes : shareMap(was?.goalNotes, goalChanges(events)),
+    // Goal notes also read the work between goals, so they stay only when every goal comes before what changed.
+    goalNotes:
+      was && keeps(goalAt) && !list.slice(from).some(goalAt)
+        ? was.goalNotes
+        : shareMap(was?.goalNotes, goalChanges(events)),
+    // Helper groups read where events are, so they stay only while every event keeps its place.
     tasks,
     helpers:
-      was && atEnd && tasks === was.tasks && !changed.some((event) => helperRead(event, was.facts))
+      was && placesKept && tasks === was.tasks && !changed.some((event) => helperRead(event, was.facts))
         ? was.helpers
         : helperGroups(list),
     completedGoals:
