@@ -70,13 +70,8 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
         setError(
           t('{0} was paired before Ramu could check hosts. Pair it again to use this address.', { 0: computer.name }),
         )
-      else if (result === 'insecure')
-        setError(
-          t(
-            'That address is not encrypted, and {0} was paired over an encrypted connection. Pair it again to use it.',
-            { 0: computer.name },
-          ),
-        )
+      // The host's saved consent may be older than this dialog; ask here rather than send the person to pair again.
+      else if (result === 'insecure') setAskLan(url)
       else if (result === 'unreachable') setError(t('Could not reach that network to check it. Nothing changed.'))
     } catch (cause) {
       setError(errorText(cause))

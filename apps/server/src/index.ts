@@ -1718,6 +1718,7 @@ const ship = new ShipService(
     markDone: async (taskId, done) => {
       await origin.run({ network: false }, () => dispatcher.invoke('tasks.done', [taskId, done]))
     },
+    handsOff: (taskId) => threads.handsOff(taskId),
   },
   () => send('workspace:changed', {}),
 )

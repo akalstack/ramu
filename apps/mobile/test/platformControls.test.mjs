@@ -429,6 +429,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/workspace/threadOrigin') return { threadOriginLabel: () => 'Started by another thread' }
       if (id.endsWith('/BulkThreadActions'))
         return { useBulkThreadActions: () => ({ archive: async () => {}, markDone: async () => {} }) }
+      // Uploads on their way outlive the composer, in the real registry.
+      if (id.endsWith('/pendingUploads'))
+        return load('runtime/pendingUploads.ts', os, mocks.react ? { react: mocks.react } : {}, globals)
       if (id === 'react' || id === 'react/jsx-runtime') return require(id)
       return components
     },
@@ -2975,8 +2978,13 @@ for (const os of ['ios', 'android']) {
         ],
       },
     }
+    const menus = []
     const { ModelChip } = load('components/Composer.tsx', os, {
       react: hooks.react,
+      'react-native': {
+        ActionSheetIOS: { showActionSheetWithOptions: (options, pick) => menus.push({ options, pick }) },
+        Alert: { alert: (title, message, buttons) => menus.push({ title, message, buttons }) },
+      },
       './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
       './Keyboard': { useKeyboardHeight: () => ({ height: keyboard }) },
       './AccountRows': { AccountRow: 'AccountRow', AccountRows: 'AccountRows' },
@@ -3006,7 +3014,9 @@ for (const os of ['ios', 'android']) {
     // The parts of the picker's own page, each drawn as the screen would draw it.
     const expand = (tree) =>
       nodes(tree).flatMap((node) =>
-        ['ChoiceBar', 'StepRows', 'FastRow'].includes(node.type?.name) ? expand(node.type(node.props)) : [node],
+        ['ChoiceBar', 'StepRows', 'FastRow', 'AccessRow'].includes(node.type?.name)
+          ? expand(node.type(node.props))
+          : [node],
       )
     const render = () =>
       expand(hooks.render(() => ModelChip({ value, computerId: 'a', access, onChange: (next) => applied.push(next) })))
@@ -3014,6 +3024,7 @@ for (const os of ['ios', 'android']) {
     return {
       applied,
       hooks,
+      menus,
       value,
       render,
       at,
@@ -3041,11 +3052,23 @@ for (const os of ['ios', 'android']) {
     const chip = view.render().find((node) => String(node.props?.accessibilityLabel).startsWith('Model:'))
     assert.match(chip.props.accessibilityLabel, /Permissions: Full access/, 'the chip reads out its permissions')
     view.open()
-    const full = () => view.rows().find((row) => row.props.accessibilityHint?.startsWith('Commands and edits run'))
-    const edits = view.rows().find((row) => row.props.accessibilityHint?.startsWith('File edits go through'))
-    assert.equal(full().props.accessibilityState.checked, true)
-    edits.props.onPress()
-    assert.equal(full().props.accessibilityState.checked, false)
+    // One row by the save button, not a section above the models.
+    const row = () => view.render().find((node) => String(node.props?.accessibilityLabel).startsWith('Permissions:'))
+    assert.equal(row().props.accessibilityLabel, 'Permissions: Full access')
+    assert.ok(!view.rows().some((entry) => entry.props.accessibilityHint?.startsWith('File edits go through')))
+    row().props.onPress()
+    // The system menu lists the three, saying what each allows.
+    const menu = view.menus.at(-1)
+    if (os === 'ios') {
+      // Copied out of the component's realm before comparing.
+      assert.deepEqual([...menu.options.options], ['Allow edits', 'Auto', 'Full access', 'Cancel'])
+      assert.match(menu.options.message, /Allow edits: File edits go through/)
+      menu.pick(0)
+    } else {
+      assert.deepEqual([...menu.buttons.map((button) => button.text)], ['Allow edits', 'Auto', 'Full access'])
+      menu.buttons[0].onPress()
+    }
+    assert.equal(row().props.accessibilityLabel, 'Permissions: Allow edits')
     view.button().props.onPress()
     view.close()
     await view.settled()
@@ -3057,7 +3080,7 @@ for (const os of ['ios', 'android']) {
   test(`${os} a model picker elsewhere offers no permissions`, () => {
     const view = picker()
     view.open()
-    assert.ok(!view.rows().some((row) => row.props.accessibilityHint?.startsWith('File edits go through')))
+    assert.ok(!view.render().some((node) => String(node.props?.accessibilityLabel).startsWith('Permissions:')))
     view.hooks.dispose()
   })
 
@@ -11443,8 +11466,9 @@ test('Work → Threads lists open threads by what they need whatever their proje
       .props.data.map((row) => (row.kind === 'chat' ? row.chat.taskId : `${row.kind}:${row.text}`)),
   ]
   const tree = render()
-  // Each of Work's groups is one section across projects and hosts; projects are picked in New thread, as on the desktop.
-  assert.deepEqual(rows(tree), ['label:Needs you', 'mine', 'label:Running', 'busy', 'label:Idle', 'asked', 'home'])
+  // Open threads are one list across projects and hosts, newest first, with no section for each state; projects are
+  // picked in New thread, as on the desktop.
+  assert.deepEqual(rows(tree), ['label:Open threads', 'asked', 'mine', 'home', 'busy'])
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)
@@ -11454,7 +11478,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     ['Only Work', 'Only Home'],
   )
   drafts = { 'pref-device:identityView': 'only:w' }
-  assert.deepEqual(rows(render()), ['label:Needs you', 'mine', 'label:Idle', 'asked'])
+  assert.deepEqual(rows(render()), ['label:Open threads', 'asked', 'mine'])
   hooks.dispose()
 })
 

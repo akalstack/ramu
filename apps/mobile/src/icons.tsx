@@ -127,6 +127,7 @@ import {
   Link2 as BaseLink2,
   ListChecks as BaseListChecks,
   ListCollapse as BaseListCollapse,
+  ListEnd as BaseListEnd,
   ListOrdered as BaseListOrdered,
   ListPlus as BaseListPlus,
   ListTree as BaseListTree,
@@ -369,6 +370,7 @@ export const Lightbulb = themed('Lightbulb', BaseLightbulb)
 export const Link2 = themed('Link2', BaseLink2)
 export const ListChecks = themed('ListChecks', BaseListChecks)
 export const ListCollapse = themed('ListCollapse', BaseListCollapse)
+export const ListEnd = themed('ListEnd', BaseListEnd)
 export const ListOrdered = themed('ListOrdered', BaseListOrdered)
 export const ListPlus = themed('ListPlus', BaseListPlus)
 export const ListTree = themed('ListTree', BaseListTree)

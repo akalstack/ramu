@@ -152,6 +152,8 @@ import { STANDALONE, type Chat, type Computer, type MobileProject } from './type
 import { followedName, savedHost } from './hostName'
 import type { Task } from '@ramu/shared/types'
 import { attachmentsOf } from './attachmentPreviews'
+import { withDraftAttachment } from './pendingUploads'
+import type { Attachment } from '@ramu/shared/types'
 import { settleLater } from './laterStart'
 import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 
@@ -397,6 +399,8 @@ export interface Store extends State {
   /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
   loadEarlierWork(computerId: string, sessionId: string): Promise<void>
   setDraft(key: string, text: string): void
+  /** Adds an attachment that finished uploading after its composer closed to that draft's saved attachments. */
+  addDraftAttachment(key: string, attachment: Attachment): void
   /**
    * Shows a change to a thread at once (pinned, done, archived, renamed, deleted, a request answered) while `call` makes
    * it on the host. It stays until a read started after the host confirmed it; a refusal takes it back and rethrows. With
@@ -2923,6 +2927,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return next.destination
     },
     setDraft: (key, text) => change((s) => ({ ...s, drafts: { ...s.drafts, [key]: text } })),
+    addDraftAttachment: (key, attachment) =>
+      change((s) => ({ ...s, drafts: withDraftAttachment(s.drafts, key, attachment) })),
     rememberExplorer: (host, context, navigation) =>
       change((s) => ({ ...s, drafts: rememberExplorerNavigation(s.drafts, host, context, navigation) })),
     dismissError: () => change((s) => ({ ...s, error: null })),

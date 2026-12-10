@@ -635,24 +635,13 @@ export function TaskRow({
   const reason = wide ? wideReason(task, status, request, line, branch) : null
   const wideContent = (
     <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly idleMark>
-      {/* Two lines, as every page list reads. The first: the title, then where it stands as a coloured word at the end,
-          just before its time (TaskEnd's), so a list scans down one column of states. The second: what it is on (a
-          question, a command, a branch), then its project and host. */}
+      {/* Up to three lines, as the phone's list reads. The first: the title, with the whole line but its time (TaskEnd's).
+          The second: its project and host, then where it stands as a coloured word at its end, so a list scans down one
+          column of states. The third, when there is one: what it is on (a question, a command, a branch), never cut
+          short by the project beside it. */}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
           {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap text-foreground')}
-          {reason?.word && (
-            <span
-              className={cn(
-                'task-state-word flex-none text-caption font-medium text-muted-foreground',
-                reason.tone === 'need' && 'text-need',
-                reason.tone === 'bad' && 'text-bad',
-                reason.tone === 'run' && 'text-(--run)',
-              )}
-            >
-              {reason.word}
-            </span>
-          )}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
           {/* Where it lives, then what it is on: [project icon] project or chat app · what it is on (the branch) · host. */}
@@ -665,12 +654,6 @@ export function TaskRow({
                   <span className="truncate">{placeName}</span>
                 </span>,
               )
-            if (reason?.detail)
-              parts.push(
-                <span key="detail" className="task-reason min-w-0 flex-[0_1_auto] truncate" title={reason.title}>
-                  {reason.mono ? <span className="font-mono text-caption">{reason.detail}</span> : reason.detail}
-                </span>,
-              )
             if (hostName)
               parts.push(
                 <span key="host" className="min-w-0 flex-[0_1_auto] truncate">
@@ -678,7 +661,8 @@ export function TaskRow({
                 </span>,
               )
             return parts.length ? (
-              <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
+              // It takes the line's free width, so the project's share below is of the line, not of its own text.
+              <span className="task-place flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-caption text-muted-foreground">
                 {parts.flatMap((part, index) =>
                   index
                     ? [
@@ -693,11 +677,31 @@ export function TaskRow({
             ) : null
           })()}
           {subthreads && <SubthreadsToggle {...subthreads} />}
-          <span className="flex flex-none items-center gap-1">
+          <span className="ml-auto flex flex-none items-center gap-1">
+            {reason?.word && (
+              <span
+                className={cn(
+                  'flex-none text-caption font-medium text-muted-foreground',
+                  reason.tone === 'need' && 'text-need',
+                  reason.tone === 'bad' && 'text-bad',
+                  reason.tone === 'run' && 'text-(--run)',
+                )}
+              >
+                {reason.word}
+              </span>
+            )}
             {markers}
             {agents}
           </span>
         </span>
+        {reason?.detail && (
+          <span
+            className="task-reason min-w-0 truncate text-caption text-muted-foreground"
+            title={reason.title}
+          >
+            {reason.mono ? <span className="font-mono">{reason.detail}</span> : reason.detail}
+          </span>
+        )}
       </span>
       {/* Over the row's end, so a row's actions never push its columns out of line with the rows around it. */}
       <span className={`${ROW_ACTIONS_CLASS} task-actions task-row-end`} hidden={viewOnly}>
@@ -887,11 +891,11 @@ export function TaskRow({
 
 /**
  * Work's one-line row at the list's content height. Its actions cover the host and time on hover, painted as the row's
- * hover (or open) fill over the surface, since the fills are translucent. The state word sits right beside the time and
- * steps aside with it on hover, so the buttons never cover half a word.
+ * hover (or open) fill over the surface, since the fills are translucent; the state word is on the line below, clear of
+ * them.
  */
 const WIDE_ROW_CLASS =
-  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:w-[18px] [&_.task-mark]:justify-center [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&:hover_.task-state-word]:invisible [&:focus-within_.task-state-word]:invisible [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
+  'h-auto min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:w-[18px] [&_.task-mark]:justify-center [&_.task-trailing]:h-5 text-control leading-5 [&_.task-trailing]:min-w-9 [&_.task-trailing]:justify-end [&_.task-row-end]:absolute [&_.task-row-end]:top-1.5 [&_.task-row-end]:h-5 [&_.task-row-end]:right-0 [&:hover_.task-trailing]:flex! [&:hover_.task-trailing]:invisible [&:focus-within_.task-trailing]:flex! [&:focus-within_.task-trailing]:invisible [&_.task-row-end]:items-center [&_.task-row-end]:gap-1 [&_.task-row-end]:pr-2 [&_.task-row-end]:pl-3 [&_.task-row-end]:[background:linear-gradient(var(--row-hover),var(--row-hover)),var(--surface)] [&.active_.task-row-end]:[background:linear-gradient(var(--row-selected),var(--row-selected)),var(--surface)]'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
@@ -922,7 +926,7 @@ function SubthreadsToggle({ count, open, onToggle }: { count: number; open: bool
 }
 
 /**
- * What Work's wide row says a thread is doing: a state word, coloured when the thread needs the person or failed, and
+ * What a thread row says a thread is doing: a state word, coloured when the thread needs the person or failed, and
  * what it is about: the request it waits on, the step it is on, what it waits for, its pull request or its branch.
  */
 function wideReason(

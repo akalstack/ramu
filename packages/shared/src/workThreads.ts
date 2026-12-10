@@ -106,6 +106,24 @@ export function nestUnderParents<T>(
   return out
 }
 
+/**
+ * A nested list shortened to its first `limit` top-level threads, each with the threads under it, plus every later
+ * one whose rows hold a thread `keep` names, such as one that needs the person. The order is unchanged.
+ */
+export function firstNested<T>(
+  rows: readonly NestedThread<T>[],
+  limit: number,
+  keep: (thread: T) => boolean,
+): NestedThread<T>[] {
+  const blocks: NestedThread<T>[][] = []
+  for (const row of rows) {
+    const last = blocks.at(-1)
+    if (row.depth === 0 || !last) blocks.push([row])
+    else last.push(row)
+  }
+  return blocks.flatMap((block, i) => (i < limit || block.some((row) => keep(row.thread)) ? block : []))
+}
+
 /** Whether every thread was worked by the same one agent, so naming it on each row would say nothing. */
 export function oneAgentForAll(tasks: readonly Pick<Task, 'providers'>[]): boolean {
   const agents = new Set(tasks.flatMap((task) => task.providers ?? []))

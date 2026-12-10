@@ -247,3 +247,19 @@ for (const os of ['ios', 'android']) {
     h.dispose()
   })
 }
+
+test('a typed local address for a host on Ramu Link asks once, then switches without pairing again', async () => {
+  const calls = []
+  const linked = { ...computer, address: 'https://ramu-abc.akalstack.com', routes: [] }
+  const h = harness('ios', async (...args) => (calls.push(args), 'moved'), linked)
+  find(h.render(), 'TextInput').props.onChangeText('http://192.168.1.3:7788')
+  find(h.render(), 'Button').props.onPress()
+  await settle()
+  assert.equal(calls.length, 0, 'nothing is checked before the person agrees')
+  assert.equal(h.alerts.length, 1)
+  h.alerts[0][2][1].onPress()
+  await settle()
+  assert.deepEqual(calls[0].slice(0, 2), [linked.id, 'http://192.168.1.3:7788'])
+  assert.equal(calls[0][3].allowPlain, true)
+  h.dispose()
+})

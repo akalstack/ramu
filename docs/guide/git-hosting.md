@@ -86,6 +86,8 @@ Choose the finish line with **Delivery…** in the project's menu, on the deskto
 
 **Deliver** in a thread's header takes its finished work along the project's `deliver.mode` in `ramu.json` ([Configuration](configuration.md)): `pr` (the default) gives the agent the steps to a pull request, `merge` lands it on main here, and `push` lands it and pushes. Nothing is merged or pushed unless you choose **Deliver**, ask an agent to (`thread_deliver`), or the project ships every finished thread. A repository whose committed `ship` limit rules out **Land on main** gets a pull request instead.
 
+A thread another thread started (and reports back to it) is not delivered by itself, even in a project that ships every finished thread. Its report hands the work to the thread that started it, which delivers it, combines its parts into one branch or one pull request (`branches_combine`), or leaves it for you. A thread started with `reportBack` off, or whose starter is archived, delivers as usual, and **Deliver** works on any thread.
+
 Each repository has one lander, so threads in different repositories land at once. A thread whose work is ready runs only the project's quick check and its own tests, then joins its repository's line; it does not rebase in a loop or run the full suite itself. The lander takes every thread waiting in the line together, merges their branches in order onto main in a worktree of its own (kept between batches, so installs stay warm), and runs the full suite **once** for the batch:
 
 - **Passes:** main fast-forwards to the batch (and is pushed when the project says so). Every thread's report says it landed, with the commit.

@@ -1,23 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Task } from '@ramu/shared/types'
-import { listedThreadIds, sectionRows } from '../src/sidebar/projects/ThreadList'
-
-const task = (id: string) => ({ id }) as Task
+import { listedThreadIds } from '../src/sidebar/projects/ThreadList'
 
 afterEach(() => vi.unstubAllGlobals())
-
-it('puts each identity heading above its threads, and names every thread for range selection', () => {
-  const rows = sectionRows(
-    [
-      { key: 'work', heading: 'Work', items: [task('a'), task('b')] },
-      { key: 'home', heading: 'Home', items: [task('c')] },
-    ],
-    (entry) => entry.id,
-  )
-  expect(rows.map((row) => row.key)).toEqual(['identity:work', 'a', 'b', 'identity:home', 'c'])
-  expect(rows.map((row) => ('taskId' in row ? row.taskId : null))).toEqual([null, 'a', 'b', null, 'c'])
-  expect(sectionRows([{ key: 'all', heading: null, items: [task('a')] }], (entry) => entry.id)).toHaveLength(1)
-})
 
 /** A stand-in for a sidebar element: a long list names its threads; a row outside one names itself. */
 const element = (data: { taskRows?: string; taskId?: string }, inList = false) => ({

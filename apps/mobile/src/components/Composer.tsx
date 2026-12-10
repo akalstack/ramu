@@ -45,6 +45,7 @@ import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
   ArrowUp,
+  ListEnd,
   Pencil,
   ChevronRight,
   FileText,
@@ -85,6 +86,7 @@ import {
 } from '@ramu/shared/types'
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
+import { beginUpload, deliverUpload, endUpload, setArrivingFiles, usePendingUpload } from '../runtime/pendingUploads'
 import { useLatestStore, useStore } from '../runtime/store'
 import { registerBox, returnUnsent, withUnsent, type UnsentDraft } from '../runtime/unsentDraft'
 import { BUSY_MODE_DEVICE_KEY, resolveBusyMode } from '../runtime/busyMode'
@@ -541,52 +543,6 @@ export function ModelChip({
                     }}
                   />
                 ) : null}
-                {/* What agents may do unasked goes with what runs them, saved with the model by the same button. */}
-                {offersAccess ? (
-                  <View>
-                    <T
-                      size={font.caption}
-                      weight="600"
-                      tone="text2"
-                      style={{
-                        paddingHorizontal: space.l,
-                        paddingTop: space.m,
-                        paddingBottom: 2,
-                        textTransform: 'uppercase',
-                        letterSpacing: 0.3,
-                      }}
-                    >
-                      {say('Permissions')}
-                    </T>
-                    {ACCESS_MODES.map((mode) => {
-                      const picked = accessMode.key === mode.key
-                      const Mark = mode.icon
-                      return (
-                        <Row
-                          key={mode.key}
-                          accessibilityRole="radio"
-                          accessibilityState={{ checked: picked }}
-                          accessibilityHint={say(mode.help)}
-                          onPress={() => {
-                            tap()
-                            if (!picked) setDraft(withOptions(value, { access: mode.key }))
-                          }}
-                        >
-                          <Mark size={16} color={c.text2} strokeWidth={1.8} />
-                          <View style={{ flex: 1 }}>
-                            <T weight={picked ? '600' : '400'} numberOfLines={1}>
-                              {say(mode.label)}
-                            </T>
-                            <T size={font.caption} tone="text2" numberOfLines={2}>
-                              {say(mode.help)}
-                            </T>
-                          </View>
-                          {picked ? <Check size={17} color={c.accent} /> : null}
-                        </Row>
-                      )
-                    })}
-                  </View>
-                ) : null}
                 {inSteps ? (
                   <StepRows
                     steps={steps}
@@ -671,6 +627,7 @@ export function ModelChip({
             effort={effort}
             fromStep={step >= 0}
             same={same}
+            access={offersAccess ? accessMode.key : undefined}
             onChange={setDraft}
             onSave={save}
           />
@@ -1097,19 +1054,18 @@ export function Composer({
   }, [menu])
   const [skills, setSkills] = useState<SkillInfo[]>([])
   const [filter, setFilter] = useState('')
-  const [uploading, setUploading] = useState(false)
-  // Chosen files on their way to the host, shown where each will appear, only in the draft they were chosen for.
-  const [arriving, setArriving] = useState<{ owner: string; files: PickedFile[] }>({ owner: '', files: [] })
-  const uploadPending = useRef(false)
   const origin = useRef(draftKey)
   origin.current = draftKey
   const pc = computerId ?? store.selected
   const viewOnly = store.computers?.find((computer) => computer.id === pc)?.access === 'viewer'
   const files = useOpenFile(chatId && taskId ? { id: chatId, computerId: pc, taskId } : undefined)
-  const attachmentOwner = useRef('')
   const draftOwner = JSON.stringify([pc, draftKey])
-  attachmentOwner.current = draftOwner
-  const arrivingHere = arriving.owner === draftOwner ? arriving.files : []
+  // Chosen files on their way to the host, shown where each will appear, only in the draft they were chosen for. The
+  // upload outlives this screen: one that finishes after the person left is saved in its draft.
+  const { busy: uploading, files: arrivingHere } = usePendingUpload(draftOwner, (added) => {
+    edits.current++
+    setAttachments((old) => (old.some((entry) => entry.id === added.id) ? old : [...old, added]))
+  })
   // The Auto-resume choice belongs to the thread's session, so it is offered once the thread has one.
   const limitChat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
   const field = useMemo(() => shownDraft(text), [text])
@@ -1293,19 +1249,18 @@ export function Composer({
   }
   const upload = async (...sources: (AttachmentSource | PastedFile)[]) => {
     if (attachments.length >= 10) return Alert.alert(say('Attachments'), say('Attach up to ten files per message.'))
-    if (uploadPending.current) return
-    uploadPending.current = true
-    const owner = attachmentOwner.current
+    const owner = draftOwner
+    const savedKey = draftKey
+    if (!beginUpload(owner)) return
     const failures: { name?: string; message: string }[] = []
     const failed = (error: unknown, name?: string) =>
       failures.push({ name, message: error instanceof Error ? error.message : String(error) })
     let room = 10 - attachments.length
     let chosen = 0
-    setUploading(true)
     setMenu(null)
     try {
       for (const source of sources) {
-        if (room <= 0 || attachmentOwner.current !== owner) break
+        if (room <= 0) break
         let files: PickedFile[] = []
         try {
           files = await pickFiles(store, pc, source, room)
@@ -1315,28 +1270,25 @@ export function Composer({
         // The file picker has no limit of its own.
         if (files.length > room) failed(say('Attach up to ten files per message.'))
         const accepted = files.slice(0, room)
-        setArriving({ owner, files: accepted })
+        setArrivingFiles(owner, () => accepted)
         // One that cannot be sent (too large, say) does not stop the others.
         for (const file of accepted) {
-          if (attachmentOwner.current !== owner) break
           chosen++
           room--
           try {
             const added = await uploadFile(store, pc, file)
-            if (attachmentOwner.current !== owner) break
-            edits.current++
-            setAttachments((old) => [...old, added])
+            deliverUpload(owner, added, (attachment) => {
+              if (savedKey) store.addDraftAttachment(savedKey, attachment)
+            })
           } catch (error) {
             failed(error, file.name)
           }
-          setArriving((old) => ({ ...old, files: old.files.filter((entry) => entry !== file) }))
+          setArrivingFiles(owner, (old) => old.filter((entry) => entry !== file))
         }
       }
       if (failures.length) Alert.alert(say('Attachment failed'), attachmentFailures(failures, chosen))
     } finally {
-      uploadPending.current = false
-      setUploading(false)
-      setArriving({ owner: '', files: [] })
+      endUpload(owner)
     }
   }
   useEffect(() => {
@@ -2039,6 +1991,14 @@ export function Composer({
             >
               {offline ? (
                 <Clock size={15} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+              ) : running && has && !limited ? (
+                // While the agent works, Send says what it will do, as the desktop's does: steer into this turn, or
+                // wait in the queue for the next. Holding it offers the other.
+                mode === 'queue' ? (
+                  <ListEnd size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                ) : (
+                  <CornerDownRight size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                )
               ) : (
                 <ArrowUp size={17} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
               )}
@@ -2646,6 +2606,66 @@ function FastRow({
   )
 }
 
+type AccessKey = (typeof ACCESS_MODES)[number]['key']
+
+/** What agents may do unasked: one row naming the choice, which opens the system's menu of the three with what each allows. */
+function AccessRow({
+  value,
+  access,
+  onChange,
+}: {
+  value: ModelChoice
+  access: AccessKey
+  onChange: (value: ModelChoice) => void
+}) {
+  const { c } = useTheme()
+  const say = useSay()
+  const current = ACCESS_MODES.find((mode) => mode.key === access) ?? ACCESS_MODES[2]
+  const Mark = current.icon
+  const choose = () => {
+    tap()
+    const title = say('Permissions')
+    const message = ACCESS_MODES.map((mode) => `${say(mode.label)}: ${say(mode.help)}`).join('\n\n')
+    const pick = (key: AccessKey) => {
+      if (key !== access) onChange(withOptions(value, { access: key }))
+    }
+    if (Platform.OS === 'ios')
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title,
+          message,
+          options: [...ACCESS_MODES.map((mode) => say(mode.label)), say('Cancel')],
+          cancelButtonIndex: ACCESS_MODES.length,
+        },
+        (index) => {
+          const mode = ACCESS_MODES[index]
+          if (mode) pick(mode.key)
+        },
+      )
+    // Android's dialog holds three buttons, so it closes by tapping outside it instead of with Cancel.
+    else
+      Alert.alert(
+        title,
+        message,
+        ACCESS_MODES.map((mode) => ({ text: say(mode.label), onPress: () => pick(mode.key) })),
+        { cancelable: true },
+      )
+  }
+  return (
+    <Row
+      accessibilityRole="button"
+      accessibilityLabel={say('Permissions: {0}', { 0: say(current.label) })}
+      accessibilityHint={say(current.help)}
+      onPress={choose}
+    >
+      <T style={{ flex: 1 }}>{say('Permissions')}</T>
+      <Mark size={14} color={c.text2} strokeWidth={1.8} />
+      <T tone="text2">{say(current.label)}</T>
+      <ChevronRight size={14} color={c.text3} />
+    </Row>
+  )
+}
+
 /**
  * What is selected and the button that saves it, always in sight under the picker's list. The effort is already at the
  * model's default, so it never has to be chosen; a step brings its own.
@@ -2657,6 +2677,7 @@ function ChoiceBar({
   effort,
   fromStep,
   same,
+  access,
   onChange,
   onSave,
 }: {
@@ -2668,6 +2689,8 @@ function ChoiceBar({
   fromStep: boolean
   /** It is what is in use already, so there is nothing to save. */
   same: boolean
+  /** What agents may do unasked, when the thread's agent offers the choice. */
+  access?: AccessKey
   onChange: (value: ModelChoice) => void
   onSave: () => void
 }) {
@@ -2738,6 +2761,8 @@ function ChoiceBar({
       ) : null}
       {/* Here rather than above the list, which would move under a tap as models with and without it are selected. */}
       {typing ? null : <FastRow value={value} model={model} onChange={onChange} />}
+      {/* Permissions are set once and rarely changed, so they sit with the save button as one row, out of the list's way. */}
+      {typing || !access ? null : <AccessRow value={value} access={access} onChange={onChange} />}
       <Button
         title={same ? say('In use now') : say('Use {0}', { 0: name })}
         kind={same ? 'secondary' : 'primary'}

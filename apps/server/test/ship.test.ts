@@ -54,12 +54,14 @@ let viewer: string | null, live: string | null
 let archived: string[]
 let marked: [string, boolean][]
 let steps: ReturnType<typeof vi.fn>
+let handsOff: boolean
 
 const texts = () => enqueue.mock.calls.map((call) => call[1] as string)
 const checkout = { sessionId: 'session', cwd: '/repo', branch: 'fix', url: 'https://github.com/ana/shop/pull/7' }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  handsOff = false
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-ship-test')
   session = { id: 'session', taskId: 'task', state: 'idle', covers: ['/repo'], parentId: null } as AgentSessionInfo
@@ -109,6 +111,7 @@ beforeEach(() => {
       markDone: async (taskId, done) => {
         marked.push([taskId, done])
       },
+      handsOff: () => handsOff,
       runCheck: async () => ({ ok: true, output: '' }),
     },
     () => {},
@@ -546,6 +549,15 @@ describe('delivering every finished thread', () => {
     await ship.goalCompleted('session')
     expect(enqueue).not.toHaveBeenCalled()
     expect(ship.deliveryInstructions('task')).toBeNull()
+  })
+
+  it('leaves a thread another thread started for that thread to deliver, and tells it so', async () => {
+    ship.setDelivery('project', { finishLine: 'main', options: { autoShip: true, push: true } })
+    handsOff = true
+    expect(ship.deliveryInstructions('task')).toContain('your report hands it to the thread that started you')
+    await ship.goalCompleted('session')
+    expect(ship.deliveryPlace('task')).toBeNull()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('lands a verified thread on main, tells it, and archives it after that turn', async () => {

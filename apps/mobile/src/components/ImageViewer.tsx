@@ -8,7 +8,6 @@ import Reanimated, {
   useAnimatedStyle,
   useSharedValue,
   withDecay,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
@@ -22,14 +21,13 @@ import {
   detailScale,
   dismisses,
   doubleTapScale,
+  clampScale,
   fitBox,
   focalOffset,
   maxScale,
   pageAfterSwipe,
   panLimit,
   restBox,
-  rubberBand,
-  rubberScale,
   settleZoom,
   splitPastEdge,
   zoomAt,
@@ -44,8 +42,6 @@ import { UndoToast } from './UndoToast'
 
 /** Eases to a stop without going past it. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
-/** Brings a zoom or a drag back inside its bounds, close to critically damped so it barely overshoots. */
-const SPRING = { mass: 1, stiffness: 300, damping: 34 }
 const PAGE_TURN = { duration: 260, easing: Easing.out(Easing.cubic) }
 
 const TOP_BAR = 52
@@ -378,9 +374,9 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
     }
     const zoomTo = (to: { scale: number; x: number; y: number }) => {
       'worklet'
-      scale.value = withSpring(to.scale, SPRING)
-      x.value = withSpring(to.x, SPRING)
-      y.value = withSpring(to.y, SPRING)
+      scale.value = withTiming(to.scale, SETTLE)
+      x.value = withTiming(to.x, SETTLE)
+      y.value = withTiming(to.y, SETTLE)
     }
     const pinch = Gesture.Pinch()
       .onStart((event) => {
@@ -417,12 +413,13 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
           start.value = { scale: scale.value / event.scale, x: x.value, y: y.value, focalX: fx, focalY: fy }
         }
         const s = start.value
-        const next = rubberScale(s.scale * event.scale, f.most)
+        // The zoom stops at its limits instead of stretching past them and springing back.
+        const next = clampScale(s.scale * event.scale, f.most)
         const nextX = focalOffset(s.x, s.focalX, fx, s.scale, next)
         const nextY = focalOffset(s.y, s.focalY, fy, s.scale, next)
         scale.value = next
-        x.value = rubberBand(nextX, panLimit(f.fitWidth, f.width, next), f.width)
-        y.value = rubberBand(nextY, panLimit(f.fitHeight, f.height, next), f.height)
+        x.value = clamp(nextX, panLimit(f.fitWidth, f.width, next))
+        y.value = clamp(nextY, panLimit(f.fitHeight, f.height, next))
         focal.value = { x: fx, y: fy }
       })
       .onEnd(() => {
@@ -473,25 +470,21 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
         const first = page.value === 0
         const last = page.value >= count.value - 1
         if (mode.value === LOOK) {
-          // The image moves to its edge; a drag on past it turns the page, or stretches at the first and last.
+          // The image moves to its edge; a drag on past it turns the page, or stops there at the first and last.
           const wanted = from.value.x + event.translationX
           const limit = panLimit(f.fitWidth, f.width, scale.value)
           const { offset, past } = splitPastEdge(wanted, limit)
           if ((past > 0 && first) || (past < 0 && last)) {
-            x.value = rubberBand(wanted, limit, f.width)
+            x.value = offset
             pager.value = base
           } else {
             x.value = offset
             pager.value = base + past
           }
-          y.value = rubberBand(
-            from.value.y + event.translationY,
-            panLimit(f.fitHeight, f.height, scale.value),
-            f.height,
-          )
+          y.value = clamp(from.value.y + event.translationY, panLimit(f.fitHeight, f.height, scale.value))
         } else if (mode.value === PAGE) {
           const moved = from.value.x + event.translationX
-          pager.value = base + ((moved > 0 && first) || (moved < 0 && last) ? rubberBand(moved, 0, f.width) : moved)
+          pager.value = base + ((moved > 0 && first) || (moved < 0 && last) ? 0 : moved)
         } else if (mode.value === CLOSE) drag.value = from.value.y + event.translationY
       })
       .onEnd((event) => {
@@ -503,10 +496,10 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
             turnTo(pageAfterSwipe(page.value, count.value, swiped, event.velocityX, f.width))
             if (mode.value === PAGE) return
           }
-          // Let go inside the edges, the image glides on and stops at them; let go past them, it springs back.
+          // Let go, the image glides on and stops at its edges.
           const glide = (value: SharedValue<number>, velocity: number, limit: number) => {
-            if (Math.abs(value.value) > limit) value.value = withSpring(clamp(value.value, limit), SPRING)
-            else value.value = withDecay({ velocity, clamp: [-limit, limit], rubberBandEffect: true })
+            if (Math.abs(value.value) > limit) value.value = withTiming(clamp(value.value, limit), SETTLE)
+            else value.value = withDecay({ velocity, clamp: [-limit, limit] })
           }
           glide(x, Math.abs(swiped) > 0.5 ? 0 : event.velocityX, panLimit(f.fitWidth, f.width, scale.value))
           glide(y, event.velocityY, panLimit(f.fitHeight, f.height, scale.value))

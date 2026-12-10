@@ -5,6 +5,7 @@ import { ago, useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { Disclosure } from './Motion'
 import { Card, T, tap, paletteTone, type Tone } from './ui'
+import { canMask, gradientStyle, MaskedView } from './OverflowRow'
 
 /**
  * The phone's one card for every block in a transcript that is not a message, as on the desktop: the filled card
@@ -104,9 +105,29 @@ export function CardLine({ icon, tone = 'text2', children }: { icon?: ReactNode;
   )
 }
 
-/** Words that fold to a few lines until the card's Show more opens them. */
+/** How far the fade at a folded card's foot reaches into its words. */
+const FOLD_FADE = 40
+
+/**
+ * Words that fold to a few lines until the card's Show more opens them. The fold fades out at its foot, so a line
+ * it reaches through reads as more to come rather than as words cut in half.
+ */
 export function CardFold({ folded, children }: { folded: boolean; children: ReactNode }) {
-  return <View style={folded ? { maxHeight: 88, overflow: 'hidden' } : undefined}>{children}</View>
+  if (!folded) return <View>{children}</View>
+  const clipped = <View style={{ maxHeight: 96, overflow: 'hidden' }}>{children}</View>
+  if (!canMask) return clipped
+  return (
+    <MaskedView
+      maskElement={
+        <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, backgroundColor: 'black' }} />
+          <View style={[{ height: FOLD_FADE }, gradientStyle('linear-gradient(to bottom, black, transparent)')]} />
+        </View>
+      }
+    >
+      {clipped}
+    </MaskedView>
+  )
 }
 
 /** One action in a card's action row, 44pt tall for a finger; the first one is the next step. */

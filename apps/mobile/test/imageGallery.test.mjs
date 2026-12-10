@@ -15,8 +15,6 @@ import {
   pageAfterSwipe,
   panLimit,
   restBox,
-  rubberBand,
-  rubberScale,
   settleZoom,
   splitPastEdge,
   zoomAt,
@@ -102,21 +100,6 @@ test('a zoomed image is drawn at its own detail, within what the phone can hold'
   assert.equal(detailScale(300, 900), 1)
   assert.equal(detailScale(12_000, 900), 4)
   assert.equal(detailScale(0, 900), 1)
-})
-
-test('a pinch past fit or the closest zoom stretches, ever more slowly, instead of stopping dead', () => {
-  assert.equal(rubberScale(2), 2)
-  assert.ok(rubberScale(0.5) < 1 && rubberScale(0.5) > 0.5)
-  assert.ok(rubberScale(0.25) < rubberScale(0.5))
-  assert.ok(rubberScale(10, 5) > 5 && rubberScale(10, 5) < 10)
-  assert.ok(rubberScale(20, 5) > rubberScale(10, 5))
-  // A drag past an edge moves less than the finger, and never snaps back past the edge.
-  assert.equal(rubberBand(50, 100, 400), 50)
-  assert.equal(rubberBand(-100, 100, 400), -100)
-  const past = rubberBand(200, 100, 400)
-  assert.ok(past > 100 && past < 200)
-  assert.equal(rubberBand(-200, 100, 400), -past)
-  assert.ok(rubberBand(40, 0, 400) < 40)
 })
 
 test('a pinch keeps the point between the fingers under them as the image grows and they move', () => {

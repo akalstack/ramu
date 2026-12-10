@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   asksPerson,
-  boardColumns,
   landedLine,
   lifecycleChip,
   nextAction,
@@ -255,23 +254,6 @@ describe('progress line and next action', () => {
     expect(progressStep(threadLifecycle(idle, null, verified))).toBe('verified')
     expect(progressStep(threadLifecycle(idle, null, pushed))).toBe('delivered')
     expect(progressStep(threadLifecycle({ status: 'idle' }))).toBeNull()
-  })
-})
-
-describe('board', () => {
-  it('groups threads by state in the order work moves, leaving out empty columns and archived threads', () => {
-    const tasks = [
-      { id: 'a', status: 'running', executionState: 'running' },
-      { id: 'b', ...idle, lifecycle: { state: 'verified', verified: { checks: ['pnpm test'] } } },
-      { id: 'c', status: 'idle', delivery: { position: 2, state: 'queued' } },
-      { id: 'd', status: 'archived' },
-      { id: 'e', status: 'running', executionState: 'running' },
-    ] as (LifecycleTask & { id: string; lifecycle?: ReturnType<typeof threadLifecycle> })[]
-    expect(boardColumns(tasks).map((column) => [column.key, column.tasks.map((task) => task.id)])).toEqual([
-      ['running', ['a', 'e']],
-      ['waiting', ['c']],
-      ['verified', ['b']],
-    ])
   })
 })
 

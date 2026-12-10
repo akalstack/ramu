@@ -117,7 +117,7 @@ const en = {
   nearbyMismatch: 'That address could not be confirmed as {0}. Nothing changed. Pair it again to add it as a new host.',
   nearbyUnsupported: '{0} was paired before Ramu could check hosts. Pair it again to use this address.',
   nearbyInsecure:
-    '{0} was paired over an encrypted connection, but this address is not encrypted. Pair it again to use it.',
+    'This address is not encrypted, so {0} stays on its current network. Choose it again and allow the local network to switch.',
   nearbyUnreachable: 'Could not reach that address to check it. Nothing changed.',
   nearbyNewAddress: 'You already paired {0} at a different address.',
   nearbyAlready: 'You already paired {0}.',
@@ -646,7 +646,7 @@ const id: typeof en = {
     'Alamat itu tidak bisa dipastikan sebagai {0}. Tidak ada yang berubah. Pasangkan lagi untuk menambahkannya sebagai host baru.',
   nearbyUnsupported: '{0} dipasangkan sebelum Ramu dapat memeriksa host. Pasangkan lagi untuk memakai alamat ini.',
   nearbyInsecure:
-    '{0} dipasangkan lewat koneksi terenkripsi, tapi alamat ini tidak terenkripsi. Pasangkan lagi untuk memakainya.',
+    'Alamat ini tidak terenkripsi, jadi {0} tetap di jaringannya sekarang. Pilih lagi dan izinkan jaringan lokal untuk berpindah.',
   nearbyUnreachable: 'Alamat itu tidak bisa dijangkau untuk diperiksa. Tidak ada yang berubah.',
   nearbyNewAddress: 'Kamu sudah memasangkan {0} di alamat lain.',
   nearbyAlready: 'Kamu sudah memasangkan {0}.',

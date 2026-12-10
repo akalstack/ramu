@@ -206,10 +206,13 @@ export function ProviderSettings({
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [config, invoke, viewOnly] by design; the values it reads beyond these are current as of that run
   }, [config, invoke, viewOnly])
-  /** After a sign-in elsewhere: only the provider being signed in when one is, otherwise every provider. */
+  /**
+   * After a sign-in elsewhere: only the provider being signed in when one is, otherwise every provider. The provider
+   * stays pending until its login reads as signed in: coming back to the window before the CLI saved the login, then
+   * again after, must ask that provider afresh, not take the full check's minute-old answer.
+   */
   const recheckLogin = (quiet: boolean) => {
     const provider = loginPending.current
-    loginPending.current = null
     void refresh(false, quiet && !provider, provider ? [provider] : undefined)
   }
   const change = (provider: AgentProvider, patch: Partial<NonNullable<(typeof config)[AgentProvider]>>) =>
@@ -226,7 +229,11 @@ export function ProviderSettings({
   // A login signed in from another device or a terminal shows its new account here without a manual refresh.
   useEffect(() => {
     if (viewOnly) return
-    return on('logins:changed', () => recheckLogin(false))
+    return on('logins:changed', () => {
+      // The host saw a login change, so the one being signed in has landed: this check is its last.
+      recheckLogin(false)
+      loginPending.current = null
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [config, invoke, viewOnly] by design; the values it reads beyond these are current as of that run
   }, [config, invoke, viewOnly, on])
   useEffect(() => {
@@ -281,7 +288,11 @@ export function ProviderSettings({
       if (!target) return undefined
       return (await invoke('providers.statusOf', target.provider, config)).signIn?.[target.accountId]
     },
-    () => signing.current && refresh(false, true, [signing.current.provider]),
+    () => {
+      if (!signing.current) return
+      loginPending.current = null
+      return refresh(false, true, [signing.current.provider])
+    },
   )
   const login = async (provider: AgentProvider, accountId = config[provider]?.accountId || 'default') => {
     if (!allowed()) return

@@ -385,8 +385,10 @@ async function main() {
   // Tokens for other hosts are bound to this computer's key at their next renewal, and proved with it from then on.
   const ownKey = await loadDeviceKey(join(userData, 'device-key.json'), sealer)
   if (ownKey) setDeviceProver(deviceProverFor(ownKey))
-  const canStartAtLogin = loginSupported()
+  // Only a packaged app starts at login: a development run would otherwise relaunch its own checkout at every login.
+  const canStartAtLogin = app.isPackaged && loginSupported()
   const setLoginService = async (enabled: boolean) => {
+    if (enabled && !canStartAtLogin) return { firstInstall: false }
     const firstInstall = enabled && !existsSync(join(userData, 'background-ever-installed.json'))
     loginService(userData, daemonPath, enabled)
     if (firstInstall) {

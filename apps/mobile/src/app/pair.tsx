@@ -25,6 +25,7 @@ import { useStore } from '../runtime/store'
 import { GlassButton, Header, Screen, useSheetKeyboardOffset, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { AccountHostList, useAccountHosts } from '../components/AccountHostList'
+import { confirmPlainLan } from '../components/HostAddressSheet'
 import { Card, Notice, T, Toggle, succeeded, tap } from '../components/ui'
 import { showToast } from '../runtime/toast'
 import { animateLayout } from '../components/Motion'
@@ -482,7 +483,17 @@ export default function Pair() {
                         pairing.current = true
                         setMoved('checking')
                         try {
-                          const result = await reviewAddress(reconnectHost.id, selected.url)
+                          let result = await reviewAddress(reconnectHost.id, selected.url)
+                          if (!mounted.current) return
+                          // A host paired over an encrypted route moves to the plain local network once the person agrees.
+                          if (
+                            result === 'insecure' &&
+                            (await confirmPlainLan(say, reconnectHost.name)) &&
+                            mounted.current
+                          )
+                            result = await reviewAddress(reconnectHost.id, selected.url, undefined, {
+                              allowPlain: true,
+                            })
                           if (!mounted.current) return
                           setMoved(result)
                           if (result !== 'moved' && result !== 'unchanged') return

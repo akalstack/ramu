@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Monitor, RefreshCw } from '@/icons'
 import { reviewSelection, type NearbyHost, type NearbyHostsState } from '@ramu/shared/discovery/tracker'
 import { Button } from '@/components/desktop-button'
-import { Dropdown } from '../Menu'
+import { Dialog as ConfirmDialog, Dropdown } from '../Menu'
 import { invoke } from '../ipc'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
@@ -35,6 +35,8 @@ export function NearbyHosts({
   const [selected, setSelected] = useState<{ key: string; url: string } | null>(null)
   const [moved, setMoved] = useState<ReviewAddressResult | null>(null)
   const [moving, setMoving] = useState(false)
+  // A host paired over an encrypted route asks before moving to the plain local network.
+  const [askLan, setAskLan] = useState(false)
   const computers = useComputers()
   const live = useRef(true)
   useEffect(() => setMoved(null), [selected?.key, selected?.url])
@@ -88,12 +90,14 @@ export function NearbyHosts({
     ? computers?.computers.find((computer) => computer.id === current.pairedHostId)
     : undefined
   const newAddress = !!paired && !!selected && !!paired.url && shown(paired.url) !== shown(selected.url)
-  const confirmAddress = async () => {
+  const confirmAddress = async (allowPlain = false) => {
     if (!paired || !selected) return
     setMoving(true)
     try {
-      const result = await invoke('computers.reviewAddress', paired.id, selected.url)
-      if (live.current) setMoved(result)
+      const result = await invoke('computers.reviewAddress', paired.id, selected.url, allowPlain)
+      if (!live.current) return
+      if (result === 'insecure' && !allowPlain) setAskLan(true)
+      else setMoved(result)
     } catch (error) {
       if (live.current) setFailed(errorText(error))
     } finally {
@@ -187,21 +191,14 @@ export function NearbyHosts({
                     ? t('{0} was paired before Ramu could check hosts. Pair it again to use this address.', {
                         0: paired.name,
                       })
-                    : moved === 'insecure'
-                      ? t(
-                          'That address is not encrypted, and {0} was paired over an encrypted connection. Pair it again to use it.',
-                          {
+                    : moved === 'unreachable'
+                      ? t('Could not reach that address to check it. Nothing changed.')
+                      : newAddress
+                        ? t('You already paired {0}, which is saved at {1}. This is a different address.', {
                             0: paired.name,
-                          },
-                        )
-                      : moved === 'unreachable'
-                        ? t('Could not reach that address to check it. Nothing changed.')
-                        : newAddress
-                          ? t('You already paired {0}, which is saved at {1}. This is a different address.', {
-                              0: paired.name,
-                              1: shown(paired.url ?? ''),
-                            })
-                          : t('You already paired {0}.', { 0: paired.name })}
+                            1: shown(paired.url ?? ''),
+                          })
+                        : t('You already paired {0}.', { 0: paired.name })}
             </p>
           )}
           {routeOptions.length > 1 && (
@@ -251,6 +248,23 @@ export function NearbyHosts({
           {t('Use SSH')}
         </Button>
       </div>
+      {askLan && paired && (
+        <ConfirmDialog
+          title={t('Use the local network for {0}?', { 0: paired.name })}
+          confirmLabel={t('Use local network')}
+          onConfirm={() => {
+            setAskLan(false)
+            void confirmAddress(true)
+          }}
+          onCancel={() => setAskLan(false)}
+        >
+          <p className="m-0">
+            {t(
+              'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
+            )}
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

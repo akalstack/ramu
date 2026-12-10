@@ -78,7 +78,6 @@ import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { NeedsYouList } from './needs-you/NeedsYouList'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
-import { WorkPage } from './work/WorkPage'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
@@ -351,8 +350,13 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const section = (event as CustomEvent<unknown>).detail
-      if (typeof section === 'string' && (SECTIONS as readonly string[]).includes(section))
-        showSectionRef.current(section as Section)
+      if (typeof section !== 'string' || !(SECTIONS as readonly string[]).includes(section)) return
+      showSectionRef.current(section as Section)
+      // The thread list lives in the sidebar, so asking for it (a project's threads, the archived ones) shows the sidebar.
+      if (section === 'threads') {
+        setSidebarHidden(false)
+        setNarrowOpen(true)
+      }
     }
     window.addEventListener('ramu:section', open)
     return () => window.removeEventListener('ramu:section', open)
@@ -447,7 +451,7 @@ function Shell() {
         id: 'chat.archived',
         title: t('Show archived threads'),
         category: t('Thread'),
-        run: () => showThreads({ status: 'archived' }),
+        run: () => showThreads({ archived: true }),
       },
       // ⌘K searches every host: threads, pull requests, settings and actions.
       {
@@ -947,13 +951,11 @@ function Shell() {
                     className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
                   />
                   <SectionMount section="threads" active={section === 'threads'}>
-                    {/* New thread fills the center while one is being started. With no thread open the center is Work's
-                        page, which stays mounted under an open thread so its filters and scroll are kept; `work`, the
-                        page's old name, opens it too. */}
-                    {landing && ws.composing && (
-                      <NewThread projectId={ws.composing} onProjectChange={(id) => ws.newTask(id)} />
+                    {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
+                        `work`, the old Threads page, opens the same. */}
+                    {(landing || ui.sidebar === 'work') && (
+                      <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
                     )}
-                    <WorkPage shown={(landing && !ws.composing) || ui.sidebar === 'work'} />
                   </SectionMount>
                   <SectionMount section="needs-you" active={section === 'needs-you'}>
                     {/* The inbox holds its own list; a thread opened from it keeps that list beside it. */}

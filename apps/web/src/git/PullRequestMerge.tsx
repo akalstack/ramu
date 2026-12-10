@@ -169,35 +169,37 @@ export function MergeBlock({ form, draft }: { form: MergeForm; draft: boolean })
           {t('This branch merges through a queue. The hosting service merges the pull request in its turn.')}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {form.methods.length > 0 && !form.queue && (
-          <ChipMenu
-            label={t('Merge method')}
-            value={form.chosen ?? ''}
-            options={form.methods.map((value) => ({ value, label: t(METHOD_LABEL[value]) }))}
-            onChange={(value) => form.setMethod(value as MergeMethod)}
-          />
-        )}
+      {/* The options on the left; how it merges sits beside the button that merges it, read as one choice. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-m) bg-card px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
         {form.options.data?.canDeleteBranch && check(form.deleteBranch, form.setDeleteBranch, t('Delete branch'))}
         {form.autoMerge && check(form.whenChecksPass, form.setChecksPass, t('Merge once checks pass'))}
         {form.threadTaskId && !form.later && check(form.markDone, form.setMarkDone, t('Mark its thread done'))}
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          disabled={draft || !form.ready}
-          title={
-            draft
-              ? t('Mark it ready for review before merging')
-              : form.whenChecksPass
-                ? t('It cannot merge yet. The hosting service merges it once it can.')
-                : undefined
-          }
-          onClick={() => void form.merge()}
-        >
-          <GitMerge size={13} />
-          {mergeLabel(form)}
-        </Button>
+        <div className="ml-auto flex items-center gap-1.5">
+          {form.methods.length > 0 && !form.queue && (
+            <ChipMenu
+              label={t('Merge method')}
+              value={form.chosen ?? ''}
+              options={form.methods.map((value) => ({ value, label: t(METHOD_LABEL[value]) }))}
+              onChange={(value) => form.setMethod(value as MergeMethod)}
+            />
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={draft || !form.ready}
+            title={
+              draft
+                ? t('Mark it ready for review before merging')
+                : form.whenChecksPass
+                  ? t('It cannot merge yet. The hosting service merges it once it can.')
+                  : undefined
+            }
+            onClick={() => void form.merge()}
+          >
+            <GitMerge size={13} />
+            {mergeLabel(form)}
+          </Button>
+        </div>
       </div>
       {(form.error ?? (form.options.isError ? errorText(form.options.error) : null)) && (
         <p role="alert" className="m-0 text-caption text-bad">

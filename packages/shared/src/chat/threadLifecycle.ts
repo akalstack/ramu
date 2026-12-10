@@ -350,29 +350,3 @@ export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   'open-pr': 'Open PR',
   archive: 'Archive',
 }
-
-/** The board's columns, in the order work moves through them; archived threads are not on it. */
-export const BOARD_COLUMNS = ['queued', 'running', 'waiting', 'verified', 'delivered'] as const
-export type BoardColumn = (typeof BOARD_COLUMNS)[number]
-export const BOARD_LABELS: Record<BoardColumn, string> = {
-  queued: 'Queued',
-  running: 'Running',
-  waiting: 'Waiting',
-  verified: 'Verified',
-  delivered: 'Delivered',
-}
-
-/**
- * Threads grouped by lifecycle state for the board, each column in the order given; empty columns are left out.
- * Each thread's state is recomputed from its live parts with the facts its host observed.
- */
-export function boardColumns<
-  T extends LifecycleTask & { goalState?: LifecycleGoal | null; lifecycle?: ThreadLifecycle },
->(tasks: readonly T[]): { key: BoardColumn; tasks: T[] }[] {
-  const columns = new Map<BoardColumn, T[]>(BOARD_COLUMNS.map((key) => [key, []]))
-  for (const task of tasks) {
-    const state = threadLifecycle(task, task.goalState, task.lifecycle).state
-    if (state !== 'archived') columns.get(state)!.push(task)
-  }
-  return BOARD_COLUMNS.flatMap((key) => (columns.get(key)!.length ? [{ key, tasks: columns.get(key)! }] : []))
-}

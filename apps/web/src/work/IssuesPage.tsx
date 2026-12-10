@@ -404,36 +404,65 @@ function IssueView({
   }
   return (
     <article className="flex w-full max-w-[760px] flex-col gap-4 px-7 pt-[22px] pb-10" aria-label={issue.title}>
-      <header className="flex flex-col gap-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-caption text-(--text-3)">
+      {/* Laid out as the pull request page: where it lives on top, the title, then where it stands. */}
+      <header className="flex flex-col gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
           <TrackerMark tracker={issue.tracker} />
-          <span title={trackerName}>{issue.key}</span>
-          <span aria-hidden="true">·</span>
-          {issue.state === 'closed' && <span>{t('Closed')}</span>}
-          {issue.status && <span>{issue.status}</span>}
-          {issue.assignedToMe && <YoursTag />}
-          {row.projectName && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{row.projectName}</span>
-            </>
-          )}
+          <span className="min-w-0 truncate" title={trackerName}>
+            {issue.key}
+          </span>
+          <span className="flex-1" />
           {hostName && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1">
-                <DeviceIcon name={hostName} size={12} />
-                {hostName}
-              </span>
-            </>
+            <span className="inline-flex flex-none items-center gap-1">
+              <DeviceIcon name={hostName} size={12} />
+              {hostName}
+            </span>
           )}
-          {issue.updatedAt > 0 && (
-            <span className="ml-auto tabular-nums">{t('Updated {0}', { '0': timeAgo(issue.updatedAt) })}</span>
-          )}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="flex-none text-muted-foreground"
+            aria-label={openInBrowser}
+            title={openInBrowser}
+            onClick={() => void ramu.invoke('app.openExternal', issue.url).catch(() => {})}
+          >
+            <ExternalLink size={12} aria-hidden />
+            {t('Open in browser')}
+          </Button>
         </div>
-        <h1 className="m-0 text-heading leading-snug font-semibold tracking-[-0.01em] text-foreground">
+        <h1 className="m-0 text-heading leading-snug font-semibold tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]">
           {issue.title}
         </h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-(--text-3)">
+          {[
+            issue.status || issue.state === 'closed' ? (
+              <span
+                key="state"
+                className={cn('font-medium', issue.state === 'closed' ? 'text-muted-foreground' : 'text-ok')}
+              >
+                {issue.status || t('Closed')}
+              </span>
+            ) : null,
+            issue.assignedToMe ? <YoursTag key="yours" /> : null,
+            row.projectName ? <span key="project">{row.projectName}</span> : null,
+            issue.updatedAt > 0 ? (
+              <span key="updated" className="tabular-nums" title={new Date(issue.updatedAt).toLocaleString()}>
+                {t('Updated {0}', { '0': timeAgo(issue.updatedAt) })}
+              </span>
+            ) : null,
+          ]
+            .filter(Boolean)
+            .flatMap((item, index) =>
+              index
+                ? [
+                    <span key={`dot${index}`} aria-hidden="true">
+                      ·
+                    </span>,
+                    item,
+                  ]
+                : [item],
+            )}
+        </div>
       </header>
       <div className="flex flex-wrap items-center gap-1.5">
         <SplitButton
@@ -446,15 +475,6 @@ function IssueView({
           <SquarePen size={14} aria-hidden />
           {t('Start a thread')}
         </SplitButton>
-        <Button
-          variant="outline"
-          aria-label={openInBrowser}
-          title={openInBrowser}
-          onClick={() => void ramu.invoke('app.openExternal', issue.url).catch(() => {})}
-        >
-          <ExternalLink size={13} aria-hidden />
-          {t('Open in browser')}
-        </Button>
       </div>
       {error && (
         <p role="alert" className="m-0 text-caption text-bad">

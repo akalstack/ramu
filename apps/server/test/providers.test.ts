@@ -356,6 +356,22 @@ it('drops what it kept for a login once a terminal sign-in put another account b
   // The full status read within a minute would otherwise still answer with the first account.
   expect((await service.status(config))[0]?.signIn?.default?.email).toBe('second@example.com')
 })
+it('shows a login added and signed in at once as signed in on the next full check', async () => {
+  for (const provider of AGENT_PROVIDERS) vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
+  const probe = vi.spyOn(providerAdapter('claude-code'), 'signInState').mockResolvedValue({ signedIn: false })
+  create()
+  const config = {
+    ...preferences.providerBinaries,
+    'claude-code': { binary: bin, accounts: [{ id: 'login-3' }] },
+  }
+  // The full check Settings made before the sign-in is kept for a minute.
+  expect((await service.status(config))[0]?.signIn?.['login-3']?.signedIn).toBe(false)
+  probe.mockResolvedValue({ signedIn: true, accountKey: 'third', email: 'third@example.com' })
+  // The sign-in watch reads that provider alone and sees the new login.
+  expect((await service.statusOf('claude-code', config)).signIn?.['login-3']?.signedIn).toBe(true)
+  // A full check right after (window focus) must not answer from what it kept before the sign-in.
+  expect((await service.status(config))[0]?.signIn?.['login-3']?.signedIn).toBe(true)
+})
 it('keeps naming a login for a while when its CLI is too busy to answer, and stops once it stays silent', async () => {
   for (const provider of AGENT_PROVIDERS) vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
   for (const provider of AGENT_PROVIDERS)

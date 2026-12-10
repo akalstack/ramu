@@ -139,7 +139,7 @@ export function SettingsPage({
     setQuery('')
     // Unsaved changes keep Settings open beneath the view rather than discarding them.
     if (!changes) onClose()
-    showThreads({ status: 'archived' })
+    showThreads({ archived: true })
   }
   /**
    * Scrolls to the row with this title and highlights it. A section can still be loading its host settings, so the row is

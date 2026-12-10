@@ -6,8 +6,8 @@ import { recentThreads } from '../runtime/recentThreads'
 import { identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { groupByWork, workGroup } from '@ramu/shared/workGroups'
-import { nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
+import { staysInView } from '@ramu/shared/workGroups'
+import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
   BackHandler,
@@ -78,8 +78,9 @@ const parentKey = (chat: Chat) => {
   return parent ? `${chat.computerId}\u0000${parent}` : undefined
 }
 
-/** Threads Ready to land and Idle show before "Show more"; ones that need you, run or wait for room always show. */
-const PER_SECTION = 5
+/** Open threads shown before "Show more"; ones that need you, run or wait for room always show. */
+const OPEN_LIMIT = 10
+const OPEN_KEY = 'open'
 /** Done threads shown once the Done section is opened, before "Show more". */
 const DONE_PAGE = 10
 const DONE_KEY = 'section:done'
@@ -88,8 +89,8 @@ const DONE_KEY = 'section:done'
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
- * The Threads tab: the hosts' cards, then open threads by what they need (Needs you, Running, Waiting for room, Ready
- * to land, Idle) across projects, each row naming its project, then Chat apps and Done. **Hosts** at the top left
+ * The Threads tab: the hosts' cards, then open threads newest first across projects, each row naming its project and
+ * what it needs, then Chat apps and Done. **Hosts** at the top left
  * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
  * their menus are in New thread's project picker, as on the desktop.
  */
@@ -319,9 +320,9 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
       }
       return out
     }
-    // Otherwise open threads list by what they need, whatever their project, so what needs you is always on top.
-    // A recurring routine shows its newest run, with older ones folded in unless they are unread or need something;
-    // opening a section fully (Show more) lists every run, as on the desktop.
+    // Otherwise open threads list newest first in one list, whatever their project, each row saying what it needs, as
+    // on the desktop. A recurring routine shows its newest run, with older ones folded in unless they are unread or
+    // need something; Show more lists every run.
     const unread = new Set(
       Object.values(store.notices).flatMap((notices) =>
         notices.flatMap((notice) => (notice.kind === 'done' && notice.sessionId ? [notice.sessionId] : [])),
@@ -329,35 +330,34 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
     )
     const runs = collapseRoutineRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
     const shownRuns = new Set(runs.visible)
+    const all = expanded.has(OPEN_KEY)
     const goalOf = (chat: Chat) => chat.goal && { ...chat.goal, verifying: !!chat.goal.claim }
-    const sectionOf = (chat: Chat) => workGroup(chat, goalOf(chat))
-    const listed = unpinned.filter((chat) => shownRuns.has(chat) || expanded.has(sectionOf(chat)))
-    const folded = new Map<string, number>()
-    for (const chat of unpinned)
-      if (!shownRuns.has(chat) && !expanded.has(sectionOf(chat)))
-        folded.set(sectionOf(chat), (folded.get(sectionOf(chat)) ?? 0) + 1)
+    // What needs the person, works or waits for room is never folded behind Show more.
+    const keep = (chat: Chat) => staysInView(chat, goalOf(chat))
     // Narrowed to one identity, threads of another identity's projects leave the list.
-    const ofIdentity = (computerId: string, projectId: string | null | undefined) => {
-      const identity = identityOf(computerId, projectId)
+    const ofIdentity = (chat: Chat) => {
+      const identity = identityOf(chat.computerId, chat.projectId)
       return !only || !identity || identity === only
     }
     // A chat app's conversation thread idles between messages for as long as the app is linked, so idle ones gather
-    // under Chat apps after the other sections instead of crowding Idle, as on the desktop.
-    const conversation = (chat: Chat) => chat.projectId === NO_PROJECT && !!chat.channel && sectionOf(chat) === 'idle'
-    const mine = listed.filter((chat) => ofIdentity(chat.computerId, chat.projectId))
-    const conversations = mine.filter(conversation)
-    const sections = groupByWork(
-      mine.filter((chat) => !conversation(chat)),
-      { limit: PER_SECTION, expanded, goalOf },
+    // under Chat apps after the open threads instead of crowding them, as on the desktop.
+    const conversation = (chat: Chat) => chat.projectId === NO_PROJECT && !!chat.channel && !keep(chat)
+    const mine = unpinned.filter(ofIdentity)
+    const conversations = mine.filter((chat) => shownRuns.has(chat) && conversation(chat))
+    const work = mine.filter((chat) => !conversation(chat))
+    // A thread sits under the thread that started it, as on the desktop.
+    const nested = nestUnderParents(
+      work.filter((chat) => all || shownRuns.has(chat)),
+      threadKey,
+      parentKey,
     )
-    for (const section of sections) {
-      // Folded runs count toward a section's "Show more", so a section holding folded runs can still open them.
-      const hidden = section.hidden + (expanded.has(section.key) ? 0 : (folded.get(section.key) ?? 0))
-      // A heading names its section; the rows under it are the count.
-      out.push({ key: `label:${section.key}`, kind: 'label', text: section.label })
-      group(`state:${section.key}`, [
-        // A thread sits under the thread that started it when both are in this section, as on the desktop.
-        ...nestUnderParents(section.threads, threadKey, parentKey).map(
+    const shown = all ? nested : firstNested(nested, OPEN_LIMIT, keep)
+    // Folded runs count toward Show more, so it can open them too.
+    const hidden = all ? 0 : nested.length - shown.length + work.filter((chat) => !shownRuns.has(chat)).length
+    if (nested.length) {
+      out.push({ key: 'label:open', kind: 'label', text: 'Open threads' })
+      group('open', [
+        ...shown.map(
           ({ thread: chat, depth }, i) =>
             ({
               key: chat.id,
@@ -365,11 +365,11 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
               chat,
               depth,
               divider: i > 0,
-              earlierRuns: expanded.has(section.key) ? undefined : runs.earlierRuns[chat.id],
+              earlierRuns: all ? undefined : runs.earlierRuns[chat.id],
             }) as HomeRow,
         ),
-        ...(hidden || (expanded.has(section.key) && section.total > PER_SECTION)
-          ? [{ key: 'more', kind: 'more', group: section.key, hidden } as HomeRow]
+        ...(hidden || (all && nested.filter((row) => row.depth === 0).length > OPEN_LIMIT)
+          ? [{ key: 'more', kind: 'more', group: OPEN_KEY, hidden } as HomeRow]
           : []),
       ])
     }
@@ -380,7 +380,7 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
         conversations.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
       )
     }
-    pushDone(sections.length || conversations.length ? space.m : 0)
+    pushDone(nested.length || conversations.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [

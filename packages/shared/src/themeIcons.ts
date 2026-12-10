@@ -168,6 +168,7 @@ export const THEMEABLE_ICONS = [
   'ListChecks',
   'ListCollapse',
   'ListEnd',
+  'ListFilter',
   'ListOrdered',
   'ListPlus',
   'ListTodo',
