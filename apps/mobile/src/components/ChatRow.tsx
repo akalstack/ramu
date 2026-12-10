@@ -182,6 +182,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
     ) ?? chat.channel?.name
   const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
   const where = [projectName ?? say('No project'), hostPart].filter(Boolean).join(' · ')
+  const thirdLine = !!detail && !!hostPart
   // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
   // leading now, with a count for those past the three shown.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
@@ -207,6 +208,62 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
             removes: true,
           },
         ]
+  const badges = (
+    <>
+      {/* The pull request's shape and number, its stage in the glyph's colour and the spoken label. */}
+      {pr ? (
+        <View
+          accessible
+          accessibilityLabel={prLabel ?? undefined}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}
+        >
+          <PullRequestGlyph pr={pr} stage={pr.stage} size={11} />
+          <T
+            size={font.caption}
+            tone={paletteTone(PULL_REQUEST_STAGE_TONE[pr.stage])}
+            style={{ fontVariant: ['tabular-nums'] }}
+          >
+            {`#${pr.number}`}
+          </T>
+        </View>
+      ) : null}
+      {delivery ? (
+        <Fact tone="accent" icon={<GitMerge size={11} color={c.accent} />} label={delivery}>
+          {chat.delivery?.state === 'landing' ? say('Delivering') : `#${chat.delivery?.position}`}
+        </Fact>
+      ) : null}
+      {helpers ? (
+        <Fact
+          icon={<Bot size={11} color={chat.helperSummary?.waiting ? c.need : c.text2} />}
+          label={say(helpers === 1 ? '1 agent at work' : '{0} agents at work', { 0: helpers })}
+        >
+          {String(helpers)}
+        </Fact>
+      ) : null}
+      {waitedCommands ? (
+        <Fact
+          icon={<SquareTerminal size={11} color={c.text2} />}
+          label={say(waitedCommands === 1 ? '1 command running' : '{0} commands running', {
+            0: waitedCommands,
+          })}
+        >
+          {String(waitedCommands)}
+        </Fact>
+      ) : null}
+      {queued ? (
+        <Fact
+          tone={queued.attention ? 'need' : 'text2'}
+          icon={<Clock size={11} color={queued.attention ? c.need : c.text2} />}
+          label={say(queued.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', {
+            0: queued.count,
+          })}
+        >
+          {String(queued.count)}
+        </Fact>
+      ) : null}
+      <AgentStack agents={agents} hidden={allAgents.length - agents.length} />
+    </>
+  )
   return (
     <>
       {divider ? <Divider inset={space.l} /> : null}
@@ -342,7 +399,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                       {detail}
                     </Fact>
                   ) : null,
-                  hostPart ? (
+                  hostPart && !thirdLine ? (
                     <Fact
                       key="host"
                       size={font.control}
@@ -365,59 +422,19 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                       : [part],
                   )}
               </View>
-              {/* The pull request's shape and number, its stage in the glyph's colour and the spoken label. */}
-              {pr ? (
-                <View
-                  accessible
-                  accessibilityLabel={prLabel ?? undefined}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}
-                >
-                  <PullRequestGlyph pr={pr} stage={pr.stage} size={11} />
-                  <T
-                    size={font.caption}
-                    tone={paletteTone(PULL_REQUEST_STAGE_TONE[pr.stage])}
-                    style={{ fontVariant: ['tabular-nums'] }}
-                  >
-                    {`#${pr.number}`}
-                  </T>
-                </View>
-              ) : null}
-              {delivery ? (
-                <Fact tone="accent" icon={<GitMerge size={11} color={c.accent} />} label={delivery}>
-                  {chat.delivery?.state === 'landing' ? say('Delivering') : `#${chat.delivery?.position}`}
-                </Fact>
-              ) : null}
-              {helpers ? (
-                <Fact
-                  icon={<Bot size={11} color={chat.helperSummary?.waiting ? c.need : c.text2} />}
-                  label={say(helpers === 1 ? '1 agent at work' : '{0} agents at work', { 0: helpers })}
-                >
-                  {String(helpers)}
-                </Fact>
-              ) : null}
-              {waitedCommands ? (
-                <Fact
-                  icon={<SquareTerminal size={11} color={c.text2} />}
-                  label={say(waitedCommands === 1 ? '1 command running' : '{0} commands running', {
-                    0: waitedCommands,
-                  })}
-                >
-                  {String(waitedCommands)}
-                </Fact>
-              ) : null}
-              {queued ? (
-                <Fact
-                  tone={queued.attention ? 'need' : 'text2'}
-                  icon={<Clock size={11} color={queued.attention ? c.need : c.text2} />}
-                  label={say(queued.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', {
-                    0: queued.count,
-                  })}
-                >
-                  {String(queued.count)}
-                </Fact>
-              ) : null}
-              <AgentStack agents={agents} hidden={allAgents.length - agents.length} />
+              {thirdLine ? null : badges}
             </View>
+            {/* A row with a branch and a host gets a third line, so neither is cut short to fit the other. */}
+            {thirdLine ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Fact size={font.control} icon={!online ? <CloudOff size={11} color={c.text2} /> : undefined} grow>
+                    {hostPart}
+                  </Fact>
+                </View>
+                {badges}
+              </View>
+            ) : null}
           </View>
         </Row>
       </SwipeRow>
