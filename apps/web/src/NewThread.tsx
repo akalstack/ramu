@@ -10,7 +10,6 @@ import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { reducedMotion } from './workspace/panelMotion'
-import { ipcQueryKeyOn } from './dataQueries'
 import { BranchNameEditor } from './workspace/BranchNameEditor'
 import { WorkspaceNameDialog } from './workspace/WorkspaceNameDialog'
 import { t, useLanguage } from './i18n'
@@ -939,48 +938,31 @@ export function NewThread({
       ])
       if (creationRequest.current?.fingerprint !== fingerprint)
         creationRequest.current = { fingerprint, id: crypto.randomUUID() }
-      const task = await host.invoke('tasks.create', {
-        projectId: target.projectId,
-        title: messageTitle,
-        mode: target.mode,
-        workspaceId: target.workspaceId,
-        branchPrefix: target.branchPrefix,
-        branchNaming: target.naming,
-        branchChoice: target.branch,
-        requestId: creationRequest.current.id,
-        threadModel: threadWorkModel(sendSettings),
-      })
-      created = task.id
-      opening = { ...opening, settings: sendSettings }
-      startingThreads.set(task.id, opening)
-      // Outside Auto the destination is already known, so the thread opens now and shows its first message while
-      // setup and the agent start there. Auto stays here to pick a project, drawn the same way.
-      if (!auto) {
-        await ws.refresh()
-        ws.openTask(task.id)
-        opened = task.id
-      }
-      if (target.mode === 'worktree') showStatus(t('Creating worktrees…'))
-      const bindings = target.mode === 'worktree' ? await host.invoke('tasks.setup', task.id) : []
-      if (target.mode === 'worktree') showStatus(t('Starting the agent…'))
-      await ws.refresh()
-      // Half-built worktrees keep the chat so "Retry setup" can finish it.
-      if (bindings.some((b) => b.setupState !== 'ready')) {
-        created = null
-        opened = null
-        creationRequest.current = null
-        startingThreads.delete(task.id)
-        ws.openTask(task.id)
-        throw new Error(t('Worktree setup did not finish. Your message has not been sent.'))
-      }
-      const session = await host.invoke(
-        'agent.start',
-        task.id,
+      // The host makes the thread, sets it up and starts its agent on its own, so the thread lists and opens now and
+      // its start goes on even if the person leaves; it shows its first message and how the start goes.
+      const { task } = await host.invoke(
+        'thread.begin',
+        {
+          projectId: target.projectId,
+          title: messageTitle,
+          mode: target.mode,
+          workspaceId: target.workspaceId,
+          branchPrefix: target.branchPrefix,
+          branchNaming: target.naming,
+          branchChoice: target.branch,
+          requestId: creationRequest.current.id,
+          threadModel: threadWorkModel(sendSettings),
+        },
+        undefined,
         agentPrompt,
         sendSettings,
         attachments.map((file) => file.id),
         context,
       )
+      opening = { ...opening, settings: sendSettings }
+      startingThreads.set(task.id, opening)
+      await ws.refresh()
+      ws.openTask(task.id)
       created = null
       creationRequest.current = null
       setStartingNew(false)
@@ -1000,12 +982,8 @@ export function NewThread({
         agentDraft.consume()
       }
       opened = null
-      // The thread draws its message box with the session's own controls from its first frame, as here.
-      queryClient.setQueryData(ipcQueryKeyOn(host.id, 'agent.get', session.id), session)
-      // The started thread keeps drawing the first message until the host's copy reaches it (see AgentView).
-      ws.openTask(task.id)
-      ws.openView(task.id, { kind: 'agent', sessionId: session.id })
-      void ws.refresh()
+      // The started thread keeps drawing the first message until the host's copy reaches it (see AgentView), and the
+      // thread opens its conversation once the host's agent runs.
     } catch (e) {
       if (opened) handover.failure = { text: errorText(e), at: Date.now() }
       if (created) startingThreads.delete(created)

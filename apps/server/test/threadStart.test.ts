@@ -85,3 +85,104 @@ it('rejects before creating anything when the thread cannot be created or the st
   expect(result.error).toBeTruthy()
   expect(calls).toEqual(['create'])
 })
+
+/** A table whose setup waits until `release` and then answers with `state`, to watch a begun thread from outside. */
+function slowTable(state: 'ready' | 'failed' = 'ready') {
+  const calls: string[] = []
+  let release!: () => void
+  let gate = new Promise<void>((resolve) => (release = resolve))
+  let setupState: 'ready' | 'failed' = state
+  const base: MethodTable = {
+    'tasks.create': { args: z.tuple([z.unknown(), z.unknown().optional()]), run: () => ({ id: 'task-1' }) },
+    'tasks.setup': {
+      args: z.tuple([z.string()]),
+      run: async () => {
+        calls.push('setup')
+        await gate
+        return [{ setupState, ...(setupState === 'failed' ? { setupError: 'git fetch failed' } : {}) }]
+      },
+    },
+    'agent.start': {
+      args: z.tuple([z.string(), z.string(), z.unknown().optional(), z.unknown().optional(), z.unknown().optional()]),
+      run: (taskId: string, prompt: string) => {
+        calls.push(`start:${prompt}`)
+        return { id: 'session-1' }
+      },
+    },
+    'forge.linkPullRequest': {
+      args: z.tuple([z.string(), z.string(), z.string(), z.string()]),
+      run: (_task: string, _repo: string, url: string) => void calls.push(`link:${url}`),
+    },
+  }
+  const changes: number[] = []
+  const methods = registerThreadStartHandlers(base, () => changes.push(1))
+  return {
+    calls,
+    methods,
+    open: () => release(),
+    nextSetup: (next: 'ready' | 'failed') => {
+      setupState = next
+      gate = Promise.resolve()
+    },
+    settle: () => new Promise((resolve) => setTimeout(resolve, 0)),
+  }
+}
+
+it('answers with the thread before it is set up, then starts its agent and links it on the host', async () => {
+  const t = slowTable()
+  const link = { repoId: 'repo', url: 'https://bitbucket.org/ws/site/pull-requests/9', purpose: 'review' }
+  const begun = (await t.methods['thread.begin']!.run(
+    input('worktree'),
+    undefined,
+    'Review it',
+    undefined,
+    [],
+    [],
+    link,
+  )) as {
+    task: { id: string }
+  }
+  expect(begun.task.id).toBe('task-1')
+  // The screen that asked can leave now: the thread lists, and its first message waits on the host.
+  expect(t.methods['thread.pendingStart']!.run('task-1')).toMatchObject({ prompt: 'Review it', state: 'setting-up' })
+  t.open()
+  await t.settle()
+  expect(t.calls).toEqual(['setup', 'start:Review it', `link:${link.url}`])
+  expect(t.methods['thread.pendingStart']!.run('task-1')).toBeNull()
+})
+
+it('keeps the first message and the reason when setup fails, and Retry setup finishes the start', async () => {
+  const t = slowTable('failed')
+  await t.methods['thread.begin']!.run(input('worktree'), undefined, 'Review it')
+  t.open()
+  await t.settle()
+  expect(t.methods['thread.pendingStart']!.run('task-1')).toMatchObject({
+    prompt: 'Review it',
+    state: 'failed',
+    error: 'git fetch failed',
+  })
+  expect(t.calls).toEqual(['setup'])
+  // The person fixes the remote and retries setup from the thread: the waiting message goes to its agent.
+  t.nextSetup('ready')
+  await t.methods['tasks.setup']!.run('task-1')
+  await t.settle()
+  expect(t.calls).toEqual(['setup', 'setup', 'start:Review it'])
+  expect(t.methods['thread.pendingStart']!.run('task-1')).toBeNull()
+})
+
+it('tries a failed start again on request, and says why when it fails again', async () => {
+  const t = slowTable('failed')
+  await t.methods['thread.begin']!.run(input('worktree'), undefined, 'Review it')
+  t.open()
+  await t.settle()
+  await expect(t.methods['thread.retryStart']!.run('task-1')).rejects.toThrow('git fetch failed')
+  t.nextSetup('ready')
+  await t.methods['thread.retryStart']!.run('task-1')
+  expect(t.calls.at(-1)).toBe('start:Review it')
+})
+
+it('refuses a message the agent would refuse before making a thread', async () => {
+  const t = slowTable()
+  await expect(t.methods['thread.begin']!.run(input('current'), undefined, 42)).rejects.toThrow()
+  expect(t.calls).toEqual([])
+})

@@ -1,3 +1,4 @@
+import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { arrivedRow, handOver } from '../../../runtime/sentRow'
@@ -519,6 +520,7 @@ function ChatView({
   useThreadViewing(store.invoke, chat?.computerId, chat?.sessionId, focused)
   // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
   const parked = useParkedThread(chat)
+  const hostStart = useHostStart(chat)
   useEffect(() => {
     if (focused && hasNotice && chat) store.acknowledge(chat.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [focused, hasNotice, chat?.id] by design; the values it reads beyond these are current as of that run
@@ -1903,6 +1905,8 @@ function ChatView({
                           onSave={(prompt) => parked.edit({ prompt })}
                           onRemove={(index) => void parked.unqueue(index)}
                         />
+                      ) : hostStart.data ? (
+                        <StartingBrief start={hostStart.data} computerId={chat.computerId} onRetry={hostStart.retry} />
                       ) : pending.length ? null : (
                         <ConversationState
                           state={loadState}

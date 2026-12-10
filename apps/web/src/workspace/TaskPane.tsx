@@ -2,9 +2,10 @@ import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
 import { ParkedThreadView, useParkedThread } from '../chat/ParkedThread'
 import { startingThreads, useStartingThread } from './startingThreads'
+import { useHostStart } from './hostStart'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { ContinueButtons, lostText, useContinuable } from '../work/continueFromCheckpoint'
-import { cachedDataOn } from '../dataQueries'
+import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { errorText, isOfflineError } from '../lib/errors'
 import { visibleName } from '@ramu/shared/text'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -16,7 +17,7 @@ import { WorkspaceSplit } from './WorkspaceSplit'
 import { Button } from '@/components/desktop-button'
 import { ConversationState } from '../chat/ConversationState'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { NO_PROJECT, type Attachment, type FileContext } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Attachment, type FileContext } from '@ramu/shared/types'
 import { notifyError } from '../chat/Notifications'
 import { useModelSets } from '../models/ModelSets'
 import {
@@ -113,6 +114,23 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   )
   const [retrying, setRetrying] = useState(false)
   const reloadSessions = useRef<() => void>(() => {})
+  // A thread the host is starting on its own, such as Review with agent's: its first message and how the start goes.
+  const hostStart = useHostStart(taskId, sessionsLoadedFor === taskId && sessions.length === 0, () =>
+    reloadSessions.current(),
+  )
+  const [retryingStart, setRetryingStart] = useState(false)
+  const retryStart = async () => {
+    setRetryingStart(true)
+    try {
+      await invoke('thread.retryStart', taskId)
+    } catch {
+      // The reason shows in the thread again.
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ipcQueryKeyOn(host, 'thread.pendingStart', taskId) })
+      await ws.refreshBindings(taskId)
+      setRetryingStart(false)
+    }
+  }
   const body = useRef<HTMLDivElement>(null)
   // One terminal instance serves both docks: its host element moves between slots so shells never remount.
   const [chatHost] = useState(() => createPaneHost('chat-slot'))
@@ -265,7 +283,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           {t('Used default branch name')}
         </p>
       )}
-      {unfinished.length > 0 && (
+      {unfinished.length > 0 && hostStart?.state !== 'setting-up' && (
         <PaneBanner tone="warn">
           <CircleAlert size={14} />
           <span className="grow flex-1 min-w-0 text-left">
@@ -325,14 +343,42 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 onRetry={() => reloadSessions.current()}
               />
             )}
-            {startingThread && !chatView && <StartingThreadView thread={startingThread} />}
+            {(startingThread || hostStart) && !chatView && (
+              <StartingThreadView
+                thread={{
+                  // This computer's copy of the first message, with its attachments, until the host's reaches it.
+                  text: startingThread?.text ?? hostStart?.prompt ?? '',
+                  attachments: startingThread?.attachments ?? [],
+                  sentAt: startingThread?.sentAt ?? hostStart?.at ?? Date.now(),
+                  status: !hostStart
+                    ? (startingThread?.status ?? '')
+                    : hostStart.state === 'failed'
+                      ? t('The agent did not start')
+                      : hostStart.state === 'setting-up'
+                        ? t('Creating worktrees…')
+                        : t('Starting the agent…'),
+                  settings: startingThread?.settings ?? hostStart?.settings ?? DEFAULT_AGENT_SETTINGS,
+                }}
+                {...(hostStart?.state === 'failed'
+                  ? {
+                      failure: {
+                        reason: hostStart.error ?? t('The agent did not start'),
+                        retrying: retryingStart,
+                        onRetry: () => void retryStart(),
+                      },
+                    }
+                  : {})}
+              />
+            )}
             {!startingThread &&
+              !hostStart &&
               !isWorkspaceCtx(taskId) &&
               !chatView &&
               !sessionsError &&
               sessionsLoadedFor !== taskId && <ConversationState state="loading" hostName={hostName} />}
             {(showLauncherMain || (editorView && !chatView)) &&
               !startingThread &&
+              !hostStart &&
               !isWorkspaceCtx(taskId) &&
               sessionsLoadedFor === taskId &&
               !sessions.length && (

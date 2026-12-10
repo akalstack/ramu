@@ -5,7 +5,8 @@ import type { useWorkspace } from '../workspace/workspace'
 
 /**
  * Opens a pull request in a thread: the thread already on it, or a new worktree on its branch whose agent catches up
- * on it (`work`) or reviews it read-only (`review`). The new thread is removed again when its first message fails.
+ * on it (`work`) or reviews it read-only (`review`). The new thread opens as soon as it exists; the host sets it up and
+ * starts its agent on its own, and the thread shows how that goes, so leaving this screen loses nothing.
  */
 export async function openPullRequestThread(
   ws: ReturnType<typeof useWorkspace>,
@@ -28,27 +29,17 @@ export async function openPullRequestThread(
   if (!handoff.checkout) throw new Error(t('This pull request comes from a fork that cannot be checked out here.'))
   const projectId = input.projectId ?? ws.projectOf(input.taskId)?.id
   if (!projectId) throw new Error(t('This checkout is not part of a project.'))
-  const task = await invoke('tasks.create', {
-    projectId,
-    title: handoff.title,
-    mode: 'worktree',
-    checkout: handoff.checkout,
-  })
-  try {
-    const bindings = await invoke('tasks.setup', task.id)
-    const failed = bindings.find((binding) => binding.setupState === 'failed')
-    if (failed) throw new Error(failed.setupError || t('Workspace setup failed'))
-    const session = await invoke('agent.start', task.id, handoff.prompt, input.settings, [], [])
-    await invoke('forge.linkPullRequest', task.id, input.repoId, input.url, input.purpose).catch(() => {
-      // The thread works without the link; its row picks the pull request up from its branch on the next look.
-    })
-    await ws.refresh()
-    ws.openTask(task.id)
-    ws.openView(task.id, { kind: 'agent', sessionId: session.id })
-    return task.id
-  } catch (error) {
-    await invoke('tasks.delete', task.id, true).catch(() => {})
-    await ws.refresh().catch(() => {})
-    throw error
-  }
+  const { task } = await invoke(
+    'thread.begin',
+    { projectId, title: handoff.title, mode: 'worktree', checkout: handoff.checkout },
+    undefined,
+    handoff.prompt,
+    input.settings,
+    [],
+    [],
+    { repoId: input.repoId, url: input.url, purpose: input.purpose },
+  )
+  await ws.refresh()
+  ws.openTask(task.id)
+  return task.id
 }

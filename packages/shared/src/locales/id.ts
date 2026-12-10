@@ -4038,6 +4038,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Writing the title and description from your commits…': 'Menulis judul dan deskripsi dari commit-mu…',
   'Choosing a project…': 'Memilih project…',
   'Starting the agent…': 'Memulai agent…',
+  'The agent did not start': 'Agent tidak dimulai',
   'Starting in {0}…': 'Memulai di {0}…',
   'Choose for me': 'Pilihkan untukku',
   'Starting with no project; the agent will make {0}': 'Mulai tanpa proyek; agen akan membuat {0}',

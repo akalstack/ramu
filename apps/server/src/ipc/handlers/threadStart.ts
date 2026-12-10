@@ -1,23 +1,88 @@
 import { z } from 'zod'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
+import type { PendingThreadStart } from '@ramu/shared/types'
 import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
+
+const id = z.string().min(1).max(100)
+
+/** What `tasks.setup` answered: each repository's setup state. */
+const bindingsOf = (result: unknown) =>
+  Array.isArray(result) ? (result as { setupState?: string; setupError?: string }[]) : []
+
+/** What a started thread still has to do on the host, by thread id, while the person may already be elsewhere. */
+interface Pending {
+  start: unknown[]
+  link?: { repoId: string; url: string; purpose: 'work' | 'review' }
+  state: PendingThreadStart['state']
+  error?: string
+  at: number
+  running?: Promise<void>
+}
 
 /**
  * Creates a thread and starts its agent in one call: `tasks.create`, then `tasks.setup` for a worktree, then
  * `agent.start`, each exactly as the separate methods run them (same validation, locks and errors). A phone on a slow
  * link pays one round trip instead of three or four.
  *
- * A failure after the thread exists is returned, not thrown, with the thread: the caller keeps it (and its worktree)
- * to review or retry, as it did when the steps were separate calls. A retry under the same `requestId` finds the same
- * thread, and the call is keyed by `operationKey` like `tasks.create` and `agent.start`.
+ * `thread.start` waits for all of it. A failure after the thread exists is returned, not thrown, with the thread: the
+ * caller keeps it (and its worktree) to review or retry. A retry under the same `requestId` finds the same thread, and
+ * the call is keyed by `operationKey` like `tasks.create` and `agent.start`.
+ *
+ * `thread.begin` answers as soon as the thread exists, so it opens and shows in the thread list at once; setting it up
+ * and starting the agent go on here even when the person leaves the screen. Until the agent starts, the thread's first
+ * message and any failure are read with `thread.pendingStart`; a failure keeps them, and `thread.retryStart` (or a
+ * later successful `tasks.setup`, as Retry setup runs) tries again.
  */
-export function registerThreadStartHandlers(table: MethodTable): MethodTable {
+export function registerThreadStartHandlers(table: MethodTable, changed: () => void = () => {}): MethodTable {
   const part = (name: string) => {
     const method = table[name]
     if (!method) throw new Error(`Missing RPC method ${name}`)
     return method
   }
+  const pending = new Map<string, Pending>()
+  const create = async (input: { mode: 'current' | 'worktree' }, plan: unknown, start: unknown[]) => {
+    const created = part('tasks.create')
+    // The agent's settings name the model a branch named Same as thread is named with.
+    const settings = agentSettings.safeParse(start[1])
+    const creation =
+      settings.success && !('threadModel' in input) ? { ...input, threadModel: threadWorkModel(settings.data) } : input
+    return (await created.run(...created.args.parse([creation, plan]))) as { id: string }
+  }
+  /** Sets the thread up where it needs it and starts its agent; the entry keeps what failed. */
+  const finish = (taskId: string, entry: Pending, setup: boolean): Promise<void> => {
+    entry.running ??= (async () => {
+      try {
+        entry.state = 'setting-up'
+        entry.error = undefined
+        changed()
+        if (setup) {
+          const bindings = await part('tasks.setup').run(taskId)
+          const failed = bindingsOf(bindings).find((binding) => binding.setupState === 'failed')
+          if (failed) throw new Error(failed.setupError || 'Workspace setup failed.')
+        }
+        entry.state = 'starting'
+        changed()
+        const begin = part('agent.start')
+        await begin.run(...begin.args.parse([taskId, ...entry.start]))
+        pending.delete(taskId)
+        if (entry.link)
+          await Promise.resolve(
+            part('forge.linkPullRequest').run(taskId, entry.link.repoId, entry.link.url, entry.link.purpose),
+          ).catch(() => {
+            // The thread works without the link; its row picks the pull request up from its branch on the next look.
+          })
+      } catch (error) {
+        entry.state = 'failed'
+        entry.error = error instanceof Error ? error.message : String(error)
+      } finally {
+        entry.running = undefined
+        changed()
+      }
+    })()
+    return entry.running
+  }
+  const setupMethod = part('tasks.setup')
   return {
     'thread.start': {
       args: z.tuple([
@@ -29,14 +94,7 @@ export function registerThreadStartHandlers(table: MethodTable): MethodTable {
         z.unknown().optional(),
       ]),
       run: async (input: { mode: 'current' | 'worktree' }, plan: unknown, ...start: unknown[]) => {
-        const created = part('tasks.create')
-        // The agent's settings name the model a branch named Same as thread is named with.
-        const settings = agentSettings.safeParse(start[1])
-        const creation =
-          settings.success && !('threadModel' in input)
-            ? { ...input, threadModel: threadWorkModel(settings.data) }
-            : input
-        const task = (await created.run(...created.args.parse([creation, plan]))) as { id: string }
+        const task = await create(input, plan, start)
         try {
           if (input.mode === 'worktree') await part('tasks.setup').run(task.id)
           const begin = part('agent.start')
@@ -45,6 +103,71 @@ export function registerThreadStartHandlers(table: MethodTable): MethodTable {
         } catch (error) {
           return { task, session: null, error: error instanceof Error ? error.message : String(error) }
         }
+      },
+    },
+    'thread.begin': {
+      args: z.tuple([
+        z.object({ mode: z.enum(['current', 'worktree']) }).passthrough(),
+        z.unknown().optional(),
+        z.unknown(),
+        z.unknown().optional(),
+        z.unknown().optional(),
+        z.unknown().optional(),
+        z.object({ repoId: id, url: z.string().url().max(2000), purpose: z.enum(['work', 'review']) }).optional(),
+      ]),
+      run: async (
+        input: { mode: 'current' | 'worktree'; workspaceId?: string },
+        plan: unknown,
+        prompt: unknown,
+        settings: unknown,
+        attachments: unknown,
+        context: unknown,
+        link?: Pending['link'],
+      ) => {
+        const start = [prompt, settings, attachments, context]
+        // The same checks agent.start makes, before the thread exists, so a refused message makes no thread.
+        part('agent.start').args.parse(['task', ...start])
+        const task = await create(input, plan, start)
+        const entry: Pending = { start, ...(link ? { link } : {}), state: 'setting-up', at: Date.now() }
+        pending.set(task.id, entry)
+        void finish(task.id, entry, input.mode === 'worktree' && !input.workspaceId)
+        return { task }
+      },
+    },
+    'thread.pendingStart': {
+      args: z.tuple([id]),
+      run: (taskId: string): PendingThreadStart | null => {
+        const entry = pending.get(taskId)
+        if (!entry) return null
+        const settings = agentSettings.safeParse(entry.start[1])
+        return {
+          prompt: typeof entry.start[0] === 'string' ? entry.start[0] : '',
+          ...(settings.success ? { settings: settings.data } : {}),
+          state: entry.state,
+          ...(entry.error ? { error: entry.error } : {}),
+          at: entry.at,
+        }
+      },
+    },
+    'thread.retryStart': {
+      args: z.tuple([id]),
+      run: async (taskId: string) => {
+        const entry = pending.get(taskId)
+        if (!entry) return
+        await finish(taskId, entry, true)
+        if (entry.state === 'failed') throw new Error(entry.error ?? 'The agent did not start.')
+      },
+    },
+    // Retry setup in the thread finishes a start that was waiting on it.
+    'tasks.setup': {
+      ...setupMethod,
+      run: async (...args: unknown[]) => {
+        const result = await setupMethod.run(...args)
+        const taskId = args[0] as string
+        const entry = pending.get(taskId)
+        const ready = bindingsOf(result).every((binding) => binding.setupState === 'ready')
+        if (entry && !entry.running && entry.state === 'failed' && ready) void finish(taskId, entry, false)
+        return result
       },
     },
   }

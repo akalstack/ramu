@@ -7,6 +7,8 @@ import {
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
 import type { Attachment } from '@ramu/shared/types'
+import { Button } from '@/components/desktop-button'
+import { CircleAlert } from '@/icons'
 import { AgentControls } from '../../../chat/AgentControls'
 import { ChatStatus } from '../../../chat/ChatMotion'
 import { Composer } from '../../../composer/Composer'
@@ -81,12 +83,28 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
  * A thread New thread just created, while setup and the agent start: the thread view's header, transcript and message box,
  * each where the thread will draw it, so opening the thread changes nothing on screen.
  */
-export function StartingThreadView({ thread }: { thread: StartingThread }) {
+export function StartingThreadView({
+  thread,
+  failure,
+}: {
+  thread: StartingThread
+  /** The host could not start it: why, and trying again. The first message stays until it starts. */
+  failure?: { reason: string; retrying: boolean; onRetry: () => void }
+}) {
   useLanguage()
   return (
     <div className="flex flex-col flex-1 min-h-0 min-w-0">
       <StartingAgentHeader />
       <StartingTranscript thread={thread} />
+      {failure && (
+        <div role="alert" className={`${TRANSCRIPT_COLUMN_CLASS} flex items-start gap-2 pb-3 text-control`}>
+          <CircleAlert size={14} className="mt-0.5 flex-none text-destructive" />
+          <span className="min-w-0 flex-1 break-words text-destructive">{failure.reason}</span>
+          <Button size="sm" variant="secondary" disabled={failure.retrying} onClick={failure.onRetry}>
+            {failure.retrying ? translate('Retrying…') : translate('Try again')}
+          </Button>
+        </div>
+      )}
       <div className={COMPOSER_DOCK_CLASS}>
         <ComposerStack>
           <Composer

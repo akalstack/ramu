@@ -5,8 +5,9 @@ type Invoke = ReturnType<typeof useStore>['invoke']
 
 /**
  * Opens a pull request in a thread, as the desktop does: the thread already on it, or a new worktree on its branch whose
- * agent catches up on it (`work`) or reviews it read-only (`review`). The new thread is removed again when its first
- * message fails. Resolves with the host's task id to open.
+ * agent catches up on it (`work`) or reviews it read-only (`review`). The new thread opens as soon as it exists; the
+ * host sets it up and starts its agent on its own, so leaving the screen loses nothing. Resolves with the host's task
+ * id to open.
  */
 export async function openPullRequestThread(
   invoke: Invoke,
@@ -35,23 +36,16 @@ export async function openPullRequestThread(
   if (handoff.existing) return handoff.existing.taskId
   if (!handoff.checkout)
     throw new Error(input.say('This pull request comes from a fork that cannot be checked out here.'))
-  const task = await invoke(computerId, 'tasks.create', {
-    projectId: input.projectId,
-    title: handoff.title,
-    mode: 'worktree',
-    checkout: handoff.checkout,
-  })
-  try {
-    const bindings = await invoke(computerId, 'tasks.setup', task.id)
-    const failed = bindings.find((binding) => binding.setupState === 'failed')
-    if (failed) throw new Error(failed.setupError || input.say('Workspace setup failed'))
-    await invoke(computerId, 'agent.start', task.id, handoff.prompt, input.settings, [], [])
-    await invoke(computerId, 'forge.linkPullRequest', task.id, input.repoId, input.url, input.purpose).catch(() => {
-      // The thread works without the link; its row picks the pull request up from its branch on the next look.
-    })
-    return task.id
-  } catch (error) {
-    await invoke(computerId, 'tasks.delete', task.id, true).catch(() => {})
-    throw error
-  }
+  const { task } = await invoke(
+    computerId,
+    'thread.begin',
+    { projectId: input.projectId, title: handoff.title, mode: 'worktree', checkout: handoff.checkout },
+    undefined,
+    handoff.prompt,
+    input.settings,
+    [],
+    [],
+    { repoId: input.repoId, url: input.url, purpose: input.purpose },
+  )
+  return task.id
 }

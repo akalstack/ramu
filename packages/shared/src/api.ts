@@ -97,6 +97,7 @@ import type {
   FolderInspection,
   AgentSessionInfo,
   StartedThread,
+  PendingThreadStart,
   CreateTaskInput,
   DiffContents,
   DiffOptions,
@@ -1424,6 +1425,24 @@ export interface RamuMethods extends ArtifactMethods {
     attachments?: string[],
     context?: FileContext[],
   ): { task: Task; session: AgentSessionInfo | null; error?: string }
+  /**
+   * The same, answering as soon as the thread exists: the host sets it up and starts its agent on its own, so the thread
+   * opens and lists at once and nothing waits on the screen that asked. `link` also links it to a pull request once
+   * its agent runs. Until then `thread.pendingStart` reads its first message and how far the start got.
+   */
+  'thread.begin'(
+    input: CreateTaskInput,
+    plan: WorktreePlanEntry[] | undefined,
+    prompt: string,
+    settings?: AgentSettings,
+    attachments?: string[],
+    context?: FileContext[],
+    link?: { repoId: string; url: string; purpose: 'work' | 'review' },
+  ): { task: Task }
+  /** A thread `thread.begin` made whose agent has not started yet; null once it runs, or for any other thread. */
+  'thread.pendingStart'(taskId: string): PendingThreadStart | null
+  /** Tries a failed start again: sets the thread up where it needs it and starts its agent with the first message. */
+  'thread.retryStart'(taskId: string): void
   /** Starts one thread in a project on this host for a person on another host's New thread box, at the project's default checkout. */
   'threads.startInProject'(
     input: { projectId: string; title: string; prompt: string },

@@ -908,6 +908,20 @@ export interface McpConnection {
   helper?: boolean
 }
 
+/**
+ * A thread whose agent the host is still starting, after `thread.begin` answered with it: its first message and how far
+ * the start got. `failed` keeps the message and the reason until the start is tried again.
+ */
+export interface PendingThreadStart {
+  prompt: string
+  /** What the agent starts on, for the thread's message box until it runs. */
+  settings?: AgentSettings
+  state: 'setting-up' | 'starting' | 'failed'
+  error?: string
+  /** When the thread was begun. */
+  at: number
+}
+
 export interface StartedThread {
   taskId: string
   title: string

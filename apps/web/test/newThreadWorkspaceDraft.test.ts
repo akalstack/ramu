@@ -84,6 +84,14 @@ vi.mock('../src/workspace/HostProvider', () => ({
     invoke: async (method: string, ...args: unknown[]) => {
       state.calls.push({ method, args })
       if (method === state.failMethod) throw new Error('Delivery rejected')
+      // The host makes the thread and starts its agent itself: recorded as the calls it runs there.
+      if (method === 'thread.begin') {
+        const [input, , ...start] = args
+        state.calls.push({ method: 'tasks.create', args: [input] })
+        if (state.failMethod === 'tasks.create') throw new Error('Delivery rejected')
+        state.calls.push({ method: 'agent.start', args: ['created', ...start.slice(0, 4)] })
+        return { task: { id: 'created' } }
+      }
       if (method === 'projects.route') return state.route
       if (method === 'tasks.workspaceOptions')
         return {
@@ -272,37 +280,35 @@ it('keeps no-project threads usable when workspace metadata storage is unavailab
   })
 })
 
-it('retains the unsent snapshot and reports rejection when starting the agent fails', async () => {
-  state.failMethod = 'agent.start'
+it('retains the unsent snapshot and reports rejection when the host refuses the thread', async () => {
+  state.failMethod = 'thread.begin'
   render()
   await expect(state.composer!.onSubmit([])).rejects.toThrow('Delivery rejected')
   expect(state.consumed).toBe(0)
-  expect(state.calls.some((call) => call.method === 'tasks.delete')).toBe(true)
-  // The thread opened while its agent started; failing to start brings the person back to New thread and the draft.
-  expect(state.openedTasks.length).toBeGreaterThan(0)
-  expect(state.returnedTo).toEqual(['p'])
+  expect(state.openedTasks).toEqual([])
 })
 
-it('hands the opened thread its first message to draw until the host has it, and takes it back when starting fails', async () => {
+it('hands the opened thread its first message to draw until the host has it, and keeps none when it is refused', async () => {
   render()
   await state.composer!.onSubmit([])
   // The thread draws the message from the send to the host's copy; the thread view lets it go when that copy arrives.
   expect(startingThreads.get('created')).toMatchObject({ text: 'Fix login', attachments: [] })
   startingThreads.delete('created')
 
-  state.failMethod = 'agent.start'
+  state.failMethod = 'thread.begin'
   render()
   await expect(state.composer!.onSubmit([])).rejects.toThrow('Delivery rejected')
   expect(startingThreads.get('created')).toBeUndefined()
 })
 
-it('does not acknowledge a send when worktree setup failed and retains the workspace for recovery', async () => {
+it('opens a worktree thread at once and leaves its setup to the host, which keeps the message if setup fails', async () => {
   state.draft.choice.mode = 'worktree'
-  state.setupFailed = true
   render()
-  await expect(state.composer!.onSubmit([])).rejects.toThrow('Your message has not been sent')
-  expect(state.consumed).toBe(0)
-  expect(state.calls.some((call) => call.method === 'tasks.delete' || call.method === 'agent.start')).toBe(false)
+  await state.composer!.onSubmit([])
+  expect(state.consumed).toBe(1)
+  expect(state.openedTasks).toContain('created')
+  // Setting up and starting happen on the host; nothing here deletes the thread or sets it up again.
+  expect(state.calls.some((call) => call.method === 'tasks.delete' || call.method === 'tasks.setup')).toBe(false)
 })
 
 it('supports a deliberate file-only first message through the existing context boundary', async () => {

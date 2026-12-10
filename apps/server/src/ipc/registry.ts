@@ -136,6 +136,8 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerAutonomyHandlers(ctx),
     registerArtifactHandlers(ctx),
   )
-  // Composed from the methods above, so it runs them exactly as they run on their own.
-  return mergeMethods(base, registerThreadStartHandlers(base))
+  // Composed from the methods above, so it runs them exactly as they run on their own. It wraps `tasks.setup`, so a
+  // setup retried from the thread finishes a start that waited on it.
+  const starts = registerThreadStartHandlers(base, () => ctx.host.send('workspace:changed', {}))
+  return mergeMethods(Object.fromEntries(Object.entries(base).filter(([name]) => !Object.hasOwn(starts, name))), starts)
 }
