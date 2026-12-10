@@ -150,3 +150,19 @@ it('keeps offline details qualified and cannot fetch another host branch or inve
   expect(legacy).not.toContain('Run build')
   expect(legacy).not.toContain('Approval needed')
 })
+it('lists what the row leaves out as named facts, each label beside its value', () => {
+  const markup = renderToStaticMarkup(
+    createElement(ThreadHoverCard, {
+      task: { ...task, inputSummary: undefined, providers: ['claude-code'] },
+      status: threadStatus(task, false),
+      hostName: 'Studio',
+      sharedWorkspace: false,
+      offline: true,
+    }),
+  )
+  expect(markup).toContain('<dt class="text-muted-foreground">Host</dt>')
+  expect(markup).toMatch(/<dt[^>]*>Host<\/dt><dd[^>]*>Studio<\/dd>/)
+  expect(markup).toMatch(/<dt[^>]*>Where<\/dt><dd[^>]*>Project folder<\/dd>/)
+  expect(markup).toMatch(/<dt[^>]*>Branch<\/dt><dd[^>]*>Branch unavailable while offline<\/dd>/)
+  expect(markup).toMatch(/<dt[^>]*>Agents<\/dt>/)
+})

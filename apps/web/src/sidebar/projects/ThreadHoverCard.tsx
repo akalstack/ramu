@@ -4,8 +4,8 @@ import { pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
-import { Bot, GitBranch, Target } from '@/icons'
-import { PullRequestIcon, StageChip } from '../../git/PullRequestIcon'
+import { Target } from '@/icons'
+import { StageChip } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
@@ -95,7 +95,6 @@ export function ThreadHoverCard(props: CardProps) {
   )
 }
 
-/** Mounted only while the card is open, so nothing is fetched for rows nobody is looking at. */
 /** Approvals, questions and connector requests. */
 function inputCountText(summary: NonNullable<Task['inputSummary']>): string {
   const counts = describeInputCounts(summary)
@@ -197,70 +196,66 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         </div>
       )}
       {task.goalState && <GoalLine goal={task.goalState} working={working} taskId={task.id} />}
-      {/* What the row leaves out to stay short: which agents worked in it, who started it and on which host. */}
-      {(hostName || task.startedFrom || !!task.providers?.length) && (
-        <div className="flex items-start gap-2 text-caption text-muted-foreground">
-          <Bot size={14} className="mt-0.5 flex-none" aria-hidden="true" />
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            {[
-              (task.providers ?? []).map((provider) => providerName(provider)).join(', '),
-              task.startedFrom ? threadOriginLabel(task.startedFrom, t) : '',
-              hostName ?? '',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </div>
-      )}
       {offline && <div className="text-caption text-need">{t('Offline · last-known activity')}</div>}
-      <div className="-mx-3 h-px [background:var(--line)]" />
-      {task.pullRequest && (
-        <div className="flex items-center gap-2 text-caption text-muted-foreground">
-          <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={14} />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            #{task.pullRequest.number} {task.pullRequest.title}
-          </span>
-          <StageChip stage={task.pullRequest.stage} className="ml-auto" />
-        </div>
-      )}
-      {task.pullRequest && pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t) && (
-        <div className="text-caption text-muted-foreground">
-          {pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t)}
-        </div>
-      )}
-      {offline ? (
-        <PlaceLine note={place}>{t('Branch unavailable while offline')}</PlaceLine>
-      ) : places.isPending ? (
-        <PlaceLine note={place}>{t('Loading…')}</PlaceLine>
-      ) : places.isError ? (
-        <PlaceLine note={place}>{t('Location unavailable')}</PlaceLine>
-      ) : (
-        list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }, index) => (
-          <div key={binding.repoId} className="flex flex-col gap-0.5">
-            <PlaceLine note={index === 0 ? place : undefined}>
-              {list.length > 1 && <span className="text-muted-foreground">{binding.repoName} · </span>}
-              {binding.folderOnly
-                ? t('Plain folder')
-                : binding.notGit
-                  ? t('Not a Git repository yet')
-                  : loading && !branch
-                    ? t('Loading…')
-                    : detached
-                      ? t('Detached HEAD')
-                      : (branch ?? t('No commits yet'))}
-            </PlaceLine>
-            {/* Where it works, then the folder; the end of a path says which folder it is, so a long one loses its start. */}
-            <div className="flex min-w-0 pl-[22px] text-caption text-muted-foreground/80">
-              <span className="min-w-0 truncate text-left [direction:rtl]" title={binding.cwd}>
+      {/* What the row leaves out to stay short, as named facts: a label beside each value, so the card reads like the
+          thread's record rather than a list of icons. */}
+      <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-(--radius-s) bg-muted/40 px-2.5 py-2 text-caption">
+        {!!task.providers?.length && (
+          <Fact label={t('Agents')}>{task.providers.map((provider) => providerName(provider)).join(', ')}</Fact>
+        )}
+        {task.startedFrom && <Fact label={t('Started from')}>{threadOriginLabel(task.startedFrom, t)}</Fact>}
+        {hostName && <Fact label={t('Host')}>{hostName}</Fact>}
+        {task.pullRequest && (
+          <Fact label={t('Pull request')}>
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                #{task.pullRequest.number} {task.pullRequest.title}
+              </span>
+              <StageChip stage={task.pullRequest.stage} className="ml-auto flex-none" />
+            </span>
+            {pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t) && (
+              <span className="block text-muted-foreground">
+                {pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t)}
+              </span>
+            )}
+          </Fact>
+        )}
+        <Fact label={t('Where')}>{place}</Fact>
+        {offline ? (
+          <Fact label={t('Branch')}>{t('Branch unavailable while offline')}</Fact>
+        ) : places.isPending ? (
+          <Fact label={t('Branch')}>{t('Loading…')}</Fact>
+        ) : places.isError ? (
+          <Fact label={t('Branch')}>{t('Location unavailable')}</Fact>
+        ) : (
+          list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }) => (
+            // Several repositories are told apart by name; one is just the thread's branch.
+            <Fact key={binding.repoId} label={list.length > 1 ? binding.repoName : t('Branch')}>
+              <span className="block truncate">
+                {binding.folderOnly
+                  ? t('Plain folder')
+                  : binding.notGit
+                    ? t('Not a Git repository yet')
+                    : loading && !branch
+                      ? t('Loading…')
+                      : detached
+                        ? t('Detached HEAD')
+                        : (branch ?? t('No commits yet'))}
+              </span>
+              {/* The end of a path says which folder it is, so a long one loses its start. */}
+              <span
+                className="block min-w-0 truncate text-left text-muted-foreground [direction:rtl]"
+                title={binding.cwd}
+              >
                 <bdi>{binding.cwd}</bdi>
               </span>
-            </div>
-            {binding.setupState === 'failed' && (
-              <div className="pl-[22px] text-caption text-bad">{binding.setupError || t('Workspace setup failed')}</div>
-            )}
-          </div>
-        ))
-      )}
+              {binding.setupState === 'failed' && (
+                <span className="block text-bad">{binding.setupError || t('Workspace setup failed')}</span>
+              )}
+            </Fact>
+          ))
+        )}
+      </dl>
       {list.length > MAX_REPOSITORIES && (
         <div className="text-caption text-muted-foreground">
           {t('+{0} more repositories', { '0': String(list.length - MAX_REPOSITORIES) })}
@@ -283,18 +278,13 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
   return <>{workingHeadline([], t, { elapsed: formatDuration(Math.max(0, now - since)), goal })}</>
 }
 
-/** A repository's branch on a line of its own, so it shows whole; `note` says where it works while the folder is unknown. */
-function PlaceLine({ note, children }: { note?: string; children: ReactNode }) {
+/** One named fact: its label in the left column, the value beside it. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 text-caption text-muted-foreground">
-      <GitBranch size={14} className="flex-none text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-foreground/90">{children}</span>
-      {note && (
-        <span className="max-w-[50%] flex-none truncate" title={note}>
-          {note}
-        </span>
-      )}
-    </div>
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="m-0 min-w-0 text-foreground/90 [overflow-wrap:anywhere]">{children}</dd>
+    </>
   )
 }
 
