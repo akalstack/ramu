@@ -277,6 +277,24 @@ describe('pull requests elsewhere', () => {
     expect(listInvolvedPullRequests).not.toHaveBeenCalled()
   })
 
+  it('starts a refresh’s account search beside the repositories and asks each account only once', async () => {
+    await index.overview({ includeClosed: false, force: true })
+    vi.mocked(listInvolvedPullRequests).mockClear()
+    const order: string[] = []
+    vi.mocked(listInvolvedPullRequests).mockImplementation(async () => {
+      order.push('search')
+      return []
+    })
+    const listed = await vi.mocked(listPullRequests).getMockImplementation()!('/repo', { includeClosed: false })
+    vi.mocked(listPullRequests).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      order.push('repository read')
+      return listed
+    })
+    await index.overview({ includeClosed: false, force: true })
+    expect(order).toEqual(['search', 'repository read'])
+  })
+
   it('reads a repository in no project through the checkout whose account found it', async () => {
     const elsewhere = pr({ number: 7, url: 'https://github.com/friend/site/pull/7', group: 'review' })
     vi.mocked(listInvolvedPullRequests).mockResolvedValue([{ viewer: 'me', repository: 'friend/site', pr: elsewhere }])

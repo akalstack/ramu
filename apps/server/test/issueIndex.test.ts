@@ -181,13 +181,13 @@ describe('Work → Issues', () => {
 
   it('reads Jira and Linear beside the repositories instead of after them', async () => {
     const order: string[] = []
-    const repository = sources.repository.getMockImplementation()!
+    const repository = sources.repository.getMockImplementation() as (...args: unknown[]) => Promise<unknown>
     sources.repository.mockImplementation(async (...args: unknown[]) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
       order.push('repository answered')
       return repository(...args)
     })
-    const connectorIssues = sources.connectorIssues.getMockImplementation()!
+    const connectorIssues = sources.connectorIssues.getMockImplementation() as (...args: unknown[]) => Promise<unknown>
     sources.connectorIssues.mockImplementation(async (...args: unknown[]) => {
       order.push('connector')
       return connectorIssues(...args)

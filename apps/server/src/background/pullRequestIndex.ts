@@ -286,8 +286,10 @@ export class PullRequestIndex {
         .map((task) => [task.id, task.title]),
     )
     const results: RepositoryPullRequests[] = new Array(repositories.length)
-    // The search for pull requests elsewhere starts with the repositories, through the checkouts it used last time.
-    const involvedEarly = options.includeClosed || options.force ? null : this.involvedEarly()
+    // The search for pull requests elsewhere starts with the repositories, through the checkouts it used last time; a
+    // refresh asked for searches again from here, not after every repository answered.
+    const startedAt = Date.now()
+    const involvedEarly = options.includeClosed ? null : this.involvedEarly(!!options.force)
     await eachLimited(repositories, OVERVIEW_READS, async ({ project, repo }, position) => {
       const base = { projectId: project.id, projectName: project.name, repoId: repo.id, repoName: repo.name }
       try {
@@ -321,7 +323,7 @@ export class PullRequestIndex {
       return { ...entry, pullRequests }
     })
     if (options.includeClosed) return listed
-    return [...listed, ...(await this.involvedElsewhere(listed, repositories, seen, options.force))]
+    return [...listed, ...(await this.involvedElsewhere(listed, repositories, seen, options.force, startedAt))]
   }
 
   /** The last search for pull requests involving each GitHub account, by the checkout it signed in through. */
@@ -346,11 +348,14 @@ export class PullRequestIndex {
     return search
   }
 
-  /** Refreshes stale searches through the checkouts that found results before; failures wait for the usual search. */
-  private involvedEarly(): Promise<unknown> {
+  /**
+   * Refreshes stale searches (every one, when the person asked for a refresh) through the checkouts that found results
+   * before; failures wait for the usual search.
+   */
+  private involvedEarly(force: boolean): Promise<unknown> {
     return Promise.all(
       [...this.involved]
-        .filter(([, entry]) => Date.now() - entry.at >= STALE)
+        .filter(([, entry]) => force || Date.now() - entry.at >= STALE)
         .map(([root]) => this.searchInvolved(root).catch(() => null)),
     )
   }
@@ -402,6 +407,7 @@ export class PullRequestIndex {
     repositories: { repo: { id: string; root: string } }[],
     seen: Set<string>,
     force: boolean,
+    startedAt: number,
   ): Promise<RepositoryPullRequests[]> {
     const roots = new Map<string, string>()
     for (const entry of listed)
@@ -417,16 +423,22 @@ export class PullRequestIndex {
       }
     const byRepository = new Map<string, RepositoryPullRequests>()
     const found = new Map<string, string>()
-    for (const root of roots.values()) {
-      let cached = this.involved.get(root)
-      if (force || !cached || Date.now() - cached.at >= STALE) {
-        try {
-          cached = await this.searchInvolved(root)
-        } catch (error) {
+    // GitLab, Bitbucket and Azure DevOps need nothing from GitHub's searches, so they run beside them.
+    const others = this.otherServices(listed, repositories, seen, force)
+    // Each account's search runs at once; one searched since this refresh began (or still running) is not asked again.
+    const searches = await Promise.all(
+      [...roots.values()].map(async (root) => {
+        const cached = this.involved.get(root)
+        if (cached && !(force && cached.at < startedAt) && Date.now() - cached.at < STALE) return cached
+        return this.searchInvolved(root).catch((error: unknown) => {
           console.error('Pull requests elsewhere:', error)
-          continue
-        }
-      }
+          return null
+        })
+      }),
+    )
+    for (const [index, root] of [...roots.values()].entries()) {
+      const cached = searches[index]
+      if (!cached) continue
       for (const { viewer, repository, pr } of cached.rows) {
         // The first account to find a repository is the one its rows were listed as.
         if (!found.has(repository.toLowerCase())) found.set(repository.toLowerCase(), root)
@@ -451,7 +463,7 @@ export class PullRequestIndex {
     }
     if (this.outsideRoots.size > 500) this.outsideRoots.clear()
     for (const [repository, root] of found) this.outsideRoots.set(repository, root)
-    return [...byRepository.values(), ...(await this.otherServices(listed, repositories, seen, force))]
+    return [...byRepository.values(), ...(await others)]
   }
 
   /**
