@@ -25,7 +25,6 @@ function setup(sessions: Session[], events = 3, clearInto = vi.fn(async () => {}
     get: (id: string) => sessions.find((session) => session.id === id)!,
   }
   const changed = vi.fn()
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hand-built fakes of the parts ThreadClear reads
   const clear = new ThreadClear(workspace as any, agents as any, changed)
   return { clear, workspace, agents, changed }
 }
