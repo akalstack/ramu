@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, FileText, Sparkles } from '@/icons'
-import { threadStatusChoices } from '@ramu/shared/pullRequestSupport'
+import { ChevronDown, ChevronRight, FileText, Pencil, Sparkles, Trash2 } from '@/icons'
+import { supportsPullRequest, threadStatusChoices } from '@ramu/shared/pullRequestSupport'
+import { ownComment } from '@ramu/shared/pullRequestThreadWrites'
 import type { ForgeService, PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from 'cn'
 import { Menu, timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -47,13 +49,20 @@ function CommentHead({ comment, actions }: { comment: PullRequestComment; action
   )
 }
 
-function Comment({ comment, actions }: { comment: PullRequestComment; actions?: ReactNode }) {
+function Comment({
+  comment,
+  actions,
+  editing,
+}: {
+  comment: PullRequestComment
+  actions?: ReactNode
+  /** The form that stands in for the text while the person edits it. */
+  editing?: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-1">
       <CommentHead comment={comment} actions={actions} />
-      <div className="min-w-0 pl-[26px]">
-        <PullRequestMarkdown>{comment.body}</PullRequestMarkdown>
-      </div>
+      <div className="min-w-0 pl-[26px]">{editing ?? <PullRequestMarkdown>{comment.body}</PullRequestMarkdown>}</div>
     </div>
   )
 }
@@ -76,7 +85,7 @@ export function ReviewThread({
   service?: ForgeService
   /** Show the file and line; under the line itself only the line is needed. */
   location?: boolean
-  /** Posts a reply or the thread's status; absent where the person cannot write here. */
+  /** Posts a reply, the thread's status, or an edit or deletion of the person's own comment; absent where they cannot write here. */
   onWrite?: (write: PullRequestWrite) => Promise<boolean>
   commentActions?: (comment: PullRequestComment) => ReactNode
   /** Ramu drafted a reply to it that waits to be checked and sent. */
@@ -85,6 +94,7 @@ export function ReviewThread({
   useLanguage()
   const [open, setOpen] = useState(!thread.resolved)
   const [changing, setChanging] = useState(false)
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
   const [first, ...replies] = thread.comments
   const where = thread.path
     ? location
@@ -110,6 +120,76 @@ export function ReviewThread({
     onWrite && service && !thread.resolved
       ? threadStatusChoices(service, false).filter((c) => c.status !== 'resolved')
       : []
+  // The person's own comments, and Ramu's as them, can be edited or deleted where the service allows it.
+  const canEdit = !!onWrite && !!service && supportsPullRequest(service, 'edit-comment')
+  const canDelete = !!onWrite && !!service && supportsPullRequest(service, 'delete-comment')
+  const change = (write: PullRequestWrite) => {
+    setChanging(true)
+    return onWrite!(write).finally(() => setChanging(false))
+  }
+  const actionsFor = (comment: PullRequestComment) => {
+    const own = ownComment(comment) && editing?.id !== comment.id
+    const extra = commentActions?.(comment)
+    if (!extra && !(own && (canEdit || canDelete))) return undefined
+    return (
+      <span className="flex items-center gap-0.5">
+        {extra}
+        {own && canEdit && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('Edit comment')}
+            title={t('Edit comment')}
+            disabled={changing}
+            onClick={() => setEditing({ id: comment.id, body: comment.body })}
+          >
+            <Pencil size={13} />
+          </Button>
+        )}
+        {own && canDelete && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('Delete comment')}
+            title={t('Delete comment')}
+            disabled={changing}
+            onClick={() => void change({ kind: 'delete-comment', commentId: comment.id })}
+          >
+            <Trash2 size={13} />
+          </Button>
+        )}
+      </span>
+    )
+  }
+  const editorFor = (comment: PullRequestComment) =>
+    editing?.id === comment.id ? (
+      <div className="flex flex-col gap-1.5">
+        <Textarea
+          value={editing.body}
+          aria-label={t('Edit comment')}
+          autoFocus
+          onChange={(event) => setEditing({ id: comment.id, body: event.target.value })}
+          className="min-h-20"
+        />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" disabled={changing} onClick={() => setEditing(null)}>
+            {t('Cancel')}
+          </Button>
+          <Button
+            size="sm"
+            variant="default"
+            disabled={changing || !editing.body.trim() || editing.body === comment.body}
+            onClick={() =>
+              void change({ kind: 'edit-comment', commentId: comment.id, body: editing.body }).then(
+                (done) => done && setEditing(null),
+              )
+            }
+          >
+            {t('Save')}
+          </Button>
+        </div>
+      </div>
+    ) : undefined
   return (
     <article className="overflow-hidden rounded-(--radius-m) shadow-[inset_0_0_0_1px_var(--line)]">
       <div className={cn('flex h-[30px] items-center gap-1 bg-(--sunken) pr-1.5', open && 'border-b border-(--line)')}>
@@ -169,12 +249,12 @@ export function ReviewThread({
       </div>
       {open && first && (
         <div className="flex flex-col gap-3 px-3 pt-2.5 pb-2">
-          <Comment comment={first} actions={commentActions?.(first)} />
+          <Comment comment={first} actions={actionsFor(first)} editing={editorFor(first)} />
           {replies.length > 0 && (
             // Replies hang from a line under the first comment's picture, as one conversation.
             <div className="ml-[8px] flex flex-col gap-3 border-l border-(--line) pl-[17px]">
               {replies.map((reply) => (
-                <Comment key={reply.id} comment={reply} actions={commentActions?.(reply)} />
+                <Comment key={reply.id} comment={reply} actions={actionsFor(reply)} editing={editorFor(reply)} />
               ))}
             </div>
           )}

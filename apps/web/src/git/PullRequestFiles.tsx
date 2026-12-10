@@ -116,8 +116,11 @@ export function FileDiff({
   onAdd,
   onRemove,
   onWrite,
+  service,
 }: {
   file: PullRequestFile
+  /** The pull request's service, for what its threads offer beyond replying. */
+  service?: ForgeService
   /** The Files search, whose words mark the lines that hold them. */
   highlight: string
   threads: PullRequestThread[]
@@ -215,7 +218,12 @@ export function FileDiff({
           <div className="sticky left-0 w-[100cqw] px-3 font-sans">
             {here.map((thread) => (
               <div key={thread.id} className="my-2 whitespace-normal">
-                <ReviewThread thread={thread} location={false} onWrite={canComment ? onWrite : undefined} />
+                <ReviewThread
+                  thread={thread}
+                  service={service}
+                  location={false}
+                  onWrite={canComment ? onWrite : undefined}
+                />
               </div>
             ))}
             {mine.map((comment) => (
@@ -427,19 +435,21 @@ export function PullRequestFiles({
   canReview,
   pending,
   setPending,
-  onReviewed,
+  service,
+  writeThread,
 }: {
   taskId: string
   repoId: string
   url: string
+  service: ForgeService
+  /** Posts a reply, a thread's status or a comment's edit, showing it at once; throws what the service refused. */
+  writeThread: (write: PullRequestWrite) => Promise<void>
   threads: PullRequestThread[]
   canReview: boolean
   /** Line comments waiting for Finish review, kept by the pull request view so they outlive switching tabs. */
   pending: PendingComment[]
   setPending: React.Dispatch<React.SetStateAction<PendingComment[]>>
-  onReviewed: () => void
 }) {
-  const { invoke } = useHost()
   const files = usePullRequestFiles(taskId, repoId, url)
   const [closed, setClosed] = useState<Set<string> | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -503,8 +513,7 @@ export function PullRequestFiles({
   const writeNow = async (change: PullRequestWrite) => {
     setError(null)
     try {
-      await invoke('forge.pullRequestWrite', taskId, repoId, url, change)
-      onReviewed()
+      await writeThread(change)
       return true
     } catch (reason) {
       setError(errorText(reason))
@@ -684,6 +693,7 @@ export function PullRequestFiles({
                         wrap={wrap}
                         highlight={query}
                         onWrite={writeNow}
+                        service={service}
                         onAdd={(line, startLine, text) =>
                           setPending((current) => [
                             ...current,

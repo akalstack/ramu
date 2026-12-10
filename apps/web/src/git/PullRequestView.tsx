@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
+import { threadWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -7,7 +8,7 @@ import { PageTabsList } from '@/components/page-tabs'
 import { FinishReview, PullRequestFiles, usePullRequestFiles, type PendingComment } from './PullRequestFiles'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bot,
   Check,
@@ -56,7 +57,7 @@ import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
-import type { PullRequestWrite } from '@ramu/shared/types'
+import type { PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { formatCount, t, useLanguage } from '../i18n'
@@ -106,6 +107,7 @@ export function PullRequestView({
   const host = useHost()
   const { invoke } = host
   const call = queryInvokerFor(host.id)
+  const queryClient = useQueryClient()
   const { initialSettings } = useModelSets()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -160,8 +162,9 @@ export function PullRequestView({
     ...keptPullRequestRead(host.id, 'forge.pullRequestDescription', taskId, view.repoId, view.url),
     staleTime: 60_000,
   })
+  const threadsKey = ipcQueryKeyOn(host.id, 'forge.reviewThreads', taskId, view.repoId, view.url)
   const threads = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'forge.reviewThreads', taskId, view.repoId, view.url),
+    queryKey: threadsKey,
     queryFn: () => call('forge.reviewThreads', taskId, view.repoId, view.url),
     ...keptPullRequestRead(host.id, 'forge.reviewThreads', taskId, view.repoId, view.url),
     enabled: !!pr,
@@ -228,9 +231,38 @@ export function PullRequestView({
 
   const act = (action: PullRequestAction) =>
     run(action.kind, () => invoke('forge.pullRequestAction', taskId, view.repoId, view.url, action))
+  /**
+   * A reply, a thread's status or a comment's edit shows at once and is confirmed by reading the threads again; the
+   * pull request list, which waits on many more of the service's calls, catches up on its own.
+   */
+  const writeThread = async (change: PullRequestWrite) => {
+    const before = queryClient.getQueryData<PullRequestThread[]>(threadsKey)
+    if (before) queryClient.setQueryData(threadsKey, withThreadWrite(before, change))
+    try {
+      await invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change)
+    } catch (e) {
+      if (before) queryClient.setQueryData(threadsKey, before)
+      throw e
+    }
+    void threads.refetch()
+    if (change.kind === 'reply' || change.kind === 'replies') void drafts.refetch()
+  }
   /** The person's own actions go through the call an agent's card posts with. */
-  const write = (label: string, change: PullRequestWrite) =>
-    run(label, () => invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change))
+  const write = async (label: string, change: PullRequestWrite) => {
+    if (!threadWrite(change))
+      return run(label, () => invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change))
+    setBusy(label)
+    setError(null)
+    try {
+      await writeThread(change)
+      return true
+    } catch (e) {
+      setError(errorText(e))
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const openThread = (purpose: 'work' | 'review') =>
     run(purpose, () =>
@@ -838,7 +870,8 @@ export function PullRequestView({
                 canReview={open}
                 pending={pending}
                 setPending={setPending}
-                onReviewed={() => void refresh()}
+                service={service}
+                writeThread={writeThread}
               />
             )}
           </TabsContent>

@@ -1,5 +1,6 @@
 import { Spinner } from '../../../components/Spinner'
 import { draftsReady } from '@ramu/shared/pullRequestRoles'
+import { ownComment, threadWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { ThreadReply } from '../../../components/ThreadReply'
@@ -28,12 +29,14 @@ import {
   MessageSquare,
   MessagesSquare,
   Monitor,
+  Pencil,
   PencilLine,
   RefreshCcw,
   RotateCcw,
   Share as ShareIcon,
   SquareArrowOutUpRight,
   Tag,
+  Trash2,
   UserPlus,
   Users,
   Wrench,
@@ -104,6 +107,7 @@ import {
   SHEET_SETTLE_MS,
   T,
   Toggle,
+  IconButton,
 } from '../../../components/ui'
 import { BottomSearch } from '../../../components/BottomSearch'
 import {
@@ -118,7 +122,7 @@ import {
 import { readReviewDraft, reviewDraftKey, writeReviewDraft } from '../../../runtime/pullRequestReviewDraft'
 import { FinishReviewSheet, LineCommentSheet, type PendingComment } from '../../../components/PullRequestReview'
 import { ReviewDrafts } from '../../../components/ReviewDrafts'
-import { PullRequestComments, ReactionRow } from '../../../components/PullRequestComments'
+import { CommentField, PullRequestComments, ReactionRow } from '../../../components/PullRequestComments'
 import { PullRequestPeopleCard } from '../../../components/PullRequestPickers'
 import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
 import {
@@ -268,6 +272,8 @@ export default function PullRequestScreen() {
   const [more, setMore] = useState(false)
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
+  // The person's own thread comment being edited in place.
+  const [editingComment, setEditingComment] = useState<{ id: string; body: string } | null>(null)
   // The line being commented on (or the pending comment being edited), and the Finish review sheet.
   const [commenting, setCommenting] = useState<{
     path: string
@@ -405,9 +411,47 @@ export default function PullRequestScreen() {
   }
   const act = (action: PullRequestAction) =>
     run(action.kind, () => store.invoke(computerId, 'forge.pullRequestAction', taskId, repoId, url, action))
-  /** The person's own actions go through the call an agent's card posts with. */
-  const write = (label: string, change: PullRequestWrite) =>
-    run(label, () => store.invoke(computerId, 'forge.pullRequestWrite', taskId, repoId, url, change))
+  /**
+   * The person's own actions go through the call an agent's card posts with. A reply, a thread's status or a comment's
+   * edit shows at once and is confirmed by reading the threads again, not the whole pull request list, which waits on
+   * many more of the service's calls.
+   */
+  const write = async (label: string, change: PullRequestWrite) => {
+    const send = () => store.invoke(computerId, 'forge.pullRequestWrite', taskId, repoId, url, change)
+    if (!threadWrite(change)) return run(label, send)
+    if (!canWrite) return false
+    setBusy(label)
+    setError(null)
+    const before = threads
+    if (before) setThreads(withThreadWrite(before, change))
+    try {
+      await send()
+    } catch (e) {
+      if (before) setThreads(before)
+      setError(message(e))
+      return false
+    } finally {
+      setBusy(null)
+    }
+    void store.invoke(computerId, 'forge.reviewThreads', taskId, repoId, url).then(
+      (value) => {
+        pullRequestCopy.keep(computerId, 'forge.reviewThreads', value, taskId, repoId, url)
+        setThreads(value)
+        setThreadsError(null)
+      },
+      () => {},
+    )
+    if (change.kind === 'reply' || change.kind === 'replies')
+      void store.invoke(computerId, 'forge.drafts', url).then(
+        (drafts) => {
+          pullRequestCopy.keep(computerId, 'forge.drafts', drafts, url)
+          setBatch(drafts)
+        },
+        () => {},
+      )
+    setRevision((value) => value + 1)
+    return true
+  }
 
   /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
   const updateBranch = () =>
@@ -1304,8 +1348,70 @@ export default function PullRequestScreen() {
                                     })}
                                   </T>
                                 ) : null}
+                                {canWrite && ownComment(comment) && editingComment?.id !== comment.id ? (
+                                  <View style={{ flexDirection: 'row', marginLeft: 'auto' }}>
+                                    {supportsPullRequest(service, 'edit-comment') ? (
+                                      <IconButton
+                                        icon={Pencil}
+                                        label={say('Edit comment')}
+                                        tone="text2"
+                                        size={36}
+                                        disabled={!!busy}
+                                        onPress={() => setEditingComment({ id: comment.id, body: comment.body })}
+                                      />
+                                    ) : null}
+                                    {supportsPullRequest(service, 'delete-comment') ? (
+                                      <IconButton
+                                        icon={Trash2}
+                                        label={say('Delete comment')}
+                                        tone="text2"
+                                        size={36}
+                                        disabled={!!busy}
+                                        onPress={() =>
+                                          void write('delete-comment', {
+                                            kind: 'delete-comment',
+                                            commentId: comment.id,
+                                          })
+                                        }
+                                      />
+                                    ) : null}
+                                  </View>
+                                ) : null}
                               </View>
-                              <PullRequestMarkdown text={comment.body} />
+                              {editingComment?.id === comment.id ? (
+                                <View style={{ gap: space.s }}>
+                                  <CommentField
+                                    value={editingComment.body}
+                                    onChangeText={(body) => setEditingComment({ id: comment.id, body })}
+                                    label={say('Edit comment')}
+                                  />
+                                  <View style={{ flexDirection: 'row', gap: space.s }}>
+                                    <Button
+                                      kind="secondary"
+                                      title={say('Cancel')}
+                                      disabled={!!busy}
+                                      style={{ flex: 1 }}
+                                      onPress={() => setEditingComment(null)}
+                                    />
+                                    <Button
+                                      title={say('Save')}
+                                      disabled={
+                                        !!busy || !editingComment.body.trim() || editingComment.body === comment.body
+                                      }
+                                      style={{ flex: 1 }}
+                                      onPress={() =>
+                                        void write('edit-comment', {
+                                          kind: 'edit-comment',
+                                          commentId: comment.id,
+                                          body: editingComment.body,
+                                        }).then((done) => done && setEditingComment(null))
+                                      }
+                                    />
+                                  </View>
+                                </View>
+                              ) : (
+                                <PullRequestMarkdown text={comment.body} />
+                              )}
                               {canWrite ? (
                                 <ReactionRow
                                   service={service}
