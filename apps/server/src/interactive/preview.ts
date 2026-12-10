@@ -200,7 +200,8 @@ export async function previewInteractive(
         } else await target.fill(check.value ?? '')
         await page.getByText(check.expect, { exact: false }).first().waitFor({ state: 'visible' })
         results.push({ label: check.label, passed: true, detail: `Observed: ${check.expect}` })
-      } catch {
+      } catch (e) {
+        require('node:fs').appendFileSync('/tmp/ramu-preview-debug.log', `${Date.now()} ${check.label}: ${String(e).slice(0,600)}\n---\n`)
         results.push({
           label: check.label,
           passed: false,
