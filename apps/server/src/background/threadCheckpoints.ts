@@ -251,7 +251,7 @@ export class ThreadCheckpoints {
     try {
       // The prompt only grows at the end of a turn; a turn starting sends the state alone.
       if (session && !running)
-        prompt = clipText(redactSecrets(this.agents.continuationPrompt(session.id)), PROMPT_LIMIT)
+        prompt = clipText(redactSecrets(await this.agents.continuationPrompt(session.id)), PROMPT_LIMIT)
     } catch {
       prompt = undefined
     }

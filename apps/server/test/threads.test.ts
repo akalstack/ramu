@@ -34,6 +34,8 @@ import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
 import { markConversationThread } from '../src/workspace/channelThreads'
+import { transcriptOf } from '../src/agent/handoff'
+import type { ReadJob } from '../src/agent/readQueries'
 
 type Handler = (
   input: Record<string, unknown>,
@@ -205,6 +207,8 @@ beforeEach(async () => {
       (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
     checkTrail: (id: string) =>
       (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
+    readPooled: async (job: ReadJob) =>
+      job.kind === 'conversation' ? transcriptOf(events.get(job.sessionId) ?? []) : [],
     personMessageThisTurn: () => personTurn,
     threadStartedLater: (id: string, thread: { taskId: string; title: string }) => startedLater.push({ id, ...thread }),
     launchSettings: () => ({ advisor: advisorStep !== null }),

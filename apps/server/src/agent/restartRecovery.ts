@@ -28,6 +28,7 @@ export interface RestartRecoveryHost
       SessionStore,
       | 'emit'
       | 'events'
+      | 'eventCount'
       | 'get'
       | 'hasRunningTasks'
       | 'isRecoveryPending'
@@ -172,7 +173,7 @@ export class RestartRecovery {
           this.host.live.has(id) ||
           this.host.runners.has(id) ||
           this.host.get(id).providerSessionId !== session.providerSessionId ||
-          this.host.events(id).length !== snapshot.length
+          this.host.eventCount(id) !== snapshot.length
         )
           continue
         for (const { task, events, error } of history) {

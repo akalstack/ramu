@@ -96,7 +96,6 @@ import {
 } from '../agent/readOnlyThreads'
 import { isConversationThread } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
-import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
@@ -3454,7 +3453,7 @@ With continue (the default), a thread with no project moves into this project wh
       return { ...base, running: false, prompt: '', settings: {} as AgentSettings, repo: null, problem: 'no-agent' }
     let transcript: string
     try {
-      transcript = this.agents.continuationPrompt(session.id)
+      transcript = await this.agents.continuationPrompt(session.id)
     } catch {
       return {
         ...base,
@@ -4286,7 +4285,7 @@ With continue (the default), a thread with no project moves into this project wh
         subagents: [native],
         subagentsNext: `${NATIVE_HELPERS_NEXT} Write its prompt from the question and what in this conversation it needs to answer it.`,
       }
-    const transcript = transcriptOf(this.agents.events(sessionId))
+    const transcript = await this.agents.readPooled({ kind: 'conversation', sessionId })
     const [planned] = await this.plan(
       [
         {
@@ -5007,7 +5006,7 @@ With continue (the default), a thread with no project moves into this project wh
     const [started] = await this.start(
       [
         {
-          prompt: clipText(this.agents.continuationPrompt(sessionId), CONTINUATION_PROMPT_LIMIT),
+          prompt: clipText(await this.agents.continuationPrompt(sessionId), CONTINUATION_PROMPT_LIMIT),
           title: task.title,
           projectId: task.projectId,
           projectName: project?.name ?? task.projectId,

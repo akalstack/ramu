@@ -31,7 +31,6 @@ import { claudeTokens, claudeTurnModel } from './claudeStreamPump'
 import type { OwnWorkUse } from './costReport'
 import type { OwnWorkPurpose } from '@ramu/shared/usageCost'
 import { answerOnFork } from './aside'
-import { transcriptOf } from './handoff'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
 import { classifyLimit } from '../providers/limitClassifier'
 import { ProviderLimitError } from './usageLimit'
@@ -136,9 +135,9 @@ export class BackgroundAnalysis {
   }
 
   /** The opening message of a new chat that picks up where this session stopped. */
-  continuationPrompt(sessionId: string): string {
+  async continuationPrompt(sessionId: string): Promise<string> {
     const session = this.host.get(sessionId)
-    const transcript = transcriptOf(this.host.events(sessionId))
+    const transcript = await this.host.readPooled({ kind: 'conversation', sessionId })
     if (!transcript.trim()) throw new Error('This thread has nothing to continue from yet.')
     return continuationRequest(session.title, transcript)
   }
