@@ -148,7 +148,7 @@ export function ramuGrants(input: GrantInput): Grant[] {
       off: withThreadNotices(preferences.notifications.muted, false),
     },
     section: 'notifications',
-    target: 'Muted notifications',
+    target: 'Notify me about',
   })
   const connectors = input.connectors
   if (connectors && !connectors.length)

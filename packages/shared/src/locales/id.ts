@@ -1512,8 +1512,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Available version: {0}': 'Versi tersedia: {0}',
   Advanced: 'Lanjutan',
   'Restart Ramu and the background service?': 'Restart Ramu dan layanan latar belakang?',
-  'Stops running agents. Unfinished threads resume if restart recovery is enabled.':
-    'Agent yang berjalan akan berhenti. Thread yang belum selesai dilanjutkan jika pemulihan restart aktif.',
+  'Only needed when something is stuck. Stops running agents; unfinished threads resume if restart recovery is enabled.':
+    'Hanya perlu saat ada yang macet. Agent yang berjalan akan berhenti; thread yang belum selesai dilanjutkan jika pemulihan restart aktif.',
+  'Restart to finish updating': 'Mulai ulang untuk menyelesaikan pembaruan',
+  'Now Ramu {0}': 'Sekarang Ramu {0}',
   'Restart now': 'Restart sekarang',
   'Restart Ramu to finish updating?': 'Restart Ramu untuk menyelesaikan pembaruan?',
   'Nothing is running, so the background service updates too.':
@@ -2580,9 +2582,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Second try for approvals and questions': 'Coba lagi untuk persetujuan dan pertanyaan',
   'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.':
     'Persetujuan atau pertanyaan yang belum dijawab selama satu jam dikirim sekali lagi ke tempat lain (ponsel atau kanal yang tertaut), lalu menunggu di Perlu tindakanmu.',
-  'Muted notifications': 'Notifikasi yang dibisukan',
-  'Kinds you asked not to be told about. They still show in Ramu.':
-    'Jenis yang tidak ingin kamu dengar kabarnya. Semuanya tetap tampil di Ramu.',
+  'Notify me about': 'Beri tahu saya tentang',
+  'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.':
+    'Setiap jenis yang aktif mengirimimu notifikasi. Jenis yang kamu matikan tetap tampil di Ramu, hanya tanpa notifikasi.',
   'Approvals and questions': 'Persetujuan dan pertanyaan',
   'Threads that failed': 'Thread yang gagal',
   'Threads that finished': 'Thread yang selesai',
@@ -6781,7 +6783,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Logs: 'Log',
   'No log output.': 'Tidak ada keluaran log.',
   'No open issues': 'Tidak ada isu terbuka',
-  'Paired computers': 'Komputer tertaut',
   'On your {0} API key': 'Dengan kunci API {0}-mu',
   Media: 'Media',
   'Video, speech, music and sound effects can also run on your {0} API key.':
@@ -9084,8 +9085,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Remove this phone from {0}?': 'Hapus ponsel ini dari {0}?',
   'Scan it with the other device’s camera, or type the code. A new one replaces it in {0}.':
     'Pindai dengan kamera perangkat lain, atau ketik kodenya. Kode baru menggantikannya dalam {0}.',
-  'See, rename and remove the phones and computers paired with it, or connect a new one.':
-    'Lihat, ganti nama, dan hapus ponsel serta komputer yang terpasang dengannya, atau hubungkan yang baru.',
+  'Paired with {0}': 'Terpasang dengan {0}',
+  'Manage devices': 'Kelola perangkat',
+  'See paired devices': 'Lihat perangkat terpasang',
+  '{0} allows this phone once, then you can rename, remove or connect them here.':
+    '{0} mengizinkan ponsel ini sekali, lalu kamu bisa mengganti nama, menghapus, atau menghubungkannya di sini.',
+  'Rename, remove or connect a phone or computer.': 'Ganti nama, hapus, atau hubungkan ponsel atau komputer.',
   'Shows a QR code and a one-time code for a phone or computer to pair with {0}.':
     'Menampilkan kode QR dan kode sekali pakai agar ponsel atau komputer bisa dipasangkan dengan {0}.',
   'This phone disconnects at once and must be paired again to reconnect.':

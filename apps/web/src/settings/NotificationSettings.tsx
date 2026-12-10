@@ -180,8 +180,10 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
       </SettingsRow>
       <SettingsRow setting="notifications.muted" className="settings-stack">
         <SettingsLabel
-          title={t('Muted notifications')}
-          help={t('Kinds you asked not to be told about. They still show in Ramu.')}
+          title={t('Notify me about')}
+          help={t(
+            'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
+          )}
         />
         {/* One switch for every kind: off mutes them all, on brings them all back; on while any kind still reaches you. */}
         <label className="flex w-full flex-row! items-center justify-between gap-4 border-b border-(--line) pb-2 font-medium">
