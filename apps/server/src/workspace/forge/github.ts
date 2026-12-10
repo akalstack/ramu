@@ -1,6 +1,6 @@
 // GitHub pull requests and issues through the `gh` CLI, which brings the user's own sign-in.
 // Like git.ts, every call uses an argument array (never a shell string) and an explicit working directory.
-import { pullRequestTimeline } from './githubTimeline'
+import * as view from './githubView'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -1343,10 +1343,10 @@ registerForgeAdapter({
   listPullRequests: pulls.listPullRequests,
   mergeOptions: pulls.mergeOptions,
   pullRequestAction: pulls.pullRequestAction,
-  pullRequestBody: pulls.pullRequestBody,
+  pullRequestBody: view.pullRequestBody,
   pullRequestFiles: pulls.pullRequestFiles,
-  pullRequestTimeline,
-  reviewThreads: pulls.reviewThreads,
+  pullRequestTimeline: view.pullRequestTimeline,
+  reviewThreads: view.reviewThreads,
   replyToThread: pulls.replyToThread,
   replyBatch: pulls.replyBatch,
   resolveThread: pulls.resolveThread,

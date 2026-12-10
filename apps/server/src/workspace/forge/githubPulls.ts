@@ -509,11 +509,6 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
   }
 }
 
-/** The pull request's description, for the first message of a thread opened on it. */
-export async function pullRequestBody(cwd: string, url: string): Promise<string> {
-  return (await readOne(cwd, url)).pr.body ?? ''
-}
-
 // ---- Review threads ----
 
 interface RawAuthor {
@@ -571,16 +566,19 @@ const THREAD_FIELDS = `pageInfo { hasNextPage endCursor }
           comments(first: 100) { nodes { id author { login __typename avatarUrl(size: 64) } authorAssociation body createdAt originalCommit { oid } } }
         }`
 
-const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) {
-      id
+/** What reading a pull request's review threads asks of it, here and with the rest of its page in `githubView`. */
+export const THREADS_FIELDS = `id
       author { login }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviewThreads(first: 100) {
         ${THREAD_FIELDS}
       }
-      reviews(last: 30) { nodes { id state body author { login __typename avatarUrl(size: 64) } authorAssociation createdAt } }
+      reviews(last: 30) { nodes { id state body author { login __typename avatarUrl(size: 64) } authorAssociation createdAt } }`
+
+const THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      ${THREADS_FIELDS}
     }
   }
 }`
@@ -605,7 +603,7 @@ const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
  * Inline threads, plus each review's summary as a thread of its own (replying to one posts a pull request comment that
  * quotes it). A comment is trusted from people with write access, requested reviewers, the author and bots.
  */
-export function parseReviewThreads(raw: NonNullable<RawThreads['repository']['pullRequest']>): PullRequestThread[] {
+export function parseReviewThreads(raw: RawThreadsPullRequest): PullRequestThread[] {
   const author = raw.author?.login.toLowerCase() ?? ''
   const requested = new Set(
     raw.reviewRequests.nodes.map((node) => node.requestedReviewer?.login?.toLowerCase() ?? '').filter(Boolean),
@@ -667,6 +665,18 @@ async function readThreads(cwd: string, url: string) {
   const raw = await githubGraphql<RawThreads>(cwd, THREADS_QUERY, { owner, repo, number })
   const pr = raw.repository.pullRequest
   if (!pr) throw new Error(`Pull request #${number} was not found with this account.`)
+  await restOfThreads(cwd, { owner, repo, number }, pr)
+  return { owner, repo, number, pr }
+}
+
+export type RawThreadsPullRequest = NonNullable<RawThreads['repository']['pullRequest']>
+
+/** Adds the pages after the first to a long pull request's threads. */
+export async function restOfThreads(
+  cwd: string,
+  { owner, repo, number }: { owner: string; repo: string; number: number },
+  pr: RawThreadsPullRequest,
+): Promise<void> {
   let page = pr.reviewThreads.pageInfo
   for (let read = 1; page?.hasNextPage && page.endCursor && read < THREAD_PAGES; read++) {
     const more = await githubGraphql<{
@@ -677,14 +687,9 @@ async function readThreads(cwd: string, url: string) {
     pr.reviewThreads.nodes.push(...next.nodes)
     page = next.pageInfo
   }
-  return { owner, repo, number, pr }
 }
 
-type RawThreadPage = NonNullable<RawThreads['repository']['pullRequest']>['reviewThreads']
-
-export async function reviewThreads(cwd: string, url: string): Promise<PullRequestThread[]> {
-  return parseReviewThreads((await readThreads(cwd, url)).pr)
-}
+type RawThreadPage = RawThreadsPullRequest['reviewThreads']
 
 const quote = (text: string) =>
   text

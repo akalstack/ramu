@@ -1,11 +1,8 @@
 import type { PullRequestTimelineEvent } from '@ramu/shared/types'
-import { githubGraphql } from './github'
-import { pullRequestTarget } from './githubPulls'
-import { TIMELINE_LENGTH, opening } from './adapter'
+import { opening } from './adapter'
 
-const TIMELINE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $last: Int!) {
-  repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
-    timelineItems(last: $last, itemTypes: [PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, ISSUE_COMMENT,
+/** The pull request's latest events, read with the rest of its page in `githubView`. */
+export const TIMELINE_FIELDS = `timelineItems(last: $last, itemTypes: [PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, ISSUE_COMMENT,
       REVIEW_REQUESTED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, READY_FOR_REVIEW_EVENT, MERGED_EVENT, CLOSED_EVENT,
       REOPENED_EVENT]) {
       nodes {
@@ -21,11 +18,9 @@ const TIMELINE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $l
         ... on ClosedEvent { createdAt actor { login } }
         ... on ReopenedEvent { createdAt actor { login } }
       }
-    }
-  } }
-}`
+    }`
 
-type Node = { __typename: string } & Record<string, unknown>
+export type TimelineNode = { __typename: string } & Record<string, unknown>
 
 const VERDICT: Record<string, PullRequestTimelineEvent['verdict']> = {
   APPROVED: 'approved',
@@ -38,7 +33,7 @@ const login = (value: unknown) => (value as { login?: string } | null)?.login ??
 const time = (value: unknown) => (typeof value === 'string' ? Date.parse(value) || 0 : 0)
 
 /** One GitHub timeline item as Ramu's event; null for an item it does not show (such as a pending review). */
-export function timelineEvent(node: Node): PullRequestTimelineEvent | null {
+export function timelineEvent(node: TimelineNode): PullRequestTimelineEvent | null {
   switch (node.__typename) {
     case 'PullRequestCommit': {
       const commit = node.commit as {
@@ -103,14 +98,3 @@ export function timelineEvent(node: Node): PullRequestTimelineEvent | null {
 }
 
 /** The latest history of `url`, oldest first: commits, reviews, comments, review requests and state changes. */
-export async function pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]> {
-  const { owner, repo, number } = await pullRequestTarget(cwd, url)
-  const data = await githubGraphql<{
-    repository: { pullRequest: { timelineItems: { nodes: Node[] } } | null } | null
-  }>(cwd, TIMELINE_QUERY, { owner, repo, number, last: TIMELINE_LENGTH })
-  const nodes = data.repository?.pullRequest?.timelineItems.nodes ?? []
-  return nodes.flatMap((node) => {
-    const event = timelineEvent(node)
-    return event ? [event] : []
-  })
-}
