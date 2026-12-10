@@ -1,7 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
 import { Input, Textarea } from '@/components/desktop-input'
 import { t, useLanguage } from './i18n'
-import { ButtonGroup } from '@/components/ui/button-group'
 import { Kbd } from '@/components/ui/kbd'
 import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
@@ -9,7 +8,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import {
   ArrowDown,
   ArrowUp,
-  ChevronDown,
+  MoreHorizontal,
   Eye,
   EyeOff,
   Pencil,
@@ -48,7 +47,10 @@ export { useProjectActions } from './workspace/useProjectActions'
 import { hostStorageFor } from './hostStorage'
 import { useHeldOrder } from './lib/heldOrder'
 
-/** Window-bar actions for the open chat, like T3 Code: saved project commands that run in a terminal. */
+/**
+ * Window-bar actions for the open chat: saved project commands that run in a terminal. The ones used most sit in the
+ * bar as chips, one click each; the rest, and saving or managing them, are in the menu beside them.
+ */
 export function WindowActions({ ctx, projectId }: { ctx: string; projectId?: string }) {
   useLanguage()
   const host = useHost()
@@ -56,40 +58,6 @@ export function WindowActions({ ctx, projectId }: { ctx: string; projectId?: str
     <div className="window-actions [&_+_.workspace-tool-buttons]:ml-2 [&_button]:h-7 [&_button]:min-h-7 [&_button]:gap-1.5 [&_button]:p-[0_10px] [&_button]:[border:0] [&_button]:rounded-(--radius-s) [&_button]:bg-fill [&_button]:text-muted-foreground [&_button]:text-control [&_button]:whitespace-nowrap [&_button:hover:not(:disabled)]:[background:var(--fill-hover)] [&_button:hover:not(:disabled)]:text-foreground [&_button.on]:[background:var(--fill-hover)] [&_button.on]:text-foreground [&_button_>_svg]:flex-none [&_button_>_span]:max-w-[140px] [&_button_>_span]:overflow-hidden [&_button_>_span]:text-ellipsis [&_.split-button_>_.split-menu]:w-6 [&_.split-button_>_.split-menu]:p-0 [&_.split-button_>_.split-menu]:justify-center [&_.split-button_>_.split-menu]:[border-top-left-radius:0] [&_.split-button_>_.split-menu]:[border-bottom-left-radius:0] [&_.split-button_>_.split-menu]:text-muted-foreground flex items-center gap-1.5 flex-none ml-auto [-webkit-app-region:no-drag]">
       {projectId && <ActionsControl key={JSON.stringify([host.id, projectId, ctx])} ctx={ctx} projectId={projectId} />}
     </div>
-  )
-}
-
-/** One button with a separate menu trigger; both halves share a single filled shape. */
-function SplitButton({
-  icon,
-  label,
-  title,
-  onClick,
-  disabled,
-  menuLabel,
-  items,
-  primary,
-}: {
-  icon: ReactNode
-  label: string
-  title?: string
-  onClick: () => void
-  disabled?: boolean
-  menuLabel: string
-  items: MenuEntry[]
-  primary?: boolean
-}) {
-  return (
-    <ButtonGroup
-      className={`split-button [&_>_.split-main]:[border-top-right-radius:0] [&_>_.split-main]:[border-bottom-right-radius:0] [&_>_.split-main]:pr-[9px] [&.primary_>_button]:text-foreground flex items-center gap-px${primary ? ' primary bg-primary text-primary-foreground border-transparent font-semibold justify-center hover:bg-primary-hover disabled:bg-raised disabled:text-muted-foreground disabled:opacity-100' : ''}`}
-      aria-label={label}
-    >
-      <Button variant="secondary" className="split-main" title={title} disabled={disabled} onClick={onClick}>
-        {icon}
-        <span>{label}</span>
-      </Button>
-      <Menu label={menuLabel} icon={<ChevronDown size={13} />} className="split-menu" align="end" items={items} />
-    </ButtonGroup>
   )
 }
 
@@ -119,6 +87,8 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
     runProjectAction(ws, ctx, action)
   }
   const main = actions.find((action) => action.id === lastId) ?? actions[0]
+  // The last one run and the next in the saved order: the two a person most likely runs again.
+  const chips = main ? [main, ...actions.filter((action) => action !== main).slice(0, 1)] : []
   const dialog = (
     <>
       {editing && (
@@ -143,7 +113,7 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
             variant="ghost"
             size="icon-sm"
             className="window-action bg-transparent! p-0!"
-            aria-label={t('Add action')}
+            aria-label={t('Save a command')}
             title={t('Save a command you run often, like a dev server or tests')}
             onClick={() => setEditing('new')}
           >
@@ -158,51 +128,64 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
           )}
         </>
       ) : (
-        <SplitButton
-          icon={<Play size={13} />}
-          label={main.name}
-          title={`${main.command}${main.keys ? ` (${formatKeys(main.keys)})` : ''}`}
-          onClick={() => run(main)}
-          menuLabel={t('Project actions')}
-          items={[
-            ...actions.map((action): MenuEntry => ({
-              key: action.id,
-              label: (
-                <>
-                  <SquareTerminal size={14} />
-                  <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
-                    {action.name}
-                  </span>
-                  {action.source && <span className="text-caption text-muted-foreground">{action.source}</span>}
-                  {action.keys && <Kbd>{formatKeys(action.keys)}</Kbd>}
-                </>
-              ),
-              title: action.command,
-              onSelect: () => run(action),
-            })),
-            { key: 'separator', separator: true },
-            {
-              key: 'add',
-              label: (
-                <>
-                  <Plus size={14} />
-                  {t('Add action…')}
-                </>
-              ),
-              onSelect: () => setEditing('new'),
-            },
-            {
-              key: 'manage',
-              label: (
-                <>
-                  <Settings2 size={14} />
-                  {t('Manage actions…')}
-                </>
-              ),
-              onSelect: () => setManaging(true),
-            },
-          ]}
-        />
+        <>
+          {chips.map((action) => (
+            <Button
+              key={action.id}
+              variant="secondary"
+              className="window-action"
+              title={`${action.command}${action.keys ? ` (${formatKeys(action.keys)})` : ''}`}
+              onClick={() => run(action)}
+            >
+              <SquareTerminal size={13} />
+              <span>{action.name}</span>
+            </Button>
+          ))}
+          <Menu
+            label={t('Saved commands')}
+            icon={<MoreHorizontal size={14} />}
+            className="window-action w-7! p-0! justify-center"
+            align="end"
+            items={[
+              ...actions.map((action): MenuEntry => ({
+                key: action.id,
+                label: (
+                  <>
+                    <SquareTerminal size={14} />
+                    <span className="menu-label max-w-[220px] min-w-0 flex-1 grow overflow-hidden text-left text-ellipsis whitespace-nowrap">
+                      {action.name}
+                    </span>
+                    {action.source && <span className="text-caption text-muted-foreground">{action.source}</span>}
+                    {action.keys && <Kbd>{formatKeys(action.keys)}</Kbd>}
+                  </>
+                ),
+                title: action.command,
+                onSelect: () => run(action),
+              })),
+              { key: 'separator', separator: true },
+              {
+                key: 'add',
+                label: (
+                  <>
+                    <Plus size={14} />
+                    {t('Save a command…')}
+                  </>
+                ),
+                onSelect: () => setEditing('new'),
+              },
+              {
+                key: 'manage',
+                label: (
+                  <>
+                    <Settings2 size={14} />
+                    {t('Manage actions…')}
+                  </>
+                ),
+                onSelect: () => setManaging(true),
+              },
+            ]}
+          />
+        </>
       )}
       {dialog}
     </>
@@ -280,7 +263,7 @@ function ActionDialog({
       }}
     >
       <DialogContent className={ACTION_DIALOG_CLASS} showCloseButton={false} aria-describedby={undefined}>
-        <DialogTitle>{action ? t('Edit action') : t('Add action')}</DialogTitle>
+        <DialogTitle>{action ? t('Change saved command') : t('Save a command')}</DialogTitle>
         <form
           className="dialog-body text-muted-foreground text-[length:var(--ui-font-size)] action-form [&_label]:w-full [&_label]:text-caption [&_label]:font-medium [&_label]:text-muted-foreground [&_textarea.mono]:font-mono [&_textarea.mono]:text-caption [&_.action-keys]:flex [&_.action-keys]:items-center [&_.action-keys]:gap-1.5 [&_.action-keys_input]:flex-1 [&_.action-keys_input]:[caret-color:transparent] [&_.dialog-actions]:items-center flex flex-col gap-3.5 mt-3"
           onSubmit={(event) => {
@@ -642,7 +625,7 @@ function ManageDialog({
             onClick={() => onEdit('new')}
           >
             <Plus size={14} />
-            {t('Add action')}
+            {t('Save a command')}
           </Button>
           {settings.customOrder && (
             <Button

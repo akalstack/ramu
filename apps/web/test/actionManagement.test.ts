@@ -79,6 +79,8 @@ interface TestElement {
   props: {
     children?: ReactNode
     'aria-label'?: string
+    label?: string
+    title?: string
     disabled?: boolean
     onClick: () => void
     items: { key: string; onSelect: () => void }[]
@@ -142,8 +144,8 @@ it('keeps management reachable when every action is hidden and restores without 
 it('reorders only IDs and never submits stale repository commands or runs hidden actions', async () => {
   state.visible = [a, b]
   state.settings = { ...state.settings, hiddenIds: [], customOrder: true }
-  // Open management from the split menu without invoking its command button.
-  const menu = nodes(control()).find((entry) => typeof entry.type === 'function' && entry.type.name === 'SplitButton')!
+  // Open management from the menu beside the chips without running a command.
+  const menu = nodes(control()).find((entry) => entry.type === 'menu' && entry.props.label === 'Saved commands')!
   menu.props.items.find((item) => item.key === 'manage')!.onSelect()
   const tree = manager()
   state.invoke.mockResolvedValue(state.settings)
@@ -195,7 +197,7 @@ function placeOf(node: ReactNode, name: string, path: string[] = []): string[] |
   return null
 }
 it('keeps an open action editor in place when the saved actions arrive or empty, so it never remounts', () => {
-  button(control(), 'Add action').props.onClick()
+  button(control(), 'Save a command').props.onClick()
   const empty = placeOf(control(), 'ActionDialog')
   expect(empty).not.toBeNull()
   // A live refresh brings actions in while the editor is open, then a failed one empties them again.
@@ -208,14 +210,25 @@ it('keeps an open action editor in place when the saved actions arrive or empty,
 it('opens the editor over Manage actions instead of replacing it, so the list does not close and reopen', () => {
   state.visible = [a]
   state.settings = { ...state.settings, hiddenIds: [] }
-  const menu = nodes(control()).find((entry) => typeof entry.type === 'function' && entry.type.name === 'SplitButton')!
+  const menu = nodes(control()).find((entry) => entry.type === 'menu' && entry.props.label === 'Saved commands')!
   menu.props.items.find((item) => item.key === 'manage')!.onSelect()
   const outer = () => child(control(), 'ManageActionsDialog')
   const before = placeOf(outer(), 'ManageDialog')
-  // The test harness's setters write to the last rendered component, so Add action is pressed through its prop.
+  // The test harness's setters write to the last rendered component, so Save a command is pressed through its prop.
   const list = nodes(outer()).find((entry) => typeof entry.type === 'function' && entry.type.name === 'ManageDialog')!
   ;(list.props as unknown as { onEdit: (action: 'new') => void }).onEdit('new')
   const after = outer()
   expect(placeOf(after, 'ManageDialog')).toEqual(before)
   expect(placeOf(after, 'ActionDialog')?.slice(0, before!.length)).toEqual(before)
+})
+
+it('puts the last command run and the next saved one in the bar, one click each, and the rest in the menu', () => {
+  const c = { id: 'c', name: 'Lint', command: 'echo lint', source: 'ramu.json' as const }
+  state.visible = [a, b, c]
+  state.settings = { ...state.settings, hiddenIds: [] }
+  const tree = control()
+  const chips = nodes(tree).filter((entry) => entry.type === 'button' && String(entry.props.title ?? '').startsWith('echo'))
+  expect(chips.map((chip) => chip.props.title)).toEqual(['echo test', 'echo dev'])
+  const menu = nodes(tree).find((entry) => entry.type === 'menu' && entry.props.label === 'Saved commands')!
+  expect(menu.props.items.map((item) => item.key)).toEqual(['a', 'b', 'c', 'separator', 'add', 'manage'])
 })

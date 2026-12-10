@@ -3771,8 +3771,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No longer needed': 'Tidak diperlukan lagi',
   Dismissed: 'Ditutup',
   'No answer': 'Tidak dijawab',
-  'Add action': 'Tambah aksi',
-  'Add action…': 'Tambah aksi…',
   'Commit from default branch': 'Commit dari branch default',
   'When committing and pushing from the default branch, choose whether to continue on it or create a feature branch first.':
     'Saat commit dan push dari branch default, pilih tetap di branch itu atau buat branch fitur dulu.',
@@ -3813,7 +3811,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Klik kolomnya lalu tekan tombol. Backspace untuk menghapus.',
   'Move {0} up': 'Naikkan {0}',
   'Move {0} down': 'Turunkan {0}',
-  'Edit action': 'Edit aksi',
   'Project actions': 'Aksi project',
   Shortcut: 'Pintasan',
   Clear: 'Hapus',
@@ -11145,4 +11142,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reaches the agent once its turn ends': 'Sampai ke agen setelah gilirannya selesai',
   'Reaches the agent as soon as its current step is done': 'Sampai ke agen begitu langkahnya saat ini selesai',
   'The agent is working. When should this reach it?': 'Agen sedang bekerja. Kapan pesan ini sampai kepadanya?',
+  'Saved commands': 'Perintah tersimpan',
+  'Save a command…': 'Simpan perintah…',
+  'Save a command': 'Simpan perintah',
+  'Change saved command': 'Ubah perintah tersimpan',
 }
