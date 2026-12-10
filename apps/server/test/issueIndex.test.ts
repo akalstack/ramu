@@ -179,6 +179,25 @@ describe('Work → Issues', () => {
     expect(page.issues.map((issue) => issue.key)).toEqual(['other/lib#7'])
   })
 
+  it('reads Jira and Linear beside the repositories instead of after them', async () => {
+    const order: string[] = []
+    const repository = sources.repository.getMockImplementation()!
+    sources.repository.mockImplementation(async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      order.push('repository answered')
+      return repository(...args)
+    })
+    const connectorIssues = sources.connectorIssues.getMockImplementation()!
+    sources.connectorIssues.mockImplementation(async (...args: unknown[]) => {
+      order.push('connector')
+      return connectorIssues(...args)
+    })
+    const list = await index().list({ state: 'all' })
+    expect(order[0]).toBe('connector')
+    expect(order).toContain('repository answered')
+    expect(list.issues.map((issue) => issue.key)).toContain('ENG-4')
+  })
+
   it('keeps listing the other trackers when one fails, and says which', async () => {
     sources.connectorIssues = vi.fn(async () => {
       throw new Error('Tracker token for Linear is not saved on this host.')

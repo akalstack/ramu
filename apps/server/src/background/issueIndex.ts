@@ -282,6 +282,12 @@ export class IssueIndex {
         .filter((repo) => existsSync(join(repo.root, '.git')))
         .map((repo) => ({ project, repo })),
     )
+    // Jira and Linear need nothing from the repositories, so their reads start now and run beside them.
+    const connectorReads = this.sources.connectors().map((source) => ({
+      source,
+      rows: this.sources.connectorIssues(source.id, ISSUES_PER_TRACKER, closed),
+    }))
+    for (const { rows } of connectorReads) rows.catch(() => {})
     await eachLimited(repositories, READS, async ({ project, repo }) => {
       const service = await this.sources.service(repo.root).catch(() => null)
       if (!service) return
@@ -297,14 +303,11 @@ export class IssueIndex {
         errors.push({ tracker: service, message: `${repo.name}: ${message(error)}` })
       }
     })
-    for (const root of accounts.values()) {
-      try {
-        const read = await this.sources.involved(root)
-        if (read) reads.push({ service: 'github', read, projectId: null, repoId: null })
-      } catch (error) {
-        errors.push({ tracker: 'github', message: message(error) })
-      }
-    }
+    // Each GitHub account's own search is independent of the others.
+    const involved = await Promise.allSettled([...accounts.values()].map((root) => this.sources.involved(root)))
+    for (const result of involved)
+      if (result.status === 'rejected') errors.push({ tracker: 'github', message: message(result.reason) })
+      else if (result.value) reads.push({ service: 'github', read: result.value, projectId: null, repoId: null })
     for (const { service, read, projectId, repoId } of reads) {
       const me = read.viewer?.toLowerCase()
       for (const issue of read.issues.slice(0, ISSUES_PER_TRACKER)) {
@@ -337,11 +340,11 @@ export class IssueIndex {
         )?.id ?? null
       )
     }
-    for (const source of this.sources.connectors()) {
+    for (const { source, rows } of connectorReads) {
       const tracker = source.tracker
       trackers.set(tracker, { id: tracker, kind: tracker, name: source.label })
       try {
-        for (const row of await this.sources.connectorIssues(source.id, ISSUES_PER_TRACKER, closed))
+        for (const row of await rows)
           add({
             id: row.url,
             tracker,
