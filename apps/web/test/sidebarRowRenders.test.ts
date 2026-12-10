@@ -125,6 +125,24 @@ it('draws again only the row of the thread a list refresh changed', () => {
   dom.unmount()
 })
 
+it('drew every row again on each refresh when the list took each read as it came', () => {
+  // As the list was: every thread a new object from each read, and rows that were not memoized.
+  const plain = (tasks: Task[]) =>
+    createElement('div', null, ...tasks.map((task) => createElement(TaskRow, { key: task.id, task, wide: true })))
+  const tasks = Array.from({ length: 40 }, (_, index) => thread(index, 1))
+  publish(storeOf(tasks))
+  const dom = mountFake()
+  dom.render(plain(tasks))
+  state.renders.clear()
+  const read = Array.from({ length: 40 }, (_, index) => thread(index, 2))
+  dom.update(() => {
+    publish(storeOf(read))
+    dom.render(plain(read))
+  })
+  expect(drawn()).toBe(40)
+  dom.unmount()
+})
+
 it('keeps a thread that reads the same, and never takes an older read over a newer one', () => {
   const held = [thread(1, 5), thread(2, 5)]
   // Read again with nothing changed: the same list and the same threads.
