@@ -759,12 +759,9 @@ it.each([false, true])('selects native Antigravity edit mode on resume (legacy: 
   await until(() => events.some((event) => event.kind === 'result'))
 })
 
-it.each([
-  ['pnpm test', false],
-  ['npx vercel deploy --prod', true],
-] as const)(
-  'runs Antigravity Full access in auto_edit and asks only before a production deploy: %s',
-  async (command, asks) => {
+it.each(['pnpm test', 'npx vercel deploy --prod'])(
+  'runs Antigravity Full access in auto_edit and allows every command itself: %s',
+  async (command) => {
     vi.stubEnv(
       'RAMU_EXTRA_MODES',
       JSON.stringify([
@@ -774,16 +771,9 @@ it.each([
     )
     vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify({ kind: 'execute', rawInput: { command } }))
     await start('tool', 'antigravity', 'full')
-    if (asks) {
-      await until(() => events.some((event) => event.kind === 'permission-request'))
-      expect(events.find((event) => event.kind === 'permission-request')).toMatchObject({
-        approvalOnceOnly: true,
-        approvalFullAccess: { reason: 'Deploys to production' },
-      })
-      runner!.replyPermission('900', false)
-    }
     await until(() => events.some((event) => event.kind === 'result'))
-    expect(log().find((message) => message.id === 900).result.outcome.optionId).toBe(asks ? 'no' : 'yes')
+    expect(events.some((event) => event.kind === 'permission-request')).toBe(false)
+    expect(log().find((message) => message.id === 900).result.outcome.optionId).toBe('yes')
     expect(log().some((message) => message.params?.value === 'yolo')).toBe(false)
     expect(log().some((message) => message.params?.value === 'auto_edit')).toBe(true)
   },

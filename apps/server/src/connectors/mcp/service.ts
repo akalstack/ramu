@@ -7,6 +7,8 @@ import type {
   McpConnectorPolicyState,
   McpConnectorProviderAccount,
   McpConnectorSelection,
+  McpScope,
+  ToolPlace,
 } from '@ramu/shared/mcp'
 import { connectionApplies } from './policy'
 import { HostCredentialStore } from '../../credentials/store'
@@ -28,6 +30,18 @@ import { McpConnectorStorage } from './storage'
 import { runtimeLacksHttpMcp } from '../../providers/runtimeTransports'
 
 type Health = McpConnectorManagement['connections'][number]
+
+/** The asked project when the server is used there, else the first place it is used: a project, then a chat app. */
+function setupPlace(
+  connection: McpConnectorConnection,
+  projectId: string | null,
+): Pick<ExternalMcpSession, 'projectId' | 'chatApp'> {
+  if (connectionApplies(connection, { projectId })) return { projectId }
+  const project = connection.scope.projectIds[0]
+  if (project) return { projectId: project }
+  const chatApp = connection.scope.channels?.[0]
+  return chatApp ? { projectId: null, chatApp: { id: chatApp.id, owner: true } } : { projectId }
+}
 
 /** The host manager is shared by Settings and, separately, authenticated provider sessions. */
 /** The HTTPS address on this host a service can redirect to, from `RAMU_PUBLIC_URL`; absent when none is published. */
@@ -153,9 +167,14 @@ export class McpConnectorService {
   }
 
   /** The connections one session could reach (its provider, project and login) with their readiness. */
-  sessionConnections(provider: McpConnectorProviderAccount['provider'], accountId: string, projectId: string | null) {
+  sessionConnections(
+    provider: McpConnectorProviderAccount['provider'],
+    accountId: string,
+    projectId: string | null,
+    chatApp?: ToolPlace['chatApp'],
+  ) {
     return this.applicable(this.policy.snapshot(), provider)
-      .filter((connection) => connectionApplies(connection, projectId))
+      .filter((connection) => connectionApplies(connection, { projectId, ...(chatApp ? { chatApp } : {}) }))
       .map((connection) => ({
         connectionId: connection.id,
         name: connection.name,
@@ -172,11 +191,12 @@ export class McpConnectorService {
     provider: McpConnectorProviderAccount['provider'],
     accountId: string,
     projectId: string | null,
+    chatApp?: ToolPlace['chatApp'],
     waitMs = 10_000,
   ) {
     // One deadline for the whole check, however many connections need it.
     const deadline = Date.now() + waitMs
-    for (const entry of this.sessionConnections(provider, accountId, projectId)) {
+    for (const entry of this.sessionConnections(provider, accountId, projectId, chatApp)) {
       if (entry.status !== 'not-checked' || !this.policy.hasReviewedAccess(provider, accountId, entry.connectionId))
         continue
       const remaining = deadline - Date.now()
@@ -191,7 +211,7 @@ export class McpConnectorService {
       ])
       clearTimeout(timer)
     }
-    return this.sessionConnections(provider, accountId, projectId).flatMap(({ name, status, connectionId }) =>
+    return this.sessionConnections(provider, accountId, projectId, chatApp).flatMap(({ name, status, connectionId }) =>
       status === 'ready' ? [] : [{ name, status, connectionId }],
     )
   }
@@ -255,13 +275,8 @@ export class McpConnectorService {
     if (!state.accounts.some((entry) => entry.provider === provider && entry.accountId === accountId))
       throw new Error('Unknown provider account')
     for (const connection of this.applicable(state, provider)) {
-      const scoped = connectionApplies(connection, projectId)
       try {
-        await this.check(connection.id, {
-          provider,
-          accountId,
-          projectId: scoped ? projectId : (connection.scope.projectIds[0] ?? null),
-        })
+        await this.check(connection.id, { provider, accountId, projectId })
       } catch {
         // check() recorded the failure on the connection, which the readiness above reports.
       }
@@ -545,8 +560,10 @@ export class McpConnectorService {
       this.inspections.delete(connectionId)
       this.checks.set(connectionId, { revision: connection.revision, status: 'connecting', checkedAt: null })
       this.changed()
+      // A setup check reads the catalog from a place the server is used in, so one used only in chat apps checks too.
       const session: ExternalMcpSession = {
         ...selection,
+        ...setupPlace(connection, selection.projectId),
         hostId: this.storage.hostId,
         role: 'interactive',
         externalToolsAllowed: true,
@@ -616,6 +633,13 @@ export class McpConnectorService {
   allowTool(connectionId: string, toolName: string) {
     this.policy.allowTool(connectionId, toolName)
     this.changed()
+  }
+
+  /** Where a server is used; every thread's next list or call reads it, so no thread keeps a place it lost. */
+  setScope(connectionId: string, scope: McpScope) {
+    const connection = this.policy.setScope(connectionId, scope)
+    this.changed()
+    return connection
   }
 
   approve(input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string }) {

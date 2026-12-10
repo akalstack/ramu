@@ -28,7 +28,14 @@ import { redactSecrets } from '@ramu/shared/secrets'
 import { AgentDeviceSession, elementsText, type DeviceElement } from './agentDevice'
 import { DeviceVideoFeed } from './deviceVideo'
 import { DeviceInput } from './deviceInput'
-import { androidKeyCode, androidModifiers, hidModifiers, hidUsage, TEST_DEVICE_KEYS } from './deviceKeyCodes'
+import {
+  androidKeyCode,
+  androidModifiers,
+  deviceNavigation,
+  hidModifiers,
+  hidUsage,
+  TEST_DEVICE_KEYS,
+} from './deviceKeyCodes'
 import {
   AGENT_DEVICE_VERSION,
   simlock,
@@ -132,9 +139,6 @@ export function processFor(table: string, platform: TestPlatform, address: strin
  */
 export const screenElement = (elements: readonly DeviceElement[]): DeviceElement | undefined =>
   elements.find((element) => element.depth === 0 && element.kind !== 'alert')
-
-/** How long an open may take before the thread shows that it is waiting in line. */
-const WAITING_NOTE_MS = 3000
 
 /** What this host can lease: models with an installed system, each platform's own phone, and whether Simlock answered. */
 interface HostCatalog {
@@ -260,8 +264,6 @@ export class TestDevices {
       defaults?: () => Partial<Record<TestPlatform, string>>
       /** The person's choices for Simlock: a spare device kept ready, how many may run, slim simulators. */
       choices?: () => { keepWarm: boolean; maxRunning: number | null; slim: boolean }
-      /** An open is still waiting after a moment: the thread shows its place in line. */
-      waiting?: (taskId: string, platform: TestPlatform) => void
       /** Tells a thread what happened to its device (a restart, a lost lease) as a system note. */
       notify?: (taskId: string, what: 'lost' | 'restarted', text: string) => void
       /** A thread's device is gone, however that happened: what showed or controlled it ends with it. */
@@ -561,10 +563,6 @@ export class TestDevices {
       token.secret,
     )
     opening.session = session
-    // A device that comes at once needs no card; one that keeps the thread waiting shows its place.
-    const waitingNote = setTimeout(() => {
-      if (this.opening.get(taskId) === opening) this.options.waiting?.(taskId, request.platform)
-    }, WAITING_NOTE_MS)
     try {
       stopped()
       await session.connect()
@@ -610,14 +608,7 @@ export class TestDevices {
         video: null,
         warm: Promise.resolve(),
       }
-      held.warm = session.snapshot().then(
-        (elements) => {
-          const root = screenElement(elements)
-          held.points = root?.rect.width ?? null
-          held.pointsHigh = root?.rect.height ?? null
-        },
-        () => {},
-      )
+      this.measure(held)
       this.held.set(taskId, held)
       this.leaseDevice.set(lease.id, lease.deviceId)
       void this.findProcess(held)
@@ -635,8 +626,6 @@ export class TestDevices {
       await session.close()
       await this.host.revokeToken(token.id)
       throw error
-    } finally {
-      clearTimeout(waitingNote)
     }
   }
 
@@ -906,9 +895,29 @@ export class TestDevices {
     return { lines: redactSecrets(text.split('\n').slice(-count).join('\n')) }
   }
 
+  /** The device's size in points. A person's taps on live video are placed by it, and turning the device swaps it. */
+  private measure(device: Held) {
+    device.warm = device.session.snapshot().then(
+      (elements) => {
+        const root = screenElement(elements)
+        device.points = root?.rect.width ?? null
+        device.pointsHigh = root?.rect.height ?? null
+      },
+      () => {},
+    )
+  }
+
   /** Turns an iOS Simulator (via Simlock) or an Android emulator/device (via adb accelerometer/rotation). */
   async rotate(taskId: string, orientation: TestDeviceOrientation) {
     const device = this.heldBy(taskId)
+    try {
+      return await this.turn(device, orientation)
+    } finally {
+      this.measure(device)
+    }
+  }
+
+  private async turn(device: Held, orientation: TestDeviceOrientation) {
     if (device.platform === 'android') {
       const wmSize = await this.command(['adb', '-s', device.address, 'shell', 'wm', 'size']).catch(() => '')
       const sizeMatch = [...wmSize.matchAll(/size:\s*(\d+)x(\d+)/g)].at(-1)
@@ -1150,8 +1159,9 @@ export class TestDevices {
     if (action.kind === 'scroll' && action.x !== undefined && action.y !== undefined)
       return input.scroll(at(action.x, action.y), action.dx / width, action.dy / height)
     const key = action.kind === 'key' && !action.modifiers?.length ? action.key : null
-    if (key === 'Home') return input.button('home')
-    if (key === 'Escape' || key === 'Back') return input.button('back')
+    const navigation = key ? deviceNavigation(entry.platform, key) : null
+    if (navigation?.kind === 'button') return input.button(navigation.button)
+    if (navigation?.kind === 'drag') return input.drag(navigation.from, navigation.to)
     if (key === 'Enter' || key === 'Return') return input.enter()
     throw new Error('Typed text goes through agent-device.')
   }

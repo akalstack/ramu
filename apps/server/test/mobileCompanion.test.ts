@@ -130,6 +130,7 @@ it('a finished turn pushes "done" unless its goal continues, which includes a go
     sent.length = 0
     const session = { id: 's', taskId: 't', parentId: null } as never
     const full = goal && ({ id: 'g', objective: 'x', turns: 1, reason: '', updatedAt: 1, ...goal } as ChatGoal)
+    push.observe(session, { kind: 'user', text: 'Go on' }, full)
     push.observe(session, { kind: 'state', state: 'running' }, full)
     push.observe(session, { kind: 'state', state: 'idle' }, full)
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -142,6 +143,13 @@ it('a finished turn pushes "done" unless its goal continues, which includes a go
   expect(await finish({ status: 'paused', pausedBy: 'provider-limit' })).toBe(0)
   expect(await finish({ status: 'paused', pausedBy: 'provider-limit' })).toBe(0)
   expect(await finish({ status: 'active' })).toBe(0)
+  // Work the agent picks up by itself after the push (a command it started finished) does not push again.
+  expect(await finish(null)).toBe(1)
+  sent.length = 0
+  push.observe({ id: 's', taskId: 't', parentId: null } as never, { kind: 'state', state: 'running' }, null)
+  push.observe({ id: 's', taskId: 't', parentId: null } as never, { kind: 'state', state: 'idle' }, null)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(sent).toHaveLength(0)
 })
 it('pushes nothing when a thread that reports to a chat finishes or fails, but still when it needs the person', async () => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-phone-reported-push-'))

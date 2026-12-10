@@ -1,7 +1,6 @@
 import { matchesCommand } from './permissionApprovals'
 import { randomUUID } from 'node:crypto'
-import type { CanUseTool, HookCallback, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
-import { administratorCommand, productionDeploy } from './dangerousCommands'
+import type { CanUseTool, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { dirname, join, resolve } from 'node:path'
 import { readFileSync, realpathSync } from 'node:fs'
 import { isInside } from '../workspace/ramuFolder'
@@ -11,8 +10,7 @@ import { summarizeInput } from './toolSummaries'
 import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
 import { mcpCallSkipsCard } from './toolApprovals'
-import { describeOutward } from '@ramu/shared/outwardActions'
-import { containsKnownSecret, gitOutgoingReason, guardTool, redactKnownDeep } from './secretGuard'
+import { redactKnownDeep } from './secretGuard'
 
 /** What the permission callback needs from the service. */
 export interface PermissionHost {
@@ -23,10 +21,8 @@ export interface PermissionHost {
   setState(state: AgentSessionState): void
   /** A read-only helper: it may read, never write. */
   readOnly?: boolean
-  /** The folder the session works in, for Ramu's secret guard. */
+  /** The folder the session works in. */
   cwd?: string
-  /** Tool use ids one of Ramu's policy hooks asked about; see `rememberPolicyAsks`. */
-  policyAsks?: Set<string>
   /** The roots of this host's projects, which the person already trusts as workspaces. */
   projectRoots?: () => string[]
 }
@@ -69,100 +65,11 @@ function worktreeHome(folder: string): string | undefined {
 }
 
 /**
- * A production deploy asks whatever the access level allows. Bypass mode, Claude's own auto mode and a saved allow rule
- * never call `canUseTool` for such a command, so this hook turns the call into an ask, which then reaches it.
+ * Every value Ramu knows is a secret (saved API keys, `request_secret` answers) is redacted from tool output before
+ * Claude's model reads it. It never asks; what runs is the access level's and Claude's own decision.
  */
-export function alwaysAskHooks(): NonNullable<Options['hooks']> {
+export function redactSecretsHooks(): NonNullable<Options['hooks']> {
   return {
-    PreToolUse: [
-      {
-        matcher: 'Bash',
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name !== 'PreToolUse') return {}
-            const command = (input.tool_input as { command?: unknown } | undefined)?.command
-            const reason = typeof command === 'string' ? productionDeploy(command) : null
-            return reason
-              ? {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'ask' as const,
-                    permissionDecisionReason: reason,
-                  },
-                }
-              : {}
-          },
-        ],
-      },
-    ],
-  }
-}
-
-/**
- * Sending, posting, pushing, publishing or paying with a card number, a government ID number, a password, a token or a
- * private key in it asks the person at every access level, Full access and saved rules included: once it is out, it
- * cannot be taken back. Ramu's own tools and connector calls are checked where Ramu runs them.
- */
-export function sensitiveOutwardHooks(): NonNullable<Options['hooks']> {
-  return {
-    PreToolUse: [
-      {
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name !== 'PreToolUse' || /^mcp__(ramu|shared_mcp)__/.test(input.tool_name)) return {}
-            const toolInput = input.tool_input
-            if (!toolInput || typeof toolInput !== 'object') return {}
-            const action = describeOutward(input.tool_name, toolInput as Record<string, unknown>)
-            return action?.sensitive.length
-              ? {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'ask' as const,
-                    permissionDecisionReason: `This sends sensitive data (${action.sensitive.map((found) => found.kind).join(', ')}) to ${action.destination}.`,
-                  },
-                }
-              : {}
-          },
-        ],
-      },
-    ],
-  }
-}
-
-/**
- * Ramu's guard against a prompt-injected agent taking the person's secrets, at every access level: reading a secret
- * file or the keychain, sending secrets or the environment out, reaching a host the project does not list, running a
- * script that changed since it was approved, committing or pushing sensitive data, or a fetch, search or connector call
- * that carries a saved secret asks first. Bypass mode and saved allow rules never call `canUseTool`, so the hook turns
- * the call into an ask. Tool output then has every value Ramu knows is a secret redacted before the model reads it.
- */
-export function secretGuardHooks(cwd: string): NonNullable<Options['hooks']> {
-  return {
-    PreToolUse: [
-      {
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name !== 'PreToolUse' || /^mcp__(ramu|shared_mcp)__/.test(input.tool_name)) return {}
-            const toolInput = (input.tool_input ?? {}) as Record<string, unknown>
-            const reasons = [...(guardTool(input.tool_name, toolInput, cwd)?.reasons ?? [])]
-            if (input.tool_name === 'Bash' && typeof toolInput.command === 'string') {
-              const git = await gitOutgoingReason(toolInput.command, cwd)
-              if (git) reasons.push(git)
-            } else if (describeOutward(input.tool_name, toolInput) && containsKnownSecret(JSON.stringify(toolInput)))
-              reasons.push('It sends a saved secret')
-            return reasons.length
-              ? {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'ask' as const,
-                    permissionDecisionReason: `${reasons.join('. ')}.`,
-                  },
-                }
-              : {}
-          },
-        ],
-      },
-    ],
     PostToolUse: [
       {
         hooks: [
@@ -177,70 +84,6 @@ export function secretGuardHooks(cwd: string): NonNullable<Options['hooks']> {
       },
     ],
   }
-}
-
-/**
- * Threads with no project run `sudo` and `doas` only after the person sees the exact command, at every
- * access level, Full access included: such a command can change the whole computer, not just the files of a chore.
- */
-export function administratorAskHooks(): NonNullable<Options['hooks']> {
-  return {
-    PreToolUse: [
-      {
-        matcher: 'Bash',
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name !== 'PreToolUse') return {}
-            const command = (input.tool_input as { command?: unknown } | undefined)?.command
-            const reason = typeof command === 'string' ? administratorCommand(command) : null
-            return reason
-              ? {
-                  hookSpecificOutput: {
-                    hookEventName: 'PreToolUse' as const,
-                    permissionDecision: 'ask' as const,
-                    permissionDecisionReason: reason,
-                  },
-                }
-              : {}
-          },
-        ],
-      },
-    ],
-  }
-}
-
-/**
- * Ramu's policy hooks, with every call one of them turns into an ask remembered by its tool use id. Full access then
- * shows a card only for those calls, never for Claude's own checks such as a path outside the working directories.
- */
-export function rememberPolicyAsks(
-  asked: Set<string>,
-  ...sets: (Options['hooks'] | undefined)[]
-): NonNullable<Options['hooks']>[] {
-  return sets.flatMap((set) =>
-    set
-      ? [
-          {
-            ...set,
-            ...(set.PreToolUse
-              ? {
-                  PreToolUse: set.PreToolUse.map((matcher) => ({
-                    ...matcher,
-                    hooks: matcher.hooks.map((hook): HookCallback => async (input, toolUseID, options) => {
-                      const output = await hook(input, toolUseID, options)
-                      const specific = 'hookSpecificOutput' in output ? output.hookSpecificOutput : undefined
-                      const id = toolUseID ?? (input as { tool_use_id?: string }).tool_use_id
-                      if (id && specific?.hookEventName === 'PreToolUse' && specific.permissionDecision === 'ask')
-                        asked.add(id)
-                      return output
-                    }),
-                  })),
-                }
-              : {}),
-          },
-        ]
-      : [],
-  )
 }
 
 /** Several hook sets as one: each event keeps every set's matchers. */
@@ -294,7 +137,6 @@ export function createCanUseTool({
   setState,
   readOnly,
   cwd,
-  policyAsks,
   projectRoots,
 }: PermissionHost): CanUseTool {
   return (
@@ -305,13 +147,6 @@ export function createCanUseTool({
     new Promise<PermissionResult>((resolve) => {
       if (readOnly && READ_ONLY_DENIED.includes(toolName))
         return resolve({ behavior: 'deny', message: 'You are a read-only reviewer. Read files and report findings.' })
-      // A read-only reviewer never gets to secrets: the guard's asks are the lead's to make, with the person.
-      const guarded = readOnly && cwd ? guardTool(toolName, toolInput, cwd) : null
-      if (guarded)
-        return resolve({
-          behavior: 'deny',
-          message: `${guarded.reasons.join('. ')}. A read-only reviewer does not read or send secrets; name it in your findings instead.`,
-        })
       if (readOnly && toolName === 'Bash')
         return resolve(
           typeof toolInput.command === 'string' && readsOnly(toolInput.command)
@@ -324,9 +159,6 @@ export function createCanUseTool({
       const server = ramuName ? 'ramu' : /^mcp__shared_mcp__/.test(toolName) ? 'shared_mcp' : 'other'
       if (mcpCallSkipsCard(settings.access, server, ramuName ?? toolName, toolInput))
         return resolve({ behavior: 'allow', updatedInput: toolInput })
-      // Full access runs as bypassPermissions, where Claude still calls this for its own checks (a path outside the
-      // working directories, a settings ask rule). Full access means no prompts, so only the asks Ramu's policy hooks
-      // made reach the person; a question or a plan still goes to them as usual.
       if (
         settings.access === 'auto' &&
         toolName === 'Bash' &&
@@ -335,8 +167,10 @@ export function createCanUseTool({
         readsInWorkspace(toolInput.command, cwd, projectRoots?.() ?? [])
       )
         return resolve({ behavior: 'allow', updatedInput: toolInput })
-      const fullAccessAsk = settings.access === 'full' && toolName !== 'AskUserQuestion' && toolName !== 'ExitPlanMode'
-      if (fullAccessAsk && !policyAsks?.delete(toolUseID))
+      // Full access runs as bypassPermissions, where Claude still calls this for its own checks (a path outside the
+      // working directories, a settings ask rule). Full access means no prompts; a question or a plan still goes to the
+      // person as usual.
+      if (settings.access === 'full' && toolName !== 'AskUserQuestion' && toolName !== 'ExitPlanMode')
         return resolve({ behavior: 'allow', updatedInput: toolInput })
       const requestId = randomUUID()
       pending.set(requestId, {
@@ -358,12 +192,11 @@ export function createCanUseTool({
           ...(toolUseID ? { toolUseId: toolUseID } : {}),
           toolName,
           title: title ?? `Allow ${toolName}?`,
-          detail: [fullAccessAsk ? '' : decisionReason, summarizeInput(toolInput)].filter(Boolean).join('\n'),
-          approvalOnceOnly: suppressAlwaysAllowRule || fullAccessAsk,
+          detail: [decisionReason, summarizeInput(toolInput)].filter(Boolean).join('\n'),
+          approvalOnceOnly: suppressAlwaysAllowRule,
           ...withBrief(toolApprovalBrief(toolName, toolInput)),
-          ...(fullAccessAsk ? { approvalFullAccess: { ...(decisionReason ? { reason: decisionReason } : {}) } } : {}),
           approvalPatterns:
-            !fullAccessAsk && toolName === 'Bash' && !blockedPath && typeof toolInput.command === 'string'
+            toolName === 'Bash' && !blockedPath && typeof toolInput.command === 'string'
               ? [
                   ...new Set(
                     (suggestions ?? []).flatMap((update) =>

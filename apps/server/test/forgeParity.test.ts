@@ -46,7 +46,13 @@ describe('every service answers the same review calls', () => {
       SERVICES.map((service) =>
         unsupportedWrite(service, { kind: 'review', verdict: 'request-changes', body: 'x', comments: [] }),
       ),
-    ).toEqual([null, 'GitLab has no “request changes” verdict.', null, null])
+    ).toEqual([null, null, null, null])
+    // Approving with suggestions and rejecting are Azure DevOps votes; elsewhere they are refused in words.
+    expect(
+      SERVICES.map((service) =>
+        unsupportedWrite(service, { kind: 'review', verdict: 'reject', body: 'x', comments: [] }),
+      ),
+    ).toEqual(['GitHub has no “reject” vote.', 'GitLab has no “reject” vote.', 'Bitbucket has no “reject” vote.', null])
     // Replying, resolving and reopening work everywhere, from either side.
     for (const service of SERVICES)
       for (const capability of ['reply', 'resolve', 'unresolve', 'comment', 'line-comment'] as const)

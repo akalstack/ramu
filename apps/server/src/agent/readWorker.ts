@@ -1,13 +1,16 @@
-// The read worker's entry: a second, read-only connection on its own thread. The database keeps a write-ahead log, so
-// it reads the last committed state while the host goes on writing, and the host goes on answering while it reads.
+// A read worker's entry: a read-only connection on its own thread. The database keeps a write-ahead log, so it reads
+// the last committed state while the host goes on writing, and the host goes on answering while it reads.
 import { DatabaseSync } from 'node:sqlite'
 import { parentPort, workerData } from 'node:worker_threads'
-import { readTranscript } from './transcriptQueries'
-import type { WorkerAnswer, WorkerRequest } from './transcriptReader'
+import { runRead } from './readQueries'
+import { readBodiesFrom } from './eventBodies'
+import type { WorkerAnswer, WorkerRequest } from './readPool'
 
 const port = parentPort!
-const db = new DatabaseSync((workerData as { path: string }).path, { readOnly: true })
+const { path } = workerData as { path: string }
+const db = new DatabaseSync(path, { readOnly: true })
 db.exec('PRAGMA busy_timeout = 2000')
+readBodiesFrom(db, path)
 
 port.on('message', (request: WorkerRequest) => {
   if (request === 'close') {
@@ -20,7 +23,7 @@ port.on('message', (request: WorkerRequest) => {
     // One transaction, so every part of an answer is of the same moment.
     db.exec('BEGIN')
     try {
-      answer = { id: request.id, read: readTranscript(db, request.job) }
+      answer = { id: request.id, answer: runRead(db, request.job) }
     } finally {
       db.exec('COMMIT')
     }

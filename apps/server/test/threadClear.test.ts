@@ -3,7 +3,13 @@ import { isClearCommand, ThreadClear } from '../src/background/threadClear'
 
 type Session = { id: string; taskId: string; parentId?: string; settings: object }
 
-function setup(sessions: Session[], events = 3, clearInto = vi.fn(async () => {})) {
+function setup(
+  sessions: Session[],
+  events = 3,
+  clearInto = vi.fn(async () => {}),
+  chats: string[] = [],
+  conversations: string[] = [],
+) {
   const tasks = new Map([['t1', { id: 't1', title: 'Fix login', projectId: 'p1' }]])
   const workspace = {
     getTask: (id: string) => tasks.get(id)!,
@@ -16,17 +22,23 @@ function setup(sessions: Session[], events = 3, clearInto = vi.fn(async () => {}
     setArchived: vi.fn(),
     deleteTask: vi.fn(async () => {}),
     agentScope: () => ({ cwd: '/repo' }),
+    setAppState: vi.fn(),
   }
   const agents = {
     list: (taskId: string) => sessions.filter((session) => session.taskId === taskId),
     eventCount: () => events,
     openIdle: vi.fn((taskId: string) => ({ id: `s-${taskId}` })),
     clearInto,
+    clearInPlace: vi.fn(async () => ['attachment-1']),
     get: (id: string) => sessions.find((session) => session.id === id)!,
   }
   const changed = vi.fn()
-  const clear = new ThreadClear(workspace as any, agents as any, changed)
-  return { clear, workspace, agents, changed }
+  const removeAttachment = vi.fn()
+  const clear = new ThreadClear(workspace as any, agents as any, changed, (taskId) => chats.includes(taskId), {
+    isConversation: (taskId) => conversations.includes(taskId),
+    removeAttachment,
+  })
+  return { clear, workspace, agents, changed, removeAttachment }
 }
 
 describe('ThreadClear', () => {
@@ -48,6 +60,25 @@ describe('ThreadClear', () => {
     })
     expect(agents.clearInto).toHaveBeenCalledWith('s1', 's-t2')
     expect(workspace.setArchived).toHaveBeenCalledWith('t2', true)
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('deletes a chat’s conversation in place, with the attachments only it used, instead of archiving it', async () => {
+    const { clear, workspace, agents, changed, removeAttachment } = setup(
+      [{ id: 's1', taskId: 't1', settings: {} }],
+      3,
+      undefined,
+      [],
+      ['t1'],
+    )
+    const at = new Date('2026-12-09T10:00:00Z')
+    expect(await clear.clear('t1', at)).toEqual({ cleared: true })
+    expect(agents.clearInPlace).toHaveBeenCalledWith('s1')
+    expect(removeAttachment).toHaveBeenCalledWith('attachment-1')
+    expect(workspace.createTask).not.toHaveBeenCalled()
+    expect(agents.clearInto).not.toHaveBeenCalled()
+    // The chat's work note lists work from here on.
+    expect(workspace.setAppState).toHaveBeenCalledWith('chat-cleared:t1', at.getTime())
     expect(changed).toHaveBeenCalledOnce()
   })
 
@@ -76,5 +107,23 @@ describe('ThreadClear', () => {
     expect(clear.command('s1', '/clear', failed)).toBe(true)
     expect(clear.command('h1', '/clear', failed)).toBe(false)
     expect(clear.command('s1', 'hello', failed)).toBe(false)
+  })
+
+  it('takes /new and /reset as /clear in a chat inside the app, and leaves them to other threads’ agents', () => {
+    const { clear } = setup(
+      [
+        { id: 's1', taskId: 't1', settings: {} },
+        { id: 's2', taskId: 't2', settings: {} },
+      ],
+      3,
+      vi.fn(async () => {}),
+      ['t2'],
+    )
+    const failed = vi.fn()
+    expect(clear.command('s2', '/new', failed)).toBe(true)
+    expect(clear.command('s2', ' /RESET ', failed)).toBe(true)
+    expect(clear.command('s2', '/new chat please', failed)).toBe(false)
+    expect(clear.command('s1', '/new', failed)).toBe(false)
+    expect(clear.command('s1', '/reset', failed)).toBe(false)
   })
 })

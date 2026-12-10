@@ -120,10 +120,10 @@ export const interactiveInput = z.object({
 })
 export type InteractiveInput = z.infer<typeof interactiveInput>
 /** The document a Page runs as: its html, or what its staged folder serves placed inside one document. */
-function pageDocument(input: InteractiveInput, staged: string | null): string {
-  if (!staged && Buffer.byteLength(input.html!) > INTERACTIVE_MAX_HTML)
+function pageDocument(input: InteractiveInput, served: InteractiveFile[] | null): string {
+  if (!served && Buffer.byteLength(input.html!) > INTERACTIVE_MAX_HTML)
     throw new Error('This html is larger than 512 KB. Build the page in a folder and preview it with folder.')
-  const html = resolveInteractiveKit(staged ? servedDocument(servedFiles(staged)) : input.html!)
+  const html = resolveInteractiveKit(served ? servedDocument(served) : input.html!)
   if (Buffer.byteLength(html) > ARTIFACT_MAX_DOCUMENT)
     throw new Error(
       `This page is larger than ${ARTIFACT_MAX_SERVED / 1024 / 1024} MB. Use smaller assets or fewer packages.`,
@@ -208,14 +208,14 @@ export class InteractiveStore {
       throw new Error('Provide exactly one of html, files or folder.')
     const id = randomUUID()
     const staged = input.folder
-      ? this.folders.stage(input.folder, id)
+      ? await this.folders.stage(input.folder, id)
       : input.files
-        ? this.folders.stageFiles(input.files, id)
+        ? await this.folders.stageFiles(input.files, id)
         : null
-    const served = staged ? servedFiles(staged) : null
+    const served = staged ? await servedFiles(staged) : null
     // A declaration that does not validate fails here, before any browser starts.
     pageCapabilitiesOf(served ? { files: served } : input)
-    const html = pageDocument(input, staged)
+    const html = pageDocument(input, served)
     const output = await this.previewer(html, input.checks, signal, input.network)
     if (signal?.aborted) throw new Error('Preview cancelled')
     return this.savePreview(session, input, html, output, kept, served, id)

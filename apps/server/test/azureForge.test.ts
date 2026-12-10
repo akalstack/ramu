@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { ReviewVerdict } from '@ramu/shared/types'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +26,8 @@ import {
   setThreadStatus,
   updatePullRequest,
   withdrawReview,
+  submitReview,
+  verdictOfVote,
 } from '../src/workspace/forge/azure'
 import { FILES_PAGE, forgeAdapter } from '../src/workspace/forge/adapter'
 import { AzureCredentials, azureCredential } from '../src/workspace/forge/azureCredentials'
@@ -837,4 +840,44 @@ it('offers the reviewers and the project team, reads the labels, and asks a team
   } finally {
     fake.done()
   }
+})
+
+it('casts each of Azure DevOps’s votes, closing the summary only when the vote approves', async () => {
+  const fake = fakeAzure((method, path) => {
+    if (path === '/_apis/connectionData') return json({ authenticatedUser: { id: 'u-me' } })
+    if (method === 'POST' && path === `${pr}/threads`) return json({ id: 40, comments: [{ id: 1 }] })
+    return undefined
+  })
+  try {
+    const votes: [ReviewVerdict, number][] = [
+      ['approve', 10],
+      ['approve-with-suggestions', 5],
+      ['request-changes', -5],
+      ['reject', -10],
+    ]
+    for (const [verdict, vote] of votes) {
+      await submitReview(fake.dir, prUrl, { verdict, body: 'Summary', comments: [] })
+      const [summary, cast] = fake.calls.filter((call) => call[0] !== 'GET').slice(-2)
+      expect(summary?.[2]).toMatchObject({ status: vote > 0 ? 'closed' : 'active' })
+      expect(cast).toEqual(['PUT', `${pr}/reviewers/u-me?api-version=7.1`, { vote }])
+    }
+  } finally {
+    fake.done()
+  }
+})
+
+it('reads the viewer’s own vote as their review, so the page can offer to reset it', () => {
+  expect([10, 5, 0, -5, -10].map(verdictOfVote)).toEqual([
+    'approve',
+    'approve-with-suggestions',
+    null,
+    'request-changes',
+    'reject',
+  ])
+  const waiting = { ...listRow, reviewers: [{ id: 'u-bo', displayName: 'Bo', vote: -5 }] }
+  expect(parseListPullRequest(waiting, repo, 'u-bo').viewerReview).toEqual({
+    verdict: 'request-changes',
+    current: true,
+  })
+  expect(parseListPullRequest(listRow, repo, 'u-ana').viewerReview).toBeUndefined()
 })

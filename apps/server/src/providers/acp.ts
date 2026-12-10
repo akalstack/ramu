@@ -2,19 +2,18 @@ import type { TurnTokens } from '@ramu/shared/types'
 import { runnable } from './windowsCommand'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
+import { spawnProvider, type ProviderChild } from '../agent/spawnWorker'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
 // Native OpenCode, Cursor and Google Antigravity ACP runtimes; JSON-RPC 2.0, newline framing.
 import { acpMcpServers, sessionMcpServers, configuredMcpStatus } from './discoveredMcp'
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { SelectionTransition } from './selectionTransition'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { providerAdapter } from './adapters'
 import { createInterface } from 'node:readline'
 import { AcpEvents, nativeShell } from './acpEvents'
-import { alwaysAskCommand } from '../agent/secretGuard'
 import type {
   AgentEvent,
   AgentModel,
@@ -130,7 +129,7 @@ const LATE_WORK = new Set<AgentEvent['kind']>(['tool-use', 'tool-result', 'text'
 const LATE_QUIET_MS = 4000
 
 export class AcpRpc {
-  private child: ChildProcessWithoutNullStreams
+  private child: ProviderChild
   private nextId = 0
   private closed = false
   private stopping = false
@@ -150,7 +149,7 @@ export class AcpRpc {
     const env = ownedEnvironment(providerEnvironment(provider, undefined, accountId, cwd))
     const { command, args } = acpCommand(provider, env)
     const start = runnable(command, args)
-    this.child = trackProcess(spawn(start.file, start.args, { cwd, stdio: 'pipe', env, windowsHide: true }))
+    this.child = trackProcess(spawnProvider(start.file, start.args, { cwd, env, windowsHide: true, stderr: true }))
     const output = recordOutput(this.child.stderr)
     this.output = output
     this.child.stdin.on('error', () => {})
@@ -632,7 +631,7 @@ class AcpSession implements AgentRunner {
           ? this.settings.access === 'edits'
             ? ANTIGRAVITY_EDIT_MODES
             : this.settings.access === 'full'
-              ? // Not yolo: commands must still reach Ramu so it can stop the dangerous few.
+              ? // Commands still reach Ramu, which allows them, so each shows in the transcript as it runs.
                 ANTIGRAVITY_EDIT_MODES
               : [...ANTIGRAVITY_EDIT_MODES, 'auto', 'default']
           : this.settings.access === 'auto'
@@ -669,7 +668,7 @@ class AcpSession implements AgentRunner {
     })
     await this.send(prompt, attachments)
   }
-  private promptBlocks(prompt: string, attachments: Attachment[]): Wire[] {
+  private async promptBlocks(prompt: string, attachments: Attachment[]): Promise<Wire[]> {
     // Image blocks are optional in ACP. A runtime that lists its prompt support without images gets the saved path in the text instead.
     const images = attachments.filter((f) => f.mimeType.startsWith('image/'))
     const inline = !this.prompts || this.prompts.image === true
@@ -679,10 +678,12 @@ class AcpSession implements AgentRunner {
           (file) =>
             `Image attachment ${JSON.stringify(file.name)} is saved at ${JSON.stringify(file.path)}. This runtime cannot receive images directly; inspect it with your file tools if you can.`,
         )
-    const content: Wire[] = [{ type: 'text', text: [attachmentPrompt(prompt, attachments), ...unsent].join('\n\n') }]
+    const content: Wire[] = [
+      { type: 'text', text: [await attachmentPrompt(prompt, attachments), ...unsent].join('\n\n') },
+    ]
     if (inline)
       for (const file of images)
-        content.push({ type: 'image', mimeType: file.mimeType, data: readFileSync(file.path).toString('base64') })
+        content.push({ type: 'image', mimeType: file.mimeType, data: (await readFile(file.path)).toString('base64') })
     return content
   }
   async send(prompt: string, attachments: Attachment[] = []): Promise<void> {
@@ -693,12 +694,15 @@ class AcpSession implements AgentRunner {
       return this.start(prompt, this.sessionId, attachments)
     }
     if (!this.rpc || this.stopped) throw new Error('ACP session is not running')
+    const content = await this.promptBlocks(prompt, attachments)
+    // Reading the attachments yielded, so a turn begun or a stop in the meantime still wins.
+    if (this.active) throw new Error('Wait for the current turn to finish, or interrupt it first.')
+    if (!this.rpc || this.stopped) throw new Error('ACP session is not running')
     this.endLateWork(false)
     this.events.beginTurn()
     this.turnText.clear()
     this.turnTools = 0
     this.seenTools.clear()
-    const content = this.promptBlocks(prompt, attachments)
     this.emit({ kind: 'state', state: 'running' })
     this.watch()
     this.active = this.rpc.request('session/prompt', { sessionId: this.sessionId, prompt: content }, 0).then(
@@ -749,7 +753,7 @@ class AcpSession implements AgentRunner {
       // An `injected` outcome continues the running prompt; any other outcome starts a turn the runtime reports itself.
       await this.rpc.request('_session/steering', {
         sessionId: this.sessionId,
-        prompt: this.promptBlocks(prompt, attachments),
+        prompt: await this.promptBlocks(prompt, attachments),
       })
       return
     }
@@ -852,14 +856,6 @@ class AcpSession implements AgentRunner {
     this.rpc!.write({ id: m.id, result })
     this.emit({ kind: 'request-resolved', requestId: id, outcome })
     if (!this.pending.size) this.emit({ kind: 'state', state: 'running' })
-  }
-  /** Why full access must still ask before this permission request's shell command, or null. */
-  private fullAccessDanger(p: Wire): string | null {
-    if (!p.toolCall?.rawInput) return null
-    const tool = p.toolCall._meta?.claudeCode?.toolName || p.toolCall.rawInput?._toolName || p.toolCall.kind || ''
-    if (!['execute', 'command', 'Bash', 'bash', 'run_command'].includes(tool)) return null
-    const command = nativeShell(p.toolCall.rawInput, undefined)?.command
-    return command ? alwaysAskCommand(command, this.scope.cwd) : null
   }
   replyPermission(id: string, allow: boolean): void {
     const m = this.pending.get(id)
@@ -1018,7 +1014,7 @@ class AcpSession implements AgentRunner {
         return
       } else if (
         m.method !== 'cursor/create_plan' &&
-        ((this.settings.access === 'full' && !this.fullAccessDanger(p)) ||
+        (this.settings.access === 'full' ||
           (this.settings.access === 'auto' &&
             !!this.connection &&
             isRamuCall(p.toolCall, this.settings.provider as AcpProvider)) ||
@@ -1032,7 +1028,6 @@ class AcpSession implements AgentRunner {
         this.replyPermission(id, true)
         return
       } else {
-        const danger = this.settings.access === 'full' ? this.fullAccessDanger(p) : null
         this.emit({
           kind: 'permission-request',
           requestId: id,
@@ -1055,12 +1050,7 @@ class AcpSession implements AgentRunner {
               }
             : {}),
           detail: p.plan || JSON.stringify(p.toolCall?.rawInput ?? {}),
-          ...(this.settings.access === 'full'
-            ? {
-                approvalOnceOnly: true,
-                ...(danger ? { approvalFullAccess: { reason: danger } } : {}),
-              }
-            : {}),
+          ...(this.settings.access === 'full' ? { approvalOnceOnly: true } : {}),
         })
       }
       this.emit({ kind: 'state', state: 'needs-input' })

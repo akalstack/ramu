@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { scanValue } from '@ramu/shared/outwardActions'
-import { containsKnownSecret } from '../agent/secretGuard'
 import type {
   ForgeService,
   PullRequestCapability,
@@ -15,9 +13,10 @@ import {
   PULL_REQUEST_REACTIONS,
   supportsPullRequest,
   unsupportedPullRequestText,
+  VERDICT_CAPABILITY,
 } from '@ramu/shared/pullRequestSupport'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
-import { isMessage, pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
+import { pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import { coversPath } from '../agent/covers'
@@ -59,8 +58,7 @@ export function capabilityOf(write: PullRequestWrite): PullRequestCapability[] {
       return ['line-comment', ...(write.comment.suggestion !== undefined ? (['suggestion'] as const) : [])]
     case 'review':
       return [
-        ...(write.verdict === 'approve' ? (['approve'] as const) : []),
-        ...(write.verdict === 'request-changes' ? (['request-changes'] as const) : []),
+        ...(write.verdict === 'comment' ? [] : [VERDICT_CAPABILITY[write.verdict]]),
         ...(write.comments.some((comment) => comment.suggestion !== undefined) ? (['suggestion'] as const) : []),
       ]
     case 'thread-status':
@@ -244,8 +242,8 @@ export function describeWrite(write: PullRequestWrite): string {
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
- * What agents ask to post on pull requests. Each write lands in a card in the thread: decisions always wait for the
- * person, everything else waits outside Full access, and a posted comment is recorded at once so it is never posted
+ * What agents ask to post on pull requests. Each write lands in a card in the thread and waits for the person outside
+ * Full access, and a posted comment is recorded at once so it is never posted
  * twice. The person's own Post, Undo and Dismiss go through the same calls.
  */
 export class PullRequestWrites {
@@ -589,16 +587,8 @@ export class PullRequestWrites {
     // The one decision Ship may make: the Git host's own auto-merge, which still waits for its reviews and checks.
     const shipped =
       write.kind === 'action' && write.action.kind === 'auto-merge' && this.mayDecide(sessionId, 'auto-merge')
-    // Words to other people on their pull request always ask; so does a comment carrying a card number, an ID number,
-    // a credential or a saved secret, even in Full access.
-    if (
-      shipped ||
-      (session.settings.access === 'full' &&
-        !item.decision &&
-        !(place.role === 'reviewer' && isMessage(write)) &&
-        !scanValue(write).length &&
-        !containsKnownSecret(JSON.stringify(write)))
-    ) {
+    // Full access posts every write at once, decisions and words on someone else's pull request included.
+    if (shipped || session.settings.access === 'full') {
       const posted = await this.post(card.id, [item.id])
       const after = posted.items.find((entry) => entry.id === item.id)!
       return {

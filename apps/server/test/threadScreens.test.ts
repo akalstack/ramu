@@ -48,7 +48,13 @@ async function setup() {
     devices.rememberAccessRun('thread', 'run')
     return session
   }
-  const run = { id: 'run', taskId: 'thread', provider: 'claude-code', state: 'running' } as AgentSessionInfo
+  const run = {
+    id: 'run',
+    taskId: 'thread',
+    provider: 'claude-code',
+    state: 'running',
+    settings: { access: 'full' },
+  } as AgentSessionInfo
   const server = new McpServer({ name: 'ramu', version: 'test' })
   registerComputerTools(
     server,
@@ -56,7 +62,7 @@ async function setup() {
     run,
     () => run,
     () => true,
-    { request: async () => true, enabled: () => true, grant: async () => grantComputer() },
+    { request: async () => true, grant: async () => grantComputer() },
     devices,
   )
   registerDeviceActionTools(server, devices, () => run)

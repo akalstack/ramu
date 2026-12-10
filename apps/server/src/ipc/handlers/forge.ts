@@ -1,12 +1,13 @@
 import { applyPendingCiProtection, noteCreatedRepository } from '../../workspace/ci/setup'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { guardForge } from '../identityGuard'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { avatarDataUrl } from '../../workspace/forge/avatars'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { outsideRepository } from '@ramu/shared/pullRequests'
+import { unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import type {
   ForgeSaveConnectionInput,
   IssueLink,
@@ -142,7 +143,7 @@ const sendRepliesInput = z.object({
     .max(200),
 })
 const reviewInput = z.object({
-  verdict: z.enum(['comment', 'approve', 'request-changes']),
+  verdict: z.enum(['comment', 'approve', 'approve-with-suggestions', 'request-changes', 'reject']),
   body: z.string().max(20_000),
   comments: z
     .array(
@@ -573,6 +574,9 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       ) => {
         // The person's own review, written in the pull request's full view; agents never reach this method.
         const cwd = await pullRequestCwd(taskId, repoId, url)
+        // A verdict the service has no such thing for is refused in words before anything posts.
+        const refusal = unsupportedVerdictText(await forge.serviceOf(cwd), review.verdict)
+        if (refusal) throw new Error(refusal)
         await redacted(() =>
           forge.submitReview(cwd, url, {
             ...review,
@@ -946,9 +950,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     'forge.issues': {
       args: z.tuple([id, z.string().max(500)]),
       // A plain folder (not yet initialized as a repository) has no issues; `gh` would only fail.
-      run: (repoId: string, search: string) => {
+      run: async (repoId: string, search: string) => {
         const root = repoRoot(repoId)
-        return existsSync(join(root, '.git')) ? forge.listIssues(root, search) : []
+        const isRepository = await access(join(root, '.git')).then(
+          () => true,
+          () => false,
+        )
+        return isRepository ? forge.listIssues(root, search) : []
       },
     },
     'forge.issue': {

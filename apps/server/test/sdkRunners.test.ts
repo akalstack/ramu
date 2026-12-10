@@ -461,72 +461,53 @@ function fakeOpenCode(action: string, resources = ['*']) {
 }
 
 describe('OpenCode Full access', () => {
-  it.each([
-    ['pnpm test', false],
-    ['vercel deploy --prod', true],
-  ] as const)('answers commands itself and asks only before a production deploy: %s', async (command, asks) => {
-    const { client, replies } = fakeOpenCode('bash', [command])
-    const events: AgentEvent[] = []
-    const runner = new OpenCodeSession(
-      scope,
-      { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'full' },
-      (event) => events.push(event),
-      false,
-      async () => client as never,
-    )
-    try {
-      await runner.start('Run it', null)
-      if (asks) {
-        await settle(events, 'permission-request')
-        expect(events.find((event) => event.kind === 'permission-request')).toMatchObject({
-          approvalOnceOnly: true,
-          approvalFullAccess: { reason: 'Deploys to production' },
-        })
-        expect(replies).toEqual([])
-        runner.replyPermission('p1', false)
-      } else await settle(events)
-      await vi.waitFor(() =>
-        expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', decision: asks ? 'reject' : 'once' }]),
+  it.each(['pnpm test', 'vercel deploy --prod'])(
+    'answers every command itself, a production deploy included: %s',
+    async (command) => {
+      const { client, replies } = fakeOpenCode('bash', [command])
+      const events: AgentEvent[] = []
+      const runner = new OpenCodeSession(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'full' },
+        (event) => events.push(event),
+        false,
+        async () => client as never,
       )
-    } finally {
-      await runner.stop()
-    }
-  })
+      try {
+        await runner.start('Run it', null)
+        await settle(events)
+        await vi.waitFor(() => expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', decision: 'once' }]))
+        expect(events.some((event) => event.kind === 'permission-request')).toBe(false)
+      } finally {
+        await runner.stop()
+      }
+    },
+  )
 })
 
 describe('OpenCode Auto', () => {
-  it.each([
-    ['vercel deploy', false],
-    ['npx vercel deploy --prod', true],
-  ] as const)('answers commands itself and asks before a production deploy: %s', async (command, asks) => {
-    const { client, replies } = fakeOpenCode('bash', [command])
-    const events: AgentEvent[] = []
-    const runner = new OpenCodeSession(
-      scope,
-      { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'auto' },
-      (event) => events.push(event),
-      false,
-      async () => client as never,
-    )
-    try {
-      await runner.start('Ship it', null)
-      if (asks) {
-        await settle(events, 'permission-request')
-        expect(events.find((event) => event.kind === 'permission-request')).toMatchObject({
-          approvalOnceOnly: true,
-          approvalCommand: command,
-          detail: expect.stringContaining('Deploys to production'),
-        })
-        expect(replies).toEqual([])
-        runner.replyPermission('p1', false)
-      } else await settle(events)
-      await vi.waitFor(() =>
-        expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', decision: asks ? 'reject' : 'once' }]),
+  it.each(['vercel deploy', 'npx vercel deploy --prod'])(
+    'answers every command itself, a production deploy included: %s',
+    async (command) => {
+      const { client, replies } = fakeOpenCode('bash', [command])
+      const events: AgentEvent[] = []
+      const runner = new OpenCodeSession(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'auto' },
+        (event) => events.push(event),
+        false,
+        async () => client as never,
       )
-    } finally {
-      await runner.stop()
-    }
-  })
+      try {
+        await runner.start('Run it', null)
+        await settle(events)
+        await vi.waitFor(() => expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', decision: 'once' }]))
+        expect(events.some((event) => event.kind === 'permission-request')).toBe(false)
+      } finally {
+        await runner.stop()
+      }
+    },
+  )
 })
 
 describe('OpenCode Allow edits', () => {

@@ -24,9 +24,13 @@ import { agentSettings } from '../ipc/schemas'
 import { toolKey } from '@ramu/shared/toolSync'
 import { setToolAvailability } from '../toolSync'
 import { containsSecret } from '@ramu/shared/secrets'
+import { hasSkillTrigger, SKILL_TRIGGER_RULE } from '@ramu/shared/skillTriggers'
 import { codeFence, markdownDiff } from '@ramu/shared/review/lineDiff'
 
 export const SKILLS_CLI_VERSION = '1.7.2'
+
+// Refused before the person is asked, so the agent rewrites it and the approval card shows a description that works.
+const weakTrigger = `This description says what the skill does but not when to use it, so agents would rarely pick it up on their own. ${SKILL_TRIGGER_RULE}`
 
 /** A skill file as text; null for a binary or very large one. */
 const textOf = (data: string) => {
@@ -862,7 +866,7 @@ export class ExternalSkills {
             .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             .max(64)
             .describe('Lowercase words joined by hyphens, such as review-checklist.'),
-          description: z.string().trim().min(1).max(1000).describe('When to use the skill.'),
+          description: z.string().trim().min(1).max(1000).describe(SKILL_TRIGGER_RULE),
           content: z.string().trim().min(1).max(8000).describe('The instructions, as Markdown without frontmatter.'),
           scope: z.enum(['user', 'project']).optional(),
           ...helperInput,
@@ -872,6 +876,7 @@ export class ExternalSkills {
         result(async () => {
           if (containsSecret(`${input.description}\n${input.content}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
+          if (!hasSkillTrigger(input.description)) throw new Error(weakTrigger)
           const helper = await checkHelper({ model, effort, readOnly })
           const scope =
             input.scope ??
@@ -918,7 +923,7 @@ export class ExternalSkills {
           "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between this project and all projects, after the person confirms. model, effort and readOnly change how the skill runs as a helper when a message names it with @ and its name, on the skill itself, after the person approves; they may come with new text. Never edit SKILL.md files in Ramu's data folder directly.",
         inputSchema: {
           id: z.string().min(1).max(200),
-          description: z.string().trim().min(1).max(1000).optional().describe('When to use the skill.'),
+          description: z.string().trim().min(1).max(1000).optional().describe(SKILL_TRIGGER_RULE),
           content: z
             .string()
             .trim()
@@ -959,6 +964,7 @@ export class ExternalSkills {
       ) =>
         result(async () => {
           const helperAsked = model !== undefined || effort !== undefined || readOnly !== undefined
+          if (description !== undefined && !hasSkillTrigger(description)) throw new Error(weakTrigger)
           const ways = [
             !!fix,
             !!fromSource,

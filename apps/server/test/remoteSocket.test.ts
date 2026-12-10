@@ -36,6 +36,8 @@ async function start(overrides: Partial<SocketHost> = {}, options = {}) {
       invoked.push(request)
       if (request.method === 'fail') return { ok: false, status: 400, error: 'nope' }
       if (request.method === 'viewer') return { ok: false, status: 403, error: 'viewer' }
+      if (request.method === 'gone')
+        return { ok: false, status: 400, error: "ENOENT: no such file or directory, stat '/a/b'", code: 'ENOENT' }
       if (request.method === 'slow') await new Promise((resolve) => setTimeout(resolve, 200))
       return { ok: true, value: request.method === 'echo' ? request.args : undefined }
     },
@@ -280,6 +282,11 @@ it('works end to end with the client runtime over a real socket, and learns a re
   expect(good.state).toBe('ready')
   await expect(good.invoke('echo', [1, undefined, 'x'])).resolves.toEqual([1, undefined, 'x'])
   await expect(good.invoke('fail', [])).rejects.toMatchObject({ message: 'nope', status: 400 })
+  // A system error's code reaches the client beside its message, so it can be worded plainly.
+  await expect(good.invoke('gone', [])).rejects.toMatchObject({
+    message: "ENOENT: no such file or directory, stat '/a/b'",
+    code: 'ENOENT',
+  })
   ;[...sinks][0]!.write(`data: ${JSON.stringify({ channel: 'background:changed', payload: {} })}\n\n`)
   for (let i = 0; i < 200 && !events.length; i++) await new Promise((resolve) => setTimeout(resolve, 10))
   expect(events).toEqual([['background:changed', {}]])
@@ -376,6 +383,29 @@ it('streams the skipped kinds only for the threads the client named, and everyth
   agent('any', 'question')
   await until(() => events(frames).length === 4)
   expect(events(frames).at(-1)).toContain('"question"')
+})
+
+it('filters an event written in another order, or with escaped text, as one written the usual way', async () => {
+  const { connect, sinks } = await start()
+  const { ws, frames, until } = connect()
+  await until(() => sinks.size === 1)
+  ws.send(
+    encodeSocketFrame({
+      t: 'subscribe',
+      id: 1,
+      channels: ['agent:event'],
+      keys: { 'agent:event': ['open "1"'] },
+      skip: { 'agent:event': ['text'] },
+    }),
+  )
+  await until(() => frames.some((f) => f.t === 'result' && f.id === 1))
+  push(sinks, 'agent:event', { sessionId: 'other', event: { at: 1, kind: 'text' } })
+  push(sinks, 'agent:event', { event: { kind: 'text' }, sessionId: 'other' })
+  push(sinks, 'agent:event', { sessionId: 'open "1"', event: { kind: 'text', text: 'named' } })
+  push(sinks, 'agent:event', { seq: 2, sessionId: 'other', event: { kind: 'state' } })
+  await until(() => events(frames).length === 2)
+  expect(events(frames)[0]).toContain('named')
+  expect(events(frames)[1]).toContain('"state"')
 })
 
 it('delivers every event until the client subscribes, then only what it asked for', async () => {

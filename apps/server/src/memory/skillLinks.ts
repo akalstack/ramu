@@ -1,15 +1,7 @@
-import { execFileSync } from 'node:child_process'
-import {
-  appendFileSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  symlinkSync,
-  unlinkSync,
-} from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { git } from '../workspace/git'
 
 const PREFIX = 'ramu-'
 
@@ -50,10 +42,11 @@ const same = (a: string, b: string) => (process.platform === 'win32' ? a.toLower
  * Makes `dir` hold exactly one link per skill folder in `source` (`ramu-<name>`), for providers that only scan a fixed skills
  * folder. Only names starting with `ramu-` whose target lies inside `root` (Ramu's export root) are ever created or removed.
  * A real file or folder, or a link pointing anywhere else, is skipped and reported. Links are removed with `unlink`, which
- * never follows them, and nothing is written through a `dir` that is itself a link.
+ * never follows them, and nothing is written through a `dir` that is itself a link. The links are in place when this
+ * returns, so a provider started next finds them; keeping them out of Git is {@link excludeSkillLinks}.
  */
 export function reconcileSkillLinks(
-  { dir, cwd }: SkillLinkTarget,
+  { dir }: SkillLinkTarget,
   source: string,
   root: string,
   warn: (message: string) => void = console.warn,
@@ -110,32 +103,38 @@ export function reconcileSkillLinks(
       skip(path, (error as Error).message)
     }
   }
-  if (result.created.length) excludeFromGit(cwd, dir)
   return result
 }
 
-/** Lists the Ramu links in `.git/info/exclude` (never `.gitignore`), so a project does not show them as untracked. */
-function excludeFromGit(cwd: string, dir: string) {
+/** Appends run one after another, so two chats linking the same folder at once still add its entry only once. */
+let excluding: Promise<void> = Promise.resolve()
+
+/**
+ * Lists the Ramu links in `.git/info/exclude` (never `.gitignore`), so a project does not show them as untracked. Runs
+ * Git without blocking the server, and never fails: outside a repository, or without Git, there is nothing to exclude.
+ */
+export function excludeSkillLinks({ dir, cwd }: SkillLinkTarget): Promise<void> {
+  excluding = excluding.then(() => addExclude(cwd, dir))
+  return excluding
+}
+
+async function addExclude(cwd: string, dir: string) {
   try {
-    const [prefix = '', path = ''] = execFileSync('git', ['rev-parse', '--show-prefix', '--git-path', 'info/exclude'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 5000,
-      windowsHide: true,
-    }).split('\n')
+    const [prefix = '', path = ''] = (
+      await git(cwd, ['rev-parse', '--show-prefix', '--git-path', 'info/exclude'], { timeoutMs: 5000 })
+    ).split('\n')
     if (!path) return
     const file = resolve(cwd, path),
       entry = `/${prefix}${relative(cwd, dir).split(sep).join('/')}/${PREFIX}*`
-    mkdirSync(dirname(file), { recursive: true })
+    await mkdir(dirname(file), { recursive: true })
     let text = ''
     try {
-      text = readFileSync(file, 'utf8')
+      text = await readFile(file, 'utf8')
     } catch {
       /* No exclude file yet. */
     }
     if (text.split(/\r?\n/).includes(entry)) return
-    appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}# Ramu managed skills\n${entry}\n`)
+    await appendFile(file, `${text && !text.endsWith('\n') ? '\n' : ''}# Ramu managed skills\n${entry}\n`)
   } catch {
     /* Not a git repository, or git is unavailable. */
   }

@@ -8,9 +8,11 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { MemoryService } from '../src/memory/memory'
 import { LearningService } from '../src/memory/learning'
+import type { AgentService } from '../src/agent'
 import { claudeLaunchOptions } from '../src/agent/claudeOptions'
 import { openCodeServerEnv } from '../src/providers/opencode'
 import { providerAdapter } from '../src/providers/adapters'
+import { hasSkillTrigger } from '@ramu/shared/skillTriggers'
 
 let db: Db, root: string, service: LearningService
 let workspace: Workspace
@@ -46,7 +48,14 @@ beforeEach(() => {
     "INSERT INTO projects(id,name,created_at) VALUES ('p','Project',1); INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES ('t','p','Task','current','idle',1)",
   )
   provider = 'codex'
-  const agents = { get: session, events: () => [], rowsOfKinds: () => [], analyze: vi.fn() }
+  const agents = {
+    get: session,
+    events: () => [],
+    eventCount: () => 0,
+    rowsOfKinds: () => [],
+    analyze: vi.fn(),
+    readPooled: (async () => []) as AgentService['readPooled'],
+  }
   const memory = new MemoryService(db, workspace, { analyze: agents.analyze, list: () => [] }, () => {})
   service = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
 })
@@ -54,6 +63,29 @@ afterEach(async () => {
   await service.settle()
   db.close()
   rmSync(root, { recursive: true, force: true })
+})
+
+it('keeps a skill limited to chat apps out of every other thread, and everywhere stays the default', async () => {
+  insert(skill('g', 'global-tip', null))
+  insert({ ...skill('h', 'home-scenes', null), channels: ['whatsapp'] })
+  const names = (channelId: string | null, projectId: string | null = null) =>
+    readdirSync(join(service.exportDir(projectId, 'codex', root, 'default', channelId)!, 'skills')).sort()
+  expect(names('whatsapp')).toEqual(['ramu-global-tip', 'ramu-home-scenes'])
+  expect(names('telegram')).toEqual(['ramu-global-tip'])
+  expect(names(null)).toEqual(['ramu-global-tip'])
+  expect(names(null, 'p')).toEqual(['ramu-global-tip'])
+  expect(service.catalog(null, 'whatsapp').map((entry) => entry.name)).toEqual(['global-tip', 'home-scenes'])
+  expect(service.helperSkill(NO_PROJECT, 'home-scenes')).toBeUndefined()
+  expect(service.helperSkill(NO_PROJECT, 'home-scenes', 'whatsapp')?.id).toBe('h')
+  // Used everywhere again: every thread's export carries it from the next change on.
+  service.setChannels('h', null)
+  await nextTick()
+  expect(names(null)).toEqual(['ramu-global-tip', 'ramu-home-scenes'])
+  service.setChannels('g', ['telegram'])
+  await nextTick()
+  expect(names('whatsapp')).toEqual(['ramu-home-scenes'])
+  expect(service.skills().find((entry) => entry.id === 'g')).toMatchObject({ channels: ['telegram'], revision: 2 })
+  expect(() => service.setChannels('g', [])).toThrow('Choose at least one chat app')
 })
 
 it('exports only active skills of the scope under ramu- names inside a Ramu-owned plugin folder', () => {
@@ -309,7 +341,14 @@ it('cleans a removed project’s links after a restart, and links whose export v
   await service.settle()
   // q's export disappears while Ramu is stopped.
   rmSync(qExport, { recursive: true, force: true })
-  const agents = { get: session, events: () => [], rowsOfKinds: () => [], analyze: vi.fn() }
+  const agents = {
+    get: session,
+    events: () => [],
+    eventCount: () => 0,
+    rowsOfKinds: () => [],
+    analyze: vi.fn(),
+    readPooled: (async () => []) as AgentService['readPooled'],
+  }
   const memory = new MemoryService(db, workspace, { analyze: agents.analyze, list: () => [] }, () => {})
   const restarted = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
   expect(readdirSync(join(qWork, '.cursor', 'skills'))).toEqual([])
@@ -317,3 +356,21 @@ it('cleans a removed project’s links after a restart, and links whose export v
   expect(readdirSync(join(pWork, '.cursor', 'skills'))).toEqual(['my-own'])
   await restarted.settle()
 })
+
+it.each(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const)(
+  'puts a skill learned while a %s thread runs where that provider reads it, with its "Use when" trigger',
+  async (name) => {
+    const cwd = join(root, 'work')
+    mkdirSync(cwd)
+    const exported = service.exportDir('p', name, cwd)!
+    const launch = providerAdapter(name).skillsLaunch!(exported, cwd)
+    const read = launch.plugins?.map((dir) => join(dir, 'skills')) ?? launch.configPaths ?? launch.linkDirs ?? []
+    expect(read).toHaveLength(1)
+    const description = 'Use when cutting a release or publishing the phone apps.'
+    service.write({ ...skill('r', 'release', 'p'), description })
+    await nextTick()
+    const text = readFileSync(join(read[0]!, 'ramu-release', 'SKILL.md'), 'utf8')
+    expect(text).toContain(`name: ramu-release\ndescription: ${JSON.stringify(description)}\n`)
+    expect(hasSkillTrigger(description)).toBe(true)
+  },
+)

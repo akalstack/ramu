@@ -20,6 +20,7 @@ import { checkedSkillHelper } from '../../memory/skillFiles'
 /** One directory per host, so its popular list is fetched once a day. */
 const skillDirectory = new SkillDirectory()
 import type { RegisterHandlers } from '../types'
+import { chatPlaces } from '../../connectors/channels/chatPlaces'
 
 /** Memories, learned skills and the skill catalog. */
 export const registerMemoryHandlers: RegisterHandlers = ({
@@ -29,6 +30,7 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   managedSkills,
   externalSkills,
   agents,
+  channels,
 }) => ({
   'skills.importable': { args: z.tuple([]), run: () => importableSkills() },
   'skills.availability': { args: z.tuple([]), run: () => need(externalSkills).availability() },
@@ -117,6 +119,15 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   'skills.setProviders': {
     args: z.tuple([id, z.array(providerId).min(1).max(5)]),
     run: (skillId: string, providers: AgentProvider[]) => need(learning).setProviders(skillId, providers),
+  },
+  'skills.setChannels': {
+    args: z.tuple([id, z.array(id).min(1).max(100).nullable()]),
+    run: (skillId: string, channelIds: string[] | null) => {
+      const linked = chatPlaces(channels)
+      if (linked && channelIds?.some((channelId) => !linked.includes(channelId)))
+        throw new Error('That chat app is no longer linked on this host.')
+      need(learning).setChannels(skillId, channelIds)
+    },
   },
   'skills.setHelper': {
     args: z.tuple([

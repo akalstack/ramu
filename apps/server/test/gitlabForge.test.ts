@@ -17,6 +17,8 @@ import {
   setThreadStatus,
   updatePullRequest,
   withdrawReview,
+  withViewerReview,
+  submitReview,
   gitlabApi,
   gitlabMergeOptions,
   gitlabMergeability,
@@ -934,4 +936,85 @@ it('lists active people, labels and milestones, keeps the author off reviewers, 
   } finally {
     fake.done()
   }
+})
+
+const readMergeRequestAnswer = (path: string) =>
+  path === '/merge_requests/4' ? json({ iid: 4, sha: 'abc', title: 'Add search', diff_refs: null }) : undefined
+
+it('requests changes through GitLab’s GraphQL API, and says when the server is too old for it', async () => {
+  let known = true
+  const fake = fakeGitlab((method, path) => {
+    if (path === 'https://gitlab.com/api/graphql')
+      return known
+        ? json({ data: { mergeRequestRequestChanges: { errors: [] } } })
+        : json({ errors: [{ message: "Field 'mergeRequestRequestChanges' doesn't exist on type 'Mutation'" }] })
+    return readMergeRequestAnswer(path)
+  })
+  try {
+    await submitReview(fake.dir, mrUrl, { verdict: 'request-changes', body: 'Needs tests', comments: [] })
+    expect(fake.calls.slice(-2)).toEqual([
+      ['POST', '/merge_requests/4/notes', { body: 'Needs tests' }],
+      [
+        'POST',
+        'https://gitlab.com/api/graphql',
+        {
+          query: expect.stringContaining('mergeRequestRequestChanges(input: { projectPath: $projectPath, iid: $iid })'),
+          variables: { projectPath: 'a/b', iid: '4' },
+        },
+      ],
+    ])
+    known = false
+    await expect(submitReview(fake.dir, mrUrl, { verdict: 'request-changes', body: '', comments: [] })).rejects.toThrow(
+      'no “request changes”',
+    )
+    const before = fake.calls.length
+    await expect(submitReview(fake.dir, mrUrl, { verdict: 'reject', body: 'No', comments: [] })).rejects.toThrow(
+      'GitLab has no “reject” vote.',
+    )
+    expect(fake.calls).toHaveLength(before)
+  } finally {
+    fake.done()
+  }
+})
+
+it('takes back the account’s standing change request rather than an approval', async () => {
+  const fake = fakeGitlab((method, path) => {
+    if (path === '/user') return json({ id: 7, username: 'me' })
+    if (path === '/merge_requests/4/reviewers')
+      return json([
+        { user: { username: 'bo' }, state: 'approved' },
+        { user: { username: 'Me' }, state: 'requested_changes' },
+      ])
+    if (path === 'https://gitlab.com/api/graphql')
+      return json({ data: { mergeRequestDestroyRequestedChanges: { errors: [] } } })
+    return undefined
+  })
+  try {
+    await withdrawReview(fake.dir, mrUrl)
+    expect(fake.calls.at(-1)).toMatchObject([
+      'POST',
+      'https://gitlab.com/api/graphql',
+      { query: expect.stringContaining('mergeRequestDestroyRequestedChanges') },
+    ])
+    expect(fake.calls.some((call) => call[1].endsWith('/unapprove'))).toBe(false)
+  } finally {
+    fake.done()
+  }
+})
+
+it('reports the viewer’s own approval or change request from who gave them', () => {
+  const row = parseListMergeRequest(
+    { iid: 4, title: 'x', state: 'opened', source_branch: 's', target_branch: 'main', web_url: mrUrl } as never,
+    'me',
+  )
+  expect(withViewerReview({ ...row, approvedBy: ['Me'] }, 'me').viewerReview).toEqual({
+    verdict: 'approve',
+    current: true,
+  })
+  expect(withViewerReview({ ...row, approvedBy: ['me'], changesRequestedBy: ['me'] }, 'me').viewerReview).toEqual({
+    verdict: 'request-changes',
+    current: true,
+  })
+  expect(withViewerReview({ ...row, approvedBy: ['bo'] }, 'me').viewerReview).toBeUndefined()
+  expect(withViewerReview({ ...row, approvedBy: ['me'] }, null).viewerReview).toBeUndefined()
 })

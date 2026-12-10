@@ -45,7 +45,7 @@ const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]
 const ALIASES: Record<string, string> = {
   memory: 'remember recall preferences knowledge notes',
   skill: 'procedure workflow learn reusable',
-  routine: 'calendar recurring reminder cron',
+  routine: 'calendar recurring reminder cron wait when until deadline notify',
   review: 'diff feedback discussion',
   advisor: 'advice consult opinion',
   resources: 'memory cpu processor ram load room slow busy idle stop free kill process server usage',

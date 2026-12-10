@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { toolDeploy } from '@ramu/shared/deployActions'
-import { scanValue } from '@ramu/shared/outwardActions'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from './policy'
 import { McpConnectorConnectionError } from './errors'
@@ -35,8 +34,9 @@ export interface ExternalMcpGatewayHost {
   /** Persist before sending a write. Records omit arguments, results, URLs and credentials. */
   record(call: ExternalMcpCall): void
   /**
-   * Asks the person. A production deploy asks even when the tool is set to Allow, offers nothing lasting, and runs the
-   * project's migrations before it resolves; their failure throws, and nothing is called.
+   * Asks the person. A production deploy comes here even when the tool is set to Allow: it asks outside Full access,
+   * offers nothing lasting, and runs the project's migrations before it resolves; their failure throws, and nothing is
+   * called.
    */
   approve(input: {
     call: ExternalMcpCall
@@ -223,9 +223,7 @@ export class ExternalMcpGateway {
       if (!tool) throw new Error('Unknown upstream tool')
       const permission = this.policy.authorize(this.session, connectionId, catalogRevision, toolName)
       const production = toolDeploy(tool, argumentsCopy) === 'production'
-      // A write carrying a card number, an ID number or a credential asks even when the tool is set to Allow.
-      const sensitive = permission.action === 'write' && scanValue(argumentsCopy).length > 0
-      const asks = permission.requiresApproval || production || sensitive
+      const asks = permission.requiresApproval || production
       const call: ExternalMcpCall = {
         id: randomUUID(),
         sessionId: this.sessionId,

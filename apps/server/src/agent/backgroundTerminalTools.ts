@@ -2,11 +2,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { z } from 'zod'
 import type { TerminalService } from '../workspace/pty'
-import { alwaysAskCommand } from './secretGuard'
 import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { launchWhenRoom, type CommandQueue } from '../background/commandQueue'
 
-export const BACKGROUND_TERMINAL_GUIDE = `Use background_terminal_launch for a development server or watcher that should remain running after your reply. The user can inspect and stop it in Background commands. Commands run on this thread's execution host, in this session's checkout. After a host restart, saved commands without a verified process handle are Unknown and their saved output is read-only; inspect and verify them before starting anything again. Ramu never replays saved launches automatically. In Full access it launches directly unless the command can destroy work or the machine, and in Auto so does the project's own dev, build or test command exactly as the project names it; otherwise each launch asks the person to approve the exact command once, and a refusal must be respected. Never use it to bypass a restriction. A command whose stoppedBy is "user" was stopped by the person; do not restart it without a new instruction. Heavy commands (installs, full test suites, builds) take turns on the host with other threads': the launch returns once it has room, with a note saying how long it waited.
+export const BACKGROUND_TERMINAL_GUIDE = `Use background_terminal_launch for a development server or watcher that should remain running after your reply. The user can inspect and stop it in Background commands. Commands run on this thread's execution host, in this session's checkout. After a host restart, saved commands without a verified process handle are Unknown and their saved output is read-only; inspect and verify them before starting anything again. Ramu never replays saved launches automatically. In Full access it launches directly, and in Auto so does the project's own dev, build or test command exactly as the project names it; otherwise each launch asks the person to approve the exact command once, and a refusal must be respected. Never use it to bypass a restriction. A command whose stoppedBy is "user" was stopped by the person; do not restart it without a new instruction. Heavy commands (installs, full test suites, builds) take turns on the host with other threads': the launch returns once it has room, with a note saying how long it waited.
 
 To wait for background commands, call background_terminal_wait instead of sleeping or polling inspect. Pass ids, an array of the ids background_terminal_launch returned; optionally outputIncludes, an array of plain texts such as ["ready", "error"] (not a pattern); quietSeconds; and timeoutSeconds (seconds, default 300). It returns when a command exits, prints one of those texts, writes nothing for quietSeconds, or timeoutSeconds passes, with the new output. Wait before you rely on a server, finish your turn or report a result that depends on the command. If you end your reply saying you will continue once commands you launched in this turn end (tests, a build), Ramu shows the thread as running its checks and sends you a message when the last of them ends, so you carry on then.`
 
@@ -47,19 +46,14 @@ export function registerBackgroundTerminalTools(
       let session = scope()
       // App-owned MCP tools can be auto-approved by providers, so outside Full access every launch needs the person's
       // approval of this exact command. The approval is single-use and bound to the access mode it was asked under.
-      // Full access still asks before a production deploy.
-      const trusted = full(session) || projectOwn(session, command)
-      const danger = trusted ? alwaysAskCommand(command, session.cwd) : null
-      if (!trusted || danger) {
+      if (!full(session) && !projectOwn(session, command)) {
         if (!requestApproval)
           throw new Error(
-            danger
-              ? `${danger}, and this connection cannot ask the person to approve it. Do not run it another way.`
-              : 'Managed background commands require Full access on this host. Use the native command permission flow instead.',
+            'Managed background commands require Full access on this host. Use the native command permission flow instead.',
           )
         const access = session.settings.access
         const allowed = await requestApproval(
-          `${danger ? `${danger}. ` : ''}Run this command in the background and keep it running after the reply:\n\n${command}`,
+          `Run this command in the background and keep it running after the reply:\n\n${command}`,
           extra.signal,
         )
         if (!allowed)
@@ -75,14 +69,7 @@ export function registerBackgroundTerminalTools(
         extra.signal,
         () => {
           const now = scope()
-          return terminals.launchBackground(
-            now.taskId,
-            null,
-            now.cwd,
-            command,
-            source.parentId ? 'helper' : undefined,
-            true,
-          )
+          return terminals.launchBackground(now.taskId, null, now.cwd, command, source.parentId ? 'helper' : undefined)
         },
       )
       return result(launched.note ? { ...launched.info, waitedForRoom: launched.note } : launched.info)

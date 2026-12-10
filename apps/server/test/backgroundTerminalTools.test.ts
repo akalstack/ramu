@@ -293,20 +293,6 @@ it.skipIf(process.platform === 'win32')(
   },
 )
 
-it('still asks before a production deploy in Full access, and refuses when it cannot ask', async () => {
-  const details: string[] = []
-  const { call } = await setup('full', async (detail) => {
-    details.push(detail)
-    return false
-  })
-  const declined = await call('background_terminal_launch', { command: 'npx vercel deploy --prod' })
-  expect(declined.isError).toBe(true)
-  expect(details).toEqual([expect.stringContaining('Deploys to production')])
-  const unasked = await (await setup('full')).call('background_terminal_launch', { command: 'vercel deploy --prod' })
-  expect(unasked.isError).toBe(true)
-  expect(unasked.content).toEqual([expect.objectContaining({ text: expect.stringContaining('production') })])
-})
-
 it('starts the project’s own dev command without asking in Auto, and asks for anything else or in Allow edits', async () => {
   const asked: string[] = []
   const approve = async (detail: string) => {

@@ -765,3 +765,28 @@ it('offers the workspace’s members after those who took part, and asks one who
     fake.done()
   }
 })
+
+it('reports the viewer’s own approval or change request, so the page can offer to take it back', () => {
+  const bo = { uuid: '{bo}', nickname: 'bo' }
+  expect(parseListPullRequest(listRow, bo).viewerReview).toEqual({ verdict: 'approve', current: true })
+  const changes = parseListPullRequest(
+    { ...listRow, participants: [{ role: 'REVIEWER', approved: false, state: 'changes_requested', user: bo }] },
+    bo,
+  )
+  expect(changes.viewerReview).toEqual({ verdict: 'request-changes', current: true })
+  expect(parseListPullRequest(listRow, { uuid: '{ana}' }).viewerReview).toBeUndefined()
+})
+
+it('requests changes as its own status, and refuses a vote only Azure DevOps has before anything posts', async () => {
+  const fake = fakeBitbucket(() => undefined)
+  try {
+    await submitReview(fake.dir, prUrl, { verdict: 'request-changes', body: '', comments: [] })
+    expect(fake.calls).toEqual([['POST', '/pullrequests/3/request-changes', undefined]])
+    await expect(submitReview(fake.dir, prUrl, { verdict: 'reject', body: 'No', comments: [] })).rejects.toThrow(
+      'Bitbucket has no “reject” vote.',
+    )
+    expect(fake.calls).toHaveLength(1)
+  } finally {
+    fake.done()
+  }
+})

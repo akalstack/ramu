@@ -159,7 +159,7 @@ export function buildSetupSnapshot(input: SetupInputs): AgentSetupSnapshot {
         name: rule.name,
         state: 'omitted',
         reason:
-          'Not sent: these rules are over the size this runtime can receive. Shorten or turn off a rule in Settings → Rules and environment.',
+          'Not sent: these rules are over the size this runtime can receive. Shorten or turn off a rule in Settings → Permissions.',
       })
       continue
     }

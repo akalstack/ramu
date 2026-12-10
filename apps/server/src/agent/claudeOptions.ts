@@ -47,6 +47,11 @@ export interface ClaudeLaunch {
   preferences: (() => AppPreferences) | undefined
   /** Sub-agent hooks, set for main chats only. */
   hooks: Options['hooks'] | undefined
+  /**
+   * Keep the prompt cache for an hour instead of five minutes: for a thread that starts threads or waits on follow-ups,
+   * whose next turn comes when their reports arrive, long after a five-minute cache has gone and must be written again.
+   */
+  longCache?: boolean
 }
 
 /** The SDK options for a chat's long-lived Claude query, always rooted in the session's binding cwd. */
@@ -59,6 +64,7 @@ export function claudeLaunchOptions({
   resume,
   preferences,
   hooks,
+  longCache,
 }: ClaudeLaunch): Options {
   const env = providerEnvironment(
     'claude-code',
@@ -66,6 +72,7 @@ export function claudeLaunchOptions({
     s.settings.accountId ?? 'default',
     s.cwd,
   )
+  if (longCache) env.ENABLE_PROMPT_CACHING_1H = '1'
   const plugins = connection?.skillsDir
     ? (providerAdapter('claude-code').skillsLaunch?.(connection.skillsDir).plugins ?? [])
     : []

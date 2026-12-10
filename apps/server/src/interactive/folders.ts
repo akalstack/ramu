@@ -1,19 +1,11 @@
-import { execFileSync } from 'node:child_process'
-import {
-  cpSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-  type Dirent,
-} from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { access, cp, lstat, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { promisify } from 'node:util'
 import { ARTIFACT_MAX_SERVED, type InteractiveFile } from '@ramu/shared/interactive'
+import { KeyedLock } from '../ipc/keyedLock'
 
 /** What a build may serve, as files; a bundler's output is a handful. */
 const MAX_SERVED_FILES = 60
@@ -39,6 +31,12 @@ export type VersionSource = { staged: string } | { files: InteractiveFile[]; res
  * what they built.
  */
 export class ArtifactFolders {
+  /**
+   * One operation at a time per folder, so a commit, a copy taken from it and its removal run in the order they were
+   * asked for, never interleaved.
+   */
+  private readonly lock = new KeyedLock()
+
   constructor(readonly root: string) {}
 
   path(id: string): string {
@@ -50,22 +48,77 @@ export class ArtifactFolders {
    * Copies a folder's sources and build, without its packages, so what was previewed is what a version commits even
    * when the thread keeps editing.
    */
-  stage(folder: string, previewId: string): string {
-    if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`${folder} is not a folder.`)
-    const target = this.staging(previewId)
+  stage(folder: string, previewId: string): Promise<string> {
+    return this.lock.run(resolve(folder), () => this.copyOut(folder, previewId))
+  }
+
+  /** Writes files sent inline into a staged folder, so they are served and committed like a thread's own folder. */
+  async stageFiles(files: InteractiveFile[], previewId: string): Promise<string> {
+    const target = await this.staging(previewId)
+    await writeFiles(target, files)
+    return target
+  }
+
+  /** The staged copy a preview made, while it is kept. */
+  staged(previewId: string): string | null {
+    if (!ID.test(previewId)) return null
+    const path = join(this.root, STAGING, previewId)
+    // eslint-disable-next-line no-restricted-syntax -- one stat, inside the publication's SQLite transaction, which cannot await
+    return existsSync(path) ? path : null
+  }
+
+  /** Writes a version's sources into the artifact's folder and commits them; returns the commit. */
+  commit(id: string, version: number, source: VersionSource, message: string): Promise<string> {
+    const folder = this.path(id)
+    return this.lock.run(folder, async () => {
+      await this.ensure(folder)
+      await clear(folder)
+      if ('staged' in source) await cp(source.staged, folder, { recursive: true })
+      else if (source.restore && (await this.hasTag(folder, `v${source.restore}`))) {
+        // An older version comes back whole, sources and build, not only what it served.
+        await git(folder, 'read-tree', '--reset', `v${source.restore}`)
+        await git(folder, 'checkout-index', '--all', '--force')
+      } else await writeFiles(folder, source.files)
+      for (const args of commitSteps(version, message)) await git(folder, ...args)
+      return (await git(folder, 'rev-parse', 'HEAD')).trim()
+    })
+  }
+
+  /** Duplicate starts another artifact from this one's current files, with a history of its own. */
+  async copy(from: string, to: string, message: string): Promise<string | null> {
+    const source = this.path(from)
+    const staged = await this.lock.run(source, async () =>
+      (await exists(join(source, '.git'))) ? this.copyOut(source, to) : null,
+    )
+    if (!staged) return null
+    try {
+      return await this.commit(to, 1, { staged }, message)
+    } finally {
+      await rm(staged, { recursive: true, force: true })
+    }
+  }
+
+  remove(id: string): Promise<void> {
+    const folder = this.path(id)
+    return this.lock.run(folder, () => rm(folder, { recursive: true, force: true }))
+  }
+
+  private async copyOut(folder: string, previewId: string): Promise<string> {
+    if (!(await stat(folder).catch(() => null))?.isDirectory()) throw new Error(`${folder} is not a folder.`)
+    const target = await this.staging(previewId)
     let files = 0,
       bytes = 0
-    cpSync(folder, target, {
+    await cp(folder, target, {
       recursive: true,
       dereference: false,
-      filter: (source) => {
+      filter: async (source) => {
         if (SKIPPED.has(source.slice(source.lastIndexOf(sep) + 1))) return false
         // A link could point anywhere on the host, so only real files and folders are copied.
-        const stat = lstatSync(source)
-        if (stat.isSymbolicLink()) return false
-        if (stat.isFile()) {
+        const entry = await lstat(source)
+        if (entry.isSymbolicLink()) return false
+        if (entry.isFile()) {
           files++
-          bytes += stat.size
+          bytes += entry.size
         }
         if (files > MAX_SOURCE_FILES || bytes > MAX_SOURCE_BYTES)
           throw new Error(
@@ -77,78 +130,31 @@ export class ArtifactFolders {
     return target
   }
 
-  /** Writes files sent inline into a staged folder, so they are served and committed like a thread's own folder. */
-  stageFiles(files: InteractiveFile[], previewId: string): string {
-    const target = this.staging(previewId)
-    writeFiles(target, files)
-    return target
-  }
-
-  /** The staged copy a preview made, while it is kept. */
-  staged(previewId: string): string | null {
-    if (!ID.test(previewId)) return null
-    const path = join(this.root, STAGING, previewId)
-    return existsSync(path) ? path : null
-  }
-
-  /** Writes a version's sources into the artifact's folder and commits them; returns the commit. */
-  commit(id: string, version: number, source: VersionSource, message: string): string {
-    const folder = this.path(id)
-    this.ensure(folder)
-    clear(folder)
-    if ('staged' in source) cpSync(source.staged, folder, { recursive: true })
-    else if (source.restore && this.hasTag(folder, `v${source.restore}`)) {
-      // An older version comes back whole, sources and build, not only what it served.
-      git(folder, 'read-tree', '--reset', `v${source.restore}`)
-      git(folder, 'checkout-index', '--all', '--force')
-    } else writeFiles(folder, source.files)
-    git(folder, 'add', '--all')
-    git(folder, 'commit', '--quiet', '--allow-empty', '--no-verify', '-m', message.slice(0, 300) || `v${version}`)
-    git(folder, 'tag', '--force', `v${version}`)
-    return git(folder, 'rev-parse', 'HEAD').trim()
-  }
-
-  /** Duplicate starts another artifact from this one's current files, with a history of its own. */
-  copy(from: string, to: string, message: string): string | null {
-    const source = this.path(from)
-    if (!existsSync(join(source, '.git'))) return null
-    const staged = this.stage(source, to)
-    try {
-      return this.commit(to, 1, { staged }, message)
-    } finally {
-      rmSync(staged, { recursive: true, force: true })
-    }
-  }
-
-  remove(id: string) {
-    rmSync(this.path(id), { recursive: true, force: true })
-  }
-
-  private staging(previewId: string): string {
+  private async staging(previewId: string): Promise<string> {
     if (!ID.test(previewId)) throw new Error('Invalid preview id')
     const staging = join(this.root, STAGING)
-    mkdirSync(staging, { recursive: true })
-    for (const entry of readdirSync(staging))
-      if (statSync(join(staging, entry)).mtimeMs < Date.now() - STAGED_FOR)
-        rmSync(join(staging, entry), { recursive: true, force: true })
+    await mkdir(staging, { recursive: true })
+    for (const entry of await readdir(staging)) {
+      const at = await stat(join(staging, entry)).catch(() => null)
+      if (at && at.mtimeMs < Date.now() - STAGED_FOR) await rm(join(staging, entry), { recursive: true, force: true })
+    }
     const target = join(staging, previewId)
-    rmSync(target, { recursive: true, force: true })
-    mkdirSync(target, { recursive: true })
+    await rm(target, { recursive: true, force: true })
+    await mkdir(target, { recursive: true })
     return target
   }
 
-  private ensure(folder: string) {
-    if (existsSync(join(folder, '.git'))) return
-    mkdirSync(folder, { recursive: true })
-    git(folder, 'init', '--quiet', '--initial-branch=main')
-    // A thread that builds here installs packages beside the sources; they are rebuilt, never committed.
-    writeFileSync(join(folder, '.git', 'info', 'exclude'), 'node_modules/\n')
+  private async ensure(folder: string) {
+    if (await exists(join(folder, '.git'))) return
+    await mkdir(folder, { recursive: true })
+    await git(folder, 'init', '--quiet', '--initial-branch=main')
+    await writeFile(join(folder, '.git', 'info', 'exclude'), EXCLUDE)
   }
 
-  private hasTag(folder: string, tag: string): boolean {
-    if (!existsSync(join(folder, '.git'))) return false
+  private async hasTag(folder: string, tag: string): Promise<boolean> {
+    if (!(await exists(join(folder, '.git')))) return false
     try {
-      git(folder, 'rev-parse', '--verify', '--quiet', `refs/tags/${tag}`)
+      await git(folder, 'rev-parse', '--verify', '--quiet', `refs/tags/${tag}`)
       return true
     } catch {
       return false
@@ -161,18 +167,23 @@ export class ArtifactFolders {
  * Ramu runs no build; a folder whose build has not run says which command to run. Its `ramu.json`, which declares
  * what the page may use, comes along from the folder's top.
  */
-export function servedFiles(folder: string): InteractiveFile[] {
+export async function servedFiles(folder: string): Promise<InteractiveFile[]> {
   const manifest = join(folder, 'package.json')
   let output = '.'
-  if (existsSync(manifest)) {
+  if (await exists(manifest)) {
     let scripts: Record<string, unknown> | undefined
     try {
-      scripts = (JSON.parse(readFileSync(manifest, 'utf8')) as { scripts?: Record<string, unknown> }).scripts
+      scripts = (JSON.parse(await readFile(manifest, 'utf8')) as { scripts?: Record<string, unknown> }).scripts
     } catch {
       throw new Error(`${folder}/package.json is not valid JSON.`)
     }
     if (typeof scripts?.build === 'string') {
-      const built = OUTPUT_DIRS.find((dir) => existsSync(join(folder, dir, 'index.html')))
+      let built: string | undefined
+      for (const dir of OUTPUT_DIRS)
+        if (await exists(join(folder, dir, 'index.html'))) {
+          built = dir
+          break
+        }
       if (!built)
         throw new Error(
           `${folder} has a build script but no dist/index.html. Run its build (such as npm run build) there, then preview it again.`,
@@ -181,12 +192,12 @@ export function servedFiles(folder: string): InteractiveFile[] {
     }
   }
   const root = join(folder, output)
-  if (!existsSync(join(root, 'index.html')))
+  if (!(await exists(join(root, 'index.html'))))
     throw new Error(`${folder} has no index.html. Put the page's entry there, or build it into dist/.`)
   const files: InteractiveFile[] = []
   let bytes = 0
-  const add = (path: string, name: string) => {
-    const content = readFileSync(path)
+  const add = async (path: string, name: string) => {
+    const content = await readFile(path)
     bytes += content.length
     if (bytes > ARTIFACT_MAX_SERVED)
       throw new Error(
@@ -200,8 +211,8 @@ export function servedFiles(folder: string): InteractiveFile[] {
     if (files.length > MAX_SERVED_FILES)
       throw new Error(`What ${folder} serves has more than ${MAX_SERVED_FILES} files. Build it into fewer files.`)
   }
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }) as Dirent[]) {
+  const walk = async (dir: string) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (SKIPPED.has(entry.name) || entry.name.startsWith('.')) continue
       const path = join(dir, entry.name)
       // A static folder's own build directories and package files are sources, not what it serves.
@@ -211,15 +222,16 @@ export function servedFiles(folder: string): InteractiveFile[] {
         (OUTPUT_DIRS.includes(entry.name) || /^(package(-lock)?\.json|README\.md|ramu\.json)$/.test(entry.name))
       )
         continue
-      if (entry.isDirectory()) walk(path)
-      else if (entry.isFile() && !entry.name.endsWith('.map')) add(path, relative(root, path).split(sep).join('/'))
+      if (entry.isDirectory()) await walk(path)
+      else if (entry.isFile() && !entry.name.endsWith('.map'))
+        await add(path, relative(root, path).split(sep).join('/'))
     }
   }
-  walk(root)
+  await walk(root)
   // index.html first, so a version's file list starts with what it serves.
   files.sort((a, b) => Number(b.path === 'index.html') - Number(a.path === 'index.html'))
-  if (existsSync(join(folder, 'ramu.json')) && !files.some((file) => file.path === 'ramu.json'))
-    add(join(folder, 'ramu.json'), 'ramu.json')
+  if ((await exists(join(folder, 'ramu.json'))) && !files.some((file) => file.path === 'ramu.json'))
+    await add(join(folder, 'ramu.json'), 'ramu.json')
   return files
 }
 
@@ -375,23 +387,48 @@ export function servedDocument(files: InteractiveFile[]): string {
 const ASSET_RUNTIME = `(()=>{const d=JSON.parse(document.getElementById('ramu-assets').textContent),t=TYPES,m={};Object.defineProperty(window,'ramuAsset',{value:p=>{if(m[p])return m[p];const s=atob(d[p]),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return m[p]=URL.createObjectURL(new Blob([a],{type:t[p]||'application/octet-stream'}))}})})()`
 
 /** The files a version keeps, written into a folder; paths stay inside it. */
-function writeFiles(folder: string, files: InteractiveFile[]) {
+async function writeFiles(folder: string, files: InteractiveFile[]) {
   for (const file of files) {
-    const target = resolve(folder, file.path)
-    const inside = relative(folder, target)
-    if (!inside || inside.startsWith('..') || inside.startsWith(sep) || file.path.startsWith('/'))
-      throw new Error(`Invalid file path ${JSON.stringify(file.path)}. Use relative paths like "src/app.js".`)
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, Buffer.from(file.content, file.encoding === 'base64' ? 'base64' : 'utf8'))
+    const target = inside(folder, file)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, bytesOf(file))
   }
 }
 
+function inside(folder: string, file: InteractiveFile): string {
+  const target = resolve(folder, file.path)
+  const path = relative(folder, target)
+  if (!path || path.startsWith('..') || path.startsWith(sep) || file.path.startsWith('/'))
+    throw new Error(`Invalid file path ${JSON.stringify(file.path)}. Use relative paths like "src/app.js".`)
+  return target
+}
+
+const bytesOf = (file: InteractiveFile) => Buffer.from(file.content, file.encoding === 'base64' ? 'base64' : 'utf8')
+
+/* eslint-disable no-restricted-syntax -- a one-off step of the database upgrade, inside its transaction and before any
+   request is served, so it stays synchronous */
 /**
  * Gives every kept artifact its folder once, with its current version committed from what that version keeps, so a
  * thread can build the next one there. One that cannot be written gets its folder with its next version instead.
  */
 export function commitArtifactFolders(db: DatabaseSync, root: string) {
   const folders = new ArtifactFolders(root)
+  const commit = (folder: string, version: number, files: InteractiveFile[], message: string) => {
+    if (!existsSync(join(folder, '.git'))) {
+      mkdirSync(folder, { recursive: true })
+      gitSync(folder, 'init', '--quiet', '--initial-branch=main')
+      writeFileSync(join(folder, '.git', 'info', 'exclude'), EXCLUDE)
+    }
+    for (const entry of readdirSync(folder))
+      if (!SKIPPED.has(entry)) rmSync(join(folder, entry), { recursive: true, force: true })
+    for (const file of files) {
+      const target = inside(folder, file)
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, bytesOf(file))
+    }
+    for (const args of commitSteps(version, message)) gitSync(folder, ...args)
+    return gitSync(folder, 'rev-parse', 'HEAD').trim()
+  }
   const rows = db
     .prepare(
       'SELECT v.artifact_id AS id, v.reference, v.html, v.files FROM artifacts a JOIN artifact_versions v ON v.artifact_id=a.id AND v.version=a.current_version',
@@ -402,40 +439,70 @@ export function commitArtifactFolders(db: DatabaseSync, root: string) {
     const reference = JSON.parse(row.reference) as { version: number; title: string; changes?: string }
     const files = row.files ? (JSON.parse(row.files) as InteractiveFile[]) : [{ path: 'index.html', content: row.html }]
     try {
-      const commit = folders.commit(row.id, reference.version, { files }, reference.changes ?? reference.title)
-      update.run(JSON.stringify({ ...reference, commit }), row.id, reference.version)
+      const hash = commit(folders.path(row.id), reference.version, files, reference.changes ?? reference.title)
+      update.run(JSON.stringify({ ...reference, commit: hash }), row.id, reference.version)
     } catch {
-      folders.remove(row.id)
+      rmSync(folders.path(row.id), { recursive: true, force: true })
     }
   }
 }
 
-function clear(folder: string) {
-  for (const entry of readdirSync(folder))
-    if (!SKIPPED.has(entry)) rmSync(join(folder, entry), { recursive: true, force: true })
+function gitSync(folder: string, ...args: string[]): string {
+  return execFileSync('git', gitArgs(folder, args), {
+    encoding: 'utf8',
+    timeout: 30_000,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: GIT_ENV,
+  })
+}
+/* eslint-enable no-restricted-syntax */
+
+async function clear(folder: string) {
+  for (const entry of await readdir(folder))
+    if (!SKIPPED.has(entry)) await rm(join(folder, entry), { recursive: true, force: true })
 }
 
-/** Commits carry Ramu's name and skip the person's hooks and signing, which would stall or fail an unattended write. */
-function git(folder: string, ...args: string[]): string {
-  return execFileSync(
-    'git',
-    [
-      '-C',
-      folder,
-      '-c',
-      'user.name=Ramu',
-      '-c',
-      'user.email=artifacts@ramu.invalid',
-      '-c',
-      'commit.gpgsign=false',
-      '-c',
-      'tag.gpgsign=false',
-      '-c',
-      'core.hooksPath=/dev/null',
-      ...args,
-    ],
-    { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'], env: GIT_ENV },
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
   )
+
+/** A thread that builds here installs packages beside the sources; they are rebuilt, never committed. */
+const EXCLUDE = 'node_modules/\n'
+
+const commitSteps = (version: number, message: string) => [
+  ['add', '--all'],
+  ['commit', '--quiet', '--allow-empty', '--no-verify', '-m', message.slice(0, 300) || `v${version}`],
+  ['tag', '--force', `v${version}`],
+]
+
+/** Commits carry Ramu's name and skip the person's hooks and signing, which would stall or fail an unattended write. */
+const gitArgs = (folder: string, args: string[]) => [
+  '-C',
+  folder,
+  '-c',
+  'user.name=Ramu',
+  '-c',
+  'user.email=artifacts@ramu.invalid',
+  '-c',
+  'commit.gpgsign=false',
+  '-c',
+  'tag.gpgsign=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+  ...args,
+]
+
+const execFileAsync = promisify(execFile)
+
+async function git(folder: string, ...args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', gitArgs(folder, args), {
+    encoding: 'utf8',
+    timeout: 30_000,
+    env: GIT_ENV,
+  })
+  return stdout
 }
 
 /** Without a thread's own Git variables, which would point these commands at its repository instead. */

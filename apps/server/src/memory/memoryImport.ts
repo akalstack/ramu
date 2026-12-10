@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { access, lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -40,6 +40,12 @@ interface Found {
 
 type Env = Record<string, string | undefined>
 
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
 const expandHome = (path: string, home: string) => (/^~(?=$|[\\/])/.test(path) ? join(home, path.slice(1)) : path)
 
 /** Where each tool keeps its data unless it was told otherwise. */
@@ -66,32 +72,37 @@ function places(env: Env, home: string, platform: NodeJS.Platform) {
 }
 
 /** The folders in `dir`, a link to a folder included: agents often link one skill into several of their folders. */
-const folders = (dir: string) => {
+const folders = async (dir: string) => {
+  let entries
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  const kept = await Promise.all(
+    entries.map(async (entry) => {
       if (entry.name === '.git') return false
       if (entry.isDirectory()) return true
       if (!entry.isSymbolicLink()) return false
       try {
-        return statSync(join(dir, entry.name)).isDirectory()
+        return (await stat(join(dir, entry.name))).isDirectory()
       } catch {
         return false
       }
-    })
-  } catch {
-    return []
-  }
+    }),
+  )
+  return entries.filter((_, index) => kept[index])
 }
 
 /** Hermes's own home and each of its profiles, which keep memories and skills of their own. */
-const hermesHomes = (root: string) => [
+const hermesHomes = async (root: string) => [
   root,
-  ...folders(join(root, 'profiles')).map((entry) => join(root, 'profiles', entry.name)),
+  ...(await folders(join(root, 'profiles'))).map((entry) => join(root, 'profiles', entry.name)),
 ]
 
-const hasMarkdown = (dir: string) => {
+const hasMarkdown = async (dir: string) => {
   try {
-    return readdirSync(dir).some((name) => /\.md$/i.test(name))
+    return (await readdir(dir)).some((name) => /\.md$/i.test(name))
   } catch {
     return false
   }
@@ -101,68 +112,63 @@ const hasMarkdown = (dir: string) => {
  * Claude Code's automatic memory: one Markdown file per note in each project's `memory` folder, beside the `MEMORY.md`
  * index that only lists them.
  */
-function claudeMemoryFiles(root: string): { project: string; path: string }[] {
-  return folders(join(root, 'projects')).flatMap((entry) => {
-    const dir = join(root, 'projects', entry.name, 'memory')
-    try {
-      return readdirSync(dir)
-        .filter((name) => /\.md$/i.test(name) && name !== 'MEMORY.md')
-        .slice(0, MAX_FILES)
-        .map((name) => ({ project: entry.name, path: join(dir, name) }))
-    } catch {
-      return []
-    }
-  })
+async function claudeMemoryFiles(root: string): Promise<{ project: string; path: string }[]> {
+  const projects = await Promise.all(
+    (await folders(join(root, 'projects'))).map(async (entry) => {
+      const dir = join(root, 'projects', entry.name, 'memory')
+      try {
+        return (await readdir(dir))
+          .filter((name) => /\.md$/i.test(name) && name !== 'MEMORY.md')
+          .slice(0, MAX_FILES)
+          .map((name) => ({ project: entry.name, path: join(dir, name) }))
+      } catch {
+        return []
+      }
+    }),
+  )
+  return projects.flat()
 }
 
 /** What Gemini CLI saved with its memory tool, kept under its own heading in GEMINI.md, one fact per line. */
 const GEMINI_MEMORIES = /^##\s+Gemini Added Memories\s*$/m
 
-const readGeminiFile = (dir: string) => {
+const readGeminiFile = async (dir: string) => {
   try {
-    return readIfThere(join(dir, 'GEMINI.md'))
+    return await readIfThere(join(dir, 'GEMINI.md'))
   } catch {
     return ''
   }
 }
 
 /** The tools whose memories are on this host. */
-export function importSources(
+export async function importSources(
   env: Env = process.env,
   home = homedir(),
   platform: NodeJS.Platform = process.platform,
-): MemoryImportSource[] {
+): Promise<MemoryImportSource[]> {
   const at = places(env, home, platform)
-  const sources: MemoryImportSource[] = []
-  const add = (tool: MemoryImportTool, path: string, held = existsSync(path)) => {
-    if (held) sources.push({ tool, path })
-  }
-  add(
-    'hermes',
-    at.hermes,
-    hermesHomes(at.hermes).some((dir) => existsSync(join(dir, 'memories'))),
-  )
-  add(
-    'openclaw',
-    at.openclaw,
-    ['MEMORY.md', 'USER.md'].some((name) => existsSync(join(at.openclaw, name))),
-  )
-  add('claude-code', at['claude-code'], claudeMemoryFiles(at['claude-code']).length > 0)
-  add('codex', join(at.codex, 'memories'), hasMarkdown(join(at.codex, 'memories')))
-  add('gemini', at.gemini, GEMINI_MEMORIES.test(readGeminiFile(at.gemini)))
-  add('claude-mem', at['claude-mem'])
-  add('engram', at.engram)
-  add('basic-memory', at['basic-memory'])
-  return sources
+  const someExist = async (paths: string[]) => (await Promise.all(paths.map(exists))).some(Boolean)
+  const candidates: [MemoryImportTool, string, Promise<boolean>][] = [
+    ['hermes', at.hermes, hermesHomes(at.hermes).then((dirs) => someExist(dirs.map((dir) => join(dir, 'memories'))))],
+    ['openclaw', at.openclaw, someExist(['MEMORY.md', 'USER.md'].map((name) => join(at.openclaw, name)))],
+    ['claude-code', at['claude-code'], claudeMemoryFiles(at['claude-code']).then((files) => files.length > 0)],
+    ['codex', join(at.codex, 'memories'), hasMarkdown(join(at.codex, 'memories'))],
+    ['gemini', at.gemini, readGeminiFile(at.gemini).then((text) => GEMINI_MEMORIES.test(text))],
+    ['claude-mem', at['claude-mem'], exists(at['claude-mem'])],
+    ['engram', at.engram, exists(at.engram)],
+    ['basic-memory', at['basic-memory'], exists(at['basic-memory'])],
+  ]
+  const held = await Promise.all(candidates.map(([, , found]) => found))
+  return candidates.filter((_, index) => held[index]).map(([tool, path]) => ({ tool, path }))
 }
 
-function readText(path: string): string {
-  const stat = statSync(path)
-  if (!stat.isFile()) throw new Error(`${basename(path)} is not a file.`)
-  if (stat.size > MAX_FILE_BYTES) throw new Error(`${basename(path)} is larger than 5 MB.`)
-  return readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
+async function readText(path: string): Promise<string> {
+  const info = await stat(path)
+  if (!info.isFile()) throw new Error(`${basename(path)} is not a file.`)
+  if (info.size > MAX_FILE_BYTES) throw new Error(`${basename(path)} is larger than 5 MB.`)
+  return (await readFile(path, 'utf8')).replace(/^\uFEFF/, '')
 }
-const readIfThere = (path: string) => (existsSync(path) ? readText(path) : '')
+const readIfThere = async (path: string) => ((await exists(path)) ? readText(path) : '')
 
 /** A note's title when its tool gives it none: its first line, without Markdown marks. */
 function firstLine(text: string): string {
@@ -198,11 +204,14 @@ const hermesEntries = (text: string, kind: MemoryKind): Found[] =>
     .filter(Boolean)
     .map((content) => ({ title: firstLine(content), content, kind }))
 
-function readHermes(root: string): Found[] {
-  return hermesHomes(root).flatMap((dir) => [
-    ...hermesEntries(readIfThere(join(dir, 'memories', 'USER.md')), 'user'),
-    ...hermesEntries(readIfThere(join(dir, 'memories', 'MEMORY.md')), 'reference'),
-  ])
+async function readHermes(root: string): Promise<Found[]> {
+  const found: Found[] = []
+  for (const dir of await hermesHomes(root))
+    found.push(
+      ...hermesEntries(await readIfThere(join(dir, 'memories', 'USER.md')), 'user'),
+      ...hermesEntries(await readIfThere(join(dir, 'memories', 'MEMORY.md')), 'reference'),
+    )
+  return found
 }
 
 /** YAML frontmatter and the text after it; frontmatter that cannot be read is left out. */
@@ -242,45 +251,45 @@ function markdownSections(markdown: string, kind: MemoryKind): Found[] {
   return notes
 }
 
-function readOpenClaw(dir: string): Found[] {
+async function readOpenClaw(dir: string): Promise<Found[]> {
   // Its daily notes (memory/YYYY-MM-DD.md) are working logs, which MEMORY.md is the kept part of.
   return [
-    ...markdownSections(readIfThere(join(dir, 'USER.md')), 'user'),
-    ...markdownSections(readIfThere(join(dir, 'MEMORY.md')), 'reference'),
+    ...markdownSections(await readIfThere(join(dir, 'USER.md')), 'user'),
+    ...markdownSections(await readIfThere(join(dir, 'MEMORY.md')), 'reference'),
   ]
 }
 
 /** A folder of Markdown notes, such as a basic-memory project or a notes vault: one note per file, newest first. */
-function readNotesFolder(root: string): Found[] {
+async function readNotesFolder(root: string): Promise<Found[]> {
   const files: { path: string; at: number }[] = []
-  const walk = (dir: string, depth: number) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const walk = async (dir: string, depth: number) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
       // Links are not followed, so the notes read are the ones in the folder chosen.
       if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.isSymbolicLink()) continue
       const path = join(dir, entry.name)
       if (entry.isDirectory()) {
-        if (depth < 12) walk(path, depth + 1)
+        if (depth < 12) await walk(path, depth + 1)
       } else if (entry.isFile() && /\.md$/i.test(entry.name)) {
         if (files.length >= MAX_FILES)
           throw new Error(`This folder has more than ${MAX_FILES} notes. Choose one inside it.`)
-        const stat = lstatSync(path)
-        if (stat.size <= MAX_FILE_BYTES) files.push({ path, at: stat.mtimeMs })
+        const info = await lstat(path)
+        if (info.size <= MAX_FILE_BYTES) files.push({ path, at: info.mtimeMs })
       }
     }
   }
-  walk(root, 0)
-  return files
-    .sort((a, b) => b.at - a.at)
-    .flatMap(({ path }) => {
-      const { meta, body } = frontmatter(readText(path))
-      const title = typeof meta.title === 'string' && meta.title.trim() ? meta.title : basename(path, extname(path))
-      const tags = Array.isArray(meta.tags) ? meta.tags.filter((tag) => typeof tag === 'string') : []
-      // Its first heading usually repeats the title.
-      const content = body
-        .trim()
-        .replace(/^#\s+(.+)\r?\n+/, (line, heading: string) => (heading.trim() === title ? '' : line))
-      return content.trim() ? [{ title, content, kind: 'reference' as const, tags }] : []
-    })
+  await walk(root, 0)
+  const notes: Found[] = []
+  for (const { path } of files.sort((a, b) => b.at - a.at)) {
+    const { meta, body } = frontmatter(await readText(path))
+    const title = typeof meta.title === 'string' && meta.title.trim() ? meta.title : basename(path, extname(path))
+    const tags = Array.isArray(meta.tags) ? meta.tags.filter((tag) => typeof tag === 'string') : []
+    // Its first heading usually repeats the title.
+    const content = body
+      .trim()
+      .replace(/^#\s+(.+)\r?\n+/, (line, heading: string) => (heading.trim() === title ? '' : line))
+    if (content.trim()) notes.push({ title, content, kind: 'reference', tags })
+  }
+  return notes
 }
 
 type Cells = Record<string, unknown>
@@ -400,12 +409,12 @@ function readJson(text: string): Found[] {
 }
 
 /** A file or folder the person chose, read by what it is. */
-function readChosen(path: string): Found[] {
-  if (statSync(path).isDirectory()) return readNotesFolder(path)
+async function readChosen(path: string): Promise<Found[]> {
+  if ((await stat(path)).isDirectory()) return readNotesFolder(path)
   const type = extname(path).toLowerCase()
   if (type === '.db' || type === '.sqlite') return readDatabase(path)
-  if (type === '.json' || type === '.jsonl') return readJson(readText(path))
-  if (type === '.md') return markdownSections(readText(path), 'reference')
+  if (type === '.json' || type === '.jsonl') return readJson(await readText(path))
+  if (type === '.md') return markdownSections(await readText(path), 'reference')
   throw new Error('Choose a .md, .json, .jsonl or .db file, or a folder of Markdown notes.')
 }
 
@@ -413,9 +422,12 @@ function readChosen(path: string): Found[] {
  * The folder Claude Code named a project's memory after: it writes the path with every `/` and `.` as `-`, so the
  * folders that exist on this host decide where the dashes were. Null when they no longer do.
  */
-export function claudeProjectFolder(encoded: string, exists: (path: string) => boolean = existsSync): string | null {
+export async function claudeProjectFolder(
+  encoded: string,
+  present: (path: string) => Promise<boolean> = exists,
+): Promise<string | null> {
   const tokens = encoded.replace(/^-/, '').split('-')
-  const walk = (dir: string, at: number): string | null => {
+  const walk = async (dir: string, at: number): Promise<string | null> => {
     if (at >= tokens.length) return dir
     // A dot-folder was written as an empty part before its name.
     const dot = tokens[at] === ''
@@ -424,8 +436,8 @@ export function claudeProjectFolder(encoded: string, exists: (path: string) => b
       const name = `${dot ? '.' : ''}${tokens.slice(start, end).join('-')}`
       for (const candidate of [name, ...(dot ? [] : [name.replace(/-/g, '.')])]) {
         const path = join(dir, candidate)
-        if (exists(path)) {
-          const found = walk(path, end)
+        if (await present(path)) {
+          const found = await walk(path, end)
           if (found) return found
         }
       }
@@ -436,37 +448,36 @@ export function claudeProjectFolder(encoded: string, exists: (path: string) => b
   return process.platform === 'win32' ? null : walk('/', 0)
 }
 
-function readClaudeCode(root: string): Found[] {
+async function readClaudeCode(root: string): Promise<Found[]> {
   const folders = new Map<string, string | null>()
-  return claudeMemoryFiles(root).flatMap(({ project, path }) => {
-    if (!folders.has(project)) folders.set(project, claudeProjectFolder(project))
+  const notes: Found[] = []
+  for (const { project, path } of await claudeMemoryFiles(root)) {
+    if (!folders.has(project)) folders.set(project, await claudeProjectFolder(project))
     const folder = folders.get(project)!
-    const { meta, body } = frontmatter(readText(path))
+    const { meta, body } = frontmatter(await readText(path))
     const nested = isRecord(meta.metadata) ? meta.metadata : {}
     const type = typeof meta.type === 'string' ? meta.type : typeof nested.type === 'string' ? nested.type : ''
     const name = typeof meta.name === 'string' ? meta.name : basename(path, extname(path))
     const description = typeof meta.description === 'string' ? meta.description.trim() : ''
     const content = body.trim()
-    if (!content) return []
+    if (!content) continue
     const kind = MEMORY_KINDS.find((entry) => entry === type) ?? 'reference'
-    return [
-      {
-        title: description || name.replace(/[-_]+/g, ' '),
-        content,
-        kind,
-        // Notes about the person hold for every project; the rest are about the project they were saved in, and a
-        // folder that is gone keeps the last part of its name, which is usually the project's.
-        group:
-          kind === 'user' ? null : folder ? basename(folder) : project.split('-').filter(Boolean).at(-1) || project,
-        ...(kind !== 'user' && folder ? { root: folder } : {}),
-      },
-    ]
-  })
+    notes.push({
+      title: description || name.replace(/[-_]+/g, ' '),
+      content,
+      kind,
+      // Notes about the person hold for every project; the rest are about the project they were saved in, and a
+      // folder that is gone keeps the last part of its name, which is usually the project's.
+      group: kind === 'user' ? null : folder ? basename(folder) : project.split('-').filter(Boolean).at(-1) || project,
+      ...(kind !== 'user' && folder ? { root: folder } : {}),
+    })
+  }
+  return notes
 }
 
 /** Only the facts Gemini CLI saved, one note each; the rest of GEMINI.md is instructions, which stay with Gemini. */
-function readGemini(root: string): Found[] {
-  const text = readGeminiFile(root).replace(/\r\n/g, '\n')
+async function readGemini(root: string): Promise<Found[]> {
+  const text = (await readGeminiFile(root)).replace(/\r\n/g, '\n')
   const at = text.search(GEMINI_MEMORIES)
   if (at < 0) return []
   const rest = text.slice(at).replace(GEMINI_MEMORIES, '')
@@ -478,7 +489,7 @@ function readGemini(root: string): Found[] {
     .map((content) => ({ title: firstLine(content), content, kind: 'user' as const }))
 }
 
-const READERS: Record<MemoryImportTool, (path: string) => Found[]> = {
+const READERS: Record<MemoryImportTool, (path: string) => Found[] | Promise<Found[]>> = {
   hermes: readHermes,
   openclaw: readOpenClaw,
   'claude-code': readClaudeCode,
@@ -509,26 +520,26 @@ export const noteKey = (content: string) => content.replace(/\s+/g, ' ').trim().
  * What a tool holds, ready to choose from. Notes Ramu already has are counted rather than listed, and so are ones that
  * look like they hold a credential, whose text never leaves the host.
  */
-export function previewImport(
+export async function previewImport(
   source: { tool: MemoryImportTool; path?: string },
   known: ReadonlySet<string>,
   projects: Project[],
-  sources: MemoryImportSource[] = importSources(),
-): MemoryImportPreview {
+  sources?: MemoryImportSource[],
+): Promise<MemoryImportPreview> {
   // Only a file the person names is read from a path of theirs; a tool's data is read from where that tool keeps it.
   const path =
     source.tool === 'file'
       ? expandHome(source.path?.trim() ?? '', homedir())
-      : sources.find((entry) => entry.tool === source.tool)?.path
+      : (sources ?? (await importSources())).find((entry) => entry.tool === source.tool)?.path
   if (!path) throw new Error('Its memories are not on this host.')
   if (!isAbsolute(path)) throw new Error('Enter the full path on this host.')
-  if (!existsSync(path)) throw new Error('There is no file or folder at this path.')
+  if (!(await exists(path))) throw new Error('There is no file or folder at this path.')
   const seen = new Set(known)
   const notes: MemoryImportNote[] = []
   let existing = 0
   let secrets = 0
   let more = 0
-  for (const found of READERS[source.tool](path)) {
+  for (const found of await READERS[source.tool](path)) {
     const title = cleanLabel(found.title)
     if (!title || !found.content.trim()) continue
     // Checked whole, so cutting it into parts cannot hide a credential.
@@ -572,12 +583,12 @@ export function previewImport(
 }
 
 /** Skills that came with Hermes or from its hub, which are not the person's own to bring over. */
-function hermesShipped(skills: string): Set<string> {
+async function hermesShipped(skills: string): Promise<Set<string>> {
   const names = new Set<string>()
-  for (const line of readIfThere(join(skills, '.bundled_manifest')).split('\n'))
+  for (const line of (await readIfThere(join(skills, '.bundled_manifest'))).split('\n'))
     if (line.trim()) names.add(line.split(':')[0]!.trim())
   try {
-    const lock: unknown = JSON.parse(readIfThere(join(skills, '.hub', 'lock.json')) || '{}')
+    const lock: unknown = JSON.parse((await readIfThere(join(skills, '.hub', 'lock.json'))) || '{}')
     if (isRecord(lock) && isRecord(lock.installed)) for (const name of Object.keys(lock.installed)) names.add(name)
   } catch {
     // Without a readable record of them, hub skills are offered like any other, and reviewed before they install.
@@ -586,34 +597,35 @@ function hermesShipped(skills: string): Set<string> {
 }
 
 /** Skills a person has in Hermes and OpenClaw, each installed through the same review as any skill folder. */
-export function importableSkills(
+export async function importableSkills(
   env: Env = process.env,
   home = homedir(),
   platform: NodeJS.Platform = process.platform,
-): ImportableSkill[] {
+): Promise<ImportableSkill[]> {
   const at = places(env, home, platform)
   const found: ImportableSkill[] = []
-  const walk = (tool: ImportableSkill['tool'], dir: string, shipped: ReadonlySet<string>, depth = 0) => {
-    for (const entry of folders(dir)) {
+  const walk = async (tool: ImportableSkill['tool'], dir: string, shipped: ReadonlySet<string>, depth = 0) => {
+    for (const entry of await folders(dir)) {
       if (entry.name.startsWith('.') || found.length >= MAX_IMPORT_NOTES) continue
       const path = join(dir, entry.name)
-      if (!existsSync(join(path, 'SKILL.md'))) {
+      if (!(await exists(join(path, 'SKILL.md')))) {
         // Hermes keeps skills in category folders.
-        if (depth < 3) walk(tool, path, shipped, depth + 1)
+        if (depth < 3) await walk(tool, path, shipped, depth + 1)
         continue
       }
       try {
-        const { name, description } = skillMetadata(readText(join(path, 'SKILL.md')))
+        const { name, description } = skillMetadata(await readText(join(path, 'SKILL.md')))
         if (!shipped.has(name) && !shipped.has(entry.name)) found.push({ tool, name, description, path })
       } catch {
         // Not a skill Ramu can install, so it is not offered.
       }
     }
   }
-  for (const dir of hermesHomes(at.hermes)) {
+  for (const dir of await hermesHomes(at.hermes)) {
     const skills = join(dir, 'skills')
-    walk('hermes', skills, hermesShipped(skills))
+    await walk('hermes', skills, await hermesShipped(skills))
   }
-  for (const dir of [join(at.openclaw, 'skills'), join(at.openclawState, 'skills')]) walk('openclaw', dir, new Set())
+  for (const dir of [join(at.openclaw, 'skills'), join(at.openclawState, 'skills')])
+    await walk('openclaw', dir, new Set())
   return found
 }

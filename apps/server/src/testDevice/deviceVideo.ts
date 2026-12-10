@@ -73,6 +73,7 @@ export class DeviceVideoFeed implements LiveFeed {
   private readonly listeners = new Set<(unit: VideoUnit) => void>()
   private waiters: ((info: VideoInfo | Error) => void)[] = []
   private idle: ReturnType<typeof setTimeout> | null = null
+  private reconnect: ReturnType<typeof setTimeout> | null = null
   private lastKey = 0
 
   constructor(
@@ -81,6 +82,7 @@ export class DeviceVideoFeed implements LiveFeed {
     /** Screen points across, so a point in the video maps to a point on the device. */
     private readonly pointsWide: () => number | null,
     private readonly idleMs = 4000,
+    private readonly reconnectMs = 2000,
   ) {}
 
   /** Whether anyone is watching, which keeps the device in use. */
@@ -153,15 +155,23 @@ export class DeviceVideoFeed implements LiveFeed {
       // A decoder that joins at a key frame needs the parameter sets with it.
       const unit = { key, nalus: key ? [...this.parameters, ...avccUnits(payload)] : avccUnits(payload) }
       for (const listener of [...this.listeners]) listener(unit)
-    } else if (tag === TAG.ended) this.fail(new Error('The test device was given back.'))
+    } else if (tag === TAG.ended) this.fail(new Error('The test device was given back.'), true)
   }
 
-  private fail(error: Error) {
+  private fail(error: Error, ended = false) {
     this.abort = null
     this.info = null
     const waiting = this.waiters
     this.waiters = []
     for (const waiter of waiting) waiter(error)
+    // A stream that dropped while people watch comes back by itself: their video would otherwise hold its last picture,
+    // which looks the same as a still screen. A device that was given back ends its viewers instead.
+    if (ended || !this.listeners.size || this.reconnect) return
+    this.reconnect = setTimeout(() => {
+      this.reconnect = null
+      if (this.listeners.size && !this.abort) this.connect()
+    }, this.reconnectMs)
+    this.reconnect.unref?.()
   }
 
   /** A fresh connection begins with a key frame; one recent enough is still on its way to the viewer. */
@@ -176,6 +186,8 @@ export class DeviceVideoFeed implements LiveFeed {
   stop() {
     if (this.idle) clearTimeout(this.idle)
     this.idle = null
+    if (this.reconnect) clearTimeout(this.reconnect)
+    this.reconnect = null
     this.abort?.abort()
     this.abort = null
     this.info = null

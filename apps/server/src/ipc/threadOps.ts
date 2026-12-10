@@ -11,7 +11,7 @@ import type { HandlerContext } from './types'
 
 type HostTask = ReturnType<Workspace['listTasks']>[number]
 const WORKING_STATES = new Set(['starting', 'running', 'needs-input'])
-/** When the main agent's current turn began, for the list's "Working for". */
+/** When the main agent's current turn began, for the list's timer. */
 const withTurnStart = (at: number | null) => (at === null ? {} : { turnStartedAt: at })
 let lastSnapshotAt = 0
 /** Never moves backwards, even if the clock does, so clients can order two reads of one task. */

@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import { statfs } from 'node:fs/promises'
+import { access, statfs } from 'node:fs/promises'
 import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { ThreadCleanup } from '../../background/threadCleanup'
@@ -22,13 +21,22 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const threads = () => threadSummaries((tasks) => tasks)
   /** The worktrees a thread alone uses: removing the thread removes these. */
-  const ownWorktrees = (taskId: string) => {
+  const ownWorktrees = async (taskId: string) => {
     const task = workspace.getTask(taskId)
     if (!task.workspaceId) return []
     if (workspace.listTasks().some((other) => other.id !== taskId && other.workspaceId === task.workspaceId)) return []
-    return workspace
+    const ready = workspace
       .listBindings(taskId)
-      .filter((binding) => binding.mode === 'worktree' && binding.setupState === 'ready' && existsSync(binding.cwd))
+      .filter((binding) => binding.mode === 'worktree' && binding.setupState === 'ready')
+    const present = await Promise.all(
+      ready.map((binding) =>
+        access(binding.cwd).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    )
+    return ready.filter((_, index) => present[index])
   }
   const cleanup = new ThreadCleanup({
     threads,
@@ -37,7 +45,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     results: () => workspace.lastResults(),
     commandsLive: (taskId) => removalCommands(terminals.listBackground(taskId)).length > 0,
     unsaved: async (taskId) => {
-      for (const binding of ownWorktrees(taskId)) {
+      for (const binding of await ownWorktrees(taskId)) {
         if ((await gitCli.status(binding.cwd)).entries.length) return 'uncommitted'
         if (await gitCli.unsavedCommits(binding.cwd)) return 'unpushed'
       }
@@ -48,13 +56,13 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     remove: async (taskId, discardChanges) => {
       await deleteThread(
         taskId,
-        ownWorktrees(taskId).length > 0,
+        (await ownWorktrees(taskId)).length > 0,
         discardChanges ? removalReview(terminals.listBackground(taskId)) : undefined,
         discardChanges,
       )
     },
     push: async (taskId) => {
-      const worktrees = ownWorktrees(taskId)
+      const worktrees = await ownWorktrees(taskId)
       await lock.runMany(
         worktrees.map((binding) => `checkout:${binding.cwd}`),
         async () => {
@@ -73,7 +81,11 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
   })
   const sweep = () =>
     void activity
-      .run('Cleaning up threads', undefined, () => cleanup.run())
+      .run('Cleaning up threads', undefined, async () => {
+        await cleanup.run()
+        const { toolDetailsDays, chatHistoryDays } = loadPreferences()
+        await ctx.historyTrim?.run({ toolDetailsDays, chatHistoryDays })
+      })
       .catch((error: unknown) => console.error('Cleaning up threads:', error))
   setTimeout(sweep, 30_000).unref()
   setInterval(sweep, CLEANUP_EVERY).unref()

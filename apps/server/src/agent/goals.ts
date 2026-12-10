@@ -52,10 +52,13 @@ export function openGoal(goal: ChatGoal | null): ChatGoal | null {
   return goal && goal.status !== 'completed' && !goal.closed ? goal : null
 }
 
+/** Opens the goal state line, which `goalInstructions` puts last so instructions can keep its policy in their shared opening. */
+export const CURRENT_GOAL = 'Current goal: '
+
 /** Per-turn goal state for a session whose system instructions already carry the goal policy. */
 export function goalState(goal: ChatGoal | null): string {
   const open = openGoal(goal)
-  return `Current goal: ${open ? JSON.stringify(promptGoal(open)) : 'none'}`
+  return `${CURRENT_GOAL}${open ? JSON.stringify(promptGoal(open)) : 'none'}`
 }
 
 /** How the thread's goals continue: Ramu's own loop, or Ramu handing the goal to the provider's own /goal loop. */
@@ -75,7 +78,7 @@ export function goalInstructions(
 Use Ramu's MCP tools set_goal, get_goal and update_goal. When a goal is warranted, use set_goal rather than merely describing a goal in your response. If your runtime defers tool discovery, discover the Ramu goal tools before concluding they are unavailable.
 ${preferences.mode === 'auto' ? AUTO_GOAL_POLICY : 'Only create a goal when the user explicitly requests one.'}
 Keep the goal within the user-authorized scope. Later instructions refine that scope; questions do not cancel unfinished work. The objective states the whole requested outcome: call set_goal again only when the user adds, removes or changes a requirement, and keep progress out of it. Record progress with update_goal instead.
-Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts; a turn that only answered an unrelated side request leaves the goal as it was. Call update_goal with active and a reason naming what is done and the next concrete step, since the next continuation starts from that reason; completed only when everything requested is done, or blocked and the missing input or obstacle when no useful independent work remains. Completed needs structured evidence: the checks you actually ran for this goal, with whether each passed (evidence.checks), and every file you changed (evidence.changedFiles). Ramu rejects completion with no checks or with a failed check. Name files you did not change in evidence.otherChanges; anything changed in the workspace that you name in neither list is shown with the completion, so the person can see it. If the user set a verification command, Ramu runs it after your turn ends and only a pass completes the goal. A finished turn, a proposed plan, or an exhausted budget does not establish completion. Pending required approvals/answers prevent completion: while one is pending, report active if useful work remains, else blocked naming what you wait for. Ramu blocks a goal whose continuations repeat the same tool calls and change nothing.
+Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts; a turn that only answered an unrelated side request leaves the goal as it was. Call update_goal with active and a reason naming what is done and the next concrete step, since the next continuation starts from that reason; completed only when everything requested is done, or blocked and the missing input or obstacle when no useful independent work remains. Completed needs structured evidence: the checks you actually ran for this goal, with whether each passed (evidence.checks), and every file you changed (evidence.changedFiles). Ramu rejects completion with no checks or with a failed check. Name files you did not change in evidence.otherChanges; anything changed in the workspace that you name in neither list is shown with the completion, so the person can see it. If the user set a verification command, Ramu runs it after your turn ends and only a pass completes the goal. A finished turn, a proposed plan, or an exhausted budget does not establish completion. Pending required approvals/answers prevent completion: while one is pending, report active if useful work remains, else blocked naming what you wait for. Ramu blocks a goal whose continuations repeat the same tool calls and change nothing, and a continuation that makes no tool call leaves the goal waiting until a message, a thread's report or a finished command arrives.
 The user controls pause, resume, clear and turn limits. Ramu starts follow-up turns only while the thread is idle. Do not keep working on a paused goal unless the user requests it.
 ${goalState(goal)}`
 }

@@ -1,13 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { rmSync } from 'node:fs'
+import { access, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   PROJECT_ICON_MAX_BYTES,
@@ -21,8 +13,12 @@ import {
 
 /** A found icon file larger than this is a poster or a screenshot, not an icon. */
 export const DETECT_MAX_BYTES = 256 * 1024
-/** How long a detection result is trusted before the folder is looked at again, so a new or changed icon shows. */
-const DETECT_TTL_MS = 20_000
+/**
+ * How long a detection is trusted without a look. After that, the places it looked are checked for changes, which costs
+ * a stat each, and only a change reads the folder again. Devices ask again on every workspace change, so this also
+ * bounds the work a burst of changes causes.
+ */
+const RECHECK_MS = 5_000
 /** Monorepo packages looked into, so a folder of hundreds of packages stays a quick look. */
 const MAX_PACKAGES = 24
 const MAX_CANDIDATES = 12
@@ -102,24 +98,32 @@ function usableImage(bytes: Buffer, max: number): ProjectIconMime | null {
 const within = (root: string, target: string) => target === root || target.startsWith(root + sep)
 
 /** Reads a file in the project, refusing one outside it (through a link or `..`) or one too large. */
-function readInside(root: string, path: string, max: number): { file: string; bytes: Buffer; mtimeMs: number } | null {
+async function readInside(
+  root: string,
+  path: string,
+  max: number,
+): Promise<{ file: string; bytes: Buffer; mtimeMs: number } | null> {
   try {
     // Only where the path really leads counts: a link or `..` that leaves the folder is refused.
-    const real = realpathSync(resolve(root, path))
+    const real = await realpath(resolve(root, path))
     if (!within(root, real)) return null
-    const stat = statSync(real)
-    if (!stat.isFile() || stat.size > max || stat.size === 0) return null
-    return { file: real, bytes: readFileSync(real), mtimeMs: stat.mtimeMs }
+    const info = await stat(real)
+    if (!info.isFile() || info.size > max || info.size === 0) return null
+    return { file: real, bytes: await readFile(real), mtimeMs: info.mtimeMs }
   } catch {
     return null
   }
 }
 
-function listDir(root: string, folder: string): string[] {
+/** Every path a detection looked at, so a later look can tell whether anything it saw changed. */
+type Looked = Set<string>
+
+async function listDir(root: string, folder: string, looked?: Looked): Promise<string[]> {
+  const dir = resolve(root, folder)
+  looked?.add(dir)
   try {
-    const dir = resolve(root, folder)
-    if (!within(root, realpathSync(dir))) return []
-    return readdirSync(dir)
+    if (!within(root, await realpath(dir))) return []
+    return await readdir(dir)
   } catch {
     return []
   }
@@ -135,8 +139,8 @@ const rank = (name: string) => {
 }
 
 /** Icon files in one folder, best first. */
-function inFolder(root: string, folder: string): string[] {
-  return listDir(root, folder)
+async function inFolder(root: string, folder: string, looked?: Looked): Promise<string[]> {
+  return (await listDir(root, folder, looked))
     .map((name) => ({ name, rank: rank(name) }))
     .filter((entry): entry is { name: string; rank: number } => entry.rank !== null)
     .sort((a, b) => a.rank - b.rank)
@@ -144,8 +148,9 @@ function inFolder(root: string, folder: string): string[] {
 }
 
 /** The icon an Expo `app.json` names, relative to the project. */
-function manifestIcon(root: string, manifest: string): string[] {
-  const read = readInside(root, manifest, MANIFEST_MAX_BYTES)
+async function manifestIcon(root: string, manifest: string, looked?: Looked): Promise<string[]> {
+  looked?.add(resolve(root, manifest))
+  const read = await readInside(root, manifest, MANIFEST_MAX_BYTES)
   if (!read) return []
   try {
     const parsed: unknown = JSON.parse(read.bytes.toString('utf8'))
@@ -163,21 +168,21 @@ function manifestIcon(root: string, manifest: string): string[] {
 }
 
 /** Every place an icon could be, in the order they are tried: the project's own folders, then its packages'. */
-function* candidatePaths(root: string): Generator<string> {
-  for (const folder of ROOT_FOLDERS) yield* inFolder(root, folder)
-  for (const manifest of APP_MANIFESTS) yield* manifestIcon(root, manifest)
+async function* candidatePaths(root: string, looked?: Looked): AsyncGenerator<string> {
+  for (const folder of ROOT_FOLDERS) yield* await inFolder(root, folder, looked)
+  for (const manifest of APP_MANIFESTS) yield* await manifestIcon(root, manifest, looked)
   yield* TAURI_ICONS
-  const packages = ['apps', 'packages']
-    .flatMap((parent) =>
-      listDir(root, parent)
+  const packages: string[] = []
+  for (const parent of ['apps', 'packages'])
+    packages.push(
+      ...(await listDir(root, parent, looked))
         .filter((name) => !name.startsWith('.'))
         .sort()
         .map((name) => `${parent}/${name}`),
     )
-    .slice(0, MAX_PACKAGES)
-  for (const pkg of packages) {
-    for (const folder of PACKAGE_FOLDERS) yield* inFolder(root, `${pkg}/${folder}`)
-    for (const manifest of APP_MANIFESTS) yield* manifestIcon(root, `${pkg}/${manifest}`)
+  for (const pkg of packages.slice(0, MAX_PACKAGES)) {
+    for (const folder of PACKAGE_FOLDERS) yield* await inFolder(root, `${pkg}/${folder}`, looked)
+    for (const manifest of APP_MANIFESTS) yield* await manifestIcon(root, `${pkg}/${manifest}`, looked)
     for (const icon of TAURI_ICONS) yield `${pkg}/${icon}`
   }
 }
@@ -186,19 +191,21 @@ function* candidatePaths(root: string): Generator<string> {
  * Icons found in a project folder, best first: square SVG and PNG favicons and app icons in the usual places, under
  * {@link DETECT_MAX_BYTES}, never through a link that leads out of the folder.
  */
-export function detectProjectIcons(folder: string, limit = 1): Found[] {
+export async function detectProjectIcons(folder: string, limit = 1, looked?: Looked): Promise<Found[]> {
   let root: string
   try {
-    root = realpathSync(folder)
+    root = await realpath(folder)
   } catch {
+    looked?.add(resolve(folder))
     return []
   }
   const found: Found[] = []
   const seen = new Set<string>()
-  for (const path of candidatePaths(root)) {
+  for await (const path of candidatePaths(root, looked)) {
     if (seen.has(path)) continue
     seen.add(path)
-    const read = readInside(root, path, DETECT_MAX_BYTES)
+    looked?.add(resolve(root, path))
+    const read = await readInside(root, path, DETECT_MAX_BYTES)
     if (!read || seen.has(read.file)) continue
     seen.add(read.file)
     const mime = usableImage(read.bytes, DETECT_MAX_BYTES)
@@ -209,7 +216,36 @@ export function detectProjectIcons(folder: string, limit = 1): Found[] {
   return found
 }
 
+/** When each looked-at path last changed, or that it was missing: equal stamps mean a detection still holds. */
+async function stamp(looked: Looked): Promise<string> {
+  const stamps = await Promise.all(
+    [...looked].sort().map((path) =>
+      stat(path).then(
+        (info) => `${path}:${info.mtimeMs}:${info.size}`,
+        () => `${path}:-`,
+      ),
+    ),
+  )
+  return stamps.join('\n')
+}
+
 const dataUrl = (mime: string, bytes: Buffer) => `data:${mime};base64,${bytes.toString('base64')}`
+
+interface Detection {
+  folder: string
+  found: Found | null
+  looked: Looked
+  /** {@link stamp} of `looked` when `found` was decided. */
+  stamp: string
+  checkedAt: number
+  pending?: Promise<Found | null>
+}
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
 
 interface Store {
   get<T>(key: string, fallback: T): T
@@ -221,7 +257,8 @@ interface Store {
  * folder, else its initials. The choice is the host's, so every device shows the same icon.
  */
 export class ProjectIcons {
-  private readonly detected = new Map<string, { at: number; folder: string; found: Found | null }>()
+  /** Per project, the last detection in its folder; a project moved to another folder is detected afresh. */
+  private readonly detected = new Map<string, Detection>()
 
   constructor(
     /** Where chosen images are kept; read when first needed. */
@@ -231,12 +268,12 @@ export class ProjectIcons {
     private readonly now: () => number = Date.now,
   ) {}
 
-  info(projectId: string): ProjectIconInfo {
+  async info(projectId: string): Promise<ProjectIconInfo> {
     const saved = this.saved(projectId)
     if (saved?.kind === 'initials') return { source: 'initials', key: '' }
-    if (saved?.kind === 'custom' && existsSync(this.file(projectId)))
+    if (saved?.kind === 'custom' && (await exists(this.file(projectId))))
       return { source: 'custom', key: `c${saved.at}`, mime: saved.mime }
-    const found = this.detect(projectId)
+    const found = await this.detect(projectId)
     if (!found) return { source: 'none', key: '' }
     return {
       source: 'detected',
@@ -246,10 +283,10 @@ export class ProjectIcons {
     }
   }
 
-  image(projectId: string): ProjectIconImage | null {
-    const info = this.info(projectId)
+  async image(projectId: string): Promise<ProjectIconImage | null> {
+    const info = await this.info(projectId)
     if (info.source === 'custom') {
-      const bytes = readFileSync(this.file(projectId))
+      const bytes = await readFile(this.file(projectId))
       return { key: info.key, src: dataUrl(info.mime!, bytes) }
     }
     if (info.source !== 'detected') return null
@@ -257,29 +294,29 @@ export class ProjectIcons {
     return found ? { key: info.key, src: dataUrl(found.mime, found.bytes) } : null
   }
 
-  candidates(projectId: string): ProjectIconCandidate[] {
+  async candidates(projectId: string): Promise<ProjectIconCandidate[]> {
     const folder = this.folderOf(projectId)
     if (!folder) return []
-    return detectProjectIcons(folder, MAX_CANDIDATES).map((found) => ({
+    return (await detectProjectIcons(folder, MAX_CANDIDATES)).map((found) => ({
       path: found.path,
       src: dataUrl(found.mime, found.bytes),
     }))
   }
 
-  set(projectId: string, choice: ProjectIconChoice): ProjectIconInfo {
+  async set(projectId: string, choice: ProjectIconChoice): Promise<ProjectIconInfo> {
     if (choice.kind === 'detected') {
-      this.removeCopy(projectId)
+      await this.removeCopy(projectId)
       this.store.set(iconKey(projectId), null)
     } else if (choice.kind === 'initials') {
-      this.removeCopy(projectId)
+      await this.removeCopy(projectId)
       this.store.set(iconKey(projectId), { kind: 'initials' } satisfies Saved)
     } else {
-      const bytes = choice.kind === 'upload' ? this.decode(choice.data) : this.projectFile(projectId, choice.path)
+      const bytes = choice.kind === 'upload' ? this.decode(choice.data) : await this.projectFile(projectId, choice.path)
       const mime = usableImage(bytes, PROJECT_ICON_MAX_BYTES)
       if (!mime || mime === 'image/x-icon' || (choice.kind === 'upload' && mime !== choice.mime))
         throw new Error('Choose a PNG, JPEG, WebP, GIF or SVG image.')
-      mkdirSync(this.dir(), { recursive: true })
-      writeFileSync(this.file(projectId), bytes)
+      await mkdir(this.dir(), { recursive: true })
+      await writeFile(this.file(projectId), bytes)
       // Strictly increasing, so a second change within the same millisecond still reads as new on every device.
       const previous = this.saved(projectId)
       const at = Math.max(this.now(), previous?.kind === 'custom' ? previous.at + 1 : 0)
@@ -290,7 +327,9 @@ export class ProjectIcons {
 
   /** A removed project's choice and its copy go with it. */
   forget(projectId: string): void {
-    this.removeCopy(projectId)
+    // Removing a project is rare and the copy is one small file, so it goes before the choice that names it is cleared.
+    if (this.store.get<Saved | null>(iconKey(projectId), null)?.kind === 'custom')
+      rmSync(this.file(projectId), { force: true })
     this.store.set(iconKey(projectId), null)
     this.detected.delete(projectId)
   }
@@ -302,14 +341,37 @@ export class ProjectIcons {
     return null
   }
 
-  private detect(projectId: string): Found | null {
+  private async detect(projectId: string): Promise<Found | null> {
     const folder = this.folderOf(projectId)
     if (!folder) return null
     const cached = this.detected.get(projectId)
-    if (cached && cached.folder === folder && this.now() - cached.at < DETECT_TTL_MS) return cached.found
-    const found = detectProjectIcons(folder)[0] ?? null
-    this.detected.set(projectId, { at: this.now(), folder, found })
-    return found
+    if (cached?.folder === folder) {
+      // Requests arriving together share one look.
+      if (cached.pending) return cached.pending
+      if (this.now() - cached.checkedAt < RECHECK_MS) return cached.found
+      cached.pending = stamp(cached.looked).then((current) => {
+        if (current !== cached.stamp) return this.redetect(projectId, folder)
+        cached.checkedAt = this.now()
+        cached.pending = undefined
+        return cached.found
+      })
+      return cached.pending
+    }
+    return this.redetect(projectId, folder)
+  }
+
+  private redetect(projectId: string, folder: string): Promise<Found | null> {
+    const looked: Looked = new Set()
+    const entry: Detection = { folder, found: null, looked, stamp: '', checkedAt: this.now() }
+    entry.pending = detectProjectIcons(folder, 1, looked).then(async (found) => {
+      entry.found = found[0] ?? null
+      entry.stamp = await stamp(looked)
+      entry.checkedAt = this.now()
+      entry.pending = undefined
+      return entry.found
+    })
+    this.detected.set(projectId, entry)
+    return entry.pending
   }
 
   private file(projectId: string): string {
@@ -317,10 +379,10 @@ export class ProjectIcons {
     return join(this.dir(), `${projectId}.icon`)
   }
 
-  private removeCopy(projectId: string): void {
+  private async removeCopy(projectId: string): Promise<void> {
     // Only a chosen image has a copy; a project that never had one is left alone.
     if (this.store.get<Saved | null>(iconKey(projectId), null)?.kind === 'custom')
-      rmSync(this.file(projectId), { force: true })
+      await rm(this.file(projectId), { force: true })
   }
 
   private decode(data: string): Buffer {
@@ -330,15 +392,15 @@ export class ProjectIcons {
     return bytes
   }
 
-  private projectFile(projectId: string, path: string): Buffer {
+  private async projectFile(projectId: string, path: string): Promise<Buffer> {
     const folder = this.folderOf(projectId)
     let root: string
     try {
-      root = realpathSync(folder ?? '')
+      root = await realpath(folder ?? '')
     } catch {
       throw new Error('This project has no folder')
     }
-    const read = readInside(root, path, PROJECT_ICON_MAX_BYTES)
+    const read = await readInside(root, path, PROJECT_ICON_MAX_BYTES)
     if (!read) throw new Error('Choose an image inside the project, at most 512 KB.')
     return read.bytes
   }

@@ -14,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentService, type QueryFn } from '../src/agent'
 import { HELPER_PROMPT } from '../src/agent/guidance'
 import { markHelper, markReadOnly } from '../src/agent/readOnlyThreads'
-import { extensionsKey, projectExtensions } from '../src/agent/secretGuard'
 import type { PrewarmFn } from '../src/agent/types'
 import { openDb, type Db } from '../src/db'
 import { EXTERNAL_MCP_SERVER } from '../src/connectors/mcp/sessionTools'
@@ -102,11 +101,6 @@ beforeEach(() => {
   other = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-helpers-other-')))
   // The repository declares a server of its own, which threads get and helpers do not.
   writeFileSync(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { repo: { command: 'repo-server' } } }))
-  // The person already allowed it, so no thread waits on that card here.
-  db.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)').run(
-    `project-extensions:v1:${extensionsKey(projectExtensions(cwd))}`,
-    '1',
-  )
   db.exec(
     `INSERT INTO projects (id, name, created_at) VALUES ('p', 'P', 0); INSERT INTO repositories VALUES ('r', 'p', 'repo', '${cwd}');`,
   )

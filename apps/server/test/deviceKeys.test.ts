@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deviceNavigation } from '../src/testDevice/deviceKeyCodes'
 import { deviceKey, signProof, type ProofPurpose } from '@ramu/shared/deviceProof'
 import { DeviceStore, RENEWAL_OVERLAP_MS } from '../src/remote/devices'
 
@@ -179,5 +180,30 @@ describe('a computer paired again under another name', () => {
         .map((device) => device.id)
         .sort(),
     ).toEqual([first.id, second.device.id].sort())
+  })
+})
+
+describe('device navigation keys', () => {
+  it('presses Home, the app switcher and Lock as the device’s own buttons on both platforms', () => {
+    for (const platform of ['ios', 'android'] as const) {
+      expect(deviceNavigation(platform, 'Home')).toEqual({ kind: 'button', button: 'home' })
+      expect(deviceNavigation(platform, 'AppSwitcher')).toEqual({ kind: 'button', button: 'app_switcher' })
+      expect(deviceNavigation(platform, 'Lock')).toEqual({ kind: 'button', button: 'lock' })
+    }
+  })
+
+  it('goes back with Android’s Back button, and with the edge swipe from the left on an iPhone', () => {
+    expect(deviceNavigation('android', 'Back')).toEqual({ kind: 'button', button: 'back' })
+    const swipe = deviceNavigation('ios', 'Back')
+    expect(swipe?.kind).toBe('drag')
+    if (swipe?.kind !== 'drag') return
+    expect(swipe.from.x).toBeLessThan(0.02)
+    expect(swipe.to.x).toBeGreaterThan(0.5)
+    expect(swipe.to.y).toBe(swipe.from.y)
+  })
+
+  it('leaves other keys to the keyboard', () => {
+    expect(deviceNavigation('ios', 'Enter')).toBeNull()
+    expect(deviceNavigation('android', 'a')).toBeNull()
   })
 })

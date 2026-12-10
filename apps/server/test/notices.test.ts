@@ -18,6 +18,7 @@ it('keeps one notice per thread until it is acted on or the thread moves on', ()
   notices.observe(session, { kind: 'state', state: 'running' })
   notices.observe(session, { kind: 'state', state: 'idle' })
   expect(notices.list()).toMatchObject([{ id: 'agent:s1', kind: 'done', title: 'Fix login', body: 'Finished' }])
+  notices.observe(session, { kind: 'user', text: 'Now the signup page' })
   notices.observe(session, { kind: 'state', state: 'running' })
   expect(notices.list()).toHaveLength(0)
   notices.observe(session, { kind: 'state', state: 'needs-input' })
@@ -27,6 +28,27 @@ it('keeps one notice per thread until it is acted on or the thread moves on', ()
   notices.dismiss('agent:s1')
   expect(notices.list()).toHaveLength(0)
   expect(seen.at(-1)).toBe(0)
+})
+
+it('keeps the notice through work the agent picks up by itself, and adds none when it ends', () => {
+  const { notices } = make()
+  notices.observe(session, { kind: 'user', text: 'Fix login' })
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'idle' })
+  const [done] = notices.list()
+  // A background command it started finished and woke it: the same piece of work.
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'idle' })
+  expect(notices.list()).toEqual([done])
+  // Ramu saying the commands it waited on ended is a wake too; asking the person something is news.
+  notices.observe(session, {
+    kind: 'user',
+    text: 'The background commands ended',
+    from: { kind: 'ramu', title: 'Background commands ended', continues: true },
+  })
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'needs-input' })
+  expect(notices.list()).toMatchObject([{ kind: 'input' }])
 })
 
 it('ignores helpers, and clears a deleted thread', () => {

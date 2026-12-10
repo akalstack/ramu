@@ -43,7 +43,13 @@ export interface SessionStarterHost
     Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences'>,
     Pick<
       SessionProcess,
-      'fail' | 'goalPolicySent' | 'launch' | 'refreshProviderTools' | 'restoredGuidance' | 'rulesUpdate'
+      | 'fail'
+      | 'goalPolicySent'
+      | 'guidanceUpdate'
+      | 'launch'
+      | 'refreshProviderTools'
+      | 'restoredGuidance'
+      | 'rulesUpdate'
     >,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
@@ -66,6 +72,7 @@ export interface SessionStarterHost
   toolConnection(): AgentService['toolConnection']
   setupOmissions(): AgentService['setupOmissions']
   rulesInstructions(): AgentService['rulesInstructions']
+  turnNote(): AgentService['turnNote']
   preferences(): import('@ramu/shared/types').AppPreferences | undefined
 }
 
@@ -256,6 +263,9 @@ export class SessionStarter {
         ? goalInstructions(this.host.goalPreferences(), goal, nativeGoalProvider(this.host.preferences(), s))
         : goalState(goal))
     const withGoal = goalText ? `${text}\n\n<ramu-goals>\n${goalText}\n</ramu-goals>` : text
+    // A slash command keeps its message to itself, so the note waits for the next one.
+    const note = !s.parentId && !text.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
+    const withNote = note ? `${withGoal}\n\n${note}` : withGoal
     // A running session keeps the rules it started with; a runtime without a system slot is handed the changed set here.
     let rulesText: string | undefined
     try {
@@ -267,7 +277,9 @@ export class SessionStarter {
     const rulesUpdate = running ? (this.host.rulesUpdate(id, s.provider, rulesText, true) ?? '') : ''
     // Restored instructions already hold the current rules, so a changed set is not repeated beside them.
     const restored = running ? this.host.restoredGuidance(id, text, rulesText) : null
-    const actualText = `${restored ?? rulesUpdate}${withGoal}`
+    // A chat's standing instructions changed under its running session: the new set, once.
+    const refreshed = running ? this.host.guidanceUpdate(id) : ''
+    const actualText = `${restored ?? `${refreshed}${rulesUpdate}`}${withNote}`
     this.host.attempted.set(id, new Set([stepKey(s.settings)]))
     this.host.attemptedAccounts.delete(id)
     this.host.lowConfidenceRetried.delete(id)

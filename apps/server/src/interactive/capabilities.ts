@@ -55,7 +55,8 @@ export const pageCapabilitiesSchema = z
           .min(1)
           .max(200)
           .refine(
-            (path) => !path.startsWith('/') && !path.split('/').includes('..'),
+            // Both separators and drive letters, so a Windows path cannot name a folder outside the project either.
+            (path) => !/^([/\\]|[a-z]:)/i.test(path) && !path.split(/[/\\]/).includes('..'),
             'Use a folder inside the project',
           ),
       })

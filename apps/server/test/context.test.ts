@@ -17,6 +17,10 @@ beforeEach(() => {
       return { cwd, repoName: 'Project' }
     },
     agentScope: () => ({ cwd, additionalDirs: [], covers: [cwd] }),
+    getRepository: (repo: string) => {
+      if (repo !== 'other') throw new Error(`Unknown repository ${repo}`)
+      return { id: 'other', projectId: 'p2', name: 'API', root: '/elsewhere/api' }
+    },
   } as unknown as Workspace
   writeFileSync(join(cwd, 'notes.md'), 'Saved content')
 })
@@ -29,16 +33,41 @@ it('sends the unsaved buffer and names its origin without changing disk content'
   expect(result).toContain('tab, editor buffer')
   expect(result).not.toContain('Saved content')
 })
-it('validates scope and paths even when contents were supplied by the renderer', async () => {
+it('still sends the message when an open tab names a file an agent has since deleted', async () => {
+  const result = await withContext(ws, 'task', 'Is it fixed?', [
+    { repoId: 'repo', path: 'notes.md', source: 'tab' },
+    { repoId: 'repo', path: 'assets/logo.svg', source: 'tab' },
+  ])
+  expect(result).toContain('Saved content')
+  expect(result).toContain('"path":"Project/assets/logo.svg","source":"tab, no longer exists","referenceOnly":true')
+})
+it('reads nothing past the thread’s folders, naming such files for the agent to read itself', async () => {
   writeFileSync(join(root, 'private.md'), 'Outside scope')
   symlinkSync(join(root, 'private.md'), join(cwd, 'escape.md'))
-  for (const path of ['../private.md', 'escape.md'])
-    await expect(
-      withContext(ws, 'task', 'Read it', [{ repoId: 'repo', path, source: 'mention', content: 'Supplied' }]),
-    ).rejects.toThrow()
   await expect(
-    withContext(ws, 'task', 'Read it', [{ repoId: 'other', path: 'notes.md', source: 'mention' }]),
+    withContext(ws, 'task', 'Read it', [{ repoId: 'repo', path: '../private.md', source: 'mention', content: 'x' }]),
+  ).rejects.toThrow()
+  // A link out of the project and a tab from another project are named, never read, so the message still sends.
+  const result = await withContext(ws, 'task', 'Read them', [
+    { repoId: 'repo', path: 'escape.md', source: 'mention', content: 'Supplied' },
+    { repoId: 'other', path: 'docs/plan.md', source: 'tab' },
+  ])
+  expect(result).not.toContain('Outside scope')
+  expect(result).not.toContain('Supplied')
+  expect(result).toContain(`"path":${JSON.stringify(join(cwd, 'escape.md'))}`)
+  expect(result).toContain(`"path":${JSON.stringify(join('/elsewhere/api', 'docs/plan.md'))}`)
+  // A repository Ramu doesn't know at all still fails, rather than guessing a path.
+  await expect(
+    withContext(ws, 'task', 'Read it', [{ repoId: 'unknown', path: 'notes.md', source: 'mention' }]),
   ).rejects.toThrow('outside scope')
+})
+it('names a tab opened outside the project by its absolute path without reading it', async () => {
+  const result = await withContext(ws, 'task', 'Continue the plan', [
+    { repoId: 'host-files', path: 'Volumes/Drive/plans/plan.md', source: 'tab', content: 'Must not be sent' },
+  ])
+  expect(result).toContain('/Volumes/Drive/plans/plan.md')
+  expect(result).toContain('"referenceOnly":true')
+  expect(result).not.toContain('Must not be sent')
 })
 it('marks bounded context as truncated instead of silently pretending it is complete', async () => {
   const result = await withContext(ws, 'task', 'Summarize', [

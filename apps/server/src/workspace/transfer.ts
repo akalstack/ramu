@@ -1,6 +1,7 @@
 // Copying files and folders between hosts. The app reads chunks from one host's server and writes them to another's,
 // so neither host needs to reach the other. Chunks are gzipped when that makes them meaningfully smaller.
 import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
 import { lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rm, symlink } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
@@ -19,6 +20,8 @@ export const MAX_TRANSFER_BYTES = 20 * 1024 * 1024 * 1024
 /** A transfer nobody wrote to for this long is abandoned and its staged files are removed. */
 const IDLE_MS = 60 * 60 * 1000
 const MAX_OPEN_TRANSFERS = 16
+/** Windows has no O_NOFOLLOW; creating links there needs privileges a paired device does not grant. */
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
 
 /** Formats that are already compressed: gzipping them costs time and saves nothing. */
 const COMPRESSED = new Set(
@@ -130,7 +133,12 @@ export class TransferInbox {
       inbox.bytes += bytes.length
       if (inbox.bytes > MAX_TRANSFER_BYTES) throw new Error('Copy at most 20 GB between hosts at once.')
       // Chunks arrive in order; a gap or overlap means a retry went wrong, and the copy must not silently corrupt.
-      const handle = await open(absolute, write.offset === 0 ? 'w' : 'r+', write.mode | 0o600)
+      // Never follow a link: an earlier `link` write at this path must not turn this into a write outside the copy.
+      const flags =
+        write.offset === 0
+          ? constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | NO_FOLLOW
+          : constants.O_RDWR | NO_FOLLOW
+      const handle = await open(absolute, flags, write.mode | 0o600)
       try {
         if (write.offset !== (await handle.stat()).size) throw new Error('A chunk arrived out of order. Copy again.')
         await handle.write(bytes, 0, bytes.length, write.offset)

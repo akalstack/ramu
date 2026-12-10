@@ -150,7 +150,7 @@ export function registerInteractiveTools(
         previous && pageTools?.pages.has(previous.id)
           ? pageTools.pages.migrate(
               previous.id,
-              pageCapabilitiesOf(staged ? { files: servedFiles(staged) } : input),
+              pageCapabilitiesOf(staged ? { files: await servedFiles(staged) } : input),
               true,
             )
           : null
@@ -208,14 +208,14 @@ export function registerInteractiveTools(
           : {}),
       },
     },
-    ({ previewId, requestId, previous, changes, artifact, title, icon }) => {
+    async ({ previewId, requestId, previous, changes, artifact, title, icon }) => {
       const pages = pageTools?.pages
       const target = typeof artifact === 'string' ? artifact : previous && pages?.has(previous.id) ? previous.id : null
       if (pageTools && target)
-        return result(addVersion(pageTools.pages, target, previewId, requestId, { changes, title, icon }))
+        return result(await addVersion(pageTools.pages, target, previewId, requestId, { changes, title, icon }))
       const reference = store.publish(session, previewId, requestId, { previous, changes })
       if (pages && artifact === true) {
-        const kept = pages.keep(session, reference.id, {
+        const kept = await pages.keep(session, reference.id, {
           title,
           icon,
           projectId: pageTools.projectId(),
@@ -227,7 +227,7 @@ export function registerInteractiveTools(
     },
   )
   /** A new version of a kept artifact, from any thread, with the title or icon it now has. */
-  const addVersion = (
+  const addVersion = async (
     pages: PageStore,
     target: string,
     previewId: string,
@@ -235,13 +235,17 @@ export function registerInteractiveTools(
     options: { changes?: string; title?: string; icon?: string },
   ) => {
     const current = pages.get(target)
+    let committed: Promise<void> | undefined
     const reference = store.publish(session, previewId, requestId, {
       previous: { id: target, version: current.version },
       changes: options.changes,
       acrossSessions: true,
       artifactId: target,
-      onPublished: (published) => pages.addVersion(target, published),
+      onPublished: (published) => {
+        committed = pages.addVersion(target, published)
+      },
     })
+    await committed
     if (options.title || options.icon) pages.update(target, { title: options.title, icon: options.icon })
     return { ...reference, artifact: pages.get(target) }
   }
@@ -333,12 +337,13 @@ export function registerInteractiveTools(
           checked = preview.id
         }
         const requestId = `show:${checked}`
-        if (target) return result(addVersion(tools.pages, target.id, checked, requestId, { changes, title, icon }))
+        if (target)
+          return result(await addVersion(tools.pages, target.id, checked, requestId, { changes, title, icon }))
         const projectId = project ? tools.projectNamed(project) : tools.projectId()
         const reference = store.publish(session, checked, requestId)
         return result({
           ...reference,
-          artifact: tools.pages.keep(session, reference.id, { title, icon, projectId, previewId: checked }),
+          artifact: await tools.pages.keep(session, reference.id, { title, icon, projectId, previewId: checked }),
         })
       },
     )

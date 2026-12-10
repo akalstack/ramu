@@ -7,6 +7,7 @@ import { ComputerRouter } from '../../computer/router'
 import { ThreadScreens } from '../../computer/screens'
 import { installOcu, ocuUpdateStatus, ocuPermissions, setupOcu } from '../../computer/ocu'
 import { LockedUse } from '../../computer/lockedUse'
+import { forViewer } from '../../computer/screenErrors'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
@@ -97,7 +98,6 @@ export const registerComputerHandlers: RegisterHandlers = ({
     return screen
   }
   const screens = () => new ThreadScreens(ready(), testDeviceScreens ?? ready())
-  const enabled = () => workspace.getAppState<boolean>('computer:enabled', false) === true
   const viewer = (screen: string) => {
     ready()
     const who = device()
@@ -201,7 +201,8 @@ export const registerComputerHandlers: RegisterHandlers = ({
       args: z.tuple([]),
       run: async () => ({
         appPermissions: await ocuPermissions(),
-        enabled: enabled(),
+        // Computer use has no on/off: the thread's access mode decides. Older apps still read this.
+        enabled: true,
         runtime: computer ? computer.status() : ({ available: false, reason: 'unsupported' } as const),
         apps: computer?.backend instanceof ComputerRouter ? computer.backend.appStatus() : null,
         // The host's own Keep awake setting decides whether it can sleep while an agent works on it.
@@ -219,15 +220,8 @@ export const registerComputerHandlers: RegisterHandlers = ({
         workspace.setAppState('computer:globalPointer', value)
       },
     },
-    'computer.setEnabled': {
-      args: z.tuple([z.boolean()]),
-      run: (value: boolean) => {
-        const service = owner()
-        workspace.setAppState('computer:enabled', value)
-        if (value) service.backend.warm?.()
-        if (!value) for (const task of workspace.listTasks()) service.revoke(task.id)
-      },
-    },
+    // Released apps still turn computer use on before a grant; there is nothing to turn on, so it is accepted and ignored.
+    'computer.setEnabled': { args: z.tuple([z.boolean()]), run: () => {} },
     // Working through a locked screen installs macOS sign-in components, so it is started on the host itself; any device
     // that may change settings can turn it off, and a paired owner device sees whether it is on.
     'computer.lockedUse': { args: z.tuple([]), run: () => (owner(), lockedUse.status()) },
@@ -264,7 +258,6 @@ export const registerComputerHandlers: RegisterHandlers = ({
       args: z.tuple([]),
       run: async () => {
         const service = admin()
-        workspace.setAppState('computer:enabled', false)
         workspace.setAppState('computer:globalPointer', false)
         for (const task of workspace.listTasks()) service.revoke(task.id)
         const locked = await lockedUse.status()
@@ -290,7 +283,6 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async (threadId: string, scope: { observe: boolean; input: boolean; app?: string }) => {
         const service = owner()
         if (installingApps) throw new Error('Wait for the Open Computer Use update to finish.')
-        if (!enabled()) throw new Error('Turn on computer use in Settings first.')
         const backend = service.backend
         let target = MAIN_DISPLAY
         if (scope.app !== undefined) {
@@ -306,7 +298,11 @@ export const registerComputerHandlers: RegisterHandlers = ({
           if (!status.available) throw new Error(status.detail ?? 'Computer use is not available on this computer.')
         }
         owner()
-        if (!enabled() || installingApps) throw new Error('Computer access changed. Choose the target again.')
+        if (installingApps) throw new Error('Computer access changed. Choose the target again.')
+        if (!workspace.getAppState<boolean>('computer:used', false)) {
+          workspace.setAppState('computer:used', true)
+          backend.warm?.()
+        }
         service.grant(thread(threadId), { target, observe: scope.observe, input: scope.input && scope.observe })
         return summary(threadId)
       },
@@ -397,7 +393,10 @@ export const registerComputerHandlers: RegisterHandlers = ({
       // idle screen costs a few bytes. Every request is authorized on its own.
       args: z.union([z.tuple([id]), z.tuple([id, z.string().max(80)])]),
       run: async (threadId: string, since?: string) => {
-        const { capture, hash, ...meta } = await viewer(threadId).view(since, since ? FRAME_WAIT_MS : 0)
+        const session = viewer(threadId)
+        const { capture, hash, ...meta } = await session
+          .view(since, since ? FRAME_WAIT_MS : 0)
+          .catch((error: unknown) => Promise.reject(forViewer(error, 'frame')))
         if (since === hash) return { ...meta, hash, unchanged: true as const }
         return { ...meta, hash, mimeType: capture.mimeType, data: capture.data }
       },

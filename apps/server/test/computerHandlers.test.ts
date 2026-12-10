@@ -67,7 +67,6 @@ function setup(deviceId: string | undefined, admin: boolean, text?: string, elig
 describe('computer handlers', () => {
   it('maps input from display video at the scale the video reports', async () => {
     const host = setup('local', true)
-    host.call('computer.setEnabled', true)
     await host.call('computer.grant', 't1', { observe: true, input: true })
     await host.call('computer.rtcOffer', 't1', 'v=0 '.repeat(10))
     expect(host.scales).toEqual([1.6])
@@ -84,24 +83,21 @@ describe('computer handlers', () => {
     expect(() => settings.call('computer.lockedUseEnable')).toThrow(/on the host itself/)
     await settings.call('computer.setGlobalPointer', true)
   })
-  it('requires the setting and the owning host before a grant', async () => {
+  it('grants on the owning host with no setting to turn on, and refuses an unpaired device', async () => {
     const owner = setup('local', true)
-    await expect(owner.call('computer.grant', 't1', { observe: true, input: true })).rejects.toThrow(/Settings/)
-    owner.call('computer.setEnabled', true)
     expect(await owner.call('computer.grant', 't1', { observe: true, input: true })).toMatchObject({
       target: { id: 'display:main' },
     })
     const remote = setup('phone', false)
-    expect(() => remote.call('computer.setEnabled', true)).toThrow(/owner device/)
+    await expect(remote.call('computer.grant', 't1', { observe: true, input: true })).rejects.toThrow(/owner device/)
   })
 
-  it('resets access and pointer defaults and revokes active sessions', async () => {
+  it('resets pointer defaults and revokes active sessions', async () => {
     const owner = setup('local', true)
-    owner.call('computer.setEnabled', true)
     owner.call('computer.setGlobalPointer', true)
     await owner.call('computer.grant', 't1', { observe: true, input: true })
     await owner.call('computer.resetDefaults')
-    expect(await owner.call('computer.status')).toMatchObject({ enabled: false, globalPointer: false })
+    expect(await owner.call('computer.status')).toMatchObject({ enabled: true, globalPointer: false })
     expect(owner.computer.session('t1')).toBeUndefined()
     const remote = setup('phone', false)
     await expect(remote.call('computer.resetDefaults')).rejects.toThrow(/Change settings over an encrypted connection/)
@@ -109,7 +105,6 @@ describe('computer handlers', () => {
 
   it('refuses to install over an active computer session', async () => {
     const owner = setup('local', true)
-    owner.call('computer.setEnabled', true)
     await owner.call('computer.grant', 't1', { observe: true, input: true })
     await expect(owner.call('computer.installApps')).rejects.toThrow(/Stop computer use/)
   })
@@ -117,7 +112,6 @@ describe('computer handlers', () => {
   it('lets a paired owner phone share a target, view it, take control, and stop without a second device grant', async () => {
     let paired = true
     const phone = setup('phone', false, undefined, () => paired)
-    phone.call('computer.setEnabled', true)
     await phone.call('computer.grant', 't1', { observe: true, input: true })
     expect(await phone.call('computer.frame', 't1')).toMatchObject({ width: 100 })
     expect(phone.call('computer.takeControl', 't1')).toMatchObject({ controller: { kind: 'human', deviceId: 'phone' } })
@@ -131,7 +125,6 @@ describe('computer handlers', () => {
 
   it('lets a paired owner device watch and drive a thread’s computer, and refuses any other device', async () => {
     const owner = setup('local', true)
-    owner.call('computer.setEnabled', true)
     await owner.call('computer.grant', 't1', { observe: true, input: true })
     const methods = (eligible: boolean) =>
       registerComputerHandlers({
@@ -157,7 +150,6 @@ describe('computer handlers', () => {
 
   it('never sends the agent-only accessibility text to a viewer frame', async () => {
     const owner = setup('local', true, 'SECRET-TREE 1 button Pay')
-    owner.call('computer.setEnabled', true)
     await owner.call('computer.grant', 't1', { observe: true, input: false })
     const frame = await owner.call('computer.frame', 't1')
     expect(frame).toMatchObject({ width: 100, mimeType: 'image/png' })
@@ -165,12 +157,13 @@ describe('computer handlers', () => {
     expect(frame).not.toHaveProperty('text')
   })
 
-  it('turns every thread’s access off when computer use is turned off', async () => {
+  it('accepts and ignores the retired on/off switch older apps still send', async () => {
     const owner = setup('local', true)
-    owner.call('computer.setEnabled', true)
     await owner.call('computer.grant', 't1', { observe: true, input: false })
     owner.call('computer.setEnabled', false)
-    expect(owner.computer.session('t1')).toBeUndefined()
+    expect(owner.computer.session('t1')).toBeDefined()
+    expect(await owner.call('computer.status')).toMatchObject({ enabled: true })
+    expect(() => setup('phone', false).call('computer.setEnabled', true)).not.toThrow()
   })
 })
 
@@ -192,7 +185,6 @@ it('opens permission setup after installation and can reopen it without reinstal
 
 it('lists computer access only for an owner and removes only the revoked thread', async () => {
   const owner = setup('local', true)
-  owner.call('computer.setEnabled', true)
   await owner.call('computer.grant', 't1', { observe: true, input: true })
   await owner.call('computer.grant', 't2', { observe: true, input: true })
   expect(owner.call('computer.sessions')).toEqual(

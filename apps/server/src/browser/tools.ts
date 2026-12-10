@@ -57,8 +57,6 @@ export function registerBrowserTools(
     name: string,
     next: (after: number) => Promise<BrowserRecordFrame>,
   ) => Promise<unknown>,
-  /** Browser control under What Ramu can do, read on every call so turning it off applies at the next step. */
-  allowed: () => boolean = () => true,
 ) {
   const integrated = (selected?.providerOverrides[source.provider] ?? selected?.agentBrowser) === 'integrated'
   // Freeze the selected backend for this provider process; changing settings affects its next launch.
@@ -88,10 +86,6 @@ export function registerBrowserTools(
       !['starting', 'running'].includes(live.state)
     )
       throw new Error('This browser run is no longer active.')
-    if (!allowed())
-      throw new Error(
-        'Browser control is off on this host. Tell the person they can turn it on in Settings → Work and tools → What Ramu can do.',
-      )
     if (
       requireAccess &&
       (source.parentId || live.settings.access !== 'full' || source.settings.access !== 'full') &&

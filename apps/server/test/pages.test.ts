@@ -4,7 +4,7 @@ import { openDb, type Db } from '../src/db'
 import { InteractiveStore, type InteractiveInput } from '../src/interactive/store'
 import { PageStore, parseCsv, stripJpegMetadata } from '../src/interactive/pages'
 import { PageAi, answerProblem, type Analyze } from '../src/interactive/pageAi'
-import { pageCapabilitiesOf } from '../src/interactive/capabilities'
+import { pageCapabilitiesOf, pageCapabilitiesSchema } from '../src/interactive/capabilities'
 import { interactiveBrowserPath } from '../src/interactive/preview'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
@@ -56,7 +56,7 @@ async function setup() {
   const changed = vi.fn()
   const pages = new PageStore(db, interactive, changed)
   const v1 = interactive.publish('s', (await interactive.preview('s', input)).id, 'r1')
-  const page = pages.keep('s', v1.id, { title: 'My ledger', icon: '💸' })
+  const page = await pages.keep('s', v1.id, { title: 'My ledger', icon: '💸' })
   return { db, interactive, pages, page, record, changed }
 }
 
@@ -81,12 +81,12 @@ it('keeps a thread document as a page and takes versions from any thread', async
   expect(pages.get(page.id)).toMatchObject({ version: 2, sessionId: 'other' })
   expect(pages.document(page.id).html).toContain('Two')
   expect(pages.versions(page.id).map((entry) => entry.reference.version)).toEqual([2, 1])
-  const restored = pages.restoreVersion(page.id, 1)
+  const restored = await pages.restoreVersion(page.id, 1)
   expect(restored.version).toBe(3)
   expect(pages.document(page.id).reference).toMatchObject({ restoredFrom: 1, changes: 'Restored v1' })
-  const copy = pages.duplicate(page.id)
+  const copy = await pages.duplicate(page.id)
   expect(copy).toMatchObject({ version: 1, duplicatedFrom: page.id, grants: {} })
-  pages.delete(page.id)
+  await pages.delete(page.id)
   expect(pages.has(page.id)).toBe(false)
 })
 
@@ -132,7 +132,7 @@ it('narrows the artifact list and reads only the parts and files asked for', asy
     ).id,
     'r2',
   )
-  const kept = pages.keep('s', site.id, { title: 'Marketing site' })
+  const kept = await pages.keep('s', site.id, { title: 'Marketing site' })
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
   registerInteractiveTools(registry.server, interactive, 's', tools(pages))
   const extra = { signal: new AbortController().signal } as Parameters<typeof registry.invoke>[2]
@@ -407,7 +407,7 @@ it('reads only the granted project folder, read-only', async () => {
     (await interactive.preview('s', { ...input, html: html({ folder: { path: 'data' } }) })).id,
     'r',
   )
-  const page = pages.keep('s', v1.id, { projectId: 'p' })
+  const page = await pages.keep('s', v1.id, { projectId: 'p' })
   const methods = registerArtifactHandlers({
     pages,
     pageAi: new PageAi(
@@ -539,7 +539,7 @@ it.skipIf(!interactiveBrowserPath())(
     const { pages, interactive } = await setup()
     const source = `${html({ records: ledger.records, ai: ledger.ai })}<script>ramuContent.ai.tool('convert', {description: 'IDR to USD', input: {idr: 'number'}}, async ({idr}) => { const list = await ramuContent.records.list('transactions'); return {usd: idr / 16000, records: list.length} })</script>`
     const v = interactive.publish('s', (await interactive.preview('s', { ...input, html: source })).id, 'h1')
-    const page = pages.keep('s', v.id)
+    const page = await pages.keep('s', v.id)
     pages.grant(page.id, { records: true })
     pages.addRecord(page.id, 'transactions', { date: '2026-11-05', amount: 1, category: 'x' })
     const frame = await openHeadlessPage(pages.get(page.id), pages)
@@ -561,18 +561,18 @@ it('imports a page another host shared without its records, values or grants', a
   pages.grant(page.id, { records: true })
   pages.addRecord(page.id, 'transactions', { date: '2026-11-05', amount: 1, category: 'x' })
   const document = pages.document(page.id)
-  const copy = pages.importPage(document, { title: 'Ledger from home', icon: '💸' })
+  const copy = await pages.importPage(document, { title: 'Ledger from home', icon: '💸' })
   expect(copy).toMatchObject({ title: 'Ledger from home', version: 1, grants: {}, projectId: null })
   expect(copy.pendingGrants).toContain('records')
   expect(pages.document(copy.id).html).toBe(document.html)
   pages.grant(copy.id, { records: true })
   expect(pages.records(copy.id, 'transactions')).toEqual([])
-  expect(() =>
+  await expect(
     pages.importPage(
       { ...document, reference: { ...document.reference, network: { resources: ['http://10.0.0.1'], connect: [] } } },
       { title: 'x', icon: 'x' },
     ),
-  ).toThrow('HTTPS origin')
+  ).rejects.toThrow('HTTPS origin')
 })
 
 it('publishes a page without records or AI to the web and updates the same site later', async () => {
@@ -591,7 +591,7 @@ it('publishes a page without records or AI to the web and updates the same site 
   expect(publisher.ready()).toBe(true)
   await expect(publisher.publish(page.id)).rejects.toThrow('Make it a project')
   const plain = interactive.publish('s', (await interactive.preview('s', { ...input, html: '<p>Trip</p>' })).id, 'p1')
-  const trip = pages.keep('s', plain.id, { title: 'Trip costs' })
+  const trip = await pages.keep('s', plain.id, { title: 'Trip costs' })
   const live = await publisher.publish(trip.id)
   expect(live.published).toMatchObject({
     target: 'github-pages',
@@ -612,7 +612,7 @@ it('reads Ramu data only for the sources declared and allowed, scoped to the pag
   const { interactive, pages } = await setup()
   const declared = { ramu: { purpose: 'My usage dashboard', sources: ['activity', 'threads'] } }
   const v = interactive.publish('s', (await interactive.preview('s', { ...input, html: html(declared) })).id, 'rd')
-  const page = pages.keep('s', v.id, { projectId: 'p' })
+  const page = await pages.keep('s', v.id, { projectId: 'p' })
   const listTasks = vi.fn(() => [{ title: 'Fix login', status: 'idle', doneAt: null, lastActiveAt: 0, id: 't' }])
   const methods = registerArtifactHandlers({
     pages,
@@ -642,7 +642,7 @@ it('keeps an artifact that still declares plugin data sources, with its other ca
   const declared = { ...ledger, services: { purpose: 'Signups beside errors', services: ['grafana'] } }
   expect(pageCapabilitiesOf({ html: html(declared) })).toEqual(ledger)
   const v = interactive.publish('s', (await interactive.preview('s', { ...input, html: html(declared) })).id, 'sv')
-  const page = pages.keep('s', v.id, { projectId: 'p' })
+  const page = await pages.keep('s', v.id, { projectId: 'p' })
   expect(page.capabilities).toEqual(ledger)
   expect(page.pendingGrants).not.toContain('services')
   const methods = registerArtifactHandlers({ pages, pageAi: {} } as never)
@@ -667,7 +667,7 @@ it('opens a page to people without Ramu on its own listener that serves only tha
   const open = new PublicPages(pages, { read: () => saved, write: (ids) => void (saved = ids) }, tunnel)
   await expect(open.start(page.id, { kind: 'quick' })).rejects.toThrow('cannot be opened')
   const plain = interactive.publish('s', (await interactive.preview('s', { ...input, html: '<p>Trip</p>' })).id, 'pp')
-  const trip = pages.keep('s', plain.id, { title: 'Trip' })
+  const trip = await pages.keep('s', plain.id, { title: 'Trip' })
   await expect(open.start(trip.id, { kind: 'tailscale' })).rejects.toThrow('own name')
   const status = await open.start(trip.id, { kind: 'quick' })
   expect(status).toMatchObject({ state: 'running', url: 'https://abc.trycloudflare.com' })
@@ -726,7 +726,7 @@ it('fills an artifact file from an image attachment the thread holds, and refuse
 it('keeps a picture as the app icon, outside the page files, until the person goes back to the emoji', async () => {
   const { interactive, pages } = await setup()
   const plain = interactive.publish('s', (await interactive.preview('s', { ...input, html: '<p>Trip</p>' })).id, 'ic')
-  const trip = pages.keep('s', plain.id, { title: 'Trip costs', icon: '🧳' })
+  const trip = await pages.keep('s', plain.id, { title: 'Trip costs', icon: '🧳' })
   expect(pages.appIcon(trip.id)).toBeNull()
   const png = `data:image/png;base64,${Buffer.from('png').toString('base64')}`
   const set = pages.setAppIcon(trip.id, png)
@@ -738,4 +738,16 @@ it('keeps a picture as the app icon, outside the page files, until the person go
   const back = pages.setAppIcon(trip.id, null)
   expect(back.appIcon).toBeUndefined()
   expect(pages.appIcon(trip.id)).toBeNull()
+})
+
+it('grants a page only a folder inside its project, whatever the path separator', () => {
+  const folder = (path: string) => pageCapabilitiesSchema.safeParse({ folder: { path } }).success
+  expect(folder('docs/notes')).toBe(true)
+  expect(folder('docs\\notes')).toBe(true)
+  expect(folder('../outside')).toBe(false)
+  expect(folder('..\\..\\Users\\me')).toBe(false)
+  expect(folder('/etc')).toBe(false)
+  expect(folder('\\\\server\\share')).toBe(false)
+  expect(folder('C:\\Users\\me')).toBe(false)
+  expect(folder('c:relative')).toBe(false)
 })

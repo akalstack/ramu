@@ -1,4 +1,7 @@
+import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
+import type { TaskChannel } from '@ramu/shared/types'
 import type { Db } from '../db'
+import { isReadOnlyThread } from '../agent/readOnlyThreads'
 
 /**
  * The channel a thread came from, so Work → Threads lists it under that channel: a **Can ask** sender's read-only
@@ -33,7 +36,7 @@ const put = (db: Db, key: string, value: unknown) =>
     .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
     .run(key, JSON.stringify(value))
 
-export function markChannelThread(db: Db, taskId: string, channel: { id: string; name: string }): void {
+export function markChannelThread(db: Db, taskId: string, channel: Omit<TaskChannel, 'kept'>): void {
   put(db, channelThreadKey(taskId), channel)
 }
 
@@ -41,7 +44,7 @@ export function markChannelThread(db: Db, taskId: string, channel: { id: string;
 export function markConversationThread(
   db: Db,
   taskId: string,
-  channel: { id: string; name: string },
+  channel: Omit<TaskChannel, 'kept'>,
   place: ConversationPlace,
   kept: boolean,
 ): void {
@@ -85,7 +88,40 @@ export function releaseConversationThreads(db: Db, channelId: string): void {
   }
 }
 
+/**
+ * The chat app a thread answers, from the host's own record, and whether it answers the app's owner: a conversation's own
+ * thread takes only the owner's messages, and a Can ask sender's request runs in a read-only thread of its own.
+ */
+export function threadChatApp(db: Db, taskId: string): { id: string; owner: boolean } | null {
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(channelThreadKey(taskId)) as
+    { value: string } | undefined
+  if (!row) return null
+  const channel = JSON.parse(row.value) as { id?: unknown }
+  if (typeof channel.id !== 'string') return null
+  return { id: channel.id, owner: !isReadOnlyThread(db, taskId) }
+}
+
 /** Whether the thread is a chat app conversation's own thread, which keeps track of the threads it starts. */
 export function isConversationThread(db: Db, taskId: string): boolean {
   return !!db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(conversationThreadKey(taskId))
+}
+
+/** Whether the thread is one of the person's chats inside the app (Chat in Ramu). */
+export function isInAppChat(db: Db, taskId: string): boolean {
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(conversationThreadKey(taskId)) as
+    { value: string } | undefined
+  return !!row && (JSON.parse(row.value) as ConversationPlace).channelId === IN_APP_CHAT_ID
+}
+
+/** The person's chats inside the app that are not archived, most recently active first. */
+export function openInAppChats(db: Db): string[] {
+  const rows = db
+    .prepare(
+      `SELECT t.id FROM app_state a JOIN tasks t ON t.id = substr(a.key, length('channel-conversation-thread:') + 1)
+       WHERE a.key LIKE 'channel-conversation-thread:%' AND json_extract(a.value, '$.channelId') = ?
+         AND t.status != 'archived'
+       ORDER BY t.created_at DESC`,
+    )
+    .all(IN_APP_CHAT_ID) as { id: string }[]
+  return rows.map((row) => row.id)
 }

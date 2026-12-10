@@ -21,6 +21,9 @@ import type { Db } from '../db'
 import type { GoalDriver, GoalManager } from './goalManager'
 import { claudeGoalSignal, claudeHasGoals } from './nativeGoals'
 
+/** Sub-agent calls whose task is remembered, across every session: the oldest is read again when needed. */
+const MAX_CALL_TASKS = 2000
+
 /** Claude Code's own `/goal` in one process, as its transcript messages show it. */
 interface ClaudeGoalWatch {
   /** The Claude Code version from the process's init message. */
@@ -187,6 +190,13 @@ export class ClaudeStreamPump {
 
   /** The model each sub-agent was last recorded on, by session and agent, so its replies update it only on a change. */
   private readonly agentModels = new Map<string, string>()
+
+  /**
+   * The task each sub-agent call started, by session and call, or null while none has. A sub-agent's every streamed
+   * token names only its call, and finding the task from the thread's recorded tasks each time took half the service's
+   * time while sub-agents wrote. A task is tied to its call only by `task_started`, read here, which sets the entry.
+   */
+  private readonly callTasks = new Map<string, string | null>()
 
   async pump(id: string, query: Query): Promise<void> {
     const textStream = new ClaudeTextStream()
@@ -460,12 +470,22 @@ export class ClaudeStreamPump {
   /** Claude's task lifecycle messages: sub-agents and background commands, which may outlive the turn. */
   private claudeAgentId(id: string, msg: { parent_tool_use_id: string | null }): string {
     const tagged = msg as { agent_id?: string }
-    return (
-      tagged.agent_id ??
-      latestTasks(this.host.eventsOfKinds(id, ['agent'])).find((task) => task.toolUseId === msg.parent_tool_use_id)
-        ?.agentId ??
-      subagentOf(msg)
-    )
+    if (tagged.agent_id) return tagged.agent_id
+    const key = `${id}\0${msg.parent_tool_use_id}`
+    let task = this.callTasks.get(key)
+    if (task === undefined) {
+      task =
+        latestTasks(this.host.eventsOfKinds(id, ['agent'])).find((task) => task.toolUseId === msg.parent_tool_use_id)
+          ?.agentId ?? null
+      this.noteCallTask(key, task)
+    }
+    return task ?? subagentOf(msg)
+  }
+
+  private noteCallTask(key: string, task: string | null): void {
+    this.callTasks.delete(key)
+    this.callTasks.set(key, task)
+    if (this.callTasks.size > MAX_CALL_TASKS) this.callTasks.delete(this.callTasks.keys().next().value!)
   }
 
   /**
@@ -490,6 +510,7 @@ export class ClaudeStreamPump {
       ? { tokens: m.usage.total_tokens, toolUses: m.usage.tool_uses, durationMs: m.usage.duration_ms }
       : {}
     if (m.subtype === 'task_started') {
+      if (m.tool_use_id) this.noteCallTask(`${id}\0${m.tool_use_id}`, agentId)
       const call = m.tool_use_id ? this.agentCalls.get(id)?.get(m.tool_use_id) : undefined
       const agent = m.task_type === undefined || m.task_type === 'local_agent' || m.task_type === 'remote_agent'
       this.host.updateTask(id, agentId, {

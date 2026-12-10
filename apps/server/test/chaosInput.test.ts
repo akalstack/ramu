@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { describeValidationError } from '../src/validation'
 import { clipText } from '@ramu/shared/text'
-import { createEntry, copyEntry, readText, renameEntry, resolveInRoot } from '../src/workspace/files'
+import { createEntry, copyEntry, readText, renameEntry, resolveInRoot, writeText } from '../src/workspace/files'
 
 const message = (schema: z.ZodType, value: unknown) => {
   const parsed = schema.safeParse(value)
@@ -100,6 +100,28 @@ describe('file names', () => {
   })
   it('still allows emoji, CJK and joined sequences', async () => {
     await expect(createEntry(root, '👨‍👩‍👧‍👦 漢字.txt', 'file')).resolves.toBeUndefined()
+  })
+})
+
+describe('dangling links', () => {
+  let lab: string, root: string
+  beforeEach(() => {
+    lab = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-dangling-')))
+    root = join(lab, 'project')
+    mkdirSync(root)
+  })
+  afterEach(() => rmSync(lab, { recursive: true, force: true }))
+
+  it('does not write through a link whose target does not exist yet', async () => {
+    const outside = join(lab, 'planted.txt')
+    symlinkSync(outside, join(root, 'note.txt'))
+    await expect(writeText(root, 'note.txt', 'owned', null)).rejects.toThrow('does not exist')
+    expect(existsSync(outside)).toBe(false)
+  })
+  it('still renames the dangling link itself', async () => {
+    symlinkSync(join(lab, 'missing'), join(root, 'old'))
+    await renameEntry(root, 'old', 'new')
+    expect(lstatSync(join(root, 'new')).isSymbolicLink()).toBe(true)
   })
 })
 

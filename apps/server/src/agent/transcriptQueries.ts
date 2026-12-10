@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { leaveOutWork, WHOLE_ROWS } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
+import { STORED_SIZE_SQL } from './eventBodies'
 
 /** The most serialized transcript rows `changes` replays before it sends a snapshot instead. */
 export const MAX_CHANGE_BYTES = 4_000_000
@@ -161,9 +162,7 @@ function readTail(
   rowsAfter: (seq: number) => TranscriptRow[],
 ): { complete: boolean; events: TranscriptRow[] } {
   const sizes = db
-    .prepare(
-      'SELECT seq, length(CAST(event AS BLOB)) AS size FROM agent_events WHERE session_id = ? ORDER BY seq DESC LIMIT ?',
-    )
+    .prepare(`SELECT seq, ${STORED_SIZE_SQL} AS size FROM agent_events WHERE session_id = ? ORDER BY seq DESC LIMIT ?`)
     .all(id, maxRows) as { seq: number; size: number }[]
   let from = sizes[0]?.seq ?? 0
   let bytes = 0

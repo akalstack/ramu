@@ -7,7 +7,14 @@ import { commitWebUrl } from '@ramu/shared/forgeHosts'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { kindOfOrigin } from '../../workspace/forge/route'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
-import type { AgentSettings, CommitBranchOptions, DiffContents, DiffOptions, PullMode } from '@ramu/shared/types'
+import type {
+  AgentSettings,
+  CommitBranchOptions,
+  DiffContents,
+  DiffOptions,
+  GitStatePart,
+  PullMode,
+} from '@ramu/shared/types'
 import { discardPreview } from '../../workspace/discardPreview'
 import * as files from '../../workspace/files'
 import * as git from '../../workspace/git'
@@ -34,7 +41,15 @@ const diffOptions = z.object({ images: z.boolean().optional() }).strict().option
 
 /** Git status, staging, commits, branches, stashes and remote sync for a task's repository. */
 export const registerGitHandlers: RegisterHandlers = (ctx) => {
-  const { workspace, agents, lock, gitCwdOf, loadPreferences, storedPreferences } = ctx
+  const { workspace, agents, lock, gitCwdOf, loadPreferences, storedPreferences, watchers } = ctx
+  /** Status, branches, history and stashes are served from the checkout's cache, rebuilt once per settled change. */
+  const cached = <T>(part: GitStatePart, load: (cwd: string) => Promise<T>) => ({
+    args: z.tuple([id, id]),
+    run: (taskId: string, repoId: string) => watchers.git.read(gitCwdOf(taskId, repoId), part, load),
+  })
+  /** Ramu changed the checkout itself: clients see it now rather than after the watcher settles. */
+  const changedByRamu = <T>(cwd: string, operation: Promise<T>) =>
+    operation.finally(() => void watchers.git.invalidate(cwd))
   const remoteRefresh = new RemoteRefresh()
   /** Pull and Sync follow the saved preference, so every entry point integrates the same way. */
   const savedPullMode = (): PullMode => storedPreferences().pullMode ?? DEFAULT_APP_PREFERENCES.pullMode
@@ -52,13 +67,11 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
     })
 
   return {
-    'git.status': {
+    'git.status': cached('status', git.status),
+    'git.lineStats': cached('lineStats', git.lineStats),
+    'git.refreshState': {
       args: z.tuple([id, id]),
-      run: (taskId: string, repoId: string) => git.status(gitCwdOf(taskId, repoId)),
-    },
-    'git.lineStats': {
-      args: z.tuple([id, id]),
-      run: (taskId: string, repoId: string) => git.lineStats(gitCwdOf(taskId, repoId)),
+      run: (taskId: string, repoId: string) => watchers.git.invalidate(gitCwdOf(taskId, repoId)),
     },
     'git.diff': {
       args: z.tuple([id, id, relPath, z.union([z.boolean(), z.literal('all')]), diffOptions]),
@@ -104,7 +117,10 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string, paths: string[]) => {
         const cwd = gitCwdOf(taskId, repoId)
         for (const p of paths) await files.resolveInRoot(cwd, p)
-        return lockCheckout(ctx, cwd, () => git.stage(cwd, paths))
+        return changedByRamu(
+          cwd,
+          lockCheckout(ctx, cwd, () => git.stage(cwd, paths)),
+        )
       },
     },
     'git.unstage': {
@@ -112,7 +128,10 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string, paths: string[]) => {
         const cwd = gitCwdOf(taskId, repoId)
         for (const p of paths) await files.resolveInRoot(cwd, p)
-        return lockCheckout(ctx, cwd, () => git.unstage(cwd, paths))
+        return changedByRamu(
+          cwd,
+          lockCheckout(ctx, cwd, () => git.unstage(cwd, paths)),
+        )
       },
     },
     'git.discardPreview': {
@@ -126,24 +145,27 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id, discardPaths, fingerprintHash.optional()]),
       run: (t: string, r: string, paths: string[], expected?: string) => {
         const cwd = gitCwdOf(t, r)
-        return lockCheckout(ctx, cwd, async () => {
-          if (expected && (await discardPreview(cwd, paths)).fingerprint !== expected)
-            throw new Error('Files changed since the discard preview. Refresh and review them again.')
-          const current = await git.status(cwd)
-          const tracked: string[] = [],
-            untracked: string[] = []
-          for (const path of [...new Set(paths)]) {
-            await files.resolveInRoot(cwd, path)
-            const entry = current.entries.find((entry) => entry.path === path)
-            if (!entry?.unstaged || entry.unstaged === 'unmerged')
-              throw new Error('Changes changed or need conflict resolution. Refresh before discarding.')
-            if (entry.unstaged === 'untracked') untracked.push(path)
-            else tracked.push(path)
-          }
-          await git.discardTracked(cwd, tracked)
-          for (const path of untracked)
-            await rm(await files.resolveEntryInRoot(cwd, path), { recursive: true, force: true })
-        })
+        return changedByRamu(
+          cwd,
+          lockCheckout(ctx, cwd, async () => {
+            if (expected && (await discardPreview(cwd, paths)).fingerprint !== expected)
+              throw new Error('Files changed since the discard preview. Refresh and review them again.')
+            const current = await git.status(cwd)
+            const tracked: string[] = [],
+              untracked: string[] = []
+            for (const path of [...new Set(paths)]) {
+              await files.resolveInRoot(cwd, path)
+              const entry = current.entries.find((entry) => entry.path === path)
+              if (!entry?.unstaged || entry.unstaged === 'unmerged')
+                throw new Error('Changes changed or need conflict resolution. Refresh before discarding.')
+              if (entry.unstaged === 'untracked') untracked.push(path)
+              else tracked.push(path)
+            }
+            await git.discardTracked(cwd, tracked)
+            for (const path of untracked)
+              await rm(await files.resolveEntryInRoot(cwd, path), { recursive: true, force: true })
+          }),
+        )
       },
     },
     'git.undoCommit': {
@@ -214,9 +236,15 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
     },
     'git.deleteBranch': {
       args: z.tuple([id, id, branchName]),
-      run: (t: string, r: string, name: string) => lockRepo(ctx, r, () => git.deleteBranch(gitCwdOf(t, r), name)),
+      run: (t: string, r: string, name: string) => {
+        const cwd = gitCwdOf(t, r)
+        return changedByRamu(
+          cwd,
+          lockRepo(ctx, r, () => git.deleteBranch(cwd, name)),
+        )
+      },
     },
-    'git.stashes': { args: z.tuple([id, id]), run: (t: string, r: string) => git.stashes(gitCwdOf(t, r)) },
+    'git.stashes': cached('stashes', git.stashes),
     'git.stashFiles': {
       args: z.tuple([id, id, gitOid]),
       run: (t: string, r: string, oid: string) => git.stashFiles(gitCwdOf(t, r), oid),
@@ -241,30 +269,32 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
     },
     'git.dropStash': {
       args: z.tuple([id, id, gitOid]),
-      run: (t: string, r: string, oid: string) => lockRepo(ctx, r, () => git.dropStash(gitCwdOf(t, r), oid)),
-    },
-    'git.history': {
-      args: z.tuple([id, id]),
-      run: async (t: string, r: string) => {
+      run: (t: string, r: string, oid: string) => {
         const cwd = gitCwdOf(t, r)
-        const [commits, origin] = await Promise.all([
-          git.history(cwd),
-          git.git(cwd, ['remote', 'get-url', 'origin']).then(
-            (url) => url.trim(),
-            () => '',
-          ),
-        ])
-        const remote = parseForgeRemote(origin)
-        if (!remote) return commits
-        const kind = await kindOfOrigin(remote.origin)
-        // Only a commit the service has can be opened there: one not pushed yet has no page.
-        return commits.map((commit) => {
-          const url = commit.outgoing ? null : commitWebUrl(origin, kind, commit.oid)
-          return url ? { ...commit, url } : commit
-        })
+        return changedByRamu(
+          cwd,
+          lockRepo(ctx, r, () => git.dropStash(cwd, oid)),
+        )
       },
     },
-    'git.branches': { args: z.tuple([id, id]), run: (t: string, r: string) => git.branches(gitCwdOf(t, r)) },
+    'git.history': cached('history', async (cwd: string) => {
+      const [commits, origin] = await Promise.all([
+        git.history(cwd),
+        git.git(cwd, ['remote', 'get-url', 'origin']).then(
+          (url) => url.trim(),
+          () => '',
+        ),
+      ])
+      const remote = parseForgeRemote(origin)
+      if (!remote) return commits
+      const kind = await kindOfOrigin(remote.origin)
+      // Only a commit the service has can be opened there: one not pushed yet has no page.
+      return commits.map((commit) => {
+        const url = commit.outgoing ? null : commitWebUrl(origin, kind, commit.oid)
+        return url ? { ...commit, url } : commit
+      })
+    }),
+    'git.branches': cached('branches', git.branches),
     'git.commitFiles': {
       args: z.tuple([id, id, gitOid]),
       run: (t: string, r: string, oid: string) => git.commitFiles(gitCwdOf(t, r), oid),
@@ -314,13 +344,20 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: (t: string, r: string) => {
         const binding = workspace.getBinding(t, r)
         if (!binding.notGit) throw new Error('This folder is already a Git repository')
-        return lock.run(`repo:${binding.cwd}`, () => git.initRepository(binding.cwd))
+        return changedByRamu(
+          binding.cwd,
+          lock.run(`repo:${binding.cwd}`, () => git.initRepository(binding.cwd)),
+        )
       },
     },
     'git.fetch': {
       args: z.tuple([id, id]),
       run: async (t: string, r: string) => {
-        await lockRepo(ctx, r, () => git.fetch(gitCwdOf(t, r)))
+        const cwd = gitCwdOf(t, r)
+        await changedByRamu(
+          cwd,
+          lockRepo(ctx, r, () => git.fetch(cwd)),
+        )
         remoteRefresh.fetched(repoKey(ctx, r))
       },
     },
@@ -335,7 +372,10 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
         const moved = await remoteRefresh.visit(repoKey(ctx, r), () => lockRepo(ctx, r, () => git.fetchCurrent(cwd)))
         if (moved === null) return false
         const pulled = mayPull && (await autoPull(t, r).catch(() => false))
-        if (moved || pulled) ctx.host.send('fs:changed', { cwd, path: '.git' })
+        if (moved || pulled) {
+          ctx.host.send('fs:changed', { cwd, path: '.git' })
+          await watchers.git.invalidate(cwd)
+        }
         return moved || pulled
       },
     },

@@ -10,7 +10,7 @@ import { KeyedLock } from '../ipc/keyedLock'
 import { randomUUID } from 'node:crypto'
 import { clipText, cleanLabel } from '@ramu/shared/text'
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { mkdir, readdir, realpath } from 'node:fs/promises'
+import { access, mkdir, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import type { Db } from '../db'
@@ -20,6 +20,7 @@ import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
+import { bodiesOf } from '../agent/eventBodies'
 import type {
   AgentScope,
   BindingSetupState,
@@ -62,7 +63,8 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
     FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
     WHERE s.task_id = t.id AND s.parent_session_id IS NULL
-      AND json_extract(e.event, '$.kind') = 'user'
+      AND json_extract(e.event, '$.kind') IN ('user', 'result')
+      AND json_extract(e.event, '$.steered') IS NULL
       AND json_extract(e.event, '$.agentId') IS NULL), t.created_at) AS lastActiveAt,
   (SELECT MIN(w.retryAt) FROM (SELECT (SELECT json_extract(e.event, '$.retryAt') FROM agent_events e
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
@@ -136,6 +138,16 @@ const PROJECT_PARENT = 'project-parent'
 const DELETED_RESULT_CHARS = 600
 const DELETED_THREADS_KEPT = 5000
 const USUAL_PROJECT_FOLDERS = ['Projects', 'Developer', 'Code', 'code', 'src', 'dev', 'repos', 'workspace'] as const
+const pathExists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+/** The bindings whose folder is still on disk. */
+const onDisk = async <T extends { cwd: string }>(bindings: T[]) => {
+  const present = await Promise.all(bindings.map((binding) => pathExists(binding.cwd)))
+  return bindings.filter((_, index) => present[index])
+}
 const isDirectory = (path: string) => {
   try {
     return statSync(path).isDirectory()
@@ -192,6 +204,19 @@ export class Workspace {
   ) {
     this.trash = new ChoreTrash(db)
     this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+  }
+
+  /**
+   * Where Deliver's lander keeps its checkout of a repository: beside that volume's worktrees, so its install links
+   * from the package store like theirs instead of copying gigabytes onto the home disk.
+   */
+  landerDir(repoId: string, repoRoot: string): string {
+    return join(dirname(this.roots.rootFor(repoRoot)), 'landers', repoId)
+  }
+
+  /** Every folder the lander's checkouts can be in, one beside each worktrees folder. */
+  landerRoots(): string[] {
+    return this.worktreeRoots().map((root) => join(dirname(root), 'landers'))
   }
 
   /** Every folder thread worktrees are made in: the default one and one per other volume holding a project. */
@@ -305,7 +330,7 @@ export class Workspace {
       if (!entry.isDirectory() || entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
       const child = join(root, entry.name)
       // Only children that are repository roots themselves, not folders inside one.
-      if (existsSync(join(child, '.git'))) repos.push(await realpath(child))
+      if (await pathExists(join(child, '.git'))) repos.push(await realpath(child))
     }
     if (!repos.length) return { kind: 'none', root }
     return { kind: 'workspace', root, name: basename(root), repos: repos.sort() }
@@ -366,11 +391,13 @@ export class Workspace {
   }
 
   /** Projects as lists show them, each marked `reachable: false` while its folder is missing. */
-  listProjectsWithReach(): Project[] {
-    return this.listProjects().map((project) => {
-      const folder = this.projectFolder(project)
-      return folder && !existsSync(folder) ? { ...project, reachable: false as const } : project
-    })
+  listProjectsWithReach(): Promise<Project[]> {
+    return Promise.all(
+      this.listProjects().map(async (project) => {
+        const folder = this.projectFolder(project)
+        return folder && !(await pathExists(folder)) ? { ...project, reachable: false as const } : project
+      }),
+    )
   }
 
   listRepositories(projectId: string): Repository[] {
@@ -495,8 +522,8 @@ export class Workspace {
     this.getWorktreeWorkspace(id)
     const used = (this.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE workspace_id = ?').get(id) as { n: number }).n
     if (used) throw new Error('This isolated workspace is used by threads. Delete those threads to remove it.')
-    const owned = this.listBindings(`${WORKTREE_PREFIX}${id}`).filter(
-      (binding) => binding.mode === 'worktree' && existsSync(binding.cwd),
+    const owned = await onDisk(
+      this.listBindings(`${WORKTREE_PREFIX}${id}`).filter((binding) => binding.mode === 'worktree'),
     )
     const dirty: string[] = []
     for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) dirty.push(binding.repoName)
@@ -537,7 +564,7 @@ export class Workspace {
         .get(workspaceId, taskId) as { n: number }
     ).n
     if (shared) return false
-    const owned = this.listBindings(taskId).filter((binding) => binding.mode === 'worktree' && existsSync(binding.cwd))
+    const owned = await onDisk(this.listBindings(taskId).filter((binding) => binding.mode === 'worktree'))
     if (!force) for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) return false
     for (const binding of owned) await remove(this.getRepository(binding.repoId).root, binding.cwd, binding.taskBranch)
     this.db.exec('BEGIN')
@@ -604,6 +631,26 @@ export class Workspace {
       if (branch) branches.set(task.id, branch)
     }
     return branches
+  }
+
+  /**
+   * The open threads a chat started or follows since `since` (when it was last cleared), newest first, with the
+   * branch each works on: what the chat's work note lists. Read from the task list's own tables, never transcripts.
+   */
+  chatWork(taskId: string, since: number, limit = 50): Task[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT ${TASK_COLUMNS},
+             (SELECT b.task_branch FROM bindings b WHERE b.task_id = t.workspace_id AND b.task_branch IS NOT NULL
+               LIMIT 1) AS branch
+           FROM tasks t WHERE t.status != 'archived' AND t.done_at IS NULL AND t.id IN (
+             SELECT target_task_id FROM thread_links WHERE source_task_id = ? AND created_at >= ?
+             UNION SELECT target_task_id FROM thread_followers WHERE follower_task_id = ? AND created_at >= ?)
+           ORDER BY t.created_at DESC LIMIT ?`,
+        )
+        .all(taskId, since, taskId, since, limit) as unknown as Task[]
+    ).map(taskOf)
   }
 
   getTask(id: string): Task {
@@ -772,9 +819,7 @@ export class Workspace {
         'This isolated workspace is used by other threads. Delete only this thread or remove the other threads first.',
       )
     if (removeWorktrees) {
-      const owned = this.listBindings(id).filter(
-        (b) => b.mode === 'worktree' && b.setupState === 'ready' && existsSync(b.cwd),
-      )
+      const owned = await onDisk(this.listBindings(id).filter((b) => b.mode === 'worktree' && b.setupState === 'ready'))
       const dirty: string[] = []
       if (!options.discardChanges)
         for (const b of owned) if ((await gitCli.status(b.cwd)).entries.length) dirty.push(b.repoName)
@@ -795,6 +840,7 @@ export class Workspace {
          ORDER BY json_extract(e.event, '$.at') DESC LIMIT 1`,
       )
       .get(id) as { text: string | null } | undefined
+    const sessions = this.db.prepare('SELECT id FROM agent_sessions WHERE task_id = ?').all(id) as { id: string }[]
     this.db.exec('BEGIN')
     try {
       // A thread that only held a conversation for a while, given back since, leaves no record of its own.
@@ -853,12 +899,14 @@ export class Workspace {
         this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`ui:worktree:${workspaceId}`)
       }
       this.db.exec('COMMIT')
+      // Its tools' large output is kept beside the profile, where deleting its rows does not reach.
+      for (const session of sessions) bodiesOf(this.db)?.drop(session.id)
     } catch (err) {
       this.db.exec('ROLLBACK')
       throw err
     }
     // The thread's own folder in the Ramu folder stays recoverable from the trash rather than lingering or vanishing.
-    if (folder && existsSync(folder))
+    if (folder && (await pathExists(folder)))
       await this.trash
         .trash(id, [folder], `Folder of the deleted thread "${chat.title}"`, null)
         .catch((error: unknown) => console.error('Moving a deleted thread’s folder to the trash:', error))
@@ -917,7 +965,7 @@ export class Workspace {
     const repos = this.listRepositories(projectId)
     if (!repos.length) return 'This project has no repositories'
     for (const repo of repos) {
-      if (!existsSync(join(repo.root, '.git'))) return `${repo.name} is not a Git repository`
+      if (!(await pathExists(join(repo.root, '.git')))) return `${repo.name} is not a Git repository`
       if (!(await gitCli.headOid(repo.root))) return `${repo.name} has no commits to branch from`
     }
     return null
@@ -940,13 +988,13 @@ export class Workspace {
     // The first repository's volume: a project's repositories usually share one.
     const first = repoIds[0] ? this.getRepository(repoIds[0]).root : null
     const root = first ? this.roots.rootFor(first) : this.worktreesRoot
-    const taskDir = this.uniqueDir(join(root, slugify(project.name), slug))
+    const taskDir = await this.uniqueDir(join(root, slugify(project.name), slug))
     const suffix = basename(taskDir).slice(slug.length) // "" or "-2", "-3"...
     const plan: WorktreePlanEntry[] = []
     for (const repoId of repoIds) {
       const repo = this.getRepository(repoId)
       if (repo.projectId !== projectId) throw new Error(`Repository ${repo.name} is not in this project`)
-      if (!existsSync(join(repo.root, '.git')))
+      if (!(await pathExists(join(repo.root, '.git'))))
         throw new Error(
           `${repo.name} is not a Git repository. Initialize it in Source Control to use isolated worktrees.`,
         )
@@ -992,10 +1040,10 @@ export class Workspace {
     return plan
   }
 
-  private uniqueDir(base: string): string {
+  private async uniqueDir(base: string): Promise<string> {
     let dir = base
     const existingNames = new Set(
-      existsSync(dirname(base)) ? readdirSync(dirname(base)).map((name) => name.toLowerCase()) : [],
+      (await pathExists(dirname(base))) ? (await readdir(dirname(base))).map((name) => name.toLowerCase()) : [],
     )
     const reserved = new Set(
       (this.db.prepare("SELECT cwd FROM bindings WHERE mode = 'worktree'").all() as { cwd: string }[]).map((b) =>
@@ -1004,7 +1052,7 @@ export class Workspace {
     )
     for (
       let n = 2;
-      existingNames.has(basename(dir).toLowerCase()) || existsSync(dir) || reserved.has(dir.toLowerCase());
+      existingNames.has(basename(dir).toLowerCase()) || (await pathExists(dir)) || reserved.has(dir.toLowerCase());
       n++
     ) {
       if (n > 1000) throw new Error('No available worktree directory')
@@ -1121,7 +1169,11 @@ export class Workspace {
       if (input.mode !== 'worktree' || existing.projectId !== input.projectId)
         throw new Error('Isolated workspace is not in this project')
       const bindings = this.listBindings(`worktree:${existing.id}`)
-      if (!bindings.length || bindings.some((b) => b.setupState !== 'ready' || !existsSync(b.cwd)))
+      if (
+        !bindings.length ||
+        bindings.some((b) => b.setupState !== 'ready') ||
+        (await onDisk(bindings)).length !== bindings.length
+      )
         throw new Error('This isolated workspace is not ready')
       for (const b of bindings)
         if (!(await this.registeredWorktree(this.getRepository(b.repoId).root, b.cwd)))
@@ -1231,7 +1283,7 @@ export class Workspace {
           await mkdir(managed, { recursive: true })
           const root = await realpath(managed)
           let ancestor = dirname(b.cwd)
-          while (!existsSync(ancestor)) ancestor = dirname(ancestor)
+          while (!(await pathExists(ancestor))) ancestor = dirname(ancestor)
           if (!isWithin(root, await realpath(ancestor))) throw new Error('Worktree directory escaped the managed root')
           await mkdir(join(b.cwd, '..'), { recursive: true })
           if (!isWithin(root, await realpath(dirname(b.cwd))))
@@ -1283,10 +1335,11 @@ export class Workspace {
   }
 
   private async registeredWorktree(repoRoot: string, path: string): Promise<boolean> {
-    if (!existsSync(path)) return false
-    const target = realpathSync(path)
+    if (!(await pathExists(path))) return false
+    const target = await realpath(path)
     const paths = await gitCli.worktreePaths(repoRoot)
-    return paths.some((p) => existsSync(p) && realpathSync(p) === target)
+    for (const p of paths) if ((await realpath(p).catch(() => null)) === target) return true
+    return false
   }
 
   /** The project a context belongs to; a context is a task id or "project:<id>" (the workspace view). */

@@ -8,7 +8,8 @@ import { openDb, type Db } from '../src/db'
 import { SessionStore } from '../src/agent/sessionStore'
 import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from '../src/agent/eventRevision'
 import { readTranscript, withNewer, type TranscriptJob, type TranscriptRead } from '../src/agent/transcriptQueries'
-import { TranscriptReader } from '../src/agent/transcriptReader'
+import { ReadPool } from '../src/agent/readPool'
+import { runRead, type ReadJob } from '../src/agent/readQueries'
 import { openWork, WHOLE_ROWS, workSpans } from '@ramu/shared/chat/earlierWork'
 
 let built: string
@@ -16,7 +17,7 @@ let script: string
 let dir: string
 let path: string
 let db: Db
-const readers: TranscriptReader[] = []
+const pools: ReadPool[] = []
 
 beforeAll(async () => {
   // The worker as it ships: bundled by the same build, loaded by path.
@@ -25,7 +26,7 @@ beforeAll(async () => {
     configFile: false,
     logLevel: 'silent',
     build: {
-      ssr: resolve(__dirname, '../src/agent/transcriptWorker.ts'),
+      ssr: resolve(__dirname, '../src/agent/readWorker.ts'),
       target: 'node24',
       outDir: built,
       rollupOptions: { output: { format: 'es', entryFileNames: 'worker.mjs' } },
@@ -47,16 +48,18 @@ beforeEach(() => {
   ).run('s', 't', 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
 })
 afterEach(async () => {
-  await Promise.all(readers.splice(0).map((reader) => reader.close()))
+  await Promise.all(pools.splice(0).map((pool) => pool.close()))
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
 
-const reader = (options: ConstructorParameters<typeof TranscriptReader>[1] = { script }) => {
-  const made = new TranscriptReader(path, options)
-  readers.push(made)
+const pool = (options: ConstructorParameters<typeof ReadPool>[1] = { script }) => {
+  const made = new ReadPool(path, options)
+  pools.push(made)
   return made
 }
+/** A transcript read on the pool. */
+const readOn = (made: ReadPool, job: TranscriptJob) => made.run({ kind: 'transcript', job })
 const text = (value: string) => ({ kind: 'text', text: value }) as AgentEvent
 const add = (event: AgentEvent) => db.prepare(INSERT_EVENT_SQL).run('s', 's', 's', JSON.stringify(event))
 const edit = (seq: number, event: AgentEvent) => db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(event), 's', 's', seq)
@@ -98,19 +101,19 @@ describe('the worker itself', () => {
       { ...changes, cursor: 9_999, knownLastSeq: 1 },
       { ...changes, sessionId: 'nothing' },
     ]
-    const aside = reader()
-    const answers = await Promise.all(jobs.map((job) => aside.read(job)))
+    const aside = pool()
+    const answers = await Promise.all(jobs.map((job) => readOn(aside, job)))
     jobs.forEach((job, index) => expect(answers[index], JSON.stringify(job)).toEqual(readTranscript(db, job)))
     add(text('Newest'))
-    expect(texts(await aside.read({ ...base, kind: 'events' })).at(-1)).toBe('41:Newest')
+    expect(texts(await readOn(aside, { ...base, kind: 'events' })).at(-1)).toBe('41:Newest')
   })
 
   it('leaves out what an unfinished write has not saved', async () => {
     add(text('Saved'))
-    const aside = reader()
+    const aside = pool()
     db.exec('BEGIN IMMEDIATE')
     add(text('Not yet'))
-    expect(texts(await aside.read({ kind: 'events', sessionId: 's' }))).toEqual(['1:Saved'])
+    expect(texts(await readOn(aside, { kind: 'events', sessionId: 's' }))).toEqual(['1:Saved'])
     db.exec('ROLLBACK')
   })
 
@@ -140,11 +143,11 @@ describe('the worker itself', () => {
 describe('when the worker cannot answer', () => {
   it('fails the read, and stops being started after it has failed three times', async () => {
     const log = vi.fn()
-    const broken = reader({ script: join(dir, 'missing.mjs'), log })
+    const broken = pool({ script: join(dir, 'missing.mjs'), log })
     for (let attempt = 0; attempt < 5; attempt++)
-      await expect(broken.read({ kind: 'events', sessionId: 's' })).rejects.toThrow()
+      await expect(readOn(broken, { kind: 'events', sessionId: 's' })).rejects.toThrow()
     expect(log).toHaveBeenCalledTimes(3)
-    expect(log.mock.lastCall![0]).toContain('The host reads transcripts itself')
+    expect(log.mock.lastCall![0]).toContain('The host reads for itself')
   })
 
   it('gives up on one that hangs, and starts another for the next read', async () => {
@@ -157,35 +160,107 @@ describe('when the worker cannot answer', () => {
        const first = !existsSync(${JSON.stringify(marker)})
        writeFileSync(${JSON.stringify(marker)}, '')
        parentPort.on('message', (message) => {
-         if (!first && message !== 'close') parentPort.postMessage({ id: message.id, read: { head: { rev: 0, seq: 0 }, events: [] } })
+         if (!first && message !== 'close') parentPort.postMessage({ id: message.id, answer: { head: { rev: 0, seq: 0 }, events: [] } })
        })`,
     )
-    const aside = reader({ script: slow, timeoutMs: 1_500 })
-    const hung = [1, 2].map(() => aside.read({ kind: 'events', sessionId: 's' }))
+    const aside = pool({ script: slow, timeoutMs: 1_500, size: 1 })
+    const hung = [1, 2].map(() => readOn(aside, { kind: 'events', sessionId: 's' }))
     for (const read of hung) await expect(read).rejects.toThrow('took too long')
-    await expect(aside.read({ kind: 'events', sessionId: 's' })).resolves.toMatchObject({ events: [] })
+    await expect(readOn(aside, { kind: 'events', sessionId: 's' })).resolves.toMatchObject({ events: [] })
   })
 
   it('ends its reads when the host stops, and takes no more', async () => {
-    const aside = reader()
-    const read = aside.read({ kind: 'events', sessionId: 's' })
+    const aside = pool()
+    const read = readOn(aside, { kind: 'events', sessionId: 's' })
     const failed = expect(read).rejects.toThrow('stopping')
     await aside.close()
     await failed
-    await expect(aside.read({ kind: 'events', sessionId: 's' })).rejects.toThrow('not available')
+    await expect(readOn(aside, { kind: 'events', sessionId: 's' })).rejects.toThrow('not available')
+  })
+})
+
+describe('other reads', () => {
+  const result = (costUsd: number | null, at: number) =>
+    ({ kind: 'result', isError: false, text: 'done', costUsd, at, tokens: { input: 10, output: 2 } }) as AgentEvent
+  beforeEach(() => {
+    const now = Date.now()
+    add({ kind: 'user', text: 'Fix it' } as AgentEvent)
+    add({ kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'npm test' } as AgentEvent)
+    add({ kind: 'tool-result', toolUseId: 'a', summary: 'passed', isError: false } as AgentEvent)
+    add(text('Fixed.'))
+    add(result(0.5, now))
+    add(text('Again.'))
+    add(result(0.75, now - 86_400_000))
+  })
+  const jobs: ReadJob[] = [
+    { kind: 'costRows', since: 0 },
+    { kind: 'costRows', since: 0, sessions: ['s'] },
+    { kind: 'activity', since: 0 },
+    { kind: 'trace', sessionId: 's', start: 1, end: 4 },
+    { kind: 'trace', sessionId: 's', start: -1, end: 0 },
+    { kind: 'conversation', sessionId: 's' },
+  ]
+
+  it('answers each exactly as the host does', async () => {
+    const reads = pool()
+    const answers = await Promise.all(jobs.map((job) => reads.run(job)))
+    jobs.forEach((job, index) => expect(answers[index], JSON.stringify(job)).toEqual(runRead(db, job)))
+    expect(answers[3]).toEqual([
+      { seq: 2, kind: 'tool-use', text: 'npm test', tool: 'Bash' },
+      { seq: 3, kind: 'tool-result', text: 'passed', isError: false },
+      { seq: 4, kind: 'text', text: 'Fixed.' },
+    ])
+  })
+
+  it('answers a short read while another worker is busy with a long one', async () => {
+    const slowScript = join(dir, 'slow-first.mjs')
+    writeFileSync(
+      slowScript,
+      `import { parentPort } from 'node:worker_threads'
+       parentPort.on('message', (message) => {
+         if (message === 'close') return parentPort.close()
+         const answer = () => parentPort.postMessage({ id: message.id, answer: message.job.kind })
+         if (message.job.kind === 'conversation') setTimeout(answer, 1_500)
+         else answer()
+       })`,
+    )
+    const reads = pool({ script: slowScript })
+    const order: string[] = []
+    const long = reads.run({ kind: 'conversation', sessionId: 's' }).then(() => order.push('long'))
+    await reads.run({ kind: 'activity', since: 0 }).then(() => order.push('short'))
+    await long
+    expect(order).toEqual(['short', 'long'])
+  })
+
+  it('fails only the read that fails, and the worker goes on answering', async () => {
+    const log = vi.fn()
+    const reads = pool({ script, log })
+    db.exec('DROP TABLE turn_costs')
+    await expect(reads.run({ kind: 'activity', since: 0 })).rejects.toThrow('turn_costs')
+    await expect(reads.run({ kind: 'conversation', sessionId: 's' })).resolves.toContain('Fixed.')
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('reads on the host when the workers cannot', async () => {
+    const store = new SessionStore({ onEvent: () => {} }, db)
+    store.reads = { run: () => Promise.reject(new Error('crashed')) }
+    for (const job of jobs) expect(await store.readPooled(job)).toEqual(runRead(db, job))
+    store.reads = null
+    expect(await store.readPooled({ kind: 'conversation', sessionId: 's' })).toContain('Fix it')
   })
 })
 
 describe('what changes during a read', () => {
   const setup = (during: () => void) => {
     const store = new SessionStore({ onEvent: () => {} }, db)
-    const read = vi.fn(async (job: TranscriptJob): Promise<TranscriptRead> => {
-      const answer = readTranscript(db, job)
+    const run = vi.fn(async (job: ReadJob) => {
+      if (job.kind !== 'transcript') throw new Error('Only transcripts here.')
+      const answer = readTranscript(db, job.job)
       await Promise.resolve()
       during()
       return answer
     })
-    store.reader = { read }
+    store.reads = { run: run as ReadPool['run'] }
     return store
   }
   const whole = { kind: 'changes', sessionId: 's', cursor: 0, knownLastSeq: 0, paged: true, snapshotAfter: 0 } as const
@@ -270,7 +345,7 @@ describe('what changes during a read', () => {
 
   it('reads on the host when the worker fails', async () => {
     const store = new SessionStore({ onEvent: () => {} }, db)
-    store.reader = { read: () => Promise.reject(new Error('crashed')) }
+    store.reads = { run: () => Promise.reject(new Error('crashed')) }
     expect(texts((await store.readAside(whole)).read)).toEqual(['1:One', '2:Two', '3:Three'])
   })
 })

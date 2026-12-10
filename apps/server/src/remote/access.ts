@@ -75,6 +75,27 @@ export function remoteRefusal(
   const needed = device ? permissionFor(method) : null
   return device && needed && !allows(device.id, needed) ? permissionRefusal(needed) : null
 }
+/** Events that carry what terminals print or how their commands ended; only `term.list` is open without a grant. */
+const TERMINAL_OUTPUT = new Set(['term:data', 'term:exit', 'term:behind'])
+const TERMINAL_GRANT_TTL_MS = 1000
+
+/**
+ * Whether a broadcast event may reach a paired device's stream. Terminal output needs the terminal permission, like
+ * `term.snapshot` does, so viewers and devices without Terminals cannot watch commands and what they print. The
+ * answer is kept for a second per device because output arrives in many small chunks.
+ */
+export function terminalEventGate(allows: (deviceId: string) => boolean, now: () => number = Date.now) {
+  const recent = new Map<string, { allowed: boolean; at: number }>()
+  return (deviceId: string | undefined, channel: string): boolean => {
+    if (!deviceId || !TERMINAL_OUTPUT.has(channel)) return true
+    const at = now()
+    const known = recent.get(deviceId)
+    if (known && at - known.at < TERMINAL_GRANT_TTL_MS) return known.allowed
+    const allowed = allows(deviceId)
+    recent.set(deviceId, { allowed, at })
+    return allowed
+  }
+}
 /** Tailscale's own addresses: its traffic is WireGuard-encrypted end to end, whatever the listener speaks. */
 const TAILSCALE = /^(::ffff:)?100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^fd7a:115c:a1e0:/i
 const LOOPBACK = /^(::ffff:)?127\.|^::1$/

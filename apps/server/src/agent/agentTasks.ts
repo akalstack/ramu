@@ -52,8 +52,11 @@ export class AgentTasks {
       next.recovered = false
     }
     this.host.record(id, { ...next, kind: 'agent', ...(current?.at ? { at: current.at } : {}) })
-    // The sidebar shows a chat as working while its agents run, and settles when they finish.
-    if (this.host.syncTaskStatus(id)) this.host.emit(id, { kind: 'state', state: this.host.get(id).state })
+    // The sidebar shows a chat as working while its agents run, and settles when they finish. Progress that leaves the
+    // task's status as it was cannot change the chat's, and reading every session of the chat for each one was a large
+    // share of the service's time while sub-agents worked.
+    if (current?.status !== next.status && this.host.syncTaskStatus(id))
+      this.host.emit(id, { kind: 'state', state: this.host.get(id).state })
     if (current?.status === 'running' && next.status !== 'running' && next.taskType === 'local_bash')
       this.host.backgroundCommandEnded(id, agentId, next.toolUseId)
     // The last sub-agent finished after the turn: capture the changes now. Other chats wait for every task to end.

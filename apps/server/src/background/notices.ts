@@ -1,5 +1,6 @@
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
+import { automaticMessage } from '@ramu/shared/chat/turnResult'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 
 /**
@@ -30,13 +31,16 @@ export class NeedsYouNotices {
     event: AgentEvent,
     context: { goal?: ChatGoal | null; helpers?: number } = {},
   ): void {
-    if (session.parentId || event.kind !== 'state') return
+    if (session.parentId) return
+    if (event.kind === 'user' && !automaticMessage(event)) this.finished.wrote(session.id)
+    if (event.kind !== 'state') return
     const before = this.last.get(session.id)
     this.last.set(session.id, event.state)
     const id = `agent:${session.id}`
-    // The chat moved on, so an older notice about it is stale.
+    // The chat moved on, so an older notice about it is stale. Work the agent picks up by itself after it finished (a
+    // command or helper it started ended) is the same piece of work: its notice stays, and its end adds none.
     if (event.state === 'running' || event.state === 'starting') {
-      this.dismiss(id)
+      if (!this.finished.announced(session.id)) this.dismiss(id)
       return
     }
     const kind: NeedsYouNotice['kind'] | null =

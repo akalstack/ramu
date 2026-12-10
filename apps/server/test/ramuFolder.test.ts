@@ -6,8 +6,6 @@ import { NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { isChoreThread, profileRamuFolder, threadFolderName } from '../src/workspace/ramuFolder'
-import { administratorAskHooks } from '../src/agent/permissions'
-import { administratorCommand } from '../src/agent/dangerousCommands'
 
 let tmp: string, ramu: string, db: Db, ws: Workspace
 const saved = process.env.RAMU_FOLDER
@@ -122,35 +120,6 @@ describe('threads with no project', () => {
     expect(step).toMatchObject({ kind: 'trash', count: 1, undone: false })
     await ws.trash.undo(step!.id)
     expect(readFileSync(join(folder, 'list.txt'), 'utf8')).toBe('kept')
-  })
-})
-
-describe('chore guards', () => {
-  const decide = async (hooks: ReturnType<typeof administratorAskHooks>, tool: string, input: unknown) =>
-    hooks.PreToolUse![0]!.hooks[0]!(
-      { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input } as never,
-      'id',
-      {
-        signal: new AbortController().signal,
-      },
-    )
-
-  it('asks every time for a command with administrator rights', async () => {
-    const hooks = administratorAskHooks()
-    expect(
-      await decide(hooks, 'Bash', { command: 'sudo sh -c "echo 127.0.0.1 api.local >> /etc/hosts"' }),
-    ).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } })
-    for (const command of [
-      'brew install ffmpeg && sudo systemctl restart postgresql',
-      'env FOO=1 doas reboot',
-      'bash -lc "sudo rm /tmp/x"',
-      'echo $(sudo cat /etc/shadow)',
-      '/usr/bin/sudo ls',
-    ])
-      expect(administratorCommand(command), command).toBe('Runs with administrator rights')
-    for (const command of ['ls ~/Downloads', 'echo pseudo', 'grep sudoers notes.txt', 'brew install ffmpeg'])
-      expect(administratorCommand(command), command).toBeNull()
-    expect(await decide(hooks, 'Bash', { command: 'ls' })).toEqual({})
   })
 })
 

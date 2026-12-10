@@ -159,9 +159,12 @@ export const registerProviderHandlers: RegisterHandlers = ({
         const since = start.getTime()
         const signals = agents.modelSignals?.() ?? {}
         // Plans and API keys as the logins report them; without a status, every login counts as a subscription.
-        const statuses = await providers.status().catch(() => [] as ProviderStatus[])
+        const [rows, statuses] = await Promise.all([
+          agents.readPooled({ kind: 'costRows', since }),
+          providers.status().catch(() => [] as ProviderStatus[]),
+        ])
         return costReport({
-          rows: agents.costRows(since),
+          rows,
           since,
           days,
           price: (_provider, model) => signals[signalKey(model)]?.price ?? null,

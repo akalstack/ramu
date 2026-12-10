@@ -1,4 +1,5 @@
 import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
+import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
@@ -16,7 +17,8 @@ import type {
   QueuedMessage,
   ChatSearchHit,
 } from '@ramu/shared/types'
-import type { TranscriptReader } from './transcriptReader'
+import type { ReadPool } from './readPool'
+import { runRead, type ReadAnswer, type ReadJob } from './readQueries'
 import {
   changesOf,
   readTranscript,
@@ -31,6 +33,7 @@ import { toInfo, TITLE_SQL, type SessionRow } from './sessionRow'
 import { excerpt } from './text'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
 import type { Db } from '../db'
+import { eventWrites } from './eventWrites'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
 import { readInputSummaries } from './inputSummaries'
@@ -55,8 +58,8 @@ export const REQUEST_KINDS: readonly AgentEvent['kind'][] = [
 
 /** Reads and writes a session's rows and event log. Holds no session state beyond the event revision counter. */
 export class SessionStore {
-  /** Reads long transcripts on a worker thread; without one they are read here. */
-  reader: Pick<TranscriptReader, 'read'> | null = null
+  /** Runs long reads on worker threads; without them they are read here. */
+  reads: Pick<ReadPool, 'run'> | null = null
 
   /** How often rows have been removed, which their revisions alone do not show. */
   rewinds = 0
@@ -67,15 +70,19 @@ export class SessionStore {
   ) {}
 
   /** Top-level chats that are working or waiting for the user, for the computer switcher. */
-  counts(): { running: number; needsInput: number } {
+  /** Top-level sessions that run or wait; `quiet` threads count only while they need the person. */
+  counts(quiet?: (taskId: string) => boolean): { running: number; needsInput: number } {
     const rows = this.db
       .prepare(
-        "SELECT state, COUNT(*) AS n FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting', 'running', 'needs-input') GROUP BY state",
+        "SELECT task_id, state FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting', 'running', 'needs-input')",
       )
-      .all() as unknown as { state: AgentSessionState; n: number }[]
-    const count = (...states: AgentSessionState[]) =>
-      rows.filter((row) => states.includes(row.state)).reduce((sum, row) => sum + Number(row.n), 0)
-    return { running: count('starting', 'running'), needsInput: count('needs-input') }
+      .all() as unknown as { task_id: string; state: AgentSessionState }[]
+    let running = 0,
+      needsInput = 0
+    for (const row of rows)
+      if (row.state === 'needs-input') needsInput++
+      else if (!quiet?.(row.task_id)) running++
+    return { running, needsInput }
   }
 
   list(taskId: string): AgentSessionInfo[] {
@@ -177,10 +184,17 @@ export class SessionStore {
   }
 
   get(id: string): AgentSessionInfo {
-    const row = this.db.prepare(`SELECT s.*, ${TITLE_SQL} FROM agent_sessions s WHERE id = ?`).get(id) as unknown as
-      SessionRow | undefined
+    // Read beside the batch writer's held row updates, not through `db.prepare`, which writes them all first: this runs
+    // several times per recorded event, and every such write undid the merging of a reply's or tool's updates.
+    const writes = eventWrites(this.db)
+    const row = writes
+      .read(
+        `SELECT s.*, ${TITLE_SQL}, (SELECT seq FROM agent_events e WHERE e.session_id = s.id ORDER BY seq LIMIT 1) AS first_seq FROM agent_sessions s WHERE id = ?`,
+      )
+      .get(id) as unknown as (SessionRow & { first_seq: number | null }) | undefined
     if (!row) throw new Error(`Unknown agent session ${id}`)
-    return toInfo(row)
+    const held = row.first_seq === null ? undefined : writes.held(id, row.first_seq)
+    return toInfo(held === undefined ? row : { ...row, first_event: held })
   }
 
   /** Case-insensitive substring search over top-level chats' user and agent messages, newest first. */
@@ -239,13 +253,19 @@ export class SessionStore {
     const replies = this.db
       .prepare(`${prose} ORDER BY s.created_at DESC, s.rowid DESC, e.seq DESC LIMIT 2`)
       .all(taskId, 'text') as Row[]
+    // Only what the person typed names the thread; the hidden context Ramu adds (project notes, references) does not.
+    // The read is cut at 3000 characters, which can drop the block's closing tag, so its opening marker ends it too.
+    const typed = (text: string) => {
+      const cut = text.indexOf(CONTEXT_MARKER)
+      return cut >= 0 ? text.slice(0, cut) : splitHiddenContext(text).typed
+    }
     return {
       users: [
-        first.text,
+        typed(first.text),
         ...recent
           .reverse()
           .filter((row) => row.sessionId !== first.sessionId || row.seq !== first.seq)
-          .map((row) => row.text.slice(0, 1500)),
+          .map((row) => typed(row.text).slice(0, 1500)),
       ],
       replies: replies.reverse().map((row) => row.text.slice(0, 1000)),
     }
@@ -293,11 +313,20 @@ export class SessionStore {
     // Counted before the read: an event it missed then still has a higher number, and the client applies it again.
     const revision = this.eventRevision
     const rewinds = this.rewinds
-    const read = await this.reader?.read(job).catch(() => null)
+    const read = await this.reads?.run({ kind: 'transcript', job }).catch(() => null)
     this.get(id)
     const newer = read && rewinds === this.rewinds ? this.rowsAfter(id, read.head.rev, job.later) : null
     if (!read || !newer) return { read: readTranscript(this.db, job), revision: this.eventRevision }
     return { read: withNewer(read, newer), revision }
+  }
+
+  /**
+   * A long read off the host's thread when the read workers can take it, else here. Its answer is of the moment it was
+   * read, so a caller that must see rows written meanwhile uses `readAside`.
+   */
+  async readPooled<J extends ReadJob>(job: J): Promise<ReadAnswer<J>> {
+    const answer = await this.reads?.run(job).catch(() => null)
+    return answer ?? runRead(this.db, job)
   }
 
   /** What changed after `rev`, or null when that is enough to read it all again. */

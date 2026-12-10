@@ -15,7 +15,7 @@ export default defineConfig({
         index: resolve(__dirname, 'src/index.ts'),
         cli: resolve(__dirname, 'src/cli.ts'),
         // Runs on its own thread, so it is loaded by path.
-        transcriptWorker: resolve(__dirname, 'src/agent/transcriptWorker.ts'),
+        readWorker: resolve(__dirname, 'src/agent/readWorker.ts'),
       },
       output: { format: 'es', entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' },
     },

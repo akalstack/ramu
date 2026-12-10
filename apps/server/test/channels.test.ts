@@ -210,6 +210,19 @@ describe('channels', () => {
     expect(transport.sent).toHaveLength(2)
   })
 
+  it('sends and marks nothing for a turn that ended with only (quiet)', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'any news?' }) }, NOW)
+    const sent = transport.sent.length
+    const marks = transport.marks.length
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: null, quiet: true }
+    await service.tick(NOW)
+    await service.tick(NOW)
+    expect(transport.sent).toHaveLength(sent)
+    expect(transport.marks).toHaveLength(marks)
+  })
+
   it('sends an inline card as text with buttons, and the owner’s tap reaches the thread as a press', async () => {
     const { service, transport, host, channel } = await setup()
     await linkOwner(service, channel.id, channel.linkCode!)
@@ -409,6 +422,8 @@ describe('channels', () => {
     expect(host.chat).toEqual([])
     expect(host.threads).toHaveLength(1)
     expect(host.threads[0]!.brief).toContain('You can only read here')
+    // The servers the owner let others use here are the one exception the thread is told about.
+    expect(host.threads[0]!.brief).toContain('except with any shared_mcp tools you have')
     expect(host.threads[0]!.brief).toContain('push the fix')
 
     host.outcome['thread-1'] = {

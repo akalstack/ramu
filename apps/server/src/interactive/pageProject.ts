@@ -1,8 +1,7 @@
 import { isInteractiveAsset } from '@ramu/shared/interactive'
 import type { ArtifactProjectDestination } from '@ramu/shared/api'
 import { titleFolderName } from '@ramu/shared/workspace/hostFolders'
-import { existsSync, readFileSync } from 'node:fs'
-import { cp, mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
+import { access, cp, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import type { HandlerContext } from '../ipc/types'
 
@@ -50,21 +49,21 @@ async function refuseLinkOut(root: string, folder: string) {
  * The files an artifact hands a project: the sources in its folder when a thread built it there, else the files its
  * version keeps, or its page when it was written as one file.
  */
-function artifactFiles(ctx: HandlerContext, artifactId: string) {
+async function artifactFiles(ctx: HandlerContext, artifactId: string) {
   const page = ctx.pages!.get(artifactId)
   const document = ctx.pages!.document(artifactId)
   const folder = document.reference.built ? ctx.pages!.folder(artifactId) : null
   const files = document.files ?? [{ path: 'index.html', content: document.html, encoding: 'utf8' as const }]
-  const manifest = folder && existsSync(join(folder, 'package.json')) ? readFileSync(join(folder, 'package.json')) : ''
+  const manifest = folder ? await readFile(join(folder, 'package.json'), 'utf8').catch(() => '') : ''
   const react =
     files.some((file) => /\.(tsx|jsx)$/.test(file.path)) ||
     /from ['"]react['"]/.test(document.html) ||
-    /"react"\s*:/.test(manifest.toString())
-  return { page, files, react, folder: folder && existsSync(folder) ? folder : null }
+    /"react"\s*:/.test(manifest)
+  return { page, files, react, folder: folder && (await exists(folder)) ? folder : null }
 }
 
 async function writeArtifact(ctx: HandlerContext, artifactId: string, folder: string) {
-  const source = artifactFiles(ctx, artifactId)
+  const source = await artifactFiles(ctx, artifactId)
   const { page, files } = source
   await mkdir(folder, { recursive: true })
   // Installed packages are rebuilt from package.json, and the project keeps its own history.
@@ -87,7 +86,7 @@ async function writeArtifact(ctx: HandlerContext, artifactId: string, folder: st
     if (exported) await writeFile(join(folder, 'data', 'seed.json'), exported.json)
   }
   // A folder a thread built keeps the README it wrote, which says how to rebuild it.
-  if (!existsSync(join(folder, 'README.md')))
+  if (!(await exists(join(folder, 'README.md'))))
     await writeFile(
       join(folder, 'README.md'),
       `# ${page.title}\n\nStarted from the Ramu artifact "${page.title}" (version ${page.version}).\n${page.capabilities.records ? '\n`data/schema.json` holds the record collections the artifact kept and `data/seed.json` its records.\n' : ''}${files.some(isInteractiveAsset) ? "\nThe artifact's models, textures and sounds are in their folders.\n" : ''}`,
@@ -99,7 +98,7 @@ async function writeArtifact(ctx: HandlerContext, artifactId: string, folder: st
  * The brief for the thread that grows the artifact into an app. `at` is the artifact's folder relative to the project
  * root, or empty when the artifact's folder is the project itself.
  */
-function brief({ page, react }: ReturnType<typeof artifactFiles>, at: string) {
+function brief({ page, react }: Awaited<ReturnType<typeof artifactFiles>>, at: string) {
   const here = at ? `${at}/` : ''
   return [
     at
@@ -126,7 +125,7 @@ async function startThread(
   ctx: HandlerContext,
   artifactId: string,
   projectId: string,
-  source: ReturnType<typeof artifactFiles>,
+  source: Awaited<ReturnType<typeof artifactFiles>>,
   at: string,
 ) {
   const settings = ctx.pageAi!.settingsFor('smart')
@@ -180,3 +179,9 @@ export async function makePageProject(
   const thread = await startThread(ctx, artifactId, project.id, source, '')
   return { projectId: project.id, folder, thread }
 }
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )

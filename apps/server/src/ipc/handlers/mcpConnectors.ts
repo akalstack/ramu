@@ -7,11 +7,13 @@ import type {
   McpConnectorGrant,
   McpConnectorProviderAccount,
   McpConnectorSelection,
+  McpScope,
 } from '@ramu/shared/mcp'
 import {
   mcpConnectorAccount,
   mcpConnectorApproval,
   mcpConnectorDefinition,
+  mcpConnectorScope,
   mcpConnectorSelection,
 } from '../../connectors/mcp/policy'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
@@ -24,6 +26,7 @@ import {
 } from '../../agent/projectSetup'
 import { pendingChoices, takeChoices } from '../../toolSync'
 import type { RegisterHandlers } from '../types'
+import { chatPlaces } from '../../connectors/channels/chatPlaces'
 
 const id = z.string().min(1).max(200)
 /** JSON with keys sorted, so two definitions compare by content whatever order their fields were written in. */
@@ -100,6 +103,27 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
             throw new Error(`This server comes from the ${connector} connector. Change it in Customize → Connectors.`)
         }
         return manager.save(input, connectionId)
+      },
+    },
+    /** Where a server is used, apart from what it runs: its tool choices stay, so nothing needs turning on again. */
+    'mcpConnectors.setScope': {
+      args: z.tuple([id, mcpConnectorScope]),
+      run: (connectionId: string, scope: McpScope) => {
+        const manager = admin()
+        const connector = connectorOf(connectionId)
+        // A connector decides its server's projects; which chat apps use it, and who there, stays the person's choice.
+        const current = manager.policy.snapshot().connections.find((entry) => entry.id === connectionId)
+        if (
+          connector &&
+          current &&
+          canonical([current.scope.hostWide, current.scope.projectIds]) !==
+            canonical([scope.hostWide, scope.projectIds])
+        )
+          throw new Error(`This server comes from the ${connector} connector. Change it in Customize → Connectors.`)
+        const linked = chatPlaces(ctx.channels)
+        if (linked && scope.channels?.some((use) => !linked.includes(use.id)))
+          throw new Error('That chat app is no longer linked on this host.')
+        return manager.setScope(connectionId, scope)
       },
     },
     'mcpConnectors.account': {

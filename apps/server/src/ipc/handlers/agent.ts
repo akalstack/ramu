@@ -1,8 +1,7 @@
 import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
 import { changesOf, tailOf } from '../../agent/transcriptQueries'
 import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
-import { readFileSync, statSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { readFile, rm, stat } from 'node:fs/promises'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { z } from 'zod'
 import type { AgentSettings, FileContext, PermissionScope, SecretAnswer, SecretInput } from '@ramu/shared/types'
@@ -64,7 +63,8 @@ const toolReference = z.object({
 })
 
 export const registerAgentHandlers: RegisterHandlers = (ctx) => {
-  const { host, workspace, agents, attachmentStore, withContext, rules, getMcpConnector, environment } = ctx
+  const { host, workspace, agents, attachmentStore, withContext, rules, getMcpConnector, threadChatApp, environment } =
+    ctx
   // Just that one event, read as a thread's are, so a reference reaches nothing a reader of the thread could not.
   /** Secrets also kept as environment variables of new threads, replacing any of the same name. */
   const keepVariables = async (kept: { key: string; value: string }[]) => {
@@ -212,7 +212,13 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           workspace.getAppState<SkillSharing>(SKILL_SHARING_KEY, {}),
           { projectId },
         )
-        const connections = getMcpConnector?.().sessionConnections(session.provider, accountId, projectId) ?? []
+        const connections =
+          getMcpConnector?.().sessionConnections(
+            session.provider,
+            accountId,
+            projectId,
+            threadChatApp?.(session.taskId) ?? undefined,
+          ) ?? []
         if (runtimeServers) {
           const seen = workspace.getAppState<ProviderManaged>(PROVIDER_MANAGED_KEY, {})
           const names = providerManagedServers({
@@ -300,13 +306,15 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         const filePaths = (await host.native('pickAttachments')) as string[]
         if (filePaths.length > 10) throw new Error('Attach up to 10 files per message.')
         for (const path of filePaths)
-          if (statSync(path).size > attachmentLimit(path))
+          if ((await stat(path)).size > attachmentLimit(path))
             throw new Error(
               attachmentLimit(path) > 10 * 1024 * 1024
                 ? 'A video or 3D model must be no larger than 100 MB.'
                 : 'Each attachment must be no larger than 10 MB.',
             )
-        return filePaths.map((path) => attachmentStore.add(path, readFileSync(path)))
+        const added = []
+        for (const path of filePaths) added.push(await attachmentStore.save(path, await readFile(path)))
+        return added
       },
     },
     'attachments.add': {
@@ -318,7 +326,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           .max(14_000_000)
           .regex(/^[A-Za-z0-9+/]*={0,2}$/),
       ]),
-      run: (name: string, base64: string) => attachmentStore.add(name, Buffer.from(base64, 'base64')),
+      run: (name: string, base64: string) => attachmentStore.save(name, Buffer.from(base64, 'base64')),
     },
     // A file too large for one request (a phone's video) arrives in parts: begin, each part in order, then finish.
     'attachments.begin': {
@@ -366,8 +374,8 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     },
     'attachments.modelViewer': {
       args: z.tuple([id, modelViewerLabels]),
-      run: (attachmentId: string, labels: ModelViewerLabels) =>
-        modelViewerHtml(attachmentStore.model(attachmentId), labels),
+      run: async (attachmentId: string, labels: ModelViewerLabels) =>
+        modelViewerHtml(await attachmentStore.model(attachmentId), labels),
     },
     'agent.start': {
       args: z.tuple([id, z.string().max(1_000_000), agentSettings.optional(), attachmentIds, fileContext, startedBy]),

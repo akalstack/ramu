@@ -21,7 +21,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
+import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from './github'
 import { FILES_PAGE, boundedPatch } from './adapter'
@@ -874,7 +874,7 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   })
 }
 
-const REVIEW_EVENT: Record<ReviewVerdict, string> = {
+const REVIEW_EVENT: Partial<Record<ReviewVerdict, string>> = {
   comment: 'COMMENT',
   approve: 'APPROVE',
   'request-changes': 'REQUEST_CHANGES',
@@ -904,11 +904,13 @@ export async function submitReview(
   url: string,
   review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
 ): Promise<void> {
+  const event = REVIEW_EVENT[review.verdict]
+  if (!event) throw new Error(unsupportedVerdictText('github', review.verdict) ?? 'GitHub has no such review.')
   const { owner, repo, pr } = await readOne(cwd, url)
   await githubRest(cwd, 'POST', `/repos/${owner}/${repo}/pulls/${pr.number}/reviews`, {
     ...(pr.headRefOid ? { commit_id: pr.headRefOid } : {}),
     body: review.body,
-    event: REVIEW_EVENT[review.verdict],
+    event,
     comments: review.comments.map(placement),
   })
 }

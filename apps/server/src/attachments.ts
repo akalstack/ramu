@@ -1,6 +1,7 @@
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages'
 import type { Attachment } from '@ramu/shared/types'
@@ -58,33 +59,36 @@ const STREAM_TTL_MS = 30 * 60_000
 export const isPdf = (file: Pick<Attachment, 'mimeType'>) => file.mimeType === 'application/pdf'
 
 /** Base64 content blocks for attachments Claude reads natively: images and PDFs (as documents). */
-export function nativeBlocks(attachments: Attachment[]): ContentBlockParam[] {
-  return attachments.flatMap((file): ContentBlockParam[] => {
-    if (file.mimeType.startsWith('image/'))
-      return [
-        {
-          type: 'image' as const,
-          source: {
-            type: 'base64' as const,
-            media_type: file.mimeType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp',
-            data: readFileSync(file.path).toString('base64'),
+export async function nativeBlocks(attachments: Attachment[]): Promise<ContentBlockParam[]> {
+  const blocks = await Promise.all(
+    attachments.map(async (file): Promise<ContentBlockParam[]> => {
+      if (file.mimeType.startsWith('image/'))
+        return [
+          {
+            type: 'image' as const,
+            source: {
+              type: 'base64' as const,
+              media_type: file.mimeType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp',
+              data: (await readFile(file.path)).toString('base64'),
+            },
           },
-        },
-      ]
-    if (isPdf(file))
-      return [
-        {
-          type: 'document' as const,
-          title: file.name,
-          source: {
-            type: 'base64' as const,
-            media_type: 'application/pdf' as const,
-            data: readFileSync(file.path).toString('base64'),
+        ]
+      if (isPdf(file))
+        return [
+          {
+            type: 'document' as const,
+            title: file.name,
+            source: {
+              type: 'base64' as const,
+              media_type: 'application/pdf' as const,
+              data: (await readFile(file.path)).toString('base64'),
+            },
           },
-        },
-      ]
-    return []
-  })
+        ]
+      return []
+    }),
+  )
+  return blocks.flat()
 }
 
 /** Files are copied into the app profile so queues and history never depend on originals. */
@@ -93,7 +97,28 @@ export class AttachmentStore {
     mkdirSync(root, { recursive: true })
   }
 
+  /**
+   * Keeps `bytes` as an attachment, blocking while they are written. For callers that cannot wait; a request handler
+   * uses `save`, so a large file never stalls other threads' streaming.
+   */
   add(name: string, bytes: Buffer): Attachment {
+    const { dir, attachment } = this.entry(name, bytes)
+    mkdirSync(dir)
+    writeFileSync(attachment.path, bytes)
+    writeFileSync(join(dir, 'metadata.json'), JSON.stringify(attachment))
+    return attachment
+  }
+
+  /** Keeps `bytes` as an attachment. Its metadata is written last, so `get` never finds a half-written one. */
+  async save(name: string, bytes: Buffer): Promise<Attachment> {
+    const { dir, attachment } = this.entry(name, bytes)
+    await mkdir(dir)
+    await writeFile(attachment.path, bytes)
+    await writeFile(join(dir, 'metadata.json'), JSON.stringify(attachment))
+    return attachment
+  }
+
+  private entry(name: string, bytes: Buffer): { dir: string; attachment: Attachment } {
     if (!bytes.length || bytes.length > limitFor(name))
       throw new Error(
         modelTypes[extname(name).toLowerCase()]
@@ -109,7 +134,6 @@ export class AttachmentStore {
         .slice(0, 180) || 'attachment'
     const id = randomUUID()
     const dir = join(this.root, id)
-    mkdirSync(dir)
     const path = join(dir, `content${extname(safeName)}`)
     const mimeType =
       imageTypes[extname(safeName).toLowerCase()] ??
@@ -117,23 +141,37 @@ export class AttachmentStore {
       videoTypes[extname(safeName).toLowerCase()] ??
       modelTypes[extname(safeName).toLowerCase()] ??
       (extname(safeName).toLowerCase() === '.pdf' ? 'application/pdf' : 'application/octet-stream')
-    const attachment: Attachment = { id, name: safeName, size: bytes.length, mimeType, path }
-    writeFileSync(path, bytes)
-    writeFileSync(join(dir, 'metadata.json'), JSON.stringify(attachment))
-    return attachment
+    return { dir, attachment: { id, name: safeName, size: bytes.length, mimeType, path } }
   }
 
   /** Uploads arriving in parts, by token: a video from a phone is too large for one request. */
   private readonly uploads = new Map<
     string,
-    { name: string; size: number; path: string; received: number; parts: number; at: number }
+    {
+      name: string
+      size: number
+      path: string
+      received: number
+      parts: number
+      at: number
+      /** The upload's last part or finish: the next waits for it, so it sees that part's bytes counted. */
+      tail: Promise<unknown>
+    }
   >()
+
+  private serially<T>(token: string, step: () => Promise<T>): Promise<T> {
+    const upload = this.uploads.get(token)
+    if (!upload) return Promise.reject(new Error('This upload is no longer waiting. Attach the file again.'))
+    const next = upload.tail.then(step, step)
+    upload.tail = next.catch(() => undefined)
+    return next
+  }
 
   /**
    * Starts an upload of `size` bytes that arrives in parts, in order. The bytes collect in the store's own folder and
    * become an attachment only once all of them have arrived, so a dropped upload leaves nothing behind but its staging.
    */
-  beginUpload(name: string, size: number): string {
+  async beginUpload(name: string, size: number): Promise<string> {
     if (!Number.isSafeInteger(size) || size <= 0 || size > limitFor(name))
       throw new Error(
         isLarge(name)
@@ -141,44 +179,55 @@ export class AttachmentStore {
           : 'Each attachment must be nonempty and no larger than 10 MB.',
       )
     const now = Date.now()
-    for (const [token, upload] of this.uploads)
-      if (now - upload.at > UPLOAD_IDLE_MS) this.dropUpload(token, upload.path)
-    if (this.uploads.size >= MAX_UPLOADS) throw new Error('Too many uploads at once. Wait for one to finish.')
+    const stale = [...this.uploads].filter(([, upload]) => now - upload.at > UPLOAD_IDLE_MS)
+    for (const [token] of stale) this.uploads.delete(token)
+    const dropped = Promise.all(stale.map(([, upload]) => rm(upload.path, { force: true })))
+    if (this.uploads.size >= MAX_UPLOADS) {
+      await dropped
+      throw new Error('Too many uploads at once. Wait for one to finish.')
+    }
     const token = randomUUID()
     const dir = join(this.root, '.uploads')
-    mkdirSync(dir, { recursive: true })
     const path = join(dir, token)
-    writeFileSync(path, '')
-    this.uploads.set(token, { name, size, path, received: 0, parts: 0, at: now })
+    // Held before the first write, so uploads begun together still count against the limit.
+    this.uploads.set(token, { name, size, path, received: 0, parts: 0, at: now, tail: Promise.resolve() })
+    try {
+      await dropped
+      await mkdir(dir, { recursive: true })
+      await writeFile(path, '')
+    } catch (error) {
+      this.uploads.delete(token)
+      throw error
+    }
     return token
   }
 
   /** Adds the next part of an upload. Parts arrive in order and never past the size the upload began with. */
-  appendUpload(token: string, index: number, bytes: Buffer): void {
-    const upload = this.uploads.get(token)
-    if (!upload) throw new Error('This upload is no longer waiting. Attach the file again.')
-    if (index !== upload.parts) throw new Error('Upload parts must arrive in order.')
-    if (!bytes.length || upload.received + bytes.length > upload.size)
-      throw new Error('This part does not fit the upload.')
-    appendFileSync(upload.path, bytes)
-    upload.received += bytes.length
-    upload.parts++
-    upload.at = Date.now()
+  appendUpload(token: string, index: number, bytes: Buffer): Promise<void> {
+    return this.serially(token, async () => {
+      const upload = this.uploads.get(token)
+      if (!upload) throw new Error('This upload is no longer waiting. Attach the file again.')
+      if (index !== upload.parts) throw new Error('Upload parts must arrive in order.')
+      if (!bytes.length || upload.received + bytes.length > upload.size)
+        throw new Error('This part does not fit the upload.')
+      await appendFile(upload.path, bytes)
+      upload.received += bytes.length
+      upload.parts++
+      upload.at = Date.now()
+    })
   }
 
   /** Turns a complete upload into an attachment. */
-  finishUpload(token: string): Attachment {
-    const upload = this.uploads.get(token)
-    if (!upload) throw new Error('This upload is no longer waiting. Attach the file again.')
-    if (upload.received !== upload.size) throw new Error('The upload is missing parts. Attach the file again.')
-    const bytes = readFileSync(upload.path)
-    this.dropUpload(token, upload.path)
-    return this.add(upload.name, bytes)
-  }
-
-  private dropUpload(token: string, path: string): void {
-    this.uploads.delete(token)
-    rmSync(path, { force: true })
+  finishUpload(token: string): Promise<Attachment> {
+    return this.serially(token, async () => {
+      const upload = this.uploads.get(token)
+      if (!upload) throw new Error('This upload is no longer waiting. Attach the file again.')
+      if (upload.received !== upload.size) throw new Error('The upload is missing parts. Attach the file again.')
+      const bytes = await readFile(upload.path)
+      this.uploads.delete(token)
+      await rm(upload.path, { force: true })
+      return this.save(upload.name, bytes)
+    })
   }
 
   /**
@@ -239,6 +288,12 @@ export class AttachmentStore {
     }
   }
 
+  /** Deletes an attachment no message uses any more; an unknown or malformed id does nothing. */
+  remove(id: string): void {
+    if (!/^[a-f0-9-]{36}$/.test(id)) return
+    rmSync(join(this.root, id), { recursive: true, force: true })
+  }
+
   /** Validate references without returning file bytes or trusting a device's stored path. */
   status(ids: string[]): { id: string; available: boolean }[] {
     if (ids.length > MAX_ATTACHMENTS) throw new Error('Attach up to 10 files per message.')
@@ -258,38 +313,40 @@ export class AttachmentStore {
   }
 
   /** A 3D model attachment's bytes, for the viewer; refused for any other file. */
-  model(id: string): Buffer {
+  async model(id: string): Promise<Buffer> {
     const attachment = this.get(id)
     if (!attachment.mimeType.startsWith('model/')) throw new Error(`${attachment.name} is not a 3D model.`)
-    return readFileSync(attachment.path)
+    return readFile(attachment.path)
   }
 
   /** Readable text of a non-image attachment (up to 400 KB), or null for binary files. */
-  text(id: string): string | null {
+  async text(id: string): Promise<string | null> {
     const attachment = this.get(id)
     if (attachment.mimeType.startsWith('image/')) return null
-    const bytes = readFileSync(attachment.path)
+    const bytes = await readFile(attachment.path)
     const decoded = bytes.subarray(0, 400 * 1024).toString('utf8')
     return decoded.includes('\u0000') || decoded.includes('\ufffd') ? null : decoded
   }
 
-  preview(id: string): string | null {
+  async preview(id: string): Promise<string | null> {
     const attachment = this.get(id)
     return attachment.mimeType.startsWith('image/')
-      ? `data:${attachment.mimeType};base64,${readFileSync(attachment.path).toString('base64')}`
+      ? `data:${attachment.mimeType};base64,${(await readFile(attachment.path)).toString('base64')}`
       : null
   }
 }
 
-export function attachmentPrompt(text: string, attachments: Attachment[] = []): string {
-  const files = attachments
-    .filter((file) => !file.mimeType.startsWith('image/'))
-    .map((file) => {
-      const bytes = readFileSync(file.path)
-      // Inline readable text; binary files are available by their saved path to provider tools.
-      const decoded = bytes.toString('utf8')
-      const readable = bytes.length <= 1024 * 1024 && !decoded.includes('\u0000') && !decoded.includes('\ufffd')
-      return `Attachment ${JSON.stringify(file.name)} (${file.size} bytes), saved at ${JSON.stringify(file.path)}${readable ? `:\n<attachment-content>\n${decoded}\n</attachment-content>` : '. Use your file-reading tools to inspect it if needed.'}`
-    })
+export async function attachmentPrompt(text: string, attachments: Attachment[] = []): Promise<string> {
+  const files = await Promise.all(
+    attachments
+      .filter((file) => !file.mimeType.startsWith('image/'))
+      .map(async (file) => {
+        const bytes = await readFile(file.path)
+        // Inline readable text; binary files are available by their saved path to provider tools.
+        const decoded = bytes.toString('utf8')
+        const readable = bytes.length <= 1024 * 1024 && !decoded.includes('\u0000') && !decoded.includes('\ufffd')
+        return `Attachment ${JSON.stringify(file.name)} (${file.size} bytes), saved at ${JSON.stringify(file.path)}${readable ? `:\n<attachment-content>\n${decoded}\n</attachment-content>` : '. Use your file-reading tools to inspect it if needed.'}`
+      }),
+  )
   return [text || 'Please inspect the attached files.', ...files].join('\n\n')
 }

@@ -267,8 +267,8 @@ const CLOUD = new Set([
   'terragrunt',
   'ansible',
   'ansible-playbook',
-  // Hosting and store CLIs always ask under Auto. A production deploy also asks at every other level, through the
-  // shared deploy classifier, so it can never pass on a saved rule.
+  // Hosting and store CLIs always ask under Auto. A production deploy's card never offers a saved rule, through the
+  // shared deploy classifier.
   'vercel',
   'netlify',
   'eas',

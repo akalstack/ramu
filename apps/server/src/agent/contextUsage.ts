@@ -8,6 +8,8 @@ import type { AgentService } from '../agent'
 import type { SessionStore } from './sessionStore'
 import type { Db } from '../db'
 
+const LONG_PROMPT_CACHE_TTL_MS = 60 * 60_000
+
 /** What ContextUsageTracker needs from the rest of the service. */
 export interface ContextUsageTrackerHost extends Pick<SessionRegistry, 'live'>, Pick<SessionStore, 'get'> {
   onContext(): AgentService['onContext']
@@ -15,6 +17,8 @@ export interface ContextUsageTrackerHost extends Pick<SessionRegistry, 'live'>, 
   providerQuery: QueryFn
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
+  /** Whether a thread starts threads or waits on follow-ups: its sessions launch with the 1-hour prompt cache. */
+  waitsOnOthers(taskId: string): boolean
 }
 
 /** Context-window and plan usage readings for chats. */
@@ -25,9 +29,9 @@ export class ContextUsageTracker {
   ) {}
 
   private readonly contexts = new Map<string, { value: ContextUsage; selection: string }>()
-  /** The latest main Claude request per thread, so the composer can tell when its prompt cache has expired. */
   /** Threads whose kept reading was already looked up on disk, so a thread without one is not read again. */
   private readonly loaded = new Set<string>()
+  /** The latest main Claude request per thread, so the host can tell when its prompt cache expires. */
   private readonly requests = new Map<string, { lastRequestAt: number; cacheTtlMs?: number }>()
 
   private selection(settings: Pick<AgentSettings, 'provider' | 'accountId' | 'model'>): string {
@@ -42,8 +46,8 @@ export class ContextUsageTracker {
   })
 
   /**
-   * The thread's latest reading. It is kept on disk too, so after the host restarts the composer still knows how large
-   * an idle thread is and when its prompt cache ran out, before the thread's next turn reads it again.
+   * The thread's latest reading. It is kept on disk too, so after the host restarts the devices still know how large an
+   * idle thread is and when its prompt cache ran out, before the thread's next turn reads it again.
    */
   context(id: string): ContextUsage | null {
     const saved = this.contexts.get(id) ?? this.stored(id)
@@ -122,10 +126,14 @@ export class ContextUsageTracker {
 
   /**
    * A main Claude reply arrived. Its cache lifetime counts from about now; a reply read fully from cache wrote no entry
-   * but refreshed the existing one, which keeps the lifetime reported last. The next context reading carries both.
+   * but refreshed the existing one, which keeps the lifetime reported last. A thread that waits on others launches with
+   * the 1-hour cache, so its lifetime is known before any reply reports one. The next context reading carries both.
    */
   noteRequest(id: string, cacheCreation: Parameters<typeof promptCacheTtlMs>[0], at = Date.now()): void {
-    const cacheTtlMs = promptCacheTtlMs(cacheCreation) ?? this.lastRequest(id)?.cacheTtlMs
+    const cacheTtlMs =
+      promptCacheTtlMs(cacheCreation) ??
+      this.lastRequest(id)?.cacheTtlMs ??
+      (this.host.waitsOnOthers(this.host.get(id).taskId) ? LONG_PROMPT_CACHE_TTL_MS : undefined)
     this.requests.set(id, { lastRequestAt: at, ...(cacheTtlMs ? { cacheTtlMs } : {}) })
   }
 

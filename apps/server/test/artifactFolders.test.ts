@@ -156,14 +156,14 @@ it('builds a React app in a folder, keeps each version as a commit in the artifa
   await call('artifact_show', { previewId: revised.id, artifact: artifact.id, changes: 'Names the month' })
   expect(pages.document(artifact.id, 2).html).toContain('Monthly expenses')
   expect(git(folder, 'log', '--format=%s').trim().split('\n')).toEqual(['Names the month', 'Expenses'])
-  pages.restoreVersion(artifact.id, 1)
+  await pages.restoreVersion(artifact.id, 1)
   expect(readFileSync(join(folder, 'src', 'main.jsx'), 'utf8')).not.toContain('Monthly expenses')
   expect(git(folder, 'rev-parse', 'v3^{tree}')).toBe(git(folder, 'rev-parse', 'v1^{tree}'))
 
   // Duplicate starts another folder from this one; Delete removes it.
-  const copy = pages.duplicate(artifact.id)
+  const copy = await pages.duplicate(artifact.id)
   expect(readFileSync(join(pages.folder(copy.id), 'src', 'main.jsx'), 'utf8')).toContain('useState')
-  pages.delete(artifact.id)
+  await pages.delete(artifact.id)
   expect(existsSync(folder)).toBe(false)
 
   // It opens at its own address inside the same sandbox policy as on the desktop.
@@ -246,3 +246,30 @@ it.skipIf(!interactiveBrowserPath())(
     expect((preview.checks as { passed: boolean }[]).every((check) => check.passed)).toBe(true)
   },
 )
+
+it('commits versions of one folder in the order they were asked for, even when they arrive at once', async () => {
+  const folders = testFolders()
+  cleanup.push(() => rmSync(folders.root, { recursive: true, force: true }))
+  const page = (version: number) => ({ files: [{ path: 'index.html', content: `<p>v${version}</p>` }] })
+  const versions = [1, 2, 3, 4, 5]
+  const commits = await Promise.all(
+    versions.map((version) => folders.commit('ledger', version, page(version), `Version ${version}`)),
+  )
+  const folder = folders.path('ledger')
+  expect(git(folder, 'log', '--format=%s').trim().split('\n')).toEqual(
+    versions.map((version) => `Version ${version}`).reverse(),
+  )
+  for (const version of versions) expect(git(folder, 'rev-parse', `v${version}`).trim()).toBe(commits[version - 1])
+  expect(readFileSync(join(folder, 'index.html'), 'utf8')).toBe('<p>v5</p>')
+
+  // A restore asked for beside a new version waits for it, and brings the older version back whole.
+  await Promise.all([
+    folders.commit('ledger', 6, page(6), 'Version 6'),
+    folders.commit('ledger', 7, { ...page(7), restore: 2 }, 'Restored v2'),
+  ])
+  expect(git(folder, 'rev-parse', 'v7^{tree}')).toBe(git(folder, 'rev-parse', 'v2^{tree}'))
+
+  // A removal asked for after a commit runs after it, so the commit does not bring the folder back.
+  await Promise.all([folders.commit('ledger', 8, page(8), 'Version 8'), folders.remove('ledger')])
+  expect(existsSync(folder)).toBe(false)
+})

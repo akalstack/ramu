@@ -17,7 +17,7 @@ import {
 } from '../src/ramuDaemons'
 
 const profile = '/Users/me/Library/Application Support/Ramu'
-const version = () => '2.0.0-alpha.1'
+const version = () => '1.1.0-beta.1'
 
 /** A checkout on disk, so a development build is recognised by what really sits beside it. */
 function checkout(): string {
@@ -30,7 +30,7 @@ function checkout(): string {
 }
 
 // As macOS `ps -Eww` prints them: the command, then the environment, all separated by spaces.
-const installed = `${profile}/background-runtimes/c66/Ramu.app/Contents/MacOS/Ramu ${profile}/background-runtimes/c66/Ramu.app/Contents/Resources/app/out/main/daemon.js USER=me ELECTRON_RUN_AS_NODE=1 RAMU_APP_VERSION=2.0.0-alpha.6 RAMU_USER_DATA=${profile} RAMU_SOCKET=/tmp/ramu-501-a.sock`
+const installed = `${profile}/background-runtimes/c66/Ramu.app/Contents/MacOS/Ramu ${profile}/background-runtimes/c66/Ramu.app/Contents/Resources/app/out/main/daemon.js USER=me ELECTRON_RUN_AS_NODE=1 RAMU_APP_VERSION=1.1.0-beta.6 RAMU_USER_DATA=${profile} RAMU_SOCKET=/tmp/ramu-501-a.sock`
 const development = (root: string, env = '') =>
   `${root}/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ${root}/apps/desktop/out/main/daemon.js RAMU_SUPERVISOR=1 RAMU_USER_DATA=${profile} RAMU_SOCKET=/tmp/own.sock${env}`
 
@@ -41,7 +41,7 @@ describe('ramuDaemonOf', () => {
       ppid: 1,
       daemonPath: `${profile}/background-runtimes/c66/Ramu.app/Contents/Resources/app/out/main/daemon.js`,
       userData: profile,
-      version: '2.0.0-alpha.6',
+      version: '1.1.0-beta.6',
       checkout: null,
       e2e: false,
       supervised: false,
@@ -51,15 +51,15 @@ describe('ramuDaemonOf', () => {
   it('knows a development copy by its checkout, and a test run by RAMU_E2E_HEADLESS', () => {
     const root = checkout()
     const daemon = ramuDaemonOf(20689, 1, development(root, ' RAMU_E2E_HEADLESS=1 RAMU_FAKE_AGENT=1'), version)
-    expect(daemon).toMatchObject({ checkout: root, e2e: true, version: '2.0.0-alpha.1', userData: profile })
+    expect(daemon).toMatchObject({ checkout: root, e2e: true, version: '1.1.0-beta.1', userData: profile })
   })
 
   it('reads a Linux command line and environment, separated by NUL', () => {
-    const text = `/usr/lib/ramu/ramu\0/usr/lib/ramu/resources/app/out/main/daemon.js\0\0HOME=/home/me\0RAMU_USER_DATA=/home/me/.config/Ramu\0RAMU_APP_VERSION=2.0.0\0`
+    const text = `/usr/lib/ramu/ramu\0/usr/lib/ramu/resources/app/out/main/daemon.js\0\0HOME=/home/me\0RAMU_USER_DATA=/home/me/.config/Ramu\0RAMU_APP_VERSION=1.1.0\0`
     expect(ramuDaemonOf(5, 1, text, version)).toMatchObject({
       daemonPath: '/usr/lib/ramu/resources/app/out/main/daemon.js',
       userData: '/home/me/.config/Ramu',
-      version: '2.0.0',
+      version: '1.1.0',
     })
   })
 
@@ -81,21 +81,21 @@ it('finds the checkout a development build runs from, and nothing for an install
 })
 
 describe('staleReason', () => {
-  const current = { version: '2.0.0-alpha.6' }
-  const daemon = { version: '2.0.0-alpha.6', checkout: null, e2e: false, ppid: 1, supervised: false }
+  const current = { version: '1.1.0-beta.6' }
+  const daemon = { version: '1.1.0-beta.6', checkout: null, e2e: false, ppid: 1, supervised: false }
 
   it('stops an older version, a test run, and a development copy whose app is gone', () => {
-    expect(staleReason({ ...daemon, version: '2.0.0-alpha.1' }, current)).toBe('older')
+    expect(staleReason({ ...daemon, version: '1.1.0-beta.1' }, current)).toBe('older')
     expect(staleReason({ ...daemon, e2e: true }, current)).toBe('test')
     expect(staleReason({ ...daemon, checkout: '/src/ramu' }, current)).toBe('development')
   })
 
   it('leaves the same version, a newer one, and a development copy its app still runs', () => {
     expect(staleReason(daemon, current)).toBeNull()
-    expect(staleReason({ ...daemon, version: '2.0.0-beta.1' }, current)).toBeNull()
+    expect(staleReason({ ...daemon, version: '1.1.0-rc.1' }, current)).toBeNull()
     expect(staleReason({ ...daemon, checkout: '/src/ramu', ppid: 4242 }, current)).toBeNull()
     // The login service's standby copy, waiting for this one to go.
-    expect(staleReason({ ...daemon, version: '2.0.0-alpha.1', supervised: true }, current)).toBeNull()
+    expect(staleReason({ ...daemon, version: '1.1.0-beta.1', supervised: true }, current)).toBeNull()
     // A development copy the login service started is still stopped: it does not belong on this profile.
     expect(staleReason({ ...daemon, checkout: '/src/ramu', supervised: true }, current)).toBe('development')
   })
@@ -107,21 +107,21 @@ it('stops only stale services on this profile, never itself or another profileâ€
     ppid: 1,
     daemonPath: '/x/out/main/daemon.js',
     userData: profile,
-    version: '2.0.0-alpha.6',
+    version: '1.1.0-beta.6',
     checkout: null,
     e2e: false,
     supervised: false,
   }
   const stopped: number[] = []
   const result = await stopStaleDaemons(
-    { version: '2.0.0-alpha.6', userData: profile, pid: 10 },
+    { version: '1.1.0-beta.6', userData: profile, pid: 10 },
     {
       list: async () => [
-        { ...base, pid: 10, version: '2.0.0-alpha.1' },
+        { ...base, pid: 10, version: '1.1.0-beta.1' },
         { ...base, pid: 11, checkout: '/src/ramu' },
-        { ...base, pid: 12, version: '2.0.0-alpha.1', userData: '/tmp/ramu-shots-1/profile' },
+        { ...base, pid: 12, version: '1.1.0-beta.1', userData: '/tmp/ramu-shots-1/profile' },
         { ...base, pid: 13 },
-        { ...base, pid: 14, userData: `${profile}/`, version: '2.0.0-alpha.5' },
+        { ...base, pid: 14, userData: `${profile}/`, version: '1.1.0-beta.5' },
       ],
       stop: async (pid) => void stopped.push(pid),
     },
@@ -131,14 +131,14 @@ it('stops only stale services on this profile, never itself or another profileâ€
 })
 
 describe('describePortHolder', () => {
-  const current = { version: '2.0.0-alpha.6', userData: profile }
+  const current = { version: '1.1.0-beta.6', userData: profile }
 
   it('names a development copy on this profile and lets Settings stop it', () => {
     const root = checkout()
     expect(describePortHolder(20689, { ppid: 1, text: development(root) }, current, version)).toEqual({
       pid: 20689,
       name: 'Ramu',
-      ramu: { version: '2.0.0-alpha.1', path: root, development: true, olderVersion: true, sameProfile: true },
+      ramu: { version: '1.1.0-beta.1', path: root, development: true, olderVersion: true, sameProfile: true },
       stoppable: true,
     })
   })
@@ -167,7 +167,7 @@ describe('owner record', () => {
     const record = {
       pid: process.pid,
       startedAt: 1,
-      version: '2.0.0-alpha.1',
+      version: '1.1.0-beta.1',
       daemonPath: '/src/ramu/apps/desktop/out/main/daemon.js',
       socketPath: '/tmp/own.sock',
       development: true,
@@ -176,7 +176,7 @@ describe('owner record', () => {
     expect(readOwnerRecord(dir)).toEqual(record)
     expect(await ownerOf(dir, process.pid)).toEqual(record)
     expect(describeOwner(record, process.pid)).toBe(
-      `pid ${process.pid}, a development copy (2.0.0-alpha.1), from /src/ramu/apps/desktop/out/main/daemon.js`,
+      `pid ${process.pid}, a development copy (1.1.0-beta.1), from /src/ramu/apps/desktop/out/main/daemon.js`,
     )
   })
 

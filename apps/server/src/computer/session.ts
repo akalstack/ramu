@@ -24,6 +24,7 @@ import {
   type LeaseState,
 } from '@ramu/shared/control/lease'
 import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
+import { SCREEN_ERRORS } from '@ramu/shared/screenViewerProblem'
 import { CLAIM_WAIT_MS, ClaimWaitEnded, claimKey, claimTimedOut, type TargetClaims } from './claims'
 
 /** Viewers refresh at most about four times a second however many are watching. */
@@ -455,9 +456,11 @@ export class ComputerSession {
       this.publish(await this.backend.perform(this.grant.target, action, { byPerson: true }), this.lease.generation)
     } catch (error) {
       if (error instanceof ComputerNotRun) throw new ComputerRefusal(error.message)
-      throw new ComputerRefusal(
-        `The input may or may not have run (${error instanceof Error ? error.message : 'failed'}).`,
-      )
+      const message = error instanceof Error ? error.message : String(error)
+      // A missing grant is something the person can fix; any other failure's detail is a tool's, kept in the log.
+      if (message === SCREEN_ERRORS.accessibility) throw new ComputerRefusal(message)
+      console.warn(`[computer] input: ${message}`)
+      throw new ComputerRefusal(SCREEN_ERRORS.input)
     }
   }
 

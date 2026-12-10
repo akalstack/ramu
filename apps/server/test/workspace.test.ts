@@ -19,7 +19,13 @@ import { createDispatcher, type Services } from '../src/ipc'
 import { NO_PROJECT, type WorktreePlanEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import * as git from '../src/workspace/git'
-import { markConversationThread, releaseConversationThreads } from '../src/workspace/channelThreads'
+import {
+  markChannelThread,
+  markConversationThread,
+  releaseConversationThreads,
+  threadChatApp,
+} from '../src/workspace/channelThreads'
+import { markReadOnly } from '../src/agent/readOnlyThreads'
 import { Workspace } from '../src/workspace/workspace'
 
 function sh(cwd: string, ...args: string[]): string {
@@ -747,6 +753,27 @@ describe('a chat app’s direct-message thread', () => {
       expect(workspace.getTask(direct.id).channel?.kept).toBeUndefined()
       workspace.setArchived(direct.id, true)
       expect(workspace.getTask(direct.id).status).toBe('archived')
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('the chat app a thread answers', () => {
+  it('is the owner’s for a conversation thread and someone else’s for a Can ask sender’s read-only thread', async () => {
+    const db = openDb(':memory:')
+    try {
+      const workspace = new Workspace(db, join(tmp, 'answer-worktrees'))
+      const channel = { id: 'wa', name: 'WhatsApp' }
+      const direct = await workspace.createTask({ projectId: NO_PROJECT, title: 'WhatsApp', mode: 'current' })
+      const asked = await workspace.createTask({ projectId: NO_PROJECT, title: 'Rina: lights?', mode: 'current' })
+      const plain = await workspace.createTask({ projectId: NO_PROJECT, title: 'Plain', mode: 'current' })
+      markConversationThread(db, direct.id, channel, { channelId: 'wa', conversationId: '62811', thread: '' }, true)
+      markReadOnly(db, asked.id)
+      markChannelThread(db, asked.id, channel)
+      expect(threadChatApp(db, direct.id)).toEqual({ id: 'wa', owner: true })
+      expect(threadChatApp(db, asked.id)).toEqual({ id: 'wa', owner: false })
+      expect(threadChatApp(db, plain.id)).toBeNull()
     } finally {
       db.close()
     }

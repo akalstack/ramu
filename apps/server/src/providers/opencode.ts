@@ -34,7 +34,6 @@ import {
 } from '../agent/agentRunner'
 import { GoalReports, openCodeGoalReport } from '../agent/nativeGoals'
 import { providerAdapter } from './adapters'
-import { alwaysAskCommand } from '../agent/secretGuard'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { classifyLimit, limitSignal } from './limitClassifier'
 import { limitedReading } from './usageLimit'
@@ -753,20 +752,14 @@ export class OpenCodeSession implements AgentRunner {
         return this.turn?.done({ interrupted: true })
       case 'permission.asked': {
         // OpenCode --auto approves asks once; explicit denies never reach this event.
-        // Forms/questions remain interactive. Auto and full access approve too, except a command that always asks.
-        const danger =
-          !this.readOnly && ['bash', 'shell'].includes(d.action)
-            ? ((d.resources ?? []).map((command: string) => alwaysAskCommand(command, this.scope.cwd)).find(Boolean) ??
-              null)
-            : null
+        // Forms/questions remain interactive. Auto and full access approve too.
         if (
-          !danger &&
-          (this.settings.access === 'full' ||
-            this.settings.access === 'auto' ||
-            this.readOnly ||
-            // The calls Ramu decides on the host need no card, the same way for every provider.
-            (!!this.connection &&
-              (({ server, tool }) => mcpCallSkipsCard(this.settings.access, server, tool))(openCodeMcpCall(d.action))))
+          this.settings.access === 'full' ||
+          this.settings.access === 'auto' ||
+          this.readOnly ||
+          // The calls Ramu decides on the host need no card, the same way for every provider.
+          (!!this.connection &&
+            (({ server, tool }) => mcpCallSkipsCard(this.settings.access, server, tool))(openCodeMcpCall(d.action)))
         ) {
           void this.client?.permission
             .reply({
@@ -783,12 +776,8 @@ export class OpenCodeSession implements AgentRunner {
           requestId: d.id,
           toolName: d.action,
           title: d.message || `Allow ${d.action}?`,
-          detail: [...(danger && this.settings.access !== 'full' ? [danger] : []), ...(d.resources ?? [])].join('\n'),
-          ...(danger
-            ? { approvalOnceOnly: true, ...(d.resources?.length === 1 ? { approvalCommand: d.resources[0] } : {}) }
-            : {}),
-          ...(danger && this.settings.access === 'full' ? { approvalFullAccess: { reason: danger } } : {}),
-          ...(!danger && d.resources?.length && !d.resources.includes('*')
+          detail: (d.resources ?? []).join('\n'),
+          ...(d.resources?.length && !d.resources.includes('*')
             ? {
                 approvalKey: permissionKey(d.action, d.resources),
                 approvalCommand:

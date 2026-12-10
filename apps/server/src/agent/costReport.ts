@@ -10,6 +10,7 @@ import {
   type TokenPrice,
 } from '@ramu/shared/usageCost'
 import type { AgentProvider, TurnTokens } from '@ramu/shared/types'
+import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 
 /** One model call Ramu made for its own work, as the provider reported it. */
 export interface OwnWorkUse {
@@ -65,53 +66,68 @@ export interface StoredCostRow {
   reportedUsd: number | null
   /** Set for Ramu's own work; agents' turns have none. */
   purpose?: OwnWorkPurpose
+  /** The turns' input counts cache reads and writes that were not recorded apart (results saved before they were). */
+  unsplit?: boolean
 }
 
 /**
- * Finished turns since `since`, by local day, provider, model and login. A turn recorded before results carried their
- * model and login counts under its thread's current ones. Ramu's own calls count apart, by what they were for.
+ * Finished turns since `since`, by local day, provider, model and login, read from `turn_costs`. A turn recorded before
+ * results carried their model and login counts under its thread's ones when the turn was saved. Ramu's own calls count
+ * apart, by what they were for.
  */
 export function storedCostRows(db: DatabaseSync, since: number, sessions?: readonly string[]): StoredCostRow[] {
   // With `sessions`, only those threads' turns count (a routine's runs), and none of Ramu's own work.
   const only = sessions ? JSON.stringify(sessions) : null
   const rows = db
     .prepare(
-      `SELECT day, provider, model, accountId, purpose, COUNT(*) AS turns,
+      `SELECT day, provider, model, accountId, purpose,
+         input IS NOT NULL AND cacheRead IS NULL AND cacheWrite IS NULL AS unsplit, COUNT(*) AS turns,
          COALESCE(SUM(input), 0) AS input, COALESCE(SUM(output), 0) AS output,
          COALESCE(SUM(cacheRead), 0) AS cacheRead, COALESCE(SUM(cacheWrite), 0) AS cacheWrite,
          SUM(input IS NULL OR output IS NULL) AS untokened, SUM(cost) AS reportedUsd
        FROM (
-         SELECT date(json_extract(event, '$.at') / 1000, 'unixepoch', 'localtime') AS day, provider,
-           COALESCE(json_extract(event, '$.model'), json_extract(settings, '$.model'), '') AS model,
-           COALESCE(json_extract(event, '$.accountId'), json_extract(settings, '$.accountId'), 'default') AS accountId,
-           CASE WHEN runningTotal AND cost >= previous THEN cost - previous ELSE cost END AS cost,
-           json_extract(event, '$.tokens.input') AS input, json_extract(event, '$.tokens.output') AS output,
-           json_extract(event, '$.tokens.cacheRead') AS cacheRead,
-           json_extract(event, '$.tokens.cacheWrite') AS cacheWrite, NULL AS purpose
+         SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, provider, model, account_id AS accountId,
+           CASE WHEN running_total AND cost >= previous THEN cost - previous ELSE cost END AS cost,
+           input, output, cache_read AS cacheRead, cache_write AS cacheWrite, NULL AS purpose
          FROM (
-           -- Claude results recorded before turnCost, and Antigravity results from builds that read its cost, carry
-           -- the process's running total, so each turn is what it added to the one before; a total lower than the
-           -- last means the process restarted.
-           SELECT e.event, s.provider, s.settings, json_extract(e.event, '$.costUsd') AS cost,
-             s.provider IN ('claude-code', 'antigravity') AND json_extract(e.event, '$.turnCost') IS NULL AS runningTotal,
-             COALESCE(LAG(json_extract(e.event, '$.costUsd')) OVER (PARTITION BY e.session_id ORDER BY e.seq), 0)
-               AS previous
-           FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
-           WHERE json_extract(e.event, '$.kind') = 'result'
-             AND (? IS NULL OR e.session_id IN (SELECT value FROM json_each(?)))
+           -- A running total is what the process had spent, so each turn is what it added to the one before; a total
+           -- lower than the last means the process restarted. Only threads with a turn in the period are read, but
+           -- each of them whole, since its first turn there takes its share from the one before.
+           SELECT *, COALESCE(LAG(cost) OVER (PARTITION BY session_id ORDER BY seq), 0) AS previous
+           FROM turn_costs
+           WHERE session_id IN (SELECT session_id FROM turn_costs WHERE at >= ?)
+             AND (? IS NULL OR session_id IN (SELECT value FROM json_each(?)))
          )
-         WHERE json_extract(event, '$.at') >= ?
+         WHERE at >= ?
          UNION ALL
          SELECT date(at / 1000, 'unixepoch', 'localtime'), provider, model, account_id, cost, input, output, cache_read,
            cache_write, purpose
          FROM own_work_usage WHERE at >= ? AND ? IS NULL
        )
-       GROUP BY day, provider, model, accountId, purpose ORDER BY day`,
+       GROUP BY day, provider, model, accountId, purpose, unsplit ORDER BY day`,
     )
-    .all(only, only, since, since, only) as unknown as (Omit<StoredCostRow, 'purpose'> & {
+    .all(since, only, only, since, since, only) as unknown as (Omit<StoredCostRow, 'purpose' | 'unsplit'> & {
     purpose: string | null
+    unsplit: number
   })[]
-  return rows.map(({ purpose, ...row }) => (purpose === null ? row : { ...row, purpose: ownWorkPurpose(purpose) }))
+  return rows.map(({ purpose, unsplit, ...row }) => ({
+    ...row,
+    ...(purpose === null ? {} : { purpose: ownWorkPurpose(purpose) }),
+    ...(unsplit ? { unsplit: true } : {}),
+  }))
+}
+
+/** Finished turns per local day and provider since `since`, with the cost and tokens the providers reported. */
+export function storedActivity(db: DatabaseSync, since: number): ActivityRow[] {
+  return db
+    .prepare(
+      `SELECT date(at / 1000, 'unixepoch', 'localtime') AS day, provider, COUNT(*) AS turns,
+         COALESCE(SUM(cost), 0) AS costUsd, SUM(cost IS NULL) AS unpriced,
+         COALESCE(SUM(input + output), 0) AS tokens, SUM(input + output IS NULL) AS untokened
+       FROM turn_costs WHERE at >= ?
+       GROUP BY day, provider ORDER BY day`,
+    )
+    .all(since) as unknown as ActivityRow[]
 }
 
 /**
@@ -136,7 +152,10 @@ export function costReport(input: {
     }
     logins.set(key, login)
     const price = row.model ? input.price(row.provider, row.model) : null
-    const estimatedUsd = price ? tokenCost(row, price) : row.reportedUsd
+    // Input whose cache share was never recorded would be charged in full at the price, many times what it cost, so
+    // what the provider reported stands for it when there is one.
+    const estimatedUsd =
+      row.unsplit && row.reportedUsd !== null ? row.reportedUsd : price ? tokenCost(row, price) : row.reportedUsd
     return { ...row, billed: login.billed || row.provider === 'opencode', estimatedUsd }
   })
   return { since: input.since, days: input.days, rows, logins: [...logins.values()] }

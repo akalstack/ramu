@@ -48,11 +48,11 @@ it('publishes a doc drawn from Markdown, with anchors, tables and its Mermaid bl
   expect(html).not.toContain('language-mermaid')
   const reference = interactive.publish('s', preview.id, 'r1')
   expect(reference).toMatchObject({ kind: 'doc', files: ['document.md'], network: { resources: [], connect: [] } })
-  const kept = pages.keep('s', reference.id, { title: 'Launch plan' })
+  const kept = await pages.keep('s', reference.id, { title: 'Launch plan' })
   expect(kept.kind).toBe('doc')
   expect(pages.document(kept.id).files).toEqual([{ path: 'document.md', content: markdown }])
   // Duplicate starts another from the same Markdown, as a doc of its own.
-  const copy = pages.duplicate(kept.id)
+  const copy = await pages.duplicate(kept.id)
   expect(copy).toMatchObject({ kind: 'doc', title: 'Launch plan copy', version: 1, duplicatedFrom: kept.id })
   expect(pages.document(copy.id).files).toEqual([{ path: 'document.md', content: markdown }])
 })
@@ -85,21 +85,21 @@ it('keeps only drawing elements and plain attributes in SVG', () => {
 it('saves the person’s own edit of a doc as a new version, and refuses one made on an older version', async () => {
   const { interactive, pages } = setup()
   const preview = await interactive.preview('s', doc('## Goals\n\nShip sync.\n'))
-  const kept = pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
+  const kept = await pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
   const drawn = await renderDoc('## Goals\n\nShip sync on Friday.\n')
-  const edited = pages.saveEdit(kept.id, 1, drawn)
+  const edited = await pages.saveEdit(kept.id, 1, drawn)
   expect(edited.version).toBe(2)
   const document = pages.document(kept.id)
   expect(document.reference.changes).toBe('Edited by you')
   expect(document.files).toEqual([{ path: 'document.md', content: '## Goals\n\nShip sync on Friday.\n' }])
-  expect(() => pages.saveEdit(kept.id, 1, drawn)).toThrow('it is now at v2')
+  await expect(pages.saveEdit(kept.id, 1, drawn)).rejects.toThrow('it is now at v2')
 })
 
 it('marks an edit with the device it was made on', async () => {
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { interactive, pages } = setup()
   const preview = await interactive.preview('s', doc('## Goals\n\nShip sync.\n'))
-  const kept = pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
+  const kept = await pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
   let caller: string | undefined = 'Ayu’s iPhone'
   const methods = registerArtifactHandlers({
     pages,
@@ -124,7 +124,7 @@ it('refuses to type into a page, whose code changes only by asking', async () =>
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { interactive, pages } = setup()
   const preview = await interactive.preview('s', { title: 'Tracker', summary: 'S', html: '<p>Tracker</p>', checks: [] })
-  const kept = pages.keep('s', interactive.publish('s', preview.id, 'r1').id)
+  const kept = await pages.keep('s', interactive.publish('s', preview.id, 'r1').id)
   const methods = registerArtifactHandlers({ pages, pageAi: {}, activity: { run: () => {} }, host: {} } as never)
   await expect(
     Promise.resolve().then(() => methods['artifacts.editSource']!.run(kept.id, 1, '# Tracker')),
@@ -138,7 +138,7 @@ it('merges an edit made from an earlier version on another device, and refuses o
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { interactive, pages } = setup()
   const preview = await interactive.preview('s', doc('## Goals\n\nShip sync.\n\n## Owner\n\nAyu\n'))
-  const kept = pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
+  const kept = await pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
   let caller = 'Ayu’s iPhone'
   const methods = registerArtifactHandlers({
     pages,
@@ -167,7 +167,7 @@ it('lets the person an editing link names edit the text, merged and marked with 
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { interactive, pages } = setup()
   const preview = await interactive.preview('s', doc('## Goals\n\nShip sync.\n'))
-  const kept = pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
+  const kept = await pages.keep('s', interactive.publish('s', preview.id, 'r1').id, { title: 'Launch plan' })
   const methods = registerArtifactHandlers({
     pages,
     pageAi: {},

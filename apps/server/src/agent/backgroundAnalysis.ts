@@ -47,7 +47,7 @@ export interface BackgroundAnalysisHost
     Pick<CatalogService, 'validateSettings'>,
     Pick<FallbackRouter, 'orderOf' | 'route' | 'routing' | 'withStep' | 'otherAccount' | 'freshAccountUsage'>,
     Pick<FallbackRouterHost, 'apiKeyLogins'>,
-    Pick<SessionStore, 'events' | 'get' | 'list' | 'titleContext'> {
+    Pick<SessionStore, 'events' | 'get' | 'list' | 'titleContext' | 'readPooled'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   providerQuery: QueryFn
   runnerFactory(provider: AgentProvider): AgentRunnerFactory
@@ -165,8 +165,8 @@ export class BackgroundAnalysis {
   }
 
   /** The visible conversation, for a side question that must not touch the chat itself. */
-  asideContext(sessionId: string): string {
-    return transcriptOf(this.host.events(sessionId))
+  asideContext(sessionId: string): Promise<string> {
+    return this.host.readPooled({ kind: 'conversation', sessionId })
   }
 
   /** A short title from bounded main-thread messages, never helper/advisor output. */

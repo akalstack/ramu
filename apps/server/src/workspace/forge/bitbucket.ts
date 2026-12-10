@@ -30,7 +30,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
+import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { matchesWords } from '@ramu/shared/search/matchWords'
@@ -571,6 +571,14 @@ export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | 
   const verdicts = (raw.participants ?? []).filter((entry) => entry.role === 'REVIEWER')
   const named = (entries: typeof verdicts) =>
     entries.map((entry) => userName(entry.user)).filter((name): name is string => !!name)
+  // Bitbucket keeps each participant's approval or change request until they take it back or a push resets it, so
+  // the one on record is current.
+  const own = (raw.participants ?? []).find((entry) => same(entry.user))
+  const ownVerdict = own?.approved
+    ? ('approve' as const)
+    : own?.state === 'changes_requested'
+      ? ('request-changes' as const)
+      : null
   // Bitbucket's list says who approved and who asked for changes, not how many approvals a branch needs.
   return withPullRequestWaiting({
     ...parsePullRequest(raw, []),
@@ -586,6 +594,7 @@ export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | 
           changesRequestedBy: named(verdicts.filter((entry) => entry.state === 'changes_requested')),
         }
       : {}),
+    ...(ownVerdict ? { viewerReview: { verdict: ownVerdict, current: true } } : {}),
     group: same(raw.author) ? 'mine' : reviewers.some(same) ? 'review' : 'other',
     updatedAt: raw.updated_on ? Date.parse(raw.updated_on) || 0 : 0,
   })
@@ -1189,7 +1198,9 @@ export async function submitReview(
   url: string,
   review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
 ): Promise<void> {
-  // Refused before anything posts, so a review never goes out without the changes it suggests.
+  // Refused before anything posts, so a review never goes out without the verdict or the changes it suggests.
+  const refusal = unsupportedVerdictText('bitbucket', review.verdict)
+  if (refusal) throw new Error(refusal)
   if (review.comments.some((comment) => comment.suggestion !== undefined)) throw unsupported('suggestion')
   const a = await access(cwd)
   const id = idOf(url)

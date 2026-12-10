@@ -276,7 +276,7 @@ it('one comment tool for the pull request and for a line, one edit tool that als
 it('replies one at a time or several together, with suggestions in the service’s form', async () => {
   const { call, requested } = tooling('reviewer')
   const waiting = await call('pull_request_reply', { threadId: 'T1', body: 'Try this', suggestion: 'x()' })
-  expect(waiting.meaning).toMatch(/someone else’s pull request always wait/)
+  expect(waiting.meaning).toMatch(/Waiting in the card for the person/)
   await call('pull_request_reply', {
     replies: [
       { threadId: 'T1', body: 'One' },

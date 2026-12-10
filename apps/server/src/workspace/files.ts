@@ -17,6 +17,8 @@ import type {
 } from '@ramu/shared/types'
 
 export class PathEscapeError extends Error {}
+/** A link whose target does not exist: writing through it would create that target wherever it points. */
+class DanglingLinkError extends PathEscapeError {}
 
 /** Ripgrep respects ignore files, skips binary files and never follows symlinks. */
 export function searchText(
@@ -243,10 +245,17 @@ export async function resolveInRoot(root: string, relPath: string): Promise<stri
   if (!isInside(root, target)) throw new PathEscapeError(`${relPath} is outside ${root}`)
   const segments = relative(root, target).split(sep)
   if (segments.includes('.git')) throw new PathEscapeError('Access to .git is not allowed')
-  // Canonicalize the deepest existing ancestor so a symlink cannot redirect outside the root.
+  // Canonicalize the deepest existing ancestor so a symlink cannot redirect outside the root. `lstat` counts a
+  // dangling link as existing; `existsSync` follows it and would let a write create the link's target anywhere.
   let probe = target
-  while (!existsSync(probe)) probe = dirname(probe)
-  const real = await realpath(probe)
+  while (!(await lexists(probe))) probe = dirname(probe)
+  let real: string
+  try {
+    real = await realpath(probe)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    throw new DanglingLinkError(`${relPath} goes through a link to something that does not exist`)
+  }
   if (!isInside(root, real)) throw new PathEscapeError(`${relPath} resolves outside ${root}`)
   if (relative(root, real).split(sep).includes('.git')) throw new PathEscapeError('Access to .git is not allowed')
   return join(real, relative(probe, target))
@@ -254,8 +263,23 @@ export async function resolveInRoot(root: string, relPath: string): Promise<stri
 
 /** Mutating an entry acts on the selected symlink itself, after validating its scope. */
 export async function resolveEntryInRoot(root: string, path: string): Promise<string> {
-  await resolveInRoot(root, path)
+  try {
+    await resolveInRoot(root, path)
+  } catch (error) {
+    if (!(error instanceof DanglingLinkError)) throw error
+    // A dangling link can still be renamed or removed; only the folder holding it must be inside the root.
+    await resolveInRoot(root, relative(root, dirname(normalize(join(root, path)))))
+  }
   return normalize(join(root, path))
+}
+
+async function lexists(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function listDir(root: string, relPath: string): Promise<DirEntry[]> {

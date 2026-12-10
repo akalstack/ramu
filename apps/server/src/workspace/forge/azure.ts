@@ -681,6 +681,9 @@ export function parseListPullRequest(
   const approvedBy = named(all.filter((reviewer) => reviewer.vote > 0))
   // Azure DevOps marks the reviewers a branch policy requires; the ones yet to vote are who it waits on.
   const required = all.filter((reviewer) => reviewer.isRequired && reviewer.vote <= 0)
+  // A vote stands until the voter or a branch policy resets it, so the one on record is current.
+  const ownVote = viewerId ? people.find((reviewer) => reviewer.id === viewerId)?.vote : undefined
+  const verdict = ownVote === undefined ? null : verdictOfVote(ownVote)
   const row: PullRequestSummary = {
     ...parsePullRequest(raw, [], repo),
     author: nameOf(raw.createdBy),
@@ -691,6 +694,7 @@ export function parseListPullRequest(
     requestedReviewers: named(all),
     approvedBy,
     changesRequestedBy: named(all.filter((reviewer) => reviewer.vote < 0)),
+    ...(verdict ? { viewerReview: { verdict, current: true } } : {}),
     group:
       viewerId && raw.createdBy?.id === viewerId
         ? 'mine'
@@ -1317,8 +1321,26 @@ export async function pullRequestCandidates(cwd: string, url: string | null): Pr
   return parseCandidates(team, pr, labels)
 }
 
-/** Votes: 10 approves, -5 waits for the author. A plain comment review leaves the vote alone. */
-const VOTE: Record<ReviewVerdict, number | null> = { comment: null, approve: 10, 'request-changes': -5 }
+/**
+ * Azure DevOps's votes: 10 approves, 5 approves with suggestions, -5 waits for the author, -10 rejects. A plain
+ * comment review leaves the vote alone.
+ */
+const VOTE: Record<ReviewVerdict, number | null> = {
+  comment: null,
+  approve: 10,
+  'approve-with-suggestions': 5,
+  'request-changes': -5,
+  reject: -10,
+}
+
+/** The verdict a reviewer's vote stands for; null for no vote. */
+export function verdictOfVote(vote: number): ReviewVerdict | null {
+  if (vote >= 10) return 'approve'
+  if (vote > 0) return 'approve-with-suggestions'
+  if (vote <= -10) return 'reject'
+  if (vote < 0) return 'request-changes'
+  return null
+}
 
 type LineDraft = Omit<ReviewCommentDraft, 'id'>
 
@@ -1360,8 +1382,7 @@ export async function submitReview(
   for (const comment of review.comments)
     await openThread(a, id, threadBody(comment), { status: 'active', threadContext: threadContext(comment) })
   // An approval's summary is closed so it does not trip a "resolve every comment" policy on its own.
-  if (review.body.trim())
-    await openThread(a, id, review.body, { status: review.verdict === 'approve' ? 'closed' : 'active' })
+  if (review.body.trim()) await openThread(a, id, review.body, { status: (vote ?? 0) > 0 ? 'closed' : 'active' })
   if (vote !== null && viewer)
     await repoApi(a, `/pullrequests/${id}/reviewers/${q(viewer)}`, { method: 'PUT', body: { vote } })
 }

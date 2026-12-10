@@ -87,13 +87,17 @@ export function unlistedChanges(
     .slice(0, 50)
 }
 
-/** Parent calls and their bounded results, without volatile IDs or unrelated helper output. */
-export function turnActivity(events: readonly AgentEvent[]): { tools: string; user: boolean } {
+/**
+ * Parent calls and their bounded results, without volatile IDs or unrelated helper output. `user` is new input that
+ * starts a turn of its own: a message (the person's, a thread's report, a finished command, an answer) or a resume after
+ * a restart.
+ */
+export function turnActivity(events: readonly AgentEvent[]): { tools: string; calls: number; user: boolean } {
   const tools: string[] = []
   const calls = new Map<string, number>()
   let user = false
   for (const event of events) {
-    if (event.kind === 'user' && !event.agentId) user = true
+    if ((event.kind === 'user' || event.kind === 'recovery') && !event.agentId) user = true
     else if (event.kind === 'tool-use' && !event.agentId) {
       calls.set(event.toolUseId, tools.length)
       tools.push(`${event.name}:${clipText(event.summary ?? '', 200)}`)
@@ -115,7 +119,7 @@ export function turnActivity(events: readonly AgentEvent[]): { tools: string; us
       }
     }
   }
-  return { tools: tools.join('\n'), user }
+  return { tools: tools.join('\n'), calls: calls.size, user }
 }
 
 /** One short value for "what this continuation left behind": the files it changed and the tools it ran. */

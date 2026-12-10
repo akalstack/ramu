@@ -346,6 +346,18 @@ it('names what a destination login still lacks without checking unreviewed conne
   expect(await manager.destinationAttention('codex', 'b', 'other-project')).toEqual([])
 })
 
+it("lists a chat app's own server in that chat app's threads only, and in an asker's only when others may use it", () => {
+  const { manager, input } = fixture()
+  const scope = { hostWide: false, projectIds: [], channels: [{ id: 'whatsapp', others: false }] }
+  manager.save({ ...input, scope })
+  const names = (chatApp?: { id: string; owner: boolean }) =>
+    manager.sessionConnections('codex', 'a', 'project', chatApp).map((entry) => entry.name)
+  expect(names()).toEqual([])
+  expect(names({ id: 'telegram', owner: true })).toEqual([])
+  expect(names({ id: 'whatsapp', owner: true })).toEqual(['Shared local service'])
+  expect(names({ id: 'whatsapp', owner: false })).toEqual([])
+})
+
 it('turns a server on for every login in one step, each tool asking unless the person lets it run', async () => {
   const { invoke, manager, input } = fixture()
   const connection = invoke('mcpConnectors.save', {

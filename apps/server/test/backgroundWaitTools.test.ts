@@ -279,6 +279,8 @@ it('keeps a thread running when its turn ends saying it waits on the background 
   expect(threadOutcome(db, svc, session.id).status).toBe('running')
   // The Live Activity counts it as at work between its turns, not done.
   expect(svc.counts()).toEqual({ running: 1, needsInput: 0 })
+  // A chat's own work is read in the chat, so it stays off the Lock Screen.
+  expect(svc.counts((taskId) => taskId === 't')).toEqual({ running: 0, needsInput: 0 })
 
   update(session.id, checks[0]!, { status: 'completed', endedAt: Date.now() })
   expect(threadOutcome(db, svc, session.id).status).toBe('completed')

@@ -1,10 +1,10 @@
-import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from './eventRevision'
+import { eventWrites, type EventWrites } from './eventWrites'
 import { permissionKey, PermissionApprovals, commandPatterns } from './permissionApprovals'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { commandDeploy } from '@ramu/shared/deployActions'
 import { describeOutward, maskSensitive } from '@ramu/shared/outwardActions'
 import { checkedOutward } from './outwardScope'
-import { grantGuard, guardTool, redactKnownDeep } from './secretGuard'
+import { redactKnownDeep } from './secretGuard'
 import { isStaleProgress } from '@ramu/shared/chat/agentTasks'
 import { EMPTY_BLOCK_SCAN, scanBlocks, settledLength, type BlockScan } from '@ramu/shared/chat/settledText'
 import type { AppPreferences, AgentEvent, AgentSessionState, AgentTask } from '@ramu/shared/types'
@@ -48,6 +48,8 @@ export interface SessionRecorderHost
     Pick<AgentTasks, 'holdAnnouncedWaits'> {
   preferences(): AppPreferences | undefined
   reviewHooks(): AgentService['reviewHooks']
+  /** Deletes a chat's final `(quiet)` message; true when there was one. */
+  dropQuietReply(id: string): boolean
 }
 
 /** Persists events and state transitions: appends or updates log entries, tracks running tools, and reacts to a session changing state. */
@@ -57,18 +59,39 @@ const ACTION_TOOL = /(?:^|__|[./:])request_action$/
 /** How soon after the person asks to stop a turn its result still counts as that stop. */
 const STOP_RESULT_MS = 60_000
 
+/**
+ * Events other code acts on as soon as they are recorded (a turn's end, a request and its answer, a state change):
+ * their batch is committed at once, so nothing reading the database on another connection sees them late.
+ */
+const COMMIT_AT_ONCE = new Set<AgentEvent['kind']>([
+  'result',
+  'state',
+  'error',
+  'permission-request',
+  'question',
+  'elicitation',
+  'secret-request',
+  'request-resolved',
+])
+
 export class SessionRecorder {
+  private readonly writes: EventWrites
+
   constructor(
     private readonly host: SessionRecorderHost,
     private readonly db: Db,
-  ) {}
+  ) {
+    this.writes = eventWrites(db)
+  }
+
+  /** A row found by a key its updates never change, with the newest of its held updates. */
+  private found(id: string, row: { seq: number; event?: string } | undefined) {
+    return row && { seq: row.seq, event: this.writes.held(id, row.seq) ?? row.event }
+  }
 
   readonly activeTools = new Map<string, Set<string>>()
   /** The main agent's `request_action` calls still running, by session: their cards end when the last one returns. */
   private actionCalls = new Map<string, Set<string>>()
-
-  /** What allowing each guarded request lets through for its thread, by request id, until it is answered. */
-  private readonly guardGrants = new Map<string, { cwd: string; grants: string[] }>()
 
   /**
    * Replies and thoughts still being written, by session and message. Each goes out a whole Markdown block at a time,
@@ -162,6 +185,9 @@ export class SessionRecorder {
     }
     // Anything else the agent does (a tool, a question, its result) means the reply before it is complete.
     if (recorded.kind !== 'thinking') this.releaseText(id)
+    // A chat's report that needs nothing from the person ends with only `(quiet)`: that message is not kept.
+    if (recorded.kind === 'result' && !recorded.isError && !recorded.agentId && this.host.dropQuietReply(id))
+      recorded = { ...recorded, text: '', quiet: true }
     this.persist(id, recorded, replacesMessageId)
     // A settings change held for the provider's own sub-agents and commands goes ahead once the last of them ends.
     if (
@@ -284,23 +310,6 @@ export class SessionRecorder {
             : {}),
         }
       }
-      // Ramu's guard: a secret read, a send of secrets, an unknown host or a changed script asks in every mode, never
-      // through a saved rule, and allowing it lets the same secret file or host through for the rest of the thread.
-      const guarded = input
-        ? guardTool(pending?.kind === 'permission' ? recorded.toolName : 'Bash', input, this.host.get(id).cwd)
-        : null
-      if (guarded) {
-        this.guardGrants.set(recorded.requestId, { cwd: this.host.get(id).cwd, grants: guarded.grants })
-        const shown = `${recorded.detail}\n${recorded.approvalFullAccess?.reason ?? ''}`
-        const reasons = guarded.reasons.filter((reason) => !shown.includes(reason))
-        recorded = {
-          ...recorded,
-          ...(reasons.length ? { detail: `${reasons.join('. ')}.\n${recorded.detail}` } : {}),
-          approvalOnceOnly: true,
-          approvalKey: undefined,
-          approvalPatterns: undefined,
-        }
-      }
       const key = recorded.approvalOnceOnly
         ? undefined
         : (recorded.approvalKey ??
@@ -342,11 +351,6 @@ export class SessionRecorder {
           approvalPatterns: undefined,
         }
     }
-    if (recorded.kind === 'request-resolved') {
-      const guard = this.guardGrants.get(recorded.requestId)
-      this.guardGrants.delete(recorded.requestId)
-      if (guard && recorded.outcome.startsWith('allowed')) grantGuard(guard.cwd, guard.grants)
-    }
     // Values Ramu knows are secrets (saved variables and keys, answered secrets, variables kept from agents) never
     // reach the transcript, whichever provider ran the tool.
     if (recorded.kind === 'tool-use' || recorded.kind === 'tool-result' || recorded.kind === 'permission-request')
@@ -383,29 +387,35 @@ export class SessionRecorder {
     const event: AgentEvent = recorded.at ? recorded : { ...recorded, at: Date.now() }
     // Compaction updates retain their first timeline position, including late token readings.
     if (event.kind === 'compaction' && event.compactionId) {
-      const previous = this.db
-        .prepare(
-          "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'compaction' AND json_extract(event, '$.compactionId') = ? AND COALESCE(json_extract(event, '$.agentId'), '') = ? LIMIT 1",
-        )
-        .get(id, event.compactionId, event.agentId ?? '') as { seq: number; event: string } | undefined
-      if (previous) {
+      const previous = this.found(
+        id,
+        this.writes
+          .read(
+            "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'compaction' AND json_extract(event, '$.compactionId') = ? AND COALESCE(json_extract(event, '$.agentId'), '') = ? LIMIT 1",
+          )
+          .get(id, event.compactionId, event.agentId ?? '') as { seq: number; event: string } | undefined,
+      )
+      if (previous?.event) {
         const earlier = JSON.parse(previous.event) as Extract<AgentEvent, { kind: 'compaction' }>
         const merged = { ...earlier, ...event, at: earlier.at }
-        this.db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(merged), id, id, previous.seq)
+        this.writes.update(id, previous.seq, merged)
         this.host.emit(id, merged, previous.seq)
         return
       }
     }
     if (event.kind === 'question-state') {
-      const previous = this.db
-        .prepare(
-          "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'question-state' AND json_extract(event, '$.requestId') = ? LIMIT 1",
-        )
-        .get(id, event.requestId) as { seq: number; event: string } | undefined
-      if (previous) {
+      const previous = this.found(
+        id,
+        this.writes
+          .read(
+            "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'question-state' AND json_extract(event, '$.requestId') = ? LIMIT 1",
+          )
+          .get(id, event.requestId) as { seq: number; event: string } | undefined,
+      )
+      if (previous?.event) {
         const earlier = JSON.parse(previous.event) as Extract<AgentEvent, { kind: 'question-state' }>
         const merged = { ...earlier, ...event, answers: { ...earlier.answers, ...event.answers } }
-        this.db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(merged), id, id, previous.seq)
+        this.writes.update(id, previous.seq, merged)
         this.host.emit(id, merged, previous.seq)
         return
       }
@@ -420,29 +430,31 @@ export class SessionRecorder {
       (event.kind === 'thinking' && event.messageId) ||
       event.kind === 'agent'
     ) {
-      // Streamed text and sub-agent progress update their earlier event in place.
-      const previous = (
+      // Streamed text and sub-agent progress update their earlier event in place. A tool, diff or sub-agent is found by
+      // a key its updates keep, so it is read beside its held updates; a message is found by an id an update can
+      // change (a replaced message), so its held updates are written first (`db.prepare`).
+      const row = (
         event.kind === 'tool-use'
-          ? this.db
-              .prepare(
+          ? this.writes
+              .read(
                 "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-use' AND json_extract(event, '$.toolUseId') = ? AND COALESCE(json_extract(event, '$.agentId'), '') = ? LIMIT 1",
               )
               .get(id, event.toolUseId, event.agentId ?? '')
           : event.kind === 'tool-result'
-            ? this.db
-                .prepare(
+            ? this.writes
+                .read(
                   "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND json_extract(event, '$.toolUseId') = ? AND COALESCE(json_extract(event, '$.agentId'), '') = ? LIMIT 1",
                 )
                 .get(id, event.toolUseId, event.agentId ?? '')
             : event.kind === 'turn-diff'
-              ? this.db
-                  .prepare(
+              ? this.writes
+                  .read(
                     "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'turn-diff' AND json_extract(event, '$.turnId') = ? LIMIT 1",
                   )
                   .get(id, event.turnId)
               : event.kind === 'agent'
-                ? this.db
-                    .prepare(
+                ? this.writes
+                    .read(
                       "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.agentId') = ? LIMIT 1",
                     )
                     .get(id, event.agentId)
@@ -452,21 +464,20 @@ export class SessionRecorder {
                     )
                     .get(id, (event as { messageId: string }).messageId, replacesMessageId ?? null)
       ) as { seq: number; event?: string } | undefined
+      const previous = this.found(id, row)
       if (previous) {
         if (event.kind === 'agent' && previous.event && isStaleProgress(JSON.parse(previous.event) as AgentTask, event))
           return
         if (event.kind === 'tool-use' && previous.event) event.at = (JSON.parse(previous.event) as AgentEvent).at
-        this.db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(event), id, id, previous.seq)
+        this.writes.update(id, previous.seq, event)
         this.host.emit(id, event, previous.seq)
         if (event.kind === 'agent' && previous.event)
           this.noteCommandEnd(id, JSON.parse(previous.event) as AgentTask, event)
         return
       }
     }
-    this.db.prepare(INSERT_EVENT_SQL).run(id, id, id, JSON.stringify(event))
-    const { seq } = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id=?').get(id) as {
-      seq: number
-    }
+    const seq = this.writes.insert(id, event)
+    if (COMMIT_AT_ONCE.has(event.kind)) this.writes.commit()
     this.host.emit(id, event, seq)
     if (event.kind === 'request-resolved') this.host.notifyWaiters(id, event.requestId)
     if (event.kind === 'permission-request' && (event.approvalKey || event.productionDeploy || event.outward)) {
@@ -513,6 +524,8 @@ export class SessionRecorder {
     this.db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, id)
     // A turn a restart interrupted is over once the session moves on: it resumed, was stopped or failed.
     if (state !== 'restored') this.db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run(id)
+    // What a turn wrote is on disk before anything acts on its new state.
+    this.writes.commit()
     // A turn that ends saying it will continue when its checks finish is not finished: those commands hold the thread.
     if (state === 'idle') this.host.holdAnnouncedWaits(id)
     // Keep the checkout owned until the final snapshot is durable. Another chat

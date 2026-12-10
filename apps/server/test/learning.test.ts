@@ -15,15 +15,26 @@ import { MemoryService } from '../src/memory/memory'
 import type { AgentService } from '../src/agent'
 import { crossedSwitchAt, learnedScope, LearningService, procedure } from '../src/memory/learning'
 import { findSecret, redactSecrets } from '@ramu/shared/secrets'
+import { threadLink } from '@ramu/shared/chat/chatReferences'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ToolRegistry } from '../src/agent/toolRegistry'
+import type { ReadJob } from '../src/agent/readQueries'
+import { traceOf } from '../src/memory/trace'
 
 let db: Db, root: string, workspace: Workspace, memory: MemoryService, service: LearningService
 let trace: AgentEvent[], analyze: ReturnType<typeof vi.fn<AgentService['analyze']>>
 const rowsOfKinds = (_id: string, kinds: readonly AgentEvent['kind'][]) =>
   trace.map((event, index) => ({ seq: index + 1, event })).filter((row) => kinds.includes(row.event.kind))
+/** The thread's events as the read workers would give them. */
+const reads = {
+  eventCount: () => trace.length,
+  readPooled: (async (job: ReadJob) => {
+    if (job.kind !== 'trace') throw new Error(`No ${job.kind} read here.`)
+    return traceOf(trace.slice(job.start, job.end), job.start)
+  }) as AgentService['readPooled'],
+}
 const session = {
   id: 's',
   taskId: 't',
@@ -76,7 +87,7 @@ beforeEach(() => {
   workspace.setAppState('app-preferences', {
     intelligence: { ...DEFAULT_INTELLIGENCE_PREFERENCES, learning: 'review' },
   })
-  const agents = { get: () => session, events: () => trace, rowsOfKinds, analyze }
+  const agents = { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads }
   memory = new MemoryService(db, workspace, { analyze, list: () => [] }, () => {})
   service = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
 })
@@ -94,7 +105,7 @@ it('reads an idle thread with nothing to learn from only once until something ne
   const checking = new LearningService(
     db,
     workspace,
-    { get: () => session, events: () => failed, rowsOfKinds: events, analyze },
+    { get: () => session, events: () => failed, rowsOfKinds: events, analyze, ...reads },
     memory,
     join(root, 'skills'),
     () => {},
@@ -167,7 +178,7 @@ it('stages durable learning, deduplicates a completed turn across restart and ap
   const restarted = new LearningService(
     db,
     workspace,
-    { get: () => session, events: () => trace, rowsOfKinds, analyze },
+    { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads },
     memory,
     join(root, 'skills'),
     () => {},
@@ -214,7 +225,7 @@ it('cleans up a queued backlog after restart while preserving pending proposals'
   const restarted = new LearningService(
     db,
     workspace,
-    { get: () => session, events: () => trace, rowsOfKinds, analyze },
+    { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads },
     memory,
     join(root, 'skills'),
     () => {},
@@ -528,10 +539,15 @@ it('discovers cross-thread recall and skill selection through real deferred MCP 
     expect((await call('session_search', { query: 'authentication '.repeat(100), limit: 100 })).matches).toHaveLength(1)
     expect((await call('session_recall', { threadId: 'other' })).events[0].event.text).toContain('refresh rotation')
     expect((await call('session_recall', { threadId: 'other', limit: 100 })).events).toHaveLength(1)
-    // The ID "Copy thread ID" gives names the thread; recall reads its latest session and names every one.
+    // A thread ID names the thread; recall reads its latest session and names every one.
     const byThread = await call('session_recall', { threadId: 't' })
     expect(byThread).toMatchObject({ sessionId: 'other', threadSessions: ['s', 'other'] })
     expect(byThread.events[0].event.text).toContain('refresh rotation')
+    // So does the link Copy thread gives and a thread chip in a message sends.
+    expect(await call('session_recall', { threadId: threadLink('t') })).toMatchObject({
+      sessionId: 'other',
+      threadSessions: ['s', 'other'],
+    })
     const byLink = await call('session_recall', { threadId: result.matches[0].link })
     expect(byLink.sessionId).toBe('other')
     expect(byLink).not.toHaveProperty('threadSessions')
@@ -551,6 +567,14 @@ it('discovers cross-thread recall and skill selection through real deferred MCP 
   }
 })
 
+it('dismisses a review cancelled while its transcript is read, without asking the model', async () => {
+  const running = service.tick(true)
+  service.cancel()
+  await running
+  expect(analyze).not.toHaveBeenCalled()
+  expect(service.jobs()[0]).toMatchObject({ status: 'dismissed', error: null })
+})
+
 it('cancels skill learning without applying a late proposal or retrying the dismissed job', async () => {
   let release!: (value: Awaited<ReturnType<AgentService['analyze']>>) => void
   let signal!: AbortSignal
@@ -561,6 +585,7 @@ it('cancels skill learning without applying a late proposal or retrying the dism
     })
   })
   const running = service.tick(true)
+  await vi.waitFor(() => expect(signal).toBeDefined())
   service.cancel()
   expect(signal.aborted).toBe(true)
   release({ provider: 'codex', model: 'test', message: JSON.stringify(proposal) })
@@ -689,7 +714,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     new LearningService(
       db,
       workspace,
-      { get: () => session, events: () => trace, rowsOfKinds, analyze },
+      { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads },
       memory,
       join(root, 'skills2'),
       () => {},
@@ -736,7 +761,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     const bare = new LearningService(
       db,
       workspace,
-      { get: () => session, events: () => trace, rowsOfKinds, analyze },
+      { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads },
       memory,
       join(root, 'skills3'),
       () => {},
@@ -752,7 +777,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     const waits = new LearningService(
       db,
       workspace,
-      { get: () => stays, events: () => trace, rowsOfKinds, analyze },
+      { get: () => stays, events: () => trace, rowsOfKinds, analyze, ...reads },
       memory,
       join(root, 'skills4'),
       () => {},

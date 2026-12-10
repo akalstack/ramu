@@ -1,7 +1,7 @@
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
-import { TranscriptReader } from './agent/transcriptReader'
+import { ReadPool } from './agent/readPool'
 import { ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
 import { followPush } from './workspace/followPush'
@@ -40,7 +40,8 @@ import {
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
-import { isConversationThread } from './workspace/channelThreads'
+import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
@@ -79,6 +80,7 @@ import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
 import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
+import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
 import { PageStore } from './interactive/pages'
 import { ArtifactExports } from './interactive/exports'
 import { PageAi, webSearch, type PageExternal, type PageExternalTool } from './interactive/pageAi'
@@ -165,7 +167,8 @@ import { z } from 'zod'
 import { isNamedPipe, runtimeInvoke, runtimeNetwork } from '@ramu/client-runtime'
 import { HostPresence } from './remote/presence'
 import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './connectors/mcp/oauth'
-import { serveSockets, type EventSink, type SocketHost } from './remote/socket'
+import { serveSockets, type EventSink, type SocketHost, type SocketInvokeResult } from './remote/socket'
+import { systemErrorCode } from '@ramu/shared/systemErrors'
 import {
   CAPABILITIES,
   MAX_REQUEST_BYTES,
@@ -187,7 +190,14 @@ import {
 } from './ramuDaemons'
 import { newerVersion } from '@ramu/shared/version'
 import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo, type DeviceRole } from './remote/devices'
-import { RemoteAccess, accessOf, encryptedConnection, mayAdministerIntegrations, remoteRefusal } from './remote/access'
+import {
+  RemoteAccess,
+  accessOf,
+  encryptedConnection,
+  mayAdministerIntegrations,
+  remoteRefusal,
+  terminalEventGate,
+} from './remote/access'
 import { PermissionRequests } from './remote/permissionRequests'
 import { DeviceChanges, RemoteDeviceManagement, othersOf } from './remote/deviceManagement'
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
@@ -263,7 +273,9 @@ import { removeDelivered } from './background/delivery'
 import { WorkSplits } from './background/workSplits'
 import { ChannelService } from './connectors/channels/service'
 import { ChatBridge } from './connectors/channels/chatBridge'
-import { ThreadClear } from './background/threadClear'
+import { chatClearedKey, ThreadClear } from './background/threadClear'
+import { workNote } from '@ramu/shared/chat/workNote'
+import { HistoryTrim } from './agent/historyTrim'
 import { TelegramTransport } from './connectors/channels/telegram'
 import { DiscordTransport } from './connectors/channels/discord'
 import { SlackTransport } from './connectors/channels/slack'
@@ -312,8 +324,7 @@ import { CALENDAR_SERVERS, MAIL_SERVERS, meetingsSoon, newMail } from './connect
 import { IdentityService } from './identities/service'
 import { ProjectPlaces } from './identities/places'
 import { setFolderEnvironment } from './userEnvironment'
-import { RunningCalls, watchStalls } from './stallWatch'
-import { execFileSync } from 'node:child_process'
+import { RunningCalls, watchResponsiveness } from './stallWatch'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
@@ -606,6 +617,9 @@ try {
   process.exit(1)
 }
 const clients = new Set<EventSink>()
+// The WebSocket is one more transport for the same calls and events: it registers for the same broadcast as an SSE
+// stream and runs every call through `performInvoke`, so authorization and keyed-mutation recovery are shared.
+const streamDevices = new Map<object, string>()
 // Only clients on the local socket can answer native dialogs; a remote client's folder picker would open on the wrong machine.
 const hostClients = new Set<EventSink>()
 const desktopClients = new Map<string, EventSink>()
@@ -651,10 +665,12 @@ const nativeRequests = new Map<
 /** Changes that alter which tools travel to the hosts this host added for agents. */
 const TOOL_CHANNELS = new Set(['toolSync:changed', 'connectors:changed', 'mcp:changed', 'memory:changed'])
 const toolDelivery: { changed?: () => void } = {}
+const deviceMaySee = terminalEventGate((id) => devices.allows(id, 'terminal'))
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
   const { message, later } = eventMessages(channel, payload)
   for (const client of clients) {
+    if (!deviceMaySee(streamDevices.get(client), channel)) continue
     if (client.writableLength > 8 * 1024 * 1024) {
       console.error(
         `A client fell ${Math.round(client.writableLength / 1024)} KB behind on events; it was disconnected.`,
@@ -694,16 +710,16 @@ const identities = new IdentityService({
   changed: () => send('identities:changed', null),
   mismatched: (mismatch) => send('identities:mismatch', mismatch),
   gitUser: (() => {
-    const read = (key: string) => {
-      try {
-        return execFileSync('git', ['config', '--global', key], { encoding: 'utf8', timeout: 3000 }).trim() || null
-      } catch {
-        // Unset keys exit non-zero, and a host without Git has no user to offer.
-        return null
-      }
-    }
-    let cached: { name: string | null; email: string | null } | undefined
-    return () => (cached ??= { name: read('user.name'), email: read('user.email') })
+    // Unset keys exit non-zero, and a host without Git has no user to offer.
+    const read = (key: string) =>
+      git(homedir(), ['config', '--global', key], { timeoutMs: 3000 }).then(
+        (value) => value.trim() || null,
+        () => null,
+      )
+    // Read once at startup without blocking the server; until Git answers, there is no host user to offer yet.
+    let known: { name: string | null; email: string | null } = { name: null, email: null }
+    void Promise.all([read('user.name'), read('user.email')]).then(([name, email]) => (known = { name, email }))
+    return () => known
   })(),
 })
 void places.refresh().catch(() => {})
@@ -842,8 +858,11 @@ const recordings = new Recordings({
     }
   },
 })
-// With computer use on, the native helpers are ready before the first frame or click needs them.
-if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
+// Once a host has used computer use, its native helpers are ready before the next first frame or click needs them.
+// Hosts that never did are left alone: building the helpers can ask macOS to install developer tools. A host that
+// had the retired Computer use switch on has used it too.
+if (['computer:used', 'computer:enabled'].some((key) => workspace.getAppState<boolean>(key, false) === true))
+  computer.backend.warm?.()
 // Made once connectors and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
 /**
@@ -956,8 +975,8 @@ const agents = new AgentService(
     queueMicrotask(() => {
       try {
         const session = agents.get(sessionId)
-        const goal = agents.getGoal(sessionId)
-        // Only a state change can finish a thread, so the helper lookup is skipped for every other event.
+        // Only a state change can finish a thread, so the goal and helper lookups are skipped for every other event.
+        const goal = event.kind === 'state' ? agents.getGoal(sessionId) : undefined
         const helpers =
           event.kind === 'state' ? (agents.helperSummaries(session.taskId).get(session.taskId)?.active ?? 0) : 0
         notices.observe(session, event, { goal, helpers })
@@ -1067,7 +1086,8 @@ const linkBearer = async () => {
 const mobileLiveActivities = new MobileLiveActivities(
   join(userData, 'mobile-live-activities.json'),
   () => devices.list(),
-  () => agents.counts(),
+  // A chat's reply is read in the chat: only the work it starts, or a question it waits on, shows on the Lock Screen.
+  () => agents.counts((taskId) => isConversationThread(db, taskId)),
   ownApnsKey ? createLiveActivitySender() : createLinkLiveActivitySender(() => linkBearer()),
   async () => ownApnsKey || !!(await linkBearer()),
 )
@@ -1109,10 +1129,6 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
     const chosen = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).testDevices
     return { keepWarm: chosen?.keepWarm === true, maxRunning: chosen?.maxRunning ?? null, slim: chosen?.slim === true }
   },
-  waiting: (taskId, platform) => {
-    const session = agents.list(taskId).findLast((entry) => !entry.parentId && entry.state !== 'stopped')
-    if (session) agents.testDeviceWaiting(session.id, platform)
-  },
   // A restarted or lost device reaches the thread's lead through its durable queue, so the agent relaunches the app.
   notify: (taskId, what, text) =>
     void (async () => {
@@ -1144,10 +1160,10 @@ const refreshTestPlatforms = () =>
   )
 setTimeout(refreshTestPlatforms, 5000).unref?.()
 setInterval(refreshTestPlatforms, 10 * 60_000).unref?.()
-const transcriptReader = new TranscriptReader(join(userData, 'ramu.db'), {
-  log: (message) => console.error(`Transcript worker: ${message}`),
+const readPool = new ReadPool(join(userData, 'ramu.db'), {
+  log: (message) => console.error(`Read workers: ${message}`),
 })
-agents.useTranscriptReader(transcriptReader)
+agents.useReadPool(readPool)
 /** Everything still running that this service started and a thread owns: agents, terminals, commands and test devices. */
 const threadRoots = (): ProcessRoot[] => {
   const sessions = new Map(agents.all().map((session) => [session.id, session]))
@@ -1273,7 +1289,7 @@ const storage = new StorageService({
   worktreesRoot: root,
   worktreeRoots: () => workspace.worktreeRoots(),
   trashRoot: join(ramuFolder(), '.trash'),
-  otherCaches: [join(root, '..', 'landers')],
+  otherCaches: () => workspace.landerRoots(),
   threads: () => {
     const tasks = workspace.listTasks()
     const projects = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
@@ -1421,6 +1437,23 @@ routines.remind = (routine, { occurrence, headsUp }) => {
       body,
       at: occurrence - (headsUp ?? 0) * 60_000,
     })
+    .catch(() => {})
+}
+// A wait that ended is a reminder in Needs you with nothing to finish or snooze: the routine is gone, so it only opens
+// the thread that asked.
+routines.waitEnded = (routine, { day }) => {
+  const body = day ? `Not by ${day}` : (routine.message ?? 'It happened')
+  notices.raise({
+    id: `wait:${routine.id}`,
+    taskId: routine.targetTaskId ?? routine.sourceTaskId ?? '',
+    sessionId: '',
+    kind: 'reminder',
+    title: routine.name,
+    body,
+    at: Date.now(),
+  })
+  void mobilePush
+    .deliverReminder({ id: `wait:${routine.id}`, title: routine.name, body, at: Date.now() })
     .catch(() => {})
 }
 routines.unreadPaused = (routine) =>
@@ -1691,7 +1724,7 @@ const ship = new ShipService(
       const result = await agents.goalProbes.verify(cwd, command, new AbortController().signal, timeoutMs)
       return { ok: result.ok, output: result.output }
     },
-    landerDir: (repoId) => join(root, '..', 'landers', repoId),
+    landerDir: (repoId, repoRoot) => workspace.landerDir(repoId, repoRoot),
     heavy: async (taskId, command, work) => {
       // The lander's full suite takes its turn with agents' installs, suites and builds rather than piling on.
       const room = await commandQueue.acquire({ taskId, sessionId: `lander:${taskId}`, command })
@@ -1907,6 +1940,7 @@ agents.mcpDestination = (session, settings) => {
     settings.provider,
     settings.accountId ?? 'default',
     project && project !== NO_PROJECT ? project : null,
+    threadChatApp(db, session.taskId) ?? undefined,
   )
 }
 // Calls that arrive over the network are marked, so a desktop dialog is never opened on this computer for someone else.
@@ -2252,6 +2286,7 @@ const externalTools = new ExternalSessionTools(
 )
 const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
   const project = projectOf(session)
+  const chatApp = threadChatApp(db, session.taskId)
   return {
     sessionId: session.id,
     hostId: getMcpConnector().storage.hostId,
@@ -2261,6 +2296,8 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
     // Sub-agents are helpers and never inherit external access by default.
     role: 'interactive',
     externalToolsAllowed: !session.parentId,
+    // Who the thread answers decides what a chat app's servers give it, whatever the thread's own prompt says.
+    ...(chatApp ? { chatApp } : {}),
     // A connection the thread chose to take from the provider's own copy is not offered a second time.
     connectionIds: allowedConnections(
       workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {}),
@@ -2278,6 +2315,7 @@ agents.setupOmissions = (session, settings) => {
       settings.provider,
       settings.accountId ?? 'default',
       projectId,
+      threadChatApp(db, session.taskId) ?? undefined,
     ))
       if (connection.status !== 'ready')
         omitted.push({ kind: 'mcp-connector', name: connection.name, status: connection.status })
@@ -2323,11 +2361,12 @@ const threads = new ThreadService(
   remoteThreads,
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
+agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 threads.admission = admission
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
 threads.skillNamed = (taskId, name) => {
-  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name)
+  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name, threadChatApp(db, taskId)?.id ?? null)
   if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
   const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
   return found ? folderHelperSkill(found.path, found.name) : null
@@ -2387,7 +2426,50 @@ threads.useSplits(workSplits)
 const channelLanguage = () =>
   workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'
 // `/clear` from a thread's message box or a chat app starts the thread over, as a coding agent's own CLI does.
-const threadClear = new ThreadClear(workspace, agents, () => send('workspace:changed', {}))
+const threadClear = new ThreadClear(
+  workspace,
+  agents,
+  () => send('workspace:changed', {}),
+  (taskId) => isInAppChat(db, taskId),
+  {
+    isConversation: (taskId) => isConversationThread(db, taskId),
+    removeAttachment: (id) => attachmentStore.remove(id),
+  },
+)
+// Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
+const historyTrim = new HistoryTrim(db, {
+  isConversation: (taskId) => isConversationThread(db, taskId),
+  threadOpen: (taskId) => {
+    try {
+      const task = workspace.getTask(taskId)
+      return task.status !== 'archived' && !task.doneAt
+    } catch {
+      return false
+    }
+  },
+  learningOff: () => learning.preferences().learning === 'off',
+  removeAttachment: (id) => attachmentStore.remove(id),
+  rewound: (sessionId) => agents.historyTrimmed(sessionId),
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+})
+// A chat's agent is told with each message which work it already has going, so it continues that work there.
+agents.turnNote = (session) =>
+  isConversationThread(db, session.taskId)
+    ? workNote(
+        workspace
+          .chatWork(session.taskId, workspace.getAppState<number>(chatClearedKey(session.taskId), 0))
+          .map((task) => ({ ...task, pullRequest: pullRequestIndex.forTask(task) })),
+      )
+    : null
+// Chat in Ramu: the person's chats inside the app, made as a chat app's conversations are.
+const inAppChat = new InAppChat(
+  db,
+  workspace,
+  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).inAppChat !== false,
+  channelLanguage,
+  () => send('workspace:changed', {}),
+)
 agents.threadCommand = (sessionId, text) =>
   threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
 const channelBridge = new ChatBridge(
@@ -2704,6 +2786,7 @@ const dispatcher = createDispatcher(
   {
     workspace,
     getMcpConnector,
+    threadChatApp: (taskId) => threadChatApp(db, taskId),
     connectors,
     identities,
     account,
@@ -2762,6 +2845,9 @@ const dispatcher = createDispatcher(
     threads,
     workSplits,
     channels,
+    inAppChat,
+    threadClear,
+    historyTrim,
   },
 )
 // After the dispatcher exists: a message that arrives at once goes through it.
@@ -2829,7 +2915,7 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   try {
     remote?.close()
   } catch {}
-  await transcriptReader.close()
+  await readPool.close()
   db.close()
   try {
     unlinkSync(socketPath)
@@ -3334,6 +3420,8 @@ const mcpHttp = createServer(async (req, res) => {
   )
   const server = registry.server
   const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
+  // Each request builds its guides, so a thread reads its project's delivery as it is when it finishes.
+  const delivery = source.parentId ? null : ship.deliveryInstructions(source.taskId)
   registerToolGuides(server, {
     artifacts: ARTIFACT_TOOL_GUIDE,
     ...((browser.providerOverrides[source.provider] ?? browser.agentBrowser) === 'integrated'
@@ -3342,6 +3430,9 @@ const mcpHttp = createServer(async (req, res) => {
     computer: COMPUTER_GUIDE,
     // The test_device tools are always listed and open after the person approves when the setting is off, so the guide is too.
     'test-device': TEST_DEVICE_GUIDE,
+    threads: THREADS_GUIDE,
+    resources: RESOURCES_TOOL_GUIDE,
+    ...(delivery ? { delivery } : {}),
   })
   registerInteractiveTools(server, interactive, source.id, {
     pages,
@@ -3402,7 +3493,6 @@ const mcpHttp = createServer(async (req, res) => {
         run,
         browserSource(name, next, () => recordings.endSource(run.taskId, 'browser')),
       ),
-    () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).browserControl !== false,
   )
   registerComputerTools(
     server,
@@ -3411,10 +3501,8 @@ const mcpHttp = createServer(async (req, res) => {
     () => agents.get(source.id),
     () => toolTokens.active(source.id, token),
     {
-      enabled: () => workspace.getAppState<boolean>('computer:enabled', false) === true,
       request: (detail, signal) => agents.requestPermission(source.id, 'Computer use', detail, signal),
       grant: async (app) => {
-        await origin.run({ network: false }, () => dispatcher.invoke('computer.setEnabled', [true]))
         await origin.run({ network: false }, () =>
           dispatcher.invoke('computer.grant', [source.taskId, { observe: true, input: true, ...(app ? { app } : {}) }]),
         )
@@ -3529,7 +3617,8 @@ const mcpHttp = createServer(async (req, res) => {
     projectId?: string
     inThisThread?: boolean
   }): RoutineInput =>
-    inThisThread
+    // A wait tells the thread that asked, as Schedule a message does, unless it only reads in threads of its own.
+    (inThisThread ?? (value.once === true && !value.readOnly))
       ? {
           ...value,
           // Each run is a message in this thread, from its own agent with its own settings.
@@ -3550,7 +3639,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -3774,6 +3863,7 @@ agents.toolConnection = (session) => {
     session.provider,
     session.cwd,
     session.settings.accountId ?? 'default',
+    threadChatApp(db, session.taskId)?.id ?? null,
   )
   return {
     url: `http://127.0.0.1:${address.port}/mcp`,
@@ -3805,7 +3895,13 @@ agents.toolConnection = (session) => {
 // Never unlink a socket owned by another live service. The launcher removes stale sockets first.
 await new Promise<void>((resolve, reject) => {
   runtime.once('error', reject)
-  runtime.listen(socketPath, resolve)
+  // The socket file is created inside listen(); a private umask keeps other accounts out before the chmod below.
+  const umask = isNamedPipe(socketPath) ? null : process.umask(0o177)
+  try {
+    runtime.listen(socketPath, resolve)
+  } finally {
+    if (umask !== null) process.umask(umask)
+  }
 })
 // A named pipe has no file mode: Windows lets only its creator and administrators write to it, and a request is a write.
 if (!isNamedPipe(socketPath)) chmodSync(socketPath, 0o600)
@@ -3857,9 +3953,16 @@ function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {
   })
 }
 let sockets: ReturnType<typeof serveSockets> | null = null
-// The WebSocket is one more transport for the same calls and events: it registers for the same broadcast as an SSE
-// stream and runs every call through `performInvoke`, so authorization and keyed-mutation recovery are shared.
-const streamDevices = new Map<object, string>()
+/** A failed call's answer; a system error's code travels beside the message so clients can word it plainly. */
+const refusedCall = (error: unknown): SocketInvokeResult => {
+  const code = systemErrorCode(error)
+  return {
+    ok: false,
+    status: error instanceof InvokeRefused ? 403 : 400,
+    error: error instanceof Error ? error.message : String(error),
+    ...(code ? { code } : {}),
+  }
+}
 /** Streams that arrived through Ramu Link, and their device, for the count Settings shows. */
 const linkStreams = new Map<object, string>()
 const socketHost: SocketHost = {
@@ -3873,11 +3976,7 @@ const socketHost: SocketHost = {
       const result = await performInvoke(true, device, request, req)
       return { ok: true, value: result.value, ...(result.after ? { after: result.after } : {}) }
     } catch (error) {
-      return {
-        ok: false,
-        status: error instanceof InvokeRefused ? 403 : 400,
-        error: error instanceof Error ? error.message : String(error),
-      }
+      return refusedCall(error)
     }
   },
   epoch: runEpoch,
@@ -3916,11 +4015,7 @@ const localSocketHost: SocketHost = {
       const result = await performInvoke(false, undefined, request)
       return { ok: true, value: result.value, ...(result.after ? { after: result.after } : {}) }
     } catch (error) {
-      return {
-        ok: false,
-        status: error instanceof InvokeRefused ? 403 : 400,
-        error: error instanceof Error ? error.message : String(error),
-      }
+      return refusedCall(error)
     }
   },
   epoch: runEpoch,
@@ -3949,10 +4044,8 @@ const socketOptions = {
   log: (message: string) => console.error(message),
   track: (method: string) => runningCalls.start(method),
 }
-watchStalls(
-  () => runningCalls.list(),
-  (message) => console.error(message),
-)
+const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
+resources.responsiveness = () => responsiveness.summary()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {

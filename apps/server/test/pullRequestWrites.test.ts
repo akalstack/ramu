@@ -103,7 +103,7 @@ it('keeps writes from one turn in one card and posts nothing until the person po
   expect(forge.commentOnPullRequest).toHaveBeenCalledTimes(1)
 })
 
-it('on the person’s own pull request, posts conversation writes at once in Full access and offers Undo, but merges still wait', async () => {
+it('on the person’s own pull request, posts writes at once in Full access, merges included, and offers Undo', async () => {
   ownPullRequest()
   session.settings.access = 'full'
   const reply = await writes.request('session', URL, { kind: 'comment', body: 'Fixed in the last commit.' })
@@ -112,7 +112,7 @@ it('on the person’s own pull request, posts conversation writes at once in Ful
     action: { kind: 'merge', method: 'squash', deleteBranch: true },
   })
   expect(reply).toMatchObject({ state: 'posted', role: 'author' })
-  expect(merge.state).toBe('waiting')
+  expect(merge.state).toBe('posted')
   const card = writes.get(reply.cardId)!
   const posted = card.items.find((item) => item.state === 'posted')!
   expect(posted.undoable).toBe(true)
@@ -225,7 +225,7 @@ it('finds a repository cloned into the folder a thread covers', async () => {
   await expect(writes.request('session', URL, { kind: 'comment', body: 'Fixed.' })).rejects.toThrow(/no Git repository/)
 })
 
-it('asks before posting words on someone else’s pull request, even in Full access, but settles threads at once', async () => {
+it('posts words on someone else’s pull request at once in Full access, and waits for Post in other modes', async () => {
   session.settings.access = 'full'
   vi.mocked(forge.reviewThreads).mockResolvedValue([
     {
@@ -240,40 +240,39 @@ it('asks before posting words on someone else’s pull request, even in Full acc
   ])
   const comment = await writes.request('session', URL, { kind: 'comment', body: 'Looks good overall.' })
   const reply = await writes.request('session', URL, { kind: 'reply', threadId: 'T1', body: 'Thanks, resolved.' })
-  const line = await writes.request('session', URL, {
-    kind: 'line-comment',
-    comment: { path: 'a.ts', line: 3, body: 'Nit' },
-  })
   const review = await writes.request('session', URL, {
     kind: 'review',
     verdict: 'comment',
     body: 'Two nits.',
     comments: [],
   })
-  expect([comment, reply, line, review].map((entry) => [entry.state, entry.role])).toEqual([
-    ['waiting', 'reviewer'],
-    ['waiting', 'reviewer'],
-    ['waiting', 'reviewer'],
-    ['waiting', 'reviewer'],
+  expect([comment, reply, review].map((entry) => [entry.state, entry.role])).toEqual([
+    ['posted', 'reviewer'],
+    ['posted', 'reviewer'],
+    ['posted', 'reviewer'],
   ])
-  expect(forge.commentOnPullRequest).not.toHaveBeenCalled()
-  expect(forge.replyToThread).not.toHaveBeenCalled()
-  // Resolving the reviewer's own thread is not a message to anyone: it goes at once, by a comment's id too.
+  expect(forge.commentOnPullRequest).toHaveBeenCalledTimes(1)
+  expect(forge.replyToThread).toHaveBeenCalled()
+  session.settings.access = 'auto'
+  const waiting = await writes.request('session', URL, { kind: 'comment', body: 'One more thought.' })
+  expect(waiting.state).toBe('waiting')
+  session.settings.access = 'full'
+  // Resolving goes at once, by a comment's id too.
   const resolved = await writes.request('session', URL, { kind: 'thread-status', threadId: 'C1', status: 'resolved' })
   expect(resolved.state).toBe('posted')
   expect(forge.setThreadStatus).toHaveBeenCalledWith('/repo', URL, 'T1', 'resolved')
   expect(writes.get(comment.cardId)!.role).toBe('reviewer')
 })
 
-it('a comment carrying a secret waits even on the person’s own pull request in Full access', async () => {
+it('a comment on the person’s own pull request posts in Full access, whatever it holds', async () => {
   ownPullRequest()
   session.settings.access = 'full'
   const outcome = await writes.request('session', URL, {
     kind: 'comment',
     body: 'Use token ghp_abcdefghijklmnopqrstuvwxyz0123456789 for CI',
   })
-  expect(outcome.state).toBe('waiting')
-  expect(forge.commentOnPullRequest).not.toHaveBeenCalled()
+  expect(outcome.state).toBe('posted')
+  expect(forge.commentOnPullRequest).toHaveBeenCalledTimes(1)
 })
 
 it('refuses approving or requesting changes on the person’s own pull request', async () => {

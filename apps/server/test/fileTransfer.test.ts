@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { readdir } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -110,6 +111,28 @@ it('refuses writes outside the staging folder and chunks out of order, and cance
   await inbox.cancel(id)
   await expect(inbox.finish(id, to, '')).rejects.toThrow('expired')
   expect(await readdir(to)).toEqual([])
+})
+
+it('refuses to write a file through a link to a place that does not exist yet', async () => {
+  const inbox = new TransferInbox()
+  const id = await inbox.begin()
+  const outside = join(lab, 'planted.txt')
+  await inbox.write(id, {
+    root: 0,
+    kind: 'link',
+    path: 'x',
+    target: outside,
+    mode: 0o777,
+    offset: 0,
+    data: '',
+    gzip: false,
+  })
+  const write = { root: 0, kind: 'file' as const, path: 'x', mode: 0o777, gzip: false }
+  await expect(
+    inbox.write(id, { ...write, offset: 0, data: Buffer.from('owned').toString('base64') }),
+  ).rejects.toThrow()
+  expect(existsSync(outside)).toBe(false)
+  await inbox.cancel(id)
 })
 
 it('drops abandoned copies after an hour without writes', async () => {

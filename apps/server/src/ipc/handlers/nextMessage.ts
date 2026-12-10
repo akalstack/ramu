@@ -57,7 +57,7 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
         .find((catalog) => catalog.provider === settings.provider)
         ?.models.find((entry) => entry.id === settings.model)
       const reply = await agents.analyze(
-        nextMessagePrompt(known, agents.asideContext(sessionId).slice(-SUGGESTION_CONTEXT)),
+        nextMessagePrompt(known, (await agents.asideContext(sessionId)).slice(-SUGGESTION_CONTEXT)),
         model ? { ...settings, effort: nearestEffort('low', model) } : settings,
         2000,
         { timeoutMs: 20_000, defer: false, purpose: 'suggestion' },

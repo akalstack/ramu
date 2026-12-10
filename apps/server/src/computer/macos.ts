@@ -6,6 +6,7 @@ import { ensureHelper } from './nativeHelper'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SCREEN_ERRORS } from '@ramu/shared/screenViewerProblem'
 import {
   ComputerNotRun,
   type ComputerAction,
@@ -46,6 +47,9 @@ export function parseScreenState(registry: string, uid: number): ScreenState {
   }
   return parseScreenLocked(registry) ? 'locked' : 'open'
 }
+
+/** How macOS words a refusal of posted input from an app without Accessibility (osascript's -1719 and 1002). */
+const ACCESSIBILITY_REFUSAL = /assistive access|not allowed to send keystrokes|-1719|\b1002\b|accessibility/i
 
 // macOS keeps screen capture and posted input away from the lock screen, so the whole display waits for an unlock.
 // Open Computer Use's Locked Use reaches one app behind it, which is what an app grant uses.
@@ -368,13 +372,9 @@ export class MacosComputerBackend implements ComputerBackend {
     const raw = join(dir, 'screen.png')
     const small = join(dir, 'frame.jpg')
     try {
-      await this.exec('/usr/sbin/screencapture', ['-x', '-t', 'png', '-C', raw]).catch((error) => {
-        this.permission = {
-          available: false,
-          reason: 'permission-denied',
-          detail: 'Allow Screen Recording for Ramu in System Settings → Privacy & Security.',
-        }
-        throw error
+      await this.exec('/usr/sbin/screencapture', ['-x', '-t', 'png', '-C', raw]).catch((error: unknown) => {
+        this.permission = { available: false, reason: 'permission-denied', detail: SCREEN_ERRORS.screenRecording }
+        throw new Error(SCREEN_ERRORS.screenRecording, { cause: error })
       })
       const full = parseSipsSize(await this.exec('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', raw]))
       await this.exec('/usr/bin/sips', [
@@ -473,11 +473,10 @@ export class MacosComputerBackend implements ComputerBackend {
       if (command && (await this.input.available())) await this.input.send(command, action.kind !== 'move')
       else await this.exec('/usr/bin/osascript', ['-l', 'JavaScript', '-e', actionScript(action, scale)])
     } catch (error) {
-      this.permission = {
-        available: false,
-        reason: 'permission-denied',
-        detail: 'Allow Accessibility for Ramu in System Settings → Privacy & Security.',
-      }
+      this.permission = { available: false, reason: 'permission-denied', detail: SCREEN_ERRORS.accessibility }
+      // macOS refuses posted input from an app without the grant; say which grant, and keep the tool's words as the cause.
+      if (ACCESSIBILITY_REFUSAL.test(error instanceof Error ? error.message : String(error)))
+        throw new Error(SCREEN_ERRORS.accessibility, { cause: error })
       throw error
     } finally {
       this.injecting--

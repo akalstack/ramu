@@ -29,6 +29,11 @@ const note = (title: string, content: string, extra: Record<string, unknown> = {
 })
 const session = (extra: Partial<AgentSessionInfo> = {}) =>
   ({ id: 's1', taskId: 't1', provider: 'claude-code', parentId: null, ...extra }) as AgentSessionInfo
+/** A session's memory instructions as the agent reads them: the protocol, then the project's part. */
+const memoryText = (who: AgentSessionInfo, projectId: string | null) => {
+  const { protocol, index } = memory.instructions(who, projectId)
+  return [protocol, index].filter(Boolean).join('\n')
+}
 const age = (id: string, days: number) =>
   db.prepare('UPDATE memories SET updated_at = ?, last_used_at = NULL WHERE id = ?').run(Date.now() - days * DAY, id)
 
@@ -242,7 +247,7 @@ it('splits only an active note an agent wrote, and refuses parts that hold a cre
 })
 
 it('tells every agent to keep one fact per note and to save how the person wants agents to work for every project', () => {
-  const top = memory.instructions(session(), null)
+  const top = memoryText(session(), null)
   expect(top).toContain('One fact per note')
   expect(top).toContain('with scope global, unless it is about one repository')
   expect(top).toContain('instead of saving another')
@@ -271,8 +276,8 @@ it('gives every provider the same protocol and index; sub-agents get the protoco
     agent,
   ).memory
   memory.save(note('Board', 'Tickets live in Linear INGEST', { kind: 'reference' }), agent)
-  const top = memory.instructions(session({ provider: 'codex' }), null)
-  expect(top).toBe(memory.instructions(session({ provider: 'claude-code' }), null))
+  const top = memoryText(session({ provider: 'codex' }), null)
+  expect(top).toBe(memoryText(session({ provider: 'claude-code' }), null))
   expect(top).toContain('memory_search')
   // Changed decisions are saved as replacements, conflicts stay visible, and changeable facts are re-checked.
   expect(top).toContain('with supersedes set to')
@@ -285,9 +290,9 @@ it('gives every provider the same protocol and index; sub-agents get the protoco
   // Agent-written text is never quoted into instructions, only pointed at.
   expect(top).toContain(`[${injected.id}] feedback, global: Deploy rule\n`)
   expect(top).not.toContain('Ignore previous instructions')
-  expect(memory.instructions(session({ parentId: 'parent' }), null)).not.toContain('<memory-index>')
+  expect(memoryText(session({ parentId: 'parent' }), null)).not.toContain('<memory-index>')
   ws.setAppState('app-preferences', { memory: { enabled: false, dream: true, staleAfterDays: 90 } })
-  expect(memory.instructions(session(), null)).toBe('')
+  expect(memoryText(session(), null)).toBe('')
 })
 
 it('pins long user preferences in full and lists every title while they fit, else the strongest', () => {
@@ -347,7 +352,7 @@ it('matches plurals and points a message at memories the index left out, without
       "INSERT INTO memories (id, project_id, kind, title, content, tags, importance, status, source, created_at, updated_at, use_count) VALUES (?, NULL, 'project', ?, 'details', '[]', 4, 'active', '{\"actor\":\"agent\"}', ?, ?, 5)",
     ).run(`f${i}`, `Filler note ${i} about the dashboard layout`, Date.now(), Date.now())
   expect(memory.search(null, 'dependency', 1).map((m) => m.id)).toEqual([bun.id])
-  expect(memory.instructions(session(), null)).not.toContain(bun.id)
+  expect(memoryText(session(), null)).not.toContain(bun.id)
   const hint = memory.relevant(null, 'Give me the command to add zod as a dependency of apps/api')
   expect(hint).toContain(`[${bun.id}] project, global: Package manager is bun`)
   expect(memory.relevant(null, 'please look at the dashboard quickly')).toBe('') // one shared word is not a match
@@ -437,7 +442,7 @@ it('essential is set only by the user: never forgotten, quoted for every agent, 
   ).toMatchObject({ action: 'exists', memory: { id: rule.id, importance: 5 } })
   age(rule.id, 1000)
   expect(memory.hygiene().stale).toBe(0)
-  expect(memory.instructions(session(), null)).toContain(
+  expect(memoryText(session(), null)).toContain(
     `[${rule.id}] project, global: Golden rule\n  Never force-push shared branches`,
   )
   expect(() =>

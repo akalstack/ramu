@@ -266,6 +266,11 @@ it('lets an agent write a skill only after the person has read and approved its 
     (await call({ ...input, name: 'other', scope: 'user', content: 'Use ghp_abcdefghijklmnopqrstuvwxyz0123456789' }))
       .error,
   ).toContain('credential')
+  // A description that only says what the skill does is sent back for a "Use when" trigger agents can match.
+  expect(
+    (await call({ ...input, name: 'other', scope: 'user', description: 'Adds or updates focused tests for a change.' }))
+      .error,
+  ).toContain('Use when')
   expect(asked).toHaveLength(before)
 })
 
@@ -651,7 +656,12 @@ it('lets skill_create and skill_update set how a skill runs as a helper, checked
     const reply = await tools[tool]!.handler(z.object(tools[tool]!.schema).parse(args), {})
     return reply.isError ? { error: reply.content[0].text as string } : JSON.parse(reply.content[0].text)
   }
-  const input = { name: 'reviewer', description: 'Review a change', content: 'Read every line.', scope: 'user' }
+  const input = {
+    name: 'reviewer',
+    description: 'Use when a change needs review',
+    content: 'Read every line.',
+    scope: 'user',
+  }
   // The schema bounds what an agent can pass.
   expect(z.object(tools.skill_create!.schema).safeParse({ ...input, effort: 'turbo' }).success).toBe(false)
   expect(z.object(tools.skill_create!.schema).safeParse({ ...input, model: 'x'.repeat(121) }).success).toBe(false)
@@ -682,4 +692,5 @@ it('lets skill_create and skill_update set how a skill runs as a helper, checked
   expect((await call('skill_update', { id: made.id, fromSource: true, effort: 'low' })).error).toContain(
     'one change per call',
   )
+  expect((await call('skill_update', { id: made.id, description: 'Reviews a change.' })).error).toContain('Use when')
 })

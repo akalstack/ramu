@@ -1,0 +1,152 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AgentService } from '../src/agent'
+import { eventWrites } from '../src/agent/eventWrites'
+import { openDb, type Db } from '../src/db'
+import { fakeQuery } from '../src/providers/fakeAgent'
+import { DEFAULT_AGENT_SETTINGS, type AgentEvent } from '@ramu/shared/types'
+
+let tmp: string
+let path: string
+let db: Db
+let other: DatabaseSync
+
+beforeEach(() => {
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-event-writes-')))
+  path = join(tmp, 'ramu.db')
+  db = openDb(path)
+  db.exec(`INSERT INTO projects (id, name, created_at) VALUES ('p', 'P', 0); INSERT INTO repositories VALUES ('r', 'p', 'repo', '${tmp}');
+           INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('t', 'p', 'T', 'current', 'idle', 0);
+           INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at) VALUES ('s', 't', 'codex', '${tmp}', 'idle', 0);`)
+  // What another connection (the transcript worker, a restarted service) finds on disk.
+  other = new DatabaseSync(path, { readOnly: true })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  other.close()
+  if (db.isOpen) db.close()
+  rmSync(tmp, { recursive: true, force: true })
+})
+
+/** Rows these tests write need not be real events: only their text is kept. */
+const ev = (value: object) => value as AgentEvent
+
+const saved = () =>
+  (
+    other.prepare('SELECT seq, rev, event FROM agent_events WHERE session_id = ? ORDER BY seq').all('s') as {
+      seq: number
+      rev: number
+      event: string
+    }[]
+  ).map((row) => ({ ...row, event: JSON.parse(row.event) as unknown }))
+
+it('numbers each event from its insert and commits the batch after a short hold', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  expect([
+    writes.insert('s', ev({ n: 1 })),
+    writes.insert('s', ev({ n: 2 })),
+    writes.insert('s', ev({ n: 3 })),
+  ]).toEqual([1, 2, 3])
+  // The service's own connection sees them at once; the disk only after the hold.
+  expect(db.prepare('SELECT COUNT(*) AS n FROM agent_events').get()).toEqual({ n: 3 })
+  expect(saved()).toEqual([])
+  vi.advanceTimersByTime(100)
+  expect(saved().map((row) => row.event)).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }])
+})
+
+it('keeps only the newest update of a row in a batch, and shows it to any other read of events', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  const seq = writes.insert('s', ev({ text: 'a' }))
+  writes.commit()
+  const before = saved()[0]!.rev
+  for (const text of ['ab', 'abc', 'abcd']) writes.update('s', seq, ev({ text }))
+  expect(writes.held('s', seq)).toBe('{"text":"abcd"}')
+  expect(saved()[0]).toMatchObject({ event: { text: 'a' }, rev: before })
+  expect(db.prepare('SELECT event FROM agent_events WHERE seq = ?').get(seq)).toEqual({ event: '{"text":"abcd"}' })
+  writes.commit()
+  // Written once: one revision past the insert.
+  expect(saved()[0]).toEqual({ seq, rev: before + 1, event: { text: 'abcd' } })
+})
+
+it('commits a full batch at once, and before a transaction or script of other code', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  for (let n = 0; n < 63; n++) writes.insert('s', ev({}))
+  expect(saved()).toHaveLength(0)
+  writes.insert('s', ev({}))
+  expect(saved()).toHaveLength(64)
+  writes.insert('s', ev({}))
+  db.exec('BEGIN')
+  db.prepare("UPDATE tasks SET title = 'Renamed' WHERE id = 't'").run()
+  db.exec('ROLLBACK')
+  // Their rollback undid only their own change.
+  expect(saved()).toHaveLength(65)
+  expect(db.prepare("SELECT title FROM tasks WHERE id = 't'").get()).toEqual({ title: 'T' })
+})
+
+it('writes at once inside a transaction other code started, leaving it theirs to commit', () => {
+  const writes = eventWrites(db)
+  db.exec('BEGIN')
+  writes.insert('s', ev({}))
+  db.exec('ROLLBACK')
+  expect(db.prepare('SELECT COUNT(*) AS n FROM agent_events').get()).toEqual({ n: 0 })
+})
+
+it('commits what is held when the database closes', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  const seq = writes.insert('s', ev({ text: 'a' }))
+  writes.update('s', seq, ev({ text: 'done' }))
+  db.close()
+  expect(saved()).toEqual([{ seq, rev: 2, event: { text: 'done' } }])
+})
+
+it('commits a turn result as soon as it is recorded, after the events before it, with the numbers clients were sent', async () => {
+  const emitted: { kind: string; seq?: number }[] = []
+  const svc = new AgentService(db, (_id, event, seq) => emitted.push({ kind: event.kind, seq }), fakeQuery)
+  const session = svc.start('t', { cwd: tmp, additionalDirs: [], covers: [tmp] }, 'hello', DEFAULT_AGENT_SETTINGS)
+  while (svc.get(session.id).state !== 'idle') await new Promise((resolve) => setTimeout(resolve, 10))
+  const record = (event: AgentEvent) =>
+    (svc as unknown as { record(id: string, event: AgentEvent): void }).record(session.id, event)
+  const onDisk = () =>
+    (
+      other.prepare('SELECT seq, event FROM agent_events WHERE session_id = ? ORDER BY seq').all(session.id) as {
+        seq: number
+        event: string
+      }[]
+    ).map((row) => ({ kind: (JSON.parse(row.event) as AgentEvent).kind, seq: row.seq }))
+  const known = onDisk().length
+  vi.useFakeTimers()
+  emitted.length = 0
+  record({ kind: 'tool-use', toolUseId: 'c', name: 'Bash', input: {} } as AgentEvent)
+  expect(onDisk()).toHaveLength(known)
+  record({ kind: 'result', isError: false, text: 'done' } as AgentEvent)
+  expect(onDisk().slice(known)).toEqual(emitted)
+  expect(emitted.map((event) => event.kind)).toEqual(['tool-use', 'result'])
+  svc.stopAll()
+})
+
+it('reads a session beside held updates, without writing them, and titles it from its newest first message', () => {
+  vi.useFakeTimers()
+  const svc = new AgentService(db, () => {}, fakeQuery)
+  const writes = eventWrites(db)
+  const first = writes.insert('s', ev({ kind: 'user', text: 'First draft' }))
+  const reply = writes.insert('s', ev({ kind: 'text', messageId: 'm', text: 'a' }))
+  writes.commit()
+  const rev = saved()[1]!.rev
+  writes.update('s', first, ev({ kind: 'user', text: 'Fix the login page' }))
+  for (const text of ['ab', 'abc']) {
+    writes.update('s', reply, ev({ kind: 'text', messageId: 'm', text }))
+    // Read once per event by the service's observers: each read used to write every held update.
+    expect(svc.get('s').title).toBe('Fix the login page')
+  }
+  writes.commit()
+  // The reply's updates were merged into one write.
+  expect(saved()[1]).toMatchObject({ rev: rev + 2, event: { text: 'abc' } })
+  svc.stopAll()
+})

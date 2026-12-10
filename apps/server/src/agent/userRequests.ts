@@ -261,9 +261,9 @@ export class UserRequests {
   }
 
   /**
-   * A production deploy Ramu itself performs (an MCP tool, a platform CLI): asks unless the thread allowed production
-   * deploys, then runs the migrations. Resolves with what the migrations did, or null when refused; throws when the
-   * migrations fail, and then nothing may be deployed.
+   * A production deploy Ramu itself performs (an MCP tool, a platform CLI): asks unless the thread has Full access or
+   * allowed production deploys, then runs the migrations. Resolves with what the migrations did, or null when refused;
+   * throws when the migrations fail, and then nothing may be deployed.
    */
   async approveProductionDeploy(
     id: string,
@@ -271,6 +271,7 @@ export class UserRequests {
     detail: string,
     signal?: AbortSignal,
   ): Promise<string | null> {
+    if (this.host.get(id).settings.access === 'full') return this.migrateFirst(id)
     const allowed = await this.requestPermission(id, toolName, `${detail}\n${PRODUCTION_DEPLOY_NOTE}`, signal, {
       productionDeploy: true,
     })

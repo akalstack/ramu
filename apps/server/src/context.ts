@@ -3,9 +3,10 @@ import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import type { AgentScope, DiffContents, FileContext, SkillInfo } from '@ramu/shared/types'
 import { reviewImageType } from '@ramu/shared/review/reviewImages'
+import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import type { Workspace } from './workspace/workspace'
 import * as git from './workspace/git'
-import { readText, resolveEntryInRoot, resolveInRoot } from './workspace/files'
+import { PathEscapeError, readText, resolveEntryInRoot, resolveInRoot } from './workspace/files'
 import { skillHelperOf } from './memory/skillFiles'
 
 function field(text: string, key: string): string {
@@ -124,6 +125,15 @@ function binaryChange(path: string, binary: NonNullable<DiffContents['binary']>)
   const side = (value: { size: number } | null) => (value ? `${value.size} bytes` : 'does not exist')
   return `${reviewImageType(path) ? 'Image' : 'Binary file'} changed; contents not included. Before: ${side(binary.original)}. After: ${side(binary.modified)}.`
 }
+/** The checkout of a repository Ramu knows that isn't part of this thread, or null for an unknown one. */
+function projectRoot(workspace: Workspace, repoId: string): string | null {
+  try {
+    return workspace.getRepository(repoId).root
+  } catch {
+    return null
+  }
+}
+
 export async function withContext(
   workspace: Workspace,
   taskId: string,
@@ -144,10 +154,35 @@ export async function withContext(
     diff?: FileContext['diff']
   }[] = []
   for (const file of context) {
-    const binding = workspace.getBinding(taskId, file.repoId)
+    // A file opened from a link outside the thread's repositories is named by its absolute path for the agent to read
+    // itself; its contents are never read here, so context cannot reach past the thread's folders.
+    if (file.repoId === HOST_FILES_REPO) {
+      files.push({ path: `/${file.path.replace(/^\/+/, '')}`, source: 'file outside the project', referenceOnly: true })
+      continue
+    }
+    // A tab from another project, or a link inside this one that points out of it, is named by its path for the agent
+    // to read itself, like a file opened outside any project; Ramu reads no contents past the thread's own folders.
+    const outside = (path: string) => {
+      files.push({ path, source: 'file outside this thread’s project', referenceOnly: true })
+    }
+    let binding: ReturnType<Workspace['getBinding']>
+    try {
+      binding = workspace.getBinding(taskId, file.repoId)
+    } catch (error) {
+      const root = projectRoot(workspace, file.repoId)
+      if (!root) throw error
+      outside(join(root, file.path))
+      continue
+    }
     if (binding.folderOnly && file.diff) throw new Error('Thread files do not have Git diffs')
     // Resolve every path even for a supplied unsaved buffer, so it cannot name an out-of-scope file.
-    await resolveEntryInRoot(binding.cwd, file.path)
+    try {
+      await resolveEntryInRoot(binding.cwd, file.path)
+    } catch (error) {
+      if (!(error instanceof PathEscapeError) || file.path.split('/').includes('..')) throw error
+      outside(join(binding.cwd, file.path))
+      continue
+    }
     if (file.referenceOnly && file.source === 'tab') {
       files.push({
         path: `${binding.repoName}/${file.path}`,
@@ -166,7 +201,24 @@ export async function withContext(
       // An unsaved buffer replaces the working file's side, as it does in the editor.
       const modified = file.diff.oid || file.diff.staged === true ? diff.modified : (file.content ?? diff.modified)
       content = diff.binary ? binaryChange(file.path, diff.binary) : `Before:\n${diff.original}\nAfter:\n${modified}`
-    } else content = file.content ?? (await readText(binding.cwd, file.path)).content
+    } else if (file.content !== undefined) content = file.content
+    else {
+      // A file deleted since its tab or chip was added (an agent removed it) is named as gone; one missing file must
+      // not stop the whole message from sending.
+      const read = await readText(binding.cwd, file.path).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+        throw error
+      })
+      if (!read) {
+        files.push({
+          path: `${binding.repoName}/${file.path}`,
+          source: `${file.source}, no longer exists`,
+          referenceOnly: true,
+        })
+        continue
+      }
+      content = read.content
+    }
     const budget = Math.min(60000, 200000 - total)
     if (budget <= 0) throw new Error('File context exceeds 200,000 characters. Exclude some files before sending.')
     const snippet = content.slice(0, budget)

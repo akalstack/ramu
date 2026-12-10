@@ -265,6 +265,9 @@ async function readPageFolder(ctx: HandlerContext, artifactId: string, path: str
   const base = await realpath(join(root, page.capabilities.folder!.path)).catch(() => {
     throw new Error(`The folder ${page.capabilities.folder!.path} does not exist in the project.`)
   })
+  // The person approved a folder of this project; a link there must not widen the grant to somewhere else.
+  const project = await realpath(root)
+  if (base !== project && !base.startsWith(project + sep)) throw new Error('Only the granted folder can be read.')
   const target = await realpath(join(base, path)).catch(() => {
     throw new Error('Not found.')
   })
@@ -528,7 +531,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: async (artifactId: string) => {
         await ctx.publicPages?.stop(artifactId)
-        need().pages.delete(artifactId)
+        await need().pages.delete(artifactId)
       },
     },
     'artifacts.restoreVersion': {
@@ -672,7 +675,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
             const frame = await openHeadlessPage(page, pages)
             try {
               const png = await frame.screenshot(selector)
-              if (png) attachments = [ctx.attachmentStore.add('artifact-element.png', png).id]
+              if (png) attachments = [(await ctx.attachmentStore.save('artifact-element.png', png)).id]
             } finally {
               await frame.close()
             }

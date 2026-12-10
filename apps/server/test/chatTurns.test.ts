@@ -1,0 +1,139 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentEvent } from '@ramu/shared/types'
+import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
+import { AgentService } from '../src/agent'
+import type { AgentRunnerFactory } from '../src/agent/agentRunner'
+import { openDb, type Db } from '../src/db'
+import { fakeQuery } from '../src/providers/fakeAgent'
+import { markConversationThread } from '../src/workspace/channelThreads'
+
+const until = async (cond: () => boolean, ms = 5000) => {
+  const start = Date.now()
+  while (!cond()) {
+    if (Date.now() - start > ms) throw new Error('timed out')
+    await new Promise((r) => setTimeout(r, 10))
+  }
+}
+
+let db: Db
+let tmp: string
+let cwd: string
+/** What each turn's runner was handed, in order. */
+let prompts: string[]
+
+/** A runner whose reply is the message it got, up to the first note Ramu adds, so `(quiet)` comes back as itself. */
+const echo: AgentRunnerFactory = (_scope, _settings, emit) => {
+  const turn = (prompt: string) => {
+    prompts.push(prompt)
+    const text = prompt
+      .replace(/^<ramu-session-guidance>[\s\S]*?<\/ramu-session-guidance>\n\n/, '')
+      .split('\n\n<ramu-')[0]!
+      .trim()
+    emit({ kind: 'state', state: 'running' })
+    emit({ kind: 'text', text, messageId: `m${prompts.length}` })
+    emit({ kind: 'result', text, isError: false, costUsd: null })
+  }
+  return {
+    start: async (prompt) => {
+      emit({ kind: 'init', providerSessionId: 'chat-thread', model: 'fake', cwd })
+      turn(prompt)
+    },
+    send: async (prompt) => turn(prompt),
+    steer: async () => {},
+    interrupt: async () => {},
+    stop: async () => {},
+    replyPermission: () => {},
+    replyQuestion: () => {},
+  }
+}
+
+const settings = { ...DEFAULT_AGENT_SETTINGS, access: 'full' as const, provider: 'codex' as const }
+
+function service() {
+  const svc = new AgentService(db, () => {}, fakeQuery, echo)
+  vi.spyOn(svc, 'catalog').mockResolvedValue([])
+  svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
+  return svc
+}
+
+const texts = (svc: AgentService, id: string) =>
+  svc.events(id).flatMap((event: AgentEvent) => (event.kind === 'text' ? [event.text] : []))
+const results = (svc: AgentService, id: string) =>
+  svc.events(id).filter((event): event is Extract<AgentEvent, { kind: 'result' }> => event.kind === 'result')
+
+beforeEach(() => {
+  db = openDb(':memory:')
+  prompts = []
+  tmp = mkdtempSync(join(tmpdir(), 'ramu-chat-turns-'))
+  cwd = realpathSync(tmp)
+  db.exec(`INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES
+    ('chat', 'no-project', 'Chat', 'current', 'idle', 0), ('t', 'no-project', 'T', 'current', 'idle', 0);`)
+  markConversationThread(
+    db,
+    'chat',
+    { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true },
+    { channelId: IN_APP_CHAT_ID, conversationId: 'c1', thread: '' },
+    false,
+  )
+})
+afterEach(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+
+describe('chat turns', () => {
+  it('drops a chat’s final (quiet) message and marks its result quiet, and keeps it in other threads', async () => {
+    const svc = service()
+    const chat = svc.start('chat', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', settings)
+    await until(() => results(svc, chat.id).length === 1)
+    await svc.send(chat.id, '(quiet)')
+    await until(() => results(svc, chat.id).length === 2)
+    expect(texts(svc, chat.id)).toEqual(['hello'])
+    expect(results(svc, chat.id).at(-1)).toMatchObject({ text: '', quiet: true })
+
+    const thread = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, '(quiet)', settings)
+    await until(() => results(svc, thread.id).length === 1)
+    expect(texts(svc, thread.id)).toEqual(['(quiet)'])
+    expect(results(svc, thread.id)[0]).not.toHaveProperty('quiet')
+    svc.stopAll()
+  })
+
+  it('adds the work note to each chat message, never to a slash command', async () => {
+    const svc = service()
+    svc.turnNote = (session) => (session.taskId === 'chat' ? '<ramu-work-note>\nwork\n</ramu-work-note>' : null)
+    const chat = svc.start('chat', { cwd, additionalDirs: [], covers: [cwd] }, 'first', settings)
+    await until(() => results(svc, chat.id).length === 1)
+    await svc.send(chat.id, 'second')
+    await until(() => results(svc, chat.id).length === 2)
+    expect(prompts[0]).toContain('first\n\n<ramu-work-note>')
+    expect(prompts[1]).toContain('second\n\n<ramu-work-note>')
+    // The note is for the agent: the person's message is kept as they wrote it.
+    expect(svc.events(chat.id).flatMap((event) => (event.kind === 'user' ? [event.text] : []))).toEqual([
+      'first',
+      'second',
+    ])
+    svc.stopAll()
+  })
+
+  it('sends a chat’s changed standing instructions once, marked as replacing the earlier ones', async () => {
+    let prefs = { ...DEFAULT_APP_PREFERENCES, threadsStartThreads: true }
+    const svc = service()
+    svc.preferences = () => prefs
+    const chat = svc.start('chat', { cwd, additionalDirs: [], covers: [cwd] }, 'one', settings)
+    await until(() => results(svc, chat.id).length === 1)
+    await svc.send(chat.id, 'two')
+    await until(() => results(svc, chat.id).length === 2)
+    expect(prompts[1]).not.toContain('standing instructions for this session changed')
+
+    prefs = { ...prefs, threadsStartThreads: false }
+    await svc.send(chat.id, 'three')
+    await until(() => results(svc, chat.id).length === 3)
+    expect(prompts[2]).toMatch(/^<ramu-session-guidance>\nRamu's standing instructions for this session changed/)
+    expect(prompts[2]).not.toContain('You can start, follow and manage this host')
+
+    await svc.send(chat.id, 'four')
+    await until(() => results(svc, chat.id).length === 4)
+    expect(prompts[3]).not.toContain('<ramu-session-guidance>')
+    svc.stopAll()
+  })
+})

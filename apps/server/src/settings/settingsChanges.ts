@@ -8,7 +8,7 @@ import {
   type SettingsSnapshot,
   type SharedSetting,
 } from '@ramu/shared/settingsCompatibility'
-import { catalogEntryFor, findSettingsEntries } from '@ramu/shared/settingsCatalog'
+import { catalogEntryFor, findSettingsEntries, retiredSetting } from '@ramu/shared/settingsCatalog'
 import { SETTINGS_MENU, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import type { SettingsChangeCard, SettingsChangeRow } from '@ramu/shared/settingsChanges'
 import type { AgentSessionInfo, ProviderCatalog } from '@ramu/shared/types'
@@ -165,11 +165,18 @@ export class SettingsChanges {
    * setting does not allow. Otherwise a card shows it, applied at once in Full access
    * unless a row in it always asks.
    */
-  async request(sessionId: string, changes: { path: string; value: unknown }[], reason: string) {
+  async request(sessionId: string, requested: { path: string; value: unknown }[], reason: string) {
     const session = this.sessions.get(sessionId)
     const snapshot = await this.settings.snapshot()
-    if (new Set(changes.map((change) => change.path)).size !== changes.length)
+    if (new Set(requested.map((change) => change.path)).size !== requested.length)
       throw new Error('Each setting can appear once in a change.')
+    // A retired setting changes nothing; the agent is told what decides it now, beside whatever else it asked.
+    const retired = requested.flatMap((change) => {
+      const gone = retiredSetting(change.path)
+      return gone ? [{ path: change.path, note: gone.note }] : []
+    })
+    const notes = retired.length ? { retired } : {}
+    const changes = requested.filter((change) => !retiredSetting(change.path))
     const rows: SettingsChangeRow[] = []
     const fields: SharedSetting[] = []
     for (const change of changes) {
@@ -191,7 +198,7 @@ export class SettingsChanges {
       })
       fields.push(field)
     }
-    if (!rows.length) return { state: 'unchanged' as const }
+    if (!rows.length) return { state: 'unchanged' as const, ...notes }
     try {
       this.check(
         snapshot,
@@ -222,6 +229,7 @@ export class SettingsChanges {
       cardId: card.id,
       rows: rows.map(({ path, title, before, value }) => ({ path, title, before, value })),
       ...(settled.error ? { error: settled.error } : {}),
+      ...notes,
     }
   }
 

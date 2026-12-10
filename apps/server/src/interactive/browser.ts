@@ -10,6 +10,7 @@ let installing: Promise<void> | undefined
 /** Use the version matched to Playwright, never a person's installed browser or profile. */
 export function interactiveBrowserPath(): string | undefined {
   const path = process.env.RAMU_INTERACTIVE_BROWSER || chromium.executablePath()
+  // eslint-disable-next-line no-restricted-syntax -- one stat per preview; tests call it synchronously to skip when no browser is installed
   return existsSync(path) ? path : undefined
 }
 

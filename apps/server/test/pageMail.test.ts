@@ -36,7 +36,7 @@ async function setup(capabilities: unknown = {}) {
   const input: InteractiveInput = { title: 'Inbox', summary: 'Mail', html: html(capabilities), checks: [] }
   const keep = async (title: string) => {
     const v = interactive.publish('s', (await interactive.preview('s', input)).id, title)
-    return pages.keep('s', v.id, { title, icon: '📬' })
+    return await pages.keep('s', v.id, { title, icon: '📬' })
   }
   return { pages, keep }
 }

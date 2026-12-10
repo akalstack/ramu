@@ -1,7 +1,13 @@
 import { join, resolve, sep } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { defaultUserData } from '../config'
-import type { CommandScope } from './dangerousCommands'
+
+/** Where a tool runs and the folders the thread works in. */
+interface CommandScope {
+  cwd: string
+  additionalDirs?: string[]
+  covers?: string[]
+}
 
 /** Ramu's own data folder: its settings, database, credentials and device pairings. */
 const ramuDataDir = () => resolve(process.env.RAMU_USER_DATA || defaultUserData())

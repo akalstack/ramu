@@ -13,6 +13,7 @@ import type { SharedMobileField } from '@ramu/shared/sharedFields'
 import { parseLayer, type PreferenceLayer } from '@ramu/shared/preferenceScopes'
 import { migrateModelDefaults, recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import { applySettingEdits, validateSettingModels } from '../../sharedSettings'
+import { retiredSetting } from '@ramu/shared/settingsCatalog'
 import { appPreferences, appPreferencesSchema, modelPreferences } from '../preferences'
 import { UI_TELEMETRY_FEATURES, type TelemetryDevice, type UiTelemetryFeature } from '@ramu/shared/telemetry'
 import type { RegisterHandlers } from '../types'
@@ -173,7 +174,10 @@ export const registerSettingsHandlers: RegisterHandlers = ({
           .min(1)
           .max(200),
       ]),
-      run: async (edits: SettingEdit[]) => {
+      run: async (sent: SettingEdit[]) => {
+        // Released apps may still send a retired setting; it is accepted and ignored.
+        const edits = sent.filter((edit) => !retiredSetting(edit.path))
+        if (!edits.length) return settingsSnapshot()
         // Resolve dynamic choices before reading current values; comparison and persistence then stay synchronous.
         const catalogs = agents ? await agents.catalog() : null
         const MODEL_PATHS = ['$models', '$models.defaultBarMode', '$models.mobileBarMode']

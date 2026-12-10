@@ -7,6 +7,7 @@ import type { AgentRunnerFactory } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
 import { NOT_STARTED, threadOutcome } from '../src/background/threadOutcome'
 import { turnActivity } from '../src/agent/goalEvidence'
+import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import { goalInstructions, goalPreferencesSchema, goalState, registerGoalTools } from '../src/agent/goals'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { VerifyResult, WorkspaceSnapshot } from '../src/agent/goalProbes'
@@ -25,6 +26,12 @@ let step = 0
 /** A turn that ran something new, so continuations are not mistaken for a stall. */
 const work = () => emit({ kind: 'tool-use', toolUseId: `tool-${step}`, name: 'shell', summary: `step ${step++}` })
 const done = () => emit({ kind: 'result', isError: false, text: 'Turn ended', costUsd: null })
+/** A turn that runs the same command with the same result as the last one, so it changes nothing. */
+const repeat = () => {
+  const call = `repeat-${step++}`
+  emit({ kind: 'tool-use', toolUseId: call, name: 'shell', summary: 'pnpm test' })
+  emit({ kind: 'tool-result', toolUseId: call, isError: false, summary: '3 failing' })
+}
 const tick = async (ms = 1000) => {
   await vi.advanceTimersByTimeAsync(ms)
 }
@@ -198,6 +205,7 @@ describe('Ramu goals', () => {
     service.setGoal(id, 'Implement and verify login')
     done()
     await tick()
+    work()
     done()
     await tick()
     expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit', turns: 1 })
@@ -252,9 +260,11 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(2)
     expect(prompts[1]).toContain('Audit the latest user instructions')
     expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 1 })
+    work()
     done()
     await tick()
     expect(prompts).toHaveLength(3)
+    work()
     done()
     await tick()
     expect(prompts).toHaveLength(3)
@@ -417,6 +427,7 @@ describe('Ramu goals', () => {
     service.setGoal(id, 'Login')
     done()
     await tick()
+    work()
     done()
     await tick()
     expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit', turns: 1 })
@@ -1232,6 +1243,60 @@ describe('goal stall detection', () => {
     expect(prompts).toHaveLength(3)
   })
 
+  it('leaves a goal waiting after a continuation that made no tool calls, without starting another turn', async () => {
+    service.setGoal(id, 'Login works')
+    done()
+    await tick()
+    expect(prompts).toHaveLength(2)
+    // The continuation only wrote text: nothing a further paid turn would build on.
+    done()
+    await tick(10_000)
+    expect(prompts).toHaveLength(2)
+    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 1, stall: { idle: true } })
+    expect(goalRowStatus(service.getGoal(id)!)).toEqual({ tone: 'idle', label: 'Waiting' })
+    // A restart or settings change re-arms goals; a waiting one stays waiting.
+    service.goalsSettingsChanged()
+    await tick(10_000)
+    expect(prompts).toHaveLength(2)
+  })
+
+  it('keeps continuing after continuations that made tool calls', async () => {
+    service.setGoal(id, 'Login works')
+    done()
+    await tick()
+    for (let n = 0; n < 3; n++) {
+      work()
+      done()
+      await tick()
+    }
+    expect(prompts).toHaveLength(5)
+    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 4 })
+    expect(service.getGoal(id)?.stall?.idle).toBeUndefined()
+  })
+
+  it('wakes a waiting goal when new input arrives, such as a thread report', async () => {
+    service.setGoal(id, 'Login works')
+    done()
+    await tick()
+    done()
+    await tick(10_000)
+    expect(prompts).toHaveLength(2)
+    await service.send(id, 'Thread finished', [], undefined, true, undefined, false, {
+      kind: 'thread-report',
+      taskId: 'other',
+      title: 'Other',
+      outcome: 'completed',
+    })
+    expect(prompts).toHaveLength(3)
+    // The report's own turn needed no tools; the goal carries on after it.
+    done()
+    await tick()
+    expect(prompts).toHaveLength(4)
+    expect(prompts[3]).toContain('Audit the latest user instructions')
+    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 2 })
+    expect(service.getGoal(id)?.stall?.idle).toBeUndefined()
+  })
+
   it('tracks bounded result content and errors without volatile tool or terminal IDs', () => {
     const trail = (id: string, text: string, isError = false) =>
       turnActivity([
@@ -1300,6 +1365,7 @@ describe('goal stall detection', () => {
     service.setGoal(id, 'Login works')
     await tick(0)
     for (let n = 0; n < 3; n++) {
+      repeat()
       done()
       await tick()
     }
@@ -1308,9 +1374,11 @@ describe('goal stall detection', () => {
 
   it('does not count a retry after a usage limit, or a user message, towards a stall', async () => {
     service.setGoal(id, 'Login works')
+    repeat()
     done()
     await tick()
     expect(service.getGoal(id)?.stall).toMatchObject({ unchanged: 0 })
+    repeat()
     done()
     await tick()
     expect(service.getGoal(id)?.stall).toMatchObject({ unchanged: 1 })
@@ -1335,6 +1403,7 @@ describe('goal stall detection', () => {
     prefs.goals.maxTurns = 2
     service.setGoal(id, 'Login works')
     for (let n = 0; n < 4; n++) {
+      repeat()
       done()
       await tick()
     }
@@ -1344,6 +1413,7 @@ describe('goal stall detection', () => {
   it('starts counting again after the user resumes a blocked goal', async () => {
     service.setGoal(id, 'Login works')
     for (let n = 0; n < 3; n++) {
+      repeat()
       done()
       await tick()
     }

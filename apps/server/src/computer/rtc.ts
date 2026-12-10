@@ -61,6 +61,9 @@ export class RtcViewers {
     return feed
   }
 
+  /** How long an answered viewer has to connect before its peer is closed; shorter only in tests. */
+  connectWithinMs = 30_000
+
   count(threadId: string): number {
     return [...this.peers.values()].filter((peer) => peer.threadId === threadId).length
   }
@@ -123,6 +126,9 @@ export class RtcViewers {
       const description = pc.localDescription
       if (!description) throw new Error('The video connection could not be prepared.')
       this.peers.set(id, { id, threadId, deviceId, pc, feed, unsubscribe: subscription.unsubscribe })
+      // A viewer that went away before connecting (its app closed, its network dropped) never says so, and the peer
+      // would keep the screen's encoder running for nobody.
+      setTimeout(() => connected || this.close(id), this.connectWithinMs).unref?.()
       this.watch()
       return { id, sdp: description.sdp, ...subscription.info }
     } catch (error) {

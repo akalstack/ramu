@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { landBatch, type BatchInput } from '../src/background/lander'
+import { landBatch, removeMovedLanders, type BatchInput } from '../src/background/lander'
 import { git } from '../src/workspace/git'
 
 let dir: string, origin: string, root: string, workdir: string
@@ -278,5 +278,29 @@ describe('Ramu’s own translation catalogs', () => {
     expect(merged).toContain("'Ready': 'Siap'")
     expect(merged).toContain("'Done': 'Selesai'")
     expect(merged).not.toContain('<<<<<<<')
+  })
+})
+
+describe('moving the lander checkout', () => {
+  it('removes the checkout left at the old place once the new one exists, and nothing else', async () => {
+    const old = join(dir, 'home', 'landers', 'shop')
+    mkdirSync(join(dir, 'home', 'landers'), { recursive: true })
+    await git(root, ['worktree', 'add', '-q', '--detach', old, 'main'])
+    const other = join(dir, 'home', 'landers', 'cafe')
+    await git(root, ['worktree', 'add', '-q', '--detach', other, 'main'])
+    const work = await thread('api', 'api.ts', 'api\n')
+
+    await land([work])
+
+    expect(existsSync(workdir)).toBe(true)
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(other)).toBe(true)
+    expect(existsSync(work.cwd)).toBe(true)
+  })
+
+  it('keeps the current checkout', async () => {
+    await git(root, ['worktree', 'add', '-q', '--detach', workdir, 'main'])
+    await removeMovedLanders(root, workdir)
+    expect(existsSync(workdir)).toBe(true)
   })
 })

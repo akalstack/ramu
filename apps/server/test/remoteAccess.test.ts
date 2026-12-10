@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DeviceStore, PAIRING_TTL_MS } from '../src/remote/devices'
-import { RemoteAccess, accessOf, deviceMayInvoke } from '../src/remote/access'
+import { RemoteAccess, accessOf, deviceMayInvoke, terminalEventGate } from '../src/remote/access'
 import { clientAddress } from '../src/remote/clientAddress'
 import { verifyHost } from '@ramu/shared/hostProof'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
@@ -339,4 +339,24 @@ it('binds a token to the device key at renewal, then answers only with a proof a
     body: JSON.stringify({ key: deviceKey(random).publicKey }),
   })
   expect(stolen.status).toBe(401)
+})
+
+it('keeps terminal output from paired devices without the terminal permission, and sees a revoke within a second', () => {
+  let granted = new Set(['phone'])
+  let clock = 0
+  const maySee = terminalEventGate(
+    (id) => granted.has(id),
+    () => clock,
+  )
+  expect(maySee(undefined, 'term:data')).toBe(true)
+  expect(maySee('viewer', 'term:data')).toBe(false)
+  expect(maySee('viewer', 'term:exit')).toBe(false)
+  expect(maySee('viewer', 'term:changed')).toBe(true)
+  expect(maySee('viewer', 'thread:changed')).toBe(true)
+  expect(maySee('phone', 'term:data')).toBe(true)
+  granted = new Set()
+  clock = 999
+  expect(maySee('phone', 'term:data')).toBe(true)
+  clock = 1000
+  expect(maySee('phone', 'term:data')).toBe(false)
 })

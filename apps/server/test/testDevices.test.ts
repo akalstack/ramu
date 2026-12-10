@@ -262,28 +262,6 @@ it('turns Simlock’s stream frames into access units a WebRTC viewer can start 
   expect(avccUnits(frames[2]!.payload)).toEqual([slice])
 })
 
-it('shows a thread it is waiting only when its device does not come at once', async () => {
-  vi.useFakeTimers()
-  try {
-    const waiting = vi.fn()
-    let release: () => void = () => {}
-    vi.mocked(session.open).mockImplementationOnce(
-      () => new Promise((done) => (release = () => done({ device_udid: 'UDID-1' }))),
-    )
-    const opening = devices({ waiting }).open('thread-a', { platform: 'ios' })
-    await vi.advanceTimersByTimeAsync(3100)
-    expect(waiting).toHaveBeenCalledWith('thread-a', 'ios')
-    release()
-    await opening
-    // A device that comes at once shows no waiting card.
-    await devices({ waiting }).open('thread-b', { platform: 'ios' })
-    await vi.advanceTimersByTimeAsync(3100)
-    expect(waiting).toHaveBeenCalledTimes(1)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
 it('turns the person’s choices into Simlock’s settings, putting Simlock’s own cap back for Automatic', () => {
   expect(chosenConfig({ keepWarm: false, maxRunning: null, slim: false })).toEqual({
     'warmPool.enabled': 'false',

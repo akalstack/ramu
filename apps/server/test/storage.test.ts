@@ -42,7 +42,7 @@ const service = (now?: () => number) => {
     userData,
     worktreesRoot: worktrees,
     trashRoot: trash,
-    otherCaches: [],
+    otherCaches: () => [],
     threads: () => threads,
     releaseWorktrees: async (taskId, force) => {
       released.push({ taskId, force })

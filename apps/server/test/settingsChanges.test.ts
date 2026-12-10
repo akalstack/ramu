@@ -59,14 +59,14 @@ beforeEach(() => {
 it('refuses settings only the person may change, and still finds them with the page to open', async () => {
   await expect(
     changes.request('session', [{ path: 'defaultAccess', value: 'full' }], 'Asked for Full access'),
-  ).rejects.toThrow(/Only the person can change “Default access”.*Rules and environment/)
+  ).rejects.toThrow(/Only the person can change “Default access”.*Permissions/)
   await expect(changes.request('session', [{ path: 'threadsStartThreads', value: false }], 'x')).rejects.toThrow(
     /Only the person/,
   )
   expect(shown).toEqual([])
   expect(saved.defaultAccess).toBe(DEFAULT_APP_PREFERENCES.defaultAccess)
   const found = await changes.find('default access')
-  expect(found[0]).toMatchObject({ path: 'defaultAccess', change: 'yourself', page: 'Rules and environment' })
+  expect(found[0]).toMatchObject({ path: 'defaultAccess', change: 'yourself', page: 'Permissions' })
   expect((await changes.find('connect device'))[0]).toMatchObject({ title: 'Connect a device', change: 'yourself' })
   expect((await changes.find('suggest next message'))[0]).toMatchObject({
     path: 'suggestNextMessage',
@@ -230,4 +230,28 @@ it('finds and changes the default commit action and terminal tab position, refus
   )
   expect(outcome.state).toBe('applied')
   expect(saved).toMatchObject({ defaultCommitAction: 'sync', terminalTabPosition: 'right' })
+})
+
+it('says a retired setting is no longer one, changing nothing and still applying the rest', async () => {
+  const alone = await changes.request('session', [{ path: 'browserControl', value: false }], 'Turn off the browser')
+  expect(alone).toMatchObject({ state: 'unchanged', retired: [{ path: 'browserControl' }] })
+  expect(alone.retired?.[0]?.note).toMatch(/no longer a setting/)
+  expect(shown).toEqual([])
+  const mixed = await changes.request(
+    'session',
+    [
+      { path: 'browserControl', value: false },
+      { path: 'suggestNextMessage', value: true },
+    ],
+    'Tidy up',
+  )
+  expect(mixed).toMatchObject({ state: 'applied', retired: [{ path: 'browserControl' }] })
+  expect(saved.suggestNextMessage).toBe(true)
+  expect(saved).not.toHaveProperty('browserControl')
+})
+
+it('reads a stored value of a retired setting as gone', () => {
+  expect(appPreferences.parse({ ...DEFAULT_APP_PREFERENCES, browserControl: false })).not.toHaveProperty(
+    'browserControl',
+  )
 })

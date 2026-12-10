@@ -2,9 +2,9 @@
 // main in a worktree of its own, and runs the full suite once for the whole batch. A failing batch is bisected so only
 // the branch at fault goes back to its thread; the rest land. Main only ever fast-forwards. When main here and on the Git
 // host have both moved on, both hold landed work, so the lander joins them itself before the batch.
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { bisectBatch, checksAfterUpdate } from '@ramu/shared/landing'
 import type { DeliveryStep } from '@ramu/shared/ship'
 import { clipText } from '@ramu/shared/text'
@@ -376,12 +376,38 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
   }
 }
 
+/**
+ * A lander checkout this repository kept elsewhere, such as on the home disk before the lander moved beside the
+ * project: it holds a full install, so it goes once the new one exists. Only folders named like a lander's are touched.
+ */
+export async function removeMovedLanders(root: string, workdir: string): Promise<void> {
+  const listed = await git(root, ['worktree', 'list', '--porcelain']).catch(() => '')
+  const name = basename(workdir)
+  const kept = realPath(workdir)
+  for (const line of listed.split('\n')) {
+    if (!line.startsWith('worktree ')) continue
+    const path = line.slice('worktree '.length)
+    if (path === workdir || realPath(path) === kept || basename(path) !== name || basename(dirname(path)) !== 'landers')
+      continue
+    await git(root, ['worktree', 'remove', '--force', '--', path]).catch(() => {})
+  }
+}
+
+function realPath(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
 /** Puts the lander's worktree at `oid`, detached and clean; ignored files such as installed packages stay. */
 async function checkoutDetached(root: string, workdir: string, oid: string): Promise<void> {
   if (!existsSync(join(workdir, '.git'))) {
     await mkdir(dirname(workdir), { recursive: true })
     await git(root, ['worktree', 'prune']).catch(() => {})
     await git(root, ['worktree', 'add', '--quiet', '--detach', workdir, oid])
+    await removeMovedLanders(root, workdir)
     return
   }
   if (await operation(workdir)) await git(workdir, ['merge', '--abort']).catch(() => {})

@@ -210,7 +210,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         : 0),
   })
   return {
-    'projects.list': { args: z.tuple([]), run: () => projectRepositories.label(workspace.listProjectsWithReach()) },
+    'projects.list': {
+      args: z.tuple([]),
+      run: async () => projectRepositories.label(await workspace.listProjectsWithReach()),
+    },
     'projects.route': {
       args: z.tuple([
         z.string().min(1).max(20_000),
@@ -657,8 +660,12 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
     'projects.icons': {
       args: z.tuple([]),
-      run: () =>
-        Object.fromEntries(workspace.listProjects().map((project) => [project.id, projectIcons.info(project.id)])),
+      run: async () =>
+        Object.fromEntries(
+          await Promise.all(
+            workspace.listProjects().map(async (project) => [project.id, await projectIcons.info(project.id)] as const),
+          ),
+        ),
     },
     'projects.icon': { args: z.tuple([id]), run: (p: string) => projectIcons.image(knownProject(p)) },
     'projects.iconCandidates': { args: z.tuple([id]), run: (p: string) => projectIcons.candidates(knownProject(p)) },

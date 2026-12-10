@@ -92,6 +92,15 @@ it('reuses discovered models across ordinary saves and refreshes them for UI and
       expect(saved.catalogs).toEqual(catalog.fakeCatalogs())
       expect(discovery).toHaveBeenCalledTimes(1)
     }
+    // A released phone may still send the retired Browser control switch: accepted, ignored, saved beside the rest.
+    const retired = { path: 'browserControl', schema: { type: 'boolean' }, before: true, value: false }
+    saved = (await dispatcher.invoke('settings.app.patch', [[retired]])) as SettingsSnapshot
+    expect(saved.preferences).not.toHaveProperty('browserControl')
+    const pull = saved.settings.find((field) => field.path === 'autoPull')!
+    saved = (await dispatcher.invoke('settings.app.patch', [
+      [retired, { ...pull, before: pull.value, value: true }],
+    ])) as SettingsSnapshot
+    expect(saved.preferences?.autoPull).toBe(true)
     saved = await patch(saved, 'providerBinaries.codex.binary', '/custom/codex')
     expect(saved.preferences?.providerBinaries.codex?.binary).toBe('/custom/codex')
     // The save answers at once; the new provider setup is discovered by the next read of the list.

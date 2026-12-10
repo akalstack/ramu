@@ -21,6 +21,7 @@ import {
   type CpuReading,
   type CpuTimes,
   type HostResources,
+  type ServiceResponsiveness,
   type HostRoom,
   type LowMemory,
   type ProcessRoot,
@@ -195,11 +196,20 @@ export class ResourceService {
       ...value,
       threads: value.threads.map((thread) => ({ ...thread, idle: idle.has(thread.taskId) })),
       ...(room ? { room } : {}),
+      ...this.responsive(),
     }
+  }
+
+  private responsive(): { responsiveness?: ServiceResponsiveness } {
+    const responsiveness = this.responsiveness()
+    return responsiveness ? { responsiveness } : {}
   }
 
   /** The disk's state while it is low, from the storage measurements; reported with the memory reading. */
   lowDisk: () => LowDisk | null = () => null
+
+  /** How promptly the service has answered lately, from its loop watch. */
+  responsiveness: () => ServiceResponsiveness | null = () => null
 
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */
   testDevices: ('ios' | 'android')[] = []
@@ -214,6 +224,7 @@ export class ResourceService {
       ...(this.cpuReading ? { cpu: { used: this.cpuReading.used, cores: this.cores() } } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
+      ...this.responsive(),
       automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
       automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
     }

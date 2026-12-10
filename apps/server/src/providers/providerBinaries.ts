@@ -19,9 +19,8 @@ import { managedAntigravityAt } from './adapters/antigravity'
 import { providerAdapter } from './adapters'
 import { userEnvironment } from '../userEnvironment'
 import { launcherTarget } from './windowsCommand'
-import { PROVIDER_KEY_VARIABLES } from '@ramu/shared/providers/apiKeys'
 import { redactableValue } from '@ramu/shared/agentSecrets'
-import { agentEnvironment, setKnownSecrets } from '../agent/secretGuard'
+import { setKnownSecrets } from '../agent/secretGuard'
 
 let configuration: ProviderConfiguration = {}
 let accountsRoot = join(homedir(), '.ramu', 'provider-accounts')
@@ -413,21 +412,9 @@ export function providerEnvironment(
       binary: () => providerBinary(provider, overrides),
       expand,
     }) ?? env
-  // The provider keeps its own sign-in and what the person set for agents in Ramu; every other credential-looking
-  // variable stays out of the agent and every shell, hook and MCP server it starts.
-  const keep = new Set([
-    ...Object.keys(accountEnv),
-    ...Object.keys(scopedEnvironment(customEnvironment, provider)),
-    ...(saved ? [saved.variable] : []),
-    ...providerAccountClearedEnv(provider),
-    ...PROVIDER_KEY_VARIABLES[provider],
-  ])
-  // Claude Code on Bedrock signs in with the AWS variables; it then scrubs them from its own shells itself.
-  if (provider === 'claude-code' && /^(?:1|true)$/i.test(extended.CLAUDE_CODE_USE_BEDROCK ?? ''))
-    for (const key of Object.keys(extended)) if (key.startsWith('AWS_')) keep.add(key)
-  const scrubbed = agentEnvironment(extended, keep, cwd)
-  // Claude Code's own scrub also forces every session into its default permission mode, so Auto, Edits and Full
-  // access would all ask about each action. Drop it even when the host's environment sets it.
-  if (provider === 'claude-code') delete scrubbed.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
-  return scrubbed
+  // Agents inherit the person's environment as their own shells do. Claude Code's own scrub would also force every
+  // session into its default permission mode, so each access level would ask about every action: drop it even when
+  // the host's environment sets it.
+  if (provider === 'claude-code') delete extended.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
+  return extended
 }

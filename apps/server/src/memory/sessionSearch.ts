@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { toolQuery, toolResultLimit } from '../toolInputs'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentEvent } from '@ramu/shared/types'
-import { parseThreadReference, threadReference } from '@ramu/shared/chat/chatReferences'
+import { parseThreadReference, threadLinkTaskId, threadReference } from '@ramu/shared/chat/chatReferences'
 import type { Db } from '../db'
 
 type Source = { taskId: string; projectId: string; title: string; provider: string }
@@ -101,11 +101,11 @@ export class SessionSearch {
   }
 
   /**
-   * The top-level sessions of the thread a person or agent named, oldest first. "Copy thread ID" and thread links name
-   * the thread, not one of its sessions, and a thread that changed provider holds several.
+   * The top-level sessions of the thread a person or agent named, oldest first. A thread ID and **Copy thread**'s link
+   * name the thread, not one of its sessions, and a thread that changed provider holds several.
    */
   private threadSessions(reference: string): string[] {
-    const taskId = parseThreadReference(reference)?.taskId ?? reference
+    const taskId = threadLinkTaskId(reference) ?? reference
     return (
       this.db
         .prepare(

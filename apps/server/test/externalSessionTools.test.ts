@@ -100,6 +100,34 @@ it('offers external tools to no restricted, helper or out-of-scope session', () 
   expect(hasExternalConnections(service, { ...source, connectionIds: [] })).toBe(false)
 })
 
+it('serves a chat-app-only server to that app owner’s thread alone, and refuses others at dispatch', async () => {
+  const { service, connection, source, tools } = fixture()
+  const scope = { hostWide: false, projectIds: [], channels: [{ id: 'whatsapp', others: false }] }
+  service.setScope(connection.id, scope)
+  // The setup check finds a place the server is used in by itself, though the person asked from no project.
+  const inspection = await service.check(connection.id, { provider: 'codex', accountId: 'a', projectId: null })
+  service.approve({
+    connectionId: connection.id,
+    revision: inspection.revision,
+    catalogRevision: inspection.catalogRevision,
+    provider: 'codex',
+    accountId: 'a',
+    scope,
+    tools: [{ name: 'inspect_environment', action: 'write', approval: 'connection' }],
+  })
+  const owner = { ...source, projectId: null, chatApp: { id: 'whatsapp', owner: true } }
+  const asker = { ...owner, sessionId: 'asker', chatApp: { id: 'whatsapp', owner: false } }
+  expect(hasExternalConnections(service, source)).toBe(false)
+  expect(hasExternalConnections(service, asker)).toBe(false)
+  expect(hasExternalConnections(service, owner)).toBe(true)
+  const listed = await tools.list(owner)
+  expect(listed.map((entry) => entry.tool.name)).toEqual(['inspect_environment'])
+  expect(await tools.list(asker)).toEqual([])
+  await expect(tools.invokeByName(asker, listed[0]!.name, {})).rejects.toThrow('Unknown or unapproved')
+  service.setScope(connection.id, { ...scope, channels: [{ id: 'whatsapp', others: true }] })
+  expect(hasExternalConnections(service, asker)).toBe(true)
+})
+
 it('queues parallel calls on one connection instead of rejecting the second', async () => {
   const { service, connection, source } = fixture()
   const inspection = await service.check(connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' })

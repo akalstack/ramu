@@ -54,7 +54,7 @@ export interface StorageHost {
   worktreeRoots?(): string[]
   trashRoot: string
   /** Folders Ramu keeps beside its worktrees, such as the lander's checkouts, counted as caches. */
-  otherCaches: string[]
+  otherCaches(): string[]
   threads(): StorageThread[]
   /** Removes the thread's worktrees and keeps the thread; `force` removes them with changes, already kept in Git. */
   releaseWorktrees(taskId: string, force: boolean): Promise<boolean>
@@ -220,7 +220,7 @@ export class StorageService {
   }
 
   private roots(): string[] {
-    return [...this.worktreeRoots(), this.host.userData, this.host.trashRoot, ...this.host.otherCaches].map((root) =>
+    return [...this.worktreeRoots(), this.host.userData, this.host.trashRoot, ...this.host.otherCaches()].map((root) =>
       resolve(root),
     )
   }
@@ -481,7 +481,7 @@ export class StorageService {
       })
     }
 
-    const others = [...APP_CACHES.map((name) => join(data, name)), ...this.host.otherCaches].filter((path) =>
+    const others = [...APP_CACHES.map((name) => join(data, name)), ...this.host.otherCaches()].filter((path) =>
       existsSync(path),
     )
     const trash = existsSync(this.host.trashRoot) ? [this.host.trashRoot] : []

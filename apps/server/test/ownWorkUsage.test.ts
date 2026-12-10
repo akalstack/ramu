@@ -186,7 +186,8 @@ it('adds own work to the agents’ turns in the report, split by purpose, and fo
   const summary = costSummary([report])
   expect(summary.turns).toBe(4)
   expect(summary.untokened).toBe(2)
-  expect(summary.agents).toEqual({ turns: 1, tokens: 1e6, estimatedUsd: 5 })
+  // The agent's turn has no cache split, so it is valued at the cost Claude reported, not all of it at the input price.
+  expect(summary.agents).toEqual({ turns: 1, tokens: 1e6, estimatedUsd: 1 })
   expect(summary.own.turns).toBe(3)
   expect(summary.own.estimatedUsd).toBe(1)
   expect(summary.own.purposes.map((entry) => [entry.purpose, entry.turns])).toEqual([

@@ -219,8 +219,8 @@ export interface ShipHost {
   handsOff?(taskId: string): boolean
   /** Runs one of the project's checks in a checkout, within `timeoutMs` when given. */
   runCheck?(cwd: string, command: string, timeoutMs?: number): Promise<CheckRun>
-  /** The lander's own worktree for a repository, kept between batches. */
-  landerDir?(repoId: string): string
+  /** The lander's own worktree for a repository, kept between batches, on the same disk as `repoRoot`. */
+  landerDir?(repoId: string, repoRoot: string): string
   /** Runs `work` once the host's line for heavy commands has room, holding that room until it ends. */
   heavy?<T>(taskId: string, command: string, work: () => Promise<T>): Promise<T>
   /** The host is under memory or processor pressure, so `auto` sends a batch's full suite to CI. */
@@ -1092,7 +1092,7 @@ export class ShipService implements ShipRounds {
     const taskOf = new Map(members.map((member) => [member.entry.sessionId, member.entry.taskId]))
     const results = await landBatch({
       root,
-      workdir: this.host.landerDir?.(repoId) ?? join(tmpdir(), 'ramu-landers', repoId),
+      workdir: this.host.landerDir?.(repoId, root) ?? join(tmpdir(), 'ramu-landers', repoId),
       branches: members.map((member) => ({ id: member.entry.sessionId, cwd: member.cwd, message: member.title })),
       push,
       checks,

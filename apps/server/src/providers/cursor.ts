@@ -1,5 +1,5 @@
 import type { TurnTokens } from '@ramu/shared/types'
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
 // Cursor chats through the official TypeScript SDK (`@cursor/sdk`), running the agent loop locally in this process.
@@ -175,11 +175,13 @@ const json = (value: unknown, max: number): string => {
 }
 
 /** The turn's message: images go to the model as images, other files as text and paths (`attachmentPrompt`). */
-export function cursorMessage(prompt: string, attachments: Attachment[] = []): string | SDKUserMessage {
-  const images = attachments
-    .filter((file) => file.mimeType.startsWith('image/'))
-    .map((file) => ({ data: readFileSync(file.path).toString('base64'), mimeType: file.mimeType }))
-  const text = attachmentPrompt(prompt, attachments)
+export async function cursorMessage(prompt: string, attachments: Attachment[] = []): Promise<string | SDKUserMessage> {
+  const images = await Promise.all(
+    attachments
+      .filter((file) => file.mimeType.startsWith('image/'))
+      .map(async (file) => ({ data: (await readFile(file.path)).toString('base64'), mimeType: file.mimeType })),
+  )
+  const text = await attachmentPrompt(prompt, attachments)
   return images.length ? { text, images } : text
 }
 
@@ -316,7 +318,7 @@ export class CursorSession implements AgentRunner {
     this.cancelled = false
     this.emit({ kind: 'state', state: 'running' })
     const mcpServers = this.mcpServers()
-    const message = cursorMessage(prompt, attachments)
+    const message = await cursorMessage(prompt, attachments)
     const start = () => this.agent!.send(message, mcpServers ? { mcpServers } : undefined)
     let run: Run
     try {
@@ -507,7 +509,9 @@ export class CursorSession implements AgentRunner {
     // Steering carries text only, so a message with images waits for the turn and goes with them.
     const images = attachments.some((file) => file.mimeType.startsWith('image/'))
     const outcome =
-      !images && run.steer && run.supports('stream') ? await run.steer(attachmentPrompt(prompt, attachments)) : null
+      !images && run.steer && run.supports('stream')
+        ? await run.steer(await attachmentPrompt(prompt, attachments))
+        : null
     if (outcome === 'complete_delivered') return
     // Not taken into the running turn: it becomes the next one.
     await this.active

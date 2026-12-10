@@ -1,6 +1,7 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
+import type { ReadJob } from './agent/readQueries'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
@@ -38,6 +39,7 @@ import type {
   ThreadHelperSummary,
 } from '@ramu/shared/types'
 import type { UsageService } from './providers/usage'
+import type { MemoryGuidance } from './memory/memory'
 import { loadHelperHistory, type HelperHistoryLoader } from './agent/helperHistory'
 import { realGoalProbes, type GoalProbes } from './agent/goalProbes'
 import type { PrewarmFn, QueryFn } from './agent/types'
@@ -62,6 +64,11 @@ import { ClaudeStreamPump } from './agent/claudeStreamPump'
 import { SessionStarter } from './agent/sessionStarter'
 import { RestartRecovery } from './agent/restartRecovery'
 import { CommandWakes, withHeld } from './agent/commandWakes'
+import { IdleCompaction } from './agent/idleCompaction'
+import { bodiesOf } from './agent/eventBodies'
+import { deleteConversation } from './agent/historyTrim'
+import { isConversationThread } from './workspace/channelThreads'
+import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import type { CommandQueue } from './background/commandQueue'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
@@ -107,6 +114,8 @@ const WRITERS_WAIT_MS = 30 * 60_000
 export class AgentService {
   /** The collaborators that own the service's state; this class wires them together and exposes their public methods. */
   private readonly parts: Collaborators
+  /** Compacts large idle Claude threads shortly before their prompt cache expires. */
+  private readonly idleCompaction: IdleCompaction
   private shutdown = false
   helperHistory: HelperHistoryLoader = loadHelperHistory
   /** Receives a title a provider supplied for a top-level session; set by the server once thread titles exist. */
@@ -129,7 +138,7 @@ export class AgentService {
     | undefined
   toolConnection: ((session: AgentSessionInfo) => McpConnection) | undefined
   /** Shared-memory protocol and index for a session, the same for every provider. */
-  memoryInstructions: ((session: AgentSessionInfo) => string) | undefined
+  memoryInstructions: ((session: AgentSessionInfo) => MemoryGuidance) | undefined
   /** The user's always-on rules for a session's project and provider, labelled as the user's own. */
   rulesInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
   /** MCP connector connections a login cannot use yet for a chat's project, checked when a chat moves onto it. */
@@ -156,6 +165,8 @@ export class AgentService {
   modelNews: import('./providers/modelNews').ModelNews | undefined
   /** Told when a chat's transcript is cut back, so clients drop the events from `seq` on. */
   onRewound: ((id: string, seq: number) => void) | undefined
+  /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
+  turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
   threadCommand: ((id: string, text: string) => boolean) | undefined
   /** Told whenever a chat's context window usage changes. */
@@ -182,6 +193,8 @@ export class AgentService {
    * committed on its default branch, so an agent cannot swap it. Set by the host; absent means no quick checks.
    */
   quickCheckCommand?: (taskId: string) => Promise<string | null>
+  /** Whether a thread starts threads or waits on follow-ups; set by the host once threads exist. */
+  waitsOnOthers?: (taskId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -255,6 +268,7 @@ export class AgentService {
       },
       emit: (...a) => parts.store.emit(...a),
       events: (...a) => this.events(...a),
+      readPooled: (job) => parts.store.readPooled(job),
       eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
       requestEvents: (...a) => parts.store.requestEvents(...a),
       eventCount: (...a) => parts.store.eventCount(...a),
@@ -295,7 +309,10 @@ export class AgentService {
       noteRoute: (...a) => parts.router.noteRoute(...a),
       notifyWaiters: (...a) => parts.requests.notifyWaiters(...a),
       endActions: (...a) => parts.requests.endActions(...a),
-      onContext: () => this.onContext,
+      onContext: () => (id, context) => {
+        this.idleCompaction.contextRead(id, context)
+        this.onContext?.(id, context)
+      },
       onEvent: (...a) => this.onEvent(...a),
       orderOf: (...a) => parts.router.orderOf(...a),
       otherAccount: (...a) => parts.router.otherAccount(...a),
@@ -308,6 +325,7 @@ export class AgentService {
       launchSettings: (...a) => parts.process.launchSettings(...a),
       preferences: () => this.preferences?.(),
       preferencesSource: () => this.preferences,
+      waitsOnOthers: (taskId) => this.waitsOnOthers?.(taskId) ?? false,
       providerQuery: (args) => this.providerQuery(args),
       providerPrewarm: () => {
         const prewarm = this.prewarm
@@ -328,6 +346,7 @@ export class AgentService {
       rememberSession: (...a) => parts.process.rememberSession(...a),
       refreshProviderTools: (...a) => parts.process.refreshProviderTools(...a),
       restoredGuidance: (...a) => parts.process.restoredGuidance(...a),
+      guidanceUpdate: (...a) => parts.process.guidanceUpdate(...a),
       rulesUpdate: (...a) => parts.process.rulesUpdate(...a),
       retryQuietly: (...a) => parts.router.retryQuietly(...a),
       get lowConfidenceRetried() {
@@ -363,6 +382,8 @@ export class AgentService {
       setState: (...a) => parts.recorder.setState(...a),
       requestStop: (...a) => parts.recorder.requestStop(...a),
       turnResult: (...a) => parts.recorder.turnResult(...a),
+      dropQuietReply: (id) => this.dropQuietReply(id),
+      turnNote: () => this.turnNote,
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       commandQueue: () => this.commandQueue,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
@@ -433,6 +454,23 @@ export class AgentService {
     parts.recovery = new RestartRecovery(host, this.db)
     parts.contexts = new ContextUsageTracker(host, this.db)
     this.parts = parts
+    this.idleCompaction = new IdleCompaction({
+      get: (...a) => this.get(...a),
+      hasNativeWork: (...a) => parts.store.hasNativeWork(...a),
+      isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
+      latestEvent: (...a) => parts.store.latestEvent(...a),
+      queued: (...a) => parts.store.queued(...a),
+      requestEvents: (...a) => parts.store.requestEvents(...a),
+      threadDone: (...a) => parts.store.threadDone(...a),
+      continuing: () => parts.goals.continuing(),
+      getGoal: (...a) => parts.goals.getGoal(...a),
+      providerWait: (...a) => parts.providerWaits.providerWait(...a),
+      submit: (...a) => this.submit(...a),
+      workspaceBusy: (...a) => parts.dispatcher.workspaceBusy(...a),
+      context: (id) => parts.contexts.context(id),
+      heldCommands: (id) => !!this.commandWakes?.summary({ sessionId: id }),
+      shutdown: () => this.shutdown,
+    })
   }
 
   /** Model catalogs come from the installed providers, including their supported effort levels. */
@@ -527,11 +565,6 @@ export class AgentService {
 
   routineSaved(sessionId: string, routine: Routine): void {
     this.record(sessionId, { kind: 'routine', routine })
-  }
-
-  /** The thread waits in line for a test device; its card shows the place and offers Stop waiting. */
-  testDeviceWaiting(sessionId: string, platform: import('@ramu/shared/testDevices').TestPlatform): void {
-    this.record(sessionId, { kind: 'test-device-wait', platform })
   }
 
   /** A finished recording, shown with its video where it ended. */
@@ -868,8 +901,9 @@ export class AgentService {
    * sub-agents or the commands it waits on still run is at work: it continues by itself when they finish, so the
    * Lock Screen does not say the work is done between its turns. So is one whose goal's next turn is about to start.
    */
-  counts(): { running: number; needsInput: number } {
-    const base = this.parts.store.counts()
+  /** Threads at work and waiting on the person; a `quiet` thread (a chat) counts only while it waits on the person. */
+  counts(quiet?: (taskId: string) => boolean): { running: number; needsInput: number } {
+    const base = this.parts.store.counts(quiet)
     const { live, runners } = this.parts.registry
     const helping = new Set(this.commandWakes?.tasks() ?? [])
     const continuing = new Set(this.parts.goals.continuing())
@@ -880,7 +914,8 @@ export class AgentService {
     const counted: readonly string[] = ['starting', 'running', 'needs-input']
     let waiting = 0
     for (const taskId of helping)
-      if (!this.parts.store.list(taskId).some((session) => counted.includes(session.state))) waiting++
+      if (!quiet?.(taskId) && !this.parts.store.list(taskId).some((session) => counted.includes(session.state)))
+        waiting++
     return { running: base.running + waiting, needsInput: base.needsInput }
   }
 
@@ -1022,9 +1057,13 @@ export class AgentService {
     return this.parts.store.readAside(...args)
   }
 
-  /** Reads long transcripts on a worker thread from here on. */
-  useTranscriptReader(reader: SessionStore['reader']) {
-    this.parts.store.reader = reader
+  /** Runs long reads on worker threads from here on. */
+  useReadPool(reads: SessionStore['reads']) {
+    this.parts.store.reads = reads
+  }
+
+  readPooled<J extends ReadJob>(job: J) {
+    return this.parts.store.readPooled(job)
   }
 
   /** What a background command of this thread has printed. */
@@ -1334,21 +1373,8 @@ export class AgentService {
   }
 
   /** Finished turns per local day and provider since `since`, with cost and tokens where the provider reported them. */
-  activity(since: number): ActivityRow[] {
-    return this.db
-      .prepare(
-        `SELECT day, provider, COUNT(*) AS turns, COALESCE(SUM(cost), 0) AS costUsd, SUM(cost IS NULL) AS unpriced,
-           COALESCE(SUM(tokens), 0) AS tokens, SUM(tokens IS NULL) AS untokened
-         FROM (
-           SELECT date(json_extract(e.event, '$.at') / 1000, 'unixepoch', 'localtime') AS day, s.provider AS provider,
-             json_extract(e.event, '$.costUsd') AS cost,
-             json_extract(e.event, '$.tokens.input') + json_extract(e.event, '$.tokens.output') AS tokens
-           FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
-           WHERE json_extract(e.event, '$.kind') = 'result' AND json_extract(e.event, '$.at') >= ?
-         )
-         GROUP BY day, provider ORDER BY day`,
-      )
-      .all(since) as unknown as ActivityRow[]
+  activity(since: number): Promise<ActivityRow[]> {
+    return this.readPooled({ kind: 'activity', since })
   }
 
   /** Counts a model call Ramu made for its own work (a title, a review) in the cost report. */
@@ -1430,6 +1456,7 @@ export class AgentService {
       this.db.exec('ROLLBACK')
       throw error
     }
+    bodiesOf(this.db)?.drop(id, userSeq)
     this.onRewound?.(id, userSeq)
     this.record(id, {
       kind: 'settings',
@@ -1535,8 +1562,52 @@ export class AgentService {
       this.db.exec('ROLLBACK')
       throw error
     }
+    bodiesOf(this.db)?.move(id, archiveId)
     this.onRewound?.(id, 1)
     if (queued.length) this.updateQueue(id, queued, paused)
+  }
+
+  /**
+   * Clear chat: a running turn stops, the chat's whole conversation is deleted, and the next message starts a provider
+   * session that has seen nothing. Queued messages stay. Returns the attachments only the deleted messages used.
+   */
+  async clearInPlace(id: string): Promise<string[]> {
+    const s = this.get(id)
+    if (s.parentId) throw new Error('Helper threads follow their parent thread’s session.')
+    const queued = this.queued(id)
+    const paused = this.queuePaused(id)
+    await this.stopAndWait(id)
+    this.parts.store.rewinds++
+    const unused = deleteConversation(this.db, id)
+    this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
+    this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
+    this.onRewound?.(id, 1)
+    if (queued.length) this.updateQueue(id, queued, paused)
+    return unused
+  }
+
+  /** Old rows of a session were deleted or cut down (see historyTrim.ts): caches and devices read it again. */
+  historyTrimmed(id: string): void {
+    this.parts.store.rewinds++
+    this.onRewound?.(id, 1)
+  }
+
+  /**
+   * A chat's report turn that ended with only `(quiet)`: its final message is deleted, so the chat keeps only the
+   * report's card. True when there was such a message.
+   */
+  dropQuietReply(id: string): boolean {
+    if (!isConversationThread(this.db, this.get(id).taskId)) return false
+    const row = this.db
+      .prepare(
+        "SELECT seq, json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'text' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
+      )
+      .get(id) as { seq: number; text: string | null } | undefined
+    if (!row || !isQuietReply(row.text ?? '')) return false
+    this.parts.store.rewinds++
+    this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq = ?').run(id, row.seq)
+    this.onRewound?.(id, row.seq)
+    return true
   }
 
   stopAndWait(...args: Parameters<SessionProcess['stopAndWait']>) {

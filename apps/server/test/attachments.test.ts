@@ -58,38 +58,46 @@ describe('thread attachments', () => {
     rmSync(file.path)
     expect(await handler.run(...args)).toEqual([{ id: file.id, available: false }])
   })
-  it('inlines readable files and references binary files instead of corrupting them', () => {
+  it('inlines readable files and references binary files instead of corrupting them', async () => {
     const { store } = setup()
     const text = store.add('example.ts', Buffer.from('export const answer = 42'))
     const binary = store.add('example.bin', Buffer.from([0, 255, 0, 128]))
-    const prompt = attachmentPrompt('review these', [text, binary])
+    const prompt = await attachmentPrompt('review these', [text, binary])
     expect(prompt).toContain('export const answer = 42')
     expect(prompt).toContain(binary.path)
     expect(prompt).toContain('file-reading tools')
     expect(prompt).not.toContain('\ufffd')
   })
-  it('supports image previews and attachment-only prompts', () => {
+  it('supports image previews and attachment-only prompts', async () => {
     const { store } = setup()
     const image = store.add('pasted-image.png', Buffer.from('image bytes'))
-    expect(store.preview(image.id)).toBe(`data:image/png;base64,${Buffer.from('image bytes').toString('base64')}`)
-    expect(attachmentPrompt('', [image])).toContain('inspect the attached files')
+    expect(await store.preview(image.id)).toBe(`data:image/png;base64,${Buffer.from('image bytes').toString('base64')}`)
+    expect(await attachmentPrompt('', [image])).toContain('inspect the attached files')
   })
-  it('sends images and PDFs as native content blocks and leaves other files out', () => {
+  it('sends images and PDFs as native content blocks and leaves other files out', async () => {
     const { store } = setup()
     const image = store.add('shot.png', Buffer.from('img')),
       pdf = store.add('spec.pdf', Buffer.from('%PDF-1.4')),
       text = store.add('a.txt', Buffer.from('hi'))
-    const blocks = nativeBlocks([image, pdf, text])
+    const blocks = await nativeBlocks([image, pdf, text])
     expect(blocks.map((b) => b.type)).toEqual(['image', 'document'])
     expect(blocks[1]).toMatchObject({
       title: 'spec.pdf',
       source: { media_type: 'application/pdf', data: Buffer.from('%PDF-1.4').toString('base64') },
     })
   })
-  it('rejects empty, oversized, and excessive attachments', () => {
+  it('rejects empty, oversized, and excessive attachments', async () => {
     const { store } = setup()
     expect(() => store.add('empty.txt', Buffer.alloc(0))).toThrow('10 MB')
     expect(() => store.add('big.txt', Buffer.alloc(MAX_ATTACHMENT_BYTES + 1))).toThrow('10 MB')
+    await expect(store.save('empty.txt', Buffer.alloc(0))).rejects.toThrow('10 MB')
     expect(() => store.resolve(Array(11).fill('anything'))).toThrow('10 files')
+  })
+  it('saves an attachment without blocking, readable after restarting like one added', async () => {
+    const { store, root } = setup()
+    const file = await store.save('../notes.md', Buffer.from('# Notes'))
+    expect(file.name).toBe('notes.md')
+    expect(new AttachmentStore(root).resolve([file.id])).toEqual([file])
+    expect(await store.text(file.id)).toBe('# Notes')
   })
 })

@@ -13,11 +13,13 @@ import type {
   UsageReading,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
+import { threadLink } from '@ramu/shared/chat/chatReferences'
+import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { ThreadService, briefOf, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
+import { ThreadService, briefOf, briefProblem, GIVEN_GOAL, MAX_DEPTH } from '../src/background/threads'
 import type { HelperSkill } from '../src/background/skillHelpers'
 import { messageMode } from '../src/background/messageMode'
 import { MID_WORK, soundsMidWork } from '../src/background/threadOutcome'
@@ -643,6 +645,23 @@ describe('starts the person asked for', () => {
   })
 })
 
+describe('waitsOnOthers', () => {
+  it('is true once a thread started a thread or set a follow-up, so its turns keep the hour-long cache', async () => {
+    const make = (title: string) => ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+    const [starter, child, waiter, plain] = await Promise.all([make('S'), make('C'), make('W'), make('P')])
+    db.prepare(
+      'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run('link', 'g', starter.id, null, child.id, 1, Date.now())
+    db.prepare(
+      "INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, created_at) VALUES ('f', ?, 'check', '[]', ?)",
+    ).run(waiter.id, Date.now())
+    expect(service.waitsOnOthers(starter.id)).toBe(true)
+    expect(service.waitsOnOthers(waiter.id)).toBe(true)
+    expect(service.waitsOnOthers(child.id)).toBe(false)
+    expect(service.waitsOnOthers(plain.id)).toBe(false)
+  })
+})
+
 describe('thread_start', () => {
   it('estimates a request’s tokens from what threads agents started here used, and reports what one used', async () => {
     const past = async (index: number, tokens: number) => {
@@ -659,8 +678,10 @@ describe('thread_start', () => {
           kind: 'result',
           isError: false,
           text: '',
-          costUsd: null,
-          tokens: { input: tokens, output: 0 },
+          // Each turn's own cost, as Claude reports it now, so it counts as known.
+          costUsd: tokens / 1_000_000,
+          turnCost: true,
+          tokens: { input: tokens, output: 0, cacheRead: tokens / 2 },
         }),
       )
     }
@@ -676,8 +697,10 @@ describe('thread_start', () => {
       threads: [{ prompt: 'Second part' }, { prompt: 'Third part' }],
     })
     // The median of the threads that reported, for each of the request's three threads.
-    expect(out.estimate).toContain('About 1.2M tokens for this request so far')
+    expect(out.estimate).toContain('About 1.2M tokens ($1.20) for this request so far')
+    expect(out.estimate).toContain('(400k, $0.40 each, typically)')
     expect(out.started[0].estimate).toBe(400_000)
+    expect(out.started[0].estimateUsd).toBeCloseTo(0.4)
   })
 
   it('starts one thread in its own project at once in Full access and links both threads', async () => {
@@ -2598,14 +2621,13 @@ describe('threads another host asks for', () => {
 })
 
 describe('threads this host’s agents start on another host', () => {
-  it('always asks first, starts there, and reports its outcome back once', async () => {
+  it('starts there at once in Full access, and reports its outcome back once', async () => {
     await callerIn(api)
-    approvals.push(true)
     const out = await tools('caller').call('thread_start', {
       host: 'vps',
       threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', project: 'jobs' }],
     })
-    expect(permissionDetails[0]).toContain('jobs on vps')
+    expect(permissionDetails).toEqual([])
     expect(out.started[0]).toMatchObject({ host: 'vps', title: 'Backfill', projectName: 'jobs' })
     expect(out.started[0].threadId).toMatch(/^remote:/)
     const sent = hostCalls.find((call) => call.method === 'hostThreads.start')!
@@ -2632,9 +2654,9 @@ describe('threads this host’s agents start on another host', () => {
     remoteStatus = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
   })
 
-  it('sends the model the agent picked there, shows it on the approval, and passes back what that host ran', async () => {
-    await callerIn(api)
-    approvals.push(true)
+  it('sends the model the agent picked there, shows it on the approval outside Full access, and passes back what that host ran', async () => {
+    await callerIn(api, 'auto')
+    approvals.push(true, true)
     const out = await tools('caller').call('thread_start', {
       host: 'vps',
       model: 'nope',
@@ -3068,6 +3090,179 @@ describe('follow-ups', () => {
   })
 })
 
+describe('the person takes over a started thread', () => {
+  const finish = (sessionId: string, text: string) => {
+    sessions.get(sessionId)!.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      sessionId,
+      JSON.stringify({ kind: 'text', text }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+  const startTwo = async (followUp?: string) => {
+    const { task } = await callerIn(api)
+    approvals.push(true, true)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Migrate the API' }, { prompt: 'Migrate the web app' }],
+      ...(followUp ? { followUp } : {}),
+    })
+    const ids = out.started.map((entry: { threadId: string }) => entry.threadId) as [string, string]
+    submitted = []
+    return { caller: task, ids }
+  }
+
+  it('makes it the person’s own: no longer under the starter, no report there, not stopped with it', async () => {
+    const { caller, ids } = await startTwo()
+    expect(ws.getTask(ids[0]).startedFrom?.taskId).toBe(caller.id)
+    expect(await service.stopReporting(ids[0])).toEqual({ stopped: true })
+    expect(ws.getTask(ids[0]).startedFrom).toBeUndefined()
+    expect(ws.getTask(ids[0]).reportsTo).toBeUndefined()
+    expect(service.handsOff(ids[0])).toBe(false)
+    expect(service.related(caller.id).map((entry) => entry.taskId)).toEqual([ids[1]])
+    // The starter is told once, as a note from Ramu, so it does not wait for the thread.
+    expect(submitted).toEqual([
+      expect.objectContaining({
+        id: 'caller',
+        mode: 'queue',
+        from: expect.objectContaining({ kind: 'ramu', values: { 0: ws.getTask(ids[0]).title } }),
+      }),
+    ])
+    expect(submitted[0]!.text).toContain(`took over the thread "${ws.getTask(ids[0]).title}" (threadId ${ids[0]})`)
+    // Its outcome no longer reaches the starter; the other thread's still does.
+    finish('started-1', 'API done.')
+    finish('started-2', 'Web done.')
+    await service.tick()
+    expect(submitted.filter((entry) => entry.from?.kind === 'thread-report').map((entry) => entry.from)).toEqual([
+      expect.objectContaining({ taskId: ids[1] }),
+    ])
+    // Stopping the starter for good stops only the thread that still reports to it.
+    sessions.get('started-1')!.state = 'running'
+    sessions.get('started-2')!.state = 'running'
+    await service.stopChildren(caller.id)
+    expect(interrupted).toEqual(['started-2'])
+    // Once it is the person's own there is nothing left to stop.
+    submitted = []
+    expect(await service.stopReporting(ids[0])).toEqual({ stopped: false })
+    expect(submitted).toEqual([])
+  })
+
+  it('leaves no follow-up waiting on it: one that waited on it alone is cancelled, one now complete is due', async () => {
+    const { caller, ids } = await startTwo('Merge both branches.')
+    await tools('caller').call('follow_up', { threadIds: [ids[0]], note: 'Check the API landed.' })
+    finish('started-2', 'Web done.')
+    await service.tick()
+    expect(ws.getTask(caller.id).followUps).toHaveLength(2)
+    submitted = []
+    await service.stopReporting(ids[0])
+    expect(ws.getTask(caller.id).followUps).toEqual([])
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]!.text).toContain('Your follow-up that waited only on it was cancelled: Check the API landed.')
+    expect(submitted[0]!.text).toContain(`Your follow-up is due: every other thread it waited for (${ids[1]})`)
+    expect(submitted[0]!.text).toContain('Merge both branches.')
+  })
+
+  it('keeps a follow-up waiting on the threads still to report, and tells no starter the person stopped', async () => {
+    const { caller, ids } = await startTwo('Merge both branches.')
+    sessions.get('caller')!.state = 'stopped'
+    await service.stopReporting(ids[0])
+    expect(ws.getTask(caller.id).followUps).toEqual([
+      expect.objectContaining({ note: 'Merge both branches.', threadIds: [ids[1]], reported: [] }),
+    ])
+    expect(submitted).toEqual([])
+    sessions.get('caller')!.state = 'idle'
+    finish('started-2', 'Web done.')
+    await service.tick()
+    expect(submitted.at(-1)!.text).toContain('Your follow-up is due')
+    expect(ws.getTask(caller.id).followUps).toEqual([])
+  })
+
+  it('lets the starting agent let one go with thread_update, exactly as the person can, and only its own', async () => {
+    const { caller, ids } = await startTwo('Merge both branches.')
+    // Neither the thread itself nor an unrelated one lets it go.
+    await expect(tools('started-1').call('thread_update', { reportBack: false })).rejects.toThrow(
+      /does not let itself go/,
+    )
+    await expect(
+      tools('caller').call('thread_update', { threadId: ids[0], reportBack: false, reportTo: caller.id }),
+    ).rejects.toThrow(/one of reportTo, reportBack false or follow/)
+    const out = await tools('caller').call('thread_update', { threadId: ids[0], reportBack: false })
+    expect(out).toMatchObject({ threadId: ids[0], changed: ['reportBack'] })
+    expect(out.note).toMatch(/lists as the person's own thread/)
+    expect(ws.getTask(ids[0]).startedFrom).toBeUndefined()
+    expect(ws.getTask(caller.id).followUps).toEqual([
+      expect.objectContaining({ note: 'Merge both branches.', threadIds: [ids[1]] }),
+    ])
+    // The agent asked for it in its own turn, so no note wakes it.
+    expect(submitted).toEqual([])
+    // Asked again, it changes nothing.
+    expect(await tools('caller').call('thread_update', { threadId: ids[0], reportBack: false })).toMatchObject({
+      changed: [],
+      note: expect.stringMatching(/already the person's own/),
+    })
+    // A thread another thread started is refused.
+    const other = await ws.createTask({ projectId: api.id, title: 'Other', mode: 'current' })
+    session('other-chat', other.id, { access: 'full' })
+    approvals.push(true)
+    const theirs = (await tools('other-chat').call('thread_start', { threads: [{ prompt: 'Theirs' }] })).started[0]
+      .threadId as string
+    await expect(tools('caller').call('thread_update', { threadId: theirs, reportBack: false })).rejects.toThrow(
+      /Only a thread it reports to/,
+    )
+    expect(ws.getTask(theirs).startedFrom?.taskId).toBe(other.id)
+  })
+
+  it('follows in a chat: its reports arrive there until the person stops it reporting back', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    session('chat', chat.id, { access: 'full' }).state = 'idle'
+    const own = await ws.createTask({ projectId: api.id, title: 'Mine', mode: 'current' })
+    session('mine', own.id).state = 'running'
+    expect(service.followThread(own.id, chat.id)).toEqual({ following: true })
+    expect(service.followThread(own.id, chat.id)).toEqual({ following: false })
+    expect(ws.getTask(own.id).followedBy).toEqual([{ taskId: chat.id, title: 'Ramu' }])
+    // The chat cannot also report to a thread that reports to it.
+    expect(() => service.followThread(chat.id, own.id)).toThrow(/already reports to this thread/)
+    finish('mine', 'Mine is done.')
+    await service.tick()
+    expect(submitted.filter((entry) => entry.id === 'chat').map((entry) => entry.from)).toEqual([
+      expect.objectContaining({ kind: 'thread-report', taskId: own.id }),
+    ])
+    expect(await service.stopReporting(own.id)).toEqual({ stopped: true })
+    expect(ws.getTask(own.id).followedBy).toBeUndefined()
+    submitted = []
+    sessions.get('mine')!.state = 'running'
+    await service.tick()
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 2, ?)').run(
+      'mine',
+      JSON.stringify({ kind: 'text', text: 'Done again.' }),
+    )
+    db.exec('PRAGMA foreign_keys = ON')
+    sessions.get('mine')!.state = 'idle'
+    await service.tick()
+    expect(submitted.filter((entry) => entry.from?.kind === 'thread-report')).toEqual([])
+  })
+
+  it('lets an agent send a thread’s reports to itself with thread_update follow, and let it go again', async () => {
+    const { caller } = await startTwo()
+    const own = await ws.createTask({ projectId: api.id, title: 'Mine', mode: 'current' })
+    session('mine', own.id).state = 'running'
+    const out = await tools('caller').call('thread_update', { threadId: own.id, follow: caller.id })
+    expect(out).toMatchObject({ changed: ['follow'] })
+    expect(ws.getTask(own.id).followedBy).toEqual([{ taskId: caller.id, title: caller.title }])
+    expect(await tools('caller').call('thread_update', { threadId: own.id, reportBack: false })).toMatchObject({
+      changed: ['reportBack'],
+    })
+    expect(ws.getTask(own.id).followedBy).toBeUndefined()
+  })
+
+  it('changes nothing for a thread the person started', async () => {
+    const own = await ws.createTask({ projectId: api.id, title: 'Mine', mode: 'current' })
+    expect(await service.stopReporting(own.id)).toEqual({ stopped: false })
+    await expect(service.stopReporting('missing')).rejects.toThrow()
+  })
+})
+
 describe('thread_list', () => {
   it("lists the host's threads, newest first, by project and done state, for threads the person talks to", async () => {
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
@@ -3435,6 +3630,11 @@ describe('orchestrating threads', () => {
     expect(await tools('caller').call('thread_status', { threadId: 'started-1', brief: true })).toMatchObject([
       { threadId: child },
     ])
+    // The link Copy thread gives, bare or with its title, as a thread chip in a message sends it.
+    for (const threadId of [threadLink(child), threadChipSource('Write the migration', child)])
+      expect(await tools('caller').call('thread_status', { threadId, brief: true })).toMatchObject([
+        { threadId: child },
+      ])
     // An id an agent garbled names the threads it may have meant, instead of calling them unrelated.
     const garbled = `${child.slice(0, 9)}ffff-ffff-ffffffffffff`
     await expect(tools('caller').call('thread_message', { threadId: garbled, text: 'hi' })).rejects.toThrow(
@@ -3810,5 +4010,16 @@ describe('Helpers on a named model', () => {
       const plain = await tools('caller').call('thread_start', { threads: [{ prompt: '@nobody look at it' }] })
       expect(plain.skills).toBeUndefined()
     })
+  })
+})
+
+describe('briefProblem', () => {
+  it('refuses an empty brief or one with a placeholder left in, and lets ordinary text and markup through', () => {
+    expect(briefProblem('   \n')).toContain('empty')
+    expect(briefProblem('Fix {{ file }} so the build passes')).toContain('{{ file }}')
+    expect(briefProblem('Update <insert component name> to the new API')).toContain('<insert component name>')
+    expect(briefProblem('Port [TBD] to the worker')).toContain('[TBD]')
+    expect(briefProblem('Wrap the list in <div className="row"> and clear the TODO in api.ts')).toBeNull()
+    expect(briefProblem('Make <Settings> render your saved choice')).toBeNull()
   })
 })

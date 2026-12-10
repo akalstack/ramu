@@ -1,6 +1,5 @@
 import { ARTIFACTS_SUMMARY } from './toolGuides'
 import { BACKGROUND_TERMINAL_GUIDE } from './backgroundTerminalTools'
-import { RESOURCES_GUIDE } from './resourceTools'
 import { BACKGROUND_WAIT_GUIDE } from './backgroundWaitTools'
 import { USER_TERMINAL_GUIDE } from './userTerminalTools'
 import { QUESTION_INPUT_GUIDANCE, QUESTION_PREAMBLE } from '@ramu/shared/chat/questions'
@@ -14,6 +13,9 @@ import {
 } from './agentInstructions'
 import { NATIVE_TOOL_DISCOVERY_INSTRUCTIONS, TOOL_DISCOVERY_INSTRUCTIONS } from '../intelligence'
 import { NO_AGENT_CREDITS_GUIDANCE } from '@ramu/shared/workspace/agentCredits'
+import type { MemoryGuidance } from '../memory/memory'
+import { CURRENT_GOAL } from './goals'
+import { QUIET_REPLY } from '@ramu/shared/chat/quietReply'
 
 // Async questions off: ask_user waits for answers, so the status, wait and close guidance would be unused tokens.
 const BLOCKING_QUESTION_PREAMBLE = `Use Ramu's ask_user tool for clarification, with each question in its questions array; it waits for the answer before returning. ${QUESTION_INPUT_GUIDANCE} Group related questions with grouping="together" when their answers must be used together; use "independent" only when each answer is independently useful. Set dependsOn to explain exactly which decision or work needs the answer. Native blocking questions and permission approvals still require an answer. Never assume an unanswered required decision.`
@@ -22,7 +24,7 @@ const SECRET_PREAMBLE =
   "A token, password, PIN or pairing code only the user can give: call Ramu's request_secret tool, never ask in chat or tell the user to set it up themselves. Not for access you already have."
 
 const CHORE_SAFETY =
-  "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Anything that needs administrator rights (sudo, system files, services) asks the person every time, with the exact command, even in Full access. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."
+  "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Before anything that needs administrator rights (sudo, system files, services), ask the person with the exact command. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."
 
 /**
  * A thread marks itself done once its work is delivered, so finished work stays in Done for the person; archiving is
@@ -30,10 +32,6 @@ const CHORE_SAFETY =
  */
 const THREAD_DONE_PREAMBLE =
   "When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; it still reaches whoever follows this thread, and the thread moves to Done, where the person can still review it. Where the project lands work on main through Deliver, delivered means landed on main: pushing this thread's own branch is not delivering it, and Ramu moves the thread to Done itself once it lands, so do not call thread_done for it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's automatic cleanup."
-/** A thread frees disk space through Ramu's own measurements, never with rm on its folders. */
-const STORAGE_GUIDE =
-  "When the person asks to free disk space, or a thread waits because the disk is nearly full, read storage_status and free what it lists with storage_free, by id: your own build caches and safe items of threads you started or follow go at once, anything else asks the person on an approval card. Never remove worktrees, caches or Ramu's data with rm."
-
 /**
  * Whoever starts and follows threads decides the product and design choices those threads raise, so a person running
  * many threads is asked only for what the autonomy policy reserves for them.
@@ -42,23 +40,41 @@ export const ORCHESTRATOR_DECISIONS =
   "Decide product and design choices yourself with your own recommendation and go on, saying the choice in one line the person can undo; answer your threads' questions the same way with thread_answer, as their reports list them. Ask the person only for what Ramu's autonomy policy always asks about (messages to people, merges outside Ship, publishing, payments, deleting remote data, sign-ins, secrets, sudo, force) or a choice only they can make. When you do ask about a reversible choice, give ask_user your recommended option and goAheadAfterMinutes, so the work goes on if they are away."
 
 /**
- * Any main thread may start, follow and manage other threads on its host. The guidance says how, so a person can ask any
- * thread to split work up, hand off a chore or check on other threads.
+ * Any main thread may start, follow and manage other threads on its host. The details live in the "threads" and
+ * "resources" guides, so a thread pays for them only when it uses them; the rules that guard the person's work stay here.
  */
-const ORCHESTRATION_GUIDANCE = `You can manage this host's threads from here. thread_list, thread_board and project_list read where threads and projects stand (state, branch, head, pushed, pending follow-ups); read files in their folders directly instead of searching the disk.
-Start a thread with thread_start for work that is separate from yours: a change in another project, a chore that would run longer than a couple of minutes, or work that needs another provider, model or host. Leave project out for a chore with no project. When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs. Give a thread with a checkable finish line (tests pass, a build succeeds) that finish line as goal, with checkWith when a command proves it.
-When the person names a model with @ and its handle (such as @opus or @gpt-5.5), that model is a helper: for its view or a second opinion, call advisor with that model and their question as focus; for other work, call thread_start with the handle as model (agent_models lists the handles), or pass several as race to try one task on each. A helper reads this checkout in place and changes nothing; set writes true on the thread only when it must change code beside you, and it gets its own worktree. A helper on your own provider's model comes back as a sub-agent to run with your own sub-agent tool on that model. A helper's final answer reaches you in the turn you are working on, or starts your next turn when you are idle.
-When the person writes @ and a name that is no model's handle but an active skill's (such as @reviewer check this), call thread_start with that name as skill and the rest of their message as the prompt: the helper follows the skill on the model and effort it names (yours where it names none) and only reads when the skill is read-only. A model handle wins over a skill of the same name.
-A thread you start nests under this thread in the sidebar, reports back to you when it finishes or needs input, and stops with you. Pass reportBack false when the person only wants the work started and will follow it themselves, such as "start a thread to…" with nothing for you to do after: it runs on its own, unlinked, and you hear nothing more. When something has to happen after threads finish, call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or poll meanwhile.
-thread_message reaches any thread here by its threadId; a thread in another project you message is then followed, so its reports come back to you. It reads your message as from an agent, not from the person, so pass on what the person asked rather than deciding for them. Leave its mode at auto.
-${ORCHESTRATOR_DECISIONS}
-When the person asks to deliver, merge or push a finished thread, call thread_deliver with its threadId; do not merge or push its branch by hand. thread_done marks a finished thread done by its threadId; thread_update changes a thread's state, title, place in line or, while it waits, its brief and model. Archiving is the person's: use thread_archive only when they ask; thread_unarchive brings one back.
-${RESOURCES_GUIDE}
-${STORAGE_GUIDE}`
+const ORCHESTRATION_GUIDANCE = `You can start, follow and manage this host's threads. Read tool_guide with topic "threads" before your first thread_start, follow_up or thread_message in a conversation, and when the person names a model or skill with @ (such as @opus or @reviewer) or asks to race models. Deliver a finished thread with thread_deliver, never by merging or pushing its branch by hand; use thread_archive only when the person asks. For memory, processor, a thread waiting for room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
+
+/** The project's delivery steps vary by project and thread, so they are the "delivery" guide; this keeps the rule that matters most. */
+const DELIVERY_POINTER = `Delivery: Ramu decides how this thread's finished work is delivered, so the person does not need to ask you to commit or ship. Never merge, push to the default branch or open a pull request by hand unless Ramu's delivery steps, the person or the thread that started you say so. Read tool_guide with topic "delivery" for this project's steps before you finish your goal, and again when a conflict or failing check comes back.`
+
+/**
+ * Providers load skills (Ramu's export, the person's and the project's) but tend to wait for a slash command; a matching
+ * skill holds the steps that worked before, so the agent is told to reach for it unasked.
+ */
+const SKILL_USE_GUIDANCE =
+  "Skills: when a skill's description matches the task (Ramu's are named ramu-…), use it on your own, through your skill tool or its SKILL.md, before you start; do not wait for the person to name it or type /."
 
 /** A thread with no project: a chore with its own folder in the Ramu folder. */
 const CHORE_THREAD_GUIDANCE = `This thread has no project. Its working directory is its own folder in the person's Ramu folder; put what you make there, and work anywhere else on this host your access allows.
 ${CHORE_SAFETY}`
+
+/**
+ * How a chat (in the app or a chat app's conversation) hands out work: it keeps the person's conversation light and
+ * leaves reading and doing to the threads it starts, and a report that needs nothing from the person stays quiet.
+ */
+const CONVERSATION_RULES = `Answer questions and small lookups yourself. Don't read a project's files to plan work; the thread you start reads them. A vague bug report is work: start a thread that only investigates and reports, rather than asking for details. Summarize the evidence in a report; rerun a check only when the report and its card disagree. When a report needs nothing from the person, end with only ${QUIET_REPLY}. Promise a later update only when a report, follow_up or routine will wake you.`
+
+/** A chat app conversation's own thread: the person's conversation with Ramu in Telegram, Discord, Slack or WhatsApp. */
+export const CHAT_APP_GUIDANCE = `This thread is the person's conversation with Ramu in a chat app: a long-lived conversation with no project, whose replies are sent back to them there. For work in a project, start a thread for it with thread_start, with a complete brief, instead of changing the project from here; each thread's result comes back here as a report.
+${CONVERSATION_RULES}`
+
+/**
+ * A chat inside the app is a chat app's conversation without the chat app: the person talks with Ramu there to get work
+ * done across projects, so it hands work to threads and tells them how it went, rather than working in one project itself.
+ */
+export const IN_APP_CHAT_GUIDANCE = `This thread is one of the person's chats with Ramu inside the app (Chat in Ramu): a long-lived conversation with no project, where they ask questions and get work done across their projects. For work in a project, find it with project_list (or project_create for something new) and start a thread for it with thread_start, with a complete brief, instead of changing the project from here; several separate pieces of work are several threads. Say in a line or two what you started. Each thread's result comes back to this chat as a report: tell the person what came of it, what needs them, and what to do next. Keep replies short. "/clear" or Clear chat deletes this chat's conversation so far and starts it over.
+${CONVERSATION_RULES}`
 
 /** Which optional sections a chat's guidance includes; the text of each section is supplied by the caller or defined here. */
 export interface GuidanceSections {
@@ -75,7 +91,7 @@ export interface GuidanceSections {
   done?: boolean
   /** Goal instructions; main threads only. */
   goal: string | null
-  memory: string | undefined
+  memory: MemoryGuidance | undefined
   toolSearch: boolean
   /** The provider finds MCP tools on demand itself, so Ramu's tools are listed but may not be in view. */
   nativeToolSearch?: boolean
@@ -89,11 +105,20 @@ export interface GuidanceSections {
   chores?: boolean
   /** A main thread that may start and manage threads. */
   orchestration?: boolean
-  /** How the project delivers finished work when Ramu ships it by itself; main threads only. */
-  delivery?: string | null
+  /** One of the person's chats inside the app, which hands work to threads. */
+  inAppChat?: boolean
+  /** A chat app conversation's own thread. */
+  chatApp?: boolean
+  /** Ramu delivers this thread's finished work by its project's steps (the "delivery" guide); main threads only. */
+  delivery?: boolean
 }
 
-/** The guidance appended to a chat's system prompt (or sent ahead of its first prompt) through the Ramu tool connection. */
+/**
+ * The guidance appended to a chat's system prompt (or sent ahead of its first prompt) through the Ramu tool connection.
+ * What is the same for every thread with the same settings comes first, byte for byte, so the provider's prompt cache
+ * serves it across threads; what varies by project or thread (chore rules, delivery, the person's rules and project
+ * facts, pinned memories and the index, the current goal) follows it, the most changeable last.
+ */
 export function sessionGuidance(sections: GuidanceSections): string {
   const questions =
     sections.questions === 'async'
@@ -101,28 +126,62 @@ export function sessionGuidance(sections: GuidanceSections): string {
       : sections.questions === 'blocking'
         ? BLOCKING_QUESTION_PREAMBLE
         : 'When you need a decision from the user, ask with your built-in question tool and wait for the answer. Never assume an unanswered decision.'
-  let instructions = `${USER_MESSAGE_PREAMBLE}\n\n${TOOL_PRESENTATION_PREAMBLE}\n\n${FULL_TEXT_PREAMBLE}\n\n${FILE_LINK_PREAMBLE}\n\n${questions}`
-  if (sections.backgroundWait) instructions += `\n\n${BACKGROUND_WAIT_GUIDE}`
-  if (sections.advisor) instructions += `\n\n${ADVISOR_PREAMBLE}`
-  if (sections.secrets) instructions += `\n\n${SECRET_PREAMBLE}`
-  if (sections.pullRequests) instructions += `\n\n${PULL_REQUEST_WAIT_PREAMBLE}`
-  if (sections.done) instructions += `\n\n${THREAD_DONE_PREAMBLE}`
-  if (sections.goal !== null) instructions += `\n\n${sections.goal}`
-  if (sections.memory) instructions += `\n\n${sections.memory}`
-  instructions += `\n\n${BACKGROUND_TERMINAL_GUIDE}\n\n${USER_TERMINAL_GUIDE}`
-  // Whichever search defers the tools, the agent still needs to know artifacts exist.
-  if (sections.toolSearch || sections.nativeToolSearch) instructions += `\n\n${ARTIFACTS_SUMMARY}`
-  if (sections.toolSearch) instructions += `\n\n${TOOL_DISCOVERY_INSTRUCTIONS}`
-  else if (sections.nativeToolSearch) instructions += `\n\n${NATIVE_TOOL_DISCOVERY_INSTRUCTIONS}`
-  if (sections.learning) instructions += `\n\n${sections.learning}`
-  if (sections.browser) instructions += `\n\n${sections.browser}`
-  if (sections.noCredits) instructions += `\n\n${NO_AGENT_CREDITS_GUIDANCE}`
-  if (sections.orchestration) instructions += `\n\n${ORCHESTRATION_GUIDANCE}`
-  if (sections.chores) instructions += `\n\n${CHORE_THREAD_GUIDANCE}`
-  if (sections.delivery) instructions += `\n\n${sections.delivery}`
-  if (sections.rules) instructions += `\n\n${sections.rules}`
-  return instructions
+  // goalInstructions ends with the goal's state; its policy before that is the same for every thread.
+  const goalAt = sections.goal?.lastIndexOf(`\n${CURRENT_GOAL}`) ?? -1
+  const goalPolicy = goalAt >= 0 ? sections.goal!.slice(0, goalAt) : sections.goal
+  const goalState = goalAt >= 0 ? sections.goal!.slice(goalAt + 1) : null
+  const toolDiscovery = sections.toolSearch
+    ? TOOL_DISCOVERY_INSTRUCTIONS
+    : sections.nativeToolSearch
+      ? NATIVE_TOOL_DISCOVERY_INSTRUCTIONS
+      : null
+  return [
+    USER_MESSAGE_PREAMBLE,
+    TOOL_PRESENTATION_PREAMBLE,
+    FULL_TEXT_PREAMBLE,
+    FILE_LINK_PREAMBLE,
+    questions,
+    sections.backgroundWait && BACKGROUND_WAIT_GUIDE,
+    sections.advisor && ADVISOR_PREAMBLE,
+    sections.secrets && SECRET_PREAMBLE,
+    sections.pullRequests && PULL_REQUEST_WAIT_PREAMBLE,
+    sections.done && THREAD_DONE_PREAMBLE,
+    goalPolicy,
+    BACKGROUND_TERMINAL_GUIDE,
+    USER_TERMINAL_GUIDE,
+    SKILL_USE_GUIDANCE,
+    // Whichever search defers the tools, the agent still needs to know artifacts exist.
+    (sections.toolSearch || sections.nativeToolSearch) && ARTIFACTS_SUMMARY,
+    toolDiscovery,
+    sections.learning,
+    sections.browser,
+    sections.noCredits && NO_AGENT_CREDITS_GUIDANCE,
+    sections.orchestration && ORCHESTRATION_GUIDANCE,
+    sections.memory?.protocol,
+    // From here on the text varies by project or thread.
+    sections.chores && CHORE_THREAD_GUIDANCE,
+    sections.inAppChat && IN_APP_CHAT_GUIDANCE,
+    sections.chatApp && CHAT_APP_GUIDANCE,
+    sections.delivery && DELIVERY_POINTER,
+    sections.rules,
+    sections.memory?.index,
+    goalState,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
+
+/**
+ * A chat's guidance without what reaches a running session on its own (the goal, the person's rules, the memory
+ * index), to tell whether its standing instructions changed.
+ */
+export const standingGuidance = (sections: GuidanceSections): string =>
+  sessionGuidance({
+    ...sections,
+    goal: null,
+    rules: undefined,
+    ...(sections.memory ? { memory: { ...sections.memory, index: '' } } : {}),
+  })
 
 /**
  * A helper's prompt opens with this text, byte for byte the same for every helper on every host, so the provider's

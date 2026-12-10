@@ -39,16 +39,37 @@ export function userEvent(text: string, attachments: Attachment[], from?: Messag
   return { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(from ? { from } : {}) }
 }
 
+type UserContent = SDKUserMessage['message']['content']
+
+/** A message's content with its attachments read in; one that can no longer be read is named rather than lost. */
+async function withAttachments(text: string, attachments: Attachment[]): Promise<UserContent> {
+  try {
+    const [prompt, blocks] = await Promise.all([attachmentPrompt(text, attachments), nativeBlocks(attachments)])
+    return [{ type: 'text', text: prompt }, ...blocks]
+  } catch (error) {
+    return `${text}\n\n(The attached files could not be read: ${error instanceof Error ? error.message : String(error)})`
+  }
+}
+
 /** Push-based async iterable used as the SDK's streaming input. */
 export class InputQueue implements AsyncIterable<SDKUserMessage> {
   private items: SDKUserMessage[] = []
   private waiter: ((r: IteratorResult<SDKUserMessage>) => void) | null = null
   private closed = false
+  /** Messages whose attachments are still being read; later pushes and `close` wait for them, so order holds. */
+  private reading: Promise<void> | null = null
 
   push(text: string, attachments: Attachment[] = []): void {
-    const content: SDKUserMessage['message']['content'] = attachments.length
-      ? [{ type: 'text', text: attachmentPrompt(text, attachments) }, ...nativeBlocks(attachments)]
-      : text
+    if (!attachments.length && !this.reading) return this.deliver(text)
+    const content = attachments.length ? withAttachments(text, attachments) : Promise.resolve(text)
+    const tail = (this.reading ?? Promise.resolve()).then(async () => this.deliver(await content))
+    this.reading = tail
+    void tail.then(() => {
+      if (this.reading === tail) this.reading = null
+    })
+  }
+
+  private deliver(content: UserContent): void {
     const msg: SDKUserMessage = { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
     if (this.waiter) {
       const w = this.waiter
@@ -58,6 +79,10 @@ export class InputQueue implements AsyncIterable<SDKUserMessage> {
   }
 
   close(): void {
+    if (this.reading) {
+      void this.reading.then(() => this.close())
+      return
+    }
     this.closed = true
     this.waiter?.({ value: undefined, done: true })
     this.waiter = null

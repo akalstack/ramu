@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { reconcileSkillLinks } from '../src/memory/skillLinks'
+import { excludeSkillLinks, reconcileSkillLinks } from '../src/memory/skillLinks'
 
 let base: string, root: string, source: string, cwd: string, dir: string
 const warn = vi.fn()
@@ -143,7 +143,7 @@ it('does not write through a skills folder that is itself a link', () => {
   expect(readdirSync(shared)).toEqual([])
 })
 
-it('excludes the links through .git/info/exclude in a repository, once, without touching tracked files', () => {
+it('excludes the links through .git/info/exclude in a repository, once, without touching tracked files', async () => {
   git('init', '-q')
   writeFileSync(join(cwd, 'README.md'), 'x')
   git('add', 'README.md')
@@ -152,26 +152,31 @@ it('excludes the links through .git/info/exclude in a repository, once, without 
   reconcile()
   skill('ramu-beta')
   reconcile()
+  // Two chats linking the same folder at once still add the entry once.
+  await Promise.all([excludeSkillLinks({ dir, cwd }), excludeSkillLinks({ dir, cwd })])
+  await excludeSkillLinks({ dir, cwd })
   const exclude = readFileSync(join(cwd, '.git', 'info', 'exclude'), 'utf8')
   expect(exclude.split('\n').filter((line) => line === '/.cursor/skills/ramu-*')).toHaveLength(1)
   expect(existsSync(join(cwd, '.gitignore'))).toBe(false)
   expect(execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' })).toBe('')
 })
 
-it('anchors the exclude entry at the repository root when the thread runs in a subfolder', () => {
+it('anchors the exclude entry at the repository root when the thread runs in a subfolder', async () => {
   git('init', '-q')
   cwd = join(cwd, 'packages', 'app')
   mkdirSync(cwd, { recursive: true })
   dir = join(cwd, '.cursor', 'skills')
   skill('ramu-alpha')
   reconcile()
+  await excludeSkillLinks({ dir, cwd })
   const exclude = readFileSync(join(base, 'project', '.git', 'info', 'exclude'), 'utf8')
   expect(exclude).toContain('/packages/app/.cursor/skills/ramu-*\n')
   expect(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd, encoding: 'utf8' })).toBe('')
 })
 
-it('works outside a git repository', () => {
+it('works outside a git repository', async () => {
   skill('ramu-alpha')
   expect(reconcile().created).toHaveLength(1)
+  await excludeSkillLinks({ dir, cwd })
   expect(existsSync(join(cwd, '.git'))).toBe(false)
 })

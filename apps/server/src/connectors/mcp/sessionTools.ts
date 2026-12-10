@@ -74,6 +74,8 @@ export interface ExternalSessionSource {
   projectId: string | null
   role: ExternalMcpSession['role']
   externalToolsAllowed: boolean
+  /** The chat app the thread answers, and whether its messages are the app owner's own. */
+  chatApp?: ExternalMcpSession['chatApp']
   /** The chat's own narrowing of the connections it may use; undefined inherits project policy. */
   connectionIds?: string[]
 }
@@ -81,15 +83,16 @@ export interface ExternalSessionSource {
 /** Whether a launch for this provider and project has any connection worth offering. Contacts nothing. */
 export function hasExternalConnections(service: McpConnectorService, source: ExternalSessionSource) {
   if (source.role === 'restricted' || !source.externalToolsAllowed) return false
-  return service.policy
-    .snapshot()
-    .connections.some(
-      (connection) =>
-        connection.enabled &&
-        connection.providers.includes(source.provider) &&
-        (source.connectionIds === undefined || source.connectionIds.includes(connection.id)) &&
-        connectionApplies(connection, source.projectId),
-    )
+  return service.policy.snapshot().connections.some(
+    (connection) =>
+      connection.enabled &&
+      connection.providers.includes(source.provider) &&
+      (source.connectionIds === undefined || source.connectionIds.includes(connection.id)) &&
+      connectionApplies(connection, {
+        projectId: source.projectId,
+        ...(source.chatApp ? { chatApp: source.chatApp } : {}),
+      }),
+  )
 }
 
 const IDLE_MS = 10 * 60_000
@@ -138,6 +141,7 @@ export class ExternalSessionTools {
       projectId: source.projectId,
       role: source.role,
       externalToolsAllowed: source.externalToolsAllowed,
+      ...(source.chatApp ? { chatApp: source.chatApp } : {}),
       ...(source.connectionIds ? { connectionIds: source.connectionIds } : {}),
     }
   }
@@ -151,6 +155,7 @@ export class ExternalSessionTools {
       source.projectId,
       source.role,
       source.connectionIds ?? null,
+      source.chatApp ?? null,
     ])
   }
 

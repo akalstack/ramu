@@ -14,7 +14,6 @@ export interface AcpTerminalService {
     cwd: string,
     command: string,
     startedBy?: 'helper',
-    agent?: boolean,
   ): BackgroundTerminalInfo
   inspectBackground(taskId: string, id: string): BackgroundTerminalInfo & { output: string }
   stopBackground(taskId: string, id: string, force?: boolean): BackgroundTerminalInfo
@@ -123,7 +122,7 @@ export class AcpTerminalHost {
           { taskId: this.scope.taskId, sessionId: this.scope.sessionId, command },
           !!heavy && !!heavyCommand(command, heavy.projectCommands(this.scope.cwd)),
           signal,
-          () => this.service.launchBackground(this.scope.taskId, this.scope.repoId, cwd, command, undefined, true),
+          () => this.service.launchBackground(this.scope.taskId, this.scope.repoId, cwd, command),
         )
         this.owned.set(info.id, (this.owned.get(info.id) ?? 0) + 1)
         return { terminalId: info.id }

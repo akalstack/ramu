@@ -36,6 +36,8 @@ export interface Services {
   hostBrowser?: import('../browser/hostBrowser').HostBrowser
   browser?: import('../browser/desktopBroker').DesktopBrowserBroker
   getMcpConnector?: () => import('../connectors/mcp/service').McpConnectorService
+  /** The chat app a thread answers and whether it answers the owner, which decides the MCP servers it gets. */
+  threadChatApp?: (taskId: string) => { id: string; owner: boolean } | null
   /** Ramu's built-in connectors: Jira, Linear, Google and Microsoft, with their keys and sign-ins. */
   connectors?: import('../connectors/service').ConnectorService
   /** Work, personal and client identities, and which one each project acts as. */
@@ -90,6 +92,12 @@ export interface Services {
   ship?: import('../background/ship').ShipService
   /** Chat apps linked to this host, each conversation with a thread of its own. */
   channels?: import('../connectors/channels/service').ChannelService
+  /** The person's chats with Ramu inside the app (Chat in Ramu). */
+  inAppChat?: import('../connectors/channels/inAppChat').InAppChat
+  /** Clear chat and `/clear`. */
+  threadClear?: import('../background/threadClear').ThreadClear
+  /** Clears old tool details and old chat messages in the cleanup sweep. */
+  historyTrim?: import('../agent/historyTrim').HistoryTrim
   livePullRequests?: import('../background/livePullRequests').LivePullRequests
   pullRequestIndex?: import('../background/pullRequestIndex').PullRequestIndex
   /** What a thread's lifecycle state needs from Git and its transcript: checks seen passing, work on the remote. */

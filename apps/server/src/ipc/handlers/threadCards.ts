@@ -143,6 +143,16 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id.optional()]),
       run: (threadId: string, followerTaskId?: string) => ramuThreads().unfollow(threadId, followerTaskId),
     },
+    // The person takes over a thread another thread started: it no longer reports there.
+    'threads.stopReporting': {
+      args: z.tuple([id]),
+      run: (threadId: string) => ramuThreads().stopReporting(threadId),
+    },
+    // Follow in chat: a chat or another thread takes this thread's reports too.
+    'threads.follow': {
+      args: z.tuple([id, id]),
+      run: (threadId: string, followerTaskId: string) => ramuThreads().followThread(threadId, followerTaskId),
+    },
     // The person cancels a follow-up a thread waits on.
     'threads.cancelFollowUp': {
       args: z.tuple([z.string().uuid()]),

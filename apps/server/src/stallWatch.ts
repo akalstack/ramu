@@ -1,44 +1,134 @@
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
+import { NOTICEABLE_PAUSE_MS as PAUSE_MS, type ServiceResponsiveness } from '@ramu/shared/resources'
+
+/** From this long a window may show "Reconnecting…", so the pause is logged in seconds as such. */
+const LONG_PAUSE_MS = 5000
+/** How often the loop's delay is read, and how many readings (about a minute) the summary covers. */
+const EVERY_MS = 3000
+const WINDOW = 20
+/** How finely the loop's delay is measured: finer wakes the process more often for little more to see. */
+const RESOLUTION_MS = 20
+
+/** One interval of the main loop: how late it ran, in milliseconds, and the share of the time it was busy. */
+export type LoopSample = ServiceResponsiveness
+
+/** Reads the loop over the interval since the last reading; null when it saw nothing. */
+export type LoopMonitor = { read(): LoopSample | null; stop(): void }
+
+/** The loop's delay from `perf_hooks`, read and reset each interval, beside its utilization over the same interval. */
+function nodeMonitor(resolutionMs: number): LoopMonitor {
+  const delay = monitorEventLoopDelay({ resolution: resolutionMs })
+  delay.enable()
+  let last = performance.eventLoopUtilization()
+  return {
+    read() {
+      const busy = performance.eventLoopUtilization(last)
+      last = performance.eventLoopUtilization()
+      if (!delay.count) return null
+      const sample = {
+        p50Ms: delay.percentile(50) / 1e6,
+        p99Ms: delay.percentile(99) / 1e6,
+        maxMs: delay.max / 1e6,
+        utilization: busy.utilization,
+      }
+      delay.reset()
+      return sample
+    },
+    stop: () => delay.disable(),
+  }
+}
+
 /**
- * Notes each pause of this process long enough for a connected window to notice, with the calls that were running, so
- * a window that showed "Reconnecting…" can be traced to what held the service.
+ * The last readings of the loop, summed up for Resources. Intervals' histograms cannot be merged once read, so the
+ * p50 is the median of the intervals' medians and the p99 the worst interval's, which can overstate but never hides a
+ * slow minute.
  */
-export function watchStalls(
-  running: () => string[],
+export class LoopWindow {
+  private samples: LoopSample[] = []
+
+  constructor(private readonly size = WINDOW) {}
+
+  add(sample: LoopSample): void {
+    this.samples.push(sample)
+    if (this.samples.length > this.size) this.samples.shift()
+  }
+
+  summary(): ServiceResponsiveness | null {
+    if (!this.samples.length) return null
+    const medians = this.samples.map((sample) => sample.p50Ms).sort((a, b) => a - b)
+    const round = (ms: number) => Math.round(ms * 10) / 10
+    return {
+      p50Ms: round(medians[Math.floor((medians.length - 1) / 2)]!),
+      p99Ms: round(Math.max(...this.samples.map((sample) => sample.p99Ms))),
+      maxMs: round(Math.max(...this.samples.map((sample) => sample.maxMs))),
+      utilization:
+        Math.round((this.samples.reduce((sum, sample) => sum + sample.utilization, 0) / this.samples.length) * 100) /
+        100,
+    }
+  }
+}
+
+/**
+ * Measures how promptly the service answers: reads the main loop's delay every few seconds, keeps about a minute of
+ * readings for Resources, and logs each pause long enough for a window to notice with the calls that were running and
+ * the slow ones that had just ended, so a window that waited can be traced to what held the service.
+ */
+export function watchResponsiveness(
+  calls: Pick<RunningCalls, 'list' | 'endedSince'>,
   log: (message: string) => void,
   {
     now = Date.now,
-    // Every 5 s, not every second: a pause is what exceeds the interval, so it still notices 5 s stalls while letting
-    // the system coalesce this wake-up with others instead of waking the process once a second.
-    everyMs = 5000,
-    thresholdMs = 5000,
-  }: { now?: () => number; everyMs?: number; thresholdMs?: number } = {},
-) {
+    everyMs = EVERY_MS,
+    monitor = nodeMonitor(RESOLUTION_MS),
+  }: { now?: () => number; everyMs?: number; monitor?: LoopMonitor } = {},
+): { summary(): ServiceResponsiveness | null; stop(): void } {
+  const window = new LoopWindow()
   let last = now()
   const timer = setInterval(() => {
-    const at = now()
-    const paused = at - last - everyMs
-    last = at
-    if (paused < thresholdMs) return
-    const calls = running()
+    const since = last
+    last = now()
+    const sample = monitor.read()
+    if (!sample) return
+    window.add(sample)
+    if (sample.maxMs < PAUSE_MS) return
+    const running = calls.list()
+    const ended = calls.endedSince(since)
+    const pause =
+      sample.maxMs >= LONG_PAUSE_MS ? `${(sample.maxMs / 1000).toFixed(1)} s` : `${Math.round(sample.maxMs)} ms`
     log(
-      `The service paused for ${(paused / 1000).toFixed(1)} s. Calls running: ${calls.length ? calls.join(', ') : 'none'}.`,
+      `The service paused for ${pause}. Calls running: ${running.length ? running.join(', ') : 'none'}.` +
+        (ended.length ? ` Slow calls that ended: ${ended.join(', ')}.` : ''),
     )
   }, everyMs)
   timer.unref()
-  return () => clearInterval(timer)
+  return {
+    summary: () => window.summary(),
+    stop: () => {
+      clearInterval(timer)
+      monitor.stop()
+    },
+  }
 }
 
-/** Calls in progress, oldest first, by method and how long each has run. */
+/** Calls in progress, oldest first, by method and how long each has run, and the slow ones that ended lately. */
 export class RunningCalls {
   private readonly calls = new Map<number, { method: string; at: number }>()
+  private ended: { method: string; ms: number; at: number }[] = []
   private next = 0
 
   constructor(private readonly now: () => number = Date.now) {}
 
   start(method: string): () => void {
     const id = this.next++
-    this.calls.set(id, { method: method.slice(0, 100), at: this.now() })
-    return () => this.calls.delete(id)
+    const call = { method: method.slice(0, 100), at: this.now() }
+    this.calls.set(id, call)
+    return () => {
+      if (!this.calls.delete(id)) return
+      const at = this.now()
+      if (at - call.at < PAUSE_MS) return
+      this.ended.push({ method: call.method, ms: at - call.at, at })
+      if (this.ended.length > 10) this.ended.shift()
+    }
   }
 
   list(limit = 10): string[] {
@@ -46,5 +136,10 @@ export class RunningCalls {
     return [...this.calls.values()]
       .slice(0, limit)
       .map((call) => `${call.method} (${((at - call.at) / 1000).toFixed(1)} s)`)
+  }
+
+  /** Calls that took long enough to be a pause and ended after `at`. */
+  endedSince(at: number): string[] {
+    return this.ended.filter((call) => call.at >= at).map((call) => `${call.method} (${(call.ms / 1000).toFixed(1)} s)`)
   }
 }

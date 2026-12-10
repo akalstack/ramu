@@ -13,6 +13,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { NATIVE_TOOL_DISCOVERY_INSTRUCTIONS, TOOL_DISCOVERY_INSTRUCTIONS } from '../src/intelligence'
 import { QUESTION_INPUT_GUIDANCE } from '@ramu/shared/chat/questions'
 import { NO_AGENT_CREDITS_GUIDANCE } from '@ramu/shared/workspace/agentCredits'
+import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from '../src/agent/threadGuide'
 
 it.each(['async', 'blocking'] as const)('explains free-text-only questions with %s questions enabled', (questions) => {
   const sections: GuidanceSections = {
@@ -104,8 +105,8 @@ it('serves a guide on demand, listed even when other tools are deferred, and onl
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
   registerToolGuides(registry.server, { artifacts: 'The artifact guide', computer: 'The computer guide' })
   const listed = registry.search('tool_guide')[0]!
-  expect(listed.description).toContain('artifacts, computer')
-  expect(listed.description).not.toContain('browser')
+  // One description for every session, so it stays in the provider's prompt cache.
+  expect(listed.description).toContain('artifacts, browser, computer, test-device, threads, resources, delivery')
   const extra = {}
   expect(await registry.invoke('tool_guide', { topic: 'artifacts' }, extra)).toEqual({
     content: [{ type: 'text', text: 'The artifact guide' }],
@@ -140,16 +141,19 @@ it('tells a managing thread how to start, follow and hand off threads, with repo
   const managing = sessionGuidance({ ...base, orchestration: true })
   for (const text of [
     'thread_start',
-    'reportBack false',
     'follow_up',
     'thread_message',
     'thread_deliver',
-    'storage_free',
-    // A model named with @ runs that work in a thread on it.
+    'tool_guide with topic "threads"',
+    'tool_guide with topic "resources"',
+    // A model named with @ sends the agent to the guide on running work on it.
     '@opus',
   ])
     expect(managing).toContain(text)
-  expect(sessionGuidance(base)).not.toContain('reportBack false')
+  for (const text of ['reportBack false', 'follow_up', 'thread_message', 'thread_deliver', '@opus'])
+    expect(THREADS_GUIDE).toContain(text)
+  expect(RESOURCES_TOOL_GUIDE).toContain('storage_free')
+  expect(sessionGuidance(base)).not.toContain('topic "threads"')
   expect(sessionGuidance({ ...base, chores: true })).toContain('This thread has no project')
 })
 
@@ -181,7 +185,7 @@ it('has threads end delivered work with thread_done, and archive other threads o
   expect(sessionGuidance({ ...base, done: false })).not.toContain('thread_done')
   const managing = sessionGuidance({ ...base, orchestration: true })
   expect(managing).toContain('call thread_done as your last step')
-  expect(managing).toContain('use thread_archive only when they ask')
+  expect(managing).toContain('use thread_archive only when the person asks')
 })
 
 it('tells a thread that pushing its own branch is not delivering it, where work lands through Deliver', () => {

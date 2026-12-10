@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
 import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
+import { keepBodiesApart } from './agent/eventBodies'
 
 /**
  * `PRAGMA user_version` of a 2.0 profile: 2000 plus the migrations below it has run. 1.x stamped 36 to 44, so a number
@@ -57,6 +58,40 @@ CREATE INDEX IF NOT EXISTS chat_follow_ups_task ON chat_follow_ups(task_id);`
 /** When a topic's first message was started, so it is made once. */
 const TOPIC_WELCOMED = `ALTER TABLE ramu_topics ADD COLUMN welcomed_at INTEGER;`
 const INTERRUPTED_TURNS = `CREATE TABLE IF NOT EXISTS agent_interrupted_turns (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, at INTEGER NOT NULL);`
+
+/**
+ * One row per finished turn (a `result` event), so the cost report and activity read a small indexed table instead of
+ * parsing every transcript. Triggers keep it in step with every write to the events, whoever makes it. The provider,
+ * model and login are the thread's when the turn was saved, where the result does not name them. `cost` is what the
+ * provider reported; `running_total` marks a cost that is the process's running total (Claude results saved before
+ * `turnCost`, and Antigravity's), from which a reader takes each turn's share.
+ */
+const turnCostsOf = (events: string) => `SELECT e.session_id, e.seq, json_extract(e.event, '$.at'), s.provider,
+    COALESCE(json_extract(e.event, '$.model'), json_extract(s.settings, '$.model'), ''),
+    COALESCE(json_extract(e.event, '$.accountId'), json_extract(s.settings, '$.accountId'), 'default'),
+    json_extract(e.event, '$.tokens.input'), json_extract(e.event, '$.tokens.output'),
+    json_extract(e.event, '$.tokens.cacheRead'), json_extract(e.event, '$.tokens.cacheWrite'),
+    json_extract(e.event, '$.costUsd'),
+    s.provider IN ('claude-code', 'antigravity') AND json_extract(e.event, '$.turnCost') IS NULL
+  FROM ${events} JOIN agent_sessions s ON s.id = e.session_id WHERE json_extract(e.event, '$.kind') = 'result'`
+const NEW_EVENT = '(SELECT new.session_id AS session_id, new.seq AS seq, new.event AS event) e'
+const TURN_COSTS = `CREATE TABLE IF NOT EXISTS turn_costs (
+    session_id TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER, provider TEXT NOT NULL, model TEXT NOT NULL,
+    account_id TEXT NOT NULL, input INTEGER, output INTEGER, cache_read INTEGER, cache_write INTEGER, cost REAL,
+    running_total INTEGER NOT NULL, PRIMARY KEY (session_id, seq)
+  ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS turn_costs_by_time ON turn_costs(at);
+CREATE TRIGGER IF NOT EXISTS turn_costs_insert AFTER INSERT ON agent_events
+  WHEN json_extract(new.event, '$.kind') = 'result' BEGIN
+    INSERT OR REPLACE INTO turn_costs ${turnCostsOf(NEW_EVENT)};
+  END;
+CREATE TRIGGER IF NOT EXISTS turn_costs_delete AFTER DELETE ON agent_events BEGIN
+    DELETE FROM turn_costs WHERE session_id = old.session_id AND seq = old.seq;
+  END;
+CREATE TRIGGER IF NOT EXISTS turn_costs_update AFTER UPDATE OF session_id, seq, event ON agent_events BEGIN
+    DELETE FROM turn_costs WHERE session_id = old.session_id AND seq = old.seq;
+    INSERT OR REPLACE INTO turn_costs ${turnCostsOf(NEW_EVENT)};
+  END;`
 
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
@@ -117,6 +152,13 @@ const MIGRATIONS: Migration[] = [
     )
     keepConnectors(db)
   },
+  // Finished turns in a table of their own, filled from every result saved so far, so the cost report and activity
+  // stop parsing every transcript.
+  (db) => db.exec(`${TURN_COSTS}\nINSERT OR IGNORE INTO turn_costs ${turnCostsOf('agent_events e')};`),
+  // Nothing to change in the file: from this version a tool's large event row keeps only a short form, its whole event
+  // kept beside the profile (`agent/eventBodies.ts`). The version stops an older Ramu, which would show the short forms
+  // as they are, from opening it.
+  () => {},
 ]
 
 /**
@@ -509,14 +551,23 @@ CREATE TRIGGER session_search_update AFTER UPDATE ON agent_events BEGIN
     INSERT INTO session_search_fts(rowid, session_id, seq, text) SELECT id, session_id, seq, text FROM session_search_messages WHERE id=new.rowid AND text IS NOT NULL;
   END;
 
+${TURN_COSTS}
+
 INSERT INTO projects (id, name, created_at) VALUES ('no-project', 'No project', 0);
 `
 
 export type Db = DatabaseSync
 
 export function openDb(path: string, migrations: Migration[] = MIGRATIONS): Db {
+  const db = openSchema(path, migrations)
+  keepBodiesApart(db, path)
+  return db
+}
+
+function openSchema(path: string, migrations: Migration[]): Db {
   const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;')
+  // In WAL a commit then waits for no flush to disk: a power loss can drop the last commits, never corrupt the file.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = OFF;')
   const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
   const latest = BASELINE + migrations.length
   const refuse = (message: string) => {

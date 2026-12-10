@@ -4,8 +4,9 @@ import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
-import { describeTiming } from '@ramu/shared/timingWords'
+import { describeTiming, english } from '@ramu/shared/timingWords'
 import { asTiming, untimedRule } from '@ramu/shared/routineTriggers'
+import { waitDay, waitDeadline, waitDeadlineProblem, waitLabel } from '@ramu/shared/routineWaits'
 import { markReadOnly } from '../agent/readOnlyThreads'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { threadCandidate } from './threadCandidate'
@@ -169,6 +170,21 @@ export const routineSchema = z.object({
     })
     .optional(),
   standbyHostId: z.string().min(1).max(100).nullable().optional(),
+  once: z
+    .boolean()
+    .optional()
+    .describe(
+      'true for a one-shot wait on an event rule: the first matching event or the deadline, whichever comes first, runs it once in the thread that asked, and then it deletes itself.',
+    ),
+  by: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe(
+      'With once: the deadline, an ISO time with an offset or a span such as "in 3 days" (7 days when left out, 90 at most).',
+    ),
 })
 
 /**
@@ -374,6 +390,32 @@ interface RunPrompt {
   title: string
   coalesceKey: string | null
   queuedAt: number
+  /** Set on a wait's run: `day` is the deadline when that came first, and absent when the event did. */
+  wait?: { day?: string }
+}
+/**
+ * What a wait's run says in its thread: which came first, the event or the deadline, and a line for the person in the
+ * words the agent gave (its message), with the routine's own prompt after.
+ */
+function waitPrompt(s: Routine, day: string | null): string {
+  const lead = day
+    ? `The wait "${s.name}" is over: ${day} came and it has not happened. Tell the person in one short line, such as "Friday came and the PR hasn't merged".`
+    : `The wait "${s.name}" is over: it happened. Tell the person in one short line, such as "${s.message ?? 'The PR merged'}".`
+  if (!s.prompt) return lead
+  return day
+    ? `${lead}\n\nWhat the wait was to do once it happened, for reference: ${s.prompt}`
+    : `${lead}\n\n${s.prompt}`
+}
+/** The card a run's message shows in its thread: a wait says which came first. */
+function runCard(
+  s: Routine,
+  queued: RunPrompt | null,
+  title: string,
+): { title: string; values: Record<string, string> } {
+  if (!queued?.wait) return { title, values: { 0: s.name } }
+  return queued.wait.day
+    ? { title: 'Not by {1}: {0}', values: { 0: s.name, 1: queued.wait.day } }
+    : { title: 'It happened: {0}', values: { 0: s.name } }
 }
 interface StoredDelivery extends WebhookDelivery {
   replayKey: string | null
@@ -495,9 +537,19 @@ export class RoutineService {
    * still goes ahead when it has a prompt, and the message goes out even when that run fails.
    */
   remind: (routine: Routine, reminder: { occurrence: number; headsUp: number | null }) => void = () => {}
+  /**
+   * A wait ended where the person should see it in **Needs you**: its deadline came first (`day`), or its event came
+   * and there is no thread to tell. The routine is deleted right after, so there is nothing to mark done or snooze.
+   */
+  waitEnded: (routine: Routine, ended: { day: string | null }) => void = () => {}
 
   /** The next moment something is due: a time, or a heads-up or snoozed message before it. */
-  private nextDue(s: Pick<RoutineInput, 'rule' | 'timezone'> & { snoozedUntil?: number }, after: number) {
+  private nextDue(
+    s: Pick<RoutineInput, 'rule' | 'timezone' | 'once' | 'by'> & { snoozedUntil?: number },
+    after: number,
+  ) {
+    // A wait is due at its deadline even once that has passed (it was paused, or the host was off), so it still ends.
+    if (s.once && s.by) return Date.parse(s.by)
     const due =
       s.rule.kind === 'timing'
         ? (nextTimingEvent(s.rule, s.timezone, after, this.holiday)?.at ?? null)
@@ -560,7 +612,11 @@ export class RoutineService {
         : previewOccurrences(s.rule, s.timezone, now, 3)
     return {
       ...s,
-      ...(s.rule.kind === 'timing' ? { timing: describeTiming(s.rule) } : {}),
+      ...(s.rule.kind === 'timing'
+        ? { timing: describeTiming(s.rule) }
+        : s.once
+          ? { timing: waitLabel(s, english, 'en-US', now) }
+          : {}),
       nextTimes: times.map((at) => DateTime.fromMillis(at, { zone: s.timezone }).toFormat('ccc d LLL yyyy HH:mm')),
       spent: this.spent(s, now),
     }
@@ -786,17 +842,35 @@ export class RoutineService {
       (run) => run,
     )
   }
-  private validate(input: RoutineInput): RoutineInput {
+  private validate(input: RoutineInput, now = Date.now()): RoutineInput {
     const { steps, ...parsed } = routineSchema.parse(input)
     // An empty list is dropped, so a routine without steps stores the same data as one that never had them.
     const value: RoutineInput = { ...parsed, name: cleanLabel(parsed.name), ...(steps?.length ? { steps } : {}) }
     if (!value.name) throw new Error("A routine's name can't be empty.")
-    if (!value.prompt && !value.message) throw new Error('Give a routine a prompt, a message for the person, or both.')
-    if (!value.prompt && (value.steps?.length || value.targetTaskId))
+    // A wait that tells a thread needs nothing more: Ramu writes its run's message.
+    const waitTellsThread = Boolean(value.once && value.targetTaskId)
+    if (!value.prompt && !value.message && !waitTellsThread)
+      throw new Error('Give a routine a prompt, a message for the person, or both.')
+    if (!value.prompt && (value.steps?.length || (value.targetTaskId && !waitTellsThread)))
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
     if (!value.readOnly) delete value.readOnly
     if (!value.alsoOn?.length) delete value.alsoOn
+    if (value.once) {
+      if (!untimedRule(value.rule))
+        throw new Error(
+          'A wait starts on an event: use a webhook, forge or connector rule. For a set time, use a timing rule.',
+        )
+      if (value.steps?.length) throw new Error('A wait runs once, without steps.')
+      const at = waitDeadline(value.by, now)
+      if (at === null) throw new Error('Give by as an ISO time with an offset, or as a span such as "in 3 days".')
+      // Stored as a time, so a span such as "in 3 days" does not move on each edit.
+      value.by = DateTime.fromMillis(at, { zone: value.timezone }).toISO()!
+    } else {
+      if (value.by) throw new Error('by is the deadline of a wait: set once to true with it.')
+      delete value.once
+      delete value.by
+    }
     const events = [value.rule, ...(value.alsoOn ?? [])].flatMap((rule) => (rule.kind === 'forge' ? [rule.event] : []))
     if (new Set(events).size !== events.length) throw new Error('Each event can start a routine once.')
     if (value.alsoOn?.length && value.projectId === NO_PROJECT)
@@ -816,8 +890,13 @@ export class RoutineService {
     return value
   }
   save(input: RoutineInput, id?: string, now = Date.now()): Routine {
-    const value = this.validate(input),
+    const value = this.validate(input, now),
       old = id ? this.get(id) : null
+    // An edit that keeps a wait's deadline keeps it, even once it is close; a new deadline must be ahead and in range.
+    if (value.once && value.by !== old?.by) {
+      const problem = waitDeadlineProblem(Date.parse(value.by!), now)
+      if (problem) throw new Error(problem)
+    }
     const at = this.nextDue(value, now)
     const webhook = value.rule.kind === 'webhook'
     if (at === null && !untimedRule(value.rule)) throw new Error('Choose a future execution time')
@@ -930,15 +1009,19 @@ export class RoutineService {
     if (!decision.reuse && s.targetTaskId) throw new Error('The thread this routine sends to was deleted.')
     return decision.reuse ? decision.taskId : null
   }
-  private async sendIntoThread(run: RoutineRun, s: Routine, taskId: string, prompt: string): Promise<void> {
+  private async sendIntoThread(
+    run: RoutineRun,
+    taskId: string,
+    prompt: string,
+    card: { title: string; values: Record<string, string> },
+  ): Promise<void> {
     if (!this.threadExists(taskId)) throw new Error('The thread this routine sends to was deleted.')
     const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
     if (!session) throw new Error('The thread this routine sends to has no agent yet.')
     this.db.prepare('UPDATE routine_runs SET task_id=? WHERE id=?').run(taskId, run.id)
     await this.agents.submit(session.id, prompt, 'queue', [], undefined, true, {
       kind: 'ramu',
-      title: 'Scheduled message: {0}',
-      values: { 0: s.name },
+      ...card,
       detail: clipText(prompt, 20_000),
     })
     this.db
@@ -1238,6 +1321,14 @@ export class RoutineService {
     /** Which of the routine's triggers this came from; its main rule unless an `alsoOn` event. */
     rule: RoutineRule = routine.rule,
   ): WebhookDelivery {
+    // A wait runs on its first event only; several can arrive in one look, before the caller's copy is stale.
+    const current = routine.once ? this.find(routine.id) : null
+    if (routine.once && current?.state !== 'active') {
+      const ended = { ...base, outcome: 'paused' as const, detail: 'The wait already ended.' }
+      if (current) return this.record(ended)
+      const { replayKey: _replayKey, ...shown } = ended
+      return shown
+    }
     // A new issue or pull request arrives once, so only webhook requests have a subject to fold together.
     const coalesceKey = rule.kind === 'webhook' && rule.coalesceKey ? renderKey(rule.coalesceKey, request) : null
     const coalesceSeconds = rule.kind === 'webhook' ? rule.coalesceSeconds : 0
@@ -1251,7 +1342,7 @@ export class RoutineService {
           : 'webhook'
     const prompt: RunPrompt = {
       prompt: webhookPrompt(
-        routine.prompt,
+        routine.once ? waitPrompt(routine, null) : routine.prompt,
         base.summary,
         requestExcerpt,
         DateTime.fromMillis(base.receivedAt, { zone: routine.timezone }).toFormat('LLL d HH:mm'),
@@ -1260,6 +1351,7 @@ export class RoutineService {
       title: clipText(`${routine.name} · ${base.summary}`, 200),
       coalesceKey,
       queuedAt: now,
+      ...(routine.once ? { wait: {} } : {}),
     }
     const waiting = this.db
       .prepare(
@@ -1299,6 +1391,9 @@ export class RoutineService {
       triggerKey(runId),
       rule.kind === 'forge' || rule.kind === 'connector' ? rule.event : rule.kind,
     )
+    // The event came first: the wait takes no more events and its deadline no longer applies.
+    if (routine.once)
+      this.db.prepare("UPDATE routines SET state='completed', next_run_at=NULL WHERE id=?").run(routine.id)
     const delivery = this.record({ ...base, outcome, detail: null, runId })
     void this.tick()
     return delivery
@@ -1455,7 +1550,7 @@ export class RoutineService {
     )
   }
   runNow(id: string): RoutineRun {
-    this.get(id)
+    if (this.get(id).once) throw new Error('A wait runs on its event or at its deadline. Cancel it instead.')
     if (
       this.db
         .prepare(
@@ -1678,6 +1773,27 @@ export class RoutineService {
   private outcome(run: RoutineRun): { status: RoutineRun['status']; error: string | null } {
     return threadOutcome(this.db, this.agents, run.sessionId!)
   }
+  /**
+   * A wait's deadline came before its event: one run says so in its thread (or a new one), and the person sees it in
+   * **Needs you**. Queuing the same deadline again after a crash finds the run already there.
+   */
+  private deadlineReached(s: Routine, deadline: number, now: number): void {
+    const day = waitDay(deadline, s.timezone, 'en-US')
+    const run = this.enqueue(s.id, deadline)
+    this.workspace.setAppState(promptKey(run.id), {
+      prompt: waitPrompt(s, day),
+      title: clipText(`${s.name} · not by ${day}`, 200),
+      coalesceKey: null,
+      queuedAt: now,
+      wait: { day },
+    } satisfies RunPrompt)
+    this.workspace.setAppState(triggerKey(run.id), 'deadline')
+    this.db.prepare("UPDATE routines SET state='completed', next_run_at=NULL WHERE id=?").run(s.id)
+    try {
+      this.waitEnded(s, { day })
+    } catch {}
+    this.changed()
+  }
   async tick(now = Date.now()): Promise<void> {
     if (this.ticking || this.stopping) return
     this.ticking = true
@@ -1685,6 +1801,10 @@ export class RoutineService {
       this.pauseUnread(now)
       for (const s of this.list()) {
         if (s.state !== 'active' || s.nextRunAt === null || s.nextRunAt > now) continue
+        if (s.once) {
+          this.deadlineReached(s, s.nextRunAt, now)
+          continue
+        }
         const due = this.dueKind(s, s.nextRunAt)
         if (due) {
           // A heads-up or a snoozed message is only a message: it starts no run and costs no model call.
@@ -1745,15 +1865,24 @@ export class RoutineService {
         )
           continue
         const s = this.get(run.routineId)
-        if (s.prompt && !run.sessionId && this.atLimit(s, now)) {
+        // A wait's one run is the answer the person asked for; held at a limit, it would never end.
+        if (s.prompt && !s.once && !run.sessionId && this.atLimit(s, now)) {
           // Refused before any spend; the message, if the routine has one, already went out at its time.
           this.setRun(run.id, 'missed', 'Monthly limit reached')
           this.pauseAtLimit(s)
           continue
         }
-        if (!s.prompt) {
+        if (!s.prompt && !(s.once && s.targetTaskId)) {
           this.db.prepare("UPDATE routine_runs SET status='completed', attempts=attempts+1 WHERE id=?").run(run.id)
-          this.sendMessage(s, run.dueAt, null)
+          if (!s.once) this.sendMessage(s, run.dueAt, null)
+          else {
+            // Its deadline already told the person; an event with no thread to tell does so here.
+            if (!this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)?.wait?.day)
+              try {
+                this.waitEnded(s, { day: null })
+              } catch {}
+            this.delete(s.id)
+          }
           this.changed()
           continue
         }
@@ -1764,9 +1893,16 @@ export class RoutineService {
           const into = run.taskId ? null : this.threadFor(s, run, subject, now)
           if (into) {
             if (!this.roomFor(run, into)) continue
-            await this.sendIntoThread(run, s, into, fromWebhook?.prompt ?? s.prompt)
+            await this.sendIntoThread(
+              run,
+              into,
+              fromWebhook?.prompt ?? s.prompt,
+              runCard(s, fromWebhook, 'Scheduled message: {0}'),
+            )
             this.beginSteps(run.id, s)
             if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
+            // A wait has said what it waited for; it ends here.
+            if (s.once) this.delete(s.id)
             this.changed()
             continue
           }
@@ -1803,8 +1939,7 @@ export class RoutineService {
           // The routine's prompt opens the thread as the routine's message, not as something the person typed.
           const session = await this.agents.startReviewed(task.id, scope, prompt, settings, [], {
             kind: 'ramu',
-            title: 'Routine: {0}',
-            values: { 0: s.name },
+            ...runCard(s, fromWebhook, 'Routine: {0}'),
             detail: clipText(prompt, 20_000),
           })
           if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
@@ -1815,6 +1950,7 @@ export class RoutineService {
             .run(session.id, run.id)
           this.startPlanUse(run.id, s)
           this.beginSteps(run.id, s)
+          if (s.once) this.delete(s.id)
         } catch (error) {
           const attempts = run.attempts + 1
           this.db

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import type { AgentEvent, AgentSessionInfo, ChatGoal } from '@ramu/shared/types'
 import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
+import { automaticMessage } from '@ramu/shared/chat/turnResult'
 import { mergedNoticeText, type NoticeKind, type NoticeOrigin } from '@ramu/shared/chat/noticeRouting'
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
@@ -168,9 +169,12 @@ export class MobilePush {
       const answered = questionKey(session.id, event.requestId)
       this.settle((key) => key === answered)
     }
+    if (event.kind === 'user' && !automaticMessage(event)) this.finished.wrote(session.id)
     if (event.kind === 'state') {
-      // The thread moved on, so what was said about it is over; a question it did not wait on is not.
-      if (event.state === 'running' || event.state === 'starting') this.settle((key) => key === about)
+      // The thread moved on, so what was said about it is over; a question it did not wait on is not. Work the agent
+      // picks up by itself after it finished is the same piece of work: what was said stays, and its end adds nothing.
+      if ((event.state === 'running' || event.state === 'starting') && !this.finished.announced(session.id))
+        this.settle((key) => key === about)
       const previous = this.states.get(session.id)
       this.states.set(session.id, event.state)
       if (this.states.size > 5000) this.states.delete(this.states.keys().next().value!)

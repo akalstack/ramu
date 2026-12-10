@@ -75,7 +75,7 @@ describe('restartPlan', () => {
     executable: `${installedApp}/Contents/MacOS/Ramu`,
     daemonPath: `${installedApp}/${daemon}`,
     build: 'new',
-    version: '2.0.0-alpha.8',
+    version: '1.1.0-beta.8',
   }
 
   it('starts the newer installed app even under a service manager, whose definition names the old copy', () => {
@@ -85,7 +85,7 @@ describe('restartPlan', () => {
         entry: { executable: installed.executable, daemonPath: installed.daemonPath },
         nodeArgs: [],
         args: [],
-        version: '2.0.0-alpha.8',
+        version: '1.1.0-beta.8',
       })
   })
 
@@ -109,9 +109,9 @@ describe('restartPlan', () => {
 it('a replacement is not marked as started by launchd or systemd, and names its release', () => {
   const env = replacementEnv(
     { XPC_SERVICE_NAME: 'app.ramu.background.abc', INVOCATION_ID: 'x', RAMU_SUPERVISOR: '1', RAMU_USER_DATA: '/d' },
-    '2.0.0-alpha.8',
+    '1.1.0-beta.8',
   )
-  expect(env).toEqual({ RAMU_USER_DATA: '/d', RAMU_APP_VERSION: '2.0.0-alpha.8' })
+  expect(env).toEqual({ RAMU_USER_DATA: '/d', RAMU_APP_VERSION: '1.1.0-beta.8' })
 })
 
 it('points a LaunchAgent at the new copy so the next login starts it, and leaves a job naming other paths alone', () => {
@@ -120,12 +120,12 @@ it('points a LaunchAgent at the new copy so the next login starts it, and leaves
     executable: '/data/background-runtimes/new/Ramu.app/Contents/MacOS/Ramu',
     daemonPath: `/data/new/${daemon}`,
   }
-  const plist = `<array><string>${from.executable}</string><string>${from.daemonPath}</string></array><dict><key>RAMU_APP_VERSION</key><string>2.0.0-alpha.7</string></dict>`
-  expect(retargetLaunchAgent(plist, from, to, '2.0.0-alpha.8')).toBe(
-    `<array><string>${to.executable}</string><string>${to.daemonPath}</string></array><dict><key>RAMU_APP_VERSION</key><string>2.0.0-alpha.8</string></dict>`,
+  const plist = `<array><string>${from.executable}</string><string>${from.daemonPath}</string></array><dict><key>RAMU_APP_VERSION</key><string>1.1.0-beta.7</string></dict>`
+  expect(retargetLaunchAgent(plist, from, to, '1.1.0-beta.8')).toBe(
+    `<array><string>${to.executable}</string><string>${to.daemonPath}</string></array><dict><key>RAMU_APP_VERSION</key><string>1.1.0-beta.8</string></dict>`,
   )
   const other = '<array><string>/opt/other</string></array><key>RAMU_APP_VERSION</key><string>1</string>'
-  expect(retargetLaunchAgent(other, from, to, '2.0.0-alpha.8')).toBe(other)
+  expect(retargetLaunchAgent(other, from, to, '1.1.0-beta.8')).toBe(other)
 })
 
 describe('prepareRestart', () => {

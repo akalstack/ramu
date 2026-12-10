@@ -693,6 +693,48 @@ describe('AgentService', () => {
     svc.stopAll()
   })
 
+  it('marks a Claude sub-agent reply with its call until its task starts, and with its task after', async () => {
+    const reply = (uuid: string) =>
+      ({
+        type: 'assistant',
+        uuid,
+        parent_tool_use_id: 'spawn',
+        message: { id: uuid, content: [{ type: 'text', text: `Reply ${uuid}` }] },
+      }) as unknown as SDKMessage
+    const query: QueryFn = () => {
+      async function* run(): AsyncGenerator<SDKMessage> {
+        yield { type: 'system', subtype: 'init', session_id: 'provider-1', model: 'fake', cwd } as SDKMessage
+        yield reply('early')
+        yield reply('early-again')
+        yield {
+          type: 'system',
+          subtype: 'task_started',
+          task_id: 'helper',
+          tool_use_id: 'spawn',
+          description: 'Map auth',
+          task_type: 'local_agent',
+        } as unknown as SDKMessage
+        yield reply('late')
+        yield { type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 } as SDKMessage
+      }
+      return Object.assign(run(), { interrupt: async () => undefined }) as unknown as Query
+    }
+    const svc = new AgentService(db, () => {}, query)
+    const chat = svc.start('t', scopeOf(cwd), 'Helpers', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    await until(() => svc.events(chat.id).some((event) => event.kind === 'result'))
+    expect(
+      svc
+        .events(chat.id)
+        .filter((event) => event.kind === 'text')
+        .map((event) => [(event as { text: string }).text, event.agentId]),
+    ).toEqual([
+      ['Reply early', 'spawn'],
+      ['Reply early-again', 'spawn'],
+      ['Reply late', 'helper'],
+    ])
+    svc.stopAll()
+  })
+
   it('streams Claude text before completion and replaces partial rows with durable final IDs for main and helper messages', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => {
@@ -894,10 +936,24 @@ describe('AgentService', () => {
     expect(svc.context(chat.id)!.lastRequestAt).toBeGreaterThanOrEqual(before)
     const reading = svc.context(chat.id)
     svc.stopAll()
-    // After a host restart the idle thread still has its reading, so the composer can offer Compact before a new turn.
+    // After a host restart the idle thread still has its reading, with the size and cache lifetime it had.
     const restarted = new AgentService(db, () => {}, query)
     expect(restarted.context(chat.id)).toEqual(reading)
     restarted.stopAll()
+  })
+
+  it('counts the 1-hour prompt cache for a thread that waits on others before a reply reports a lifetime', async () => {
+    const base = fakeQuery([])
+    const query: QueryFn = (args) =>
+      Object.assign(base(args), {
+        getContextUsage: async () => ({ totalTokens: 240_000, maxTokens: 1_000_000, percentage: 24 }),
+      }) as unknown as Query
+    const svc = new AgentService(db, () => {}, query)
+    svc.waitsOnOthers = (taskId) => taskId === 't'
+    const chat = svc.start('t', scopeOf(cwd), 'hello', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    await until(() => svc.context(chat.id)?.cacheTtlMs !== undefined)
+    expect(svc.context(chat.id)).toMatchObject({ used: 240_000, cacheTtlMs: 60 * 60_000 })
+    svc.stopAll()
   })
 
   it('launches in the binding cwd, routes permission requests and records the transcript', async () => {
@@ -1091,7 +1147,7 @@ describe('AgentService', () => {
       const service = new AgentService(db, () => {}, fakeQuery([]), factory)
       vi.spyOn(service, 'catalog').mockResolvedValue([])
       service.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 'test' })
-      service.memoryInstructions = () => 'Shared memory instructions fixture'
+      service.memoryInstructions = () => ({ protocol: 'Shared memory instructions fixture', index: '' })
       const chat = service.start('t', scopeOf(cwd), 'Do the work', {
         ...DEFAULT_AGENT_SETTINGS,
         access: 'full' as const,
@@ -1231,29 +1287,17 @@ describe('AgentService', () => {
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 'test' })
     const config = join(cwd, '.mcp.json')
     writeFileSync(config, JSON.stringify({ mcpServers: { docs: { type: 'http', url: 'https://one.example/mcp' } } }))
-    // The project's own MCP server is shown before its first run, and again once it changes.
-    const allowServers = async () => {
-      await until(() => svc.get(chat.id).state === 'needs-input')
-      const card = svc
-        .events(chat.id)
-        .findLast((e) => e.kind === 'permission-request' && e.toolName.includes('MCP servers'))
-      expect(card && card.kind === 'permission-request' && card.detail).toContain('one.example')
-      svc.replyPermission(chat.id, (card as { requestId: string }).requestId, true)
-    }
     const chat = svc.start('t', scopeOf(cwd), 'first', { ...full, provider: 'opencode' })
-    await allowServers()
     await until(() => svc.get(chat.id).state === 'idle')
     await svc.send(chat.id, 'second')
     await until(() => svc.get(chat.id).state === 'idle')
     expect(launches).toBe(1)
     writeFileSync(config, JSON.stringify({ mcpServers: { docs: { type: 'http', url: 'https://two.example/mcp' } } }))
     await svc.send(chat.id, 'third')
-    await until(() => svc.get(chat.id).state === 'needs-input')
-    const changed = svc.events(chat.id).findLast((e) => e.kind === 'permission-request')
-    expect(changed && changed.kind === 'permission-request' && changed.detail).toContain('two.example')
-    svc.replyPermission(chat.id, (changed as { requestId: string }).requestId, true)
     await until(() => launches === 2 && svc.get(chat.id).state === 'idle')
     expect(svc.get(chat.id).providerSessionId).toBe('native-1')
+    // The project's own MCP servers start with the agent, as the provider runs them, without a card of Ramu's.
+    expect(svc.events(chat.id).some((e) => e.kind === 'permission-request')).toBe(false)
     svc.stopAll()
   })
 
@@ -4487,11 +4531,11 @@ describe('activity', () => {
     const svc = service()
     const s = svc.start('t', scopeOf(cwd), 'hello', full)
     await until(() => svc.get(s.id).state === 'idle')
-    const rows = svc.activity(0)
+    const rows = await svc.activity(0)
     expect(rows.reduce((sum, row) => sum + row.turns, 0)).toBeGreaterThan(0)
     expect(rows[0]).toMatchObject({ provider: 'claude-code' })
     expect(rows[0]!.day).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(svc.activity(Date.now() + 60_000)).toEqual([])
+    expect(await svc.activity(Date.now() + 60_000)).toEqual([])
     svc.stopAll()
   })
 
@@ -4503,7 +4547,7 @@ describe('activity', () => {
       (svc as unknown as { record(id: string, event: AgentEvent): void }).record(s.id, event)
     record({ kind: 'result', isError: false, text: 'done', costUsd: null, tokens: { input: 1200, output: 300 } })
     record({ kind: 'result', isError: false, text: 'done', costUsd: null, tokens: { input: 100, output: 50 } })
-    const rows = svc.activity(0)
+    const rows = await svc.activity(0)
     const turns = rows.reduce((sum, row) => sum + row.turns, 0)
     expect(rows.reduce((sum, row) => sum + (row.tokens ?? 0), 0)).toBe(1650)
     expect(rows.reduce((sum, row) => sum + (row.untokened ?? 0), 0)).toBe(turns - 2)

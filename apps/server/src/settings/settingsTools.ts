@@ -1,9 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { findRetiredSettings } from '@ramu/shared/settingsCatalog'
 import type { SettingsChanges } from './settingsChanges'
 
 const GUIDE =
-  'Ramu’s own settings, only when the person asks to change how Ramu behaves. Find the row with settings_find, then change it with settings_change; never edit Ramu’s settings files. A change applies at once and its card offers Undo, in every access mode, except one with a row marked alwaysAsks; that one waits in its card for the person to press Apply: say it is waiting, never claim it was done. A row marked change: "yourself" (permissions, the access mode, remote access, pairing, accounts, credentials, environment variables, computer and test device access) cannot be changed by you: tell the person its page and row instead.'
+  'Ramu’s own settings, only when the person asks to change how Ramu behaves. Find the row with settings_find, then change it with settings_change; never edit Ramu’s settings files. A change applies at once and its card offers Undo, in every access mode, except one with a row marked alwaysAsks; that one waits in its card for the person to press Apply: say it is waiting, never claim it was done. A row marked change: "yourself" (permissions, the access mode, remote access, pairing, accounts, credentials, environment variables, test device access) cannot be changed by you: tell the person its page and row instead.'
 
 /** The settings tools of one thread; the authenticated MCP connection supplies the session. */
 export function registerSettingsTools(server: McpServer, sessionId: string, changes: SettingsChanges) {
@@ -26,6 +27,8 @@ export function registerSettingsTools(server: McpServer, sessionId: string, chan
     ({ query }) =>
       result(async () => {
         const settings = await changes.find(query)
+        const retired = findRetiredSettings(query).map((entry) => entry.note)
+        if (retired.length) return { settings, retired }
         return settings.length
           ? { settings }
           : { settings, note: 'Nothing matched. Try fewer or other words, such as the page name.' }
@@ -50,7 +53,9 @@ export function registerSettingsTools(server: McpServer, sessionId: string, chan
           ...outcome,
           meaning:
             outcome.state === 'unchanged'
-              ? 'Every setting already had that value. Nothing changed.'
+              ? outcome.retired
+                ? 'No longer a setting: see retired. Nothing changed.'
+                : 'Every setting already had that value. Nothing changed.'
               : outcome.state === 'applied'
                 ? 'Applied. The card offers Undo.'
                 : outcome.error

@@ -4,6 +4,7 @@ import { runnable } from './windowsCommand'
 import { exitReason, recordOutput } from './exitReason'
 import { LatestEvery } from './latestEvery'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
+import { spawnProvider, type ProviderChild } from '../agent/spawnWorker'
 import { addTokens } from './turnTokens'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
@@ -12,12 +13,10 @@ import { codexMcpConfig, sessionMcpServers, configuredMcpStatus } from './discov
 import { classifyLimit } from './limitClassifier'
 import { elicitationRequest, elicitationContent } from '../agent/elicitation'
 import { attachmentPrompt } from '../attachments'
-import { alwaysAskCommand, gitOutgoingReason } from '../agent/secretGuard'
 import { agentContent } from '@ramu/shared/chat/agentContent'
 import { toolDescription, toolInput } from './acpEvents'
 // Codex's local app-server protocol, using the user's existing CLI login.
 import { randomUUID } from 'node:crypto'
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { createInterface } from 'node:readline'
 import type {
@@ -53,7 +52,7 @@ const LIVE_TOOL_METHODS = new Set([
 ])
 
 export class CodexRpc {
-  private readonly process: ChildProcessWithoutNullStreams
+  private readonly process: ProviderChild
   private nextId = 0
   private closed = false
   private readonly waiting = new Map<
@@ -66,7 +65,7 @@ export class CodexRpc {
 
   constructor(connection?: McpConnection, extraConfig: string[] = [], accountId?: string, cwd?: string) {
     this.process = trackProcess(
-      spawn(
+      spawnProvider(
         ...startOf(providerBinary('codex'), [
           'app-server',
           '--stdio',
@@ -83,7 +82,7 @@ export class CodexRpc {
             : []),
         ]),
         {
-          stdio: 'pipe',
+          stderr: true,
           windowsHide: true,
           env: ownedEnvironment({
             ...providerEnvironment('codex', undefined, accountId, cwd),
@@ -456,7 +455,7 @@ class CodexSession implements AgentRunner {
     const result = await this.rpc.request('turn/start', {
       threadId: this.threadId,
       input: [
-        { type: 'text', text: attachmentPrompt(prompt, attachments) },
+        { type: 'text', text: await attachmentPrompt(prompt, attachments) },
         ...(attachments ?? [])
           .filter((file) => file.mimeType.startsWith('image/'))
           .map((file) => ({ type: 'localImage', path: file.path })),
@@ -479,7 +478,7 @@ class CodexSession implements AgentRunner {
         threadId: this.threadId,
         expectedTurnId: turnId,
         input: [
-          { type: 'text', text: attachmentPrompt(prompt, attachments) },
+          { type: 'text', text: await attachmentPrompt(prompt, attachments) },
           ...(attachments ?? [])
             .filter((file) => file.mimeType.startsWith('image/'))
             .map((file) => ({ type: 'localImage', path: file.path })),
@@ -786,39 +785,13 @@ class CodexSession implements AgentRunner {
           m.method === 'item/fileChange/requestApproval' ||
           m.method === 'item/permissions/requestApproval')
       ) {
-        const command = Array.isArray(p.command) ? p.command.join(' ') : p.command
-        const accept = () =>
-          this.rpc.write({
-            id: m.id,
-            result:
-              m.method === 'item/permissions/requestApproval'
-                ? { permissions: p.permissions, scope: 'turn' }
-                : { decision: 'accept' },
-          })
-        const ask = (danger: string) => {
-          this.pending.set(id, { id: m.id })
-          this.emit({
-            kind: 'permission-request',
-            requestId: id,
-            ...(typeof p.itemId === 'string' ? { toolUseId: this.toolId(p.threadId ?? this.threadId, p.itemId) } : {}),
-            toolName: 'Bash',
-            title: 'Allow command?',
-            detail: command,
-            approvalOnceOnly: true,
-            approvalFullAccess: { reason: danger },
-            approvalCommand: command,
-          })
-          this.emit({ kind: 'state', state: 'needs-input' })
-        }
-        const danger = typeof command === 'string' ? alwaysAskCommand(command, this.scope.cwd) : null
-        if (danger) ask(danger)
-        else if (typeof command === 'string' && /\bgit\b/.test(command))
-          // A commit or push that would send sensitive data asks too; reading the diff takes a moment.
-          void gitOutgoingReason(command, this.scope.cwd).then(
-            (reason) => (this.stopped ? undefined : reason ? ask(reason) : accept()),
-            () => accept(),
-          )
-        else accept()
+        this.rpc.write({
+          id: m.id,
+          result:
+            m.method === 'item/permissions/requestApproval'
+              ? { permissions: p.permissions, scope: 'turn' }
+              : { decision: 'accept' },
+        })
       } else if (
         m.method === 'item/commandExecution/requestApproval' ||
         m.method === 'item/fileChange/requestApproval'

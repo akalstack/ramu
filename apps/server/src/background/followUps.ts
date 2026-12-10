@@ -104,4 +104,36 @@ export class FollowUps {
     if (touched) this.changed()
     return due
   }
+
+  /**
+   * A thread stops reporting to the chat `taskId`, so its follow-ups stop waiting on it and none waits forever. One
+   * that waited on it alone is cancelled; one whose other threads have all reported (or are `gone`) is due now. Both
+   * are removed and returned; the rest wait on their other threads.
+   */
+  drop(
+    taskId: string,
+    threadId: string,
+    gone: (threadId: string) => boolean,
+  ): { due: ChatFollowUp[]; cancelled: ChatFollowUp[] } {
+    const due: ChatFollowUp[] = []
+    const cancelled: ChatFollowUp[] = []
+    let touched = false
+    for (const followUp of this.list(taskId)) {
+      if (!followUp.threadIds.includes(threadId)) continue
+      touched = true
+      const threadIds = followUp.threadIds.filter((id) => id !== threadId)
+      const reported = followUp.reported.filter((id) => id !== threadId)
+      if (threadIds.length && !threadIds.every((id) => reported.includes(id) || gone(id))) {
+        this.db
+          .prepare('UPDATE chat_follow_ups SET thread_ids = ?, reported = ? WHERE id = ?')
+          .run(JSON.stringify(threadIds), JSON.stringify(reported), followUp.id)
+        continue
+      }
+      this.db.prepare('DELETE FROM chat_follow_ups WHERE id = ?').run(followUp.id)
+      if (threadIds.length) due.push({ ...followUp, threadIds, reported })
+      else cancelled.push(followUp)
+    }
+    if (touched) this.changed()
+    return { due, cancelled }
+  }
 }

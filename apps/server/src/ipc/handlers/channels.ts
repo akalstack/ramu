@@ -9,6 +9,8 @@ import {
 } from '@ramu/shared/types'
 import { CALLED_MAX, NOTE_MAX, SAID_MAX } from '../../connectors/channels/people'
 import type { ChannelService } from '../../connectors/channels/service'
+import { conversationThreadKey } from '../../workspace/channelThreads'
+import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
 const token = z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone')
@@ -59,7 +61,39 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
   return {
     'channels.list': {
       args: z.tuple([]),
-      run: () => ({ channels: service().list(), canAdminister: administrator() }),
+      run: () => ({
+        channels: service().list(),
+        canAdminister: administrator(),
+        inAppChat: ctx.loadPreferences().inAppChat,
+      }),
+    },
+    // Any owner device may start a chat or turn chats off: a chat is a thread like any other, sending nothing outside.
+    'chats.start': {
+      args: z.tuple([]),
+      run: async () => {
+        if (!ctx.inAppChat) throw new Error('Update this host to chat in Ramu.')
+        const preferences = ctx.loadPreferences()
+        if (!preferences.inAppChat) ctx.savePreferences({ ...preferences, inAppChat: true })
+        return { taskId: await ctx.inAppChat.start() }
+      },
+    },
+    'chats.enable': {
+      args: z.tuple([z.boolean()]),
+      run: (on: boolean) => {
+        if (!ctx.inAppChat) throw new Error('Update this host to chat in Ramu.')
+        const preferences = ctx.loadPreferences()
+        if (preferences.inAppChat !== on) ctx.savePreferences({ ...preferences, inAppChat: on })
+        return { inAppChat: on }
+      },
+    },
+    'chats.clear': {
+      args: z.tuple([id]),
+      run: async (taskId: string) => {
+        if (!ctx.threadClear) throw new Error('Update this host to clear chats.')
+        if (ctx.workspace.getAppState(conversationThreadKey(taskId), null) === null)
+          throw new Error('Only a chat can be cleared this way.')
+        return { cleared: (await ctx.threadClear.clear(taskId)).cleared }
+      },
     },
     'channels.add': {
       args: z.tuple([z.enum(CHANNEL_KINDS), token.optional(), token.optional()]),

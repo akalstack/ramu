@@ -1,17 +1,29 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import type {
-  McpConnectorConnection,
-  McpConnectorGrant,
-  McpConnectorPolicyState,
-  McpConnectorProviderAccount,
-  McpConnectorAccess,
+import {
+  scopeReaches,
+  type McpConnectorConnection,
+  type McpConnectorGrant,
+  type McpConnectorPolicyState,
+  type McpConnectorProviderAccount,
+  type McpConnectorAccess,
+  type McpScope,
+  type ToolPlace,
 } from '@ramu/shared/mcp'
 
 const id = z.string().min(1).max(200)
 const provider = z.enum(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'])
-const scope = z.strictObject({ projectIds: z.array(id).max(1000), hostWide: z.boolean() })
+// `channels` is optional so policy saved before chat apps had their own servers loads and reads as it did.
+const scope = z.strictObject({
+  projectIds: z.array(id).max(1000),
+  hostWide: z.boolean(),
+  channels: z
+    .array(z.strictObject({ id, others: z.boolean() }))
+    .max(100)
+    .refine((uses) => new Set(uses.map((use) => use.id)).size === uses.length, 'List each chat app once')
+    .optional(),
+})
 const secretRefs = z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/), id)
 const definition = z.strictObject({
   name: z.string().trim().min(1).max(200),
@@ -72,6 +84,7 @@ const stateSchema = z.strictObject({
   grants: z.array(grant).max(10000),
 })
 export const mcpConnectorDefinition = definition
+export const mcpConnectorScope = scope
 export const mcpConnectorAccount = account
 export const mcpConnectorSelection = z.strictObject({ provider, accountId: id, projectId: id.nullable() })
 export const mcpConnectorApproval = grant.omit({ id: true, accountIds: true, shared: true }).extend({ accountId: id })
@@ -83,6 +96,8 @@ export interface ExternalMcpSession {
   accountId: string
   projectId: string | null
   role: 'interactive' | 'restricted' | 'background'
+  /** The chat app the thread answers, from the host's own record of the thread; owner is false for a Can ask sender. */
+  chatApp?: { id: string; owner: boolean }
   /** An explicit role policy may permit a particular background session. */
   externalToolsAllowed: boolean
   /** undefined inherits project policy; [] denies all connections. */
@@ -116,15 +131,22 @@ export function setConnectionIdentityScope(allow: typeof identityAllows) {
   identityAllows = allow
 }
 
-/** Whether a connection reaches a project: its own scope, and the identity it was put in. */
-export const connectionApplies = (connection: Pick<McpConnectorConnection, 'id' | 'scope'>, projectId: string | null) =>
-  (connection.scope.hostWide || (projectId !== null && connection.scope.projectIds.includes(projectId))) &&
-  identityAllows(connection.id, projectId)
+/** Whether a connection reaches a thread: its own scope, and the identity it was put in. */
+export const connectionApplies = (connection: Pick<McpConnectorConnection, 'id' | 'scope'>, place: ToolPlace) =>
+  scopeReaches(connection.scope, place) && identityAllows(connection.id, place.projectId)
 
-const applies = (value: McpConnectorConnection['scope'], projectId: string | null) =>
-  value.hostWide || (projectId !== null && value.projectIds.includes(projectId))
-const subset = (narrow: McpConnectorConnection['scope'], wide: McpConnectorConnection['scope']) =>
-  wide.hostWide || (!narrow.hostWide && narrow.projectIds.every((project) => wide.projectIds.includes(project)))
+/** A grant only says where it may be used; who may use it in a chat app is the connection's choice, checked first. */
+const applies = (value: McpScope, place: ToolPlace) =>
+  scopeReaches(value, place.chatApp ? { ...place, chatApp: { id: place.chatApp.id, owner: true } } : place)
+const subset = (narrow: McpScope, wide: McpScope) =>
+  wide.hostWide ||
+  (!narrow.hostWide &&
+    narrow.projectIds.every((project) => wide.projectIds.includes(project)) &&
+    (narrow.channels ?? []).every((use) => wide.channels?.some((other) => other.id === use.id)))
+const placeOf = (session: Pick<ExternalMcpSession, 'projectId' | 'chatApp'>): ToolPlace => ({
+  projectId: session.projectId,
+  ...(session.chatApp ? { chatApp: session.chatApp } : {}),
+})
 const sameAccount = (a: McpConnectorProviderAccount, b: Pick<ExternalMcpSession, 'provider' | 'accountId'>) =>
   a.provider === b.provider && a.accountId === b.accountId
 
@@ -176,6 +198,30 @@ export class McpConnectorPolicy {
       ...this.state,
       connections: [...this.state.connections.filter((entry) => entry.id !== connection.id), connection],
       grants: this.state.grants.filter((entry) => entry.connectionId !== connection.id || unchanged),
+    })
+    return structuredClone(connection)
+  }
+
+  /**
+   * Where a server is used, chosen by the host owner apart from what it runs: its revision and the tools each login was
+   * given stay, and the approvals made for its whole earlier scope follow it. A narrower approval keeps its own scope.
+   */
+  setScope(connectionId: string, input: McpScope) {
+    const parsed = scope.parse(input)
+    const value: McpScope = {
+      projectIds: [...new Set(parsed.projectIds)],
+      hostWide: parsed.hostWide,
+      ...(parsed.channels?.length ? { channels: parsed.channels } : {}),
+    }
+    const previous = this.connection(connectionId)
+    const before = canonical(previous.scope)
+    const connection = { ...previous, scope: value }
+    this.commit({
+      ...this.state,
+      connections: this.state.connections.map((entry) => (entry.id === connectionId ? connection : entry)),
+      grants: this.state.grants.map((entry) =>
+        entry.connectionId === connectionId && canonical(entry.scope) === before ? { ...entry, scope: value } : entry,
+      ),
     })
     return structuredClone(connection)
   }
@@ -304,7 +350,7 @@ export class McpConnectorPolicy {
     if (!connection.enabled) return denied('disabled', 'Connection is disabled')
     if (
       session.hostId !== this.hostId ||
-      !connectionApplies(connection, session.projectId) ||
+      !connectionApplies(connection, placeOf(session)) ||
       (session.connectionIds !== undefined && !session.connectionIds.includes(connectionId))
     )
       return denied('disabled', 'Connection is outside this session scope')
@@ -360,7 +406,7 @@ export class McpConnectorPolicy {
         entry.provider === session.provider &&
         entry.accountIds.includes(session.accountId) &&
         subset(entry.scope, connection.scope) &&
-        applies(entry.scope, session.projectId),
+        applies(entry.scope, placeOf(session)),
     )
   }
 

@@ -1,27 +1,66 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RunningCalls, watchStalls } from '../src/stallWatch'
+import { LoopWindow, RunningCalls, watchResponsiveness, type LoopSample } from '../src/stallWatch'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-it('notes a pause long enough for windows to notice, naming the calls running oldest first', async () => {
+const sample = (p50Ms: number, p99Ms: number, maxMs: number, utilization = 0.1): LoopSample => ({
+  p50Ms,
+  p99Ms,
+  maxMs,
+  utilization,
+})
+
+/** Readings handed out one per interval, as the loop would have measured them. */
+const readings = (...samples: (LoopSample | null)[]) => ({ read: () => samples.shift() ?? null, stop: () => {} })
+
+it('sums up the last readings: the median of their medians, the worst p99 and pause, and the mean busy share', () => {
+  const window = new LoopWindow(3)
+  expect(window.summary()).toBeNull()
+  window.add(sample(1, 900, 4000, 0.9))
+  window.add(sample(2, 12, 30, 0.2))
+  window.add(sample(4, 15, 40, 0.3))
+  // A fourth reading pushes the oldest (the slow one) out of the window.
+  window.add(sample(3, 14.04, 180.26, 0.4))
+  expect(window.summary()).toEqual({ p50Ms: 3, p99Ms: 15, maxMs: 180.3, utilization: 0.3 })
+})
+
+it('logs a pause long enough to notice with the calls running and the slow ones that just ended', async () => {
   const calls = new RunningCalls()
   const logged: string[] = []
-  const stop = watchStalls(
-    () => calls.list(),
-    (line) => logged.push(line),
-    { everyMs: 1000 },
+  const watch = watchResponsiveness(calls, (line) => logged.push(line), {
+    everyMs: 1000,
+    monitor: readings(sample(1, 5, 150), null, sample(2, 240, 320), sample(3, 400, 8000)),
+  })
+  const done = calls.start('agent.events')
+  await vi.advanceTimersByTimeAsync(1000)
+  // 150 ms passes unremarked, and an interval that measured nothing changes nothing.
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(logged).toEqual([])
+  const slow = calls.start('scm.status')
+  vi.setSystemTime(Date.now() + 300)
+  slow()
+  calls.start('fs.read')()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(logged).toEqual([
+    'The service paused for 320 ms. Calls running: agent.events (3.3 s). Slow calls that ended: scm.status (0.3 s).',
+  ])
+  done()
+  await vi.advanceTimersByTimeAsync(1000)
+  // The long-stall line keeps its seconds, and a slow call is named only in the interval it ended in.
+  expect(logged[1]).toBe(
+    'The service paused for 8.0 s. Calls running: none. Slow calls that ended: agent.events (3.3 s).',
   )
+  expect(watch.summary()).toEqual({ p50Ms: 2, p99Ms: 400, maxMs: 8000, utilization: 0.1 })
+  watch.stop()
+})
+
+it('lists calls in progress oldest first, by how long each has run', () => {
+  const calls = new RunningCalls()
   calls.start('agent.events')
   vi.setSystemTime(Date.now() + 2000)
   const done = calls.start('scm.status')
-  await vi.advanceTimersByTimeAsync(3000)
-  expect(logged).toEqual([])
-  // The process was held for eight seconds between two ticks.
-  vi.setSystemTime(Date.now() + 8000)
-  await vi.advanceTimersByTimeAsync(1000)
-  expect(logged).toEqual(['The service paused for 8.0 s. Calls running: agent.events (14.0 s), scm.status (12.0 s).'])
+  expect(calls.list()).toEqual(['agent.events (2.0 s)', 'scm.status (0.0 s)'])
   done()
   expect(calls.list()).toEqual([expect.stringMatching(/^agent\.events/)])
-  stop()
 })

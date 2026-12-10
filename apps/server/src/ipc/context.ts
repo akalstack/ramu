@@ -30,6 +30,7 @@ import { onAcpPlanChange } from '../providers/acp'
 import { codexUsage } from '../providers/codex'
 import { antigravityUsage } from '../providers/antigravityUsage'
 import type { Workspace } from '../workspace/workspace'
+import { channelThreadKey } from '../workspace/channelThreads'
 import { KeyedLock } from './keyedLock'
 import { FileWatchers } from './watchers'
 import { startedThreadRules } from '@ramu/shared/startedThreads'
@@ -101,7 +102,12 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   )
   configureGitlabCredentials(gitlab)
   const storedPreferences = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-  const managedSkills = (taskId: string) => learning?.catalog(workspace.projectIdOf(taskId)) ?? []
+  // A chat app's thread also has the skills kept to that app.
+  const managedSkills = (taskId: string) =>
+    learning?.catalog(
+      workspace.projectIdOf(taskId),
+      workspace.getAppState<{ id?: string } | null>(channelThreadKey(taskId), null)?.id ?? null,
+    ) ?? []
   // Memories that match the message ride along with it, so recall does not depend on the agent thinking to search.
   const memoryHint = (ws: Workspace, taskId: string, prompt: string) => {
     try {
@@ -220,6 +226,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     host.send('usage:changed', usage.list())
     updates.settingsChanged()
     services.telemetry?.settingsChanged()
+    services.inAppChat?.settingsChanged(preferences.inAppChat)
     // Ordinary preference saves must not launch provider discovery for the returned settings snapshot.
     if (catalogChanged) {
       agents.invalidateCatalog()

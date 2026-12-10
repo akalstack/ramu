@@ -23,6 +23,7 @@ import type {
   PullRequestInput,
   PullRequestReaction,
   PullRequestWrite,
+  ReviewVerdict,
 } from '@ramu/shared/types'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
@@ -30,12 +31,11 @@ import * as forge from '../workspace/forge'
 import type { PullRequestWrites } from './pullRequestWrites'
 import type { PullRequestIndex } from './pullRequestIndex'
 import type { PullRequestWatchService } from './pullRequestWatches'
-import { gitOutgoing, outgoingFindings } from '../agent/secretGuard'
 import { applyPendingCiProtection } from '../workspace/ci/setup'
 import { git } from '../workspace/git'
 
 const GUIDE =
-  'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. Name a pull request the same way in every tool: its link, its number in the thread’s only repository, or nothing for the one pull request linked to the thread. Name a thread by the threadId pull_request_threads gives, or by any commentId in it. Results say role: author on the person’s own pull request (answer reviewers, push fixes; never approve it), reviewer on someone else’s (review, answer the author, resolve; never push fixes to it). In Full access, on the person’s own pull request, comments, replies, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Comments, replies and reviews on someone else’s pull request always wait for the person, and so do approving, requesting changes, withdrawing a review, merging, closing and changing the base branch, in every mode: say it is waiting, never claim it was done. Asking for the same write again soon returns the earlier one instead of posting twice. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
+  'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. Name a pull request the same way in every tool: its link, its number in the thread’s only repository, or nothing for the one pull request linked to the thread. Name a thread by the threadId pull_request_threads gives, or by any commentId in it. Results say role: author on the person’s own pull request (answer reviewers, push fixes; never approve it), reviewer on someone else’s (review, answer the author, resolve; never push fixes to it). In Full access every write posts at once (comments, replies, reviews, approving, merging, closing and changing the base branch included) and the card offers Undo where the service can take it back; in other modes each waits for the person to press Post: say it is waiting, never claim it was done. Asking for the same write again soon returns the earlier one instead of posting twice. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
 
 /**
  * The full guide sits on the reading tools an agent calls first; every write repeats only what it must not get wrong,
@@ -118,9 +118,7 @@ export function registerPullRequestTools(
         ? 'Posted. The card offers Undo where the service can take it back.'
         : outcome.state === 'failed'
           ? 'The service refused it; the error is in the card too.'
-          : outcome.role === 'reviewer'
-            ? 'Waiting in the card: words on someone else’s pull request always wait for the person to post them. Nothing was sent yet.'
-            : 'Waiting in the card for the person to post it. Nothing was sent yet.',
+          : 'Waiting in the card for the person to post it. Nothing was sent yet.',
     ...(outcome.duplicate
       ? { note: 'The same write was asked for a moment ago or is already on the pull request; nothing new was sent.' }
       : {}),
@@ -229,14 +227,11 @@ export function registerPullRequestTools(
           const suggested = await opener.draft(session.taskId, binding.repoId)
           const target = base ?? suggested.base
           const newBranch = suggested.branch && target === suggested.base ? (branch ?? suggested.branch) : undefined
-          // What the pull request and its push send: sensitive data asks in every access mode, naming what was found.
-          const pushed = await gitOutgoing('git push', binding.cwd)
-          const found = [...new Set([...outgoingFindings(`${title}\n${body}`), ...(pushed?.found ?? [])])]
-          if (session.settings.access !== 'full' || found.length) {
+          if (session.settings.access !== 'full') {
             const allowed = await agents.requestPermission(
               sessionId,
               'opening a pull request',
-              `${found.length ? `It sends ${found.join(', ')}.\n\n` : ''}${title}\n\n${newBranch ? `Commits move to the new branch ${newBranch}, which` : 'This branch'} is pushed and opened as a${draft ? ' draft' : ''} pull request into ${target} in ${binding.repoName}.`,
+              `${title}\n\n${newBranch ? `Commits move to the new branch ${newBranch}, which` : 'This branch'} is pushed and opened as a${draft ? ' draft' : ''} pull request into ${target} in ${binding.repoName}.`,
               extra.signal,
               {
                 brief: {
@@ -536,9 +531,9 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_review',
-    'Submits one review of someone else’s pull request: verdict comment, approve or request-changes, a summary, and line comments with optional suggested changes; or verdict withdraw to take back this account’s approval or change request. On the person’s own pull request only a comment review is possible. Approving, requesting changes and withdrawing always wait for the person. For a review the person checks and edits before it goes out, use draft_review instead.',
+    'Submits one review of someone else’s pull request: verdict comment, approve or request-changes (on Azure DevOps also approve-with-suggestions and reject, and request-changes is its “wait for author” vote), a summary, and line comments with optional suggested changes; or verdict withdraw to take back this account’s approval or change request. On the person’s own pull request only a comment review is possible. Outside Full access, approving, requesting changes and withdrawing wait for the person. For a review the person checks and edits before it goes out, use draft_review instead.',
     {
-      verdict: z.enum(['comment', 'approve', 'request-changes', 'withdraw']),
+      verdict: z.enum(['comment', 'approve', 'approve-with-suggestions', 'request-changes', 'reject', 'withdraw']),
       body: z.string().trim().max(20_000).optional(),
       comments: z
         .array(z.object({ ...placement, body: text }))
@@ -546,7 +541,7 @@ export function registerPullRequestTools(
         .optional(),
     },
     (args: {
-      verdict: 'comment' | 'approve' | 'request-changes' | 'withdraw'
+      verdict: ReviewVerdict | 'withdraw'
       body?: string
       comments?: {
         path: string
@@ -592,7 +587,7 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_edit_comment',
-    'Changes the text of a comment this account wrote, or with delete true deletes it. Deleting always waits for the person.',
+    'Changes the text of a comment this account wrote, or with delete true deletes it. Outside Full access, deleting waits for the person.',
     { commentId, body: text.optional(), delete: z.boolean().optional() },
     ({ commentId: id, body, delete: remove }: { commentId: string; body?: string; delete?: boolean }) => {
       if (remove) {
@@ -629,7 +624,7 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_update',
-    'Changes the title, body, base branch, labels or assignees. Changing the base branch always waits for the person.',
+    'Changes the title, body, base branch, labels or assignees. Outside Full access, changing the base branch waits for the person.',
     {
       title: z.string().trim().min(1).max(500).optional(),
       body: z.string().max(60_000).optional(),
@@ -665,7 +660,7 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_merge',
-    'Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges automatically once required checks pass. Always waits for the person.',
+    'Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges automatically once required checks pass. Waits for the person outside Full access.',
     {
       method: z.enum(['merge', 'squash', 'rebase']),
       deleteBranch: z.boolean().optional(),
@@ -682,7 +677,7 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_state',
-    'Closes or reopens the pull request, marks it ready for review or back to draft, or updates its branch from the base. Closing always waits for the person.',
+    'Closes or reopens the pull request, marks it ready for review or back to draft, or updates its branch from the base. Outside Full access, closing waits for the person.',
     { action: z.enum(['close', 'reopen', 'ready', 'draft', 'update-branch']) },
     ({ action }: { action: 'close' | 'reopen' | 'ready' | 'draft' | 'update-branch' }) => ({
       kind: 'action',

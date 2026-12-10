@@ -84,7 +84,7 @@ new GLTFLoader().loadAsync(triangle).then((gltf) => {
 
 describe('Pages with 3D assets', () => {
   it('carries a model once, in place of its path, and lists it without bytes for devices and agents', async () => {
-    const files = servedFiles(await sceneFolder(true))
+    const files = await servedFiles(await sceneFolder(true))
     const model = files.find((file) => file.path === 'models/triangle.glb')!
     expect(model.content).toBe(triangleGlb().toString('base64'))
     const html = servedDocument(files)
@@ -104,9 +104,9 @@ describe('Pages with 3D assets', () => {
     'draws a model loaded from its asset offline, and fails a 3D canvas that stays one color',
     { timeout: 60_000, retry: 2 },
     async () => {
-      const drawn = await previewInteractive(servedDocument(servedFiles(await sceneFolder(true))), [])
+      const drawn = await previewInteractive(servedDocument(await servedFiles(await sceneFolder(true))), [])
       expect(drawn.errors).toEqual([])
-      const blank = await previewInteractive(servedDocument(servedFiles(await sceneFolder(false))), [])
+      const blank = await previewInteractive(servedDocument(await servedFiles(await sceneFolder(false))), [])
       expect(blank.errors.join(' ')).toContain('stayed one color')
     },
   )

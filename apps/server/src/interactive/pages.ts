@@ -129,7 +129,7 @@ export class PageStore {
    * Commits a version into the artifact's folder and keeps the commit with it, so each version is a commit. A version
    * built in a folder commits that folder; any other commits the files it keeps.
    */
-  private commit(
+  private async commit(
     id: string,
     version: { reference: InteractiveReference; html: string; files: string | null },
     from: { staged?: string | null; restore?: number } = {},
@@ -137,7 +137,7 @@ export class PageStore {
     const files = version.files
       ? (JSON.parse(version.files) as InteractiveFile[])
       : [{ path: 'index.html', content: version.html }]
-    const commit = this.interactive.folders.commit(
+    const commit = await this.interactive.folders.commit(
       id,
       version.reference.version,
       from.staged ? { staged: from.staged } : { files, ...(from.restore ? { restore: from.restore } : {}) },
@@ -146,6 +146,19 @@ export class PageStore {
     this.db
       .prepare('UPDATE artifact_versions SET reference=? WHERE artifact_id=? AND version=?')
       .run(JSON.stringify({ ...version.reference, commit }), id, version.reference.version)
+  }
+  /**
+   * A new page's folder is committed after its rows, since Git cannot run inside the SQLite transaction. When the
+   * commit fails the page goes too, as if it had never been made.
+   */
+  private async commitNew(id: string, commit: () => Promise<void>) {
+    try {
+      await commit()
+    } catch (error) {
+      this.db.prepare('DELETE FROM artifacts WHERE id=?').run(id)
+      await this.interactive.folders.remove(id).catch(() => undefined)
+      throw error
+    }
   }
   private data(id: string): PageData {
     return JSON.parse(this.row(id).data) as PageData
@@ -228,7 +241,7 @@ export class PageStore {
    * Keeps a thread's document as a page. Its versions so far become the page's, so Versions shows its whole history;
    * the thread card keeps working and points at the page from then on.
    */
-  keep(
+  async keep(
     sessionId: string,
     contentId: string,
     options: {
@@ -238,7 +251,7 @@ export class PageStore {
       /** The preview the latest version was published from, whose staged folder its commit holds. */
       previewId?: string
     } = {},
-  ) {
+  ): Promise<ArtifactInfo> {
     if (this.has(contentId)) return this.get(contentId)
     const latest = this.interactive.latest(sessionId, contentId)
     const versions = this.db
@@ -260,6 +273,7 @@ export class PageStore {
       capabilities,
       grants: {},
     }
+    const commits: Parameters<PageStore['commit']>[] = []
     this.db.exec('SAVEPOINT keep_page')
     try {
       this.db
@@ -276,14 +290,16 @@ export class PageStore {
           .run(contentId, version.version, JSON.stringify(reference), version.html, version.preview, version.files)
         const staged =
           version === versions.at(-1) && options.previewId ? this.interactive.folders.staged(options.previewId) : null
-        this.commit(contentId, { reference, html: version.html, files: version.files }, { staged })
+        commits.push([contentId, { reference, html: version.html, files: version.files }, { staged }])
       }
       this.db.exec('RELEASE keep_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO keep_page; RELEASE keep_page')
-      this.interactive.folders.remove(contentId)
       throw error
     }
+    await this.commitNew(contentId, async () => {
+      for (const args of commits) await this.commit(...args)
+    })
     this.changed(contentId)
     return this.get(contentId)
   }
@@ -296,7 +312,11 @@ export class PageStore {
     }
   }
 
-  /** A version published from a thread with this page as its target; runs inside the publication's transaction. */
+  /**
+   * A version published from a thread with this page as its target; runs inside the publication's transaction. Its
+   * folder is committed once the transaction is over; the promise settles then, and a commit that fails is logged
+   * rather than undoing a version that is already saved.
+   */
   addVersion(
     artifactId: string,
     published: {
@@ -307,7 +327,7 @@ export class PageStore {
       staged?: string | null
     },
     restore?: number,
-  ) {
+  ): Promise<void> {
     const capabilities = this.declared(artifactId, published.reference.version, published)
     this.migrate(artifactId, capabilities, false)
     this.db
@@ -320,7 +340,6 @@ export class PageStore {
         published.preview,
         published.files,
       )
-    this.commit(artifactId, published, { staged: published.staged, restore })
     this.db
       .prepare('UPDATE artifacts SET kind=?, current_version=?, changed_at=? WHERE id=?')
       .run(published.reference.kind ?? 'page', published.reference.version, Date.now(), artifactId)
@@ -336,6 +355,13 @@ export class PageStore {
       ) as ArtifactGrants,
       lastError: undefined,
     }))
+    // The lock behind the folder starts the commit on a later tick, after the caller's transaction has ended.
+    return this.commit(artifactId, published, { staged: published.staged, restore }).catch((error: unknown) =>
+      console.error(
+        `Artifact ${artifactId} v${published.reference.version} was saved, but its folder was not committed:`,
+        error,
+      ),
+    )
   }
 
   /**
@@ -464,15 +490,15 @@ export class PageStore {
     this.write(artifactId, (current) => ({ ...current, summary: { stats: shown, at: now } }), false)
   }
   /** The person's action only: records, files, runs and shares go with it; thread cards say the page was deleted. */
-  delete(id: string) {
+  async delete(id: string) {
     this.row(id)
     this.db.prepare('DELETE FROM artifacts WHERE id=?').run(id)
-    this.interactive.folders.remove(id)
     this.changed(id)
+    await this.interactive.folders.remove(id)
   }
 
   /** Restores an older version as the newest, with the same tested bytes. */
-  restoreVersion(artifactId: string, version: number): ArtifactInfo {
+  async restoreVersion(artifactId: string, version: number): Promise<ArtifactInfo> {
     const source = this.document(artifactId, version)
     const current = this.row(artifactId).current_version
     if (current === version) return this.get(artifactId)
@@ -484,9 +510,10 @@ export class PageStore {
       restoredFrom: version,
       artifactId,
     }
+    let committed: Promise<void>
     this.db.exec('SAVEPOINT restore_page')
     try {
-      this.addVersion(
+      committed = this.addVersion(
         artifactId,
         {
           reference,
@@ -501,6 +528,7 @@ export class PageStore {
       this.db.exec('ROLLBACK TO restore_page; RELEASE restore_page')
       throw error
     }
+    await committed
     return this.get(artifactId)
   }
 
@@ -508,12 +536,12 @@ export class PageStore {
    * A version the person wrote themselves, drawn from what they edited, on top of `base`. When another version arrived
    * since `base` the edit is refused rather than merged, so neither side's words are lost silently.
    */
-  saveEdit(
+  async saveEdit(
     artifactId: string,
     base: number,
     drawn: { html: string; files: InteractiveFile[] },
     changes = 'Edited by you',
-  ): ArtifactInfo {
+  ): Promise<ArtifactInfo> {
     const current = this.row(artifactId).current_version
     if (current !== base)
       throw new Error(
@@ -528,19 +556,26 @@ export class PageStore {
       artifactId,
     }
     delete reference.restoredFrom
+    let committed: Promise<void>
     this.db.exec('SAVEPOINT edit_page')
     try {
-      this.addVersion(artifactId, { reference, html: drawn.html, preview: null, files: JSON.stringify(drawn.files) })
+      committed = this.addVersion(artifactId, {
+        reference,
+        html: drawn.html,
+        preview: null,
+        files: JSON.stringify(drawn.files),
+      })
       this.db.exec('RELEASE edit_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO edit_page; RELEASE edit_page')
       throw error
     }
+    await committed
     return this.get(artifactId)
   }
 
   /** A copy with the same code and capabilities and none of the records, state, grants or history. */
-  duplicate(artifactId: string, title?: string): ArtifactInfo {
+  async duplicate(artifactId: string, title?: string): Promise<ArtifactInfo> {
     const source = this.get(artifactId)
     const document = this.document(artifactId)
     const id = randomUUID()
@@ -554,6 +589,15 @@ export class PageStore {
       grants: {},
       duplicatedFrom: artifactId,
     }
+    const reference: InteractiveReference = {
+      ...document.reference,
+      id,
+      version: 1,
+      artifactId: id,
+      createdAt: now,
+      changes: undefined,
+    }
+    const files = document.files ? JSON.stringify(document.files) : null
     this.db.exec('SAVEPOINT duplicate_page')
     try {
       this.db
@@ -561,31 +605,23 @@ export class PageStore {
           'INSERT INTO artifacts(id,kind,data,current_version,pinned,created_at,changed_at) VALUES(?,?,?,1,0,?,?)',
         )
         .run(id, source.kind, JSON.stringify(data), now, now)
-      const reference: InteractiveReference = {
-        ...document.reference,
-        id,
-        version: 1,
-        artifactId: id,
-        createdAt: now,
-        changes: undefined,
-      }
-      const files = document.files ? JSON.stringify(document.files) : null
       this.db
         .prepare('INSERT INTO artifact_versions(artifact_id,version,reference,html,preview,files) VALUES(?,1,?,?,?,?)')
         .run(id, JSON.stringify(reference), document.html, document.preview, files)
+      this.db.exec('RELEASE duplicate_page')
+    } catch (error) {
+      this.db.exec('ROLLBACK TO duplicate_page; RELEASE duplicate_page')
+      throw error
+    }
+    await this.commitNew(id, async () => {
       // The copy starts from the folder as it is, sources and build, with a history of its own.
-      const commit = this.interactive.folders.copy(artifactId, id, `Copy of ${source.title}`)
+      const commit = await this.interactive.folders.copy(artifactId, id, `Copy of ${source.title}`)
       if (commit)
         this.db
           .prepare('UPDATE artifact_versions SET reference=? WHERE artifact_id=? AND version=1')
           .run(JSON.stringify({ ...reference, commit }), id)
-      else this.commit(id, { reference, html: document.html, files })
-      this.db.exec('RELEASE duplicate_page')
-    } catch (error) {
-      this.db.exec('ROLLBACK TO duplicate_page; RELEASE duplicate_page')
-      this.interactive.folders.remove(id)
-      throw error
-    }
+      else await this.commit(id, { reference, html: document.html, files })
+    })
     this.changed(id)
     return this.get(id)
   }
@@ -594,7 +630,7 @@ export class PageStore {
    * A copy of a page another host shared: its code, capabilities and screenshot as a new page here, with none of its
    * records, values, grants or history. The bytes still run only in the sandboxed frame, and every capability asks again.
    */
-  importPage(document: InteractiveDocument, from: { title: string; icon: string }): ArtifactInfo {
+  async importPage(document: InteractiveDocument, from: { title: string; icon: string }): Promise<ArtifactInfo> {
     const id = randomUUID()
     const now = Date.now()
     const network = {
@@ -637,13 +673,12 @@ export class PageStore {
       this.db
         .prepare('INSERT INTO artifact_versions(artifact_id,version,reference,html,preview,files) VALUES(?,1,?,?,?,?)')
         .run(id, JSON.stringify(reference), document.html, document.preview, files)
-      this.commit(id, { reference, html: document.html, files })
       this.db.exec('RELEASE import_page')
     } catch (error) {
       this.db.exec('ROLLBACK TO import_page; RELEASE import_page')
-      this.interactive.folders.remove(id)
       throw error
     }
+    await this.commitNew(id, () => this.commit(id, { reference, html: document.html, files }))
     this.changed(id)
     return this.get(id)
   }

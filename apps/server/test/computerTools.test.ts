@@ -27,7 +27,7 @@ async function setup(approve: () => Promise<boolean> = async () => true, shared?
     taskId: 'thread',
     provider: 'codex',
     state: 'running',
-    settings: { access: 'full' },
+    settings: { access: automatic ? 'full' : 'auto' },
   } as AgentSessionInfo
   const request = vi.fn(async (_detail: string, _signal?: AbortSignal) => approve())
   const grant = vi.fn(async (app?: string) => {
@@ -46,7 +46,7 @@ async function setup(approve: () => Promise<boolean> = async () => true, shared?
     source,
     () => source,
     () => active,
-    { request, grant, enabled: () => automatic },
+    { request, grant },
   )
   const client = new Client({ name: 'test', version: 'test' })
   const [a, b] = InMemoryTransport.createLinkedPair()
@@ -129,7 +129,7 @@ it('keeps a refusal across fresh MCP connections for the same run', async () => 
   expect(next.grant).not.toHaveBeenCalled()
 })
 
-it('opens apps automatically after host computer access is enabled', async () => {
+it('opens apps without asking in Full access', async () => {
   const s = await setup(
     async () => {
       throw new Error('Must not prompt')
@@ -144,21 +144,8 @@ it('opens apps automatically after host computer access is enabled', async () =>
   expect(s.request).not.toHaveBeenCalled()
 })
 
-it('opens apps without asking in any access mode once host access is enabled', async () => {
-  const s = await setup(
-    async () => {
-      throw new Error('Must not prompt')
-    },
-    undefined,
-    true,
-  )
-  s.source.settings.access = 'edits'
-  expect((await s.client.callTool({ name: 'computer_open', arguments: { app: 'Notes' } })).isError).not.toBe(true)
-  expect(s.request).not.toHaveBeenCalled()
-  expect(s.computer.session('thread')?.target.name).toBe('Notes')
-})
-it('still asks when host computer access is not enabled', async () => {
-  const s = await setup(async () => false)
+it('asks on a card in every other access mode', async () => {
+  const s = await setup(async () => false, undefined, true)
   s.source.settings.access = 'edits'
   expect((await s.client.callTool({ name: 'computer_open', arguments: { app: 'Notes' } })).isError).toBe(true)
   expect(s.request).toHaveBeenCalledOnce()

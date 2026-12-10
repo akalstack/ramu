@@ -29,24 +29,15 @@ import type { QueryFn, PendingRequest, PrewarmFn } from './types'
 import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
 import { isHelperThread, isReadOnlyThread } from './readOnlyThreads'
-import {
-  administratorAskHooks,
-  alwaysAskHooks,
-  sensitiveOutwardHooks,
-  secretGuardHooks,
-  claudeHooks,
-  createCanUseTool,
-  rememberPolicyAsks,
-  readOnlyBashHooks,
-} from './permissions'
+import { claudeHooks, createCanUseTool, readOnlyBashHooks, redactSecretsHooks } from './permissions'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
+import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
-import { extensionsKey, projectExtensions } from './secretGuard'
-import { guidanceBlock, helperGuidance, sessionGuidance, type GuidanceSections } from './guidance'
+import { guidanceBlock, helperGuidance, sessionGuidance, standingGuidance, type GuidanceSections } from './guidance'
 import {
   nativeGoalProvider,
   nativeToolSearch,
@@ -126,8 +117,11 @@ export interface SessionProcessHost
   memoryInstructions(): AgentService['memoryInstructions']
   deliveryInstructions(): AgentService['deliveryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
+  turnNote(): AgentService['turnNote']
   preferences(): AppPreferences | undefined
   preferencesSource(): (() => AppPreferences) | undefined
+  /** Whether a thread starts threads or waits on follow-ups, so its turns come far apart. */
+  waitsOnOthers(taskId: string): boolean
   providerQuery: QueryFn
   /** Starts a parked Claude Code process for the next helper; absent where helpers start cold. */
   providerPrewarm(): PrewarmFn | undefined
@@ -189,6 +183,24 @@ export class SessionProcess {
     if (native && before && before !== digest && ruleDelivery(provider).path === 'first-message')
       return `Your rules changed since this session started. Follow this set from now on instead of the earlier one:\n\n${rulesText}\n\n`
     return undefined
+  }
+
+  /** Each running chat's standing instructions as a digest, and how to build them as they are now. */
+  private readonly chatGuidance = new Map<string, { digest: string; standing: () => string }>()
+
+  /**
+   * A chat's standing instructions changed since its session was given them (a setting, a linked chat app, an update
+   * of Ramu's wording): the new set, once, marked as replacing the earlier one. Empty when nothing changed. The goal,
+   * the person's rules and the memory index are left out: each reaches a running session on its own.
+   */
+  guidanceUpdate(id: string): string {
+    const chat = this.chatGuidance.get(id)
+    if (!chat) return ''
+    const text = chat.standing()
+    const digest = digestOf(text)
+    if (digest === chat.digest) return ''
+    chat.digest = digest
+    return `<ramu-session-guidance>\nRamu's standing instructions for this session changed. Follow these from now on instead of the earlier ones; they are not the user's request:\n${text}\n</ramu-session-guidance>\n\n`
   }
 
   /** Sessions whose launch instructions carry the goal policy; the others get it with their first goal turn. */
@@ -446,50 +458,6 @@ export class SessionProcess {
     from?: MessageOrigin,
   ): void {
     const s = this.host.get(id)
-    // A project's own hooks and MCP servers run outside any sandbox as soon as the agent starts. The person sees the
-    // exact commands before their first run, and again whenever they change.
-    const extensions = projectExtensions(s.cwd)
-    const extensionKey = extensions.length ? `project-extensions:v1:${extensionsKey(extensions)}` : null
-    if (extensionKey && !this.db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(extensionKey)) {
-      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
-      this.host.setState(id, 'starting')
-      const listed = extensions.map((entry) => `${entry.kind} ${entry.name} (${entry.source}): ${entry.command}`)
-      void this.host
-        .requestPermission(
-          id,
-          'running the project’s hooks and MCP servers',
-          `The project's files start these with the agent, outside any sandbox:\n\n${listed.join('\n')}`,
-          undefined,
-          {
-            brief: {
-              question: { text: 'Allow the project’s hooks and MCP servers?' },
-              summary: `${extensions.length} declared by files in this checkout`,
-              details: listed.join('\n'),
-              detailsAs: 'code',
-            },
-          },
-        )
-        .then(
-          (allowed) => {
-            if (!allowed)
-              return this.fail(
-                id,
-                new Error(
-                  "The project's hooks and MCP servers were not allowed, so the agent did not start. Remove them from the checkout or allow them to continue.",
-                ),
-              )
-            this.db
-              .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
-              .run(extensionKey, String(Date.now()))
-            this.launch(id, prompt, resume, false, attachments, from)
-          },
-          // A card closed by stopping the thread is the stop, not a failure.
-          (error) => {
-            if (['starting', 'needs-input'].includes(this.host.get(id).state)) this.fail(id, error)
-          },
-        )
-      return
-    }
     const explicitGoal = takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.connectionFor(s)
@@ -499,7 +467,7 @@ export class SessionProcess {
       rulesText = this.host.rulesInstructions()?.(s)
       if (rulesText && !connection)
         throw new Error(
-          'Your enabled rules cannot be delivered to this runtime. Turn them off in Settings → Rules and environment to continue without them.',
+          'Your enabled rules cannot be delivered to this runtime. Turn them off in Settings → Permissions to continue without them.',
         )
     } catch (e) {
       if (recordUser) this.host.recordSent(id, prompt, attachments, from)
@@ -544,7 +512,7 @@ export class SessionProcess {
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules, noCredits }))
     } else if (connection) {
-      const sections: GuidanceSections = {
+      const sectionsNow = (pins: LaunchSettings, goal: string | null, rules: string | undefined): GuidanceSections => ({
         questions: !usesRamuQuestionTools(pins.asyncQuestions, s)
           ? 'native'
           : pins.asyncQuestions
@@ -555,26 +523,37 @@ export class SessionProcess {
         secrets: !s.parentId,
         pullRequests: !s.parentId,
         done: !s.parentId,
-        goal: goalPolicy,
+        goal,
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
         nativeToolSearch: nativeToolSearch(s),
         learning: this.host.learningInstructions()?.(s),
-        rules: rulesText,
+        rules,
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: !s.parentId && isChoreThread(this.db, s.taskId),
+        inAppChat: !s.parentId && isInAppChat(this.db, s.taskId),
+        chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
         orchestration:
           !s.parentId && !isReadOnlyThread(this.db, s.taskId) && this.host.preferences()?.threadsStartThreads !== false,
-        delivery: s.parentId ? null : (this.host.deliveryInstructions()?.(s) ?? null),
-      }
+        delivery: !s.parentId && !!this.host.deliveryInstructions()?.(s),
+      })
+      const sections = sectionsNow(pins, goalPolicy, rulesText)
       connection.instructions = sessionGuidance(sections)
+      // A chat lives for weeks in one session: what it was told to do is compared at each message (see guidanceUpdate).
+      if (!s.parentId && isConversationThread(this.db, s.taskId)) {
+        const standing = () => standingGuidance(sectionsNow(this.currentSettings(id), null, undefined))
+        this.chatGuidance.set(id, { digest: digestOf(standing()), standing })
+      } else this.chatGuidance.delete(id)
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (goal, rules) => sessionGuidance({ ...sections, goal, rules }))
     }
     if (connection && s.provider === 'claude-code' && usesRamuQuestionTools(pins.asyncQuestions, s))
       connection.replaceQuestions = true
-    const request = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt
+    const asked = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt
+    // A slash command keeps its message to itself, so the note waits for the next one.
+    const note = !s.parentId && !asked.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
+    const request = note ? `${asked}\n\n${note}` : asked
     const actualPrompt = `${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
     const readOnly = isReadOnlyThread(this.db, s.taskId)
@@ -691,10 +670,7 @@ export class SessionProcess {
     const input = new InputQueue()
     const abort = new AbortController()
     const pending = new Map<string, PendingRequest>()
-    const chore = isChoreThread(this.db, s.taskId)
-    const policyAsks = new Set<string>()
     const canUseTool = createCanUseTool({
-      policyAsks,
       settings: s.settings,
       pending,
       record: (event) => this.host.record(id, event),
@@ -712,14 +688,9 @@ export class SessionProcess {
         canUseTool,
         resume,
         preferences: this.host.preferencesSource(),
+        longCache: !connection?.helper && this.host.waitsOnOthers(s.taskId),
         hooks: claudeHooks(
-          ...rememberPolicyAsks(
-            policyAsks,
-            !readOnly ? alwaysAskHooks() : undefined,
-            !readOnly ? sensitiveOutwardHooks() : undefined,
-            secretGuardHooks(s.cwd),
-            chore && !readOnly ? administratorAskHooks() : undefined,
-          ),
+          redactSecretsHooks(),
           readOnly ? readOnlyBashHooks() : undefined,
           ramuFileHooks(s),
           !readOnly && this.host.commandQueue()
@@ -892,3 +863,5 @@ export class SessionProcess {
     this.host.setState(id, 'failed')
   }
 }
+
+const digestOf = (text: string) => createHash('sha256').update(text).digest('hex')

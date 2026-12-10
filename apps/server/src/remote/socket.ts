@@ -30,7 +30,7 @@ export interface EventSink {
 }
 
 export type SocketInvokeResult =
-  { ok: true; value: unknown; after?: () => void } | { ok: false; status: number; error: string }
+  { ok: true; value: unknown; after?: () => void } | { ok: false; status: number; error: string; code?: string }
 
 export interface SocketHost {
   /** The same authentication every remote request gets. `undefined` means it already answered the upgrade. */
@@ -72,6 +72,37 @@ export interface SocketOptions {
 const NEEDS_LIVE_CLIENT = /^\{"channel":"(?:host:request|browser:operation)"/
 /** Terminal output recovers from the terminal's own cursor after any reconnect, so it is never kept for a replay. */
 const TERMINAL_STREAM = /^\{"channel":"term:(?:data|behind)"/
+
+/** What a client's filter reads from a keyed event: the resource it belongs to and, for a thread's event, its kind. */
+interface EventRouting {
+  key: string
+  kind: string
+}
+
+const ROUTING_HEAD =
+  /^\{"channel":"(?:[^"\\]|\\.)*","payload":\{"(sessionId|id)":"([^"\\]*)",(?:"event":\{"kind":"([^"\\]*)")?/
+let lastParsed: { json: string; field: string; routing: EventRouting | null } | undefined
+
+/**
+ * An event's resource and kind, read from the front of its text when it is written as the host writes it (the resource
+ * first, then the event with its kind first), and otherwise from the whole of it. Each filtering client asks about the
+ * same event in turn, and parsing it whole for every phone made a tool's megabyte of output cost a parse per client,
+ * so the last whole parse is kept.
+ */
+function eventRouting(json: string, field: string): EventRouting | null {
+  const head = ROUTING_HEAD.exec(json)
+  if (head && head[1] === field && head[3] !== undefined) return { key: head[2]!, kind: head[3] }
+  if (lastParsed?.field === field && lastParsed.json === json) return lastParsed.routing
+  let routing: EventRouting | null
+  try {
+    const event = JSON.parse(json) as { payload?: Record<string, unknown> & { event?: { kind?: unknown } } }
+    routing = { key: String(event.payload?.[field]), kind: String(event.payload?.event?.kind) }
+  } catch {
+    routing = null
+  }
+  lastParsed = { json, field, routing }
+  return routing
+}
 
 /**
  * One client's place on the event stream, kept across a short loss of its connection. Its events are numbered and the
@@ -198,16 +229,13 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
       const skip = filter.skip.get(channel)
       const field = SOCKET_EVENT_KEYS[channel]
       if ((!keys && !skip) || !field) return true
-      try {
-        const event = JSON.parse(json) as { payload?: Record<string, unknown> & { event?: { kind?: unknown } } }
-        // A resource the client named is delivered in full; any other loses the kinds it asked to skip, or all of it
-        // when it named resources and skipped nothing.
-        if (keys?.has(String(event.payload?.[field]))) return true
-        if (skip) return !skip.has(String(event.payload?.event?.kind))
-        return !keys
-      } catch {
-        return false
-      }
+      const event = eventRouting(json, field)
+      if (!event) return false
+      // A resource the client named is delivered in full; any other loses the kinds it asked to skip, or all of it
+      // when it named resources and skipped nothing.
+      if (keys?.has(event.key)) return true
+      if (skip) return !skip.has(event.kind)
+      return !keys
     }
     // With flow control on, terminal output the client has not acknowledged is bounded: past the window further chunks are
     // withheld, and one `term:behind` tells the client to fetch the gap from the terminal's own cursor once it has caught up.
@@ -482,7 +510,14 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
             if (result.ok) {
               send({ t: 'result', id: frame.id, value: result.value }, frame.method)
               result.after?.()
-            } else send({ t: 'error', id: frame.id, error: result.error, status: result.status })
+            } else
+              send({
+                t: 'error',
+                id: frame.id,
+                error: result.error,
+                status: result.status,
+                ...(result.code ? { code: result.code } : {}),
+              })
           })
           .catch((error: unknown) =>
             send({

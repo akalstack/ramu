@@ -89,3 +89,22 @@ export const androidModifiers = (modifiers: readonly ComputerModifier[] = []) =>
 /** What test_device_key and the error for an unknown key list. */
 export const TEST_DEVICE_KEYS =
   'Enter, Escape, Backspace, Delete, Tab, Space, the arrow keys, Home, End, PageUp, PageDown, letters and digits with Control, Alt, Meta or Shift, plus the device actions Back, Home, DismissKeyboard and AppSwitcher'
+
+type Point = { x: number; y: number }
+/** A device control the viewer's key row sends, as the input socket takes it: a hardware button or a gesture. */
+export type DeviceNavigation =
+  { kind: 'button'; button: 'home' | 'back' | 'app_switcher' | 'lock' } | { kind: 'drag'; from: Point; to: Point }
+
+/**
+ * Home, Back, the app switcher and Lock for each platform, in fractions of the screen. An iPhone has no Back button, so
+ * Back is the edge swipe from the left that apps use to go back.
+ */
+export function deviceNavigation(platform: 'ios' | 'android', key: string): DeviceNavigation | null {
+  if (key === 'Home') return { kind: 'button', button: 'home' }
+  if (key === 'AppSwitcher') return { kind: 'button', button: 'app_switcher' }
+  if (key === 'Lock') return { kind: 'button', button: 'lock' }
+  if (key !== 'Back' && key !== 'Escape') return null
+  return platform === 'ios'
+    ? { kind: 'drag', from: { x: 0.005, y: 0.5 }, to: { x: 0.7, y: 0.5 } }
+    : { kind: 'button', button: 'back' }
+}

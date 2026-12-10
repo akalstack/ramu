@@ -1,7 +1,6 @@
 // This host's skills and MCP connectors as setup another host can install, what other hosts sent here, and
 // which hosts each tool is kept on. Nothing here installs: a tool another host sent waits for the same review an
 // install from Customize has, on this host.
-import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
@@ -28,6 +27,7 @@ import {
 import type { AgentEvent, ManagedSkill } from '@ramu/shared/types'
 import { skillExportName } from './memory/skillFiles'
 import { findExecutable } from './providers/providerBinaries'
+import { repositoryRemoteUrls } from './workspace/gitConfig'
 import type { Workspace } from './workspace/workspace'
 import { hostDisplayName } from './remote/hostName'
 
@@ -76,30 +76,12 @@ const homeRelative = (folder: string) => {
   return folder.startsWith(`${home}/`) ? `~/${folder.slice(home.length + 1)}` : null
 }
 
-const REMOTES_MS = 60_000
-const remoteCache = new Map<string, { at: number; keys: string[] }>()
-
-/** A repository's remotes by `remoteKey`, read from Git and kept for a minute; never with a token in the address. */
-function remotesOf(root: string) {
-  const cached = remoteCache.get(root)
-  if (cached && cached.at > Date.now() - REMOTES_MS) return cached.keys
-  let keys: string[] = []
-  try {
-    keys = execFileSync('git', ['-C', root, 'config', '--get-regexp', '^remote\\..*\\.url$'], {
-      encoding: 'utf8',
-      timeout: 2000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .split('\n')
-      .map((line) => line.split(' ').slice(1).join(' ').trim())
-      .filter(Boolean)
-      .map((url) => remoteKey(url.replace(/\/\/[^/@\s]+@/, '//')))
-  } catch {
-    // Not a repository, or no remote: the project's tools stay on this host.
-  }
-  remoteCache.set(root, { at: Date.now(), keys })
-  return keys
-}
+/**
+ * A repository's remotes by `remoteKey`, never with a token in the address. Read from its config file rather than by
+ * running Git: callers ask once per project per status read, and a process per project would stall the server.
+ */
+const remotesOf = (root: string) =>
+  repositoryRemoteUrls(root).map((url) => remoteKey(url.replace(/\/\/[^/@\s]+@/, '//')))
 
 /** Each project with a single repository and the remotes it has, the way Continue on another host matches projects. */
 function projectRemotes(workspace: Workspace) {

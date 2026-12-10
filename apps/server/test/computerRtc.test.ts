@@ -179,4 +179,18 @@ describe('rtc viewers', () => {
     expect(viewers.count('one')).toBe(0)
     expect(viewers.count('two')).toBe(1)
   }, 30000)
+
+  it('closes a viewer that never connects, so the screen is not encoded for nobody', async () => {
+    const { feed, unsubscribed } = fakeFeed()
+    const viewers = new RtcViewers(feed, () => true)
+    viewers.connectWithinMs = 50
+    closers.push(() => viewers.closeAll())
+    const { pc, sdp } = await viewerOffer()
+    closers.push(() => pc.close())
+    // The viewer takes the answer but goes away before applying it.
+    await viewers.answer('thread', 'phone', sdp)
+    expect(viewers.count('thread')).toBe(1)
+    await vi.waitFor(() => expect(viewers.count('thread')).toBe(0))
+    expect(unsubscribed).toHaveBeenCalledOnce()
+  }, 15000)
 })

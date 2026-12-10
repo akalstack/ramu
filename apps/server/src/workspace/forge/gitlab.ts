@@ -39,7 +39,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
+import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { currentBranch, git, publishRemote } from '../git'
@@ -280,10 +280,10 @@ async function access(cwd: string, request: typeof fetch = fetch): Promise<Acces
 export async function gitlabApi<T>(
   target: GitlabAuth & Pick<Access, 'fetch'> & { origin: string },
   path: string,
-  init: { method?: string; body?: unknown; text?: boolean } = {},
+  init: { method?: string; body?: unknown; text?: boolean; graphql?: boolean } = {},
 ): Promise<T> {
   const response = await target
-    .fetch(`https://${target.origin}/api/v4${path}`, {
+    .fetch(init.graphql ? `https://${target.origin}/api/graphql` : `https://${target.origin}/api/v4${path}`, {
       method: init.method ?? 'GET',
       headers: {
         ...(target.oauth ? { Authorization: `Bearer ${target.token}` } : { 'PRIVATE-TOKEN': target.token }),
@@ -312,6 +312,33 @@ export async function gitlabApi<T>(
 
 const projectApi = <T = unknown>(a: Access, path = '', init?: { method?: string; body?: unknown }) =>
   gitlabApi<T>({ ...a, origin: a.project.origin }, `/projects/${encode(a.project.path)}${path}`, init)
+
+/**
+ * One GraphQL mutation on the merge request `iid`, for what the REST API lacks. GitLab answers a mutation it does not
+ * know (an older self-managed server) or refuses with `errors`, which come back as one sentence.
+ */
+async function mergeRequestMutation(a: Access, mutation: string, iid: number, missing: string): Promise<void> {
+  const answer = await gitlabApi<{
+    data?: Record<string, { errors?: string[] } | null> | null
+    errors?: { message?: string }[]
+  }>({ ...a, origin: a.project.origin }, '', {
+    method: 'POST',
+    graphql: true,
+    body: {
+      query: `mutation($projectPath: ID!, $iid: String!) { ${mutation}(input: { projectPath: $projectPath, iid: $iid }) { errors } }`,
+      variables: { projectPath: a.project.path, iid: String(iid) },
+    },
+  })
+  if (answer?.errors?.some((error) => /doesn't exist|undefined field/i.test(error.message ?? '')))
+    throw new Error(missing)
+  const refused = [
+    ...(answer?.errors?.map((error) => error.message ?? '') ?? []),
+    ...(answer?.data?.[mutation]?.errors ?? []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+  if (refused) throw new Error(`GitLab refused: ${refused.slice(0, 300)}`)
+}
 
 /**
  * Turns on the project's "Pipelines must succeed" merge setting, so a merge request cannot merge while CI fails.
@@ -390,6 +417,12 @@ export function parseJobs(jobs: RawJob[]): ForgeCheck[] {
   return [...latest.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((job) => ({ name: job.name, state: jobState(job), url: job.web_url ?? null }))
+}
+
+interface RawReviewerState {
+  user?: { username?: string }
+  /** `unreviewed`, `reviewed`, `requested_changes`, `approved` or `unapproved`. */
+  state?: string
 }
 
 interface RawApprovals {
@@ -890,22 +923,31 @@ export async function mergeRequestDetails(
   /** The list row, to say what it waits on people for from what this reads. */
   row?: PullRequestSummary,
 ): Promise<Partial<PullRequestSummary>> {
-  const [one, approvals, discussions] = await Promise.all([
+  const [one, approvals, discussions, reviewers] = await Promise.all([
     projectApi<{ head_pipeline?: { status?: string } | null; detailed_merge_status?: string }>(
       a,
       `/merge_requests/${iid}`,
     ),
     projectApi<RawApprovals>(a, `/merge_requests/${iid}/approvals`).catch(() => null),
     projectApi<RawDiscussion[]>(a, `/merge_requests/${iid}/discussions?per_page=100`).catch(() => null),
+    // Each reviewer's state, which says who asked for changes; a GitLab too old to say has no states.
+    projectApi<RawReviewerState[]>(a, `/merge_requests/${iid}/reviewers`).catch(() => null),
   ])
+  const changesRequestedBy = (reviewers ?? [])
+    .filter((entry) => entry.state === 'requested_changes')
+    .map((entry) => entry.user?.username)
+    .filter((name): name is string => !!name)
   const pipeline = one.head_pipeline?.status
   const approvedBy = (approvals?.approved_by ?? [])
     .map((entry) => (entry as { user?: { username?: string } } | null)?.user?.username)
     .filter((name): name is string => !!name)
   const details: Partial<PullRequestSummary> = {
     checks: pipeline ? checksRollup([{ state: jobState({ status: pipeline, allow_failure: false }) }]) : null,
-    reviewDecision: reviewDecision(one.detailed_merge_status, approvedBySomeone(approvals)),
+    reviewDecision: changesRequestedBy.length
+      ? 'changes-requested'
+      : reviewDecision(one.detailed_merge_status, approvedBySomeone(approvals)),
     ...(approvals ? { approvedBy } : {}),
+    ...(reviewers ? { changesRequestedBy } : {}),
     ...(discussions
       ? {
           openThreads: discussions.filter((discussion) => {
@@ -923,6 +965,18 @@ export async function mergeRequestDetails(
     gitlabMergeRules(approvals?.approvals_left, approvedBy.length, one.detailed_merge_status),
   ).waiting
   return { ...details, ...(waiting ? { waiting } : {}) }
+}
+
+/**
+ * The person's own approval or change request, from who approved and who asked for changes. GitLab keeps either
+ * until it is taken back or a push resets it, so the one on record is current.
+ */
+export function withViewerReview(pr: PullRequestSummary, viewer: string | null): PullRequestSummary {
+  const me = viewer?.toLowerCase()
+  if (!me) return pr
+  const named = (names: string[] | undefined) => !!names?.some((name) => name.toLowerCase() === me)
+  const verdict = named(pr.changesRequestedBy) ? 'request-changes' : named(pr.approvedBy) ? 'approve' : null
+  return verdict ? { ...pr, viewerReview: { verdict, current: true } } : pr
 }
 
 const viewerOf = (a: Access) =>
@@ -953,10 +1007,12 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       availability: 'ready',
       service: 'gitlab',
       viewer,
-      pullRequests: await enrichOpen(
-        [...open, ...done].map((raw) => parseListMergeRequest(raw, viewer)),
-        (pr) => mergeRequestDetails(a, pr.number, pr),
-      ),
+      pullRequests: (
+        await enrichOpen(
+          [...open, ...done].map((raw) => parseListMergeRequest(raw, viewer)),
+          (pr) => mergeRequestDetails(a, pr.number, pr),
+        )
+      ).map((pr) => withViewerReview(pr, viewer)),
     }
   } catch (error) {
     if (error instanceof ForgeError && error.availability) return unavailable(error.availability)
@@ -1457,15 +1513,21 @@ async function postLineComments(a: Access, mr: RawOneMergeRequest, comments: Lin
   return ids
 }
 
+const NO_REQUEST_CHANGES =
+  'This GitLab server has no “request changes” for merge requests yet. Leave a comment, or update GitLab.'
+
 /**
- * Inline comments as diff discussions, the summary as a note, then the approval. GitLab's API has no "request
- * changes" verdict, so that review posts its comments and summary without approving.
+ * Inline comments as diff discussions, the summary as a note, then the approval, or the request for changes that
+ * only GitLab's GraphQL API takes.
  */
 export async function submitReview(
   cwd: string,
   url: string,
   review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
 ): Promise<void> {
+  // Refused before anything posts, so a review never goes out without its verdict.
+  const refusal = unsupportedVerdictText('gitlab', review.verdict)
+  if (refusal) throw new Error(refusal)
   const a = await access(cwd)
   const mr = await readMergeRequest(a, url)
   const path = `/merge_requests/${mr.iid}`
@@ -1473,6 +1535,8 @@ export async function submitReview(
   if (review.body.trim()) await projectApi(a, `${path}/notes`, { method: 'POST', body: { body: review.body } })
   if (review.verdict === 'approve')
     await projectApi(a, `${path}/approve`, { method: 'POST', body: mr.sha ? { sha: mr.sha } : {} })
+  if (review.verdict === 'request-changes')
+    await mergeRequestMutation(a, 'mergeRequestRequestChanges', mr.iid, NO_REQUEST_CHANGES)
 }
 
 export async function comment(cwd: string, url: string, body: string): Promise<string> {
@@ -1554,9 +1618,24 @@ export async function react(
 }
 
 /** Takes back the account's approval. GitLab's API has no change request to take back. */
+/** Takes back the account's request for changes when it stands, otherwise its approval. */
 export async function withdrawReview(cwd: string, url: string): Promise<void> {
   const a = await access(cwd)
-  await projectApi(a, `/merge_requests/${iidOf(url)}/unapprove`, { method: 'POST' }).catch((error: unknown) => {
+  const iid = iidOf(url)
+  const [me, reviewers] = await Promise.all([
+    viewerOf(a),
+    projectApi<RawReviewerState[] | null>(a, `/merge_requests/${iid}/reviewers`).catch(() => null),
+  ])
+  const name = me?.username?.toLowerCase()
+  const requested =
+    !!name &&
+    Array.isArray(reviewers) &&
+    reviewers.some((entry) => entry.state === 'requested_changes' && entry.user?.username?.toLowerCase() === name)
+  if (requested) {
+    await mergeRequestMutation(a, 'mergeRequestDestroyRequestedChanges', iid, NO_REQUEST_CHANGES)
+    return
+  }
+  await projectApi(a, `/merge_requests/${iid}/unapprove`, { method: 'POST' }).catch((error: unknown) => {
     // GitLab answers 404 when this account has no approval on the merge request.
     if (error instanceof ForgeError && /could not find/.test(error.message))
       throw new Error('This account has not approved this merge request, so there is nothing to take back.')

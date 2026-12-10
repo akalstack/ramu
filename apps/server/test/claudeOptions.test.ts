@@ -100,3 +100,21 @@ it("turns Claude's own auto memory off while Ramu's memory serves the thread", (
   expect(withRamu({ enabled: false })).not.toHaveProperty('autoMemoryEnabled')
   expect(launch(undefined).settings).not.toHaveProperty('autoMemoryEnabled')
 })
+
+it('keeps the prompt cache for an hour only for a thread whose turns come far apart', () => {
+  const env = (longCache?: boolean) =>
+    claudeLaunchOptions({
+      session: { cwd: '/tmp', additionalDirs: [], settings: { access: 'edits' } } as unknown as AgentSessionInfo,
+      connection: undefined,
+      advisorModel: undefined,
+      abort: new AbortController(),
+      canUseTool: async () => ({ behavior: 'deny', message: '' }),
+      resume: null,
+      preferences: undefined,
+      hooks: undefined,
+      longCache,
+    }).env
+  expect(env(true)?.ENABLE_PROMPT_CACHING_1H).toBe('1')
+  expect(env(false)?.ENABLE_PROMPT_CACHING_1H).toBeUndefined()
+  expect(env()?.ENABLE_PROMPT_CACHING_1H).toBeUndefined()
+})

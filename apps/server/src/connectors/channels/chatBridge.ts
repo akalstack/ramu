@@ -80,6 +80,8 @@ export interface ChannelHost {
     delivered: boolean
     status: ThreadOutcome
     reply: string | null
+    /** The turn ended with only `(quiet)`: a report that needs nothing from the person, so nothing is sent. */
+    quiet?: boolean
     cards?: LiveCard[]
     /** Inline cards the turn showed or changed, at their newest version. */
     surfaces?: InlineSurface[]
@@ -281,10 +283,16 @@ export class ChatBridge implements ChannelHost {
         ).map((entry) => JSON.parse(entry.event) as AgentEvent),
       ).values(),
     ].filter((surface) => !surface.deleted)
+    const quiet = this.db
+      .prepare(
+        "SELECT 1 FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'result' AND json_extract(event, '$.quiet') = 1 LIMIT 1",
+      )
+      .get(sessionId, after)
     return {
       delivered,
       status: threadOutcome(this.db, this.agents, sessionId).status,
       reply: row?.text?.trim() || null,
+      ...(quiet ? { quiet: true } : {}),
       ...(cards.length ? { cards } : {}),
       ...(surfaces.length ? { surfaces } : {}),
     }

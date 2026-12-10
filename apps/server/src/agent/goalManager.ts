@@ -499,7 +499,9 @@ export class GoalManager {
       })
       return
     }
-    this.countRounds(id, { ...latest, stall: assessed.stall }, 1)
+    // The provider's loop decides its own next round, so a round without tool calls never leaves the goal idle here.
+    const { idle: _idle, ...stall } = assessed.stall
+    this.countRounds(id, { ...latest, stall }, 1)
   }
 
   /**
@@ -868,6 +870,8 @@ export class GoalManager {
     // A thread that left itself a follow-up waits for the threads it named: the report that completes the set wakes it,
     // and that turn's end re-arms the goal, so a continuation meanwhile would only spend a turn checking on them.
     if (this.db.prepare('SELECT 1 FROM chat_follow_ups WHERE task_id = ? LIMIT 1').get(session.taskId)) return
+    // A continuation that made no tool calls left the goal waiting: only new input since then starts another turn.
+    if (goal.stall?.idle && !this.inputSince(id, goal.stall.seq)) return
     if (
       this.host.queuePaused(id) ||
       this.host.queued(id).length ||
@@ -1003,6 +1007,10 @@ export class GoalManager {
           })
           return
         }
+        if (assessed.stall.idle) {
+          if (!latest.stall?.idle) this.saveGoal(id, { ...latest, stall: assessed.stall, updatedAt: Date.now() })
+          return
+        }
         stall = assessed.stall
         goal = latest
       }
@@ -1125,9 +1133,20 @@ export class GoalManager {
     }
   }
 
+  /** Whether new input (a message, a report, a finished command, an answer, a resume after restart) arrived after `seq`. */
+  private inputSince(id: string, seq: number): boolean {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('user', 'recovery') AND json_extract(event, '$.agentId') IS NULL LIMIT 1",
+      )
+      .get(id, seq)
+  }
+
   /**
    * Compares what the turn since the last continuation left behind (files changed since the goal began, tool calls and their
-   * results) with the continuation before it. Two in a row that match mean the agent is going round in circles.
+   * results) with the continuation before it. Two in a row that match mean the agent is going round in circles. A
+   * continuation that made no tool calls at all, with no new input since, leaves the goal idle: it did nothing a further
+   * paid turn would build on, so the goal waits for something new instead.
    */
   private async assessStall(
     id: string,
@@ -1140,7 +1159,7 @@ export class GoalManager {
     const previous = goal.stall
     const rows = this.db
       .prepare(
-        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('tool-use', 'tool-result', 'user') ORDER BY seq",
+        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('tool-use', 'tool-result', 'user', 'recovery') ORDER BY seq",
       )
       .all(id, previous?.seq ?? 0) as { seq: number; event: string }[]
     const last =
@@ -1153,7 +1172,12 @@ export class GoalManager {
     const fingerprint = fingerprintOf(changed, activity.tools)
     // The first continuation has nothing before it to match, and a user message changes the task.
     const unchanged = !previous || activity.user || previous.fingerprint !== fingerprint ? 0 : previous.unchanged + 1
-    return { stalled: unchanged >= STALL_LIMIT, stall: { fingerprint, unchanged, seq: last } }
+    // Only a turn Ramu continued can go idle: the turn before the first continuation is the person's own.
+    const idle = !!previous && !activity.user && activity.calls === 0
+    return {
+      stalled: !idle && unchanged >= STALL_LIMIT,
+      stall: { fingerprint, unchanged, seq: last, ...(idle ? { idle: true as const } : {}) },
+    }
   }
 
   /** Drops every pending continuation timer, as on shutdown. */
