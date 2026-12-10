@@ -44,7 +44,15 @@ describe('direct GitHub API access', () => {
 
   it('maps pull request, checks and reviews to the shape the CLI path produces', async () => {
     const routes: Record<string, unknown> = {
-      '/repos/o/r/pulls?head=o%3Afix&state=open&per_page=1&sort=updated&direction=desc': [
+      '/repos/o/r/pulls?head=o%3Afix&state=all&per_page=30&sort=updated&direction=desc': [
+        {
+          number: 9,
+          title: 'Older attempt',
+          html_url: 'https://github.com/o/r/pull/9',
+          state: 'closed',
+          base: { ref: 'main' },
+          head: { ref: 'fix', sha: 'sha9' },
+        },
         {
           number: 7,
           title: 'Fix',
@@ -71,11 +79,15 @@ describe('direct GitHub API access', () => {
       },
       '/repos/o/r/commits/sha1/status?per_page=100': { statuses: [{ context: 'ci/legacy', state: 'success' }] },
     }
+    const lists: string[] = []
     const fetchImpl: ApiFetch = async (url) => {
       const path = url.replace('https://api.github.com', '')
+      if (path.startsWith('/repos/o/r/pulls?')) lists.push(path)
       return path in routes ? json(routes[path]) : json({}, 404)
     }
     const raw = await findPullRequest(access, { branch: 'fix' }, fetchImpl)
+    // The open pull request wins over a more recently updated closed one, from a single list read.
+    expect(lists).toHaveLength(1)
     const parsed = parsePullRequest(raw as never)
     expect(parsed).toMatchObject({
       number: 7,

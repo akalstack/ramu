@@ -299,19 +299,21 @@ async function checksOf(
   a: Access,
   raw: RawPullRequest,
 ): Promise<{ checks: ForgeCheck[]; builds: number[]; evaluations: RawEvaluation[] }> {
-  const statuses = await repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${raw.pullRequestId}/statuses`)
-    .then((page) => page.value)
-    .catch(() => [])
   const projectId = raw.repository?.project?.id
-  const evaluations = projectId
-    ? await projectApi<{ value: RawEvaluation[] }>(
-        a,
-        `/policy/evaluations?artifactId=${q(`vstfs:///CodeReview/CodeReviewId/${projectId}/${raw.pullRequestId}`)}`,
-        { preview: true },
-      )
-        .then((page) => page.value)
-        .catch(() => [])
-    : []
+  const [statuses, evaluations] = await Promise.all([
+    repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${raw.pullRequestId}/statuses`)
+      .then((page) => page.value)
+      .catch((): RawStatus[] => []),
+    projectId
+      ? projectApi<{ value: RawEvaluation[] }>(
+          a,
+          `/policy/evaluations?artifactId=${q(`vstfs:///CodeReview/CodeReviewId/${projectId}/${raw.pullRequestId}`)}`,
+          { preview: true },
+        )
+          .then((page) => page.value)
+          .catch((): RawEvaluation[] => [])
+      : [],
+  ])
   const builds = evaluations
     .filter(
       (evaluation) =>

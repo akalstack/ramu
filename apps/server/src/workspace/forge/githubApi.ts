@@ -262,15 +262,9 @@ export async function findPullRequest(
   if (number) pull = await call<RestPull>(`${base}/pulls/${number}`)
   else {
     const head = encodeURIComponent(`${access.owner}:${target.branch}`)
-    for (const state of ['open', 'all']) {
-      const found = await call<RestPull[]>(
-        `${base}/pulls?head=${head}&state=${state}&per_page=1&sort=updated&direction=desc`,
-      )
-      if (found[0]) {
-        pull = found[0]
-        break
-      }
-    }
+    // One read covers both cases: a branch rarely has more than a few pull requests, so its open one is on this page.
+    const found = await call<RestPull[]>(`${base}/pulls?head=${head}&state=all&per_page=30&sort=updated&direction=desc`)
+    pull = found.find((candidate) => candidate.state === 'open') ?? found[0]
   }
   if (!pull) return null
   const pages = <T, Item>(path: string, pick: (page: T) => Item[]) =>
