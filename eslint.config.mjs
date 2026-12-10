@@ -78,7 +78,7 @@ export default tseslint.config(
     ],
     rules: {
       'no-restricted-syntax': [
-        'warn',
+        'error',
         ...['CallExpression[callee.name=/Sync$/]', 'CallExpression[callee.property.name=/Sync$/]'].map((selector) => ({
           selector,
           message: 'This blocks every thread while it runs. Use the async version (node:fs/promises, execFile).',
