@@ -41,6 +41,8 @@ import { newThreadFromIssue } from '../NewThread'
 import { addConnector } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
+import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { useHostsIdentities } from '../workspace/identities'
 
 const ALL = ''
 /** Issues each host sends; the list is one page, filtered here. */
@@ -82,6 +84,7 @@ export function IssuesPage() {
   const [state, setState] = useState<IssueState | 'all'>('open')
   const [tracker, setTracker] = useState(ALL)
   const [project, setProject] = useState(ALL)
+  const [identity, setIdentity] = useState(ALL)
   const [refreshing, setRefreshing] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const lists = useHostsIssues(computers, state)
@@ -96,8 +99,20 @@ export function IssuesPage() {
   const projects = [...new Set(rows.flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort((a, b) =>
     a.localeCompare(b),
   )
+  const identityHosts = computers.map((computer) => computer.id)
+  const identitySnapshots = useHostsIdentities(identityHosts)
+  const identityNames = identityChoices(identitySnapshots)
+  const shownIdentity = identityNames.includes(identity) ? identity : ALL
+  // An issue in no project came from a tracker account rather than a project, so it shows under every identity.
+  const inIdentity = (row: IssueRow) =>
+    shownIdentity === ALL ||
+    !row.projectId ||
+    threadIdentity(identitySnapshots[identityHosts.indexOf(row.host)] ?? null, row.projectId) === shownIdentity
   const shown = rows.filter(
-    (row) => (tracker === ALL || row.issue.tracker === tracker) && (project === ALL || row.projectName === project),
+    (row) =>
+      (tracker === ALL || row.issue.tracker === tracker) &&
+      (project === ALL || row.projectName === project) &&
+      inIdentity(row),
   )
   const errors = answered.flatMap(({ host, list }) =>
     list.errors.map((error) => ({
@@ -221,6 +236,19 @@ export function IssuesPage() {
                     options={[
                       { value: ALL, label: t('All trackers') },
                       ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
+                    ]}
+                  />
+                )}
+                {identityNames.length > 0 && (
+                  <Combobox
+                    bare
+                    label={t('Identity')}
+                    value={shownIdentity}
+                    onChange={setIdentity}
+                    className={cn(CHIP_CLASS, 'max-w-32')}
+                    options={[
+                      { value: ALL, label: t('All identities') },
+                      ...identityNames.map((name) => ({ value: name, label: name })),
                     ]}
                   />
                 )}

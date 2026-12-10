@@ -10665,6 +10665,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'View conversations': 'Lihat percakapan',
   'No pull requests match these filters': 'Tidak ada pull request yang cocok dengan filter ini',
   'Clear repository filter': 'Hapus filter repository',
+  'Clear identity filter': 'Hapus filter identitas',
   'Open pull request actions': 'Buka aksi pull request',
   'Models for started threads': 'Model untuk thread yang dimulai',
   'Rules for the threads agents start with thread_start. The host enforces them: a model from a provider you do not allow is refused.': 'Aturan untuk thread yang dimulai agen dengan thread_start. Host menegakkannya: model dari penyedia yang tidak kamu izinkan ditolak.',

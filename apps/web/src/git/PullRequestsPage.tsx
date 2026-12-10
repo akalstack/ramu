@@ -80,6 +80,8 @@ import { errorText } from '../lib/errors'
 import { PullRequestIcon, StageWord } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
+import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { useHostsIdentities } from '../workspace/identities'
 
 const ALL = ''
 const SERVICE = 'service:'
@@ -198,6 +200,7 @@ export function PullRequestsPage() {
   const [openFilter, setOpenFilter] = useState<PullRequestOpenFilter>('open')
   // `pending` holds a host's repository until that host's list arrives and gives it a key.
   const [repoKey, setRepoKey] = useState<string>(ALL)
+  const [identity, setIdentity] = useState<string>(ALL)
   const [pending, setPending] = useState<RepoTarget | null>(() => pendingRepo)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<MergedPullRequestRow | null>(null)
@@ -301,12 +304,29 @@ export function PullRequestsPage() {
     setPending(null)
   }, [pendingKey])
 
+  const identityHosts = lists.map(({ host }) => host.id)
+  const identitySnapshots = useHostsIdentities(identityHosts)
+  const identityNames = identityChoices(identitySnapshots)
+  const shownIdentity = identityNames.includes(identity) ? identity : ALL
+  // A repository in no project was found through an account rather than a project, so it shows under every identity.
+  const inIdentity = (entry: { host: string; projectId: string; outside?: boolean }) =>
+    shownIdentity === ALL ||
+    !!entry.outside ||
+    threadIdentity(identitySnapshots[identityHosts.indexOf(entry.host)] ?? null, entry.projectId) === shownIdentity
   // The repository picker also narrows to one service: a value of `service:<id>`.
-  const inScope = (entry: { projectName: string; repoName: string; service?: ForgeService }) =>
-    repoKey === ALL ||
-    (repoKey.startsWith(SERVICE)
-      ? (entry.service ?? 'github') === repoKey.slice(SERVICE.length)
-      : pullRequestRepoKey(entry) === repoKey)
+  const inScope = (entry: {
+    host: string
+    projectId: string
+    outside?: boolean
+    projectName: string
+    repoName: string
+    service?: ForgeService
+  }) =>
+    inIdentity(entry) &&
+    (repoKey === ALL ||
+      (repoKey.startsWith(SERVICE)
+        ? (entry.service ?? 'github') === repoKey.slice(SERVICE.length)
+        : pullRequestRepoKey(entry) === repoKey))
   const scoped = allRows.filter((row) => inScope(row) && matchesPullRequestRow(row, search))
   const stateRows = scoped.filter((row) =>
     state === 'closed'
@@ -734,6 +754,38 @@ export function PullRequestsPage() {
                         aria-label={t('Clear {0} filter', { '0': t('Filter') })}
                         onClick={() => {
                           setOpenFilter('open')
+                          setSelected(null)
+                        }}
+                      >
+                        <X size={12} />
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {identityNames.length > 0 && (
+                  <div className="flex flex-none items-center">
+                    <Combobox
+                      bare
+                      label={t('Identity')}
+                      value={shownIdentity}
+                      options={[
+                        { value: ALL, label: t('All identities') },
+                        ...identityNames.map((name) => ({ value: name, label: name })),
+                      ]}
+                      className={cn(CHIP_CLASS, 'max-w-32', shownIdentity !== ALL && CHOSEN)}
+                      onChange={(value) => {
+                        setIdentity(value)
+                        setSelected(null)
+                      }}
+                    />
+                    {shownIdentity !== ALL && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="-ml-1 flex-none text-muted-foreground"
+                        aria-label={t('Clear identity filter')}
+                        onClick={() => {
+                          setIdentity(ALL)
                           setSelected(null)
                         }}
                       >
