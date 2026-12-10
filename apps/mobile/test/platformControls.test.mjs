@@ -7293,6 +7293,12 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({ chat })
     assert.ok(!nodes(tree).some((node) => /Offline/.test(node.props?.children)))
     host = 'offline'
+    // A new thread still being made says it waits while its host is away, and that it is starting once it is there.
+    const fresh = { ...chat, sessionId: undefined, pending: true, inputSummary: undefined }
+    assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.props?.children === 'Waiting to send'))
+    host = 'online'
+    assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.props?.children === 'Starting…'))
+    host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
     // Offline is on the line that says where the thread runs, in its host part after the host, so the host's state is not mistaken for

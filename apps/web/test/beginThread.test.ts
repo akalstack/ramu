@@ -16,11 +16,12 @@ function host() {
 }
 
 describe('starting a thread on the host', () => {
-  it('asks the host to create and start it in one call, then lists and opens it before the agent runs', async () => {
+  it('asks the host to create and start it in one call, then lists and opens it from the answer before reading the lists again', async () => {
     const { calls, invoke } = host()
     const order: string[] = []
     const ws = {
       refresh: vi.fn(async () => void order.push('refresh')),
+      showTask: vi.fn((task: { id: string }) => void order.push(`show:${task.id}`)),
       openTask: vi.fn((id: string) => void order.push(`open:${id}`)),
     }
     const id = await beginThread(ws, invoke, { projectId: 'p', title: 'Fix', mode: 'current' }, 'Do it', {
@@ -39,7 +40,7 @@ describe('starting a thread on the host', () => {
         undefined,
       ],
     ])
-    expect(order).toEqual(['refresh', 'open:task-1'])
+    expect(order).toEqual(['show:task-1', 'open:task-1', 'refresh'])
   })
 
   it('a chat in the same checkout starts there without creating or starting anything from this window', async () => {
@@ -48,6 +49,7 @@ describe('starting a thread on the host', () => {
       projectOf: () => ({ id: 'p' }),
       workspaceOf: () => 'worktree:w1',
       refresh: vi.fn(async () => {}),
+      showTask: vi.fn(),
       openTask: vi.fn(),
     }
     await startCheckoutChat(ws as never, 'task-0', 'Notes', 'Write it down', {} as never, invoke)

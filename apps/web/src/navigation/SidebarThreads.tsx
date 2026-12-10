@@ -24,7 +24,7 @@ import { ownHostId } from '../hosts'
 import { ramuHosts } from './hostGroups'
 import { chatThreadList } from './threadFold'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
-import { PendingThreadsSection } from '../composer/WaitingThreads'
+import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { WorkLive } from '../live/WorkLive'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
@@ -179,6 +179,10 @@ export function SidebarThreads() {
         />
       </div>
       {/* Threads started here while a host was away; each starts there once it is back. */}
+      {/* Threads sent from New thread that their host is still making. */}
+      {sources.map((source) => (
+        <SendingThreadRow key={source.host} hostId={source.host} />
+      ))}
       {sources.map((source) => (
         <PendingThreadsSection key={source.host} hostId={source.host} />
       ))}

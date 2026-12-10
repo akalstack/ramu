@@ -68,6 +68,7 @@ vi.mock('../src/workspace/workspace', () => ({
     composing: 'p',
     composingWorkspace: null,
     refresh: async () => {},
+    showTask() {},
     openTask(taskId: string) {
       state.openedTasks.push(taskId)
     },

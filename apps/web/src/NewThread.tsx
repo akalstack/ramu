@@ -2,7 +2,7 @@ import { pendingThreads, withRecalled, type PendingThread } from './composer/pen
 import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from './components/project-icon'
 import { QueuedThreads } from './composer/WaitingThreads'
-import { startingThreads, type StartingThread } from './workspace/startingThreads'
+import { sendingThreads, startingThreads, useSendingThread, type SendingThread } from './workspace/startingThreads'
 import { StartingAgentHeader } from './views/agent/components/AgentHeader'
 import { StartingTranscript } from './views/agent/components/StartingThread'
 import { COMPOSER_DOCK_CLASS } from './views/agent/styles'
@@ -472,7 +472,18 @@ export function NewThread({
   const [busy, setBusy] = useState(false)
   // The message being started, shown as the thread it starts (its header, transcript and message box where the thread
   // draws them) until the real one opens.
-  const [pending, setPending] = useState<StartingThread | null>(null)
+  // Held per host outside this box, so it lists in the sidebar and shows here again if the person leaves and comes back.
+  const pending = useSendingThread(host.id) ?? null
+  // A start that fails after the person left this box tells them where they are, since its error line is not on screen.
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
+  const setPending = (next: SendingThread | null) =>
+    next ? sendingThreads.set(host.id, next) : sendingThreads.delete(host.id)
   // Where the message box was when the message went out, so it slides once to the thread's place instead of jumping.
   const composerBox = useRef<HTMLDivElement>(null)
   const composerFrom = useRef<number | null>(null)
@@ -754,7 +765,9 @@ export function NewThread({
     setError(null)
     setBusy(true)
     composerFrom.current = composerBox.current?.getBoundingClientRect().top ?? null
-    let opening: StartingThread = {
+    let opening: SendingThread = {
+      title: messageTitle,
+      ...(projectId ? { projectId } : {}),
       text: prompt.trim(),
       attachments,
       sentAt: Date.now(),
@@ -961,8 +974,10 @@ export function NewThread({
       )
       opening = { ...opening, settings: sendSettings }
       startingThreads.set(task.id, opening)
-      await ws.refresh()
+      // Listed and opened from the host's answer; the lists are read again behind it.
+      ws.showTask(task)
       ws.openTask(task.id)
+      void ws.refresh().catch(() => {})
       created = null
       creationRequest.current = null
       setStartingNew(false)
@@ -985,6 +1000,7 @@ export function NewThread({
       // The started thread keeps drawing the first message until the host's copy reaches it (see AgentView), and the
       // thread opens its conversation once the host's agent runs.
     } catch (e) {
+      if (!shown.current && !opened) notifyError(errorText(e), t('New thread'))
       if (opened) handover.failure = { text: errorText(e), at: Date.now() }
       if (created) startingThreads.delete(created)
       // A chat exists only with its first message: don't leave an empty one behind (and a retry a duplicate).

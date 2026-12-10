@@ -48,3 +48,32 @@ export const startingThreads = {
 export function useStartingThread(taskId: string): StartingThread | undefined {
   return useSyncExternalStore(subscribe, () => startingThreads.get(taskId))
 }
+
+/** A message sent from New thread before the host has made its thread, while a project is chosen and the thread made. */
+export interface SendingThread extends StartingThread {
+  title: string
+  /** The project the New thread box was on, to come back to it. */
+  projectId?: string
+}
+
+const sending = new Map<string, SendingThread>()
+
+/**
+ * The send in progress on each host's New thread box, held outside the box so the sidebar lists it from the moment it
+ * is sent and the box shows it again when the person comes back while it is still starting.
+ */
+export const sendingThreads = {
+  get: (hostId: string) => sending.get(hostId),
+  set(hostId: string, thread: SendingThread) {
+    sending.set(hostId, thread)
+    emit()
+  },
+  delete(hostId: string) {
+    if (sending.delete(hostId)) emit()
+  },
+}
+
+export function useSendingThread(hostId: string): SendingThread | undefined {
+  const read = () => sendingThreads.get(hostId)
+  return useSyncExternalStore(subscribe, read, read)
+}

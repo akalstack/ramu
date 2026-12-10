@@ -160,8 +160,13 @@ export const ChatRow = memo(function ChatRow({
   const tone = status ? toneOf(status.kind) : 'text2'
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
-  const word = chat.pending ? say('Waiting to send') : showsStateWord(status) ? shortText! : null
-  const wordTone = chat.pending ? 'text2' : working ? 'run' : tone
+  // A new thread whose host is reachable is being started there, not waiting.
+  const word = chat.pending
+    ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send')
+    : showsStateWord(status)
+      ? shortText!
+      : null
+  const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else its branch.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch })
   const pr = chat.pullRequest ?? null

@@ -136,6 +136,11 @@ export interface WorkspaceApi {
   /** Display name for a context: a task title or a project name. */
   titleOf(ctx: string): string
   refresh(): Promise<unknown>
+  /**
+   * Lists a thread the host just answered with, so it shows and opens without waiting for the lists to be read again;
+   * a newer read of it wins as usual.
+   */
+  showTask(task: Task): void
   refreshBindings(taskId: string): Promise<RepositoryBinding[]>
   setSidebar(s: WorkspaceUiState['sidebar']): void
   /**
@@ -204,7 +209,7 @@ export interface WorkspaceApi {
 
 type WorkspaceActions = Pick<
   WorkspaceApi,
-  'task' | 'refresh' | 'openTask' | 'openView' | 'newTask' | 'consumeSourceNavigation' | 'changeThread'
+  'task' | 'refresh' | 'showTask' | 'openTask' | 'openView' | 'newTask' | 'consumeSourceNavigation' | 'changeThread'
 >
 const Ctx = stableContext<WorkspaceApi | null>('Workspace', null)
 const ActionsCtx = stableContext<WorkspaceActions | null>('WorkspaceActions', null)
@@ -1145,6 +1150,15 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         return shownTasks.find((t) => t.id === ctx)?.title ?? ''
       },
       refresh,
+      showTask: (task) =>
+        setTasks((current) =>
+          current.some((held) => held.id === task.id)
+            ? keepNewerTasks(
+                current,
+                current.map((held) => (held.id === task.id ? task : held)),
+              )
+            : [task, ...current],
+        ),
       refreshBindings,
       setSidebar: (sidebar) => setUi((u) => ({ ...u, sidebar })),
       showSection: (sidebar, activeTaskId) => {
@@ -1598,6 +1612,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       task: (taskId) => latestActionsApi.current.task(taskId),
       newTask: (projectId) => latestActionsApi.current.newTask(projectId),
       refresh: () => latestActionsApi.current.refresh(),
+      showTask: (task) => latestActionsApi.current.showTask(task),
       changeThread: (taskId, patch, call, key) => latestActionsApi.current.changeThread(taskId, patch, call, key),
       openTask: (taskId) => latestActionsApi.current.openTask(taskId),
       openView: (taskId, view) => latestActionsApi.current.openView(taskId, view),

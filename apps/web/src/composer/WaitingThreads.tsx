@@ -5,6 +5,7 @@ import { AUTO_PROJECT } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { LocalInlineAction } from '@/components/inline-action'
 import { RowButton } from '@/components/row-button'
+import { StatusGlyph } from '@/components/status-glyph'
 import { Message, MessageContent } from '@/components/ui/message'
 import { UserBubble } from '../chat/UserBubble'
 import { notices } from '../chat/notificationCenter'
@@ -16,6 +17,7 @@ import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { outbox } from './outbox'
 import { deliverPendingThread, pendingThreads, usePendingThreads, type PendingThread } from './pendingThreads'
+import { useSendingThread } from '../workspace/startingThreads'
 
 /**
  * Delivers what this device holds for each host once it is connected. Threads waiting for a host start one at a time,
@@ -91,6 +93,33 @@ function pendingStatus(item: PendingThread, hostName: string) {
  * for the host, and Retry, Move to another connected host or Remove. A row opens New thread on its project, where its
  * first message shows and can be edited.
  */
+/**
+ * A thread sent from New thread that the host has not made yet (a project is being chosen, or the thread made): listed
+ * from the moment it is sent, with how its start is going, and opening the box that holds it.
+ */
+export function SendingThreadRow({ hostId }: { hostId: string }) {
+  useLanguage()
+  const thread = useSendingThread(hostId)
+  const { select } = useHostSelection()
+  if (!thread) return null
+  return (
+    <div className="pb-2">
+      <RowButton
+        size="sm"
+        onClick={() => select(hostId, { kind: 'new', projectId: thread.projectId ?? AUTO_PROJECT })}
+        title={thread.text}
+        className="w-full"
+      >
+        <StatusGlyph status="running" size={14} label={null} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-foreground">{thread.title}</span>
+          <span className="truncate text-caption text-muted-foreground">{thread.status}</span>
+        </span>
+      </RowButton>
+    </div>
+  )
+}
+
 export function PendingThreadsSection({ hostId }: { hostId: string }) {
   useLanguage()
   const items = usePendingThreads(hostId)

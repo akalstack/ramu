@@ -7,7 +7,7 @@ import type { useWorkspace } from './workspace'
  * and the thread shows how that goes (with Try again when it fails), so leaving the screen that asked loses nothing.
  */
 export async function beginThread(
-  ws: Pick<ReturnType<typeof useWorkspace>, 'refresh' | 'openTask'>,
+  ws: Pick<ReturnType<typeof useWorkspace>, 'refresh' | 'openTask' | 'showTask'>,
   invoke: RamuBridge['invoke'],
   input: CreateTaskInput,
   prompt: string,
@@ -27,7 +27,9 @@ export async function beginThread(
     options.context ?? [],
     options.link,
   )
-  await ws.refresh()
+  // Shown and opened from the host's answer: reading every list again first left the button working under load.
+  ws.showTask(task)
   ws.openTask(task.id)
+  void ws.refresh().catch(() => {})
   return task.id
 }
