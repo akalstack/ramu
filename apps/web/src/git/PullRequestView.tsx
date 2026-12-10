@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
-import { threadWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
+import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -57,7 +57,7 @@ import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
-import type { PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
+import type { PullRequestList, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { formatCount, t, useLanguage } from '../i18n'
@@ -180,8 +180,9 @@ export function PullRequestView({
     [on, refetchDrafts],
   )
 
-  const refresh = async () => {
-    forceNext.current = true
+  /** Reads the pull request again; `force` skips the host's cache, which a write through the host already cleared. */
+  const refresh = async (force = true) => {
+    forceNext.current = force
     const fresh = await list.refetch()
     // The host's list now carries the change; the closed view reads that same list.
     await Promise.all([
@@ -192,22 +193,45 @@ export function PullRequestView({
     window.dispatchEvent(new Event('ramu:git-updated'))
   }
 
+  /** Shows a write on the pull request at once; gives back how to undo that when the service refuses it. */
+  const showWrite = (change: PullRequestWrite) => {
+    const keys = [false, true].map((closed) =>
+      ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, closed),
+    )
+    const before = keys.map((key) => queryClient.getQueryData<PullRequestList>(key))
+    keys.forEach((key, index) => {
+      const data = before[index]
+      if (data)
+        queryClient.setQueryData<PullRequestList>(key, {
+          ...data,
+          pullRequests: data.pullRequests.map((entry) =>
+            entry.url === view.url ? withPullRequestWrite(entry, change) : entry,
+          ),
+        })
+    })
+    return () => keys.forEach((key, index) => before[index] && queryClient.setQueryData(key, before[index]))
+  }
+
   /** Whether the work went through, so a dialog that started it stays open on its error instead of losing its input. */
   const run = async (
     label: string,
     work: () => Promise<unknown>,
-    changes: 'pull-request' | 'threads' = 'pull-request',
+    changes: 'pull-request' | 'threads' | PullRequestWrite = 'pull-request',
   ) => {
     setBusy(label)
     setError(null)
+    const undo = typeof changes === 'object' ? showWrite(changes) : null
     try {
       await work()
       // Starting or briefing a thread changes nothing on the service: the host's list, which links the thread, is read
-      // again behind it instead of the service's.
+      // again behind it instead of the service's. A write already shows; the host cleared its cache, so the read behind
+      // it needs no force.
       if (changes === 'threads') void list.refetch()
+      else if (undo) void refresh(false)
       else await refresh()
       return true
     } catch (e) {
+      undo?.()
       setError(errorText(e))
       return false
     } finally {
@@ -219,25 +243,32 @@ export function PullRequestView({
   const [threadsDetails, setThreadsDetails] = useState(false)
   /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
   const updateBranch = () =>
-    run('update-branch', async () => {
-      setNotice(null)
-      const result = await invoke('forge.updateBranch', taskId, view.repoId, view.url)
-      if (result.conflicts && result.taskId) {
-        ws.openTask(result.taskId)
-        setNotice({
-          text: t(
-            '{0} files have conflicts. Choose a side for each in Source Control → Merge changes, then continue the merge.',
-            {
-              '0': String(result.conflicts),
-            },
-          ),
-          warn: true,
-        })
-      } else if (result.pushed) setNotice({ text: t('The base branch was merged in and pushed.'), warn: false })
-    })
+    run(
+      'update-branch',
+      async () => {
+        setNotice(null)
+        const result = await invoke('forge.updateBranch', taskId, view.repoId, view.url)
+        if (result.conflicts && result.taskId) {
+          ws.openTask(result.taskId)
+          setNotice({
+            text: t(
+              '{0} files have conflicts. Choose a side for each in Source Control → Merge changes, then continue the merge.',
+              {
+                '0': String(result.conflicts),
+              },
+            ),
+            warn: true,
+          })
+        } else if (result.pushed) setNotice({ text: t('The base branch was merged in and pushed.'), warn: false })
+      },
+      { kind: 'action', action: { kind: 'update-branch' } },
+    )
 
   const act = (action: PullRequestAction) =>
-    run(action.kind, () => invoke('forge.pullRequestAction', taskId, view.repoId, view.url, action))
+    run(action.kind, () => invoke('forge.pullRequestAction', taskId, view.repoId, view.url, action), {
+      kind: 'action',
+      action,
+    })
   /**
    * A reply, a thread's status or a comment's edit shows at once and is confirmed by reading the threads again; the
    * pull request list, which waits on many more of the service's calls, catches up on its own.
@@ -257,7 +288,7 @@ export function PullRequestView({
   /** The person's own actions go through the call an agent's card posts with. */
   const write = async (label: string, change: PullRequestWrite) => {
     if (!threadWrite(change))
-      return run(label, () => invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change))
+      return run(label, () => invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change), change)
     setBusy(label)
     setError(null)
     try {

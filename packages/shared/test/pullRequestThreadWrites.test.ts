@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ownComment, threadWrite, withThreadWrite } from '../src/pullRequestThreadWrites'
-import type { PullRequestComment, PullRequestThread } from '../src/types'
+import { ownComment, threadWrite, withPullRequestWrite, withThreadWrite } from '../src/pullRequestThreadWrites'
+import type { PullRequestComment, PullRequestSummary, PullRequestThread } from '../src/types'
 
 const comment = (id: string, body: string, source?: PullRequestComment['source']): PullRequestComment => ({
   id,
@@ -72,5 +72,54 @@ describe('threadWrite and ownComment', () => {
       ownComment({ source: 'other' }),
       ownComment({}),
     ]).toEqual([true, true, false, false])
+  })
+})
+
+describe('withPullRequestWrite', () => {
+  const pr = {
+    number: 7,
+    title: 'Fix dates',
+    url: 'https://github.com/o/r/pull/7',
+    state: 'open',
+    draft: true,
+    baseBranch: 'main',
+    headBranch: 'fix',
+    labels: ['bug', 'ui'],
+    requestedReviewers: ['ana'],
+    viewerReview: { verdict: 'comment', current: true },
+  } as PullRequestSummary
+
+  it('shows a state change the moment it is made', () => {
+    expect(withPullRequestWrite(pr, { kind: 'action', action: { kind: 'ready' } }).draft).toBe(false)
+    expect(withPullRequestWrite(pr, { kind: 'action', action: { kind: 'close' } }).state).toBe('closed')
+    const merged = withPullRequestWrite(pr, {
+      kind: 'action',
+      action: { kind: 'merge', method: 'squash', deleteBranch: true },
+    })
+    expect(merged.state).toBe('merged')
+    // Auto-merge waits on checks, so nothing about the pull request changes yet.
+    expect(
+      withPullRequestWrite(pr, {
+        kind: 'action',
+        action: { kind: 'auto-merge', method: 'squash', deleteBranch: true },
+      }),
+    ).toBe(pr)
+  })
+
+  it('applies edits, label and reviewer changes without duplicating names', () => {
+    const edited = withPullRequestWrite(pr, {
+      kind: 'update',
+      update: { title: 'Fix due dates', base: 'release', labels: { add: ['ui', 'api'], remove: ['bug'] } },
+    })
+    expect(edited).toMatchObject({ title: 'Fix due dates', baseBranch: 'release', labels: ['ui', 'api'] })
+    expect(withPullRequestWrite(pr, { kind: 'reviewers', add: ['ben', 'ana'], remove: [] }).requestedReviewers).toEqual(
+      ['ben', 'ana'],
+    )
+  })
+
+  it("records the person's review and takes it back on withdrawal", () => {
+    const approved = withPullRequestWrite(pr, { kind: 'review', verdict: 'approve', body: '', comments: [] })
+    expect(approved.viewerReview).toEqual({ verdict: 'approve', current: true })
+    expect(withPullRequestWrite(approved, { kind: 'withdraw-review' }).viewerReview).toBeUndefined()
   })
 })

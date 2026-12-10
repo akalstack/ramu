@@ -1,4 +1,4 @@
-import type { PullRequestComment, PullRequestThread, PullRequestWrite } from './types'
+import type { PullRequestComment, PullRequestSummary, PullRequestThread, PullRequestWrite } from './types'
 
 const THREAD_WRITES = new Set<PullRequestWrite['kind']>([
   'reply',
@@ -54,5 +54,54 @@ export function withThreadWrite(threads: readonly PullRequestThread[], write: Pu
         .filter((thread) => thread.comments.length > 0)
     default:
       return [...threads]
+  }
+}
+
+const added = (list: readonly string[], change: { add: string[]; remove: string[] }) => [
+  ...list.filter((entry) => !change.remove.includes(entry) && !change.add.includes(entry)),
+  ...change.add,
+]
+
+/**
+ * The pull request as it stands once the write went through, shown at once while the list is read again behind it:
+ * its state, draft, title, base, labels, requested reviewers and the person's own review. Anything the service works
+ * out itself (checks, mergeability, what it waits on) stays as it was until that read.
+ */
+export function withPullRequestWrite(pr: PullRequestSummary, write: PullRequestWrite): PullRequestSummary {
+  switch (write.kind) {
+    case 'action':
+      switch (write.action.kind) {
+        case 'ready':
+          return { ...pr, draft: false }
+        case 'draft':
+          return { ...pr, draft: true }
+        case 'close':
+          return { ...pr, state: 'closed' }
+        case 'reopen':
+          return { ...pr, state: 'open' }
+        case 'merge':
+          return { ...pr, state: 'merged' }
+        default:
+          return pr
+      }
+    case 'update': {
+      const { title, base, labels } = write.update
+      return {
+        ...pr,
+        ...(title !== undefined ? { title } : {}),
+        ...(base !== undefined ? { baseBranch: base } : {}),
+        ...(labels ? { labels: added(pr.labels ?? [], labels) } : {}),
+      }
+    }
+    case 'reviewers':
+      return { ...pr, requestedReviewers: added(pr.requestedReviewers, write) }
+    case 'review':
+      return { ...pr, viewerReview: { verdict: write.verdict, current: true } }
+    case 'withdraw-review': {
+      const { viewerReview: _withdrawn, ...rest } = pr
+      return rest
+    }
+    default:
+      return pr
   }
 }
