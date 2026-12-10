@@ -289,10 +289,14 @@ export default function PullRequestScreen() {
   const read = useCallback(
     async (force: boolean) => {
       if (!computerId || !taskId) return
-      if (force) await store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, true).catch(() => {})
       try {
         const keep = pullRequestCopy.keep
-        let next = await store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, false)
+        // A forced read's answer is the list itself, read once; when the service cannot answer, the host's kept list
+        // still shows.
+        const listed = () => store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, false)
+        let next = force
+          ? await store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, true).catch(listed)
+          : await listed()
         keep(computerId, 'forge.pullRequests', next, taskId, repoId, false, false)
         let found = next.pullRequests.find((entry) => entry.url === url)
         // Merged and closed ones are only in the longer list.
