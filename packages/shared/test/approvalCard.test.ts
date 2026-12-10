@@ -53,7 +53,7 @@ describe('threadStartBrief', () => {
     expect(brief.subject).toBe('Add thread_archive tool for agents')
     expect(brief.facts).toEqual([
       { kind: 'project', text: 'ramu' },
-      { kind: 'checkout', text: 'New worktree' },
+      { kind: 'checkout', text: 'Separate worktree' },
       { kind: 'model', text: 'Opus 5.5 · high' },
       { kind: 'access', text: 'Auto' },
     ])

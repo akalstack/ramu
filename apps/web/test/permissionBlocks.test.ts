@@ -290,7 +290,7 @@ describe('permission request visibility', () => {
     )
     expect(markup).toContain('Start a thread in {0}?')
     expect(markup).toContain('Add thread_archive tool for agents')
-    for (const chip of ['ramu', 'New worktree', 'Opus 5.5 · high', 'Auto', 'Checks with tests'])
+    for (const chip of ['ramu', 'Separate worktree', 'Opus 5.5 · high', 'Auto', 'Checks with tests'])
       expect(markup).toContain(chip)
     expect(markup).toContain('Agents can archive threads they started.')
     // The full prompt waits behind Show details, and the noisy once-only note is only the Allow button's tooltip.

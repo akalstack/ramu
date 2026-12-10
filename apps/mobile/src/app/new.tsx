@@ -51,6 +51,7 @@ import {
   ChevronLeft,
   X,
   Folder,
+  HardDrive,
   FolderGit2,
   GitBranch,
   MessageCircle,
@@ -1293,7 +1294,7 @@ export default function NewChat() {
         <SheetGroup>
           {(
             [
-              ['current', 'Current checkout', 'Work directly in the folders on disk.', Folder],
+              ['current', 'Project folder', 'Work directly in the folders on disk.', HardDrive],
               ['worktree', 'Isolated worktrees', 'A new branch and worktree per repository.', GitBranch],
             ] as const
           ).map(([value, label, hint, icon]) => {
@@ -1331,8 +1332,8 @@ export default function NewChat() {
                 ? say("The host's setting once it is back")
                 : (workspaceOptions?.defaultCheckoutMode ?? store.appPreferences[selected]?.defaultCheckoutMode) ===
                     'worktree'
-                  ? say('New worktree')
-                  : say('Current checkout')
+                  ? say('Separate worktree')
+                  : say('Project folder')
             }
             selected={!workspaceId && manualMode === null}
             onPress={() => {

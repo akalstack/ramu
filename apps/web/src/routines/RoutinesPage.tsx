@@ -1257,7 +1257,7 @@ function RoutineEditor({
                   value={input.workspaceId ?? ''}
                   onChange={(workspaceId) => setInput({ ...input, workspaceId: workspaceId || null })}
                   options={[
-                    { value: '', label: t('Current checkout') },
+                    { value: '', label: t('Project folder') },
                     ...ws.workspaces
                       .filter((w) => w.projectId === input.projectId)
                       .map((w) => ({ value: w.id, label: w.branch ? `${w.name} · ${w.branch}` : w.name })),

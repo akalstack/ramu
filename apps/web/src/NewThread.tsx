@@ -207,7 +207,7 @@ const CHIP = `chip-btn ${CHIP_CLASS} rounded-(--radius-full)! bg-transparent! sh
 const MODES: { id: CheckoutMode; label: string; hint: string; Icon: typeof Laptop }[] = [
   {
     id: 'current',
-    label: 'Current checkout',
+    label: 'Project folder',
     hint: 'Work on your existing branches and files. Nothing is changed.',
     Icon: Laptop,
   },

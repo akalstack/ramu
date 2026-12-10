@@ -124,7 +124,7 @@ export function threadStartBrief(
 function checkoutFacts(entry: ThreadStartLike): ApprovalFact[] {
   if (entry.readOnly) return [{ kind: 'checkout', text: 'Read-only' }]
   const facts: ApprovalFact[] = []
-  if (entry.checkout === 'worktree' || entry.bringChanges) facts.push({ kind: 'checkout', text: 'New worktree' })
+  if (entry.checkout === 'worktree' || entry.bringChanges) facts.push({ kind: 'checkout', text: 'Separate worktree' })
   else if (entry.checkout === 'current') facts.push({ kind: 'checkout', text: 'This checkout' })
   if (entry.branch) facts.push({ kind: 'branch', text: entry.branch })
   if (entry.bringChanges) facts.push({ kind: 'checkout', text: 'With uncommitted changes' })
