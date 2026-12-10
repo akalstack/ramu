@@ -696,9 +696,8 @@ test('a destination clarification keeps the composer draft instead of acknowledg
   hooks.dispose()
 })
 
-test("the composer bar changes the thread's permissions in one tap, as beside the desktop's message box, and Ramu's chat has none", async () => {
+test("the composer's model chip carries the thread's permissions, with no chip of their own", async () => {
   const hooks = hookHarness()
-  const picked = []
   const store = {
     selected: 'a',
     language: 'en',
@@ -731,19 +730,14 @@ test("the composer bar changes the thread's permissions in one tap, as beside th
         draftKey: 'a:new:none',
         running: false,
         model: { provider: 'claude-code', model: 'opus', settings: { access: 'edits' } },
-        onModel: (next) => picked.push(next.settings?.access),
+        onModel: () => {},
         onSend: async () => true,
       }),
     )
-  // The chip names the access beside the model, and reads it out in full.
-  const button = nodes(render()).find((node) => String(node.props?.spoken ?? '').startsWith('Permissions:'))
-  assert.equal(button.props.spoken, 'Permissions: Allow edits')
-  assert.equal(button.props.label, 'Allow edits')
-  button.props.onPress()
-  await settle()
-  const full = nodes(render()).find((node) => node.props?.title === 'Full access' && node.props?.onPress)
-  full.props.onPress()
-  assert.deepEqual(picked, ['full'])
+  const tree = nodes(render())
+  const chip = tree.find((node) => node.type?.name === 'ModelChip')
+  assert.equal(chip.props.access, true)
+  assert.ok(!tree.some((node) => String(node.props?.spoken ?? '').startsWith('Permissions:')))
   hooks.dispose()
 })
 
@@ -2954,7 +2948,7 @@ test('returning from Explorer updates only the mounted composer’s context, and
 })
 
 for (const os of ['ios', 'android']) {
-  const picker = ({ flow = 'effort', prefs, speeds = false } = {}) => {
+  const picker = ({ flow = 'effort', prefs, speeds = false, access = false } = {}) => {
     const hooks = hookHarness()
     const model = (id, name, efforts, isDefault = false) => ({
       id,
@@ -3015,7 +3009,7 @@ for (const os of ['ios', 'android']) {
         ['ChoiceBar', 'StepRows', 'FastRow'].includes(node.type?.name) ? expand(node.type(node.props)) : [node],
       )
     const render = () =>
-      expand(hooks.render(() => ModelChip({ value, computerId: 'a', onChange: (next) => applied.push(next) })))
+      expand(hooks.render(() => ModelChip({ value, computerId: 'a', access, onChange: (next) => applied.push(next) })))
     const at = (type, match = () => true) => render().find((node) => node.type === type && match(node.props))
     return {
       applied,
@@ -3041,6 +3035,31 @@ for (const os of ['ios', 'android']) {
       settled: () => new Promise((resolve) => setTimeout(resolve, os === 'ios' ? 480 : 10)),
     }
   }
+
+  test(`${os} the composer's model picker also chooses the thread's permissions, saved with the model`, async () => {
+    const view = picker({ access: true })
+    const chip = view.render().find((node) => String(node.props?.accessibilityLabel).startsWith('Model:'))
+    assert.match(chip.props.accessibilityLabel, /Permissions: Full access/, 'the chip reads out its permissions')
+    view.open()
+    const full = () => view.rows().find((row) => row.props.accessibilityHint?.startsWith('Commands and edits run'))
+    const edits = view.rows().find((row) => row.props.accessibilityHint?.startsWith('File edits go through'))
+    assert.equal(full().props.accessibilityState.checked, true)
+    edits.props.onPress()
+    assert.equal(full().props.accessibilityState.checked, false)
+    view.button().props.onPress()
+    view.close()
+    await view.settled()
+    assert.equal(view.applied.length, 1)
+    assert.deepEqual([view.applied[0].model, view.applied[0].settings.access], ['opus', 'edits'])
+    view.hooks.dispose()
+  })
+
+  test(`${os} a model picker elsewhere offers no permissions`, () => {
+    const view = picker()
+    view.open()
+    assert.ok(!view.rows().some((row) => row.props.accessibilityHint?.startsWith('File edits go through')))
+    view.hooks.dispose()
+  })
 
   test(`${os} every tap in the model picker only selects, and its one button saves them as one change`, async () => {
     const view = picker()

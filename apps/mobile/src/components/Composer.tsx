@@ -196,7 +196,7 @@ type ModelStep = {
 }
 
 /**
- * The composer's controls, as the desktop's message box: the model and access are quiet pills, and Attach, the
+ * The composer's controls, as the desktop's message box: the model, with its permissions, is a quiet pill, and Attach, the
  * microphone and Send are circles, all 32pt drawn so the row lines up, and 44pt to touch.
  */
 const COMPOSER_CHIP = 32
@@ -219,8 +219,11 @@ export function ModelChip({
   logins = true,
   open: opened,
   onClose,
+  access: offersAccess = false,
 }: {
   value: ModelChoice
+  /** The thread's permissions are chosen in the picker too, and the chip marks them, in place of a chip of their own. */
+  access?: boolean
   /** The thread is held at this provider's usage limit: the chip carries a small "Limit reached" marker. */
   limited?: boolean
   onChange: (m: ModelChoice) => void
@@ -296,6 +299,10 @@ export function ModelChip({
   const label = current?.label ?? modelLabel(value)
   const effort = value.effort || current?.defaultEffort || ''
   const same = sameChoice(value, saved)
+  const accessMode =
+    ACCESS_MODES.find((mode) => mode.key === (value.settings?.access ?? DEFAULT_AGENT_SETTINGS.access)) ??
+    ACCESS_MODES[2]
+  const AccessMark = accessMode.icon
   const steps = (set?.steps ?? []).flatMap((step) => {
     const model = modelOf({ provider: step.provider, model: step.model, effort: '' })
     return model && (!step.effort || model.efforts.includes(step.effort)) ? [{ step, model }] : []
@@ -417,6 +424,7 @@ export function ModelChip({
           accessibilityRole="button"
           accessibilityLabel={
             say('Model: {0}', { 0: effort ? `${label}, ${say(effortName(effort))}` : label }) +
+            (offersAccess ? `, ${translate(store.language, 'Permissions: {0}', { 0: say(accessMode.label) })}` : '') +
             (limited ? `, ${t.limitReached}` : '')
           }
           onPress={() => {
@@ -463,6 +471,7 @@ export function ModelChip({
               {say(effortName(effort))}
             </T>
           ) : null}
+          {offersAccess ? <AccessMark size={13} color={c.text2} strokeWidth={1.8} style={{ flexShrink: 0 }} /> : null}
           <ChevronDown size={12} color={c.text3} style={{ flexShrink: 0 }} />
         </NativePressable>
       )}
@@ -531,6 +540,52 @@ export function ModelChip({
                       setChoosingAccount(true)
                     }}
                   />
+                ) : null}
+                {/* What agents may do unasked goes with what runs them, saved with the model by the same button. */}
+                {offersAccess ? (
+                  <View>
+                    <T
+                      size={font.caption}
+                      weight="600"
+                      tone="text2"
+                      style={{
+                        paddingHorizontal: space.l,
+                        paddingTop: space.m,
+                        paddingBottom: 2,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {say('Permissions')}
+                    </T>
+                    {ACCESS_MODES.map((mode) => {
+                      const picked = accessMode.key === mode.key
+                      const Mark = mode.icon
+                      return (
+                        <Row
+                          key={mode.key}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: picked }}
+                          accessibilityHint={say(mode.help)}
+                          onPress={() => {
+                            tap()
+                            if (!picked) setDraft(withOptions(value, { access: mode.key }))
+                          }}
+                        >
+                          <Mark size={16} color={c.text2} strokeWidth={1.8} />
+                          <View style={{ flex: 1 }}>
+                            <T weight={picked ? '600' : '400'} numberOfLines={1}>
+                              {say(mode.label)}
+                            </T>
+                            <T size={font.caption} tone="text2" numberOfLines={2}>
+                              {say(mode.help)}
+                            </T>
+                          </View>
+                          {picked ? <Check size={17} color={c.accent} /> : null}
+                        </Row>
+                      )
+                    })}
+                  </View>
                 ) : null}
                 {inSteps ? (
                   <StepRows
@@ -1022,9 +1077,8 @@ export function Composer({
   // iOS scrolls the field to the caret before it grows, so text put in at once (a suggestion, a restored draft) is left
   // scrolled past its first line. The field only scrolls once its words are taller than it can grow.
   const [overflowing, setOverflowing] = useState(false)
-  const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | 'access' | null>(null)
+  const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | null>(null)
   const accessKey = model.settings?.access ?? DEFAULT_AGENT_SETTINGS.access
-  const access = ACCESS_MODES.find((mode) => mode.key === accessKey) ?? ACCESS_MODES[2]
   // Whether a picture is on the clipboard, looked up each time the sheet opens. Asking this shows no system prompt;
   // only pasting does.
   const [pastable, setPastable] = useState(false)
@@ -1846,15 +1900,7 @@ export function Composer({
                 style={{ borderRadius: radius.full }}
                 onPress={() => setMenu('actions')}
               />
-              <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} />
-              {/* The thread's permissions by name, one tap away as beside the desktop's message box. */}
-              <AccessChip
-                icon={access.icon}
-                label={say(access.label)}
-                spoken={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
-                hint={say('Choose what agents may do in this thread without asking.')}
-                onPress={() => setMenu('access')}
-              />
+              <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} access />
             </>
           )}
           <View style={{ flex: 1, minWidth: 0 }} />
@@ -2100,23 +2146,6 @@ export function Composer({
           if (quoteOpen !== null) removeQuote(quoteOpen)
         }}
       />
-      <Sheet open={menu === 'access'} onClose={() => setMenu(null)} title={say('Permissions')}>
-        <SheetGroup footer={say('Applies to this thread from its next step.')}>
-          {ACCESS_MODES.map((mode) => (
-            <SheetOption
-              key={mode.key}
-              icon={mode.icon}
-              title={say(mode.label)}
-              help={say(mode.help)}
-              selected={access.key === mode.key}
-              onPress={() => {
-                onModel(withOptions(model, { access: mode.key }))
-                setMenu(null)
-              }}
-            />
-          ))}
-        </SheetGroup>
-      </Sheet>
       <Sheet open={menu === 'settings'} onClose={() => setMenu(null)} title={say('Agent settings')}>
         <SheetGroup title={say('Permissions')} footer={say('Applies to this thread from its next step.')}>
           {ACCESS_MODES.map((mode) => (
@@ -2795,55 +2824,5 @@ function MarkdownText({ source }: { source: string }) {
         ),
       )}
     </>
-  )
-}
-
-/** The thread's access beside the model chip: its mark and its name, so what agents may do unasked is always in sight. */
-function AccessChip({
-  icon: I,
-  label,
-  spoken,
-  hint,
-  onPress,
-}: {
-  icon: typeof Pencil
-  label: string
-  spoken: string
-  hint: string
-  onPress: () => void
-}) {
-  const { c } = useTheme()
-  return (
-    <NativePressable
-      accessibilityRole="button"
-      accessibilityLabel={spoken}
-      accessibilityHint={hint}
-      onPress={onPress}
-      hitSlop={COMPOSER_CHIP_SLOP}
-      // Plain muted words and their mark, as the desktop's access menu, filled only while pressed. The model's effort
-      // gives way first, so the access stays readable; past 120pt it truncates too.
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        flexShrink: 0,
-        gap: 5,
-        height: COMPOSER_CHIP,
-        paddingHorizontal: space.s,
-        borderRadius: radius.chip,
-        backgroundColor: pressed ? c.pressed : 'transparent',
-      })}
-    >
-      <I size={14} color={c.text2} strokeWidth={1.8} />
-      <T
-        maxFontSizeMultiplier={ROW_FONT_LIMIT}
-        size={font.control}
-        tone="text2"
-        numberOfLines={1}
-        style={{ maxWidth: 120 }}
-      >
-        {label}
-      </T>
-      <ChevronDown size={12} color={c.text3} />
-    </NativePressable>
   )
 }
