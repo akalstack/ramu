@@ -14555,13 +14555,16 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
   render()
   await settle()
   const pill = find(render(), 'ActivityPill')
-  assert.equal(pill.props.label, 'Servers')
+  assert.equal(pill.props.label, 'Running apps')
   assert.equal(pill.props.count, 2)
   pill.props.onPress()
   const rows = nodes(render()).filter((node) => node.type === 'ActivityItem')
   // A web server opens in the thread's browser on the host; a database is listed but not opened.
   rows[0].props.onPress()
   assert.deepEqual(opened, ['http://localhost:3000'])
+  // What runs names the row; its address sits under it.
+  assert.ok(String(rows[0].props.detail).startsWith('localhost:3000'))
+  assert.notEqual(rows[0].props.title, 'localhost:3000')
   assert.equal(rows[1].props.onPress, undefined)
   assert.ok(rows.some((row) => String(row.props.detail).includes('Outlived what started it')))
   open = true

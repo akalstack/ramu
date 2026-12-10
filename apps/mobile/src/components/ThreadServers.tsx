@@ -126,13 +126,13 @@ export function ThreadServers({
           // The browser's own pill wears the globe; a server is a server, as on the desktop.
           icon={Server}
           // A fixed name and a count, as the desktop's chip: a label that changed with each server moved the row.
-          label={say('Servers')}
+          label={say('Running apps')}
           count={servers.length}
-          accessibilityLabel={`${say('Servers')}, ${servers.map(serverAddress).join(', ')}`}
+          accessibilityLabel={`${say('Running apps')}, ${servers.map(serverAddress).join(', ')}`}
           onPress={onOpen}
         />
       ) : null}
-      <Sheet open={open} onClose={onClose} title={say('Servers')}>
+      <Sheet open={open} onClose={onClose} title={say('Running apps')}>
         <View style={{ padding: space.l, gap: space.s }}>
           <T size={font.caption} tone="text2">
             {say(
@@ -153,8 +153,9 @@ export function ThreadServers({
                     {index ? <Divider inset={space.l + 18 + space.m} /> : null}
                     <ActivityItem
                       lead={<Icon size={16} color={c.text2} />}
-                      title={address}
-                      detail={server.orphaned ? `${origin} · ${say('Outlived what started it')}` : origin}
+                      // What is running names the row and its address sits under it, as on the desktop.
+                      title={origin || address}
+                      detail={server.orphaned ? `${address} · ${say('Outlived what started it')}` : address}
                       detailTone={server.orphaned ? 'need' : 'text2'}
                       accessibilityLabel={
                         server.web ? say('Open {0}', { 0: address }) : `${address}, ${say('Not a web page')}`

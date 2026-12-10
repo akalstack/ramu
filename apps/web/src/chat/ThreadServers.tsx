@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Server, Square, Unplug } from '@/icons'
+import { Server, Unplug } from '@/icons'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { Button } from '@/components/desktop-button'
 import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
@@ -69,7 +69,8 @@ function ServerRow({
   return (
     <TrayRow
       lead={<Lead size={14} />}
-      title={address}
+      // What is running names the row and its address sits under it, so two dev servers read apart at a glance.
+      title={serverOrigin(server) || address}
       tooltip={
         server.web
           ? `${address}\n${local ? t('Open in the browser pane. ⌘-click for your browser.') : t('Open in the browser pane.')}`
@@ -77,7 +78,7 @@ function ServerRow({
       }
       detail={
         <>
-          {serverOrigin(server)}
+          {address}
           {server.orphaned && <span className="text-need"> · {t('Outlived what started it')}</span>}
         </>
       }
@@ -88,15 +89,8 @@ function ServerRow({
         if (event.button === 1) onOpen(server, true)
       }}
       actions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-bad"
-          aria-label={t('Stop {0}', { 0: address })}
-          title={t('Stop server')}
-          onClick={() => onStop(server)}
-        >
-          <Square size={11} fill="currentColor" />
+        <Button variant="ghost" size="xs" aria-label={t('Stop {0}', { 0: address })} onClick={() => onStop(server)}>
+          {t('Stop')}
         </Button>
       }
     />
@@ -108,7 +102,12 @@ export function ThreadServersSection({ state }: { state: ReturnType<typeof useTh
   useLanguage()
   const { local, open } = useOpenServer(state.hostId)
   return (
-    <ComposerTraySection aria-label={t('Servers')} title={t('Servers')} count={state.servers.length} icon={<Server />}>
+    <ComposerTraySection
+      aria-label={t('Running apps')}
+      title={t('Running apps')}
+      count={state.servers.length}
+      icon={<Server />}
+    >
       {!state.servers.length && <TrayNote>{t('Nothing in this thread is listening now.')}</TrayNote>}
       <ul className={TRAY_LIST_CLASS}>
         {state.servers.map((server) => (

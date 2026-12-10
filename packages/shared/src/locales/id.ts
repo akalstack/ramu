@@ -2286,8 +2286,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open in the browser pane.': 'Buka di panel browser.',
   'Not a web page': 'Bukan halaman web',
   'Outlived what started it': 'Masih berjalan setelah pemulainya berhenti',
-  'Stop server': 'Hentikan server',
-  Servers: 'Server',
   'Other apps': 'Aplikasi lain',
   'Ramu’s share of all CPU cores': 'Bagian Ramu dari semua inti CPU',
   'CPU {0}%': 'CPU {0}%',
@@ -11146,4 +11144,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edits files on its own. Asks before every command.': 'Mengedit file sendiri. Bertanya sebelum setiap perintah.',
   'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.': 'Menangani langkah rutin sendiri jika provider bisa membedakannya. Bertanya sebelum hal lainnya.',
   'Edits and runs commands without stopping to ask.': 'Mengedit dan menjalankan perintah tanpa berhenti untuk bertanya.',
+  'Running apps': 'Aplikasi yang berjalan',
 }
