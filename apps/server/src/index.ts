@@ -294,6 +294,7 @@ import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
 import { LifecycleFactsService } from './background/lifecycleFacts'
 import { PullRequestIndex } from './background/pullRequestIndex'
+import { WakeSweep } from './background/wakeSweep'
 import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issueIndex'
 import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
@@ -932,6 +933,10 @@ const agents = new AgentService(
       queueMicrotask(() => {
         try {
           threads.stateChanged()
+        } catch {}
+        // Events during boot come before the session work exists.
+        try {
+          sessionWork.wake()
         } catch {}
       })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
@@ -2904,6 +2909,7 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
   clearInterval(tick)
+  sessionWork.stop()
   clearInterval(failoverTick)
   clearInterval(checkpointTick)
   githubAppEvents.stop()
@@ -4447,16 +4453,24 @@ const tick = setInterval(() => {
   void uptime.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   void threads.tick().catch(console.error)
-  void workSplits.tick().catch(console.error)
   void channels.tick().catch(console.error)
   try {
     planLimits.observe(agents.usage?.all?.() ?? [])
   } catch (error) {
     console.error('Plan limit notices:', error)
   }
-  void memory.tick().catch(console.error)
-  void learning.tick().catch(console.error)
 }, 5000)
+/**
+ * Work that follows sessions rather than the clock: work splits' parts, memory upkeep and learning, which waits for
+ * every session to be idle. It runs when a session changes state, and once a minute for anything time alone settles.
+ */
+const sessionWork = new WakeSweep(async () => {
+  await Promise.all([
+    workSplits.tick().catch(console.error),
+    memory.tick().catch(console.error),
+    learning.tick().catch(console.error),
+  ])
+})
 // Each look asks every linked host who it is, so it runs once a minute rather than with the routine tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
 const checkpointTick = setInterval(() => void threadCheckpoints.tick().catch(console.error), 60_000)
