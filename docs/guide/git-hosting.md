@@ -152,15 +152,26 @@ Everything the agent writes is public and in your name, so:
 
 ## GitLab
 
-Works with gitlab.com or any server your `glab` is signed in to: merge requests, pipelines, approvals and issues. **Settings → Git** shows each sign-in and can start `glab auth login`. Without `glab`, **Connect** saves a personal access token (`api` scope) for one server. `GITLAB_TOKEN` on the host works too.
+Works with gitlab.com or any server your `glab` is signed in to: merge requests, pipelines, approvals and issues. **Settings → Git** shows each sign-in and can start `glab auth login`. **Connect** saves a personal access token (`api` scope) for a server; **Add account** saves another, such as a work account beside a personal one on the same server. A server with saved tokens uses them before `glab`. `GITLAB_TOKEN` on the host works too.
 
 ## Bitbucket Cloud
 
-Connect in **Settings → Git** with an Atlassian API token with Bitbucket scopes plus your account email, or with a workspace or repository access token (no email). `BITBUCKET_EMAIL` with `BITBUCKET_API_TOKEN`, or `BITBUCKET_ACCESS_TOKEN`, on the host works too. Agents never see the credential. Git still pushes with the host's own Git credentials.
+Connect in **Settings → Git** with an Atlassian API token with Bitbucket scopes plus your account email, or with a workspace or repository access token (no email). **Add account** saves another. `BITBUCKET_EMAIL` with `BITBUCKET_API_TOKEN`, or `BITBUCKET_ACCESS_TOKEN`, on the host works too. Agents never see the credential. Git still pushes with the host's own Git credentials.
 
 ## Azure DevOps
 
-Azure Repos remotes connect in **Settings → Git** with a personal access token and its organization. Give the token Code (read and write), Build (read) and Work Items (read). It is sent only to dev.azure.com. `AZURE_DEVOPS_EXT_PAT` on the host works too. Work items from Azure Boards stand in for issues.
+Azure Repos remotes connect in **Settings → Git** with a personal access token and its organization. Give the token Code (read and write), Build (read) and Work Items (read). It is sent only to dev.azure.com. **Add account** saves another, for another organization or another person in the same one. A repository uses the tokens saved for its organization, or any saved token when none is. `AZURE_DEVOPS_EXT_PAT` on the host works too. Work items from Azure Boards stand in for issues.
+
+### Several accounts on GitLab, Bitbucket or Azure DevOps
+
+**Details** on a service lists its saved accounts, each with **Replace credential**, **Disconnect** and an identity chip. A repository's calls use, in order:
+
+1. The account its project's [identity](identities.md) may use.
+2. The account chosen with **Use by default** for that server or organization. The first account saved there starts as the default.
+3. The only saved account.
+4. The CLI sign-in or the token in the host's environment.
+
+When several accounts could serve a repository and none is chosen, Ramu stops and asks you to put each in its identity or choose a default, instead of picking one.
 
 ## Set up CI
 

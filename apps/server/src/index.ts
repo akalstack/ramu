@@ -709,6 +709,7 @@ const identities = new IdentityService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   places: () => places.places(),
+  projectOf: (cwd) => places.projectOf(cwd),
   changed: () => send('identities:changed', null),
   mismatched: (mismatch) => send('identities:mismatch', mismatch),
   gitUser: (() => {

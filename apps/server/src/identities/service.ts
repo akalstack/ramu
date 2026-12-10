@@ -38,6 +38,8 @@ export interface IdentityHost {
   mismatched?(mismatch: IdentityMismatch): void
   /** `user.name` and `user.email` from the host's global Git config: the fallback email, and a first identity's author. */
   gitUser?(): { name: string | null; email: string | null }
+  /** The project a working folder belongs to, including a thread's own checkout; null outside every project. */
+  projectOf?(cwd: string): string | null
 }
 
 export class IdentityService {
@@ -271,6 +273,16 @@ export class IdentityService {
   /** Candidates of one kind the project's identity may use, its own first; see `accountsFor`. */
   choose<T>(projectId: string | null, candidates: readonly T[], keyOf: (candidate: T) => string): T[] {
     return accountsFor(candidates, keyOf, this.forProject(projectId)?.id ?? null, this.settings().accounts)
+  }
+
+  /**
+   * The account keys of one kind a checkout's project identity may use (see `choose`), or null when identities do not
+   * decide: fewer than two, or a folder outside every project. GitLab, Bitbucket and Azure DevOps calls pick by it.
+   */
+  forCheckout(cwd: string, keys: string[]): string[] | null {
+    if (this.settings().identities.length < 2) return null
+    const projectId = this.host.projectOf?.(cwd) ?? null
+    return projectId ? this.choose(projectId, keys, (key) => key) : null
   }
 
   /** The last action the guardrail stopped in a project, for its card. */

@@ -16,7 +16,7 @@ With two or more identities, projects and thread headers show a chip in the iden
 
 ### Accounts
 
-Every account is shared by all identities until you put it in one, using the identity chip where the account is connected (provider logins, GitHub accounts, MCP servers, connectors and browser profiles). An identity uses its own account of a kind when it has one, otherwise a shared one, never another identity's.
+Every account is shared by all identities until you put it in one, using the identity chip where the account is connected (provider logins, GitHub, GitLab, Bitbucket and Azure DevOps accounts, MCP servers, connectors and browser profiles). An identity uses its own account of a kind when it has one, otherwise a shared one, never another identity's.
 
 Some services need a separate sign-in per identity: **Add account** on an MCP server or a Jira or Linear key adds an identity's own account. Agents still see one server and never choose the account.
 
@@ -25,6 +25,7 @@ Some services need a separate sign-in per identity: **Add account** on an MCP se
 - **Commits:** Ramu sets `GIT_AUTHOR_*` and `GIT_COMMITTER_*` to the identity's author. It never edits your Git config on its own; **Write to Git config** does that for commits made outside Ramu.
 - **Provider logins:** threads start on, and fall back only to, logins the identity may use.
 - **GitHub:** Ramu's calls, and agents' pushes through `GH_TOKEN`, use the identity's GitHub account unless the repository has its own.
+- **GitLab, Bitbucket and Azure DevOps:** Ramu's calls for a repository use the identity's saved account of that service, or a shared one ([Several accounts](git-hosting.md#several-accounts-on-gitlab-bitbucket-or-azure-devops)).
 - **MCP connectors** and **browser profiles** put in an identity reach only its projects.
 
 Before Ramu pushes, opens a pull request or merges, it checks the account against the project's identity. On a mismatch it stops and asks: **Continue as ‹other›** once, or fix the account.

@@ -5,7 +5,17 @@ import type {
   ForgeConnectionState,
   ForgeConnectionSummary,
   ForgeSavedConnection,
+  ForgeServiceAccount,
+  ForgeTokenService,
 } from './types'
+
+/**
+ * The calls a saved GitLab, Bitbucket or Azure DevOps account competes for: those on one GitLab server, all of
+ * Bitbucket, or those in one Azure DevOps organization. One account per group is used by default.
+ */
+export function serviceAccountGroup(service: ForgeTokenService, name: string | null): string {
+  return service === 'bitbucket' ? 'bitbucket.org' : (name ?? '').toLowerCase()
+}
 
 export type Translate = (key: string, values?: Record<string, string>) => string
 
@@ -105,6 +115,20 @@ export function forgeStatusText(t: Translate) {
     ]
   }
 
+  /** A saved GitLab, Bitbucket or Azure DevOps account's state, and whether it is the default among those it shares with. */
+  function serviceAccountDetail(account: ForgeServiceAccount, shared: boolean): string {
+    return [
+      account.state === 'ok'
+        ? t('Connected')
+        : account.state === 'failed'
+          ? (account.error ?? t('Could not connect'))
+          : t('Not verified yet'),
+      shared && account.selected ? t('Used by default') : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
   /** Who a new repository is created for: the GitHub CLI's active account, since publishing runs through `gh`. */
   function publishAccount(summary: ForgeConnectionSummary): string | null {
     const active = summary.accounts.find((account) => account.active && account.state === 'ok')
@@ -112,5 +136,13 @@ export function forgeStatusText(t: Translate) {
     return usable ? t('Publishing as {0} on {1}', { '0': usable.login, '1': usable.host }) : null
   }
 
-  return { connectionHeadline, accountDetail, connectionStateText, savedDetail, accessLines, publishAccount }
+  return {
+    connectionHeadline,
+    accountDetail,
+    connectionStateText,
+    savedDetail,
+    serviceAccountDetail,
+    accessLines,
+    publishAccount,
+  }
 }

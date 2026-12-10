@@ -681,6 +681,31 @@ export interface ForgeConnectionSummary {
   selection?: Record<string, string>
 }
 
+/** The hosting services besides GitHub that keep their own saved accounts on a host. */
+export type ForgeTokenService = 'gitlab' | 'bitbucket' | 'azure'
+
+/**
+ * One account saved on the host for GitLab, Bitbucket Cloud or Azure DevOps; a service may hold several, such as a work
+ * and a personal one. Never carries the secret.
+ */
+export interface ForgeServiceAccount {
+  id: string
+  /** The GitLab server, the Atlassian account email (null for an access token), or the Azure DevOps organization. */
+  name: string | null
+  /** Who the service said the credential belongs to at its last check; null before one. */
+  login: string | null
+  /** Used for its server or organization when several are saved there and no identity decides. */
+  selected: boolean
+  state: 'unchecked' | 'ok' | 'failed'
+  error?: string
+}
+
+/** What `forge.saveServiceAccount` takes: a further account, or with `replaceId` a new token for a saved one. */
+export type ForgeSaveServiceAccountInput =
+  | { service: 'gitlab'; origin: string; token: string; replaceId?: string }
+  | { service: 'bitbucket'; email?: string; token: string; replaceId?: string }
+  | { service: 'azure'; organization: string; token: string; replaceId?: string }
+
 /** GitLab on one host: the servers its `glab` sign-in or `GITLAB_TOKEN` covers. Tokens never leave the host. */
 export interface GitlabSummary {
   /** `no-cli`: `glab` is not installed (a saved token or `GITLAB_TOKEN` still works). */
@@ -693,6 +718,8 @@ export interface GitlabSummary {
     state: 'unchecked' | 'ok' | 'failed'
     error?: string
   }[]
+  /** Each account saved on the host. Absent from a host that keeps only one. */
+  saved?: ForgeServiceAccount[]
 }
 
 /** Bitbucket Cloud on one host: the credential saved in Settings or given in its environment. Never the secret. */
@@ -703,6 +730,8 @@ export interface BitbucketSummary {
   login: string | null
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  /** Each account saved on the host; the fields above describe the first. Absent from a host that keeps only one. */
+  saved?: ForgeServiceAccount[]
 }
 
 /** Azure DevOps Services on one host: the personal access token saved in Settings or given in its environment. */
@@ -713,6 +742,8 @@ export interface AzureSummary {
   login: string | null
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  /** Each account saved on the host; the fields above describe the first. Absent from a host that keeps only one. */
+  saved?: ForgeServiceAccount[]
 }
 
 /** A GitHub repository the signed-in account can see, for choosing something to clone. */

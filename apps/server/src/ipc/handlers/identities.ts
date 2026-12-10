@@ -21,7 +21,8 @@ const author = identitySchema.shape.gitAuthor
 
 /** Every account connected on this host that an identity can hold. Names only; never a credential. */
 export async function identityAccounts(
-  ctx: Pick<HandlerContext, 'loadPreferences' | 'getMcpConnector' | 'connectors' | 'hostBrowser'>,
+  ctx: Pick<HandlerContext, 'loadPreferences' | 'getMcpConnector' | 'connectors' | 'hostBrowser'> &
+    Partial<Pick<HandlerContext, 'gitlab' | 'bitbucket' | 'azure'>>,
 ): Promise<IdentityAccountOption[]> {
   const options: IdentityAccountOption[] = []
   // Account names barely change, so a recent `gh auth status` is good enough here.
@@ -59,6 +60,21 @@ export async function identityAccounts(
       label: `${account.host} · ${account.login} (gh)`,
       email: null,
     })
+  for (const [title, store] of [
+    ['GitLab', ctx.gitlab],
+    ['Bitbucket', ctx.bitbucket],
+    ['Azure DevOps', ctx.azure],
+  ] as const) {
+    if (!store) continue
+    for (const account of store.list())
+      options.push({
+        key: store.keyOf(account.id),
+        kind: 'forge',
+        label: `${title} · ${[account.name, account.login].filter(Boolean).join(' · ') || 'token'}`,
+        // A Bitbucket API token's shown field is its Atlassian account email.
+        email: store === ctx.bitbucket && account.name?.includes('@') ? account.name : null,
+      })
+  }
   if (ctx.getMcpConnector)
     for (const connection of ctx.getMcpConnector().policy.snapshot().connections)
       options.push({

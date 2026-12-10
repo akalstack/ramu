@@ -3,6 +3,7 @@
 // other adapters, Git runs with argument arrays only, and the credential is sent only to api.bitbucket.org.
 import type {
   BitbucketSummary,
+  ForgeServiceAccount,
   ForgeAccessReport,
   ForgeCheck,
   ForgeCheckResult,
@@ -46,7 +47,8 @@ import {
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
-import { bitbucketCredential, type BitbucketCredential } from './bitbucketCredentials'
+import { bitbucketPick, savedBitbucketCredentials, type BitbucketCredential } from './bitbucketCredentials'
+import { unpickedText, type AccountPick } from './savedAccounts'
 import { FAILED_STEPS, failedStepLog } from './buildLogs'
 
 const API = 'https://api.bitbucket.org/2.0'
@@ -128,12 +130,21 @@ interface Access {
 
 const signInHint = 'Connect Bitbucket in Settings → Git, or set BITBUCKET_EMAIL and BITBUCKET_API_TOKEN on the host.'
 
+/** The credential a pick found, or a sign-in hint or the choice to make when it found none. */
+function pickedCredential(pick: AccountPick<BitbucketCredential>): Target {
+  if (pick.kind === 'found') return pick.credential
+  if (pick.kind === 'ambiguous')
+    throw new ForgeError(unpickedText('Bitbucket', 'bitbucket.org', pick), 'choose-account')
+  throw new ForgeError(pick.held ? unpickedText('Bitbucket', 'bitbucket.org', pick) : signInHint, 'signed-out')
+}
+
+/** The credential for calls in `cwd`, or outside any checkout: the account its project identity may use. */
+const credentialFor = async (cwd?: string) => pickedCredential(await bitbucketPick(cwd ? { cwd } : {}))
+
 async function access(cwd: string): Promise<Access> {
   const repo = await bitbucketRepositoryOf(cwd)
   if (!repo) throw new ForgeError('This repository has no Bitbucket remote.', 'no-remote')
-  const credential = await bitbucketCredential()
-  if (!credential) throw new ForgeError(signInHint, 'signed-out')
-  return { cwd, repo, credential }
+  return { cwd, repo, credential: await credentialFor(cwd) }
 }
 
 const q = (value: string) => encodeURIComponent(value)
@@ -401,9 +412,8 @@ export function parseRepositories(raw: RawRepository[]): ForgeRepositorySummary[
   })
 }
 
-export async function searchRepositories(search: string): Promise<ForgeRepositorySummary[]> {
-  const credential = await bitbucketCredential()
-  if (!credential) throw new ForgeError(signInHint, 'signed-out')
+export async function searchRepositories(search: string, cwd?: string): Promise<ForgeRepositorySummary[]> {
+  const credential = await credentialFor(cwd)
   const text = search.trim().replaceAll('"', '\\"')
   const query = text ? `&q=${q(`name~"${text}"`)}` : ''
   return parseRepositories(
@@ -419,8 +429,7 @@ export async function searchRepositories(search: string): Promise<ForgeRepositor
 export async function publishRepository(cwd: string, input: PublishRepositoryInput): Promise<void> {
   const remotes = (await git(cwd, ['remote'])).trim().split('\n').filter(Boolean)
   if (remotes.includes('origin')) throw new Error('This repository already has an origin remote.')
-  const credential = await bitbucketCredential()
-  if (!credential) throw new ForgeError(signInHint, 'signed-out')
+  const credential = await credentialFor(cwd)
   const [workspace, name] = input.name.split('/')
   if (!workspace || !name) throw new Error('Name a Bitbucket repository as workspace/name.')
   const slug = name.toLowerCase().replace(/[^a-z0-9_.-]+/g, '-')
@@ -444,9 +453,10 @@ async function whoAmI(credential: Target): Promise<string | null> {
 export async function repositoryAccount(cwd: string): Promise<ForgeRepositoryAccount> {
   const repo = await bitbucketRepositoryOf(cwd)
   if (!repo) return { origin: null, login: null, source: 'none', ambiguous: false }
-  const credential = await bitbucketCredential()
-  if (!credential) return { origin: 'bitbucket.org', login: null, source: 'none', ambiguous: false }
-  return { origin: 'bitbucket.org', login: await whoAmI(credential), source: 'saved', ambiguous: false }
+  const pick = await bitbucketPick({ cwd })
+  if (pick.kind !== 'found')
+    return { origin: 'bitbucket.org', login: null, source: 'none', ambiguous: pick.kind === 'ambiguous' }
+  return { origin: 'bitbucket.org', login: await whoAmI(pick.credential), source: 'saved', ambiguous: false }
 }
 
 const unknown = (detail: string | null = null): ForgeCheckResult => ({ state: 'unknown', detail })
@@ -469,15 +479,21 @@ export async function checkAccess(cwd: string): Promise<ForgeAccessReport> {
       state: 'failed',
       detail: 'Git could not reach the remote with this host’s Git credentials.',
     }))
-  const credential = await bitbucketCredential()
-  if (!credential)
+  const pick = await bitbucketPick({ cwd })
+  if (pick.kind !== 'found')
     return {
       origin: 'bitbucket.org',
-      account: none,
-      api: { read: unknown(signInHint), write: unknown() },
+      account: { ...none, ambiguous: pick.kind === 'ambiguous' },
+      api: {
+        read: unknown(
+          pick.kind === 'none' && !pick.held ? signInHint : unpickedText('Bitbucket', 'bitbucket.org', pick),
+        ),
+        write: unknown(),
+      },
       transport,
       checkedAt,
     }
+  const credential = pick.credential
   const account = { source: 'saved' as const, login: await whoAmI(credential), connectionId: null, ambiguous: false }
   const a = { cwd, repo, credential }
   try {
@@ -515,24 +531,53 @@ export async function checkAccess(cwd: string): Promise<ForgeAccessReport> {
   }
 }
 
-/** What Settings shows: whether a credential is set, where from, and when checked, whose it is. */
-export async function bitbucketSummary(
-  check: boolean,
-  saved: { email: string | null } | null,
-): Promise<BitbucketSummary> {
-  const credential = await bitbucketCredential()
-  if (!credential) return { source: null, email: null, login: null, state: 'unchecked' }
-  const base = { source: credential.source, email: credential.email ?? saved?.email ?? null }
-  if (!check) return { ...base, login: null, state: 'unchecked' }
+/** Who a credential belongs to, or why Bitbucket refused it. */
+async function checked(credential: Target): Promise<Pick<ForgeServiceAccount, 'login' | 'state' | 'error'>> {
   try {
     const user = await bitbucketApi<{ username?: string; nickname?: string; display_name?: string }>(
       credential,
       '/user',
     )
-    return { ...base, login: user.username ?? user.nickname ?? user.display_name ?? null, state: 'ok' }
+    return { login: user.username ?? user.nickname ?? user.display_name ?? null, state: 'ok' }
   } catch (error) {
-    return { ...base, login: null, state: 'failed', error: redactSecrets((error as Error).message) }
+    return { login: null, state: 'failed', error: redactSecrets((error as Error).message) }
   }
+}
+
+/**
+ * What Settings shows: each saved account and, when asked to check, whose it is. The top-level fields describe the
+ * first saved account, else the environment's credential, as single-account clients read them.
+ */
+export async function bitbucketSummary(
+  check: boolean,
+  saved: { list(): ForgeServiceAccount[]; recordLogin(id: string, login: string): void },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<BitbucketSummary> {
+  const credentials = await savedBitbucketCredentials()
+  const accounts = await Promise.all(
+    saved.list().map(async (account): Promise<ForgeServiceAccount> => {
+      const credential = credentials.find((entry) => entry.id === account.id)
+      if (!check || !credential) return account
+      const result = await checked(credential)
+      if (result.login) saved.recordLogin(account.id, result.login)
+      return { ...account, ...result, login: result.login ?? account.login }
+    }),
+  )
+  const first = accounts[0]
+  if (first)
+    return {
+      source: 'saved',
+      email: first.name,
+      login: first.login,
+      state: first.state,
+      ...(first.error ? { error: first.error } : {}),
+      saved: accounts,
+    }
+  const pick = await bitbucketPick({ env })
+  if (pick.kind !== 'found') return { source: null, email: null, login: null, state: 'unchecked', saved: [] }
+  const base = { source: pick.source, email: pick.credential.email ?? null, saved: [] }
+  if (!check) return { ...base, login: null, state: 'unchecked' }
+  return { ...base, ...(await checked(pick.credential)) }
 }
 
 // ---- Pull request lists, actions and review threads ----
@@ -655,11 +700,30 @@ const REVIEW_SCAN = 20
  * is not connected; a repository that cannot be read is left out.
  */
 export async function bitbucketInvolvedPullRequests(
-  options: { fetch?: typeof fetch } = {},
+  options: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {},
 ): Promise<InvolvedPullRequest[]> {
-  const saved = await bitbucketCredential()
-  if (!saved) return []
-  const credential: Target = { ...saved, ...(options.fetch ? { fetch: options.fetch } : {}) }
+  const saved = await savedBitbucketCredentials()
+  const environment = saved.length ? null : await bitbucketPick({ env: options.env ?? process.env })
+  const credentials: BitbucketCredential[] =
+    environment?.kind === 'found' ? [environment.credential] : saved.map(({ id: _id, ...credential }) => credential)
+  // Two accounts may both be involved in the same pull request; the first one lists it.
+  const seen = new Set<string>()
+  const lists = await Promise.all(
+    credentials.map((credential) =>
+      accountInvolvedPullRequests({ ...credential, ...(options.fetch ? { fetch: options.fetch } : {}) }).catch(
+        (error: unknown) => {
+          // One account that cannot be read leaves the others listed.
+          console.error('Bitbucket pull requests:', redactSecrets(String((error as Error).message)))
+          return []
+        },
+      ),
+    ),
+  )
+  return lists.flat().filter((entry) => !seen.has(entry.pr.url) && seen.add(entry.pr.url))
+}
+
+/** One account's involved pull requests; empty when Bitbucket does not say who it is. */
+async function accountInvolvedPullRequests(credential: Target): Promise<InvolvedPullRequest[]> {
   const viewer = await bitbucketApi<RawUser>(credential, '/user')
   if (!viewer.uuid) return []
   const page = (path: string) =>

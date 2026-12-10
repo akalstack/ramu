@@ -5445,6 +5445,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Saved tokens': 'Token tersimpan',
   'Unknown account': 'Akun tidak dikenal',
   'Use by default': 'Pakai sebagai bawaan',
+  'Used by default': 'Dipakai sebagai bawaan',
   'GitHub CLI sign-ins': 'Login GitHub CLI',
   'Use the GitHub CLI for {0}': 'Pakai GitHub CLI untuk {0}',
   'Disconnect {0}?': 'Putuskan {0}?',

@@ -512,7 +512,7 @@ it('uses a token saved in Settings for its own server first, and lists it withou
   )
   configureGitlabCredentials(saved)
   try {
-    await saved.save({ origin: 'code.example.com', token: 'glpat-saved' })
+    const id = await saved.save({ origin: 'code.example.com', token: 'glpat-saved' }, 'ana')
     const env = { GLAB_CONFIG_DIR: '/nonexistent', GITLAB_TOKEN: 'env-token', GITLAB_HOST: 'code.example.com' }
     expect(await gitlabToken('code.example.com', env)).toEqual({ token: 'glpat-saved', source: 'saved' })
     // Another server never gets it.
@@ -520,10 +520,11 @@ it('uses a token saved in Settings for its own server first, and lists it withou
       token: 'e',
       source: 'environment',
     })
-    const listed = await gitlabSummary(false, { env, hasCli: false })
+    const listed = await gitlabSummary(false, { env, hasCli: false, saved })
     expect(listed.accounts).toEqual([{ origin: 'code.example.com', source: 'saved', login: null, state: 'unchecked' }])
+    expect(listed.saved).toEqual([{ id, name: 'code.example.com', login: 'ana', selected: true, state: 'unchecked' }])
     expect(JSON.stringify(listed)).not.toContain('glpat')
-    await saved.remove()
+    await saved.remove(id)
     expect(await gitlabToken('code.example.com', env)).toEqual({ token: 'env-token', source: 'environment' })
   } finally {
     configureGitlabCredentials(null)

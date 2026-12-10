@@ -246,10 +246,13 @@ describe('isSettingsActionAllowed', () => {
     ])
       expect(isSettingsActionAllowed(operation)).toBe(true)
   })
-  it('lets Settings manage GitHub connections and computer use, and nothing else under forge or computer', () => {
+  it('lets Settings manage hosting accounts and computer use, and nothing else under forge or computer', () => {
     for (const operation of [
       'forge.connections',
       'forge.saveConnection',
+      'forge.saveServiceAccount',
+      'forge.removeServiceAccount',
+      'forge.selectServiceAccount',
       'forge.checkConnection',
       'forge.setConnectionEnabled',
       'forge.removeConnection',

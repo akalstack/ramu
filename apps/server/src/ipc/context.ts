@@ -101,6 +101,9 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     (key, value) => workspace.setAppState(key, value),
   )
   configureGitlabCredentials(gitlab)
+  // A checkout's calls use the account its project's identity may use: a work repository uses the work account.
+  if (identities)
+    for (const store of [bitbucket, azure, gitlab]) store.forIdentity = (cwd, keys) => identities.forCheckout(cwd, keys)
   const storedPreferences = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
   // A chat app's thread also has the skills kept to that app.
   const managedSkills = (taskId: string) =>

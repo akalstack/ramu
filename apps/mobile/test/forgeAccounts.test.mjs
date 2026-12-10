@@ -5,6 +5,7 @@ import {
   liveConnectionText,
   liveRepoText,
   repositoryAccountChoices,
+  sharesGroup,
   tokenHeadline,
   tokenInput,
   tokenLink,
@@ -32,6 +33,56 @@ test('a token form sends only what the host accepts, with the server, email or o
     method: 'forge.saveAzure',
     input: { organization: 'contoso', token: token(20) },
   })
+})
+
+test('on a host that keeps several accounts, a token form adds one or replaces the one it names', () => {
+  assert.deepEqual(tokenInput('gitlab', 'https://GitLab.com/', token(8), {}), {
+    method: 'forge.saveServiceAccount',
+    input: { service: 'gitlab', origin: 'gitlab.com', token: token(8) },
+  })
+  assert.deepEqual(tokenInput('bitbucket', '', token(8), { replaceId: 'b1' }), {
+    method: 'forge.saveServiceAccount',
+    input: { service: 'bitbucket', token: token(8), replaceId: 'b1' },
+  })
+  assert.deepEqual(tokenInput('azure', 'contoso', token(20), {}).input, {
+    service: 'azure',
+    organization: 'contoso',
+    token: token(20),
+  })
+  // GitHub always had several, through its own call; the same bounds apply either way.
+  assert.equal(tokenInput('github', 'github.com', token(10), {}).method, 'forge.saveConnection')
+  assert.equal(tokenInput('azure', 'contoso', token(19), {}), null)
+})
+
+test('accounts share a default only with others on their server or organization', () => {
+  const account = (id, name) => ({ id, name, login: null, selected: false, state: 'unchecked' })
+  const gitlab = [account('a', 'gitlab.com'), account('b', 'git.corp'), account('c', 'gitlab.com')]
+  assert.equal(sharesGroup('gitlab', gitlab[0], gitlab), true)
+  assert.equal(sharesGroup('gitlab', gitlab[1], gitlab), false)
+  // Every Bitbucket account serves the same calls, whatever its email.
+  const bitbucket = [account('a', 'me@example.com'), account('b', null)]
+  assert.equal(sharesGroup('bitbucket', bitbucket[1], bitbucket), true)
+  const azure = [account('a', 'Contoso'), account('b', 'contoso')]
+  assert.equal(sharesGroup('azure', azure[0], azure), true)
+  assert.equal(
+    tokenHeadline(
+      say,
+      {
+        source: 'saved',
+        login: 'ana',
+        state: 'failed',
+        error: 'Expired',
+        saved: [
+          { ...account('a', 'me@example.com'), login: 'ana' },
+          { ...account('b', 'work@example.com'), login: null },
+        ],
+      },
+      null,
+      'Not connected.',
+      null,
+    ),
+    'Connected as ana, work@example.com (saved on this host)',
+  )
 })
 
 test('a token form waits while the host would refuse it', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forgeStatusText } from '../src/forgeStatus'
+import { forgeStatusText, serviceAccountGroup } from '../src/forgeStatus'
 import type { ForgeConnectionSummary } from '../src/types'
 
 // A translator that shows the key with its values, so the test reads the words a person would.
@@ -58,5 +58,21 @@ describe('forgeStatusText', () => {
       'Connected as bo on github.com (GitHub CLI)',
     )
     expect(words.accountDetail(account)).toBe('In use · Git over HTTPS · Permissions: repo')
+  })
+
+  it('says where a saved GitLab, Bitbucket or Azure DevOps account stands, and the default only among several', () => {
+    const account = { id: 'a', name: 'gitlab.com', login: 'ana', selected: true, state: 'ok' as const }
+    expect(words.serviceAccountDetail(account, true)).toBe('Connected · Used by default')
+    expect(words.serviceAccountDetail(account, false)).toBe('Connected')
+    expect(words.serviceAccountDetail({ ...account, state: 'failed', error: 'Expired' }, false)).toBe('Expired')
+    expect(words.serviceAccountDetail({ ...account, state: 'unchecked', selected: false }, true)).toBe(
+      'Not verified yet',
+    )
+  })
+
+  it('groups saved accounts by the calls they compete for', () => {
+    expect(serviceAccountGroup('gitlab', 'Git.Corp:8443')).toBe('git.corp:8443')
+    expect(serviceAccountGroup('bitbucket', 'me@example.com')).toBe(serviceAccountGroup('bitbucket', null))
+    expect(serviceAccountGroup('azure', 'Contoso')).toBe('contoso')
   })
 })

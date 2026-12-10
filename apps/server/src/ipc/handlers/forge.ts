@@ -10,6 +10,9 @@ import { FORGE_NAMES, inOutsidePlace, outsidePlace, outsideRepository } from '@r
 import { unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import type {
   ForgeSaveConnectionInput,
+  ForgeSaveServiceAccountInput,
+  ForgeServiceAccount,
+  ForgeTokenService,
   IssueLink,
   PublishRepositoryInput,
   PullRequestAction,
@@ -65,6 +68,52 @@ const saveInput = z.object({
   token: z.string().min(1).max(4096),
   replaceId: id.optional(),
 })
+
+const gitlabOrigin = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((value) => value.replace(/^https:\/\//, '').replace(/\/+$/, ''))
+  .pipe(z.string().regex(/^[a-z0-9.-]+(?::\d{1,5})?$/, 'Enter a server such as gitlab.com.'))
+const bitbucketEmail = z.string().trim().email().max(320).optional()
+const azureOrganization = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/, 'An organization name has letters, digits and dashes.')
+const serviceToken = (min: number) => z.string().trim().min(min).max(4096)
+const tokenService = z.enum(['gitlab', 'bitbucket', 'azure'])
+const serviceAccountInput = z.discriminatedUnion('service', [
+  z.object({ service: z.literal('gitlab'), origin: gitlabOrigin, token: serviceToken(8), replaceId: id.optional() }),
+  z.object({
+    service: z.literal('bitbucket'),
+    email: bitbucketEmail,
+    token: serviceToken(8),
+    replaceId: id.optional(),
+  }),
+  z.object({
+    service: z.literal('azure'),
+    organization: azureOrganization,
+    token: serviceToken(20),
+    replaceId: id.optional(),
+  }),
+])
+
+/**
+ * Asks the service whose a credential is before it is saved, so a mistyped token never replaces a working one; throws
+ * when the service refuses it.
+ */
+async function verifyServiceAccount(input: ForgeSaveServiceAccountInput): Promise<string | null> {
+  if (input.service === 'gitlab')
+    return (await gitlabApi<{ username?: string } | null>({ ...input, fetch }, '/user'))?.username ?? null
+  if (input.service === 'bitbucket') {
+    const user = await bitbucketApi<{ username?: string; nickname?: string; display_name?: string }>(
+      { ...(input.email ? { email: input.email } : {}), token: input.token },
+      '/user',
+    )
+    return user.username ?? user.nickname ?? user.display_name ?? null
+  }
+  return verifyAzureToken(input, input.organization)
+}
 
 const issueKey = (taskId: string) => `issue:${taskId}`
 
@@ -345,95 +394,111 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.gitlab': {
       args: z.tuple([z.boolean()]),
-      run: (check: boolean) => gitlabSummary(check),
+      run: (check: boolean) => gitlabSummary(check, { saved: ctx.gitlab }),
     },
-    // Like the other hosting credentials, a GitLab token changes only from the machine running the host.
+    // Like the other hosting credentials, a GitLab token changes only from the machine running the host. Clients that
+    // know one account per service save and remove the first one here.
     'forge.saveGitlab': {
-      args: z.tuple([
-        z.object({
-          origin: z
-            .string()
-            .trim()
-            .toLowerCase()
-            .transform((value) => value.replace(/^https:\/\//, '').replace(/\/+$/, ''))
-            .pipe(z.string().regex(/^[a-z0-9.-]+(?::\d{1,5})?$/, 'Enter a server such as gitlab.com.')),
-          token: z.string().trim().min(8).max(4096),
-        }),
-      ]),
+      args: z.tuple([z.object({ origin: gitlabOrigin, token: serviceToken(8) })]),
       run: async (input: { origin: string; token: string }) => {
         administrate()
-        // Check it before saving, so a mistyped token never replaces a working one.
-        await gitlabApi({ ...input, fetch }, '/user')
-        await ctx.gitlab.save(input)
-        return gitlabSummary(true)
+        const login = await verifyServiceAccount({ service: 'gitlab', ...input })
+        await ctx.gitlab.save(input, login, 'first')
+        return gitlabSummary(true, { saved: ctx.gitlab })
       },
     },
     'forge.removeGitlab': {
       args: z.tuple([]),
       run: async () => {
         administrate()
-        await ctx.gitlab.remove()
-        return gitlabSummary(false)
+        await ctx.gitlab.remove('first')
+        return gitlabSummary(false, { saved: ctx.gitlab })
       },
     },
     'forge.bitbucket': {
       args: z.tuple([z.boolean()]),
-      run: (check: boolean) => bitbucketSummary(check, ctx.bitbucket.saved()),
+      run: (check: boolean) => bitbucketSummary(check, ctx.bitbucket),
     },
     // Like GitHub tokens, a Bitbucket credential changes only from the machine running the host.
     'forge.saveBitbucket': {
-      args: z.tuple([
-        z.object({
-          email: z.string().trim().email().max(320).optional(),
-          token: z.string().trim().min(8).max(4096),
-        }),
-      ]),
+      args: z.tuple([z.object({ email: bitbucketEmail, token: serviceToken(8) })]),
       run: async (input: { email?: string; token: string }) => {
         administrate()
         const credential = { ...(input.email ? { email: input.email } : {}), token: input.token }
-        // Check it before saving, so a mistyped token never replaces a working one.
-        await bitbucketApi(credential, '/user')
-        await ctx.bitbucket.save(credential)
-        return bitbucketSummary(true, ctx.bitbucket.saved())
+        const login = await verifyServiceAccount({ service: 'bitbucket', ...credential })
+        await ctx.bitbucket.save(credential, login, 'first')
+        return bitbucketSummary(true, ctx.bitbucket)
       },
     },
     'forge.removeBitbucket': {
       args: z.tuple([]),
       run: async () => {
         administrate()
-        await ctx.bitbucket.remove()
-        return bitbucketSummary(false, null)
+        await ctx.bitbucket.remove('first')
+        return bitbucketSummary(false, ctx.bitbucket)
       },
     },
     'forge.azure': {
       args: z.tuple([z.boolean()]),
-      run: (check: boolean) => azureSummary(check),
+      run: (check: boolean) => azureSummary(check, ctx.azure),
     },
     // Like the other hosting credentials, an Azure DevOps token changes only from the machine running the host.
     'forge.saveAzure': {
-      args: z.tuple([
-        z.object({
-          organization: z
-            .string()
-            .trim()
-            .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/, 'An organization name has letters, digits and dashes.'),
-          token: z.string().trim().min(20).max(4096),
-        }),
-      ]),
+      args: z.tuple([z.object({ organization: azureOrganization, token: serviceToken(20) })]),
       run: async (input: { organization: string; token: string }) => {
         administrate()
-        // Check it before saving, so a mistyped token never replaces a working one.
-        await verifyAzureToken(input, input.organization)
-        await ctx.azure.save(input)
-        return azureSummary(true)
+        const login = await verifyServiceAccount({ service: 'azure', ...input })
+        await ctx.azure.save(input, login, 'first')
+        return azureSummary(true, ctx.azure)
       },
     },
     'forge.removeAzure': {
       args: z.tuple([]),
       run: async () => {
         administrate()
-        await ctx.azure.remove()
-        return azureSummary(false)
+        await ctx.azure.remove('first')
+        return azureSummary(false, ctx.azure)
+      },
+    },
+    'forge.saveServiceAccount': {
+      args: z.tuple([serviceAccountInput]),
+      run: async (input: ForgeSaveServiceAccountInput): Promise<ForgeServiceAccount> => {
+        administrate()
+        const login = await verifyServiceAccount(input)
+        const { service, replaceId, token } = input
+        const saved =
+          service === 'gitlab'
+            ? { store: ctx.gitlab, id: await ctx.gitlab.save({ origin: input.origin, token }, login, replaceId) }
+            : service === 'bitbucket'
+              ? {
+                  store: ctx.bitbucket,
+                  id: await ctx.bitbucket.save(
+                    { ...(input.email ? { email: input.email } : {}), token },
+                    login,
+                    replaceId,
+                  ),
+                }
+              : {
+                  store: ctx.azure,
+                  id: await ctx.azure.save({ organization: input.organization, token }, login, replaceId),
+                }
+        const account = saved.store.list().find((entry) => entry.id === saved.id)
+        if (!account) throw new Error('The account was removed while it was being saved.')
+        return { ...account, state: 'ok' }
+      },
+    },
+    'forge.removeServiceAccount': {
+      args: z.tuple([tokenService, id]),
+      run: async (service: ForgeTokenService, accountId: string) => {
+        administrate()
+        await ctx[service].remove(accountId)
+      },
+    },
+    'forge.selectServiceAccount': {
+      args: z.tuple([tokenService, id]),
+      run: (service: ForgeTokenService, accountId: string) => {
+        administrate()
+        ctx[service].select(accountId)
       },
     },
     // Credentials change only from the machine running the host: never from a paired client, an agent tool or a viewer.

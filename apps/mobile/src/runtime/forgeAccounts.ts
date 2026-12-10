@@ -5,10 +5,12 @@ import {
   gitlabTokenLink,
   serverHost,
 } from '@ramu/shared/forgeTokenLinks'
+import { serviceAccountGroup } from '@ramu/shared/forgeStatus'
 import { githubTokenLink } from '@ramu/shared/githubTokenLink'
 import type {
   ForgeAccessReport,
   ForgeConnectionSummary,
+  ForgeServiceAccount,
   GitlabSummary,
   LivePullRequestRepo,
   LivePullRequestStatus,
@@ -19,7 +21,10 @@ import type {
 
 type Say = (text: string, values?: Record<string, string | number>) => string
 
-/** A hosting service connected with a token. GitHub may hold several; the others hold one each. */
+/**
+ * A hosting service connected with a token. Each may hold several accounts; a host older than that keeps one each for
+ * GitLab, Bitbucket and Azure DevOps.
+ */
 export type TokenService = 'github' | 'gitlab' | 'bitbucket' | 'azure'
 
 /** How each service's token form reads and what it accepts, as the desktop's forms do. */
@@ -103,40 +108,61 @@ export function tokenLink(service: TokenService, field: string): string | null {
 
 /**
  * What a filled-in form sends, or null while the host would refuse it: the same server, email, organization and token
- * bounds its handlers check, so a refusal is about the token itself, never about the form.
+ * bounds its handlers check, so a refusal is about the token itself, never about the form. `several` is for a host that
+ * keeps several GitLab, Bitbucket and Azure DevOps accounts: the form adds one, or replaces `replaceId`'s token; a host
+ * that keeps one gets the single-account call.
  */
 export function tokenInput(
   service: TokenService,
   field: string,
   token: string,
+  several?: { replaceId?: string },
 ): {
-  method: 'forge.saveConnection' | 'forge.saveGitlab' | 'forge.saveBitbucket' | 'forge.saveAzure'
+  method:
+    'forge.saveConnection' | 'forge.saveGitlab' | 'forge.saveBitbucket' | 'forge.saveAzure' | 'forge.saveServiceAccount'
   input: object
 } | null {
   const secret = token.trim()
   if (secret.length < TOKEN_FORMS[service].minToken || secret.length > MAX_TOKEN) return null
   const value = field.trim()
-  switch (service) {
-    case 'github': {
-      const origin = serverHost(value)
-      return SERVER.test(origin) && origin.length <= 260
-        ? { method: 'forge.saveConnection', input: { origin, token: secret } }
-        : null
+  const fields = (() => {
+    switch (service) {
+      case 'github': {
+        const origin = serverHost(value)
+        return SERVER.test(origin) && origin.length <= 260 ? { origin } : null
+      }
+      case 'gitlab': {
+        const origin = serverHost(value)
+        return SERVER.test(origin) ? { origin } : null
+      }
+      case 'bitbucket':
+        if (value && (!EMAIL.test(value) || value.length > 320)) return null
+        return value ? { email: value } : {}
+      case 'azure': {
+        const organization = azureOrganization(value)
+        return ORGANIZATION.test(organization) ? { organization } : null
+      }
     }
-    case 'gitlab': {
-      const origin = serverHost(value)
-      return SERVER.test(origin) ? { method: 'forge.saveGitlab', input: { origin, token: secret } } : null
+  })()
+  if (!fields) return null
+  if (service === 'github') return { method: 'forge.saveConnection', input: { ...fields, token: secret } }
+  if (several)
+    return {
+      method: 'forge.saveServiceAccount',
+      input: { service, ...fields, token: secret, ...(several.replaceId ? { replaceId: several.replaceId } : {}) },
     }
-    case 'bitbucket':
-      if (value && (!EMAIL.test(value) || value.length > 320)) return null
-      return { method: 'forge.saveBitbucket', input: { ...(value ? { email: value } : {}), token: secret } }
-    case 'azure': {
-      const organization = azureOrganization(value)
-      return ORGANIZATION.test(organization)
-        ? { method: 'forge.saveAzure', input: { organization, token: secret } }
-        : null
-    }
-  }
+  const single = { gitlab: 'forge.saveGitlab', bitbucket: 'forge.saveBitbucket', azure: 'forge.saveAzure' } as const
+  return { method: single[service], input: { ...fields, token: secret } }
+}
+
+/** Whether another saved account shares this one's server or organization, so one of them is the default there. */
+export function sharesGroup(
+  service: Exclude<TokenService, 'github'>,
+  account: ForgeServiceAccount,
+  accounts: readonly ForgeServiceAccount[],
+): boolean {
+  const group = serviceAccountGroup(service, account.name)
+  return accounts.some((other) => other.id !== account.id && serviceAccountGroup(service, other.name) === group)
 }
 
 /** GitLab's row: each server it covers and how, or how to connect one. */
@@ -163,15 +189,16 @@ export function gitlabHeadline(say: Say, summary: GitlabSummary | null, failed: 
     .join(' · ')
 }
 
-/** What a single-token service (Bitbucket, Azure DevOps) reads back from its host. */
+/** What a token service without a CLI (Bitbucket, Azure DevOps) reads back from its host. */
 interface TokenSummary {
   source: 'saved' | 'environment' | null
   login: string | null
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  saved?: ForgeServiceAccount[]
 }
 
-/** A single-token service's row: who it is connected as and where the token comes from, or how to connect. */
+/** A token service's row: who it is connected as and where the token comes from, or how to connect. */
 export function tokenHeadline(
   say: Say,
   summary: TokenSummary | null,
@@ -182,9 +209,12 @@ export function tokenHeadline(
   if (failed) return failed
   if (!summary) return say('Checking…')
   if (!summary.source) return say(disconnected)
-  if (summary.state === 'failed') return summary.error ?? say('Could not connect')
+  const several = summary.saved && summary.saved.length > 1 ? summary.saved : null
+  if (summary.state === 'failed' && !several) return summary.error ?? say('Could not connect')
   const via = summary.source === 'saved' ? say('saved on this host') : say('from the environment')
-  const who = summary.login ?? shown
+  const who = several
+    ? several.map((account) => account.login ?? account.name ?? say('Unknown account')).join(', ')
+    : (summary.login ?? shown)
   return who ? say('Connected as {0} ({1})', { 0: who, 1: via }) : say('Connected ({0})', { 0: via })
 }
 

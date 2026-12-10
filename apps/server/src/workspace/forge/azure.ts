@@ -5,6 +5,7 @@
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type {
   AzureSummary,
+  ForgeServiceAccount,
   ForgeAccessReport,
   ForgeCheck,
   ForgeCheckResult,
@@ -49,7 +50,8 @@ import { textPatch } from './textPatch'
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
-import { azureCredential, type AzureCredential } from './azureCredentials'
+import { azurePick, savedAzureCredentials, type AzureCredential } from './azureCredentials'
+import { unpickedText, type AccountPick } from './savedAccounts'
 import { FAILED_STEPS, failedStepLog } from './buildLogs'
 
 const API = 'https://dev.azure.com'
@@ -160,12 +162,24 @@ interface Access {
 
 const signInHint = 'Connect Azure DevOps in Settings → Git, or set AZURE_DEVOPS_EXT_PAT on the host.'
 
+/** The token a pick found, or a sign-in hint or the choice to make when it found none. */
+function pickedCredential(pick: AccountPick<AzureCredential>, place: string): Target {
+  if (pick.kind === 'found') return pick.credential
+  if (pick.kind === 'ambiguous') throw new ForgeError(unpickedText('Azure DevOps', place, pick), 'choose-account')
+  throw new ForgeError(pick.held ? unpickedText('Azure DevOps', place, pick) : signInHint, 'signed-out')
+}
+
+/** The token for calls in an organization from `cwd` (or outside any checkout): what its project identity may use. */
+const credentialFor = async (organization: string | undefined, cwd?: string) =>
+  pickedCredential(
+    await azurePick({ ...(organization ? { organization } : {}), ...(cwd ? { cwd } : {}) }),
+    organization ?? 'Azure DevOps',
+  )
+
 async function access(cwd: string): Promise<Access> {
   const repo = await azureRepositoryOf(cwd)
   if (!repo) throw new ForgeError('This repository has no Azure DevOps remote.', 'no-remote')
-  const credential = await azureCredential()
-  if (!credential) throw new ForgeError(signInHint, 'signed-out')
-  return { cwd, repo, credential }
+  return { cwd, repo, credential: await credentialFor(repo.organization, cwd) }
 }
 
 const q = (value: string) => encodeURIComponent(value)
@@ -503,9 +517,9 @@ export function parseRepositories(raw: RawRepository[]): ForgeRepositorySummary[
 const noOrganization = 'Name your Azure DevOps organization in Settings → Git to browse and create repositories.'
 
 export async function searchRepositories(search: string, cwd?: string): Promise<ForgeRepositorySummary[]> {
-  const credential = await azureCredential()
-  if (!credential) throw new ForgeError(signInHint, 'signed-out')
-  const organization = (cwd ? (await azureRepositoryOf(cwd))?.organization : undefined) ?? credential.organization
+  const named = cwd ? (await azureRepositoryOf(cwd))?.organization : undefined
+  const credential = await credentialFor(named, cwd)
+  const organization = named ?? credential.organization
   if (!organization) throw new Error(noOrganization)
   const text = search.trim().toLowerCase()
   const page = await azureApi<{ value: RawRepository[] }>(credential, `/${q(organization)}/_apis/git/repositories`)
@@ -519,8 +533,7 @@ export async function searchRepositories(search: string, cwd?: string): Promise<
 export async function publishRepository(cwd: string, input: PublishRepositoryInput): Promise<void> {
   const remotes = (await git(cwd, ['remote'])).trim().split('\n').filter(Boolean)
   if (remotes.includes('origin')) throw new Error('This repository already has an origin remote.')
-  const credential = await azureCredential()
-  if (!credential) throw new ForgeError(signInHint, 'signed-out')
+  const credential = await credentialFor(undefined, cwd)
   if (!credential.organization) throw new Error(noOrganization)
   const [project, name, ...rest] = input.name.split('/')
   if (!project || !name || rest.length) throw new Error('Name an Azure DevOps repository as project/name.')
@@ -548,11 +561,12 @@ async function whoAmI(credential: Target, organization: string): Promise<string 
 export async function repositoryAccount(cwd: string): Promise<ForgeRepositoryAccount> {
   const repo = await azureRepositoryOf(cwd)
   if (!repo) return { origin: null, login: null, source: 'none', ambiguous: false }
-  const credential = await azureCredential()
-  if (!credential) return { origin: 'dev.azure.com', login: null, source: 'none', ambiguous: false }
+  const pick = await azurePick({ organization: repo.organization, cwd })
+  if (pick.kind !== 'found')
+    return { origin: 'dev.azure.com', login: null, source: 'none', ambiguous: pick.kind === 'ambiguous' }
   return {
     origin: 'dev.azure.com',
-    login: await whoAmI(credential, repo.organization),
+    login: await whoAmI(pick.credential, repo.organization),
     source: 'saved',
     ambiguous: false,
   }
@@ -578,15 +592,21 @@ export async function checkAccess(cwd: string): Promise<ForgeAccessReport> {
       state: 'failed',
       detail: 'Git could not reach the remote with this host’s Git credentials.',
     }))
-  const credential = await azureCredential()
-  if (!credential)
+  const pick = await azurePick({ organization: repo.organization, cwd })
+  if (pick.kind !== 'found')
     return {
       origin: 'dev.azure.com',
-      account: none,
-      api: { read: unknown(signInHint), write: unknown() },
+      account: { ...none, ambiguous: pick.kind === 'ambiguous' },
+      api: {
+        read: unknown(
+          pick.kind === 'none' && !pick.held ? signInHint : unpickedText('Azure DevOps', repo.organization, pick),
+        ),
+        write: unknown(),
+      },
       transport,
       checkedAt,
     }
+  const credential = pick.credential
   const account = {
     source: 'saved' as const,
     login: await whoAmI(credential, repo.organization),
@@ -628,19 +648,51 @@ export async function verifyAzureToken(credential: Target, organization: string)
   return name
 }
 
-/** What Settings shows: whether a token is set, where from, and when checked, whose it is. */
-export async function azureSummary(check: boolean): Promise<AzureSummary> {
-  const credential = await azureCredential()
-  if (!credential) return { source: null, organization: null, login: null, state: 'unchecked' }
-  const base = { source: credential.source, organization: credential.organization ?? null }
-  if (!check) return { ...base, login: null, state: 'unchecked' }
+/** Whose a token is in its organization, or why Azure DevOps refused it. */
+async function checked(credential: AzureCredential): Promise<Pick<ForgeServiceAccount, 'login' | 'state' | 'error'>> {
   if (!credential.organization)
-    return { ...base, login: null, state: 'failed', error: 'Name the organization so Ramu can check this token.' }
+    return { login: null, state: 'failed', error: 'Name the organization so Ramu can check this token.' }
   try {
-    return { ...base, login: await verifyAzureToken(credential, credential.organization), state: 'ok' }
+    return { login: await verifyAzureToken(credential, credential.organization), state: 'ok' }
   } catch (error) {
-    return { ...base, login: null, state: 'failed', error: redactSecrets((error as Error).message) }
+    return { login: null, state: 'failed', error: redactSecrets((error as Error).message) }
   }
+}
+
+/**
+ * What Settings shows: each saved account and, when asked to check, whose it is. The top-level fields describe the
+ * first saved account, else the environment's token, as single-account clients read them.
+ */
+export async function azureSummary(
+  check: boolean,
+  saved: { list(): ForgeServiceAccount[]; recordLogin(id: string, login: string): void },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<AzureSummary> {
+  const credentials = await savedAzureCredentials()
+  const accounts = await Promise.all(
+    saved.list().map(async (account): Promise<ForgeServiceAccount> => {
+      const credential = credentials.find((entry) => entry.id === account.id)
+      if (!check || !credential) return account
+      const result = await checked(credential)
+      if (result.login) saved.recordLogin(account.id, result.login)
+      return { ...account, ...result, login: result.login ?? account.login }
+    }),
+  )
+  const first = accounts[0]
+  if (first)
+    return {
+      source: 'saved',
+      organization: first.name,
+      login: first.login,
+      state: first.state,
+      ...(first.error ? { error: first.error } : {}),
+      saved: accounts,
+    }
+  const pick = await azurePick({ env })
+  if (pick.kind !== 'found') return { source: null, organization: null, login: null, state: 'unchecked', saved: [] }
+  const base = { source: pick.source, organization: pick.credential.organization ?? null, saved: [] }
+  if (!check) return { ...base, login: null, state: 'unchecked' }
+  return { ...base, ...(await checked(pick.credential)) }
 }
 
 // ---- Pull request lists, actions and review threads ----
@@ -768,24 +820,37 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
 }
 
 /**
- * Active pull requests the signed-in Azure DevOps account created or is asked to review, across every project of
- * each organization given (and the one the connection names), so the Pull requests page lists them even where Ramu
- * holds no project. Empty when Azure DevOps is not connected; an organization that cannot be read is left out.
+ * Active pull requests the saved Azure DevOps accounts created or are asked to review, across every project of each
+ * organization given (and the ones the accounts name), so the Pull requests page lists them even where Ramu holds no
+ * project. Empty when Azure DevOps is not connected; an organization that cannot be read is left out.
  */
 export async function azureInvolvedPullRequests(
   organizations: readonly string[],
-  options: { fetch?: typeof fetch } = {},
+  options: { fetch?: typeof fetch; env?: NodeJS.ProcessEnv } = {},
 ): Promise<InvolvedPullRequest[]> {
-  const saved = await azureCredential()
-  if (!saved) return []
-  const credential: Target = { ...saved, ...(options.fetch ? { fetch: options.fetch } : {}) }
-  const named = [saved.organization, ...organizations].filter((name): name is string => !!name)
+  const saved = await savedAzureCredentials()
+  const environment = saved.length ? null : await azurePick({ env: options.env ?? process.env })
+  const credentials: AzureCredential[] =
+    environment?.kind === 'found' ? [environment.credential] : saved.map(({ id: _id, ...credential }) => credential)
+  // Each organization is searched with the accounts saved for it, or with every account when none is.
+  const named = [...credentials.map((credential) => credential.organization), ...organizations].filter(
+    (name): name is string => !!name,
+  )
   // The first spelling of each organization stands: the connection's own, then the projects'.
   const unique = named.filter(
     (name, at) => named.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === at,
   )
+  const pairs = unique.flatMap((organization) => {
+    const own = credentials.filter(
+      (credential) => credential.organization?.toLowerCase() === organization.toLowerCase(),
+    )
+    return (own.length ? own : credentials).map((credential) => ({ organization, credential }))
+  })
+  // Two accounts may both be involved in the same pull request; the first one lists it.
+  const seen = new Set<string>()
   const lists = await Promise.all(
-    unique.map(async (organization) => {
+    pairs.map(async ({ organization, credential: saved }) => {
+      const credential: Target = { ...saved, ...(options.fetch ? { fetch: options.fetch } : {}) }
       try {
         const viewer = await azureApi<{ authenticatedUser?: { id?: string; providerDisplayName?: string } }>(
           credential,
@@ -799,15 +864,12 @@ export async function azureInvolvedPullRequests(
             `/${q(organization)}/_apis/git/pullrequests?searchCriteria.status=active&searchCriteria.${criterion}=${q(viewer.id!)}&$top=50`,
           ).then((page) => page.value ?? [])
         const [created, review] = await Promise.all([search('creatorId'), search('reviewerId')])
-        const seen = new Set<string>()
         return [...created, ...review].flatMap((raw): InvolvedPullRequest[] => {
           const project = raw.repository?.project?.name
           const name = raw.repository?.name
           if (!project || !name) return []
           const repo = { organization, project, repo: name }
           const pr = parseListPullRequest(raw, repo, viewer.id!)
-          if (seen.has(pr.url)) return []
-          seen.add(pr.url)
           return [
             {
               service: 'azure',
@@ -825,7 +887,7 @@ export async function azureInvolvedPullRequests(
       }
     }),
   )
-  return lists.flat()
+  return lists.flat().filter((entry) => !seen.has(entry.pr.url) && seen.add(entry.pr.url))
 }
 
 function idOf(url: string): number {

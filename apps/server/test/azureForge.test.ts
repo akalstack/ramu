@@ -364,18 +364,19 @@ it('keeps hosting secrets in the credential store and only the shown field in st
   const get = (key: string, fallback: unknown) => (state.get(key) ?? fallback) as never
   const set = (key: string, value: unknown) => void state.set(key, value)
   const azure = new AzureCredentials(get, set, store)
-  expect(azure.saved()).toBeNull()
-  await azure.save({ organization: 'acme', token: 'secret-pat' })
-  expect(azure.saved()).toEqual({ organization: 'acme' })
+  expect(azure.list()).toEqual([])
+  const id = await azure.save({ organization: 'acme', token: 'secret-pat' }, 'Ana')
+  expect(azure.list()).toMatchObject([{ id, name: 'acme', login: 'Ana' }])
   expect(JSON.stringify([...state.values()])).not.toContain('secret-pat')
-  expect(await new AzureCredentials(get, set, store).read()).toEqual({ organization: 'acme', token: 'secret-pat' })
-  await azure.remove()
-  expect(azure.saved()).toBeNull()
-  // A Bitbucket credential saved before keeps its email under the same key.
+  expect(await new AzureCredentials(get, set, store).read(id)).toEqual({ organization: 'acme', token: 'secret-pat' })
+  await azure.remove(id)
+  expect(azure.list()).toEqual([])
+  expect(secrets.size).toBe(0)
+  // Bitbucket keeps its accounts under the key its single credential used.
   const bitbucket = new BitbucketCredentials(get, set, store)
-  await bitbucket.save({ email: 'a@b.co', token: 'tok' })
-  expect(state.get('bitbucket-credential')).toMatchObject({ email: 'a@b.co' })
-  expect(bitbucket.saved()).toEqual({ email: 'a@b.co' })
+  await bitbucket.save({ email: 'a@b.co', token: 'tok' }, 'ana')
+  expect(state.get('bitbucket-credential')).toMatchObject({ accounts: [{ name: 'a@b.co' }] })
+  expect(bitbucket.list()).toMatchObject([{ name: 'a@b.co' }])
 })
 
 it('lists the latest iteration’s files with renames, without diffs when it names no commits, and says when more follow', async () => {

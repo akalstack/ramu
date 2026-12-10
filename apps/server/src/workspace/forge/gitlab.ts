@@ -15,6 +15,7 @@ import type {
   ForgeRepositoryAccount,
   ForgeRepositorySummary,
   ForgeStatus,
+  ForgeServiceAccount,
   GitlabSummary,
   IssueSummary,
   MergeMethod,
@@ -55,7 +56,8 @@ import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
 import { ForgeError, failureExcerpt, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
-import { savedGitlabCredential } from './gitlabCredentials'
+import { savedGitlabCredential, savedGitlabCredentials } from './gitlabCredentials'
+import { unpickedText } from './savedAccounts'
 import { brokenBranchPrompt } from './buildLogs'
 
 /** Where `glab` keeps its sign-ins: its own config directory, then the platform defaults. */
@@ -135,76 +137,104 @@ export async function gitlabSignIns(
 
 type TokenSource = 'saved' | 'cli' | 'environment'
 
+/** The server `GITLAB_TOKEN` is for: `GITLAB_HOST`, else gitlab.com. */
+const environmentOrigin = (env: NodeJS.ProcessEnv) =>
+  (env.GITLAB_HOST ?? 'gitlab.com')
+    .replace(/^https?:\/\//, '')
+    .replace(/\/+$/, '')
+    .toLowerCase()
+
 /**
- * The token for one origin, and where it came from: the one saved in Settings for it, else `glab`'s, else
- * `GITLAB_TOKEN`, which applies to gitlab.com or to `GITLAB_HOST`.
+ * The token for one origin, and where it came from: the account saved in Settings for it that `cwd`'s project
+ * identity may use (else the chosen or only one), else `glab`'s, else `GITLAB_TOKEN`, which applies to gitlab.com or
+ * to `GITLAB_HOST`. Several saved accounts with no choice throw rather than pick one silently.
  */
 export async function gitlabToken(
   origin: string,
   env: NodeJS.ProcessEnv = process.env,
+  cwd?: string,
 ): Promise<(GitlabAuth & { source: TokenSource }) | null> {
-  const saved = await savedGitlabCredential()
-  if (saved?.origin === origin) return { token: saved.token, source: 'saved' }
+  const saved = await savedGitlabCredential(origin, cwd)
+  if (saved.kind === 'saved') return { token: saved.value.token, source: 'saved' }
+  if (saved.kind === 'ambiguous') throw new ForgeError(unpickedText('GitLab', origin, saved), 'choose-account')
   const cli = (await gitlabSignIns(env)).get(origin)
   if (cli) return { ...cli, source: 'cli' }
-  const named = (env.GITLAB_HOST ?? 'gitlab.com')
-    .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '')
-    .toLowerCase()
   const token = env.GITLAB_TOKEN ?? env.GL_TOKEN
-  return token && named === origin ? { token, source: 'environment' } : null
+  if (token && environmentOrigin(env) === origin) return { token, source: 'environment' }
+  if (saved.held) throw new ForgeError(unpickedText('GitLab', origin, saved), 'signed-out')
+  return null
 }
 
-/** Every GitLab server this host can use, with the token for each: saved in Settings, else glab's, else the environment's. */
-async function gitlabAccounts(
-  env: NodeJS.ProcessEnv,
-  hasCli?: boolean,
-): Promise<Map<string, GitlabAuth & { source: TokenSource }>> {
-  const found = new Map<string, GitlabAuth & { source: TokenSource }>()
-  const saved = await savedGitlabCredential()
-  if (saved) found.set(saved.origin, { token: saved.token, source: 'saved' })
+type FoundAccount = GitlabAuth & { origin: string; source: TokenSource; id?: string }
+
+/**
+ * Every GitLab account this host can use, with its token: each one saved in Settings, else glab's for its server,
+ * else the environment's.
+ */
+async function gitlabAccounts(env: NodeJS.ProcessEnv, hasCli?: boolean): Promise<FoundAccount[]> {
+  const found: FoundAccount[] = (await savedGitlabCredentials()).map(({ id, origin, token }) => ({
+    id,
+    origin,
+    token,
+    source: 'saved',
+  }))
+  const saved = new Set(found.map((account) => account.origin))
   for (const [origin, auth] of await gitlabSignIns(env, hasCli === false ? null : undefined))
-    if (!found.has(origin)) found.set(origin, { ...auth, source: 'cli' })
+    if (!saved.has(origin)) found.push({ ...auth, origin, source: 'cli' })
   const environment = env.GITLAB_TOKEN ?? env.GL_TOKEN
-  if (environment) {
-    const origin = (env.GITLAB_HOST ?? 'gitlab.com')
-      .replace(/^https?:\/\//, '')
-      .replace(/\/+$/, '')
-      .toLowerCase()
-    if (!found.has(origin)) found.set(origin, { token: environment, source: 'environment' })
-  }
+  if (environment && !found.some((account) => account.origin === environmentOrigin(env)))
+    found.push({ origin: environmentOrigin(env), token: environment, source: 'environment' })
   return found
 }
 
-/** The GitLab servers this host can use and, when asked to check, who each sign-in is. */
+/** The GitLab accounts this host can use and, when asked to check, who each one is. */
 export async function gitlabSummary(
   check: boolean,
-  options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; hasCli?: boolean } = {},
+  options: {
+    env?: NodeJS.ProcessEnv
+    fetch?: typeof fetch
+    hasCli?: boolean
+    /** The saved accounts, listed each on its own; a login a check learns is recorded on its account. */
+    saved?: { list(): ForgeServiceAccount[]; recordLogin(id: string, login: string): void }
+  } = {},
 ): Promise<GitlabSummary> {
   const found = await gitlabAccounts(options.env ?? process.env, options.hasCli)
-  const accounts = await Promise.all(
-    [...found].map(async ([origin, { source, ...auth }]) => {
-      if (!check) return { origin, source, login: null, state: 'unchecked' as const }
+  const checked = await Promise.all(
+    found.map(async ({ origin, source, id, ...auth }) => {
+      if (!check) return { id, account: { origin, source, login: null, state: 'unchecked' as const } }
       try {
         const user = await gitlabApi<{ username?: string }>({ origin, ...auth, fetch: options.fetch ?? fetch }, '/user')
-        return { origin, source, login: user?.username ?? null, state: 'ok' as const }
+        if (id && user?.username) options.saved?.recordLogin(id, user.username)
+        return { id, account: { origin, source, login: user?.username ?? null, state: 'ok' as const } }
       } catch (error) {
-        return {
-          origin,
-          source,
-          login: null,
-          state: 'failed' as const,
-          error: redactSecrets(String((error as Error).message)),
-        }
+        const failed = { state: 'failed' as const, error: redactSecrets(String((error as Error).message)) }
+        return { id, account: { origin, source, login: null, ...failed } }
       }
     }),
   )
-  return { cli: (options.hasCli ?? findExecutable('glab') !== null) ? 'installed' : 'no-cli', accounts }
+  return {
+    cli: (options.hasCli ?? findExecutable('glab') !== null) ? 'installed' : 'no-cli',
+    accounts: checked.map((entry) => entry.account),
+    ...(options.saved
+      ? {
+          saved: options.saved.list().map((account) => {
+            const result = checked.find((entry) => entry.id === account.id)?.account
+            if (!result) return account
+            return {
+              ...account,
+              login: result.login ?? account.login,
+              state: result.state,
+              ...('error' in result ? { error: result.error } : {}),
+            }
+          }),
+        }
+      : {}),
+  }
 }
 
 /** Whether this host signs in to any GitLab server, so review requests there can be watched. */
 export async function gitlabSignedIn(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
-  return (await gitlabAccounts(env)).size > 0
+  return (await gitlabAccounts(env)).length > 0
 }
 
 /**
@@ -217,7 +247,7 @@ export async function gitlabReviewRequests(
   const request = options.fetch ?? fetch
   const accounts = await gitlabAccounts(options.env ?? process.env)
   const lists = await Promise.all(
-    [...accounts].map(async ([origin, { source: _source, ...auth }]) => {
+    accounts.map(async ({ origin, source: _source, id: _id, ...auth }) => {
       const target = { origin, ...auth, fetch: request }
       const user = await gitlabApi<{ username?: string } | null>(target, '/user')
       if (!user?.username) throw new ForgeError(`GitLab on ${origin} did not say who is signed in.`, null)
@@ -237,7 +267,12 @@ export async function gitlabReviewRequests(
       }))
     }),
   )
-  return { origins: [...accounts.keys()], requests: lists.flat() }
+  // Two accounts on one server may both be asked to review the same merge request.
+  const seen = new Set<string>()
+  return {
+    origins: [...new Set(accounts.map((account) => account.origin))],
+    requests: lists.flat().filter((entry) => !seen.has(entry.pr.url) && seen.add(entry.pr.url)),
+  }
 }
 
 /**
@@ -251,7 +286,7 @@ export async function gitlabInvolvedPullRequests(
   const request = options.fetch ?? fetch
   const accounts = await gitlabAccounts(options.env ?? process.env)
   const lists = await Promise.all(
-    [...accounts].map(async ([origin, { source: _source, ...auth }]) => {
+    accounts.map(async ({ origin, source: _source, id: _id, ...auth }) => {
       const target = { origin, ...auth, fetch: request }
       try {
         const user = await gitlabApi<{ username?: string } | null>(target, '/user')
@@ -287,7 +322,9 @@ export async function gitlabInvolvedPullRequests(
       }
     }),
   )
-  return lists.flat()
+  // Two accounts on one server may both be involved in the same merge request; the first one lists it.
+  const seen = new Set<string>()
+  return lists.flat().filter((entry) => !seen.has(entry.pr.url) && seen.add(entry.pr.url))
 }
 
 /** `group/project` from a merge request's address. */
@@ -296,8 +333,7 @@ const projectPathOf = (url: string) => /^https?:\/\/[^/]+\/(.+?)\/-\/merge_reque
 /** Self-managed GitLab servers the person has signed in to, so their remotes are recognised as GitLab. */
 export async function knownGitlabHosts(): Promise<Set<string>> {
   const hosts = new Set((await gitlabSignIns()).keys())
-  const saved = await savedGitlabCredential()
-  if (saved) hosts.add(saved.origin)
+  for (const saved of await savedGitlabCredentials()) hosts.add(saved.origin)
   if (process.env.GITLAB_HOST) hosts.add(process.env.GITLAB_HOST.replace(/^https?:\/\//, '').toLowerCase())
   return hosts
 }
@@ -320,7 +356,7 @@ const encode = (path: string) => encodeURIComponent(path)
 async function access(cwd: string, request: typeof fetch = fetch): Promise<Access> {
   const project = await gitlabProjectOf(cwd)
   if (!project) throw new ForgeError('This repository has no GitLab remote.', 'no-remote')
-  const found = await gitlabToken(project.origin)
+  const found = await gitlabToken(project.origin, process.env, cwd)
   if (!found)
     throw new ForgeError(
       `Sign in to ${project.origin} with glab (glab auth login), or set GITLAB_TOKEN, to use merge requests here.`,
@@ -763,10 +799,10 @@ export function parseProjects(raw: RawProject[]): ForgeRepositorySummary[] {
 
 export async function searchRepositories(
   search: string,
-  _cwd?: string,
+  cwd?: string,
   origin = 'gitlab.com',
 ): Promise<ForgeRepositorySummary[]> {
-  const found = await gitlabToken(origin)
+  const found = await gitlabToken(origin, process.env, cwd)
   if (!found)
     throw new ForgeError(`Sign in to ${origin} with glab, or set GITLAB_TOKEN, to list projects.`, 'signed-out')
   const query = search.trim() ? `&search=${encode(search.trim())}` : ''
@@ -782,7 +818,7 @@ export async function publishRepository(cwd: string, input: PublishRepositoryInp
   const remotes = (await git(cwd, ['remote'])).trim().split('\n').filter(Boolean)
   if (remotes.includes('origin')) throw new Error('This repository already has an origin remote.')
   const origin = process.env.GITLAB_HOST?.replace(/^https?:\/\//, '').toLowerCase() || 'gitlab.com'
-  const found = await gitlabToken(origin)
+  const found = await gitlabToken(origin, process.env, cwd)
   if (!found) throw new ForgeError(`Sign in to ${origin} with glab, or set GITLAB_TOKEN, to publish.`, 'signed-out')
   const target = { origin, token: found.token, oauth: found.oauth, fetch }
   const [namespace, name] = input.name.includes('/')
@@ -803,7 +839,8 @@ export async function publishRepository(cwd: string, input: PublishRepositoryInp
 export async function repositoryAccount(cwd: string): Promise<ForgeRepositoryAccount> {
   const project = await gitlabProjectOf(cwd)
   if (!project) return { origin: null, login: null, source: 'none', ambiguous: false }
-  const found = await gitlabToken(project.origin)
+  const found = await gitlabToken(project.origin, process.env, cwd).catch(ambiguity)
+  if (found === 'ambiguous') return { origin: project.origin, login: null, source: 'none', ambiguous: true }
   if (!found) return { origin: project.origin, login: null, source: 'none', ambiguous: false }
   const user = await gitlabApi<{ username?: string }>(
     { origin: project.origin, token: found.token, oauth: found.oauth, fetch },
@@ -812,6 +849,13 @@ export async function repositoryAccount(cwd: string): Promise<ForgeRepositoryAcc
     .then((value) => value.username ?? null)
     .catch(() => null)
   return { origin: project.origin, login: user, source: found.source === 'saved' ? 'saved' : 'cli', ambiguous: false }
+}
+
+/** Several saved accounts with no choice, as a value; accounts all held by other identities count as none. */
+const ambiguity = (error: unknown): 'ambiguous' | null => {
+  if (error instanceof ForgeError && error.availability === 'choose-account') return 'ambiguous'
+  if (error instanceof ForgeError && error.availability === 'signed-out') return null
+  throw error
 }
 
 const unknown = (detail: string | null = null): ForgeCheckResult => ({ state: 'unknown', detail })
@@ -831,19 +875,25 @@ export async function checkAccess(cwd: string): Promise<ForgeAccessReport> {
       transport: unknown(),
       checkedAt,
     }
-  const found = await gitlabToken(project.origin)
+  // Several saved accounts, or only other identities' ones, are reported with what to do rather than thrown.
+  const found = await gitlabToken(project.origin, process.env, cwd).catch((error: unknown) => {
+    if (error instanceof ForgeError) return error
+    throw error
+  })
   const transport = await git(cwd, ['ls-remote', '--exit-code', '--heads', 'origin'])
     .then((): ForgeCheckResult => ({ state: 'ok', detail: null }))
     .catch((): ForgeCheckResult => ({
       state: 'failed',
       detail: 'Git could not reach the remote with this host’s Git credentials.',
     }))
-  if (!found)
+  if (!found || found instanceof ForgeError)
     return {
       origin: project.origin,
-      account: none,
+      account: { ...none, ambiguous: found?.availability === 'choose-account' },
       api: {
-        read: unknown('Save a GitLab token in Settings → Git, sign in with glab, or set GITLAB_TOKEN.'),
+        read: unknown(
+          found?.message ?? 'Save a GitLab token in Settings → Git, sign in with glab, or set GITLAB_TOKEN.',
+        ),
         write: unknown(),
       },
       transport,

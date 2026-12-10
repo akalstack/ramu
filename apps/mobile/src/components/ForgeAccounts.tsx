@@ -9,6 +9,7 @@ import type {
   ForgeAccessReport,
   ForgeConnectionSummary,
   ForgeSavedConnection,
+  ForgeServiceAccount,
   GitlabSummary,
   LivePullRequestStatus,
 } from '@ramu/shared/types'
@@ -21,6 +22,7 @@ import {
   liveConnectionText,
   liveRepoText,
   repositoryAccountChoices,
+  sharesGroup,
   tokenHeadline,
   tokenInput,
   tokenLink,
@@ -37,15 +39,19 @@ import { Button, Card, Divider, Row, SectionLabel, Sheet, T, TextField } from '.
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 type Action = { title: string; danger?: boolean; run: () => void }
-/** The token form open: which service, and the GitHub connection whose credential it replaces. */
-type Form = { service: TokenService; replace?: ForgeSavedConnection }
+/**
+ * The token form open: which service, the GitHub connection or saved account whose credential it replaces, and whether
+ * the host keeps several accounts of the service.
+ */
+type Form = { service: TokenService; replace?: ForgeSavedConnection; account?: ForgeServiceAccount; several?: boolean }
+type Service = Exclude<TokenService, 'github'>
 
 /**
  * Settings → Git → Hosting accounts on the selected host, as the desktop lists them: GitHub's saved tokens and CLI
- * sign-ins, GitLab, Bitbucket Cloud and Azure DevOps, each a row whose actions open on a sheet, then live pull request
- * updates. A token is typed into a secure field on its own sheet, checked by the host before it is saved, and never
- * shown again. Adding or removing one needs a device the host lets administer its accounts; others see where each
- * stands.
+ * sign-ins, GitLab, Bitbucket Cloud and Azure DevOps with each account saved for them, each a row whose actions open
+ * on a sheet, then live pull request updates. Which identity an account is for is chosen in Settings → Identities. A
+ * token is typed into a secure field on its own sheet, checked by the host before it is saved, and never shown again.
+ * Adding or removing one needs a device the host lets administer its accounts; others see where each stands.
  */
 export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: boolean }) {
   const say = useSay()
@@ -181,12 +187,16 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
         ]
       : []
 
-  /** A single-token service's actions: check it, connect or replace its token, and remove a saved one. */
+  /**
+   * A token service's actions: check it and add an account, or on a host that keeps one account per service, connect
+   * or replace its token and remove a saved one.
+   */
   const tokenActions = (
-    service: Exclude<TokenService, 'github'>,
+    service: Service,
     connected: boolean,
     hasSaved: boolean,
     name: string,
+    several: boolean,
   ): Action[] => [
     ...(connected
       ? [
@@ -206,12 +216,12 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
     ...(canAdminister && !storeLocked
       ? [
           {
-            title: hasSaved ? say('Replace credential') : connected ? say('Add account') : say('Connect'),
-            run: () => setForm({ service }),
+            title: hasSaved && !several ? say('Replace credential') : connected ? say('Add account') : say('Connect'),
+            run: () => setForm({ service, several }),
           },
         ]
       : []),
-    ...(canAdminister && hasSaved
+    ...(canAdminister && hasSaved && !several
       ? [
           {
             title: say('Disconnect'),
@@ -231,15 +241,47 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
         ]
       : []),
   ]
+  /** A saved account's actions: make it the default where others share its server, replace its token, remove it. */
+  const accountActions = (service: Service, account: ForgeServiceAccount, accounts: ForgeServiceAccount[]): Action[] =>
+    canAdminister
+      ? [
+          ...(!account.selected && sharesGroup(service, account, accounts)
+            ? [
+                {
+                  title: say('Use by default'),
+                  run: () => void act(() => store.invoke(hostId, 'forge.selectServiceAccount', service, account.id)),
+                },
+              ]
+            : []),
+          ...(storeLocked
+            ? []
+            : [
+                {
+                  title: say('Replace credential'),
+                  run: () => setForm({ service, account, several: true }),
+                },
+              ]),
+          {
+            title: say('Disconnect'),
+            danger: true,
+            run: () =>
+              disconnect(account.login ?? account.name ?? say('Unknown account'), () =>
+                store.invoke(hostId, 'forge.removeServiceAccount', service, account.id),
+              ),
+          },
+        ]
+      : []
   const open = (title: string, items: Action[]) => items.length && setActions({ title, items })
 
   const services: {
-    key: Exclude<TokenService, 'github'>
+    key: Service
     brand: BrandId
     title: string
     detail: string
     connected: boolean
     hasSaved: boolean
+    /** Each saved account, on a host that keeps several. */
+    saved?: ForgeServiceAccount[]
   }[] = [
     {
       key: 'gitlab',
@@ -248,6 +290,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       detail: gitlabHeadline(say, gitlab, failed.gitlab ?? null),
       connected: !!gitlab?.accounts.length,
       hasSaved: !!gitlab?.accounts.some((account) => account.source === 'saved'),
+      saved: gitlab?.saved,
     },
     {
       key: 'bitbucket',
@@ -262,6 +305,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       ),
       connected: !!bitbucket?.source,
       hasSaved: bitbucket?.source === 'saved',
+      saved: bitbucket?.saved,
     },
     {
       key: 'azure',
@@ -276,6 +320,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       ),
       connected: !!azure?.source,
       hasSaved: azure?.source === 'saved',
+      saved: azure?.saved,
     },
   ]
 
@@ -325,9 +370,10 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
                 </Row>,
               ]
             : []),
-          ...services.map((service) => {
-            const items = tokenActions(service.key, service.connected, service.hasSaved, service.title)
-            return (
+          ...services.flatMap((service) => {
+            const items = tokenActions(service.key, service.connected, service.hasSaved, service.title, !!service.saved)
+            const accounts = service.saved ?? []
+            return [
               <AccountRow
                 key={service.key}
                 brand={service.brand}
@@ -336,8 +382,23 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
                 need={!!failed[service.key]}
                 disabled={busy || !items.length}
                 onPress={items.length ? () => open(service.title, items) : undefined}
-              />
-            )
+              />,
+              ...accounts.map((account) => {
+                const name = account.login ?? account.name ?? say('Unknown account')
+                const accountItems = accountActions(service.key, account, accounts)
+                return (
+                  <AccountRow
+                    key={`${service.key}:${account.id}`}
+                    brand={service.brand}
+                    title={account.login && account.name ? `${name} · ${account.name}` : name}
+                    detail={words.serviceAccountDetail(account, sharesGroup(service.key, account, accounts))}
+                    need={account.state === 'failed'}
+                    disabled={busy || !accountItems.length}
+                    onPress={accountItems.length ? () => open(name, accountItems) : undefined}
+                  />
+                )
+              }),
+            ]
           }),
         ].map((row, index) => (
           <View key={row.key}>
@@ -381,7 +442,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       </Sheet>
       {form ? (
         <TokenSheet
-          key={`${form.service}:${form.replace?.id ?? 'new'}`}
+          key={`${form.service}:${form.replace?.id ?? form.account?.id ?? 'new'}`}
           form={form}
           onClose={() => setForm(null)}
           onSave={async (method, input) => {
@@ -451,11 +512,17 @@ function TokenSheet({
 }) {
   const say = useSay()
   const copy = TOKEN_FORMS[form.service]
-  const [field, setField] = useState(form.replace?.origin ?? copy.field.initial)
+  const replacing = form.replace ?? form.account
+  const [field, setField] = useState(form.replace?.origin ?? form.account?.name ?? copy.field.initial)
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const request = tokenInput(form.service, field, token)
+  const request = tokenInput(
+    form.service,
+    field,
+    token,
+    form.several ? { ...(form.account ? { replaceId: form.account.id } : {}) } : undefined,
+  )
   const link = tokenLink(form.service, field)
   const save = async () => {
     if (!request || busy) return
@@ -472,7 +539,7 @@ function TokenSheet({
     if (!busy) onClose()
   }
   return (
-    <Sheet open onClose={close} title={form.replace ? say('Replace credential') : say(copy.title)}>
+    <Sheet open onClose={close} title={replacing ? say('Replace credential') : say(copy.title)}>
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
           {say(copy.instructions)}
@@ -490,7 +557,7 @@ function TokenSheet({
           value={field}
           onChangeText={setField}
           placeholder={copy.field.placeholder}
-          disabled={busy || !!form.replace}
+          disabled={busy || !!replacing}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType={copy.field.email ? 'email-address' : 'url'}
@@ -507,7 +574,7 @@ function TokenSheet({
           autoComplete="off"
           textContentType="none"
           disabled={busy}
-          autoFocus={!copy.field.required || !!form.replace}
+          autoFocus={!copy.field.required || !!replacing}
           maxLength={4096}
           error={error}
           returnKeyType="done"
@@ -521,7 +588,7 @@ function TokenSheet({
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
           <Button title={say('Cancel')} kind="secondary" disabled={busy} onPress={close} />
           <Button
-            title={busy ? say('Checking…') : form.replace ? say('Save') : say('Connect')}
+            title={busy ? say('Checking…') : replacing ? say('Save') : say('Connect')}
             disabled={!request}
             busy={busy}
             onPress={() => void save()}

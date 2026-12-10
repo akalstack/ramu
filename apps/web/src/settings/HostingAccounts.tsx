@@ -5,9 +5,13 @@ import type {
   AzureSummary,
   BitbucketSummary,
   ForgeConnectionSummary,
+  ForgeSaveServiceAccountInput,
   ForgeSavedConnection,
+  ForgeServiceAccount,
+  ForgeTokenService,
   GitlabSummary,
 } from '@ramu/shared/types'
+import { serviceAccountGroup } from '@ramu/shared/forgeStatus'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { BrandIcon } from '@/components/brand-icon'
 import type { BrandId } from '@ramu/shared/brands'
@@ -27,7 +31,7 @@ import {
   gitlabTokenLink,
   serverHost,
 } from '@ramu/shared/forgeTokenLinks'
-import { accountDetail, connectionHeadline, savedDetail } from './hostingStatus'
+import { accountDetail, connectionHeadline, savedDetail, serviceAccountDetail } from './hostingStatus'
 import { accountKey, forgeAccountKey } from '@ramu/shared/identities'
 import { AccountIdentityPicker, IdentityDropdown, useAccountIdentities } from './AccountIdentity'
 
@@ -590,104 +594,55 @@ function gitlabHeadline(summary: GitlabSummary | null, failed: string | null) {
     .join(' · ')
 }
 
-/** GitLab merge requests, pipelines and issues use a token saved here, the host's own `glab` sign-in or `GITLAB_TOKEN`. */
+/** GitLab merge requests, pipelines and issues use tokens saved here, the host's `glab` sign-in or `GITLAB_TOKEN`. */
 function GitlabRow({ canAdminister }: { canAdminister: boolean }) {
   const invoke = useSettingsInvoke()
-  const [summary, setSummary] = useRemembered<GitlabSummary | null>('hosting.gitlab', null)
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<string | null>(null)
-  const load = useCallback(
-    (check: boolean) => {
-      setBusy(check)
-      setFailed(null)
-      void Promise.resolve(invoke('forge.gitlab', check)).then(
-        (next) => {
-          setSummary(next)
-          setBusy(false)
-        },
-        (reason) => {
-          setFailed(errorText(reason))
-          setBusy(false)
-        },
-      )
-    },
-    [invoke, setSummary],
-  )
-  useEffect(() => load(false), [load])
-  const [form, setForm] = useState(false)
-  const saved = summary?.accounts.find((account) => account.source === 'saved')
   return (
-    <>
-      <SettingsRow>
-        <SettingsLabel title="GitLab" icon={<BrandIcon brand="gitlab" />} help={gitlabHeadline(summary, failed)} />
-        <span className="flex items-center gap-2">
-          {!!summary?.accounts.length && (
-            <Button variant="secondary" size="sm" aria-busy={busy} disabled={busy} onClick={() => load(true)}>
-              {busy ? t('Checking…') : t('Check connection')}
-            </Button>
-          )}
-          {canAdminister && !form && (
-            <Button variant="secondary" size="sm" disabled={!summary} onClick={() => setForm(true)}>
-              {saved ? t('Replace credential') : summary?.accounts.length ? t('Add account') : t('Connect')}
-            </Button>
-          )}
-          {canAdminister && saved && !form && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                void Promise.resolve(invoke('forge.removeGitlab')).then(setSummary, (reason) =>
-                  setFailed(errorText(reason)),
-                )
-              }
-            >
-              {t('Disconnect')}
-            </Button>
-          )}
-        </span>
-      </SettingsRow>
-      {form && canAdminister && (
-        <TokenForm
-          title={saved ? t('Replace credential') : t('Connect GitLab')}
-          instructions={t(
-            'Create a personal access token with the api scope on your GitLab server; the page opens with it chosen. For a self-managed server, change the server first.',
-          )}
-          tokenLink={gitlabTokenLink}
-          tokenLinkLabel={t('Create token on GitLab')}
-          field={{ label: t('Server'), type: 'text', required: true, placeholder: 'gitlab.com' }}
-          tokenLabel={t('Personal access token')}
-          initial={saved?.origin ?? 'gitlab.com'}
-          minToken={8}
-          service={serverHost}
-          submitLabel={saved ? t('Save') : t('Connect')}
-          alternative={
-            summary?.cli === 'installed' ? (
-              <InlineAlternative
-                text={t('Use the GitLab CLI?')}
-                action={t('Sign in with glab instead')}
-                onClick={() => {
-                  setForm(false)
-                  runProviderCommand(t('Sign in to GitLab'), 'glab auth login', () => load(false))
-                }}
-              />
-            ) : summary?.cli === 'no-cli' ? (
-              <InlineAlternative
-                text={t('Prefer the GitLab CLI? Ramu also uses its sign-in.')}
-                action={t('Install glab')}
-                onClick={() =>
-                  void openOnThisComputer('app.openExternal', 'https://gitlab.com/gitlab-org/cli#installation')
-                }
-              />
-            ) : undefined
-          }
-          onCancel={() => setForm(false)}
-          onSave={async (origin, token) => {
-            setSummary(await invoke('forge.saveGitlab', { origin: serverHost(origin), token }))
-            setForm(false)
-          }}
-        />
-      )}
-    </>
+    <ServiceAccountsRow<GitlabSummary>
+      canAdminister={canAdminister}
+      service="gitlab"
+      title="GitLab"
+      brand="gitlab"
+      headline={gitlabHeadline}
+      connected={(summary) => summary.accounts.length > 0}
+      legacySaved={(summary) => summary.accounts.some((account) => account.source === 'saved')}
+      form={{
+        instructions: t(
+          'Create a personal access token with the api scope on your GitLab server; the page opens with it chosen. For a self-managed server, change the server first.',
+        ),
+        tokenLink: gitlabTokenLink,
+        tokenLinkLabel: t('Create token on GitLab'),
+        field: { label: t('Server'), type: 'text', required: true, placeholder: 'gitlab.com' },
+        tokenLabel: t('Personal access token'),
+        minToken: 8,
+        service: serverHost,
+      }}
+      initial="gitlab.com"
+      alternative={(summary, close, reload) =>
+        summary?.cli === 'installed' ? (
+          <InlineAlternative
+            text={t('Use the GitLab CLI?')}
+            action={t('Sign in with glab instead')}
+            onClick={() => {
+              close()
+              runProviderCommand(t('Sign in to GitLab'), 'glab auth login', reload)
+            }}
+          />
+        ) : summary?.cli === 'no-cli' ? (
+          <InlineAlternative
+            text={t('Prefer the GitLab CLI? Ramu also uses its sign-in.')}
+            action={t('Install glab')}
+            onClick={() =>
+              void openOnThisComputer('app.openExternal', 'https://gitlab.com/gitlab-org/cli#installation')
+            }
+          />
+        ) : undefined
+      }
+      load={(check) => invoke('forge.gitlab', check)}
+      input={(origin, token) => ({ service: 'gitlab', origin: serverHost(origin), token })}
+      saveFirst={(origin, token) => invoke('forge.saveGitlab', { origin: serverHost(origin), token })}
+      removeFirst={() => invoke('forge.removeGitlab')}
+    />
   )
 }
 
@@ -707,6 +662,7 @@ interface TokenSummary {
   login: string | null
   state: 'unchecked' | 'ok' | 'failed'
   error?: string
+  saved?: ForgeServiceAccount[]
 }
 
 function tokenHeadline(
@@ -718,46 +674,75 @@ function tokenHeadline(
   if (failed) return failed
   if (!summary) return t('Checking…')
   if (!summary.source) return disconnected
-  if (summary.state === 'failed') return summary.error ?? t('Could not connect')
+  const several = summary.saved && summary.saved.length > 1 ? summary.saved : null
+  if (summary.state === 'failed' && !several) return summary.error ?? t('Could not connect')
   const via = summary.source === 'saved' ? t('saved on this host') : t('from the environment')
-  const who = summary.login ?? shown
+  const who = several
+    ? several.map((account) => account.login ?? account.name ?? t('Unknown account')).join(', ')
+    : (summary.login ?? shown)
   return who ? t('Connected as {0} ({1})', { 0: who, 1: via }) : t('Connected ({0})', { 0: via })
 }
 
+type ServiceSummary = GitlabSummary | BitbucketSummary | AzureSummary
+
 /**
- * A service with no official CLI, connected with a token saved here or given in the environment: Bitbucket Cloud and
- * Azure DevOps. The token is checked on the host before it is saved.
+ * A service whose accounts are saved on the host (GitLab, Bitbucket Cloud, Azure DevOps), the same way for each: its
+ * state, each saved account with its identity and actions, and the form that adds another account or replaces one's
+ * token. A host that keeps one account per service gets that account's Connect, Replace and Disconnect instead.
  */
-function TokenServiceRow<S extends TokenSummary>({
+function ServiceAccountsRow<S extends ServiceSummary>({
   canAdminister,
+  service,
   title,
   brand,
-  disconnected,
+  headline,
+  connected,
+  legacySaved,
   form: formProps,
-  shown,
+  initial,
+  alternative,
   load,
-  save,
-  remove,
+  input,
+  saveFirst,
+  removeFirst,
 }: {
   canAdminister: boolean
+  service: ForgeTokenService
   title: string
   brand: BrandId
-  disconnected: string
+  headline: (summary: S | null, failed: string | null) => string
+  /** Whether the host can use the service at all: a saved account, a CLI sign-in or the environment's token. */
+  connected: (summary: S) => boolean
+  /** On a host that keeps one account per service, whether that account is saved. */
+  legacySaved: (summary: S) => boolean
   /** How the connect form reads for this service. */
   form: Pick<
     Parameters<typeof TokenForm>[0],
     'instructions' | 'tokenLink' | 'tokenLinkLabel' | 'field' | 'tokenLabel' | 'minToken' | 'service'
   >
-  /** What the summary shows when it has no login, such as the email. */
-  shown: (summary: S) => string | null
+  /** What the form's field holds for a new account. */
+  initial: string
+  /** Another way to connect under the form, such as a CLI sign-in. */
+  alternative?: (summary: S | null, close: () => void, reload: () => void) => ReactNode
   load: (check: boolean) => Promise<S> | S
-  save: (field: string, token: string) => Promise<S> | S
-  remove: () => Promise<S> | S
+  input: (field: string, token: string) => ForgeSaveServiceAccountInput
+  /** The single-account calls of a host that keeps one account per service. */
+  saveFirst: (field: string, token: string) => Promise<S> | S
+  removeFirst: () => Promise<S> | S
 }) {
+  const invoke = useSettingsInvoke()
   const [summary, setSummary] = useRemembered<S | null>(`hosting.${brand}`, null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const [form, setForm] = useState(false)
+  const [form, setForm] = useState<{ replace: ForgeServiceAccount | null } | null>(null)
+  const [open, setOpen] = useState(false)
+  const [removing, setRemoving] = useState<ForgeServiceAccount | null>(null)
+  const accountIdentities = useAccountIdentities()
+  // Null follows the suggestion, which is known only once the identities have loaded.
+  const [chosenIdentity, setChosenIdentity] = useState<string | null>(null)
+  const forIdentity = chosenIdentity ?? accountIdentities.suggestedFor(accountKey('forge', service))
+  const opener = useRef<HTMLButtonElement>(null)
+  const listId = useId()
   const call = useCallback(
     (work: () => Promise<S> | S) => {
       setBusy(true)
@@ -780,17 +765,50 @@ function TokenServiceRow<S extends TokenSummary>({
   const loadNow = useRef(load)
   loadNow.current = load
   useEffect(() => call(() => loadNow.current(false)), [call])
-  const replacing = summary?.source === 'saved'
+  const reload = () => call(() => loadNow.current(false))
+  /** An account action, then the list read again so each account shows where it stands. */
+  const act = (work: () => Promise<unknown>) =>
+    call(async () => {
+      await work()
+      return loadNow.current(false)
+    })
+  const closeForm = () => {
+    setForm(null)
+    // Focus returns to where the form was opened from.
+    opener.current?.focus()
+  }
+
+  const accounts = summary?.saved ?? []
+  const legacy = !!summary && !summary.saved
+  const legacyHasSaved = legacy && legacySaved(summary)
+  const further = accounts.length > 0 || (!!summary && connected(summary))
+  const shared = (account: ForgeServiceAccount) =>
+    accounts.filter((other) => serviceAccountGroup(service, other.name) === serviceAccountGroup(service, account.name))
+      .length > 1
+  const replacing = !!form?.replace || legacyHasSaved
+  // A failed check keeps the saved token and throws, so the form stays open to correct it.
+  const save = async (field: string, token: string) => {
+    if (legacy) {
+      setSummary(await saveFirst(field, token))
+      closeForm()
+      return
+    }
+    const account = await invoke('forge.saveServiceAccount', {
+      ...input(field, token),
+      ...(form?.replace ? { replaceId: form.replace.id } : {}),
+    })
+    if (!form?.replace && further && forIdentity)
+      await accountIdentities.assign(accountKey('forge', service, account.id), forIdentity)
+    closeForm()
+    reload()
+  }
+
   return (
     <>
       <SettingsRow>
-        <SettingsLabel
-          title={title}
-          icon={<BrandIcon brand={brand} />}
-          help={tokenHeadline(summary, failed, disconnected, summary ? shown(summary) : null)}
-        />
+        <SettingsLabel title={title} icon={<BrandIcon brand={brand} />} help={headline(summary, failed)} />
         <span className="flex items-center gap-2">
-          {summary?.source && (
+          {summary && connected(summary) && (
             <Button
               variant="secondary"
               size="sm"
@@ -802,42 +820,149 @@ function TokenServiceRow<S extends TokenSummary>({
             </Button>
           )}
           {canAdminister && !form && (
-            <Button variant="secondary" size="sm" disabled={busy || !summary} onClick={() => setForm(true)}>
-              {replacing ? t('Replace credential') : t('Connect')}
+            <Button
+              ref={opener}
+              variant="secondary"
+              size="sm"
+              disabled={busy || !summary}
+              onClick={() => {
+                setChosenIdentity(null)
+                setForm({ replace: null })
+              }}
+            >
+              {legacyHasSaved ? t('Replace credential') : further ? t('Add account') : t('Connect')}
             </Button>
           )}
-          {canAdminister && replacing && !form && (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => call(remove)}>
+          {canAdminister && legacyHasSaved && !form && (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => call(removeFirst)}>
               {t('Disconnect')}
+            </Button>
+          )}
+          {accounts.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={open}
+              aria-controls={listId}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? t('Hide details') : t('Details')}
             </Button>
           )}
         </span>
       </SettingsRow>
       {form && canAdminister && (
         <TokenForm
+          key={form.replace?.id ?? 'new'}
           {...formProps}
           title={replacing ? t('Replace credential') : t('Connect {0}', { 0: title })}
+          field={{ ...formProps.field, locked: !!form.replace }}
+          initial={form.replace ? (form.replace.name ?? '') : initial}
           submitLabel={replacing ? t('Save') : t('Connect')}
-          onCancel={() => setForm(false)}
-          onSave={async (value, token) => {
-            setSummary(await save(value, token))
-            setForm(false)
-          }}
+          alternative={form.replace ? undefined : alternative?.(summary, () => setForm(null), reload)}
+          choice={
+            !legacy && !form.replace && further && accountIdentities.identities ? (
+              <IdentityDropdown
+                identities={accountIdentities.identities}
+                caption={t('For')}
+                label={t('Which identity uses it')}
+                value={forIdentity}
+                onChange={setChosenIdentity}
+              />
+            ) : undefined
+          }
+          onCancel={closeForm}
+          onSave={save}
         />
+      )}
+      {open && accounts.length > 0 && (
+        <ul
+          id={listId}
+          className="m-0 mb-3 flex list-none flex-col gap-3 px-4 text-caption"
+          aria-label={t('Saved tokens')}
+        >
+          {accounts.map((account) => {
+            const name = account.login ?? account.name ?? t('Unknown account')
+            return (
+              <li key={account.id} className="flex flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <span className="min-w-0 flex-1">
+                    <strong>{name}</strong>{' '}
+                    {account.login && account.name && <span className="text-muted-foreground">{account.name}</span>}
+                  </span>
+                  <AccountIdentityPicker accountKey={accountKey('forge', service, account.id)} name={name} />
+                </span>
+                <span className="text-muted-foreground">{serviceAccountDetail(account, shared(account))}</span>
+                {canAdminister && (
+                  <span className="flex flex-wrap gap-2">
+                    {shared(account) && !account.selected && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => act(() => invoke('forge.selectServiceAccount', service, account.id))}
+                      >
+                        {t('Use by default')}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setChosenIdentity(null)
+                        setForm({ replace: account })
+                      }}
+                    >
+                      {t('Replace credential')}
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRemoving(account)}>
+                      {t('Disconnect')}
+                    </Button>
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {removing && (
+        <Dialog
+          title={t('Disconnect {0}?', { '0': removing.login ?? removing.name ?? title })}
+          confirmLabel={t('Disconnect')}
+          danger
+          busy={busy}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const target = removing
+            setRemoving(null)
+            act(() => invoke('forge.removeServiceAccount', service, target.id))
+          }}
+        >
+          <p className="m-0 text-caption text-muted-foreground">
+            {t(
+              'Ramu deletes its saved token from the host. To revoke the token itself, delete it on the service’s own settings page.',
+            )}
+          </p>
+        </Dialog>
       )}
     </>
   )
 }
 
-/** Bitbucket Cloud has no official CLI: its credential is an API token saved here, or given in the environment. */
+/** Bitbucket Cloud has no official CLI: its credentials are API tokens saved here, or given in the environment. */
 function BitbucketRow({ canAdminister }: { canAdminister: boolean }) {
   const invoke = useSettingsInvoke()
+  const disconnected = t('Not connected. Connect to work with pull requests, builds and issues.')
   return (
-    <TokenServiceRow<BitbucketSummary>
+    <ServiceAccountsRow<BitbucketSummary>
       canAdminister={canAdminister}
+      service="bitbucket"
       title="Bitbucket Cloud"
       brand="bitbucket"
-      disconnected={t('Not connected. Connect to work with pull requests, builds and issues.')}
+      headline={(summary, failed) => tokenHeadline(summary, failed, disconnected, summary?.email ?? null)}
+      connected={(summary) => !!summary.source}
+      legacySaved={(summary) => summary.source === 'saved'}
       form={{
         instructions: t(
           'Create an Atlassian API token with Bitbucket scopes for repositories, pull requests, pipelines and issues, then paste it here with the email of that account.',
@@ -854,23 +979,28 @@ function BitbucketRow({ canAdminister }: { canAdminister: boolean }) {
         minToken: 8,
         service: () => 'api.bitbucket.org',
       }}
-      shown={(summary) => summary.email}
+      initial=""
       load={(check) => invoke('forge.bitbucket', check)}
-      save={(email, token) => invoke('forge.saveBitbucket', { ...(email ? { email } : {}), token })}
-      remove={() => invoke('forge.removeBitbucket')}
+      input={(email, token) => ({ service: 'bitbucket', ...(email ? { email } : {}), token })}
+      saveFirst={(email, token) => invoke('forge.saveBitbucket', { ...(email ? { email } : {}), token })}
+      removeFirst={() => invoke('forge.removeBitbucket')}
     />
   )
 }
 
-/** Azure DevOps' CLI is an `az` extension, so it connects with a personal access token, like Bitbucket. */
+/** Azure DevOps' CLI is an `az` extension, so it connects with personal access tokens, like Bitbucket. */
 function AzureRow({ canAdminister }: { canAdminister: boolean }) {
   const invoke = useSettingsInvoke()
+  const disconnected = t('Not connected. Connect to work with pull requests, builds and work items.')
   return (
-    <TokenServiceRow<AzureSummary>
+    <ServiceAccountsRow<AzureSummary>
       canAdminister={canAdminister}
+      service="azure"
       title="Azure DevOps"
       brand="azure-devops"
-      disconnected={t('Not connected. Connect to work with pull requests, builds and work items.')}
+      headline={(summary, failed) => tokenHeadline(summary, failed, disconnected, summary?.organization ?? null)}
+      connected={(summary) => !!summary.source}
+      legacySaved={(summary) => summary.source === 'saved'}
       form={{
         instructions: t(
           'Create a personal access token with Code (read and write), Build (read) and Work Items (read) scopes in the organization.',
@@ -882,12 +1012,13 @@ function AzureRow({ canAdminister }: { canAdminister: boolean }) {
         minToken: 20,
         service: () => 'dev.azure.com',
       }}
-      shown={(summary) => summary.organization}
+      initial=""
       load={(check) => invoke('forge.azure', check)}
-      save={(organization, token) =>
+      input={(organization, token) => ({ service: 'azure', organization: azureOrganization(organization), token })}
+      saveFirst={(organization, token) =>
         invoke('forge.saveAzure', { organization: azureOrganization(organization), token })
       }
-      remove={() => invoke('forge.removeAzure')}
+      removeFirst={() => invoke('forge.removeAzure')}
     />
   )
 }
