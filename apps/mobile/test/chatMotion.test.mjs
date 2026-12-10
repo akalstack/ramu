@@ -273,3 +273,13 @@ test('a working label under another screen rests on its plain text', () => {
   assert.equal(h.loops.length, 1)
   assert.equal(lit(), 1)
 })
+
+test('a working label crossfades its muted text with the bright copy, so it never looks bold', () => {
+  const h = harness()
+  const parts = () => h.render(h.Shimmer, { children: 'Working' }).props.children
+  const [base, copy] = parts()
+  // Muted and bright always add up to one copy of the text.
+  assert.equal(base.props.style.opacity + copy.props.style[1].opacity, 1)
+  h.screen.covered = true
+  assert.equal(parts()[0].props.style.opacity, 1)
+})
