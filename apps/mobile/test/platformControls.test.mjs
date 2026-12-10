@@ -1618,6 +1618,8 @@ for (const os of ['android', 'ios']) {
         // Pull requests, settings and places are found by `searchEverywhere`, tested on its own; here only where
         // their sections go.
         '../runtime/searchEverywhere': {
+          fileSearchThread: () => undefined,
+          foundFiles: () => [],
           findPullRequests: () => [],
           findSettings: () => [],
           findPlaces: (_places, query) =>

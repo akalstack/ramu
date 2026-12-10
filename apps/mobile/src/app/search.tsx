@@ -4,9 +4,9 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
 import type { ChatSearchHit } from '@ramu/shared/types'
 import { mergedPullRequestRows, type MergedPullRequestRow } from '@ramu/shared/pullRequests'
-import { ArrowRight, GitPullRequest, Search, Settings } from '../icons'
+import { ArrowRight, FileText, GitPullRequest, Search, Settings } from '../icons'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
-import { findPlaces, findPullRequests, findSettings } from '../runtime/searchEverywhere'
+import { fileSearchThread, findPlaces, findPullRequests, findSettings, foundFiles } from '../runtime/searchEverywhere'
 import { SEARCH_PLACES } from '../runtime/places'
 import { settingsHref } from '../runtime/settingsModel'
 import { font, space, useTheme } from '../theme'
@@ -38,10 +38,11 @@ type SearchRow =
       divider: boolean
     }
   | { kind: 'place'; key: string; place: (typeof SEARCH_PLACES)[number]; divider: boolean }
+  | { kind: 'file'; key: string; chat: Chat; file: ReturnType<typeof foundFiles>[number]; divider: boolean }
 
 /**
  * Search across every paired computer, as the desktop's ⌘K: threads by title, last message, project or computer, what
- * was said in them, pull requests this phone has read, settings, and places to go.
+ * was said in them, files of the thread worked in last, pull requests this phone has read, settings, and places to go.
  */
 export default function SearchScreen() {
   const { c } = useTheme()
@@ -147,6 +148,29 @@ export default function SearchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when a search starts or the hosts change
     [q.length < 2, store.computers],
   )
+  // Files of the thread worked in last, listed once per search session and matched as the person types.
+  const fileChat = useMemo(
+    () => (q.length < 2 ? undefined : fileSearchThread(store.chats, new Set(online.split(',')))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the thread is chosen when a search starts
+    [q.length < 2, online],
+  )
+  const [threadFiles, setThreadFiles] = useState<{ key: string; files: { repoId: string; path: string }[] } | null>(
+    null,
+  )
+  const fileKey = fileChat ? `${fileChat.computerId}\n${fileChat.taskId}` : ''
+  useEffect(() => {
+    if (!fileChat || threadFiles?.key === fileKey) return
+    let alive = true
+    void store.invoke(fileChat.computerId, 'files.all', fileChat.taskId).then(
+      (files) => alive && setThreadFiles({ key: fileKey, files }),
+      () => alive && setThreadFiles({ key: fileKey, files: [] }),
+    )
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per thread
+  }, [fileKey])
+  const files = fileChat && threadFiles?.key === fileKey ? foundFiles(threadFiles.files, q) : []
   const pulls = findPullRequests(pullRows, q)
   const settings = findSettings(q, say, settingsHref)
   const places = findPlaces(SEARCH_PLACES, q, say)
@@ -203,6 +227,23 @@ export default function SearchScreen() {
           ...(Object.keys(pending).length ? [{ kind: 'more' as const, key: 'more' }] : []),
         ]
       : []),
+    ...(files.length && fileChat
+      ? [
+          {
+            kind: 'head' as const,
+            key: 'head:files',
+            title: say('Files in {0}', { 0: fileChat.title }),
+            count: files.length,
+          },
+          ...files.map((file, i) => ({
+            kind: 'file' as const,
+            key: `file:${file.repoId}:${file.path}`,
+            chat: fileChat,
+            file,
+            divider: i > 0,
+          })),
+        ]
+      : []),
     ...(pulls.length
       ? [
           { kind: 'head' as const, key: 'head:pulls', title: say('Pull requests'), count: pulls.length },
@@ -242,6 +283,26 @@ export default function SearchScreen() {
                 project: row.row.projectId,
                 repoId: row.row.repoId,
                 url: row.row.pr.url,
+              },
+            })
+          }
+        />
+      )
+    if (row.kind === 'file')
+      return (
+        <FoundRow
+          divider={row.divider}
+          icon={<FileText size={18} color={c.text2} />}
+          title={row.file.name}
+          detail={row.file.folder}
+          onPress={() =>
+            router.push({
+              pathname: '/explorer',
+              params: {
+                computer: row.chat.computerId,
+                ctx: row.chat.taskId,
+                repoId: row.file.repoId,
+                path: row.file.path,
               },
             })
           }
@@ -335,7 +396,7 @@ export default function SearchScreen() {
   )
 }
 
-/** A pull request, setting or place Search found: its mark, name and where it is. */
+/** A file, pull request, setting or place Search found: its mark, name and where it is. */
 function FoundRow({
   divider,
   icon,

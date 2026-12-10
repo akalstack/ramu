@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findPlaces as findIn, findPullRequests, findSettings as settingsIn } from '../src/runtime/searchEverywhere.ts'
+import {
+  fileSearchThread,
+  findPlaces as findIn,
+  findPullRequests,
+  findSettings as settingsIn,
+  foundFiles,
+} from '../src/runtime/searchEverywhere.ts'
 import { SEARCH_PLACES } from '../src/runtime/places.ts'
 import { settingsHref } from '../src/runtime/settingsModel.ts'
 
@@ -48,4 +54,34 @@ test('Search finds pull requests by title, number or repository', () => {
     [12, 40],
   )
   assert.deepEqual(findPullRequests(rows, 'x'), [])
+})
+
+test('looks for files in the thread worked in last, on a computer that answers', () => {
+  const chats = [
+    { id: 'a', computerId: 'mac', status: 'idle', lastActiveAt: 5 },
+    { id: 'b', computerId: 'mac', status: 'archived', lastActiveAt: 9 },
+    { id: 'c', computerId: 'pc', status: 'running', lastActiveAt: 8 },
+    { id: 'd', computerId: 'mac', status: 'idle', pending: true, lastActiveAt: 7 },
+  ]
+  assert.equal(fileSearchThread(chats, new Set(['mac']))?.id, 'a')
+  assert.equal(fileSearchThread(chats, new Set(['mac', 'pc']))?.id, 'c')
+  assert.equal(fileSearchThread(chats, new Set()), undefined)
+})
+
+test('finds files by name before folder, shortest path first', () => {
+  const files = [
+    { repoId: 'r', path: 'src/store/index.ts' },
+    { repoId: 'r', path: 'docs/store.md' },
+    { repoId: 'r', path: 'src/app/storefront.tsx' },
+    { repoId: 'r', path: 'README.md' },
+  ]
+  assert.deepEqual(
+    foundFiles(files, 'store').map((file) => [file.name, file.folder]),
+    [
+      ['store.md', 'docs'],
+      ['storefront.tsx', 'src/app'],
+      ['index.ts', 'src/store'],
+    ],
+  )
+  assert.deepEqual(foundFiles(files, 's'), [])
 })

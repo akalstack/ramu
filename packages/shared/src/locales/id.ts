@@ -8264,6 +8264,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Output: 'Keluaran',
   'Show earlier runs': 'Tampilkan eksekusi sebelumnya',
   'Show more messages': 'Tampilkan pesan lainnya',
+  'Files in {0}': 'File di {0}',
   'Play {0}': 'Putar {0}',
   'The question is still loading.': 'Pertanyaannya masih dimuat.',
   'Open thread to answer': 'Buka thread untuk menjawab',
