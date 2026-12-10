@@ -287,7 +287,10 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
           'done',
           [
             { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
-            ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
+            // Finished helpers sit under the finished thread that started them, as in the sections above.
+            ...nestUnderParents(shown, threadKey, parentKey).map(
+              ({ thread: chat, depth }, i) => ({ key: chat.id, kind: 'chat', chat, depth, divider: i > 0 }) as HomeRow,
+            ),
             ...(!closed && done.length > DONE_PAGE
               ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
               : []),
