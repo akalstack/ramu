@@ -49,6 +49,22 @@ it.each(['auto', 'edits'] as const)('%s still asks for commands and tools from o
   }
 })
 
+it.each(['auto', 'edits'] as const)(
+  '%s asks the person about a native sub-agent’s changes exactly as about its parent’s',
+  async (access) => {
+    const { canUseTool, pending, events } = fixture(access)
+    // Claude routes a sub-agent's calls through its parent's hook, naming the sub-agent; nothing lets them through.
+    const result = canUseTool(
+      'Bash',
+      { command: 'git push' },
+      { signal: new AbortController().signal, toolUseID: 'sub-call', requestId: 'sub-call', agentID: 'helper-1' },
+    )
+    expect(events).toEqual([expect.objectContaining({ kind: 'permission-request', toolName: 'Bash' })])
+    ;[...pending.values()][0]!.resolve({ behavior: 'deny', message: 'Declined' })
+    expect(await result).toMatchObject({ behavior: 'deny' })
+  },
+)
+
 it('Allow edits keeps approval for Ramu mutations, and Full access permits them', async () => {
   const edits = fixture('edits')
   const result = edits.call('mcp__ramu__tool_invoke', { name: 'pull_request_merge', arguments: {} })

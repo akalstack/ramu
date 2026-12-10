@@ -329,3 +329,65 @@ describe('stopping helpers', () => {
     expect(ws.getTask(helper.threadId).doneAt).toBeFalsy()
   })
 })
+
+/**
+ * The delegation eval: six requests an agent typically makes, and the route each must take. Each row is one rule of the
+ * delegation guidance; a change that moves a request to another route fails here.
+ */
+describe('delegation eval', () => {
+  const cases: {
+    name: string
+    input: Record<string, unknown>
+    route: 'native read' | 'native write' | 'helper read' | 'helper write' | 'worktree' | 'refused'
+  }[] = [
+    { name: 'a lookup on its own model', input: { task: 'List the callers of parseDate' }, route: 'native read' },
+    {
+      name: 'an edit on its own model',
+      input: { task: 'Rename parseDate to parseDay', writes: true },
+      route: 'native write',
+    },
+    {
+      name: 'a review by another provider',
+      input: { task: 'Review the dueDate migration', model: 'gpt-5.5' },
+      route: 'helper read',
+    },
+    {
+      name: 'an edit by another provider',
+      input: { task: 'Write the dueDate migration', model: 'gpt-5.5', writes: true },
+      route: 'helper write',
+    },
+    { name: 'an edit kept apart', input: { task: 'Try the other index', worktree: true }, route: 'worktree' },
+    {
+      name: 'a model the person does not allow',
+      input: { task: 'Review it', model: 'gpt-5.5', disallowed: true },
+      route: 'refused',
+    },
+  ]
+
+  it.each(cases)('routes $name to $route', async ({ input, route }) => {
+    const { task } = await caller()
+    const { disallowed, ...request } = input
+    if (disallowed) ws.setAppState('app-preferences', { projectProviders: { [projectId]: 'claude-code' } })
+    const { call } = tools('caller')
+    if (route === 'refused') {
+      await expect(call('delegate', request)).rejects.toThrow(/not allowed/)
+      expect(calls).not.toContain('tasks.create')
+      return
+    }
+    const out = await call('delegate', request)
+    if (route === 'native read' || route === 'native write') {
+      expect(out.subagent.writes).toBe(route === 'native write')
+      expect(calls).not.toContain('tasks.create')
+      return
+    }
+    expect(isHelperThread(db, out.threadId)).toBe(true)
+    if (route === 'worktree') {
+      expect(out).toMatchObject({ checkout: 'worktree', writes: true })
+      expect(ws.getTask(out.threadId).mode).toBe('worktree')
+      return
+    }
+    expect(out).toMatchObject({ checkout: 'shared', writes: route === 'helper write' })
+    expect(ws.getTask(out.threadId).workspaceId).toBe(task.workspaceId)
+    expect(isReadOnlyThread(db, out.threadId)).toBe(route === 'helper read')
+  })
+})
