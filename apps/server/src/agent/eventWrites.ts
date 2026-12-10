@@ -33,7 +33,7 @@ export class EventWrites {
   private bytes = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   /** Row updates not yet written, newest by session and seq. */
-  private readonly updates = new Map<string, { sessionId: string; seq: number; event: string }>()
+  private readonly updates = new Map<string, { sessionId: string; seq: number; event: string; messageId?: string }>()
   private readonly exec: Db['exec']
   private readonly rawPrepare: Db['prepare']
   /** Statements this writer runs on every event, prepared once: compiling them again each time was a large share of a write. */
@@ -93,13 +93,29 @@ export class EventWrites {
       this.statement(UPDATE_EVENT_SQL).run(stored, sessionId, sessionId, seq)
       return
     }
-    this.updates.set(`${sessionId}\0${seq}`, { sessionId, seq, event: stored })
+    const messageId = 'messageId' in event && typeof event.messageId === 'string' ? event.messageId : undefined
+    this.updates.set(`${sessionId}\0${seq}`, { sessionId, seq, event: stored, ...(messageId ? { messageId } : {}) })
     this.count(stored)
   }
 
   /** The newest held replacement of a row as stored, if any. */
   held(sessionId: string, seq: number): string | undefined {
     return this.updates.get(`${sessionId}\0${seq}`)?.event
+  }
+
+  /**
+   * The row of a session's message by its id, seen with the held updates and without writing them: an update can
+   * replace a message and its id, so a held row is matched by its newest text and a stored row a held update replaced
+   * is passed over. Streamed replies look their row up on every update; writing every held update first for that made
+   * each update a write of its own.
+   */
+  messageRow(sessionId: string, ids: readonly string[]): number | undefined {
+    for (const update of this.updates.values())
+      if (update.sessionId === sessionId && update.messageId && ids.includes(update.messageId)) return update.seq
+    const rows = this.statement(
+      "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.messageId') IN (?, ?) ORDER BY seq",
+    ).all(sessionId, ids[0] ?? null, ids[1] ?? null) as { seq: number }[]
+    return rows.find((row) => !this.updates.has(`${sessionId}\0${row.seq}`))?.seq
   }
 
   /** Writes everything held and commits it. */

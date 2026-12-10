@@ -85,6 +85,11 @@ export class SessionRecorder {
   }
 
   /** A row found by a key its updates never change, with the newest of its held updates. */
+  private messageRow(id: string, messageId: string, replaces: string | undefined): { seq: number } | undefined {
+    const seq = this.writes.messageRow(id, replaces ? [messageId, replaces] : [messageId])
+    return seq === undefined ? undefined : { seq }
+  }
+
   private found(id: string, row: { seq: number; event?: string } | undefined) {
     return row && { seq: row.seq, event: this.writes.held(id, row.seq) ?? row.event }
   }
@@ -432,7 +437,7 @@ export class SessionRecorder {
     ) {
       // Streamed text and sub-agent progress update their earlier event in place. A tool, diff or sub-agent is found by
       // a key its updates keep, so it is read beside its held updates; a message is found by an id an update can
-      // change (a replaced message), so its held updates are written first (`db.prepare`).
+      // change (a replaced message), so the held updates are searched too (`messageRow`).
       const row = (
         event.kind === 'tool-use'
           ? this.writes
@@ -458,11 +463,7 @@ export class SessionRecorder {
                       "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.agentId') = ? LIMIT 1",
                     )
                     .get(id, event.agentId)
-                : this.db
-                    .prepare(
-                      "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.messageId') IN (?, ?) LIMIT 1",
-                    )
-                    .get(id, (event as { messageId: string }).messageId, replacesMessageId ?? null)
+                : this.messageRow(id, (event as { messageId: string }).messageId, replacesMessageId)
       ) as { seq: number; event?: string } | undefined
       const previous = this.found(id, row)
       if (previous) {

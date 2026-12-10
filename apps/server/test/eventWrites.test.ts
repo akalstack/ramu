@@ -150,3 +150,51 @@ it('reads a session beside held updates, without writing them, and titles it fro
   expect(saved()[1]).toMatchObject({ rev: rev + 2, event: { text: 'abc' } })
   svc.stopAll()
 })
+
+it('finds a message row beside held updates without writing them, following a replaced message to its new id', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  const first = writes.insert('s', ev({ kind: 'text', messageId: 'a', text: 'Hel' }))
+  const second = writes.insert('s', ev({ kind: 'text', messageId: 'b', text: 'Other' }))
+  writes.commit()
+  const rev = saved()[1]!.rev
+  writes.update('s', first, ev({ kind: 'text', messageId: 'a', text: 'Hello' }))
+  expect(writes.messageRow('s', ['a'])).toBe(first)
+  // Nothing held was written to find it.
+  expect(saved()[0]!.rev).toBeLessThan(rev)
+  // A held update moved the row to a new id: the new id finds it, the old one no longer does.
+  writes.update('s', first, ev({ kind: 'text', messageId: 'c', text: 'Hello again' }))
+  expect(writes.messageRow('s', ['c'])).toBe(first)
+  expect(writes.messageRow('s', ['a'])).toBeUndefined()
+  expect(writes.messageRow('s', ['b'])).toBe(second)
+  writes.commit()
+  expect(saved()[0]).toMatchObject({ rev: rev + 1, event: { messageId: 'c' } })
+})
+
+it('writes a message updated many times in a batch once, while other events look up their rows', async () => {
+  const svc = new AgentService(db, () => {}, fakeQuery)
+  const session = svc.start('t', { cwd: tmp, additionalDirs: [], covers: [tmp] }, 'hello', DEFAULT_AGENT_SETTINGS)
+  while (svc.get(session.id).state !== 'idle') await new Promise((resolve) => setTimeout(resolve, 10))
+  const record = (event: AgentEvent) =>
+    (svc as unknown as { record(id: string, event: AgentEvent): void }).record(session.id, event)
+  const writes = eventWrites(db)
+  const content = (n: number) => ({ kind: 'content', messageId: 'image', blocks: [{ type: 'text', text: `v${n}` }] })
+  record(ev(content(0)))
+  record(ev({ kind: 'tool-use', toolUseId: 'u', name: 'Bash', input: { n: 0 } }))
+  writes.commit()
+  const revs = () =>
+    other
+      .prepare('SELECT rev FROM agent_events WHERE session_id = ? ORDER BY rev')
+      .all(session.id)
+      .map((row) => (row as { rev: number }).rev)
+  const before = Math.max(...revs())
+  vi.useFakeTimers()
+  for (let n = 1; n <= 10; n++) {
+    record(ev(content(n)))
+    record(ev({ kind: 'tool-use', toolUseId: 'u', name: 'Bash', input: { n } }))
+  }
+  writes.commit()
+  // One write each for the message and the tool: two revisions, not twenty.
+  expect(Math.max(...revs())).toBe(before + 2)
+  svc.stopAll()
+})
