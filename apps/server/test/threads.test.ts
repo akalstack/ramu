@@ -800,6 +800,63 @@ describe('thread_start', () => {
     expect(sessions.get('started-2')!.settings.provider).toBe('claude-code')
   })
 
+  it('follows Models for started threads: allowed providers, a model and login per size, and Automatic otherwise', async () => {
+    await callerIn(api)
+    const resetsAt = Date.now() + 2 * 3_600_000
+    usageReadings = [
+      { provider: 'claude-code', window: 'five_hour', usedPercent: 90, resetsAt, status: 'warning', updatedAt: 1 },
+      { provider: 'codex', window: 'five_hour', usedPercent: 5, resetsAt, status: 'ok', updatedAt: 1 },
+    ]
+    const rules = { providers: [], strong: null, mid: null, small: null, switchProviders: 'room' }
+    // Codex has more room, but the person allows only Claude.
+    ws.setAppState('app-preferences', { startedThreads: { ...rules, providers: ['claude-code'] } })
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+    expect(sessions.get('started-1')!.settings.provider).toBe('claude-code')
+    // The person's model for routine changes, with its effort and login, and the rule named in the result.
+    ws.setAppState('app-preferences', {
+      startedThreads: { ...rules, mid: { provider: 'codex', model: 'gpt-5.5', effort: 'low', accountId: 'work' } },
+    })
+    const ruled = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index' }] })
+    expect(sessions.get('started-2')!.settings).toMatchObject({
+      provider: 'codex',
+      model: 'gpt-5.5',
+      effort: 'low',
+      accountId: 'work',
+    })
+    expect(ruled.started[0].routing).toMatchObject({ why: 'rule', rule: expect.stringContaining('Routine changes') })
+    // A pick that is gone from the provider's list falls back to Automatic.
+    ws.setAppState('app-preferences', {
+      startedThreads: { ...rules, mid: { provider: 'codex', model: 'gpt-1', effort: null } },
+    })
+    const automatic = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate filter' }] })
+    expect(automatic.started[0].routing).toMatchObject({
+      why: 'room',
+      rule: expect.stringContaining('Switch providers'),
+    })
+  })
+
+  it('refuses a model, or an @ handle in a brief, from a provider the person does not allow for started threads', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', {
+      startedThreads: { providers: ['claude-code'], strong: null, mid: null, small: null, switchProviders: 'room' },
+    })
+    const codex = modelHandle(catalogs[0]!.models[0]!)
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }], model: codex }),
+    ).rejects.toThrow('Codex is not allowed for threads agents start')
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: `@${codex}\nAdd the dueDate column` }] }),
+    ).rejects.toThrow('Models for started threads')
+    expect([...sessions.keys()].filter((id) => id.startsWith('started-'))).toEqual([])
+    // A starter on a provider that is not allowed has its threads moved to an allowed one.
+    ws.setAppState('app-preferences', {
+      startedThreads: { providers: ['codex'], strong: null, mid: null, small: null, switchProviders: 'never' },
+    })
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+    expect(sessions.get('started-1')!.settings.provider).toBe('codex')
+    expect(out.started[0].routing).toMatchObject({ why: 'allowed' })
+  })
+
   it('lets the starting thread answer a question its thread asked, said to be from it, unless the person turned that off', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }] })

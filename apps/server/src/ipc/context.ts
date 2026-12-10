@@ -32,6 +32,7 @@ import { antigravityUsage } from '../providers/antigravityUsage'
 import type { Workspace } from '../workspace/workspace'
 import { KeyedLock } from './keyedLock'
 import { FileWatchers } from './watchers'
+import { startedThreadRules } from '@ramu/shared/startedThreads'
 import { appPreferences } from './preferences'
 import type { HandlerContext, RuntimeHost, Services } from './types'
 
@@ -187,6 +188,8 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     return appPreferences.parse({
       ...DEFAULT_APP_PREFERENCES,
       ...saved,
+      // Settings saved before Models for started threads keep their Balance across providers choice.
+      startedThreads: startedThreadRules(saved),
     })
   }
   const savePreferences = (preferences: AppPreferences, models?: ModelPreferences) => {

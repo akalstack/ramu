@@ -2,6 +2,7 @@ import { DEFAULT_WORKSPACE_PREFERENCES, type WorkspaceDefaults } from '../worksp
 import type { ProviderConfiguration } from '../providers/providers'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '../chat/noticeRouting'
 import type { WorkModelChoice } from '../providers/workModel'
+import { DEFAULT_STARTED_THREAD_RULES } from '../startedThreads'
 import type { AgentProvider, AgentSettings, ReasoningEffort } from './agent'
 import {
   DEFAULT_ADVISOR_PREFERENCES,
@@ -16,6 +17,35 @@ import { DEFAULT_INTELLIGENCE_PREFERENCES } from './intelligence'
 import type { IntelligencePreferences } from './intelligence'
 import { DEFAULT_MEMORY_PREFERENCES } from './memory'
 import type { MemoryPreferences } from './memory'
+
+/** How big a thread's task is: design, security and debugging; routine changes; renames, docs and lookups. */
+export type TaskSize = 'strong' | 'mid' | 'small'
+
+/** One model a rule picks for a task size. */
+export interface StartedThreadModel {
+  provider: AgentProvider
+  model: string
+  effort: ReasoningEffort | null
+  /** The login it runs on; none leaves it to the project's identity, as for any started thread. */
+  accountId?: string
+}
+
+/**
+ * When a started thread may go to another provider than its starter's: `room` when another has clearly more room
+ * before its reset, `limit` only when the starter's is at its limit, `never` to stay on it.
+ */
+export type ProviderSwitch = 'room' | 'limit' | 'never'
+
+/** The person's rules for threads agents start: which providers, which model for each task size, when to switch. */
+export interface StartedThreadRules {
+  /** Providers started threads may run on; empty allows every signed-in provider. */
+  providers: AgentProvider[]
+  /** The model for each task size; null is Automatic (sized and placed by Ramu). */
+  strong: StartedThreadModel | null
+  mid: StartedThreadModel | null
+  small: StartedThreadModel | null
+  switchProviders: ProviderSwitch
+}
 
 export interface ModelStep {
   id: string
@@ -105,8 +135,13 @@ export interface AppPreferences extends WorkspaceDefaults {
   warmHelpers: boolean
   /** Threads an agent starts without naming a model run on one sized to the task. */
   modelPerTask: boolean
-  /** That model may come from another signed-in provider with more room before its window resets. */
+  /**
+   * That model may come from another signed-in provider with more room before its window resets. Superseded by
+   * `startedThreads.switchProviders`; still read when that is unset, and kept for older clients.
+   */
   balanceProviders: boolean
+  /** Models for started threads: the person's rules for the provider, model and effort of threads agents start. */
+  startedThreads: StartedThreadRules
   /** Balancing never moves a thread onto a provider whose login pays per token. */
   neverPaidOverage: boolean
   /** The one provider threads agents start in a project run on, by project id; unset lets Ramu pick. */
@@ -257,6 +292,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   warmHelpers: true,
   modelPerTask: true,
   balanceProviders: true,
+  startedThreads: DEFAULT_STARTED_THREAD_RULES,
   neverPaidOverage: true,
   projectProviders: {},
   autonomy: {},

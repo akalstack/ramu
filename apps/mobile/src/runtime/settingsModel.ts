@@ -14,10 +14,11 @@ import {
   type SettingsMenuGroup,
 } from '@ramu/shared/settingsMenu'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
+import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
 import { countryChoices } from '@ramu/shared/countries'
 import { NOTICE_KINDS, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
-import type { AgentProvider } from '@ramu/shared/types'
+import type { AgentProvider, ProviderSwitch, TaskSize } from '@ramu/shared/types'
 import {
   defaultEdits,
   type SettingEdit,
@@ -109,11 +110,15 @@ export type SettingRow =
       withoutThread?: true
       /** Settings chosen together with this one; each still has its own row under Advanced. */
       alsoSets?: string[]
+      /** One choice of none, stored as null, in place of Same as thread and Default model, such as Automatic. */
+      emptyLabel?: string
     })
   /** "When a usage limit is reached": one choice stored as two settings, `path` (fallback on or off) and `resumePath`. */
   | (RowBase & { kind: 'limit'; resumePath: string })
   /** A list of the kinds turned off, drawn as one switch per kind that is on while its kind is not in the list. */
   | (RowBase & { kind: 'muted'; options: Option[] })
+  /** The providers allowed, drawn as one switch per provider; an empty list allows them all. */
+  | (RowBase & { kind: 'providers' })
 export interface RowGroup {
   title?: string
   rows: SettingRow[]
@@ -142,6 +147,14 @@ const checkEvery = (hours: Value) =>
   hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${String(hours)} hours`
 const quietDays = (n: Value) => (n === 1 ? '1 day' : `${String(n)} days`)
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
+const TASK_SIZES: TaskSize[] = ['strong', 'mid', 'small']
+/** Each task size's help, in the desktop's words. */
+const TASK_SIZE_HELP: Readonly<Record<TaskSize, string>> = {
+  strong: 'The model and effort for large tasks. Automatic picks the strongest model on a provider with room.',
+  mid: 'The model and effort for routine changes. Automatic picks a mid-tier model on a provider with room.',
+  small: 'The model and effort for small tasks. Automatic picks a small model on a provider with room.',
+}
+const PROVIDER_SWITCHES: ProviderSwitch[] = ['room', 'limit', 'never']
 /** The desktop's rows that make sense on a phone, in the desktop's order and wording. Heavy editors stay on the desktop. */
 export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   git: [
@@ -429,6 +442,51 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Tell me about new models',
           help: 'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.',
           words: 'new model notification notice announce',
+        },
+      ],
+    },
+    {
+      // The desktop's group of the same name, on its Models page.
+      title: 'Models for started threads',
+      rows: [
+        {
+          kind: 'providers',
+          path: 'startedThreads.providers',
+          title: 'Providers for started threads',
+          help: 'Threads agents start run only on the providers switched on here. A model an agent names from another provider is refused.',
+          words: 'models for started threads allowed providers only block restrict thread_start',
+        },
+        {
+          kind: 'toggle',
+          path: 'modelPerTask',
+          title: "Pick a model for each thread's task",
+          help: 'Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which.',
+          words: 'model per task size strongest mid small route thread start',
+        },
+        ...TASK_SIZES.map((size): SettingRow => ({
+          kind: 'work-model',
+          path: `startedThreads.${size}`,
+          title: TASK_SIZE_LABELS[size],
+          help: TASK_SIZE_HELP[size],
+          words: 'models for started threads size model effort account login rule automatic',
+          emptyLabel: 'Automatic',
+          when: { path: 'modelPerTask', equals: true },
+        })),
+        {
+          kind: 'choice',
+          path: 'startedThreads.switchProviders',
+          title: 'Switch providers',
+          help: 'Whether a started thread may go to another allowed provider than the thread that starts it: when another has clearly more room before its reset, only when one is at its limit, or never.',
+          words: 'balance providers usage plan limit reset switch move room never',
+          options: PROVIDER_SWITCHES.map((value) => ({ value, label: PROVIDER_SWITCH_LABELS[value] })),
+        },
+        {
+          kind: 'toggle',
+          path: 'neverPaidOverage',
+          advanced: true,
+          title: 'Never move threads onto a paid login',
+          help: 'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.',
+          words: 'paid overage api key money cost billing balance never',
         },
       ],
     },

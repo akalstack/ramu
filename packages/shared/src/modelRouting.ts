@@ -1,11 +1,19 @@
-// Which model a thread an agent starts runs on when the agent names none: a model sized to the task, on the signed-in
-// provider with the most room left for the time until its window resets. Pure, so the server and tests share it.
-import type { AgentModel, AgentProvider, ProviderCatalog, ReasoningEffort, UsageReading } from './types'
+// Which model a thread an agent starts runs on when the agent names none: the person's model for the task's size, else a
+// model sized to the task, on an allowed signed-in provider with the most room left for the time until its window
+// resets. Pure, so the server and tests share it.
+import type {
+  AgentModel,
+  AgentProvider,
+  ProviderCatalog,
+  ProviderSwitch,
+  ReasoningEffort,
+  StartedThreadModel,
+  TaskSize,
+  UsageReading,
+} from './types'
 import { usageAppliesTo } from './providers/usageScope'
+import { providerAllowed } from './startedThreads'
 import { usageHit } from './usage/limits'
-
-/** The strongest model, a mid-tier one or a small one. */
-export type TaskSize = 'strong' | 'mid' | 'small'
 
 const STRONG_WORK =
   /\b(design|architect\w*|security|vulnerab\w*|threat|debug\w*|investigat\w*|root cause|race condition|deadlock|flaky|performance|refactor\w* across)\b/i
@@ -76,8 +84,13 @@ export interface RoutedModel {
   model: AgentModel
   effort: ReasoningEffort | null
   size: TaskSize
-  /** `size`: picked for the task on the same provider; `room`: moved to the provider with the most room. */
-  why: 'size' | 'room'
+  /**
+   * `size`: picked for the task on the starter's provider; `room`: moved to the provider with the most room; `rule`:
+   * the person's model for this size; `allowed`: moved because the starter's provider is not allowed.
+   */
+  why: 'size' | 'room' | 'rule' | 'allowed'
+  /** The login the person's model for this size runs on, when they chose one. */
+  accountId?: string
 }
 
 /** A provider's models from closest to the size asked for, preferring the stronger one on a tie. */
@@ -93,30 +106,56 @@ function closest(models: readonly AgentModel[], size: TaskSize): AgentModel[] {
   })
 }
 
+interface RouteOptions {
+  now: number
+  /** When the thread may go to another provider; see `ProviderSwitch`. */
+  switchProviders: ProviderSwitch
+  /** Providers whose logins pay per token: used only where the thread already runs. */
+  paid?: ReadonlySet<AgentProvider>
+  /** The providers it may run on; null allows any. */
+  allowed?: ReadonlySet<AgentProvider> | null
+  /** The person's model for this task size, used while its provider is allowed, signed in and has room. */
+  pick?: StartedThreadModel | null
+}
+
 /**
- * The model a new thread runs on: sized to its task, on its starter's provider unless another signed-in provider has
- * clearly more room (`balance`), and never on a provider at its limit while another has room. A thread keeps its
- * provider afterwards: this only picks where it starts.
+ * The model a new thread runs on: the person's model for its size when they set one; otherwise sized to its task, on
+ * its starter's provider unless switching is allowed and another allowed provider has clearly more room (`room`), or
+ * the starter's is at its limit (`room` and `limit`). A starter's provider that is not allowed is always left. A thread
+ * keeps its provider afterwards: this only picks where it starts.
  */
 export function routeModel(
   catalogs: readonly ProviderCatalog[],
   readings: readonly UsageReading[],
   size: TaskSize,
   current: AgentProvider,
-  {
-    balance,
-    now,
-    paid,
-    only,
-  }: { balance: boolean; now: number; paid?: ReadonlySet<AgentProvider>; only?: AgentProvider },
+  { now, switchProviders, paid, allowed = null, pick }: RouteOptions,
 ): RoutedModel | null {
+  const effortFor = (model: AgentModel, wanted: ReasoningEffort | null) =>
+    wanted && model.efforts.includes(wanted) ? wanted : model.defaultEffort
+  if (pick && providerAllowed(allowed, pick.provider)) {
+    const catalog = catalogs.find((entry) => entry.provider === pick.provider && !entry.error)
+    const model = catalog?.models.find((entry) => entry.id === pick.model)
+    // At its limit the pick waits unless switching is off; Automatic takes over until it resets.
+    const full = providerSpare(readings, pick.provider, now, pick.model) === -Infinity
+    if (model && (!full || switchProviders === 'never'))
+      return {
+        model,
+        effort: effortFor(model, pick.effort),
+        size,
+        why: 'rule',
+        ...(pick.accountId ? { accountId: pick.accountId } : {}),
+      }
+  }
+  const currentAllowed = providerAllowed(allowed, current)
   const usable = catalogs.filter(
-    // A login that pays per token is used only where the thread already runs: moving there would spend money.
+    // A login that pays per token is used only where the thread already runs, or as the one provider allowed: moving
+    // there otherwise would spend money.
     (catalog) =>
-      (!only || catalog.provider === only) &&
+      providerAllowed(allowed, catalog.provider) &&
       catalog.models.length > 0 &&
       (!catalog.error || catalog.provider === current) &&
-      (catalog.provider === current || catalog.provider === only || !paid?.has(catalog.provider)),
+      (catalog.provider === current || allowed?.size === 1 || !paid?.has(catalog.provider)),
   )
   const options = usable.flatMap((catalog) => {
     // The closest model whose own windows are not at their limit, as when only one model group is limited.
@@ -124,17 +163,18 @@ export function routeModel(
       model,
       spare: providerSpare(readings, catalog.provider, now, model.id) ?? UNKNOWN_SPARE,
     }))
-    const pick = ranked.find((option) => option.spare !== -Infinity) ?? ranked[0]
-    return pick ? [pick] : []
+    const first = ranked.find((option) => option.spare !== -Infinity) ?? ranked[0]
+    return first ? [first] : []
   })
   if (!options.length) return null
-  const own = options.find((option) => option.model.provider === current)
+  const own = currentAllowed ? options.find((option) => option.model.provider === current) : undefined
   // Another provider takes the thread only with clearly more room, so a near tie keeps work on the starter's plan.
   const best = [...options].sort((a, b) => b.spare - a.spare)[0]!
   // Unknown room where the thread starts counts as even, so only a provider with known room to spare takes it.
   const baseline = !own ? -Infinity : own.spare === UNKNOWN_SPARE ? 0 : own.spare
-  const moved = balance || (own && own.spare === -Infinity) ? best.spare > baseline + 10 : false
+  const mayMove = switchProviders === 'room' || (switchProviders === 'limit' && !!own && own.spare === -Infinity)
+  const moved = mayMove && best.spare > baseline + 10
   const chosen = moved || !own ? best : own
-  const effort = chosen.model.efforts.includes(EFFORT[size]) ? EFFORT[size] : chosen.model.defaultEffort
-  return { model: chosen.model, effort, size, why: chosen === own ? 'size' : 'room' }
+  const why = chosen === own ? 'size' : currentAllowed ? 'room' : 'allowed'
+  return { model: chosen.model, effort: effortFor(chosen.model, EFFORT[size]), size, why }
 }
