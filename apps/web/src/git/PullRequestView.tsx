@@ -9,8 +9,10 @@ import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery } from '@tanstack/react-query'
 import {
   Bot,
+  Check,
   CircleCheck,
   CircleX,
+  Copy,
   ExternalLink,
   FolderDown,
   GitPullRequest,
@@ -56,6 +58,7 @@ import type { ForgeService, PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { t, useLanguage } from '../i18n'
+import { copyText, ramu } from '../ipc'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { useModelSets } from '../models/ModelSets'
 import { errorText } from '../workspace/TaskPane'
@@ -110,6 +113,8 @@ export function PullRequestView({
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
   const [threadSearch, setThreadSearch] = useState('')
+  const [copiedLink, setCopiedLink] = useState(false)
+  const threadsSectionRef = useRef<HTMLElement>(null)
   const fileCount = usePullRequestFiles(taskId, view.repoId, view.url)
   // A repository no project holds is read and acted on through the service; work in a thread needs it cloned first.
   const outside = outsideRepository(view.repoId)
@@ -365,6 +370,20 @@ export function PullRequestView({
               <ExternalLink size={12} aria-hidden="true" />
               {t('Open on {0}', { '0': FORGE_NAMES[service] })}
             </a>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={copiedLink ? t('Copied') : t('Copy link')}
+              title={copiedLink ? t('Copied') : t('Copy link')}
+              onClick={() => {
+                void copyText(pr.url).then(() => {
+                  setCopiedLink(true)
+                  setTimeout(() => setCopiedLink(false), 1500)
+                })
+              }}
+            >
+              {copiedLink ? <Check size={13} className="text-ok" /> : <Copy size={13} />}
+            </Button>
             <Button
               variant="ghost"
               size="icon-xs"
@@ -634,6 +653,7 @@ export function PullRequestView({
                   own={mine}
                   service={service}
                   pending={pending}
+                  onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
                   onSubmitted={() => {
                     setPending([])
                     void refresh()
@@ -650,10 +670,29 @@ export function PullRequestView({
               busy={!!busy || (step === 'merge' && !mergeForm.ready)}
               onStep={takeStep}
               mergeLabel={mergeLabel(mergeForm)}
+              onRerunChecks={
+                supportsPullRequest(service, 'rerun-checks')
+                  ? () => void write('rerun-checks', { kind: 'rerun-checks' })
+                  : undefined
+              }
+              onViewChecks={() =>
+                void ramu.invoke('app.openExternal', service === 'github' ? `${pr.url}/checks` : pr.url).catch(() => {})
+              }
+              onRequestReviewers={
+                supportsPullRequest(service, 'reviewers')
+                  ? () => {
+                      setError(null)
+                      setPeople('reviewers')
+                    }
+                  : undefined
+              }
+              onViewConversations={() =>
+                threadsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
             />
             {batch && <ReviewDraftsCard key={batch.id} batch={batch} onDone={() => void refresh()} />}
 
-            <section aria-label={t('Review threads')} className="flex flex-col gap-1.5">
+            <section ref={threadsSectionRef} aria-label={t('Review threads')} className="flex flex-col gap-1.5">
               <div className="flex min-h-6 flex-wrap items-center gap-1.5">
                 <h3 className="m-0 flex items-center gap-1.5 text-caption font-semibold text-(--text-3)">
                   {t('Review threads')}
@@ -811,15 +850,26 @@ export function PullRequestView({
   )
 }
 
-/** A branch name as a small code chip, cut short in narrow panes with the full name on hover. */
+/** A branch name as a small code chip that copies itself on click, with the full name on hover. */
 function BranchName({ name }: { name: string }) {
+  const [copied, setCopied] = useState(false)
   return (
-    <span
-      title={name}
-      className="inline-block min-w-0 max-w-[260px] truncate rounded-(--radius-xs) bg-(--code-bg) px-[5px] font-mono text-[length:11.5px] leading-[18px] text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)]"
+    <Button
+      variant="ghost"
+      size="xs"
+      aria-label={t('Copy branch {0}', { '0': name })}
+      title={copied ? t('Copied') : `${name} · ${t('Copy branch {0}', { '0': name })}`}
+      className="inline-flex h-[18px] min-w-0 max-w-[260px] items-center gap-1 rounded-(--radius-xs) bg-(--code-bg) px-[5px] py-0 font-mono text-[length:11.5px] leading-[18px] font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
+      onClick={() => {
+        void copyText(name).then(() => {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1500)
+        })
+      }}
     >
-      {name}
-    </span>
+      <span className="min-w-0 truncate">{name}</span>
+      {copied && <Check size={10} className="flex-none text-ok" aria-hidden="true" />}
+    </Button>
   )
 }
 

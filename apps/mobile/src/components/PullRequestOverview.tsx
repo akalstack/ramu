@@ -306,27 +306,86 @@ export interface PullRequestBarAction {
   disabled?: boolean
 }
 
+/** A round glass shortcut beside the action bar's primary button, with an optional count badge. */
+export interface PullRequestBarShortcut {
+  icon: LucideIcon
+  label: string
+  count?: number
+  disabled?: boolean
+  onPress: () => void
+}
+
+function ShortcutCircle({ shortcut, disabled }: { shortcut: PullRequestBarShortcut; disabled?: boolean }) {
+  const { c } = useTheme()
+  const Icon = shortcut.icon
+  const off = !!disabled || !!shortcut.disabled
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={shortcut.label}
+      accessibilityState={{ disabled: off }}
+      disabled={off}
+      hitSlop={4}
+      onPress={() => {
+        shortcut.onPress()
+      }}
+      style={{ opacity: off ? 0.5 : 1 }}
+    >
+      <Glass
+        radius={radius.full}
+        interactive
+        style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Icon size={20} color={c.text} strokeWidth={2} />
+        {shortcut.count ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: 4,
+              right: 4,
+              minWidth: 16,
+              height: 16,
+              paddingHorizontal: 4,
+              borderRadius: radius.full,
+              backgroundColor: c.primary,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <T size={10} weight="700" style={{ color: c.primaryInk, fontVariant: ['tabular-nums'] }}>
+              {String(shortcut.count)}
+            </T>
+          </View>
+        ) : null}
+      </Glass>
+    </Pressable>
+  )
+}
+
 /**
  * The pull request's next step, floating in glass over the page as the composer does, so the content scrolls beneath
- * it. A round shortcut beside it opens the thread working on it; every other action is in the header's menu. With
- * nothing to do here (offline, view only) it says why instead of showing a button that cannot work.
+ * it. Round shortcuts beside it open the thread working on it and finish the review in one tap from any tab; every
+ * other action is in the header's menu. With nothing to do here (offline, view only) it says why instead of showing a
+ * button that cannot work.
  */
 export function PullRequestActionBar({
   primary,
   shortcut,
+  trailingShortcut,
   note,
   busy,
 }: {
   primary: PullRequestBarAction | null
-  shortcut?: { icon: LucideIcon; label: string; onPress: () => void } | null
+  shortcut?: PullRequestBarShortcut | null
+  /** One-tap trailing shortcut beside the primary button (such as Finish review while Overview shows another next step). */
+  trailingShortcut?: PullRequestBarShortcut | null
   note?: { text: string; icon?: LucideIcon } | null
   busy?: boolean
 }) {
   const say = useSay()
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  if (!primary && !shortcut && !note) return null
-  const Shortcut = shortcut?.icon
+  if (!primary && !shortcut && !trailingShortcut && !note) return null
   const NoteIcon = note?.icon ?? WifiOff
   return (
     <View
@@ -349,24 +408,7 @@ export function PullRequestActionBar({
           paddingHorizontal: space.l,
         }}
       >
-        {shortcut && Shortcut ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={shortcut.label}
-            hitSlop={4}
-            onPress={() => {
-              shortcut.onPress()
-            }}
-          >
-            <Glass
-              radius={radius.full}
-              interactive
-              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Shortcut size={20} color={c.text} strokeWidth={2} />
-            </Glass>
-          </Pressable>
-        ) : null}
+        {shortcut ? <ShortcutCircle shortcut={shortcut} /> : null}
         {primary ? (
           <GlassButton
             primary
@@ -398,6 +440,7 @@ export function PullRequestActionBar({
         ) : (
           <View style={{ flex: 1 }} pointerEvents="none" />
         )}
+        {trailingShortcut ? <ShortcutCircle shortcut={trailingShortcut} disabled={busy} /> : null}
       </ReadableColumn>
     </View>
   )

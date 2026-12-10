@@ -734,6 +734,7 @@ export function FinishReview({
   own,
   service,
   pending,
+  onRemove,
   onSubmitted,
 }: {
   taskId: string
@@ -743,6 +744,8 @@ export function FinishReview({
   own: boolean
   service: ForgeService
   pending: PendingComment[]
+  /** Removes one pending line comment before submitting the review. */
+  onRemove?: (id: string) => void
   onSubmitted: () => void
 }) {
   const { invoke } = useHost()
@@ -790,6 +793,12 @@ export function FinishReview({
         <Textarea
           value={body}
           onChange={(event) => setBody(event.target.value)}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !busy && !wordless) {
+              event.preventDefault()
+              void submit()
+            }
+          }}
           placeholder={t('Leave a comment')}
           className="min-h-20 text-control"
           autoFocus
@@ -820,6 +829,38 @@ export function FinishReview({
             </Button>
           ))}
         </div>
+        {pending.length > 0 && (
+          <div className="flex max-h-36 flex-col gap-1 overflow-auto border-t border-(--line) pt-2">
+            <span className="text-caption font-medium text-(--text-3)">
+              {t('{0} line comments', { '0': pending.length })}
+            </span>
+            {pending.map((comment) => (
+              <div
+                key={comment.id}
+                className="flex items-start gap-2 rounded-(--radius-xs) bg-fill px-2 py-1 text-caption"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-mono text-(--text-3)">
+                    {comment.path} · {where(comment.startLine, comment.line)}
+                  </div>
+                  <div className="truncate text-foreground">{comment.body}</div>
+                </div>
+                {onRemove && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="flex-none"
+                    aria-label={t('Remove comment')}
+                    title={t('Remove comment')}
+                    onClick={() => onRemove(comment.id)}
+                  >
+                    <Trash2 size={12} />
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
         {error && (
           <p role="alert" className="m-0 text-caption text-bad">
             {error}

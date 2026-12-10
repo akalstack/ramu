@@ -4,8 +4,22 @@ import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
-import { Clock, Eye, GitPullRequest, MessageSquare, RefreshCw, User, type LucideIcon } from '@/icons'
+import {
+  Check,
+  Clock,
+  Eye,
+  FolderGit2,
+  GitPullRequest,
+  MessageSquare,
+  MessagesSquare,
+  RefreshCw,
+  SlidersHorizontal,
+  User,
+  X,
+  type LucideIcon,
+} from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { ListDetail } from '@/components/list-detail'
 import { SearchField } from '@/components/search-field'
 import { Row } from '@/components/list-row'
@@ -14,30 +28,45 @@ import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { ContentSkeleton } from '@/components/content-skeleton'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
-  PULL_REQUEST_GROUPS,
-  PULL_REQUEST_GROUP_LABEL,
-  pullRequestGroupOf,
+  DEFAULT_PULL_REQUEST_LIST_PREFS,
+  FORGE_NAMES,
+  PULL_REQUEST_FILTER_LABEL,
+  PULL_REQUEST_GROUPINGS,
+  PULL_REQUEST_GROUPING_LABEL,
+  PULL_REQUEST_OPEN_FILTERS,
+  PULL_REQUEST_SORTS,
+  PULL_REQUEST_SORT_LABEL,
+  groupPullRequestRows,
+  inPullRequestFilter,
+  isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
   mergedPullRequestRows,
-  FORGE_NAMES,
+  parsePullRequestListPrefs,
+  pullRequestGroupOf,
+  pullRequestNeedsYou,
   pullRequestRef,
+  pullRequestRepoDisplay,
   pullRequestRepoKey,
-  sortPullRequestRows,
-  type MergedPullRequestRow,
-  type PullRequestListGroup,
-  type PullRequestRow,
-  type PullRequestSort,
   pullRequestWaitingDetail,
   reviewedByYou,
+  sortPullRequestRows,
+  type MergedPullRequestRow,
+  type PullRequestGrouping,
+  type PullRequestListGroup,
+  type PullRequestListPrefs,
+  type PullRequestOpenFilter,
+  type PullRequestSort,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
-import { Dropdown, timeAgo } from '../Menu'
+import { Dropdown, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { Combobox } from '@/components/combobox'
 import { ipcQueryKeyOn } from '../dataQueries'
+import { copyText, ramu } from '../ipc'
 import { HostContent } from '../workspace/HostContent'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useScopedHosts } from '../workspace/computers'
@@ -50,22 +79,28 @@ import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
 import { PullRequestIcon, StageWord } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
+import { SectionHead } from '../sidebar/projects/SectionHead'
 
 const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
+const PREFS_KEY = 'ramu.pull-requests-prefs'
+const CHOSEN = 'bg-(--selected) text-foreground hover:bg-(--selected)'
 const GROUP_ICONS: Record<PullRequestListGroup, LucideIcon> = {
   review: Eye,
   yours: User,
   waiting: Clock,
 }
 
-/** The order last chosen on this device; storage may be unavailable, which leaves the default. */
-function savedSort(): PullRequestSort {
+/** The list customization last chosen on this device, migrating the earlier sort-only key when present. */
+function savedPrefs(): PullRequestListPrefs {
   try {
-    return localStorage.getItem(SORT_KEY) === 'readiness' ? 'readiness' : 'updated'
+    const legacy = localStorage.getItem(SORT_KEY)
+    const fallbackSort: PullRequestSort =
+      legacy === 'readiness' ? 'readiness' : legacy === 'oldest' ? 'oldest' : 'updated'
+    return parsePullRequestListPrefs(localStorage.getItem(PREFS_KEY), { sort: fallbackSort })
   } catch {
-    return 'updated'
+    return DEFAULT_PULL_REQUEST_LIST_PREFS
   }
 }
 const FILTER_EVENT = 'ramu:pull-requests-filter'
@@ -139,10 +174,9 @@ export function useOpenPullRequestRows(): MergedPullRequestRow[] {
   return mergedPullRequestRows(lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })))
 }
 
-const repoLabel = (row: Pick<PullRequestRow, 'projectName' | 'repoName'>) =>
-  row.projectName === row.repoName ? row.repoName : `${row.projectName} / ${row.repoName}`
+const repoLabel = pullRequestRepoDisplay
 
-/** Where focus is typing, so the page's single keys (/ and Enter) leave it alone. */
+/** Where focus is typing, so the page's single keys (/, r and Enter) leave it alone. */
 const typing = (target: EventTarget | null) =>
   target instanceof Element &&
   !!target.closest(
@@ -152,15 +186,16 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped Needs your review, Yours and Waiting on others, one row each ending on its stage
- * in a word. A pull request whose repository several hosts have shows once. Choosing one shows it in full beside the
- * list, read from and acted on at the host it is on.
+ * that is yours. Open ones are grouped Needs your review, Yours and Waiting on others by default, one row each ending
+ * on its stage in a word. A pull request whose repository several hosts have shows once. Choosing one shows it in full
+ * beside the list, read from and acted on at the host it is on.
  */
 export function PullRequestsPage() {
   useLanguage()
   const { activeHost, select } = useHostSelection()
   // The list shows open pull requests by what they need, or the merged and closed ones newest first.
   const [state, setState] = useState<'open' | 'closed'>('open')
+  const [openFilter, setOpenFilter] = useState<PullRequestOpenFilter>('open')
   // `pending` holds a host's repository until that host's list arrives and gives it a key.
   const [repoKey, setRepoKey] = useState<string>(ALL)
   const [pending, setPending] = useState<RepoTarget | null>(() => pendingRepo)
@@ -169,7 +204,9 @@ export function PullRequestsPage() {
   const [wanted, setWanted] = useState<WantedPull | null>(() => pendingPull)
   // The pull request whose view opens on its reviewers, once.
   const [asking, setAsking] = useState<string | null>(null)
-  const [sort, setSort] = useState<PullRequestSort>(savedSort)
+  const [prefs, setPrefs] = useState<PullRequestListPrefs>(savedPrefs)
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const [contextRow, setContextRow] = useState<MergedPullRequestRow | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const open = useHostsPullRequests(false)
   const closed = useHostsPullRequests(true, state === 'closed')
@@ -181,6 +218,25 @@ export function PullRequestsPage() {
   const onHost = (id: string) =>
     id === ownHostId() ? t('On this computer') : t('On {0}', { '0': hostName(id) || t('another host') })
   const connected = (id: string) => hosts.some((host) => host.id === id && host.status === 'connected')
+
+  const updatePrefs = (patch: Partial<PullRequestListPrefs>) => {
+    setPrefs((current) => {
+      const next = { ...current, ...patch }
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+        localStorage.setItem(SORT_KEY, next.sort)
+      } catch {
+        // The choice still applies until the page closes.
+      }
+      return next
+    })
+  }
+  const toggleGroup = (key: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
 
   useEffect(() => {
     pendingRepo = null
@@ -252,19 +308,15 @@ export function PullRequestsPage() {
       ? (entry.service ?? 'github') === repoKey.slice(SERVICE.length)
       : pullRequestRepoKey(entry) === repoKey)
   const scoped = allRows.filter((row) => inScope(row) && matchesPullRequestRow(row, search))
-  const sorted = sortPullRequestRows(
-    scoped.filter((row) => (state === 'closed' ? row.pr.state !== 'open' : row.pr.state === 'open')),
-    sort,
-  )
-  const groups =
+  const stateRows = scoped.filter((row) =>
     state === 'closed'
-      ? []
-      : PULL_REQUEST_GROUPS.map((group) => ({
-          group,
-          rows: sorted.filter((row) => pullRequestGroupOf(row) === group),
-        })).filter((entry) => entry.rows.length > 0)
-  // The order the list draws them in, which the arrow keys follow.
-  const rows = state === 'closed' ? sorted : groups.flatMap((entry) => entry.rows)
+      ? row.pr.state !== 'open'
+      : row.pr.state === 'open' && inPullRequestFilter(row, openFilter) && (!prefs.hideDrafts || !row.pr.draft),
+  )
+  const sorted = sortPullRequestRows(stateRows, prefs.sort)
+  const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed')
+  // Visible rows in the order drawn, which the arrow keys follow (collapsed groups are skipped).
+  const rows = groups.flatMap((entry) => (entry.kind !== 'all' && collapsed.has(entry.key) ? [] : entry.rows))
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
   const reachable = repositories.filter((repo) => repo.availability === 'ready' && !repo.error)
   const loading = lists.some(({ query }) => query.isLoading)
@@ -273,15 +325,22 @@ export function PullRequestsPage() {
   // A host that is offline or could not answer has a notice above the list; the other hosts' pull requests still show.
   const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
   const updatedAt = Math.max(0, ...lists.map(({ query }) => query.dataUpdatedAt))
-  const openCount = open.reduce(
-    (total, { query }) =>
-      total +
-      (query.data ?? []).reduce(
-        (count, repo) => count + repo.pullRequests.filter((pr) => pr.state === 'open').length,
-        0,
-      ),
-    0,
-  )
+  const openMerged = mergedPullRequestRows(
+    open.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })),
+    preferred,
+  ).filter((row) => row.pr.state === 'open')
+  const openCount = openMerged.length
+  const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
+  const needsYouInScope = scoped.filter((row) => row.pr.state === 'open' && pullRequestNeedsYou(row)).length
+  const customized = isCustomizedPullRequestListPrefs(prefs)
+  const hasFilters =
+    !!search.trim() || repoKey !== ALL || (state === 'open' && (openFilter !== 'open' || prefs.hideDrafts))
+  const clearFilters = () => {
+    setSearch('')
+    setRepoKey(ALL)
+    setOpenFilter('open')
+    if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
+  }
 
   const refresh = async () => {
     setRefreshing(true)
@@ -291,6 +350,8 @@ export function PullRequestsPage() {
       setRefreshing(false)
     }
   }
+  const latestRefresh = useRef(refresh)
+  latestRefresh.current = refresh
 
   /** Opens the thread working on a pull request, on the host it is on; false when no thread works on it. */
   const openThread = (entry: MergedPullRequestRow) => {
@@ -299,6 +360,54 @@ export function PullRequestsPage() {
     select(entry.host, { kind: 'task', taskId: thread.taskId })
     return true
   }
+
+  const services = [...new Set(repositories.map((repo) => repo.service ?? 'github'))]
+  // One option per repository, however many hosts have it.
+  const uniqueRepos = [...new Map(repositories.map((repo) => [pullRequestRepoKey(repo), repo])).values()]
+
+  const contextItems: MenuEntry[] = contextRow
+    ? [
+        ...(contextRow.threads.length
+          ? [
+              {
+                key: 'thread',
+                label: t('Open thread'),
+                title: contextRow.threads.at(-1)!.title,
+                onSelect: () => {
+                  openThread(contextRow)
+                },
+              },
+            ]
+          : []),
+        {
+          key: 'open-external',
+          label: t('Open on {0}', { '0': FORGE_NAMES[contextRow.service] }),
+          onSelect: () => {
+            void ramu.invoke('app.openExternal', contextRow.pr.url).catch(() => {})
+          },
+        },
+        {
+          key: 'copy-link',
+          label: t('Copy link'),
+          onSelect: () => {
+            void copyText(contextRow.pr.url)
+          },
+        },
+        ...(uniqueRepos.length > 1 && repoKey !== pullRequestRepoKey(contextRow)
+          ? [
+              {
+                key: 'filter-repo',
+                label: t('Filter to {0}', { '0': repoLabel(contextRow) }),
+                onSelect: () => {
+                  setRepoKey(pullRequestRepoKey(contextRow))
+                  setSelected(null)
+                },
+              },
+            ]
+          : []),
+      ]
+    : []
+  const rowContext = useContextMenu(t('Pull request actions'), contextItems)
 
   const row = (entry: MergedPullRequestRow) => {
     const { pr } = entry
@@ -324,7 +433,13 @@ export function PullRequestsPage() {
       <Row
         key={pr.url}
         data-pr-url={pr.url}
-        tooltip={[pr.title, pr.author, thread ? t('In {0}', { '0': thread.title }) : '', pr.labels?.join(', ') ?? '']
+        tooltip={[
+          pr.title,
+          pr.author,
+          waiting ?? '',
+          thread ? t('In {0}', { '0': thread.title }) : '',
+          pr.labels?.join(', ') ?? '',
+        ]
           .filter(Boolean)
           .join(' · ')}
         lead={<PullRequestIcon pr={pr} size={15} />}
@@ -333,12 +448,15 @@ export function PullRequestsPage() {
         reason={
           <span className="flex min-w-0 items-center gap-1.5">
             <BrandIcon brand={forgeBrand(entry.service)} size={12} className="flex-none" />
-            <span
-              className="min-w-0 truncate text-(--text-3)"
-              title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
-            >
+            <span className="flex-none text-(--text-3)" title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}>
               {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
+            {prefs.showAuthor && pr.author && (
+              <span className="inline-flex flex-none items-center gap-1.5 text-(--text-3)">
+                <span aria-hidden="true">·</span>
+                <span>{pr.author}</span>
+              </span>
+            )}
             {/* Open review threads beside where it lives, as one more fact about it, not a column of their own. */}
             {!!pr.openThreads && (
               <span
@@ -350,26 +468,43 @@ export function PullRequestsPage() {
                 {pr.openThreads}
               </span>
             )}
+            {thread && (
+              <span
+                className="inline-flex flex-none items-center gap-1 text-(--text-3)"
+                title={t('In {0}', { '0': thread.title })}
+                aria-label={t('Linked thread')}
+              >
+                <span aria-hidden="true">·</span>
+                <MessagesSquare size={11} className="ml-0.5" aria-hidden="true" />
+              </span>
+            )}
+            {waiting && !selected && (
+              <span className="min-w-0 truncate text-(--text-3)" title={waiting}>
+                · {waiting}
+              </span>
+            )}
           </span>
         }
         aside={
           <>
-            {/* Its size, in a column of its own so a list of them scans down one column. */}
-            <span
-              className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
-              title={
-                pr.additions !== undefined && pr.deletions !== undefined
-                  ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
-                  : undefined
-              }
-            >
-              {pr.additions !== undefined && pr.deletions !== undefined && (
-                <>
-                  <span className="text-ok">+{lineCount(pr.additions)}</span>{' '}
-                  <span className="text-bad">−{lineCount(pr.deletions)}</span>
-                </>
-              )}
-            </span>
+            {prefs.showDiffSize && (
+              /* Its size, in a column of its own so a list of them scans down one column. */
+              <span
+                className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
+                title={
+                  pr.additions !== undefined && pr.deletions !== undefined
+                    ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
+                    : undefined
+                }
+              >
+                {pr.additions !== undefined && pr.deletions !== undefined && (
+                  <>
+                    <span className="text-ok">+{lineCount(pr.additions)}</span>{' '}
+                    <span className="text-bad">−{lineCount(pr.deletions)}</span>
+                  </>
+                )}
+              </span>
+            )}
             <span
               className="inline-flex w-3.5 justify-center"
               title={
@@ -402,6 +537,10 @@ export function PullRequestsPage() {
           setAsking(null)
           setSelected(entry)
         }}
+        onContextMenu={(event) => {
+          setContextRow(entry)
+          rowContext.onContextMenu(event)
+        }}
       />
     )
   }
@@ -425,14 +564,19 @@ export function PullRequestsPage() {
     setSelected(next)
     listRef.current?.querySelector<HTMLElement>(`[data-pr-url="${CSS.escape(next.pr.url)}"]`)?.focus()
   }
-  // `/` searches from anywhere on the page, as the hint at the list's foot says.
+  // `/` searches and `r` refreshes from anywhere on the page when focus is not typing.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const node = root.current
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
       if (!node?.isConnected || !node.getClientRects().length || typing(event.target)) return
-      event.preventDefault()
-      searchRef.current?.querySelector('input')?.focus()
+      if (event.key === '/') {
+        event.preventDefault()
+        searchRef.current?.querySelector('input')?.focus()
+      } else if (event.key === 'r') {
+        event.preventDefault()
+        void latestRefresh.current()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -446,9 +590,6 @@ export function PullRequestsPage() {
       ?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }, [selectedUrl])
 
-  const services = [...new Set(repositories.map((repo) => repo.service ?? 'github'))]
-  // One option per repository, however many hosts have it.
-  const uniqueRepos = [...new Map(repositories.map((repo) => [pullRequestRepoKey(repo), repo])).values()]
   const repoOptions = [
     { value: ALL, label: t('All repositories') },
     // With more than one service, each can be chosen whole, and each repository says which it is on.
@@ -473,8 +614,8 @@ export function PullRequestsPage() {
         <EmptyTitle>
           {!reachable.length && !attention.length
             ? t('No repositories with a hosting service')
-            : search
-              ? t('No pull requests match')
+            : hasFilters
+              ? t('No pull requests match these filters')
               : state === 'closed'
                 ? t('No merged or closed pull requests')
                 : t('No open pull requests')}
@@ -485,11 +626,19 @@ export function PullRequestsPage() {
             : t('Try another repository or search.')}
         </EmptyDescription>
       </EmptyHeader>
+      {hasFilters && (
+        <EmptyContent>
+          <Button variant="secondary" size="sm" onClick={clearFilters}>
+            {t('Clear filters')}
+          </Button>
+        </EmptyContent>
+      )}
     </Empty>
   )
 
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {rowContext.menu}
       <PageHeader
         title={
           <>
@@ -508,7 +657,12 @@ export function PullRequestsPage() {
               setSelected(null)
             }}
             tabs={[
-              { value: 'open', label: t('Open'), count: openCount },
+              {
+                value: 'open',
+                label: t('Open'),
+                badge: needsYouCount || undefined,
+                count: needsYouCount ? openCount - needsYouCount : openCount,
+              },
               { value: 'closed', label: t('Merged and closed') },
             ]}
           />
@@ -524,7 +678,7 @@ export function PullRequestsPage() {
               variant="ghost"
               size="icon-sm"
               aria-label={t('Refresh pull requests')}
-              title={t('Refresh')}
+              title={`${t('Refresh')} (r)`}
               disabled={refreshing}
               onClick={() => void refresh()}
             >
@@ -551,38 +705,82 @@ export function PullRequestsPage() {
                     label={t('Search pull requests')}
                     placeholder={t('Search title, author, branch or repository')}
                     size="sm"
+                    shortcut="/"
                   />
                 </div>
-                {uniqueRepos.length > 1 && (
-                  <Combobox
-                    bare
-                    label={t('Repository')}
-                    searchPlaceholder={t('Search repositories')}
-                    value={repoKey}
-                    options={repoOptions}
-                    className={cn(CHIP_CLASS, 'max-w-44')}
-                    onChange={(value) => {
-                      setRepoKey(value)
-                      setSelected(null)
-                    }}
-                  />
+                {state === 'open' && (
+                  <div className="flex flex-none items-center">
+                    <ChipMenu
+                      label={t('Filter')}
+                      value={openFilter}
+                      className={cn(openFilter !== 'open' && CHOSEN)}
+                      options={PULL_REQUEST_OPEN_FILTERS.map((entry) => ({
+                        value: entry,
+                        label:
+                          entry === 'needs-you' && needsYouInScope > 0
+                            ? `${t(PULL_REQUEST_FILTER_LABEL[entry])} (${needsYouInScope})`
+                            : t(PULL_REQUEST_FILTER_LABEL[entry]),
+                      }))}
+                      onChange={(value) => {
+                        setOpenFilter(value as PullRequestOpenFilter)
+                        setSelected(null)
+                      }}
+                    />
+                    {openFilter !== 'open' && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="-ml-1 flex-none text-muted-foreground"
+                        aria-label={t('Clear {0} filter', { '0': t('Filter') })}
+                        title={t('Clear {0} filter', { '0': t('Filter') })}
+                        onClick={() => {
+                          setOpenFilter('open')
+                          setSelected(null)
+                        }}
+                      >
+                        <X size={12} />
+                      </Button>
+                    )}
+                  </div>
                 )}
-                <ChipMenu
-                  label={t('Sort')}
-                  value={sort}
-                  options={[
-                    { value: 'updated', label: t('Recently updated') },
-                    { value: 'readiness', label: t('Closest to merging') },
-                  ]}
-                  onChange={(value) => {
-                    const next = value === 'readiness' ? 'readiness' : 'updated'
-                    setSort(next)
-                    try {
-                      localStorage.setItem(SORT_KEY, next)
-                    } catch {
-                      // The choice still applies until the page closes.
-                    }
-                  }}
+                {uniqueRepos.length > 1 && (
+                  <div className="flex flex-none items-center">
+                    <Combobox
+                      bare
+                      label={t('Repository')}
+                      searchPlaceholder={t('Search repositories')}
+                      value={repoKey}
+                      options={repoOptions}
+                      className={cn(CHIP_CLASS, selected ? 'max-w-32' : 'max-w-44', repoKey !== ALL && CHOSEN)}
+                      onChange={(value) => {
+                        setRepoKey(value)
+                        setSelected(null)
+                      }}
+                    />
+                    {repoKey !== ALL && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="-ml-1 flex-none text-muted-foreground"
+                        aria-label={t('Clear repository filter')}
+                        title={t('Clear repository filter')}
+                        onClick={() => {
+                          setRepoKey(ALL)
+                          setSelected(null)
+                        }}
+                      >
+                        <X size={12} />
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <CustomizePullRequests
+                  prefs={prefs}
+                  showHideDrafts={state === 'open'}
+                  compact={!!selected}
+                  customized={customized}
+                  onChange={updatePrefs}
+                  onReset={() => updatePrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)}
                 />
               </div>
             )}
@@ -602,23 +800,36 @@ export function PullRequestsPage() {
                 />
               </div>
               {loading && !rows.length && <ContentSkeleton />}
-              {state === 'closed' ? (
-                <div className="flex flex-col pt-2">{rows.map(row)}</div>
-              ) : (
-                groups.map(({ group, rows: grouped }) => {
-                  const Icon = GROUP_ICONS[group]
+              {groups.map((entry) => {
+                if (entry.kind === 'all') {
                   return (
-                    <section key={group} aria-label={t(PULL_REQUEST_GROUP_LABEL[group])} className="flex flex-col">
-                      <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
-                        <Icon size={13} className="text-(--text-3)" aria-hidden="true" />
-                        {t(PULL_REQUEST_GROUP_LABEL[group])}
-                        <span className="font-normal text-(--text-3) tabular-nums">{grouped.length}</span>
-                      </h2>
-                      {grouped.map(row)}
-                    </section>
+                    <div key={entry.key} className="flex flex-col pt-2">
+                      {entry.rows.map(row)}
+                    </div>
                   )
-                })
-              )}
+                }
+                const Icon = entry.kind === 'repo' ? FolderGit2 : GROUP_ICONS[entry.kind]
+                const label = entry.kind === 'repo' ? entry.label : t(entry.label)
+                const isOpen = !collapsed.has(entry.key)
+                const sectionId = `pr-group-${entry.key}`
+                return (
+                  <section key={entry.key} aria-label={label} className="flex flex-col">
+                    <SectionHead
+                      title={label}
+                      icon={Icon}
+                      count={entry.rows.length}
+                      open={isOpen}
+                      onToggle={() => toggleGroup(entry.key)}
+                      controls={sectionId}
+                    />
+                    {isOpen && (
+                      <div id={sectionId} className="flex flex-col">
+                        {entry.rows.map(row)}
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
               {empty}
             </div>
           </>
@@ -661,6 +872,112 @@ export function PullRequestsPage() {
         }
       />
     </div>
+  )
+}
+
+/** List order, grouping, draft filter and row display choices in one popover, saved on this device. */
+function CustomizePullRequests({
+  prefs,
+  showHideDrafts,
+  compact,
+  customized,
+  onChange,
+  onReset,
+}: {
+  prefs: PullRequestListPrefs
+  showHideDrafts: boolean
+  /** Narrow list beside an open detail pane: icon-only chip so Search keeps room. */
+  compact: boolean
+  customized: boolean
+  onChange: (patch: Partial<PullRequestListPrefs>) => void
+  onReset: () => void
+}) {
+  const option = <T extends string>(value: T, current: T, label: string, onPick: (next: T) => void) => (
+    <Button
+      key={value}
+      variant="ghost"
+      size="xs"
+      role="radio"
+      aria-checked={current === value}
+      className={cn('h-7 justify-between px-2 font-normal', current === value && 'bg-accent text-foreground')}
+      onClick={() => onPick(value)}
+    >
+      <span>{label}</span>
+      {current === value && <Check size={12} className="flex-none text-foreground" aria-hidden="true" />}
+    </Button>
+  )
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t('Customize list')}
+            title={t('Customize list')}
+            className={cn(CHIP_CLASS, compact && 'px-2', customized && CHOSEN)}
+          >
+            <SlidersHorizontal size={12} aria-hidden="true" />
+            {!compact && <span>{t('Customize')}</span>}
+          </Button>
+        }
+      />
+      <PopoverContent align="end" sideOffset={6} className="w-60 gap-3 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-control font-semibold text-foreground">{t('Customize')}</span>
+          {customized && (
+            <Button variant="ghost" size="xs" className="h-6 px-1.5 text-caption" onClick={onReset}>
+              {t('Reset')}
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('Sort')}>
+          <span className="px-2 text-caption font-medium text-(--text-3)">{t('Sort')}</span>
+          {PULL_REQUEST_SORTS.map((value) =>
+            option<PullRequestSort>(value, prefs.sort, t(PULL_REQUEST_SORT_LABEL[value]), (sort) => onChange({ sort })),
+          )}
+        </div>
+        <div
+          className="flex flex-col gap-1 border-t border-(--line) pt-2.5"
+          role="radiogroup"
+          aria-label={t('Group by')}
+        >
+          <span className="px-2 text-caption font-medium text-(--text-3)">{t('Group by')}</span>
+          {PULL_REQUEST_GROUPINGS.map((value) =>
+            option<PullRequestGrouping>(value, prefs.grouping, t(PULL_REQUEST_GROUPING_LABEL[value]), (grouping) =>
+              onChange({ grouping }),
+            ),
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5 border-t border-(--line) pt-2.5">
+          <span className="px-1 text-caption font-medium text-(--text-3)">{t('Show on rows')}</span>
+          {showHideDrafts && (
+            <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+              <Checkbox
+                checked={prefs.hideDrafts}
+                onCheckedChange={(checked) => onChange({ hideDrafts: checked === true })}
+              />
+              {t('Hide drafts')}
+            </label>
+          )}
+          <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+            <Checkbox
+              checked={prefs.showAuthor}
+              onCheckedChange={(checked) => onChange({ showAuthor: checked === true })}
+            />
+            {t('Author')}
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+            <Checkbox
+              checked={prefs.showDiffSize}
+              onCheckedChange={(checked) => onChange({ showDiffSize: checked === true })}
+            />
+            {t('Diff size')}
+          </label>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 

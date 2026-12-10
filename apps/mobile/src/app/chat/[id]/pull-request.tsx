@@ -13,6 +13,7 @@ import { ReferenceContext, type ReferenceActions } from '../../../components/Mar
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Bot,
+  CheckCheck,
   CircleAlert,
   CircleCheck,
   Copy,
@@ -29,7 +30,6 @@ import {
   PencilLine,
   RefreshCcw,
   RotateCcw,
-  Send,
   Share as ShareIcon,
   SquareArrowOutUpRight,
   Tag,
@@ -486,8 +486,14 @@ export default function PullRequestScreen() {
   const step = pr && stage ? readinessStep(pullRequestNextStep(pr, stage, mine), !!outside) : 'none'
   const mergeOffer = pr ? pullRequestMergeOffer(pr, supportsPullRequest(service, 'auto-merge')) : 'none'
   const mergeTitle = mergeOffer === 'when-ready' ? say('Merge when ready…') : say('Merge…')
-  // Reviewing happens on the Files changed tab, on an open pull request whose service takes line comments.
-  const canReview = !!pr && open && canWrite && supportsPullRequest(service, 'line-comment')
+  // Submitting a review works from any tab on an open writable pull request; line comments need a service that takes them.
+  const canFinishReview = !!pr && open && canWrite
+  const canReview = canFinishReview && supportsPullRequest(service, 'line-comment')
+  const openFinishReview = () => {
+    setReviewError(null)
+    setFinishing(true)
+  }
+  const finishReviewLabel = pending.length ? say('Finish review · {0}', { 0: pending.length }) : say('Finish review')
 
   const submitReview = async (verdict: ReviewVerdict, body: string) => {
     if (!canWrite) return
@@ -715,34 +721,44 @@ export default function PullRequestScreen() {
     [],
   )
 
-  // The bar's one prominent action: finishing the review being written, the next step, cloning a repository no project
-  // holds, then merging or reopening.
+  // The bar's one prominent action: finishing the review (on Files changed, when line comments wait, or when no other
+  // step is ahead of it), the next step, cloning a repository no project holds, then merging or reopening.
   const stepAction = READINESS_ACTION[step]
+  const finishPrimary: PullRequestBarAction = {
+    key: 'finish-review',
+    icon: CheckCheck,
+    title: finishReviewLabel,
+    onPress: openFinishReview,
+  }
   const primary: PullRequestBarAction | null = !pr
     ? null
-    : tab === 'files' && canReview
-      ? {
-          key: 'finish-review',
-          icon: Send,
-          title: pending.length ? say('Finish review · {0}', { 0: pending.length }) : say('Finish review'),
-          onPress: () => {
-            setReviewError(null)
-            setFinishing(true)
-          },
-        }
+    : canFinishReview && (tab === 'files' || pending.length > 0)
+      ? finishPrimary
       : open && canWrite && stepAction
         ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
         : open && canWrite && outside
           ? { key: 'clone', icon: FolderGit2, title: say('Clone as project'), onPress: cloneAsProject }
           : open && canWrite && mergeOffer !== 'none'
             ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
-            : pr.state === 'closed' && canWrite
-              ? { key: 'reopen', icon: RotateCcw, title: say('Reopen'), onPress: () => void act({ kind: 'reopen' }) }
-              : null
+            : canFinishReview
+              ? finishPrimary
+              : pr.state === 'closed' && canWrite
+                ? { key: 'reopen', icon: RotateCcw, title: say('Reopen'), onPress: () => void act({ kind: 'reopen' }) }
+                : null
   // Everything the bar's button is not, so nothing the desktop offers is out of reach; links work offline too.
   const stateEntries: (MenuEntry | null)[] =
     pr && open && canWrite
       ? [
+          primary?.key !== 'finish-review'
+            ? {
+                key: 'finish-review',
+                label: finishReviewLabel,
+                icon: CheckCheck,
+                symbol: 'checkmark.bubble',
+                section: 'state',
+                run: openFinishReview,
+              }
+            : null,
           primary?.key !== 'merge' && mergeOffer !== 'none'
             ? {
                 key: 'merge',
@@ -1336,6 +1352,16 @@ export default function PullRequestScreen() {
           primary={primary}
           shortcut={
             thread ? { icon: MessagesSquare, label: say('Open thread'), onPress: () => openTask(thread.taskId) } : null
+          }
+          trailingShortcut={
+            canFinishReview && primary?.key !== 'finish-review'
+              ? {
+                  icon: CheckCheck,
+                  label: finishReviewLabel,
+                  count: pending.length || undefined,
+                  onPress: openFinishReview,
+                }
+              : null
           }
           note={
             !online
