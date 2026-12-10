@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrivalAnimation, backHistory, goBackOrHome } from '../src/runtime/navigation.ts'
+import { arrivalAnimation, backHistory, goBackOrHome, routeTitle } from '../src/runtime/navigation.ts'
 
 test('back returns to the previous screen when navigation history exists', () => {
   const actions = []
@@ -53,4 +53,19 @@ test('a thread started from New thread opens in its place, while every other way
   assert.equal(arrivalAnimation(undefined), 'default')
   // A link with an unknown value is an ordinary visit.
   assert.equal(arrivalAnimation('later'), 'default')
+})
+
+test('the home screen is named in the held-back menu by the tab it shows', () => {
+  const titles = new Map([
+    ['work-key', 'Threads'],
+    ['more-key', 'More'],
+  ])
+  const tabs = (index) => ({
+    key: 'tabs-key',
+    state: { index, routes: [{ key: 'work-key' }, { key: 'needs-key' }, { key: 'more-key' }] },
+  })
+  assert.equal(routeTitle(tabs(0), titles), 'Threads')
+  assert.equal(routeTitle(tabs(2), titles), 'More')
+  // A tab whose header has not drawn yet leaves the name empty rather than naming another tab.
+  assert.equal(routeTitle(tabs(1), titles), '')
 })

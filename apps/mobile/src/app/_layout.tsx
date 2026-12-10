@@ -23,7 +23,7 @@ import {
 } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
-import { arrivalAnimation } from '../runtime/navigation'
+import { arrivalAnimation, routeTitle } from '../runtime/navigation'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardMotion } from '../components/Keyboard'
@@ -136,7 +136,7 @@ function Navigator() {
             contentStyle: { backgroundColor: c.stage },
           }}
         >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={({ route }) => ({ headerShown: false, title: routeTitle(route) })} />
           <Stack.Screen name="activity" />
           <Stack.Screen name="explorer" />
           <Stack.Screen name="file" />

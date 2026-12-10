@@ -19,6 +19,13 @@ function shownTitle(route: NavigationRoute, titles: ReadonlyMap<string, string>)
 }
 
 /**
+ * The title iOS gives a root screen in the held-back menu. The tabs have no bar of their own, so they are named by the
+ * tab showing, as its header wrote it.
+ */
+export const routeTitle = (route: NavigationRoute, titles: ReadonlyMap<string, string> = screenTitles) =>
+  shownTitle(route, titles) ?? ''
+
+/**
  * The screens Back can return to in one step, nearest first, as the iOS back button's long-press menu lists them.
  * `count` is how many screens to close to reach each one; screens with no title are left out of the list only.
  */
