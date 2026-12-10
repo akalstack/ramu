@@ -923,6 +923,12 @@ const agents = new AgentService(
         const session = agents.get(sessionId)
         if (!session.parentId) sweepDaemonsLater(session.taskId, event.state)
       } catch {}
+    if (event.kind === 'state')
+      queueMicrotask(() => {
+        try {
+          threads.stateChanged()
+        } catch {}
+      })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
     // the thread service exists.
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state))
@@ -3150,6 +3156,9 @@ async function performInvoke(
       value = await threads.startForTerminal(terminalThreadRequest.parse(args?.[0]))
     else if (method === 'terminalThreads.status')
       value = threads.statusForTerminal(z.string().max(100).nullish().parse(args?.[0]))
+    // Answers when the thread settles, or within a minute so the call never meets the socket's own time limit.
+    else if (method === 'terminalThreads.wait')
+      value = await threads.waitForTerminal(z.string().min(1).max(100).parse(args?.[0]), 60_000)
     else if (method === 'terminalThreads.message') {
       const [taskId, text] = z.tuple([z.string().min(1).max(100), z.string().min(1).max(20_000)]).parse(args)
       value = await threads.messageForTerminal(taskId, text)

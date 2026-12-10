@@ -1122,6 +1122,19 @@ describe('thread_start', () => {
     expect(sessions.get('older')!.settings.access).toBe('edits')
   })
 
+  it("answers a terminal waiting on a thread as soon as the thread's turn ends", async () => {
+    const { taskId } = await service.startForTerminal({ prompt: 'Fix the failing date test', project: 'api' })
+    const waited = service.waitForTerminal(taskId, 60_000)
+    let answered = false
+    void waited.then(() => (answered = true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(answered).toBe(false)
+    sessions.get('started-1')!.state = 'idle'
+    service.stateChanged()
+    // Well inside the few seconds each wait is otherwise bounded by.
+    expect((await waited)[0]).toMatchObject({ threadId: taskId, state: 'completed' })
+  })
+
   it('continues on the model and access the person picked there with their attachments, and checks the pick again', async () => {
     const start = (settings: AgentSettings, attachments?: string[]) =>
       service.continueHere({

@@ -181,14 +181,23 @@ function isNotRunning(error: unknown): boolean {
 
 /** Calls the running server; a server that is not running, or an error it returns, ends the command with its message. */
 export function invoke<M extends string>(method: M, args: unknown[] = []): Promise<RuntimeResult<M>> {
-  return runtimeInvoke(config().socketPath, method, args).catch((error: unknown) =>
-    fail(isNotRunning(error) ? notRunningMessage() : error instanceof Error ? error.message : String(error)),
-  )
+  return runtimeInvoke(config().socketPath, method, args).catch(failed)
 }
+
+const failed = (error: unknown): never =>
+  fail(isNotRunning(error) ? notRunningMessage() : error instanceof Error ? error.message : String(error))
 
 /** The same call for a method whose result type the caller names. */
 export function call<T>(method: string, args: unknown[] = []): Promise<T> {
   return invoke(method, args) as Promise<T>
+}
+
+/** The same call, or null from a running server older than the method. */
+export function callIfKnown<T>(method: string, args: unknown[] = []): Promise<T | null> {
+  return runtimeInvoke(config().socketPath, method, args).then(
+    (value) => value as T,
+    (error: unknown) => (/Unknown method/.test(String(error)) ? null : failed(error)),
+  )
 }
 
 /** Calls the running server, or gives null when it is not running or refuses, for commands that also work offline. */

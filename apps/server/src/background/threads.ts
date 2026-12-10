@@ -79,6 +79,7 @@ import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
+import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
@@ -3427,6 +3428,26 @@ With continue (the default), a thread with no project moves into this project wh
     return rows
       .filter((row) => !taskId || row.target_task_id === taskId)
       .map((row) => this.status(row.target_task_id, 'started'))
+  }
+
+  private readonly stateWaits = new StateWaits()
+
+  /** An agent's state changed somewhere on this host: a terminal waiting on a thread looks at it again. */
+  stateChanged(): void {
+    this.stateWaits.changed()
+  }
+
+  /** The thread's status once it settles, or as it stands after `ms`; the terminal asks again while it still works. */
+  async waitForTerminal(taskId: string, ms: number) {
+    const deadline = Date.now() + ms
+    let rows = this.statusForTerminal(taskId)
+    // A thread can settle without a state change of its own (a goal's hold ends, a helper finishes), so each wait is
+    // also bounded by a few seconds.
+    while (rows[0] && !settledForTerminal(rows[0].state) && Date.now() < deadline) {
+      await this.stateWaits.next(Math.min(10_000, deadline - Date.now()))
+      rows = this.statusForTerminal(taskId)
+    }
+    return rows
   }
 
   async messageForTerminal(taskId: string, text: string): Promise<{ sent: true }> {
