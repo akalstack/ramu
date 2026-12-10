@@ -30,13 +30,21 @@ export class ClaudeUsageReader {
     void query
       .usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?.({ skipBehaviors: true })
       .then((response) => {
-        const env = providerEnvironment('claude-code', this.host.providerBinaries(), account)
-        const readings = claudeUsageReadings(response as ClaudeUsageResponse, Date.now(), claudeAccount(env).tier).map(
+        const readings = claudeUsageReadings(response as ClaudeUsageResponse, Date.now(), this.tier(account)).map(
           (reading) => (account === 'default' ? reading : { ...reading, accountId: account }),
         )
         if (readings.length) this.host.usage()?.update(readings)
       })
       .catch(() => {})
+  }
+
+  /** The login's rate limit tier, which tells Max from Ultra; unknown when its config cannot be read. */
+  private tier(account: string): string | undefined {
+    try {
+      return claudeAccount(providerEnvironment('claude-code', this.host.providerBinaries(), account)).tier
+    } catch {
+      return undefined
+    }
   }
 
   /** One Claude login's plan usage, read with a throwaway process. */
@@ -60,7 +68,7 @@ export class ClaudeUsageReader {
         20_000,
         'timed out',
       )
-      return claudeUsageReadings(response as ClaudeUsageResponse, Date.now(), claudeAccount(env).tier)
+      return claudeUsageReadings(response as ClaudeUsageResponse, Date.now(), this.tier(account))
     } finally {
       input.close()
       query.close?.()

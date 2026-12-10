@@ -1392,6 +1392,10 @@ export async function githubRest<T>(cwd: string, method: string, path: string, b
   const direct = await directAccess(cwd)
   if (direct)
     return apiRequest<T>(direct, path, { method, ...(body === undefined ? {} : { body }) }).catch(directFailure)
+  const fast = await withCliToken(cwd, method !== 'GET', (access) =>
+    apiRequest<T>(access, path, { method, ...(body === undefined ? {} : { body }) }),
+  )
+  if (fast) return fast.value
   if (body === undefined) {
     const out = await gh(cwd, ['api', path.slice(1), '--method', method])
     return (out.trim() ? JSON.parse(out) : null) as T
@@ -1400,6 +1404,33 @@ export async function githubRest<T>(cwd: string, method: string, path: string, b
     const out = await gh(cwd, ['api', path.slice(1), '--method', method, '--input', file])
     return (out.trim() ? JSON.parse(out) : null) as T
   })
+}
+
+/**
+ * A call made over HTTP with the token of the checkout's `gh` sign-in, instead of starting a `gh` process for it. Null
+ * when there is no such token, or GitHub refused the call: `gh` is then asked, so its sign-in and error messages stay
+ * what the person sees. A GraphQL error is the answer itself and reads as `gh`'s. A write that got no answer at all (a
+ * timeout, a dropped connection) is never sent again: it may have gone through.
+ */
+async function withCliToken<T>(
+  cwd: string,
+  write: boolean,
+  call: (access: ApiAccess) => Promise<T>,
+): Promise<{ value: T } | null> {
+  const access = await cliAccess(cwd).catch(() => null)
+  if (!access) return null
+  try {
+    return { value: await call(access) }
+  } catch (error) {
+    if (error instanceof GithubApiError) {
+      if (error.status === 200) throw new ForgeError(error.message, null)
+      // A token `gh` has since replaced is read again on the next call.
+      if (error.unauthorized) cliTokens.clear()
+      return null
+    }
+    if (write) throw error
+    return null
+  }
 }
 
 /** A request body for `gh` in a private temporary file, so its text never appears in a process's arguments. */
@@ -1418,6 +1449,10 @@ async function withBodyFile<T>(body: unknown, use: (file: string) => Promise<T>)
 export async function githubGraphql<T>(cwd: string, query: string, variables: Record<string, unknown>): Promise<T> {
   const direct = await directAccess(cwd)
   if (direct) return (await graphql<{ data: T }>(direct, query, variables).catch(directFailure)).data
+  const fast = await withCliToken(cwd, /^\s*mutation\b/.test(query), (access) =>
+    graphql<{ data: T }>(access, query, variables),
+  )
+  if (fast) return fast.value.data
   const result = await withBodyFile(
     { query, variables },
     async (file) =>
