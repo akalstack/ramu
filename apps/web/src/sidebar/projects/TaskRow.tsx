@@ -613,7 +613,7 @@ export function TaskRow({
           }}
         />
       ) : (
-        <FadeText className={className} text={task.title} />
+        <FadeText className={className} text={task.title} tooltip={false} />
       )}
       {!!earlierRuns && (
         <span

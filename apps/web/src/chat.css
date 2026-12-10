@@ -359,7 +359,8 @@
   padding: 0;
   color: var(--text);
   font-size: var(--font-chat);
-  font-weight: 600;
+  /* Questions often run to several sentences; semibold turns those into a wall, medium still sets them apart. */
+  font-weight: 500;
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-line;

@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import type { AgentScope, DiffContents, FileContext, SkillInfo } from '@ramu/shared/types'
 import { reviewImageType } from '@ramu/shared/review/reviewImages'
+import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import type { Workspace } from './workspace/workspace'
 import * as git from './workspace/git'
 import { readText, resolveEntryInRoot, resolveInRoot } from './workspace/files'
@@ -144,6 +145,12 @@ export async function withContext(
     diff?: FileContext['diff']
   }[] = []
   for (const file of context) {
+    // A file opened from a link outside the thread's repositories is named by its absolute path for the agent to read
+    // itself; its contents are never read here, so context cannot reach past the thread's folders.
+    if (file.repoId === HOST_FILES_REPO) {
+      files.push({ path: `/${file.path.replace(/^\/+/, '')}`, source: 'file outside the project', referenceOnly: true })
+      continue
+    }
     const binding = workspace.getBinding(taskId, file.repoId)
     if (binding.folderOnly && file.diff) throw new Error('Thread files do not have Git diffs')
     // Resolve every path even for a supplied unsaved buffer, so it cannot name an out-of-scope file.

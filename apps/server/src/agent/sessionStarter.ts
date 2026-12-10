@@ -1,4 +1,5 @@
 import { taskAccountId } from '../providers/providerBinaries'
+import { loadProjectSecurity } from './secretGuard'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
 import { randomUUID } from 'node:crypto'
 import {
@@ -115,6 +116,8 @@ export class SessionStarter {
     attachments: Attachment[],
     from?: MessageOrigin,
   ): Promise<AgentSessionInfo> {
+    // The agent's environment reads the project's policy; reading it here keeps Git off the service's thread.
+    await loadProjectSecurity(scope.cwd)
     if (this.host.workspaceBusy(scope.covers)) {
       const session = this.host.createSession(taskId, scope, settings, 'idle')
       this.host.updateQueue(
@@ -292,6 +295,8 @@ export class SessionStarter {
     await this.host.draining.get(id)
     // A new process for a thread: its provider or login may have been turned off since it last ran.
     await this.host.validateLaunch(s.settings)
+    // The agent's environment reads the project's policy; reading it here keeps Git off the service's thread.
+    await loadProjectSecurity(s.cwd)
     this.host.launch(id, text, s.providerSessionId, recordUser, attachments, from)
   }
 }

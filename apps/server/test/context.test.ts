@@ -40,6 +40,14 @@ it('validates scope and paths even when contents were supplied by the renderer',
     withContext(ws, 'task', 'Read it', [{ repoId: 'other', path: 'notes.md', source: 'mention' }]),
   ).rejects.toThrow('outside scope')
 })
+it('names a tab opened outside the project by its absolute path without reading it', async () => {
+  const result = await withContext(ws, 'task', 'Continue the plan', [
+    { repoId: 'host-files', path: 'Volumes/Drive/plans/plan.md', source: 'tab', content: 'Must not be sent' },
+  ])
+  expect(result).toContain('/Volumes/Drive/plans/plan.md')
+  expect(result).toContain('"referenceOnly":true')
+  expect(result).not.toContain('Must not be sent')
+})
 it('marks bounded context as truncated instead of silently pretending it is complete', async () => {
   const result = await withContext(ws, 'task', 'Summarize', [
     { repoId: 'repo', path: 'notes.md', source: 'tab', content: 'a'.repeat(70000) },

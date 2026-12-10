@@ -516,8 +516,9 @@ export function deliveryChoices(
         : {}),
     }),
     choice(recommended, false, {
-      label: t('{0}, only when I ask', { 0: t(FINISH_LINE_LABEL[recommended]) }),
-      description: t('The same, but Ramu ships only when you ask it to.'),
+      // Not using Deliver: nothing leaves a thread by itself. The finish line is kept for a Deliver pressed by hand.
+      label: t('Don’t deliver: I’ll handle finished work'),
+      description: t('Ramu never delivers on its own. A thread’s work stays on its branch until you press Deliver.'),
     }),
     ...groups.flatMap((group) =>
       group.lines
