@@ -1442,6 +1442,19 @@ export interface RamuMethods extends ArtifactMethods {
     context?: FileContext[],
     link?: { repoId: string; url: string; purpose: 'work' | 'review' },
   ): { task: Task }
+  /**
+   * Opens a pull request in a thread in one call: the thread already on it (`existing`), or a new worktree on its branch
+   * made at once whose agent catches up on it (`work`) or reviews it read-only (`review`). The description is read and
+   * the agent started on the host, as `thread.begin` does, so the screen that asked waits on nothing.
+   */
+  'thread.beginPullRequest'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    purpose: 'work' | 'review',
+    projectId: string,
+    settings?: AgentSettings,
+  ): { task: Task } | { existing: string }
   /** A thread `thread.begin` made whose agent has not started yet; null once it runs, or for any other thread. */
   'thread.pendingStart'(taskId: string): PendingThreadStart | null
   /** Tries a failed start again: sets the thread up where it needs it and starts its agent with the first message. */
@@ -2087,6 +2100,8 @@ export interface RamuMethods extends ArtifactMethods {
     repoId: string,
     url: string,
     purpose: 'work' | 'review',
+    /** Leave out the description, which takes a call to the service; `thread.beginPullRequest` reads it later. */
+    description?: boolean,
   ): import('./types').PullRequestHandoff
   /** Records that a new thread works on (or reviews) a pull request, after its first message started. */
   'forge.linkPullRequest'(taskId: string, repoId: string, url: string, purpose: 'work' | 'review'): void

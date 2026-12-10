@@ -25,6 +25,23 @@ export async function openPullRequestThread(
   },
 ): Promise<string> {
   const { computerId } = input
+  try {
+    // One call: the host makes the thread from what it already knows and reads the description while it sets up.
+    const began = await invoke(
+      computerId,
+      'thread.beginPullRequest',
+      input.taskId,
+      input.repoId,
+      input.url,
+      input.purpose,
+      input.projectId,
+      input.settings,
+    )
+    return 'existing' in began ? began.existing : began.task.id
+  } catch (error) {
+    // A host on an older Ramu does it in two calls.
+    if (!/\bUnknown method\b/.test(String(error))) throw error
+  }
   const handoff = await invoke(
     computerId,
     'forge.pullRequestHandoff',

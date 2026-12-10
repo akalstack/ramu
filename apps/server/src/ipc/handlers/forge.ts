@@ -789,12 +789,14 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'forge.pullRequestHandoff': {
-      args: z.tuple([id, id, prUrl, z.enum(['work', 'review'])]),
+      args: z.tuple([id, id, prUrl, z.enum(['work', 'review']), z.boolean().optional()]),
       run: async (
         taskId: string,
         repoId: string,
         url: string,
         purpose: 'work' | 'review',
+        /** Without it the prompt leaves out the description, which takes a call to the service. */
+        description = true,
       ): Promise<PullRequestHandoff> => {
         const cwd = gitCwdOf(taskId, repoId)
         const find = async (includeClosed: boolean) =>
@@ -820,7 +822,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           : fetchRef
             ? { repoId, branch: `pr/${pr.number}`, fetchRef }
             : null
-        const body = await forge.pullRequestBody(cwd, url).catch(() => '')
+        const body = description ? await forge.pullRequestBody(cwd, url).catch(() => '') : ''
         return {
           existing: existingId ? { taskId: existingId.id, title: existingId.title } : null,
           checkout,

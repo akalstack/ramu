@@ -1,6 +1,7 @@
 import type { AgentSettings } from '@ramu/shared/types'
 import type { RamuBridge } from '@ramu/shared/api'
 import { t } from '../i18n'
+import { isOlderServiceError } from '../lib/errors'
 import type { useWorkspace } from '../workspace/workspace'
 import { beginThread } from '../workspace/beginThread'
 
@@ -22,6 +23,28 @@ export async function openPullRequestThread(
     projectId?: string
   },
 ): Promise<string> {
+  const known = input.projectId ?? ws.projectOf(input.taskId)?.id
+  if (known) {
+    try {
+      // One call: the host makes the thread from what it already knows and reads the description while it sets up.
+      const began = await invoke(
+        'thread.beginPullRequest',
+        input.taskId,
+        input.repoId,
+        input.url,
+        input.purpose,
+        known,
+        input.settings,
+      )
+      const opened = 'existing' in began ? began.existing : began.task.id
+      if ('task' in began) ws.showTask(began.task)
+      ws.openTask(opened)
+      if ('task' in began) void ws.refresh().catch(() => {})
+      return opened
+    } catch (error) {
+      if (!isOlderServiceError(error)) throw error
+    }
+  }
   const handoff = await invoke('forge.pullRequestHandoff', input.taskId, input.repoId, input.url, input.purpose)
   if (handoff.existing) {
     ws.openTask(handoff.existing.taskId)

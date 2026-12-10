@@ -186,3 +186,76 @@ it('refuses a message the agent would refuse before making a thread', async () =
   await expect(t.methods['thread.begin']!.run(input('current'), undefined, 42)).rejects.toThrow()
   expect(t.calls).toEqual([])
 })
+
+it('opens a pull request in a thread at once and reads its description while the thread sets up', async () => {
+  const calls: string[] = []
+  let describe!: () => void
+  const described = new Promise<void>((resolve) => (describe = resolve))
+  const base: MethodTable = {
+    'tasks.create': {
+      args: z.tuple([
+        z.object({ projectId: z.string(), mode: z.enum(['current', 'worktree']) }).passthrough(),
+        z.unknown(),
+      ]),
+      run: (input: { checkout?: unknown }) => {
+        calls.push(`create:${JSON.stringify(input.checkout)}`)
+        return { id: 'task-2' }
+      },
+    },
+    'tasks.setup': { args: z.tuple([z.string()]), run: (taskId: string) => void calls.push(`setup:${taskId}`) },
+    'agent.start': {
+      args: z.tuple([z.string(), z.string(), z.unknown().optional(), z.unknown().optional(), z.unknown().optional()]),
+      run: (taskId: string, prompt: string) => {
+        calls.push(`start:${taskId}:${prompt}`)
+        return { id: 's' }
+      },
+    },
+    'forge.pullRequestHandoff': {
+      args: z.tuple([z.string(), z.string(), z.string(), z.string(), z.boolean().optional()]),
+      run: async (_task: string, _repo: string, _url: string, _purpose: string, description = true) => {
+        calls.push(`handoff:${description}`)
+        if (description) await described
+        return {
+          existing: null,
+          checkout: { repoId: 'r', branch: 'fix' },
+          title: 'Review #4: Fix',
+          prompt: description ? 'Review with body' : 'Review',
+        }
+      },
+    },
+    'forge.linkPullRequest': { args: z.tuple([]), run: () => void calls.push('link') },
+  }
+  const handlers = registerThreadStartHandlers(base)
+  const url = 'https://github.com/o/r/pull/4'
+  const began = await handlers['thread.beginPullRequest']!.run('t', 'r', url, 'review', 'p', {})
+  // The thread exists before the service is asked for the description.
+  expect(began).toEqual({ task: { id: 'task-2' } })
+  expect(calls).toEqual(['handoff:false', 'create:{"repoId":"r","branch":"fix"}', 'handoff:true'])
+  expect(await handlers['thread.pendingStart']!.run('task-2')).toMatchObject({ prompt: 'Review', state: 'setting-up' })
+  describe()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(calls.slice(3)).toEqual(['setup:task-2', 'start:task-2:Review with body', 'link'])
+})
+
+it('opens the thread already on a pull request instead of making another', async () => {
+  const base: MethodTable = {
+    'tasks.create': { args: z.tuple([]), run: () => expect.unreachable() },
+    'tasks.setup': { args: z.tuple([z.string()]), run: () => undefined },
+    'agent.start': {
+      args: z.tuple([z.string(), z.unknown(), z.unknown(), z.unknown(), z.unknown()]),
+      run: () => undefined,
+    },
+    'forge.pullRequestHandoff': {
+      args: z.tuple([z.string(), z.string(), z.string(), z.string(), z.boolean().optional()]),
+      run: () => ({ existing: { taskId: 'old', title: 'Fix' }, checkout: null, title: '', prompt: '' }),
+    },
+  }
+  const began = await registerThreadStartHandlers(base)['thread.beginPullRequest']!.run(
+    't',
+    'r',
+    'https://github.com/o/r/pull/4',
+    'work',
+    'p',
+  )
+  expect(began).toEqual({ existing: 'old' })
+})

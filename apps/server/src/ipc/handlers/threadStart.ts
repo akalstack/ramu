@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
-import type { PendingThreadStart } from '@ramu/shared/types'
+import type { PendingThreadStart, PullRequestHandoff } from '@ramu/shared/types'
 import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
@@ -18,6 +18,8 @@ interface Pending {
   error?: string
   at: number
   running?: Promise<void>
+  /** Completes the first message before the agent starts (a pull request's description, read from its service). */
+  prepare?: () => Promise<void>
 }
 
 /**
@@ -56,6 +58,12 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         entry.state = 'setting-up'
         entry.error = undefined
         changed()
+        if (entry.prepare) {
+          // Without the extra detail the first message still says what to do, so a service that does not answer holds
+          // nothing up.
+          await entry.prepare().catch(() => {})
+          entry.prepare = undefined
+        }
         if (setup) {
           const bindings = await part('tasks.setup').run(taskId)
           const failed = bindingsOf(bindings).find((binding) => binding.setupState === 'failed')
@@ -131,6 +139,43 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         const entry: Pending = { start, ...(link ? { link } : {}), state: 'setting-up', at: Date.now() }
         pending.set(task.id, entry)
         void finish(task.id, entry, input.mode === 'worktree' && !input.workspaceId)
+        return { task }
+      },
+    },
+    // A pull request opened in a thread: the thread already on it, or a new worktree on its branch made at once from
+    // what the host already knows. Its description is read while the thread sets up, so nothing waits on the screen
+    // that asked.
+    'thread.beginPullRequest': {
+      args: z.tuple([id, id, z.string().url().max(2000), z.enum(['work', 'review']), id, z.unknown().optional()]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+        purpose: 'work' | 'review',
+        projectId: string,
+        settings: unknown,
+      ): Promise<{ task: { id: string } } | { existing: string }> => {
+        const handoff = part('forge.pullRequestHandoff')
+        const read = async (description: boolean) =>
+          (await handoff.run(...handoff.args.parse([taskId, repoId, url, purpose, description]))) as PullRequestHandoff
+        const quick = await read(false)
+        if (quick.existing) return { existing: quick.existing.taskId }
+        if (!quick.checkout) throw new Error('This pull request comes from a fork that cannot be checked out here.')
+        const start: unknown[] = [quick.prompt, settings, [], []]
+        part('agent.start').args.parse(['task', ...start])
+        const input = { projectId, title: quick.title, mode: 'worktree' as const, checkout: quick.checkout }
+        const task = await create(input, undefined, start)
+        const entry: Pending = {
+          start,
+          link: { repoId, url, purpose },
+          state: 'setting-up',
+          at: Date.now(),
+          prepare: async () => {
+            start[0] = (await read(true)).prompt
+          },
+        }
+        pending.set(task.id, entry)
+        void finish(task.id, entry, true)
         return { task }
       },
     },
