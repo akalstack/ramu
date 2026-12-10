@@ -2232,7 +2232,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
               key={`terminal-${index}`}
               small
               icon={SquareTerminal}
-              label={terminalAttachmentLabel(item)}
+              label={terminalAttachmentLabel(item, say)}
               selected={open === index}
               maxLabelWidth={220}
               accessibilityHint={say('Shows the terminal output sent with this message')}

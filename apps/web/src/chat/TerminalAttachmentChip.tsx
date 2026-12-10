@@ -4,6 +4,7 @@ import { terminalAttachmentLabel, type TerminalAttachment } from '@ramu/shared/c
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
+import { copyText } from '../ipc'
 
 /**
  * Terminal output going out with a message, or that went out with one. A press shows the captured text, so the person
@@ -21,7 +22,7 @@ export function TerminalAttachmentChip({
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
-  const label = terminalAttachmentLabel(attachment)
+  const label = terminalAttachmentLabel(attachment, t)
   return (
     <span
       className={`inline-flex h-6 max-w-[280px] min-w-0 items-center rounded-(--radius-s) text-caption ${sent ? 'bg-raised text-muted-foreground' : 'bg-hover'} ${onRemove ? 'pr-0.5' : ''}`}
@@ -44,13 +45,13 @@ export function TerminalAttachmentChip({
         <PopoverContent align="start" sideOffset={6} className="w-[min(520px,calc(100vw-16px))] gap-2 p-3">
           <pre
             className="m-0 max-h-72 overflow-auto rounded-(--radius-s) bg-hover p-2.5 font-mono text-caption whitespace-pre text-muted-foreground"
-            aria-label={t('Captured terminal output')}
+            aria-label={t('What the agent reads')}
             tabIndex={0}
           >
             {attachment.text}
           </pre>
           <div className="flex flex-wrap items-center justify-end gap-1">
-            <Button size="sm" variant="ghost" onClick={() => void navigator.clipboard.writeText(attachment.text)}>
+            <Button size="sm" variant="ghost" onClick={() => void copyText(attachment.text)}>
               {t('Copy')}
             </Button>
             {onRemove && (

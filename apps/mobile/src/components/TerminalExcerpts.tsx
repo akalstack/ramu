@@ -27,7 +27,7 @@ export function TerminalExcerpts({ draftKey }: { draftKey: string }) {
           key={item.id}
           small
           icon={SquareTerminal}
-          label={terminalAttachmentLabel(item)}
+          label={terminalAttachmentLabel(item, say)}
           maxLabelWidth={200}
           accessibilityHint={say('Shows the output and lets you remove it from this message')}
           onPress={() => {
@@ -36,7 +36,11 @@ export function TerminalExcerpts({ draftKey }: { draftKey: string }) {
           }}
         />
       ))}
-      <Sheet open={!!open} onClose={() => setOpenId(null)} title={open ? terminalAttachmentLabel(open) : undefined}>
+      <Sheet
+        open={!!open}
+        onClose={() => setOpenId(null)}
+        title={open ? terminalAttachmentLabel(open, say) : undefined}
+      >
         {open ? (
           <View style={{ gap: space.m, paddingHorizontal: space.l }}>
             <View style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.m }}>

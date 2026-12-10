@@ -49,11 +49,20 @@ export function terminalAttachment(
   return { id, terminal: terminal.trim() || 'Terminal', lines: [Math.min(start, end), end], text: body }
 }
 
-/** `Terminal 2 · 12–40`, or one line number when it is a single line. */
-export function terminalAttachmentLabel(item: Pick<TerminalAttachment, 'terminal' | 'lines'>): string {
+/** An excerpt's name in its chip: the terminal it came from and how many lines it holds. */
+export function terminalAttachmentLabel(
+  item: Pick<TerminalAttachment, 'terminal' | 'lines'>,
+  say: (text: string, values: Record<string, string | number>) => string = fill,
+): string {
   const [start, end] = item.lines
-  return `${item.terminal} · ${start === end ? start : `${start}–${end}`}`
+  const count = Math.max(1, end - start + 1)
+  return count === 1
+    ? say('{0} · 1 line', { 0: item.terminal })
+    : say('{0} · {1} lines', { 0: item.terminal, 1: count })
 }
+
+const fill = (text: string, values: Record<string, string | number>) =>
+  text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
 
 /** Adds an excerpt; capturing the same text from the same terminal again keeps one copy. */
 export function addTerminalAttachment(current: TerminalAttachment[], next: TerminalAttachment): TerminalAttachment[] {

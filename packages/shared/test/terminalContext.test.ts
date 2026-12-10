@@ -32,8 +32,8 @@ it('keeps the end of a long capture, starting on a whole line, and says which li
 })
 
 it('labels a range and a single line', () => {
-  expect(terminalAttachmentLabel({ terminal: 'ramu', lines: [12, 40] })).toBe('ramu · 12–40')
-  expect(terminalAttachmentLabel({ terminal: 'ramu', lines: [7, 7] })).toBe('ramu · 7')
+  expect(terminalAttachmentLabel({ terminal: 'ramu', lines: [12, 40] })).toBe('ramu · 29 lines')
+  expect(terminalAttachmentLabel({ terminal: 'ramu', lines: [7, 7] })).toBe('ramu · 1 line')
 })
 
 it('keeps one copy of the same capture and a bounded number overall', () => {

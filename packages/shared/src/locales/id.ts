@@ -3624,7 +3624,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add selection to chat': 'Tambahkan pilihan ke obrolan',
   'Add screen to chat': 'Tambahkan isi layar ke obrolan',
   'Terminal output, {0}': 'Output terminal, {0}',
-  'Captured terminal output': 'Output terminal yang diambil',
   'Connect a repository': 'Hubungkan repository',
   Connect: 'Hubungkan',
   'Select provider binary': 'Pilih binary provider',
@@ -11146,4 +11145,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Save a command…': 'Simpan perintah…',
   'Save a command': 'Simpan perintah',
   'Change saved command': 'Ubah perintah tersimpan',
+  '{0} · 1 line': '{0} · 1 baris',
+  '{0} · {1} lines': '{0} · {1} baris',
+  'What the agent reads': 'Yang dibaca agen',
 }
