@@ -4757,7 +4757,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review replies': 'Balasan review',
   'Edit here, or ask in the thread to change a reply. The agent sees your edits.':
     'Ubah di sini, atau minta di thread untuk mengubah balasan. Agent melihat perubahanmu.',
-  'Review requested from {0}': 'Review diminta dari {0}',
+  'Waiting on review from {0}': 'Menunggu review dari {0}',
   'Review with agent': 'Review dengan agent',
   Reviewer: 'Reviewer',
   Someone: 'Seseorang',

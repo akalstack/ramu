@@ -7,6 +7,8 @@ import {
   reviewNeedsWords,
   reviewVerdicts,
 } from '../src/pullRequestReadiness'
+import { pullRequestStageWord, reviewedByYou } from '../src/pullRequests'
+import { withPullRequestWrite } from '../src/pullRequestThreadWrites'
 
 const pr = (overrides: Partial<PullRequestSummary> = {}): PullRequestSummary => ({
   number: 4,
@@ -49,9 +51,22 @@ describe('pull request readiness', () => {
   it('names what blocks it and who was asked to review', () => {
     const rows = readinessRows(pr({ checks: 'failure', mergeable: 'conflicts', requestedReviewers: ['bo', 'cy'] }), 2)
     expect(rows[0]).toMatchObject({ tone: 'bad', text: 'Checks failing' })
-    expect(rows[1]).toMatchObject({ text: 'Review requested from {0}', values: { 0: 'bo, cy' } })
+    expect(rows[1]).toMatchObject({ text: 'Waiting on review from {0}', values: { 0: 'bo, cy' } })
     expect(rows[2]).toMatchObject({ tone: 'bad', text: 'Has conflicts with its base branch' })
     expect(rows[3]).toMatchObject({ tone: 'warn', values: { 0: 2 } })
+  })
+
+  it('words a review owed by the person as its stage badge does, and says what they gave once they review', () => {
+    const asked = pr({ group: 'review', requestedReviewers: ['me', 'bo'] })
+    expect(readinessRows(asked, 0)[1]).toMatchObject({ tone: 'warn', text: 'Review requested' })
+    expect(pullRequestStageWord('review-required', { asked: true }).label).toBe('Review requested')
+    const approved = withPullRequestWrite(asked, { kind: 'review', verdict: 'approve', body: '', comments: [] })
+    expect(readinessRows(approved, 0)[1]).toMatchObject({
+      tone: 'muted',
+      text: 'You approved · still needs another approval',
+    })
+    expect(reviewedByYou(approved, 'review-required')).toBe(true)
+    expect(pullRequestStageWord('review-required', { asked: true, reviewed: true }).label).toBe('You reviewed')
   })
 
   it('holds back the steps that need a checkout for a repository in no project', () => {

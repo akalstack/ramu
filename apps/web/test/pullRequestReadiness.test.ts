@@ -136,5 +136,5 @@ it('gives a review line cut off by a dozen reviewers its whole text as a tip', (
       mergeLabel: 'Merge',
     }),
   )
-  expect(html).toContain(`title="Review requested from ${requestedReviewers.join(', ')}"`)
+  expect(html).toContain(`title="Waiting on review from ${requestedReviewers.join(', ')}"`)
 })

@@ -82,13 +82,15 @@ function reviewLine(pr: PullRequestSummary): { status: StatusKind; text: string 
     }
   if (pr.group !== 'mine' && pr.viewerReview?.current)
     return { status: 'idle', text: t(YOU_REVIEWED[pr.viewerReview.verdict]) }
+  // Worded as the stage badge reads, so the pane never says the same wait two ways.
+  if (pr.group === 'review') return { status: 'needs-you', text: t('Review requested') }
   const waiting = pr.waiting ? pullRequestWaitingLine(pr.waiting, t) : ''
   return {
     status: 'idle',
     text:
       waiting ||
       (pr.requestedReviewers.length
-        ? t('Review requested from {0}', { '0': names(pr.requestedReviewers) })
+        ? t('Waiting on review from {0}', { '0': names(pr.requestedReviewers) })
         : t('Waiting on review')),
   }
 }

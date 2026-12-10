@@ -41,14 +41,17 @@ export function readinessRows(pr: PullRequestSummary, openThreads: number): Read
         ? { key: 'review', tone: 'warn', text: 'Changes requested' }
         : pr.group !== 'mine' && pr.viewerReview?.current
           ? { key: 'review', tone: 'muted', text: YOU_REVIEWED[pr.viewerReview.verdict] }
-          : pr.requestedReviewers.length
-            ? {
-                key: 'review',
-                tone: 'muted',
-                text: 'Review requested from {0}',
-                values: { 0: pr.requestedReviewers.join(', ') },
-              }
-            : { key: 'review', tone: 'muted', text: 'Waiting on review' }
+          : // Worded as the stage badge above it reads, so the screen never says the same wait two ways.
+            pr.group === 'review'
+            ? { key: 'review', tone: 'warn', text: 'Review requested' }
+            : pr.requestedReviewers.length
+              ? {
+                  key: 'review',
+                  tone: 'muted',
+                  text: 'Waiting on review from {0}',
+                  values: { 0: pr.requestedReviewers.join(', ') },
+                }
+              : { key: 'review', tone: 'muted', text: 'Waiting on review' }
   // Not known yet (the service is still working it out, or does not say) leaves the line out rather than saying nothing.
   const merge: ReadinessRow | null =
     pr.mergeable === 'conflicts'
