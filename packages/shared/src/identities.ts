@@ -311,6 +311,32 @@ export interface IdentitySnapshot {
   gitUser: { name: string | null; email: string | null }
 }
 
+/**
+ * The identity a thread acts as, by name: its project's, else the default one. Null while the host has fewer than two
+ * identities, where there is nothing to tell apart.
+ */
+export function threadIdentity(
+  snapshot: Pick<IdentitySnapshot, 'settings' | 'projects'> | null,
+  projectId: string | null | undefined,
+): string | null {
+  if (!snapshot || snapshot.settings.identities.length < 2) return null
+  const own = projectId ? snapshot.projects.find((entry) => entry.projectId === projectId) : undefined
+  return own?.name ?? snapshot.settings.identities.find((identity) => identity.isDefault)?.name ?? null
+}
+
+/**
+ * The identities a thread list can be narrowed to, by name across hosts as projects are: a "Work" on two hosts is one
+ * choice. Empty unless some host has two or more.
+ */
+export function identityChoices(snapshots: readonly (Pick<IdentitySnapshot, 'settings'> | null)[]): string[] {
+  const names = snapshots.flatMap((snapshot) =>
+    snapshot && snapshot.settings.identities.length > 1
+      ? snapshot.settings.identities.map((identity) => identity.name)
+      : [],
+  )
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b))
+}
+
 /** Identities show up once a second account of any kind exists, or once there are identities already. */
 export function identitiesOffered(snapshot: Pick<IdentitySnapshot, 'settings' | 'accounts'>): boolean {
   if (snapshot.settings.identities.length) return true

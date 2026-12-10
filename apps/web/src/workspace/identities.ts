@@ -7,7 +7,12 @@ import { invokerFor, ramu } from '../ipc'
 const snapshots = new Map<string, IdentitySnapshot | null>()
 const listeners = new Set<() => void>()
 const loading = new Map<string, Promise<void>>()
-const emit = () => listeners.forEach((listener) => listener())
+/** Bumped on every change, so a list of several hosts' snapshots is built again only when one changed. */
+let version = 0
+const emit = () => {
+  version++
+  listeners.forEach((listener) => listener())
+}
 
 function load(hostId: string) {
   const pending = loading.get(hostId)
@@ -70,6 +75,28 @@ export function useIdentities(hostId: string): IdentitySnapshot | null {
     return refreshWhileShown(hostId)
   }, [hostId])
   return snapshot
+}
+
+const lists = new Map<string, { version: number; value: (IdentitySnapshot | null)[] }>()
+
+/** Several hosts' identities at once, in the order given, for a list that spans hosts. */
+export function useHostsIdentities(hostIds: readonly string[]): (IdentitySnapshot | null)[] {
+  const key = hostIds.join('\n')
+  const value = useSyncExternalStore(subscribe, () => {
+    const kept = lists.get(key)
+    if (kept?.version === version) return kept.value
+    const next = hostIds.map((hostId) => snapshots.get(hostId) ?? null)
+    if (lists.size > 20) lists.clear()
+    lists.set(key, { version, value: next })
+    return next
+  })
+  useEffect(() => {
+    const ids = key ? key.split('\n') : []
+    for (const hostId of ids) if (!snapshots.has(hostId)) void load(hostId)
+    const stops = ids.map(refreshWhileShown)
+    return () => stops.forEach((stop) => stop())
+  }, [key])
+  return value
 }
 
 /** A project's identity, shown only once the host has two or more: with one, nothing new appears. */

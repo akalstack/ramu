@@ -11,9 +11,11 @@ export interface ThreadFilters {
   project: string | null
   /** One host's threads only; null lists every paired host's. */
   host: string | null
+  /** An identity by name, alike across hosts; null lists every identity's threads. */
+  identity: string | null
 }
 
-const DEFAULTS: ThreadFilters = { show: 'all', project: null, host: null }
+const DEFAULTS: ThreadFilters = { show: 'all', project: null, host: null, identity: null }
 const KEY = 'ramu:thread-filters'
 const SHOWS: readonly ThreadShow[] = ['all', 'needs-you', 'running', 'archived']
 const listeners = new Set<() => void>()
@@ -27,6 +29,7 @@ function read(): ThreadFilters {
       show: SHOWS.includes(saved?.show as ThreadShow) ? (saved!.show as ThreadShow) : DEFAULTS.show,
       project: text(saved?.project),
       host: text(saved?.host),
+      identity: text(saved?.identity),
     }
   } catch {
     return DEFAULTS
@@ -65,6 +68,7 @@ export function showThreads(request: { archived?: boolean; project?: string; hos
     show: request.archived ? 'archived' : 'all',
     project: request.project ?? null,
     host: request.host ?? null,
+    identity: null,
   })
   window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'threads' }))
 }

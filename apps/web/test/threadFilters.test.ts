@@ -29,17 +29,17 @@ const current = async () => JSON.parse(state.stored.get('ramu:thread-filters')!)
 
 beforeEach(() => {
   state.sections = []
-  setThreadFilters({ show: 'all', project: null, host: null })
+  setThreadFilters({ show: 'all', project: null, host: null, identity: null })
 })
 
 it('opens the sidebar list narrowed as Settings and the command menu ask', async () => {
   // The command menu's and Settings search's Archived threads.
   showThreads({ archived: true })
-  expect(await current()).toEqual({ show: 'archived', project: null, host: null })
+  expect(await current()).toEqual({ show: 'archived', project: null, host: null, identity: null })
   expect(state.sections).toEqual(['threads'])
   // Settings → Projects → a project's threads: that project on its host, the rest cleared.
-  setThreadFilters({ show: 'running' })
+  setThreadFilters({ show: 'running', identity: 'Work' })
   showThreads({ project: 'ramu', host: 'mini' })
-  expect(await current()).toEqual({ show: 'all', project: 'ramu', host: 'mini' })
+  expect(await current()).toEqual({ show: 'all', project: 'ramu', host: 'mini', identity: null })
   expect(state.sections).toEqual(['threads', 'threads'])
 })

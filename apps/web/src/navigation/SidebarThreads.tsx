@@ -26,6 +26,8 @@ import { chatThreadList } from './threadFold'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { WorkLive } from '../live/WorkLive'
+import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { useHostsIdentities } from '../workspace/identities'
 
 /** The app's thread row, drawn again only when its own props or the facts it reads from its store change. */
 const SteadyTaskRow = memo(TaskRow)
@@ -58,7 +60,7 @@ export function SidebarThreads() {
   const hosts = ramuHosts(computers, ownHostId())
   const many = hosts.length > 1
   const [query, setQuery] = useState('')
-  const { show, project, host: only } = useThreadFilters()
+  const { show, project, host: only, identity } = useThreadFilters()
   // A host that is no longer paired cannot narrow the list.
   const onlyHost = hosts.some((host) => host.id === only) ? only : null
   const sources = useHostThreads(onlyHost ? hosts.filter((host) => host.id === onlyHost) : hosts)
@@ -67,7 +69,13 @@ export function SidebarThreads() {
   ].sort((a, b) => a.localeCompare(b))
   // A project no shown host has any more cannot narrow the list either.
   const onlyProject = project && projectNames.includes(project) ? project : null
-  const filtered = show !== 'all' || !!onlyHost || !!onlyProject
+  const identities = useHostsIdentities(sources.map((source) => source.host))
+  const identityNames = identityChoices(identities)
+  // An identity no shown host has any more cannot narrow the list either.
+  const onlyIdentity = identity && identityNames.includes(identity) ? identity : null
+  const identityOf = (host: string, task: Task) =>
+    threadIdentity(identities[sources.findIndex((source) => source.host === host)] ?? null, task.projectId)
+  const filtered = show !== 'all' || !!onlyHost || !!onlyProject || !!onlyIdentity
   const items: MenuEntry[] = [
     ...(['all', 'needs-you', 'running', 'archived'] as const).map((key) => ({
       key,
@@ -98,9 +106,34 @@ export function SidebarThreads() {
           },
         ]
       : []),
+    ...(identityNames.length
+      ? [
+          ...(projectNames.length > 1 ? [] : [{ key: 'identities-separator', separator: true as const }]),
+          {
+            key: 'identities',
+            label: onlyIdentity ?? t('All identities'),
+            submenu: [
+              {
+                key: 'all-identities',
+                label: t('All identities'),
+                selected: !onlyIdentity,
+                onSelect: () => setThreadFilters({ identity: null }),
+              },
+              ...identityNames.map((name) => ({
+                key: `identity:${name}`,
+                label: name,
+                selected: onlyIdentity === name,
+                onSelect: () => setThreadFilters({ identity: name }),
+              })),
+            ],
+          },
+        ]
+      : []),
     ...(many
       ? [
-          ...(projectNames.length > 1 ? [] : [{ key: 'hosts-separator', separator: true as const }]),
+          ...(projectNames.length > 1 || identityNames.length
+            ? []
+            : [{ key: 'hosts-separator', separator: true as const }]),
           {
             key: 'hosts',
             label: onlyHost ? (hosts.find((host) => host.id === onlyHost)?.name ?? '') : t('All hosts'),
@@ -134,7 +167,11 @@ export function SidebarThreads() {
         />
         <Menu
           standard
-          label={filtered ? t('Filter: {0}', { 0: filterName(show, onlyProject, onlyHost, hosts) }) : t('Filter')}
+          label={
+            filtered
+              ? t('Filter: {0}', { 0: filterName(show, onlyProject, onlyHost, hosts, onlyIdentity) })
+              : t('Filter')
+          }
           align="end"
           items={items}
           className={cn(ICON_BUTTON_CLASS, 'size-[30px]', filtered && 'text-primary')}
@@ -145,16 +182,32 @@ export function SidebarThreads() {
       {sources.map((source) => (
         <PendingThreadsSection key={source.host} hostId={source.host} />
       ))}
-      <ThreadList sources={sources} many={many} query={query} show={show} project={onlyProject} />
+      <ThreadList
+        sources={sources}
+        many={many}
+        query={query}
+        show={show}
+        project={onlyProject}
+        identity={onlyIdentity}
+        identityOf={identityOf}
+      />
       {show !== 'archived' && <WorkLive sources={sources} project={null} />}
     </div>
   )
 }
 
 /** What the filter button says it narrows to, for its label. */
-function filterName(show: ThreadShow, project: string | null, host: string | null, hosts: Computer[]) {
+function filterName(
+  show: ThreadShow,
+  project: string | null,
+  host: string | null,
+  hosts: Computer[],
+  identity: string | null,
+) {
   const name = host ? hosts.find((entry) => entry.id === host)?.name : undefined
-  return [show === 'all' ? '' : t(SHOW_LABELS[show]), project ?? '', name ?? ''].filter(Boolean).join(' · ')
+  return [show === 'all' ? '' : t(SHOW_LABELS[show]), project ?? '', identity ?? '', name ?? '']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** A host's name, and that it is offline when it is. */
@@ -167,12 +220,17 @@ function ThreadList({
   query,
   show,
   project,
+  identity,
+  identityOf,
 }: {
   sources: HostThreads[]
   many: boolean
   query: string
   show: ThreadShow
   project: string | null
+  identity: string | null
+  /** The identity a thread acts as on its host, by name; null where the host has one identity. */
+  identityOf: (host: string, task: Task) => string | null
 }) {
   useLanguage()
   const host = useHost()
@@ -187,6 +245,7 @@ function ThreadList({
         (task.status === 'archived') === (show === 'archived') &&
         matches(task, source.projects, query) &&
         (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
+        (!identity || identityOf(source.host, task) === identity) &&
         (show === 'all' || show === 'archived' || workGroup(task, task.goalState) === show)
       ) {
         sourceOf.set(task.id, source)
@@ -225,7 +284,7 @@ function ThreadList({
         hosts={hosts}
         preferred={host.id}
         many={many}
-        quiet={show !== 'all' || !!query.trim() || !!project}
+        quiet={show !== 'all' || !!query.trim() || !!project || !!identity}
         open={openOn}
         rows={(rows) => rows.map(({ task, depth }) => <ThreadRow key={task.id} task={task} depth={depth} {...props} />)}
       />

@@ -4,6 +4,7 @@ import {
   accountsFor,
   crossHostWarning,
   gitAuthorEnvironment,
+  identityChoices,
   identityFor,
   identityMismatch,
   levelApplies,
@@ -12,6 +13,7 @@ import {
   remoteOwner,
   suggestedAccountIdentity,
   suggestedRule,
+  threadIdentity,
   type Identity,
   type IdentitySettings,
 } from '../src/identities'
@@ -174,5 +176,36 @@ describe('helpers', () => {
         'browser',
       ),
     ).toBe('')
+  })
+})
+
+describe('identities in a thread list', () => {
+  const two = {
+    settings: { identities: [identity('Personal', [], true), identity('Work', [])], accounts: {}, pins: {} },
+    projects: [
+      {
+        projectId: 'api',
+        identityId: 'Work',
+        name: 'Work',
+        color: 'violet' as const,
+        email: '',
+        reason: 'rule' as const,
+      },
+    ],
+  }
+
+  it("names a thread's identity from its project, else the default, and nothing with one identity", () => {
+    expect(threadIdentity(two, 'api')).toBe('Work')
+    expect(threadIdentity(two, 'notes')).toBe('Personal')
+    expect(threadIdentity(two, null)).toBe('Personal')
+    const one = { ...two, settings: { ...two.settings, identities: [identity('Personal', [], true)] } }
+    expect(threadIdentity(one, 'api')).toBeNull()
+    expect(threadIdentity(null, 'api')).toBeNull()
+  })
+
+  it('offers each name once across hosts, and none while no host has two', () => {
+    const other = { settings: { ...two.settings, identities: [identity('Client', [], true), identity('Work', [])] } }
+    expect(identityChoices([two, other, null])).toEqual(['Client', 'Personal', 'Work'])
+    expect(identityChoices([{ settings: { ...two.settings, identities: [identity('Solo', [], true)] } }])).toEqual([])
   })
 })
