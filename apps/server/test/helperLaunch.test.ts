@@ -153,7 +153,10 @@ describe('helper launch', () => {
       expect(Object.keys(helper.mcpServers!)).toEqual(['ramu'])
       expect(helper.strictMcpConfig).toBe(true)
       expect(helper.plugins).toBeUndefined()
+      // A helper does its work itself: Claude's own sub-agent tool is not offered to it.
+      expect(helper.disallowedTools).toEqual(expect.arrayContaining(['Agent', 'Task', 'Edit']))
     }
+    expect(main!.disallowedTools ?? []).not.toContain('Agent')
     expect(one!.systemPrompt).toEqual([HELPER_PROMPT, SYSTEM_PROMPT_DYNAMIC_BOUNDARY, expect.any(String)])
     const prompts = [one!.systemPrompt, two!.systemPrompt] as string[][]
     expect(prompts[0]![0]).toBe(prompts[1]![0])

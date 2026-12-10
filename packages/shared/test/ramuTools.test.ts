@@ -21,6 +21,23 @@ describe('Ramu tool calls', () => {
     expect(ramuTool(use('mcp__ramu__made_up'))).toBeNull()
   })
 
+  it('reads a delegate call by where the work went, on every provider', () => {
+    const call = ramuTool(use('ramu_delegate', { task: 'List callers', title: 'Callers' }))!
+    expect(call.name).toBe('delegate')
+    expect(describeRamuTool(call, JSON.stringify({ subagent: { prompt: 'List callers' } }))).toMatchObject({
+      done: 'Handed work to a sub-agent',
+      subject: '“Callers”',
+    })
+    expect(describeRamuTool(call, JSON.stringify({ threadId: 't1', title: 'Callers on GPT' }))).toMatchObject({
+      done: 'Delegated work to a helper',
+      running: 'Delegating work',
+      subject: '“Callers on GPT”',
+    })
+    expect(describeRamuTool(ramuTool(use('mcp__ramu__delegate_cancel', { threadId: 't1' }))!).done).toBe(
+      'Stopped a helper',
+    )
+  })
+
   it('reads ci_setup as writing the workflow, or reading it when it existed', () => {
     const call = ramuTool(use('mcp__ramu__ci_setup', {}))!
     const wrote = describeRamuTool(call, JSON.stringify({ path: '.github/workflows/ci.yml', written: true }))

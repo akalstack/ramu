@@ -1,0 +1,273 @@
+import { z } from 'zod'
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { clipText } from '@ramu/shared/text'
+import { providerName } from '@ramu/shared/providers/providers'
+import { NO_PROJECT, type AgentEvent, type AgentSessionInfo, type AgentSettings, type Task } from '@ramu/shared/types'
+import type { AgentService } from '../agent'
+import type { Db } from '../db'
+import type { NativeFork } from '../agent/sessionStarter'
+import { isHelperThread, isReadOnlyThread, refuseInHelper } from '../agent/readOnlyThreads'
+import { RequestReplay } from '../agent/requestReplay'
+import { agentSettings } from '../ipc/schemas'
+import { providerAdapter } from '../providers/adapters'
+import type { Workspace } from '../workspace/workspace'
+import { nativeFork } from './threadForks'
+import { BRIEF, MAX_DEPTH, type ThreadService } from './threads'
+
+/**
+ * A delegated helper on the caller's own provider starts as a fork of the caller's provider session, with the whole
+ * conversation, only while that conversation is at most this many tokens. The fork's system prompt is the helper's, not
+ * the caller's, so none of the conversation is served from the caller's prompt cache: the child pays for all of it as
+ * new input on its first request and carries it on every turn after. Up to about a fifth of a 200K window that costs
+ * less than the caller writing a long brief and the helper reading again the files the caller already read; past it most
+ * of the conversation has nothing to do with one piece of work, so a written brief is cheaper and keeps the helper on it.
+ */
+export const FORK_CONTEXT_LIMIT = 40_000
+
+/** Helpers one thread runs at once: one by default, and up to five only for wide read-only research. */
+export const MAX_DELEGATES = 5
+
+const WORKING = new Set(['starting', 'running', 'needs-input'])
+
+/** What delegating needs from the rest of the host. */
+export interface DelegationHost {
+  db: Db
+  agents: Pick<AgentService, 'get' | 'list' | 'events' | 'context' | 'threadsStarted'>
+  workspace: Pick<Workspace, 'getTask' | 'listProjects'>
+  threads: Pick<
+    ThreadService,
+    'start' | 'plan' | 'depthOf' | 'stopStarted' | 'localModel' | 'checkAllowed' | 'contextOf'
+  >
+}
+
+/** What `delegate` takes, bounded at the boundary. */
+export const delegateInput = {
+  task: BRIEF.describe(
+    'A complete brief: the goal, what to look at or change, what you already know, and what to answer with. Unless the helper forks this conversation, it has not seen it.',
+  ),
+  title: z.string().trim().min(1).max(200).optional(),
+  model: z
+    .string()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe('A model handle from agent_models. Leave it out to run on your own model, as your own sub-agent.'),
+  effort: agentSettings.shape.effort.unwrap().optional(),
+  writes: z.boolean().optional().describe('true: it may change files in this checkout. Default: it only reads.'),
+  worktree: z
+    .boolean()
+    .optional()
+    .describe('true: it changes code in a worktree of its own, on its own branch. Only when asked or when it must.'),
+  requestId: z
+    .string()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe('Any unique string; sending the same call again returns the first result instead of repeating it.'),
+}
+
+type DelegateArgs = z.infer<z.ZodObject<typeof delegateInput>>
+
+export const DELEGATE_DESCRIPTION = `Hand one piece of your own work to a helper: the default way to split work in this thread. Write task as a complete brief. On your own model (no model, effort or worktree) it comes back for you to run with your own sub-agent tool; on another model, or where your runtime has none, Ramu starts a helper in this checkout that answers into this turn. It only reads unless writes is true; worktree true gives it its own branch. Use one helper by default, 3–5 at once only for wide read-only research, one writer per code area, and a new delegate for each review round; delegate background work too, never through worktrees or agents you start with shell commands. Helpers cannot start agents. delegate_cancel stops one. thread_start is only for a thread the person asks for, or work in another project, on another host or for a pull request.`
+
+/**
+ * `delegate`: work a thread splits off inside itself. On the caller's own provider and settings it is the runtime's own
+ * sub-agent, which Ramu only describes; otherwise a helper thread on the caller's checkout that reports into its turn,
+ * stops with it, never has more access and starts no agents of its own.
+ */
+export class Delegation {
+  constructor(private readonly host: DelegationHost) {}
+
+  private readonly replays = new RequestReplay<unknown>()
+
+  register(server: McpServer, sessionId: string): void {
+    const session = this.host.agents.get(sessionId)
+    // Ramu's own sub-sessions and helpers do their work themselves.
+    if (session.parentId || isHelperThread(this.host.db, session.taskId)) return
+    server.registerTool(
+      'delegate',
+      { description: DELEGATE_DESCRIPTION, inputSchema: delegateInput },
+      (args: DelegateArgs) =>
+        reply(() =>
+          args.requestId
+            ? this.replays.run(`${sessionId}:${args.requestId}`, () => this.delegate(sessionId, args))
+            : this.delegate(sessionId, args),
+        ),
+    )
+    server.registerTool(
+      'delegate_cancel',
+      {
+        description:
+          'Stop a helper delegate started in this thread, by its threadId, when its work is no longer needed. Your own sub-agents stop with your sub-agent tool instead.',
+        inputSchema: { threadId: z.string().trim().min(1).max(100) },
+      },
+      ({ threadId }: { threadId: string }) => reply(() => this.cancel(sessionId, threadId)),
+    )
+  }
+
+  async delegate(sessionId: string, args: DelegateArgs): Promise<Record<string, unknown>> {
+    const { agents, workspace, threads } = this.host
+    const caller = agents.get(sessionId)
+    refuseInHelper(this.host.db, caller.taskId)
+    const worktree = args.worktree === true
+    const writes = worktree || args.writes === true
+    const own = caller.settings
+    const settings = args.model || args.effort ? await threads.localModel(own, args.model, args.effort) : own
+    const title = args.title ?? clipText(args.task.split('\n')[0]!.trim(), 80)
+    const sameSettings =
+      settings.provider === own.provider &&
+      (settings.model ?? null) === (own.model ?? null) &&
+      (settings.effort ?? null) === (own.effort ?? null)
+    const subagents = providerAdapter(own.provider).native?.subagentModel
+    if (sameSettings && !worktree && subagents) {
+      const model = own.model ? subagents(own.model) : null
+      return {
+        subagent: { title, ...(model ? { model } : {}), prompt: args.task, writes },
+        next: `Run it now with your own sub-agent tool (Claude's Agent tool, Codex's spawn_agent)${model ? ' on that model' : ''}, with that prompt; add what it needs from this conversation, since it has not seen it. It works in this checkout${writes ? ' and may change files there: give it one code area nobody else is changing, and check its changes when it returns' : ' and only reads'}. Run it in the background when you have other work meanwhile. Nothing was started in Ramu.`,
+      }
+    }
+    const callerTask = workspace.getTask(caller.taskId)
+    if (settings.provider !== own.provider) threads.checkAllowed(callerTask.projectId, settings)
+    // localModel keeps the caller's access; a helper never runs with more.
+    if (ACCESS_RANK[settings.access] > ACCESS_RANK[own.access])
+      throw new Error('A helper cannot have more access than this thread.')
+    const depth = threads.depthOf(caller.taskId) + 1
+    if (depth > MAX_DEPTH)
+      throw new Error('This thread is too deep in a chain of started threads to start a helper. Do the work yourself.')
+    const running = this.running(caller.taskId)
+    if (running.length >= MAX_DELEGATES)
+      throw new Error(
+        `This thread already has ${running.length} helpers working. Wait for their answers, or stop one with delegate_cancel.`,
+      )
+    if (writes && !worktree && running.some((child) => this.writesIn(child, callerTask)))
+      throw new Error(
+        'A helper already changes files in this checkout. Keep one writer per code area: wait for it, or pass worktree true.',
+      )
+    const projectName =
+      callerTask.projectId === NO_PROJECT
+        ? 'No project'
+        : (workspace.listProjects().find((project) => project.id === callerTask.projectId)?.name ??
+          callerTask.projectId)
+    const brief = helperBrief(args.task, writes && !worktree)
+    const [planned] = worktree
+      ? await threads.plan([{ prompt: brief, title, checkout: 'worktree' }], callerTask, settings)
+      : [
+          {
+            prompt: brief,
+            title,
+            projectId: callerTask.projectId,
+            projectName,
+            mode: callerTask.mode,
+            // The caller's own checkout, read (or changed) in place: no new worktree, setup or install.
+            workspaceId: callerTask.workspaceId,
+            readOnly: !writes,
+          },
+        ]
+    if (!planned) throw new Error('Could not plan the helper.')
+    const fork = worktree ? null : this.forkOf(caller, callerTask, settings, args.task, writes)
+    const started = await threads.start([{ ...planned, helper: true, ...(fork ? { fork } : {}) }], {
+      source: { taskId: caller.taskId, sessionId },
+      settings,
+      context: threads.contextOf(caller, callerTask),
+      depth,
+    })
+    const child = started[0]
+    if (!child || child.error) throw new Error(child?.error ?? 'The helper could not start.')
+    agents.threadsStarted(sessionId, started)
+    return {
+      threadId: child.taskId,
+      title: child.title,
+      model: `${providerName(settings.provider)} ${settings.model ?? ''}`.trim(),
+      context: fork ? 'forked' : 'brief',
+      checkout: worktree ? 'worktree' : 'shared',
+      writes,
+      next: 'Its answer comes into this turn when it finishes, or starts your next turn when you are idle; carry on meanwhile or end your turn, and do not poll. delegate_cancel stops it.',
+    }
+  }
+
+  async cancel(sessionId: string, threadId: string): Promise<{ stopped: boolean }> {
+    const caller = this.host.agents.get(sessionId)
+    const linked = this.host.db
+      .prepare('SELECT 1 FROM thread_links WHERE source_task_id = ? AND target_task_id = ?')
+      .get(caller.taskId, threadId)
+    if (!linked || !isHelperThread(this.host.db, threadId))
+      throw new Error(`No helper ${threadId} was delegated from this thread. Check the threadId delegate returned.`)
+    const { stopped } = await this.host.threads.stopStarted([threadId], true)
+    return { stopped: stopped > 0 }
+  }
+
+  /** The caller's helpers still working. */
+  private running(taskId: string): string[] {
+    const rows = this.host.db
+      .prepare('SELECT target_task_id AS id FROM thread_links WHERE source_task_id = ?')
+      .all(taskId) as { id: string }[]
+    return rows
+      .map((row) => row.id)
+      .filter((id) => {
+        if (!isHelperThread(this.host.db, id)) return false
+        const session = this.host.agents
+          .list(id)
+          .filter((entry) => !entry.parentId)
+          .at(-1)
+        return !!session && WORKING.has(session.state)
+      })
+  }
+
+  private writesIn(childId: string, callerTask: Task): boolean {
+    if (isReadOnlyThread(this.host.db, childId)) return false
+    try {
+      return this.host.workspace.getTask(childId).workspaceId === callerTask.workspaceId
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * The caller's provider session forked at its latest reply, for a helper on the same provider and login in the same
+   * checkout while the conversation is short (see FORK_CONTEXT_LIMIT). A thread with no project has a folder of its own
+   * per thread, where the provider would not find the session, so it is always briefed.
+   */
+  private forkOf(
+    caller: AgentSessionInfo,
+    callerTask: Task,
+    settings: AgentSettings,
+    task: string,
+    writes: boolean,
+  ): NativeFork | null {
+    if (callerTask.projectId === NO_PROJECT || settings.provider !== caller.settings.provider) return null
+    if (!forkFits(this.host.agents.context(caller.id)?.used)) return null
+    const events: readonly AgentEvent[] = this.host.agents.events(caller.id)
+    const at = events.findLastIndex((event) => event.kind === 'text' && !event.agentId && !!event.text.trim())
+    if (at < 0) return null
+    return nativeFork(caller, events, at + 1, forkedBrief(task, writes))
+  }
+}
+
+/** Whether a conversation of `used` tokens is short enough to fork; an unknown size is briefed. */
+export const forkFits = (used: number | null | undefined): boolean =>
+  typeof used === 'number' && used >= 0 && used <= FORK_CONTEXT_LIMIT
+
+const ACCESS_RANK: Record<AgentSettings['access'], number> = { edits: 0, auto: 1, full: 2 }
+
+/** A helper that writes beside its caller is told so, since a helper otherwise only reads. */
+function helperBrief(task: string, sharedWriter: boolean): string {
+  return sharedWriter
+    ? `${task}\n\nYou may change files in this checkout, which the thread that started you shares: change only what this request covers, and do not commit, push or start servers unless it says so.`
+    : task
+}
+
+/** The first message of a helper forked from its caller's conversation, which it already has. */
+function forkedBrief(task: string, writes: boolean): string {
+  return `You are now a helper forked from the conversation above, to do one piece of that work and answer with the result. Do only this request; ${writes ? 'you may change files in this checkout, which the thread that started you shares, but do not commit, push or start servers unless it says so' : 'only read: do not edit files, commit or push'}.\n\n${task}`
+}
+
+async function reply(work: () => Promise<unknown>) {
+  try {
+    return { content: [{ type: 'text' as const, text: JSON.stringify(await work()) }] }
+  } catch (error) {
+    return {
+      isError: true,
+      content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
+    }
+  }
+}

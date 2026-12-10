@@ -92,6 +92,7 @@ import {
   markCheckRun,
   markHelper,
   markReadOnly,
+  refuseInHelper,
 } from '../agent/readOnlyThreads'
 import { isConversationThread } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
@@ -681,7 +682,8 @@ export function briefProblem(text: string): string | null {
     : null
 }
 
-const BRIEF = z
+/** A brief another agent wrote for a thread or helper: never empty, never with a placeholder left in. */
+export const BRIEF = z
   .string()
   .min(1)
   .max(100_000)
@@ -1135,6 +1137,18 @@ export class ThreadService {
   }
 
   /**
+   * Helpers work for the turn that started them, as a provider's own sub-agents do: when the person stops that turn,
+   * its running helpers stop too. Threads it started keep working, as they do on their own.
+   */
+  async stopHelpers(taskId: string): Promise<{ stopped: number }> {
+    const rows = this.db
+      .prepare('SELECT target_task_id AS id FROM thread_links WHERE source_task_id = ?')
+      .all(taskId) as { id: string }[]
+    const helpers = rows.map((row) => row.id).filter((id) => id !== taskId && isHelperThread(this.db, id))
+    return helpers.length ? this.stopStarted(helpers, false) : { stopped: 0 }
+  }
+
+  /**
    * Stopping a thread for good stops the threads it started, and theirs, so nothing it set going keeps running without
    * it. Threads started with reportBack false are not linked to it, so they go on as the person's own work.
    */
@@ -1283,8 +1297,10 @@ export class ThreadService {
     const session = this.agents.get(sessionId)
     if (session.parentId) return
     const result = (work: () => unknown) => this.result(work)
+    // A helper gets no tool that starts an agent (see refuseInHelper).
+    const helper = isHelperThread(this.db, session.taskId)
     // The person turned reviews and the advisor on themselves, so they run even where agents may not start threads.
-    if (this.reviewPreferences().enabled)
+    if (this.reviewPreferences().enabled && !helper)
       server.registerTool(
         'review_before_pull_request',
         {
@@ -1296,20 +1312,26 @@ export class ThreadService {
       )
     // Described as the thread launched, to match its instructions: with the advisor off it only asks a model the person
     // names, and one turned off since refuses unless a model is named.
-    server.registerTool(
-      'advisor',
-      {
-        description: this.agents.launchSettings(sessionId).advisor
-          ? ADVISOR_TOOL_DESCRIPTION
-          : ASK_MODEL_TOOL_DESCRIPTION,
-        inputSchema: {
-          focus: z.string().max(4000).optional(),
-          model: z.string().min(1).max(200).optional().describe('A model handle from agent_models, to ask that model.'),
-          subagent: SUBAGENT_CHOICE,
+    if (!helper)
+      server.registerTool(
+        'advisor',
+        {
+          description: this.agents.launchSettings(sessionId).advisor
+            ? ADVISOR_TOOL_DESCRIPTION
+            : ASK_MODEL_TOOL_DESCRIPTION,
+          inputSchema: {
+            focus: z.string().max(4000).optional(),
+            model: z
+              .string()
+              .min(1)
+              .max(200)
+              .optional()
+              .describe('A model handle from agent_models, to ask that model.'),
+            subagent: SUBAGENT_CHOICE,
+          },
         },
-      },
-      ({ focus, model, subagent }) => this.result(() => this.advise(sessionId, focus, model, subagent), true),
-    )
+        ({ focus, model, subagent }) => this.result(() => this.advise(sessionId, focus, model, subagent), true),
+      )
     const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
     server.registerTool(
@@ -1609,161 +1631,165 @@ export class ThreadService {
           }
         }),
     )
-    server.registerTool(
-      'project_create',
-      {
-        description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location first; if they decline, do not retry.
+    if (!helper)
+      server.registerTool(
+        'project_create',
+        {
+          description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location first; if they decline, do not retry.
 Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
 With continue (the default), a thread with no project moves into this project when the turn ends; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief and call ship with finishLine "live" once the app builds.`,
-        inputSchema: {
-          name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
-          brief: z
-            .string()
-            .min(1)
-            .max(20_000)
-            .describe(
-              'What to build, as a complete brief: the person’s answers, pages, data, and how to tell it is done.',
-            ),
-          continue: z.boolean().optional(),
-          parent: PARENT_FOLDER,
-          requestId: REQUEST_ID,
+          inputSchema: {
+            name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
+            brief: z
+              .string()
+              .min(1)
+              .max(20_000)
+              .describe(
+                'What to build, as a complete brief: the person’s answers, pages, data, and how to tell it is done.',
+              ),
+            continue: z.boolean().optional(),
+            parent: PARENT_FOLDER,
+            requestId: REQUEST_ID,
+          },
         },
-      },
-      (input, extra) =>
-        this.once(sessionId, 'project_create', input.requestId, () =>
-          this.createProject(sessionId, input, extra.signal),
-        ),
-    )
-    server.registerTool(
-      'thread_start',
-      {
-        description: threadStartDescription(MAX_THREADS_PER_CALL),
-        inputSchema: {
-          threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
-          request: z
-            .string()
-            .min(1)
-            .max(300)
-            .optional()
-            .describe("With parts: the person's request in one line, shown on the card."),
-          access: z.enum(['edits', 'auto', 'full']).optional(),
-          host: z.string().max(100).optional(),
-          ...MODEL_CHOICE,
-          requestId: REQUEST_ID,
-          followUp: FOLLOW_UP_NOTE,
-          reportBack: z
-            .boolean()
-            .optional()
-            .describe(
-              "false: the threads are the person's own work, not part of this thread's (they only wanted it started, or will follow it or another project's work themselves); they send no report here. Default true: you need the result, it is a part or a review, or you were asked to keep track.",
-            ),
-          race: z
-            .array(z.string().min(1).max(200))
-            .min(2)
-            .max(4)
-            .optional()
-            .describe(
-              'Only when the person asks to race: model handles (agent_models) to run one thread each on, with the same brief in its own worktree. You wake once all have reported, to compare their diffs and checks, land the best and mark the rest done. Counts against the per-request limit.',
-            ),
-          subagent: SUBAGENT_CHOICE,
+        (input, extra) =>
+          this.once(sessionId, 'project_create', input.requestId, () =>
+            this.createProject(sessionId, input, extra.signal),
+          ),
+      )
+    if (!helper)
+      server.registerTool(
+        'thread_start',
+        {
+          description: threadStartDescription(MAX_THREADS_PER_CALL),
+          inputSchema: {
+            threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
+            request: z
+              .string()
+              .min(1)
+              .max(300)
+              .optional()
+              .describe("With parts: the person's request in one line, shown on the card."),
+            access: z.enum(['edits', 'auto', 'full']).optional(),
+            host: z.string().max(100).optional(),
+            ...MODEL_CHOICE,
+            requestId: REQUEST_ID,
+            followUp: FOLLOW_UP_NOTE,
+            reportBack: z
+              .boolean()
+              .optional()
+              .describe(
+                "false: the threads are the person's own work, not part of this thread's (they only wanted it started, or will follow it or another project's work themselves); they send no report here. Default true: you need the result, it is a part or a review, or you were asked to keep track.",
+              ),
+            race: z
+              .array(z.string().min(1).max(200))
+              .min(2)
+              .max(4)
+              .optional()
+              .describe(
+                'Only when the person asks to race: model handles (agent_models) to run one thread each on, with the same brief in its own worktree. You wake once all have reported, to compare their diffs and checks, land the best and mark the rest done. Counts against the per-request limit.',
+              ),
+            subagent: SUBAGENT_CHOICE,
+          },
         },
-      },
-      (
-        { threads: asked, request, access, host, model, effort, requestId, followUp, reportBack, race, subagent },
-        extra,
-      ) =>
-        this.once(sessionId, 'thread_start', requestId, async () => {
-          if (
-            reportBack === false &&
-            (followUp || race || host || asked.some((entry) => entry.id || entry.needs?.length))
-          )
-            throw new Error(
-              'reportBack false starts threads that never report here, so it takes no followUp, race, host or parts with ids.',
+        (
+          { threads: asked, request, access, host, model, effort, requestId, followUp, reportBack, race, subagent },
+          extra,
+        ) =>
+          this.once(sessionId, 'thread_start', requestId, async () => {
+            if (
+              reportBack === false &&
+              (followUp || race || host || asked.some((entry) => entry.id || entry.needs?.length))
             )
-          const parts = asked.some((entry) => entry.id || entry.needs?.length)
-          if ((race || parts || host) && asked.some((entry) => entry.skill))
-            throw new Error(
-              'A skill runs as a helper of this thread on this host: leave skill out of a race, parts or a start on another host.',
-            )
-          const threads = race ? await this.raceThreads(asked, race, { host, model }) : asked
-          if (race) followUp = followUp ? `${RACE_FOLLOW_UP}\n\n${followUp}` : RACE_FOLLOW_UP
-          // Threads named by id are parts of one request, planned together on one card.
-          if (parts) {
-            const card = await this.proposeParts(
+              throw new Error(
+                'reportBack false starts threads that never report here, so it takes no followUp, race, host or parts with ids.',
+              )
+            const parts = asked.some((entry) => entry.id || entry.needs?.length)
+            if ((race || parts || host) && asked.some((entry) => entry.skill))
+              throw new Error(
+                'A skill runs as a helper of this thread on this host: leave skill out of a race, parts or a start on another host.',
+              )
+            const threads = race ? await this.raceThreads(asked, race, { host, model }) : asked
+            if (race) followUp = followUp ? `${RACE_FOLLOW_UP}\n\n${followUp}` : RACE_FOLLOW_UP
+            // Threads named by id are parts of one request, planned together on one card.
+            if (parts) {
+              const card = await this.proposeParts(
+                sessionId,
+                threads,
+                { request, access, host, model, effort },
+                extra.signal,
+              )
+              return followUp
+                ? {
+                    ...card,
+                    followUp:
+                      'Not set: the parts have not started. Call follow_up with their threadIds once they have.',
+                  }
+                : card
+            }
+            const skilled =
+              race || host ? { threads, skills: [] } : await this.skillThreads(sessionId, threads, { access, model })
+            const started = await this.startThreads(
               sessionId,
-              threads,
-              { request, access, host, model, effort },
+              skilled.threads,
+              { access, host, model, effort, reportBack, helpers: !race, subagent },
               extra.signal,
             )
-            return followUp
-              ? {
-                  ...card,
-                  followUp: 'Not set: the parts have not started. Call follow_up with their threadIds once they have.',
-                }
-              : card
-          }
-          const skilled =
-            race || host ? { threads, skills: [] } : await this.skillThreads(sessionId, threads, { access, model })
-          const started = await this.startThreads(
-            sessionId,
-            skilled.threads,
-            { access, host, model, effort, reportBack, helpers: !race, subagent },
-            extra.signal,
-          )
-          const out = skilled.skills.length ? { ...started, skills: skilled.skills } : started
-          if (!followUp || host) return out
-          const ids = out.started.flatMap((entry) =>
-            'taskId' in entry && entry.taskId && !('error' in entry && entry.error) ? [entry.taskId] : [],
-          )
-          return ids.length ? { ...out, followUp: this.addFollowUp(sessionId, followUp, ids) } : out
-        }),
-    )
-    server.registerTool(
-      'branches_combine',
-      {
-        description:
-          "Ship several threads' work together: starts one thread in their project that merges their branches, in the order given, onto the default branch freshly fetched, resolves conflicts that are only mechanical, runs the project's committed test and build commands, and reports back here with the conflicts it could not resolve. Each thread must have its own worktree branch in the same project and must have stopped. The combined thread does not push or open a pull request unless push or pullRequest says the person asked for it, or the threads are ones this thread started and their project ships every finished thread: then pass the project's way, push for one that lands on main and pullRequest for one that ships through pull requests. The person may be asked to approve the start.",
-        inputSchema: {
-          threadIds: z.array(z.string().min(1).max(100)).min(2).max(MAX_THREADS_PER_CALL),
-          title: z.string().min(1).max(200).optional(),
-          push: z
-            .boolean()
-            .optional()
-            .describe(
-              'The person asked for the combined branch to be pushed, or the project lands every finished thread.',
-            ),
-          pullRequest: z
-            .boolean()
-            .optional()
-            .describe(
-              'The person asked for a pull request of the combined branch, or the project ships every finished thread through pull requests.',
-            ),
-          requestId: REQUEST_ID,
+            const out = skilled.skills.length ? { ...started, skills: skilled.skills } : started
+            if (!followUp || host) return out
+            const ids = out.started.flatMap((entry) =>
+              'taskId' in entry && entry.taskId && !('error' in entry && entry.error) ? [entry.taskId] : [],
+            )
+            return ids.length ? { ...out, followUp: this.addFollowUp(sessionId, followUp, ids) } : out
+          }),
+      )
+    if (!helper)
+      server.registerTool(
+        'branches_combine',
+        {
+          description:
+            "Ship several threads' work together: starts one thread in their project that merges their branches, in the order given, onto the default branch freshly fetched, resolves conflicts that are only mechanical, runs the project's committed test and build commands, and reports back here with the conflicts it could not resolve. Each thread must have its own worktree branch in the same project and must have stopped. The combined thread does not push or open a pull request unless push or pullRequest says the person asked for it, or the threads are ones this thread started and their project ships every finished thread: then pass the project's way, push for one that lands on main and pullRequest for one that ships through pull requests. The person may be asked to approve the start.",
+          inputSchema: {
+            threadIds: z.array(z.string().min(1).max(100)).min(2).max(MAX_THREADS_PER_CALL),
+            title: z.string().min(1).max(200).optional(),
+            push: z
+              .boolean()
+              .optional()
+              .describe(
+                'The person asked for the combined branch to be pushed, or the project lands every finished thread.',
+              ),
+            pullRequest: z
+              .boolean()
+              .optional()
+              .describe(
+                'The person asked for a pull request of the combined branch, or the project ships every finished thread through pull requests.',
+              ),
+            requestId: REQUEST_ID,
+          },
         },
-      },
-      ({ threadIds, title, push, pullRequest, requestId }, extra) =>
-        this.once(sessionId, 'branches_combine', requestId, async () => {
-          const callerTaskId = this.agents.get(sessionId).taskId
-          const combine = await this.combineBrief(
-            threadIds.map((id) => this.resolveThread(callerTaskId, id)),
-            { push, pullRequest },
-          )
-          const out = await this.startThreads(
-            sessionId,
-            [
-              {
-                prompt: combine.prompt,
-                title: title ?? combine.title,
-                project: combine.projectId,
-                checkout: 'worktree',
-              },
-            ],
-            {},
-            extra.signal,
-          )
-          return { ...out, branches: combine.branches }
-        }),
-    )
+        ({ threadIds, title, push, pullRequest, requestId }, extra) =>
+          this.once(sessionId, 'branches_combine', requestId, async () => {
+            const callerTaskId = this.agents.get(sessionId).taskId
+            const combine = await this.combineBrief(
+              threadIds.map((id) => this.resolveThread(callerTaskId, id)),
+              { push, pullRequest },
+            )
+            const out = await this.startThreads(
+              sessionId,
+              [
+                {
+                  prompt: combine.prompt,
+                  title: title ?? combine.title,
+                  project: combine.projectId,
+                  checkout: 'worktree',
+                },
+              ],
+              {},
+              extra.signal,
+            )
+            return { ...out, branches: combine.branches }
+          }),
+      )
     server.registerTool(
       'card_update',
       {
@@ -4029,6 +4055,16 @@ With continue (the default), a thread with no project moves into this project wh
    * Refuses a start on a provider the person does not allow for threads agents start, in words that tell the agent what
    * it may do instead.
    */
+  /** Refuses a helper on a provider the person does not allow for threads agents start. */
+  checkAllowed(projectId: string, settings: AgentSettings): void {
+    this.mustAllow(
+      this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+      projectId,
+      settings,
+      'model',
+    )
+  }
+
   private mustAllow(
     prefs: Partial<AppPreferences>,
     projectId: string,
@@ -4088,11 +4124,8 @@ With continue (the default), a thread with no project moves into this project wh
     return { title: entry.title?.trim() || clipText(entry.prompt.split('\n')[0]!, 80), model, prompt: entry.prompt }
   }
 
-  private async localModel(
-    base: AgentSettings,
-    handle?: string,
-    effort?: AgentSettings['effort'],
-  ): Promise<AgentSettings> {
+  /** `base` on the model an agent named by handle (agent_models lists them) and the effort it asked for. */
+  async localModel(base: AgentSettings, handle?: string, effort?: AgentSettings['effort']): Promise<AgentSettings> {
     const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
     let settings = base
     let model = models.find((entry) => entry.provider === base.provider && entry.id === base.model)
@@ -4226,6 +4259,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (!step && !model)
       throw new Error('The advisor is turned off in Settings. Name a model (agent_models lists them) to ask that one.')
     const caller = this.agents.get(sessionId)
+    refuseInHelper(this.db, caller.taskId)
     const callerTask = this.workspace.getTask(caller.taskId)
     const settings = model
       ? await this.localModel(caller.settings, model)
@@ -4418,6 +4452,7 @@ With continue (the default), a thread with no project moves into this project wh
         'A host on one thread is only for parts with ids. To start threads on another host, pass host for the whole call.',
       )
     const caller = this.agents.get(sessionId)
+    refuseInHelper(this.db, caller.taskId)
     const asked = { ...caller.settings, ...(access ? { access } : {}) }
     const settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
     if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
@@ -5007,7 +5042,8 @@ With continue (the default), a thread with no project moves into this project wh
     return { kind: 'thread-message', taskId: source.id, title: source.title, detail }
   }
 
-  private contextOf(caller: AgentSessionInfo, task: Task): string {
+  /** The opening of a brief another thread's agent wrote: who wrote it and what the person asked there. */
+  contextOf(caller: AgentSessionInfo, task: Task): string {
     const request = this.agents
       .eventsOfKinds(caller.id, ['user'])
       .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)

@@ -1,5 +1,5 @@
 import { asProcessOwner, claudeSpawn } from './processOwners'
-import { READ_ONLY_DENIED } from './permissions'
+import { HELPER_DENIED, READ_ONLY_DENIED } from './permissions'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { claimSpare, spareKey, spareOptions, type ClaudeSpare } from './claudeSpare'
@@ -704,7 +704,15 @@ export class SessionProcess {
         ),
       }),
       spawnClaudeCodeProcess: claudeSpawn(id),
-      ...(readOnly ? { disallowedTools: [...READ_ONLY_DENIED, 'AskUserQuestion'] } : {}),
+      ...(readOnly || connection?.helper
+        ? {
+            disallowedTools: [
+              ...(readOnly ? READ_ONLY_DENIED : []),
+              ...(readOnly || connection?.replaceQuestions ? ['AskUserQuestion'] : []),
+              ...(connection?.helper ? HELPER_DENIED : []),
+            ],
+          }
+        : {}),
     }
     // A helper's first launch takes the parked Claude Code process when one matches, and parks one for the next helper.
     const helper = !!connection?.helper && !resume

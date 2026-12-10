@@ -33,3 +33,24 @@ describe('agent.submit, the app’s send path', () => {
     expect(answer).toBeUndefined()
   })
 })
+
+describe('agent.interrupt, the stop button', () => {
+  it('stops the helpers the turn started with it, and answers what the API declares', async () => {
+    const order: string[] = []
+    const agents = {
+      get: () => ({ id: session, taskId: 'task', parentId: null }),
+      interrupt: vi.fn(async () => void order.push('interrupt')),
+    }
+    const threads = {
+      stopHelpers: vi.fn(async () => {
+        order.push('helpers')
+        return { stopped: 1 }
+      }),
+    }
+    const handler = registerAgentHandlers({ agents, threads } as unknown as HandlerContext)['agent.interrupt']!
+    const answer: unknown = await (handler.run as (...input: unknown[]) => Promise<unknown>)(session)
+    expect(threads.stopHelpers).toHaveBeenCalledWith('task')
+    expect(order).toEqual(['interrupt', 'helpers'])
+    expect(() => checkRpcResult(RPC_RESULTS, 'agent.interrupt', answer)).not.toThrow()
+  })
+})

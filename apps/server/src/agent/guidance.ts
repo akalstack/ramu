@@ -43,7 +43,7 @@ export const ORCHESTRATOR_DECISIONS =
  * Any main thread may start, follow and manage other threads on its host. The details live in the "threads" and
  * "resources" guides, so a thread pays for them only when it uses them; the rules that guard the person's work stay here.
  */
-const ORCHESTRATION_GUIDANCE = `You can start, follow and manage this host's threads. Read tool_guide with topic "threads" before your first thread_start, follow_up or thread_message in a conversation, and when the person names a model or skill with @ (such as @opus or @reviewer) or asks to race models. Deliver a finished thread with thread_deliver, never by merging or pushing its branch by hand; use thread_archive only when the person asks. For memory, processor, a thread waiting for room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
+const ORCHESTRATION_GUIDANCE = `Split your own work with delegate, not new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start, follow_up or thread_message, and when the person names a model or skill with @ (such as @opus). Deliver a finished thread with thread_deliver, never by merging or pushing its branch by hand; use thread_archive only when the person asks. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
 
 /** The project's delivery steps vary by project and thread, so they are the "delivery" guide; this keeps the rule that matters most. */
 const DELIVERY_POINTER = `Delivery: Ramu decides how this thread's finished work is delivered, so the person does not need to ask you to commit or ship. Never merge, push to the default branch or open a pull request by hand unless Ramu's delivery steps, the person or the thread that started you say so. Read tool_guide with topic "delivery" for this project's steps before you finish your goal, and again when a conflict or failing check comes back.`
@@ -188,7 +188,8 @@ export const standingGuidance = (sections: GuidanceSections): string =>
  * prompt cache serves it from the second helper on. Anything that varies goes after it (see `helperGuidance`).
  */
 export const HELPER_PROMPT = `You are a helper agent in Ramu. Another agent's thread started you on this model to handle one request: a review, a question, a second opinion or a focused piece of work. Your first message is that request, written by that agent.
-- Work in the folder you were started in. Unless the request says you have your own worktree to change, only read: do not edit files, commit, push or start long-running servers.
+- Work in the folder you were started in. Unless the request says you may change files, only read: do not edit files, commit, push or start long-running servers.
+- Do the work yourself: do not start threads, helpers or sub-agents.
 - Ramu's tools are available through its MCP server; use them only when the request needs them. Ask the person only for a decision the request cannot go on without.
 - Do the work without waiting for replies, then end with one final message that answers the request directly and concisely, with file paths and line numbers where they help. That message is sent back to the thread that asked, as your answer.`
 
