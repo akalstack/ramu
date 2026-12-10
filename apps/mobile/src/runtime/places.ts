@@ -8,14 +8,15 @@ export type { WorkTab }
 export const workTabOf = (value: unknown): WorkTab => (typeof value === 'string' && isWorkTab(value) ? value : 'work')
 
 /**
- * The pages under More, in its order, each with its route and its name as an English copy key. Usage and limits and
- * Settings open over the tabs, as they do from a link.
+ * The pages under More, in its order, each with its route and its name as an English copy key. Usage and limits,
+ * Resources, Customize and Settings open over the tabs, as they do from a link.
  */
 export const MORE_PAGES = [
   { key: 'routines', label: 'Routines', pathname: '/more/routines' },
   { key: 'docs', label: 'Artifacts', pathname: '/more/docs' },
   { key: 'usage', label: 'Usage and limits', pathname: '/usage' },
   { key: 'resources', label: 'Resources', pathname: '/resources' },
+  { key: 'customize', label: 'Customize', pathname: '/customize' },
 ] as const
 
 /** More's last row, apart from its places. */

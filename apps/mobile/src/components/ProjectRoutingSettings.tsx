@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import type { MobileProject } from '../runtime/types'
 import { useStore } from '../runtime/store'
-import { font, radius, space, useTheme } from '../theme'
-import { Button, Sheet, T } from './ui'
+import { space } from '../theme'
+import { Button, Sheet, T, TextField } from './ui'
 
 /** Host-owned routing metadata, edited without creating a thread or changing a draft destination. */
 export function ProjectRoutingSettings({ project, onClose }: { project: MobileProject; onClose: () => void }) {
@@ -12,7 +12,6 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
   const scope = `${project.computerId}:${project.id}`
   const latest = useRef({ store, scope })
   latest.current = { store, scope }
-  const { c } = useTheme()
   const t = (key: string) => translate(store.language, key)
   const [aliases, setAliases] = useState((project.aliases ?? []).join(', '))
   const [description, setDescription] = useState(project.description ?? '')
@@ -61,13 +60,6 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
       if (live.current) setBusy(false)
     }
   }
-  const inputStyle = {
-    color: c.text,
-    fontSize: font.body,
-    padding: space.m,
-    borderRadius: radius.m,
-    backgroundColor: c.raised2,
-  }
   return (
     <Sheet
       open
@@ -83,26 +75,22 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
             'Choose for me matches these names in your first message. The description is shared with the model that chooses.',
           )}
         </T>
-        <TextInput
+        <TextField
           autoFocus
           value={aliases}
           onChangeText={setAliases}
-          editable={!busy && owner}
+          disabled={busy || !owner}
           accessibilityLabel={t('Other names, separated by commas')}
           placeholder={t('Other names, separated by commas')}
-          placeholderTextColor={c.text3}
-          style={inputStyle}
         />
-        <TextInput
+        <TextField
           value={description}
           onChangeText={setDescription}
-          editable={!busy && owner}
+          disabled={busy || !owner}
           multiline
           maxLength={280}
           accessibilityLabel={t('What this project is')}
           placeholder={t('What this project is')}
-          placeholderTextColor={c.text3}
-          style={inputStyle}
         />
         {error ? <T tone="bad">{error}</T> : null}
         {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}

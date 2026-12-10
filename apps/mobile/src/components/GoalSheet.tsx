@@ -4,9 +4,10 @@ import { Pause, Play, ShieldCheck, X } from '../icons'
 import { GOAL_LIMIT_CHOICES, type ChatGoal } from '@ramu/shared/types'
 import { goalContinues, goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { font, radius, space, useTheme } from '../theme'
-import { useSay, useT } from '../i18n'
+import { ago, useSay, useT } from '../i18n'
 import { GoalVerifySheet } from './GoalVerifySheet'
-import { Button, ClampedText, T } from './ui'
+import { Button, ClampedText, T, Toggle } from './ui'
+import { goalQuickLine } from '../runtime/goalQuick'
 import { ChoiceRow } from './SettingRows'
 import { goalLoop } from '@ramu/shared/chat/goalHistory'
 import { providerNames } from '../runtime/types'
@@ -33,6 +34,46 @@ function GoalLoopLine({ goal }: { goal: ChatGoal }) {
 }
 
 /**
+ * The quick check from the project's ramu.json, run after each turn that changed files: how its latest run ended and
+ * the switch that turns it off for this goal. Absent when the project names none.
+ */
+function GoalQuickCheck({ goal, onToggle }: { goal: ChatGoal; onToggle?: (on: boolean) => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const line = goalQuickLine(goal)
+  if (!line) return null
+  const state = !line.on
+    ? say('Quick check off')
+    : line.latest
+      ? say('Quick check: {0} · {1}', { 0: say(...line.latest.copy), 1: ago(line.latest.at) })
+      : say('Quick check after each turn')
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+      <View style={{ flex: 1, gap: space.xs }}>
+        <T size={font.caption} tone={line.failed ? 'need' : 'text2'} weight="600">
+          {state}
+        </T>
+        <View
+          style={{
+            paddingHorizontal: space.s,
+            paddingVertical: space.xs,
+            borderRadius: radius.s,
+            backgroundColor: c.fill,
+          }}
+        >
+          <T mono size={font.caption} tone="text2" numberOfLines={2} copyable>
+            {line.command}
+          </T>
+        </View>
+      </View>
+      {onToggle ? (
+        <Toggle value={line.on} onValueChange={onToggle} accessibilityLabel={say('Quick check after each turn')} />
+      ) : null}
+    </View>
+  )
+}
+
+/**
  * A thread's goal in its own sheet: the whole objective to read, where it stands, the command that checks it, and
  * named actions. The row above the message box keeps the one-line form; a sheet has the room to say all of it.
  */
@@ -43,6 +84,7 @@ export function GoalSheet({
   onVerify,
   defaultLimit,
   onLimit,
+  onQuickCheck,
 }: {
   goal: ChatGoal
   onToggle?: () => void
@@ -53,6 +95,8 @@ export function GoalSheet({
   defaultLimit: number | null
   /** Sets how many automatic turns this goal may take: a number, null for none, or `default` for Settings'. */
   onLimit?: (limit: number | null | 'default') => void
+  /** Turns the quick check after each turn on or off for this goal. */
+  onQuickCheck?: (on: boolean) => void
 }) {
   const say = useSay()
   const t = useT()
@@ -93,6 +137,7 @@ export function GoalSheet({
           </View>
         </View>
       ) : null}
+      {goal.status !== 'completed' ? <GoalQuickCheck goal={goal} onToggle={onQuickCheck} /> : null}
       {onLimit ? (
         // This goal only: Settings keep the limit every other goal starts with. At the limit, raise it, then Resume.
         <ChoiceRow
@@ -131,7 +176,7 @@ export function GoalSheet({
             onPress={() => setVerifying(true)}
           />
         ) : null}
-        {onClear ? <Button kind="danger" icon={X} title={say('Clear goal')} onPress={onClear} /> : null}
+        {onClear ? <Button kind="destructive" icon={X} title={say('Clear goal')} onPress={onClear} /> : null}
       </View>
       {onVerify ? (
         <GoalVerifySheet open={verifying} goal={goal} onClose={() => setVerifying(false)} onSave={onVerify} />

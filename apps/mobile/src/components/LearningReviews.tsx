@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
 import { learningLine, readLearningProposal } from '@ramu/shared/learningReviews'
@@ -12,7 +12,7 @@ import { ago, useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
 import { useOpenThread } from './paneContext'
 import { Markdown } from './Markdown'
-import { Divider, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from './ui'
+import { Button, Divider, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from './ui'
 
 type Action = 'apply' | 'dismiss' | 'undo'
 
@@ -35,17 +35,14 @@ function useLearningActions(computerId: string) {
       .finally(() => setBusy(false))
   }
   const button = (action: Action, jobId: string) => (
-    <Pressable
+    <Button
       key={action}
-      accessibilityRole="button"
+      kind={action === 'apply' ? 'secondary' : 'ghost'}
+      size="sm"
+      title={action === 'apply' ? say('Apply') : action === 'dismiss' ? say('Dismiss') : say('Undo')}
       disabled={disabled}
-      hitSlop={8}
       onPress={() => act(action, jobId)}
-    >
-      <T size={font.caption} weight="600" tone={disabled ? 'text2' : action === 'apply' ? 'accent' : 'text2'}>
-        {action === 'apply' ? say('Apply') : action === 'dismiss' ? say('Dismiss') : say('Undo')}
-      </T>
-    </Pressable>
+    />
   )
   return button
 }
@@ -82,18 +79,15 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
   const saved = job.changes ? job.changes.memories.length + job.changes.skills.length : 0
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        hitSlop={8}
+      <Button
+        kind="ghost"
+        size="sm"
+        title={say('Details')}
         onPress={() => {
           tap()
           setOpen(true)
         }}
-      >
-        <T size={font.caption} weight="600" tone="text2">
-          {say('Details')}
-        </T>
-      </Pressable>
+      />
       <Sheet open={open} onClose={() => setOpen(false)} title={job.sessionTitle ?? say('What Ramu learned')}>
         {job.changes && saved ? (
           <>

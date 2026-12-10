@@ -17,6 +17,7 @@ import {
   stopThreadResources,
   threadActivity,
   threadServerGroups,
+  NOTICEABLE_PAUSE_MS,
   type HostRoom,
   type ResourceItem,
   type ResourceSnapshot,
@@ -31,9 +32,9 @@ import { failed } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
-import { IconButton, Segmented, T, tap } from './ui'
+import { Button, IconButton, Segmented, T, tap } from './ui'
 import { Chips, Group } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 import { StatusGlyph } from './StatusGlyph'
@@ -143,21 +144,22 @@ function Meter({
         ].join(', ')}
         style={{ gap: space.xs }}
       >
+        {/* The figures keep their line; a long or translated title and warning wrap beside them instead. */}
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-          <T size={font.caption} weight="500" tone="text2">
+          <T size={font.caption} weight="500" tone="text2" style={{ flexShrink: 1 }}>
             {title}
           </T>
           {warning ? (
-            <T size={font.caption} weight="600" tone="need">
+            <T size={font.caption} weight="600" tone="need" style={{ flexShrink: 1 }}>
               {warning}
             </T>
           ) : null}
           <View style={{ flex: 1 }} />
-          <T size={font.control} weight="600">
+          <T size={font.control} weight="600" style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}>
             {headline}
           </T>
           {detail ? (
-            <T size={font.caption} tone="text2">
+            <T size={font.caption} tone="text2" style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}>
               {detail}
             </T>
           ) : null}
@@ -205,7 +207,7 @@ function Meter({
             <T size={font.caption} tone="text2">
               {part.label}
             </T>
-            <T size={font.caption} tone="text2">
+            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
               {part.text}
             </T>
           </View>
@@ -283,6 +285,32 @@ function HostMeters({ data }: { data: ResourceSnapshot }) {
           { key: 'free', label: say('Idle'), value: cpu.idle, text: cpuPercent(cpu.idle, cores), color: c.fill },
         ]}
       />
+      {data.responsiveness ? <ServiceLine value={data.responsiveness} /> : null}
+    </View>
+  )
+}
+
+/** How promptly the host's service has answered over the last minute; a pause there keeps every device waiting. */
+function ServiceLine({ value }: { value: NonNullable<ResourceSnapshot['responsiveness']> }) {
+  const say = useSay()
+  const figures = say('p99 {0} ms · busiest pause {1} ms', { 0: Math.round(value.p99Ms), 1: Math.round(value.maxMs) })
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${say('Service responsiveness')}, ${figures}`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
+    >
+      {/* Both size from their words, so neither collapses to a column of letters at large text. */}
+      <T size={font.caption} weight="600" tone="text2" style={{ flexGrow: 1, flexShrink: 1 }}>
+        {say('Service responsiveness')}
+      </T>
+      <T
+        size={font.caption}
+        tone={value.maxMs >= NOTICEABLE_PAUSE_MS ? 'need' : 'text2'}
+        style={{ flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }}
+      >
+        {figures}
+      </T>
     </View>
   )
 }
@@ -313,7 +341,11 @@ function RoomMeter({
         title={say('Room for agents')}
         headline={say('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
         warning={room.waiting.length ? say('{0} waiting', { 0: room.waiting.length }) : undefined}
-        note={room.automatic ? say('limit set by the host’s memory, cores and load') : say('limit you chose')}
+        note={
+          room.automatic
+            ? say('The host sets this limit from its memory, cores and load.')
+            : say('You chose this limit.')
+        }
         total={breakdown.total}
         parts={[
           {
@@ -373,12 +405,12 @@ function RoomMeter({
                   </T>
                 </View>
                 {canAct ? (
-                  <Pressable
-                    accessibilityRole="button"
+                  <Button
+                    kind="secondary"
+                    size="sm"
+                    title={label}
                     accessibilityLabel={`${label}, ${entry.title}`}
-                    accessibilityState={{ disabled: busy }}
-                    disabled={busy}
-                    hitSlop={8}
+                    busy={busy}
                     onPress={() => {
                       tap()
                       setStartingId(entry.taskId)
@@ -387,18 +419,7 @@ function RoomMeter({
                         .then(onStarted, failed)
                         .finally(() => setStartingId(null))
                     }}
-                    style={({ pressed }) => ({
-                      paddingHorizontal: space.s + 2,
-                      paddingVertical: 5,
-                      borderRadius: radius.full,
-                      backgroundColor: c.hover,
-                      opacity: busy ? 0.5 : pressed ? 0.7 : 1,
-                    })}
-                  >
-                    <T size={font.caption} weight="600" tone="accent">
-                      {label}
-                    </T>
-                  </Pressable>
+                  />
                 ) : null}
               </View>
             )
@@ -413,11 +434,12 @@ function RoomMeter({
 function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; cores: number; busy?: boolean }) {
   const say = useSay()
   return (
-    <View style={{ alignItems: 'flex-end' }}>
-      <T size={font.caption} tone="text2">
+    <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+      {/* Even-width digits, so the column lines up down the list and holds still as the figures refresh. */}
+      <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
         {memorySize(bytes)}
       </T>
-      <T size={font.caption} tone={busy ? 'need' : 'text2'}>
+      <T size={font.caption} tone={busy ? 'need' : 'text2'} style={{ fontVariant: ['tabular-nums'] }}>
         {say('{0} CPU', { 0: cpuPercent(cpu, cores) })}
       </T>
     </View>
@@ -583,27 +605,17 @@ function ThreadRow({
       {open ? (
         <View style={{ paddingLeft: space.l + space.s, paddingRight: space.xs, paddingBottom: space.s }}>
           {chat ? (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={say('Open thread')}
+            <Button
+              kind="link"
+              size="sm"
+              icon={MessageSquare}
+              title={say('Open thread')}
               onPress={() => {
                 tap()
                 onOpenThread(chat.id)
               }}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.s,
-                minHeight: 36,
-                borderRadius: radius.s,
-                opacity: pressed ? 0.6 : 1,
-              })}
-            >
-              <MessageSquare size={14} color={c.accent} strokeWidth={1.8} />
-              <T size={font.control} weight="500" tone="accent">
-                {say('Open thread')}
-              </T>
-            </Pressable>
+              style={{ minHeight: control.height.sm }}
+            />
           ) : null}
           {thread.items.map((item) => {
             const label = item.kind === 'agent' ? say('Agent') : item.name
@@ -674,12 +686,16 @@ function StopIdleAgents({
       .finally(() => setStopping(false))
   }
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      kind="link"
+      size="sm"
+      title={
+        stopping
+          ? say('Stopping…')
+          : say('Stop {0} idle agents · {1}', { 0: idle.taskIds.length, 1: memorySize(idle.bytes) })
+      }
       accessibilityHint={say('Each starts again with its thread’s next message. Servers and terminals keep running.')}
-      accessibilityState={{ disabled: stopping }}
-      disabled={stopping}
-      hitSlop={8}
+      busy={stopping}
       onPress={() => {
         tap()
         Alert.alert(
@@ -691,14 +707,7 @@ function StopIdleAgents({
           ],
         )
       }}
-      style={({ pressed }) => ({ opacity: stopping ? 0.5 : pressed ? 0.6 : 1 })}
-    >
-      <T size={font.caption} weight="600" tone="accent">
-        {stopping
-          ? say('Stopping…')
-          : say('Stop {0} idle agents · {1}', { 0: idle.taskIds.length, 1: memorySize(idle.bytes) })}
-      </T>
-    </Pressable>
+    />
   )
 }
 
@@ -800,11 +809,11 @@ export function HostResources({
               })}
             </T>
           </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <T size={font.control} weight="600">
+          <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+            <T size={font.control} weight="600" style={{ fontVariant: ['tabular-nums'] }}>
               {memorySize(totals.totalBytes)}
             </T>
-            <T size={font.caption} tone="text2">
+            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
               {say('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}
             </T>
           </View>

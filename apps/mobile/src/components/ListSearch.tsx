@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react'
 import { TextInput, View, type StyleProp, type ViewStyle } from 'react-native'
 import { Search, X } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, TEXT_SCALE, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { IconButton } from './ui'
 
-/** Every drawn search field's height: level with the 32pt chips that filter beside it. */
-export const SEARCH_HEIGHT = 36
+/** Every drawn search field's height: a button's, as the desktop's search field is. */
+export const SEARCH_HEIGHT = control.height.default
 
 /**
- * The app's one drawn search field (lists, sheets, the web's stand-in for the native bar): a filled pill with no
- * border, 36pt tall, 15pt words and a 16pt mark, the same on every screen.
+ * The app's one drawn search field (lists, sheets, the web's stand-in for the native bar): the field fill with no
+ * border and the 8pt control corner, a button's height, body words and a 16pt mark, the same on every screen.
  */
 export function ListSearch({
   value,
@@ -34,7 +34,7 @@ export function ListSearch({
   /** Where it sits; by default inset from the page's edges below what is above it. */
   style?: StyleProp<ViewStyle>
 }) {
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
   const say = useSay()
   return (
     <View
@@ -48,13 +48,13 @@ export function ListSearch({
           height: SEARCH_HEIGHT,
           paddingLeft: space.m,
           paddingRight: value ? 2 : space.m,
-          borderRadius: radius.full,
+          borderRadius: radius.s,
           backgroundColor: c.fill,
         },
         style,
       ]}
     >
-      <Search size={16} color={c.text2} />
+      <Search size={control.icon.default} color={c.text2} />
       <TextInput
         accessibilityLabel={label}
         placeholder={placeholder}
@@ -66,7 +66,14 @@ export function ListSearch({
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
-        style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', padding: 0, color: c.text, fontSize: font.body }}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          alignSelf: 'stretch',
+          padding: 0,
+          color: c.text,
+          fontSize: font.body * TEXT_SCALE[textSize],
+        }}
       />
       {trailing}
       {value ? (

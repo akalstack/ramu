@@ -9,8 +9,7 @@ import { useSay } from '../i18n'
 import { pickFolder } from '../runtime/folderPick'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
-import { TextField } from './RoutineFields'
-import { Button, Card, Row, SHEET_SETTLE_MS, Segmented, Sheet, SheetScrollView, T, Toggle } from './ui'
+import { Button, Card, Row, SHEET_SETTLE_MS, Segmented, Sheet, SheetScrollView, T, TextField, Toggle } from './ui'
 
 /**
  * The phone's Make it a project, as on the desktop: the artifact's sources and records go into a folder of one of the

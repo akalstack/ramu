@@ -206,6 +206,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                         settings={settings}
                         disabled={!online || !writable}
                         onSignIn={() => (signing.current = true)}
+                        onSignedIn={() => void load(true)}
                       />
                     </View>
                   ) : null}

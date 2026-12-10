@@ -3,7 +3,8 @@ import { useSay } from '../i18n'
 import type { Chat } from '../runtime/types'
 import { Pill } from './ui'
 
-const TONE: Record<LifecycleTone, 'accent' | 'need' | 'text2' | 'ok' | 'bad'> = {
+/** The phone's tone for each chip tone, so a step drawn beside the chip reads in its colour. */
+export const LIFECYCLE_TONE: Record<LifecycleTone, 'accent' | 'need' | 'text2' | 'ok' | 'bad'> = {
   running: 'accent',
   person: 'need',
   quiet: 'text2',
@@ -21,5 +22,5 @@ export function LifecycleChip({ chat }: { chat: Chat }) {
   const lifecycle = threadLifecycle(chat, goal, chat.lifecycle)
   if (lifecycle.state === 'queued' && !lifecycle.waiting) return null
   const chip = lifecycleChip(lifecycle)
-  return <Pill tone={TONE[chip.tone]}>{say(chip.label, chip.values)}</Pill>
+  return <Pill tone={LIFECYCLE_TONE[chip.tone]}>{say(chip.label, chip.values)}</Pill>
 }

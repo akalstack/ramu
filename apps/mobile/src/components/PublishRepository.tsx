@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import type { ForgeRepositoryAccount } from '@ramu/shared/types'
 import { GITHUB_REPOSITORY_NAME, githubNameFor } from '@ramu/shared/githubRepositoryName'
 import { useStore } from '../runtime/store'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { useSay } from '../i18n'
-import { Button, Card, Sheet, T, Toggle, tap } from './ui'
+import { Button, Card, Sheet, T, TextField, Toggle, tap } from './ui'
 
 /**
  * A repository with no remote yet: create it on GitHub (private by default), add it as origin and push the current
@@ -30,7 +30,6 @@ export function PublishRepository({
 }) {
   const store = useStore()
   const say = useSay()
-  const { c } = useTheme()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(githubNameFor(repoName))
   const [isPrivate, setPrivate] = useState(true)
@@ -94,21 +93,15 @@ export function PublishRepository({
                 ? say('Publishing as {0}', { 0: account.login })
                 : say('Publishing with the GitHub CLI sign-in on this host.')}
           </T>
-          <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="text2">
-              {say('Repository name')}
-            </T>
-            <TextInput
-              accessibilityLabel={say('Repository name')}
-              value={name}
-              onChangeText={setName}
-              maxLength={140}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!busy}
-              style={{ color: c.text, backgroundColor: c.fill, padding: space.m, borderRadius: radius.m }}
-            />
-          </View>
+          <TextField
+            label={say('Repository name')}
+            value={name}
+            onChangeText={setName}
+            maxLength={140}
+            autoCapitalize="none"
+            autoCorrect={false}
+            disabled={busy}
+          />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <T>{say('Private repository')}</T>
             <Toggle

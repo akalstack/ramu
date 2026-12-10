@@ -25,9 +25,9 @@ The iOS and Android app for a Ramu host. The host runs your agents, providers, G
    5. **Help improve Ramu?** (only in builds that send usage data): **Share anonymous usage** or **Don't share**, with nothing chosen for you. **Settings → About** changes it later.
    6. **Done:** **Open Ramu** opens **Threads** on the new host.
 
-A code over plain HTTP, or a link opened from another app, opens the form to review before pairing. If pairing fails, the screen says why and what to do next, such as asking the host for a new code.
+A scanned code pairs at once, over HTTPS or plain HTTP; a link opened from another app opens the form to review before pairing. If pairing fails, the screen says why and what to do next, such as asking the host for a new code.
 
-Use the host's LAN or VPN address, never `localhost`. The host must stay awake and reachable. Once paired, the phone learns the host's other addresses and switches to one that works. It checks that it's the same host before sending any credential. On **Automatic** it uses the fastest route that answers (the local network, then a VPN, then Ramu Link) and checks again when the phone changes network or comes back to the foreground: leaving home moves it to a VPN or Ramu Link, and coming back moves it to the local network. From an encrypted route it uses the unencrypted local network only once you allow it, which **Switch network → Automatic** asks; a host you already reached on the local network counts as allowed.
+Use the host's LAN or VPN address, never `localhost`. The host must stay awake and reachable. Once paired, the phone learns the host's other addresses and switches to one that works. It checks that it's the same host before sending any credential. On **Automatic** it uses the fastest route that answers (the local network, then a VPN, then Ramu Link) and checks again when the phone changes network or comes back to the foreground: leaving home moves it to a VPN or Ramu Link, and coming back moves it to the local network. It uses a plain-HTTP local address on its own only for a host paired over plain HTTP; a host paired over HTTPS or a VPN goes there only when you pick it in **Switch network**.
 
 ## What you can do
 
@@ -39,11 +39,11 @@ The tabs are the desktop's places: **Threads**, **Needs you**, **Pull requests**
 - **Needs you:** reminders with **Done** and **Snooze**, and what needs you across every host, plus Learned. The tab and app icon badges count what needs you.
 - **Pull requests:** every pull request on every paired host, with the ones waiting on you first; the tab's badge counts those no thread on **Needs you** holds. See [Pull requests](../../docs/guide/git-hosting.md).
 - **Issues:** issues from every connected tracker, with **New thread** on each. See [Issues](../../docs/guide/needs-you.md#issues).
-- **More → Routines:** see, run, pause and edit routines, on any host.
+- **More → Routines:** see, run, pause and edit routines, on any host. A webhook routine's page copies its address and secret, makes a new address, takes a secret and creates its webhook on GitHub; any routine can move to a linked host and back.
 - **More → Artifacts:** every artifact on your hosts, opened full screen without its thread, with the same values as the desktop. Add records offline and they sync when the host is back. **Add to Home Screen or share** shares a `ramu://artifact/…` link that opens it in Ramu. A doc's **Edit text** opens its headings, paragraphs, list items, tasks and quotes as formatted fields (or its Markdown) and saves a version marked Edited by you. **Kind** filters the list to Pages or Docs once there are both. See [Artifacts](../../docs/guide/artifacts.md).
 - **Search:** threads on every host.
 - **Source Control:** status, staging, commits with AI drafts, branches, sync, stashes and undo. A repository with no remote offers **Publish to GitHub** (private by default), which creates it, adds it as origin and pushes the branch. The branch's pull request shows its checks, where a connected platform reports its preview, and review state.
-- **Live app:** **Live app** in a project's menu shows the latest deploy's checks as the Git host reports them, the live address watch with a switch to turn it off or on, and whether a production database address is saved. The live address and the database address are set on a computer. See [Deploying an app](../../docs/guide/deploy.md).
+- **Live app:** **Live app** in a project's menu shows the latest deploy's checks as the Git host reports them, the live address watch with a switch to turn it off or on, and whether a production database address is saved. Its **Set up** saves the live address with its uptime history, runs the app on the host's computer with a public address (asking first), and takes the production database address in a masked field. See [Deploying an app](../../docs/guide/deploy.md).
 - **Files:** browse, view, edit and move files, and add folders and clone projects on the host. The folder picker starts from the host's home folder, root, drives and projects, and takes a typed path.
 - **Terminals:** real host terminals with an extra-key rail. Hold and drag for arrow keys, and pinch to change the text size (remembered on the phone). **Copy** in the terminal's bar copies a recent command with its output, the screen, or text you select from recent output; **Paste into terminal** pastes the clipboard and asks first for more than one line. From a thread's terminal, **Add screen to chat** puts the rows on screen above the thread's message box; the agent reads them with your next message.
 - **Browser and computer:** the Browser and Computer pills open full-screen viewers you can control by touch.
@@ -57,7 +57,7 @@ A viewer pairing can read and answer requests but change nothing. A device's acc
 
 ## Notifications
 
-Opt in under **Settings → Notifications**, with a switch per kind: needs you, failed (including a deployed app that stopped answering), finished, routine runs and artifacts. The same page holds the host's morning brief, **Reach me on**, quiet hours, the second try and muted kinds, as on the desktop. Pushes never carry prompts or transcript text. An artifact's notification carries the words that artifact sends, and only from an artifact you allowed to notify.
+Opt in under **Settings → Notifications**, with a switch per kind: needs you, failed (including a deployed app that stopped answering), finished, routine runs and artifacts. The same page holds **Reach me on**, quiet hours, the second try and muted kinds, as on the desktop. Pushes never carry prompts or transcript text. An artifact's notification carries the words that artifact sends, and only from an artifact you allowed to notify.
 
 On iOS, **Live Activities** in **Settings → Notifications** shows running and waiting counts on the Lock Screen and in the Dynamic Island.
 

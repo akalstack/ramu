@@ -1,10 +1,10 @@
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RotateCcw } from '../icons'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { DEFAULT_RAIL, terminalKeyGroups, toggleRailKey } from '../runtime/terminalKeys'
 import { useSay } from '../i18n'
-import { T } from './ui'
+import { Button, T } from './ui'
 
 /**
  * Every terminal key, in the space the keyboard had, so switching between the two never moves the terminal. A press
@@ -58,7 +58,7 @@ export function TerminalKeyPanel({
                     minWidth: 52,
                     height: 44,
                     paddingHorizontal: 12,
-                    borderRadius: 12,
+                    borderRadius: radius.m,
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: pressed ? c.pressed : rail.includes(label) ? c.accentWash : c.fill,
@@ -73,23 +73,14 @@ export function TerminalKeyPanel({
           </View>
         ))}
         {rail.join() !== DEFAULT_RAIL.join() ? (
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            kind="secondary"
+            size="sm"
+            icon={RotateCcw}
+            title={say('Reset key rail')}
             onPress={() => onRail([...DEFAULT_RAIL])}
-            style={({ pressed }) => ({
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: space.s,
-              alignSelf: 'flex-start',
-              paddingVertical: space.s,
-              paddingHorizontal: space.m,
-              borderRadius: 12,
-              backgroundColor: pressed ? c.pressed : c.fill,
-            })}
-          >
-            <RotateCcw size={15} color={c.text2} />
-            <T size={font.control}>{say('Reset key rail')}</T>
-          </Pressable>
+            style={{ alignSelf: 'flex-start' }}
+          />
         ) : null}
         <T size={font.caption} tone="text2">
           {say(

@@ -32,8 +32,11 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
   type PressableProps,
+  type TextInputInstance,
+  type TextInputProps,
   type StyleProp,
   type TextProps,
   type ViewStyle,
@@ -41,12 +44,13 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { ChevronDown, X, type LucideProps, ChevronLeft } from '../icons'
-import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
+import { ChevronDown, ChevronsUpDown, X, type LucideProps, ChevronLeft } from '../icons'
+import { ROW_FONT_LIMIT, control, font, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { useSay } from '../i18n'
 import { badgeText } from '@ramu/shared/countBadges'
+import { mixColors } from '@ramu/shared/color'
 
 export type Icon = ComponentType<LucideProps>
 
@@ -184,6 +188,10 @@ export function ClampedText({
   )
 }
 
+/**
+ * The icon-only button: the desktop's ghost icon button with its 8pt corner, 36pt here with slop to the touch target.
+ * `round` is for the message box's own controls, which the desktop draws as pills.
+ */
 export function IconButton({
   icon: I,
   onPress,
@@ -193,6 +201,7 @@ export function IconButton({
   size = 36,
   tone = 'text2',
   filled,
+  round,
   disabled,
   style,
   native,
@@ -210,6 +219,7 @@ export function IconButton({
   size?: number
   tone?: Tone
   filled?: boolean
+  round?: boolean
   disabled?: boolean
   style?: StyleProp<ViewStyle>
 }) {
@@ -222,15 +232,15 @@ export function IconButton({
       accessibilityHint={hint}
       disabled={disabled}
       accessibilityState={{ disabled: !!disabled }}
-      hitSlop={6}
+      hitSlop={slopFor(size)}
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => [
         {
-          opacity: disabled ? 0.4 : 1,
+          opacity: disabled ? control.disabledOpacity : 1,
           width: size,
           height: size,
-          borderRadius: radius.full,
+          borderRadius: round ? radius.full : radius.s,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: pressed ? c.pressed : filled ? c.fill : 'transparent',
@@ -238,58 +248,112 @@ export function IconButton({
         style,
       ]}
     >
-      <I size={Math.round(size * 0.5)} color={c[tone]} strokeWidth={1.8} />
+      <I size={Math.round(size * 0.45)} color={c[tone]} strokeWidth={1.8} />
     </Press>
   )
 }
 
+/** Button roles, as the desktop's: primary (the one main action), secondary (every other action), ghost (toolbar and inline actions), destructive, and link (words that act). */
+export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'destructive' | 'link'
+/** The desktop's size steps at phone heights: `sm` inside cards and rows, `default`, and `lg` for a sheet's or page's main action. */
+export type ButtonSize = keyof typeof control.height
+
+/**
+ * The phone's one button, built on the desktop's (desktop-button.tsx): the same roles, size steps, 8pt corner, 16pt icon
+ * 6pt from its words and medium weight. A smaller button reaches the 44pt touch target with slop. Pressed, a filled
+ * button dims and a quiet one takes the pressed fill; neither moves. Disabled, a primary button drops to the quiet
+ * raised fill and the rest fade. A `busy` button is working: it stays in place, disabled, and its caller ends its
+ * label in "…" (Saving…).
+ */
 export function Button({
   title,
   accessibilityLabel,
+  accessibilityHint,
   icon: I,
   onPress,
+  onLongPress,
   kind = 'primary',
+  size = 'default',
   disabled,
+  busy,
   style,
   decision,
 }: {
   title: string
   accessibilityLabel?: string
+  accessibilityHint?: string
   icon?: Icon
   onPress?: () => void
-  kind?: 'primary' | 'secondary' | 'danger' | 'ghost'
+  onLongPress?: () => void
+  kind?: ButtonKind
+  size?: ButtonSize
   disabled?: boolean
+  busy?: boolean
   style?: StyleProp<ViewStyle>
   /** The button answers an approval: it gives that decision's feel instead of a tap's. */
   decision?: 'allow' | 'deny'
 }) {
   const { c, textSize } = useTheme()
-  const bg = { primary: c.primary, secondary: c.fill, danger: c.badWash, ghost: 'transparent' }[kind]
-  const fg = { primary: c.primaryInk, secondary: c.text, danger: c.bad, ghost: c.text2 }[kind]
+  const link = kind === 'link'
+  const height = control.height[size]
+  const held = Boolean(disabled || busy)
+  // A primary button that cannot act yet reads as waiting, not faded: the desktop's quiet raised fill.
+  const resting = held && kind === 'primary'
+  const bg = resting
+    ? c.raised
+    : {
+        primary: c.primary,
+        secondary: c.fill,
+        destructive: destructiveFill(c.bad),
+        ghost: 'transparent',
+        link: 'transparent',
+      }[kind]
+  const fg = resting
+    ? c.text2
+    : { primary: c.primaryInk, secondary: c.text, destructive: '#ffffff', ghost: c.text2, link: c.accent }[kind]
+  const filled = kind === 'primary' || kind === 'destructive'
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={link ? 'link' : 'button'}
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityState={{ disabled: Boolean(disabled) }}
-      android_ripple={{ color: kind === 'primary' ? 'rgba(255,255,255,0.16)' : c.pressed }}
-      disabled={disabled}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: held, busy: Boolean(busy) }}
+      android_ripple={link ? undefined : { color: kind === 'primary' ? 'rgba(255,255,255,0.16)' : c.pressed }}
+      disabled={held}
+      hitSlop={slopFor(link ? Math.round(control.label[size] * 1.3) : height)}
       onPress={() => {
         if (decision) committed(decision)
         onPress?.()
       }}
+      onLongPress={onLongPress}
       style={({ pressed }) => [
-        styles.button,
-        Platform.OS === 'android' && { minHeight: 48, overflow: 'hidden' },
-        { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+        link
+          ? { flexDirection: 'row', alignItems: 'center', gap: control.gap[size] }
+          : {
+              minHeight: height,
+              paddingHorizontal: control.padding[size],
+              paddingVertical: space.xs,
+              borderRadius: radius.s,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: control.gap[size],
+              overflow: 'hidden',
+            },
+        {
+          backgroundColor: pressed && !filled && !link ? c.pressed : bg,
+          opacity: held && !resting ? control.disabledOpacity : pressed && (filled || link) ? 0.8 : 1,
+        },
         style,
       ]}
     >
-      {I ? <I size={16} color={fg} strokeWidth={2} /> : null}
+      {I ? <I size={control.icon[size]} color={fg} strokeWidth={2} /> : null}
       <Text
+        maxFontSizeMultiplier={BUTTON_FONT_LIMIT}
         style={{
           color: fg,
-          fontSize: font.body * TEXT_SCALE[textSize],
-          fontWeight: '600',
+          fontSize: control.label[size] * TEXT_SCALE[textSize],
+          fontWeight: '500',
           flexShrink: 1,
           textAlign: 'center',
         }}
@@ -299,6 +363,14 @@ export function Button({
     </Pressable>
   )
 }
+
+/** The desktop's destructive fill: the error colour darkened so white words read on it in any theme. */
+const destructiveFill = (bad: string) => (/^#[0-9a-f]{6}$/i.test(bad) ? mixColors(bad, '#000000', 0.3) : bad)
+
+/** A button's words stop growing with the OS text size here, so a row of two buttons keeps both labels whole. */
+const BUTTON_FONT_LIMIT = 1.6
+/** The gap between a segmented control's track and its thumb. */
+const SEGMENT_INSET = 2
 
 /** The app's one switch: violet track and a white thumb on every platform (Android's default thumb is teal). */
 export function Toggle({
@@ -326,8 +398,138 @@ export function Toggle({
 }
 
 /**
+ * A field's look, as the desktop's (styles.css's design-system pass): the quiet field fill with no outline, the 8pt
+ * control corner, body words and a large button's height so a field and its button line up. Focused it takes the
+ * stronger line as its edge, and the error colour when its value is wrong. For a TextInput that cannot be a
+ * `TextField` (a search bar's own input); everything else uses `TextField`.
+ */
+export function useFieldStyle({
+  multiline,
+  focused,
+  invalid,
+}: { multiline?: boolean; focused?: boolean; invalid?: boolean } = {}) {
+  const { c, textSize } = useTheme()
+  return {
+    color: c.text,
+    backgroundColor: c.fill,
+    borderRadius: radius.s,
+    borderWidth: 1,
+    borderColor: invalid ? c.bad : focused ? c.line2 : 'transparent',
+    paddingHorizontal: space.m,
+    paddingVertical: multiline ? space.s + 2 : space.s,
+    fontSize: font.body * TEXT_SCALE[textSize],
+    minHeight: multiline ? FIELD_MULTILINE_HEIGHT : control.field,
+    ...(multiline ? { textAlignVertical: 'top' as const } : {}),
+  }
+}
+const FIELD_MULTILINE_HEIGHT = 96
+
+/**
+ * The app's one text field, single or multi-line: an optional label above, help or an error under it. The error replaces
+ * the help, colours the edge and is read out; a disabled field dims and cannot be edited.
+ */
+export function TextField({
+  ref,
+  label,
+  help,
+  error,
+  disabled,
+  multiline,
+  style,
+  onFocus,
+  onBlur,
+  ...rest
+}: TextInputProps & {
+  ref?: Ref<TextInputInstance>
+  label?: string
+  help?: string
+  /** What is wrong with the value, shown in place of the help. */
+  error?: string | null
+  disabled?: boolean
+}) {
+  const { c } = useTheme()
+  const [focused, setFocused] = useState(false)
+  const field = useFieldStyle({ multiline, focused, invalid: !!error })
+  const input = (
+    <TextInput
+      placeholderTextColor={c.text3}
+      {...rest}
+      ref={ref}
+      accessibilityLabel={rest.accessibilityLabel ?? label}
+      accessibilityHint={error ?? rest.accessibilityHint}
+      accessibilityState={{ ...rest.accessibilityState, disabled: !!disabled }}
+      editable={!disabled && rest.editable !== false}
+      multiline={multiline}
+      onFocus={(event) => {
+        setFocused(true)
+        onFocus?.(event)
+      }}
+      onBlur={(event) => {
+        setFocused(false)
+        onBlur?.(event)
+      }}
+      style={[field, disabled ? { opacity: control.disabledOpacity } : null, style]}
+    />
+  )
+  if (!label && !help && !error) return input
+  return (
+    <View style={{ gap: space.xs + 2 }}>
+      {label ? (
+        <T size={font.caption} weight="500" tone="text2">
+          {label}
+        </T>
+      ) : null}
+      {input}
+      {error ? (
+        <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
+          {error}
+        </T>
+      ) : help ? (
+        <T size={font.caption} tone="text3">
+          {help}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
+/**
+ * What a picker shows for its current choice, as the desktop's dropdown trigger: the field fill, the 8pt corner, a
+ * small button's height, control words and the up-down mark. It is drawn inside the row or control that opens the
+ * choices, so it is never a press of its own.
+ */
+export function SelectValue({ label, style }: { label: string; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme()
+  return (
+    <View
+      style={[
+        {
+          alignSelf: 'flex-start',
+          maxWidth: '100%',
+          minHeight: control.height.sm,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: control.gap.sm,
+          backgroundColor: c.fill,
+          borderRadius: radius.s,
+          paddingHorizontal: control.padding.sm - space.xs,
+          paddingVertical: space.xs,
+        },
+        style,
+      ]}
+    >
+      <T size={control.label.sm} weight="500" numberOfLines={2} style={{ flexShrink: 1 }}>
+        {label}
+      </T>
+      <ChevronsUpDown size={control.icon.sm} color={c.text2} />
+    </View>
+  )
+}
+
+/**
  * The app's one chip: filters, scopes, set pickers, dropdowns. Like the search field it sits beside, filled with no border
- * and the desktop's 8pt corner: 32pt tall with 15pt words and a 16pt mark (`small`, inside cards and rows: 28pt, 13pt words, 14pt mark).
+ * and the desktop's 8pt corner: a small button's 32pt with 13pt words and a 14pt mark (`small`, inside cards and rows: 28pt,
+ * 12pt words, 12pt mark), reaching the touch target with slop.
  * Selected it takes the quiet violet fill, with the same weight so its width never changes.
  */
 export function Chip({
@@ -350,7 +552,7 @@ export function Chip({
   label: string
   /** Draws `count` in the amber of what needs you, for a filter whose items all wait on the person. */
   countTone?: 'need'
-  /** How many of the chip's items wait on the person, as a red badge before `count`. */
+  /** How many of the chip's items wait on the person, as an amber badge shown instead of `count`. */
   badge?: number
   /** Colors the icon and words of a chip that warns. */
   tone?: 'need' | 'bad'
@@ -369,13 +571,15 @@ export function Chip({
 }) {
   const { c } = useTheme()
   const tone = selected ? 'accent' : (mark ?? 'text2')
-  const markSize = small ? 14 : 16
+  const markSize = small ? 12 : control.icon.sm
+  const height = small ? 28 : control.height.sm
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: Boolean(selected) }}
       accessibilityHint={accessibilityHint}
+      hitSlop={slopFor(height)}
       onPress={() => {
         // A filter changing is felt; a chip that opens a sheet or a page is not.
         if (selected !== undefined) tap()
@@ -393,27 +597,31 @@ export function Chip({
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: small ? 5 : 6,
-        minHeight: small ? 28 : 32,
+        gap: small ? control.gap.sm : 6,
+        minHeight: height,
         paddingHorizontal: small ? 10 : space.m,
         borderRadius: radius.chip,
         backgroundColor: selected ? c.accentSoft : pressed ? c.pressed : c.fill,
         opacity: selected && pressed ? 0.8 : 1,
+        // A long host or project name stays inside the screen and keeps its count, badge and chevron in view.
+        maxWidth: '100%',
+        flexShrink: 1,
       })}
     >
       {I ? <I size={markSize} color={selected ? c.accent : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T
-        size={small ? font.caption : font.body}
+        size={small ? font.caption : control.label.sm}
         weight="500"
         tone={tone}
         numberOfLines={1}
-        style={maxLabelWidth ? { maxWidth: maxLabelWidth } : undefined}
+        maxFontSizeMultiplier={BUTTON_FONT_LIMIT}
+        style={{ flexShrink: 1, ...(maxLabelWidth ? { maxWidth: maxLabelWidth } : null) }}
       >
         {label}
       </T>
       {badge ? <CountBadge count={badge} /> : null}
-      {count ? (
+      {count && !badge ? (
         <T
           size={font.caption}
           tone={countTone ?? tone}
@@ -423,12 +631,12 @@ export function Chip({
           {badgeText(count)}
         </T>
       ) : null}
-      {chevron ? <ChevronDown size={small ? 13 : 14} color={selected ? c.accent : c.text2} /> : null}
+      {chevron ? <ChevronDown size={markSize} color={selected ? c.accent : c.text2} /> : null}
     </Pressable>
   )
 }
 
-/** How many things wait on the person, as the amber count on a chip, a tab or a list row (DIRECTION.md: amber only for what needs you). */
+/** How many things wait on the person, as the amber count on a chip, a tab or a list row (amber only for what needs you). */
 export function CountBadge({ count }: { count: number }) {
   const { c, scheme } = useTheme()
   return (
@@ -436,6 +644,7 @@ export function CountBadge({ count }: { count: number }) {
       style={{
         minWidth: 18,
         height: 18,
+        flexShrink: 0,
         paddingHorizontal: 5,
         borderRadius: radius.full,
         backgroundColor: c.need,
@@ -446,6 +655,7 @@ export function CountBadge({ count }: { count: number }) {
       <T
         size={font.micro}
         weight="600"
+        maxFontSizeMultiplier={ROW_FONT_LIMIT}
         style={{ color: scheme === 'dark' ? '#1a1206' : '#ffffff', fontVariant: ['tabular-nums'] }}
       >
         {badgeText(count)}
@@ -485,7 +695,12 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
         { paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.s, justifyContent: 'space-between' },
       ]}
     >
-      <T size={font.caption} weight="600" tone="text2" style={{ letterSpacing: 0.3, textTransform: 'uppercase' }}>
+      <T
+        size={font.caption}
+        weight="600"
+        tone="text2"
+        style={{ flexShrink: 1, letterSpacing: 0.3, textTransform: 'uppercase' }}
+      >
         {children}
       </T>
       {right}
@@ -500,11 +715,16 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
 export function GroupLabel({ children, count, need }: { children: ReactNode; count?: number; need?: boolean }) {
   return (
     <View style={[styles.row, { gap: 6, paddingHorizontal: space.l, paddingTop: 18, paddingBottom: 6 }]}>
-      <T size={font.control} weight="500" tone="text3" accessibilityRole="header">
+      <T size={font.control} weight="500" tone="text3" accessibilityRole="header" style={{ flexShrink: 1 }}>
         {children}
       </T>
       {count ? (
-        <T size={font.control} weight={need ? '600' : '500'} tone={need ? 'need' : 'text3'}>
+        <T
+          size={font.control}
+          weight={need ? '600' : '500'}
+          tone={need ? 'need' : 'text3'}
+          style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
+        >
           {badgeText(count)}
         </T>
       ) : null}
@@ -527,7 +747,7 @@ export const GROUP_ROW_INSET = 14 + 32 + space.m
 
 /**
  * The inset grouped list of the phone's list pages (More, Settings, Pull requests' notices): one card 16pt from the
- * screen's edges with a 20pt corner, its rows parted by hairlines that start at their text.
+ * screen's edges with the card corner, its rows parted by hairlines that start at their text.
  */
 export function InsetGroup({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme()
@@ -557,27 +777,27 @@ export function InsetGroup({ children, style }: { children: ReactNode; style?: S
 }
 
 /**
- * A row's own fix beside it (Set up, Update, Connect): accent words on the accent wash, 30pt tall and reaching the 44pt
- * touch target with slop. It is a sibling of the row it sits in, never inside its press.
+ * A row's own fix beside it (Set up, Update, Connect): accent words on the accent wash, a small button's height and
+ * corner, reaching the touch target with slop. It is a sibling of the row it sits in, never inside its press.
  */
 export function RowAction({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme()
   return (
     <Pressable
       accessibilityRole="button"
-      hitSlop={7}
+      hitSlop={slopFor(control.height.sm)}
       onPress={onPress}
       style={({ pressed }) => ({
-        height: 30,
-        paddingHorizontal: space.m,
-        borderRadius: radius.row,
+        minHeight: control.height.sm,
+        paddingHorizontal: control.padding.sm,
+        borderRadius: radius.s,
         backgroundColor: c.accentWash,
         alignItems: 'center',
         justifyContent: 'center',
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <T size={font.body} weight="500" tone="accent" numberOfLines={1}>
+      <T size={control.label.sm} weight="500" tone="accent" numberOfLines={1} maxFontSizeMultiplier={BUTTON_FONT_LIMIT}>
         {label}
       </T>
     </Pressable>
@@ -619,7 +839,7 @@ export function Pill({ children, tone = 'text2', wash }: { children: ReactNode; 
         flexShrink: 1,
       }}
     >
-      <T size={font.micro} weight="600" tone={tone} numberOfLines={1}>
+      <T size={font.micro} weight="600" tone={tone} numberOfLines={1} maxFontSizeMultiplier={ROW_FONT_LIMIT}>
         {children}
       </T>
     </View>
@@ -669,7 +889,7 @@ export function Notice({
         alignItems: 'flex-start',
         gap: space.s,
         padding: space.m,
-        borderRadius: radius.s + 2,
+        borderRadius: radius.m,
         backgroundColor: toneWash(c, tone),
       }}
     >
@@ -1101,12 +1321,14 @@ export function Segmented<K extends string>({
   onChange: (key: K) => void
   options: readonly { key: K; label: string; count?: number; icon?: Icon }[]
   style?: StyleProp<ViewStyle>
-  /** Compact, for a choice inside a toolbar or the composer: 28 points tall, with a slop that keeps it tappable. */
+  /** Compact, for a choice inside a toolbar or the composer: a small button's height, with a slop that keeps it tappable. */
   small?: boolean
 }) {
   const { c, scheme } = useTheme()
-  // Quiet track with a rounded-rectangle thumb (the mockup's 8-point corner, the track's concentric around it): raised
-  // with a hairline ring in light, selected fill in dark.
+  // Quiet track with a rounded-rectangle thumb (the 8-point control corner, the track's concentric around it): raised
+  // with a hairline ring in light, selected fill in dark. The track is a button's height, so it lines up beside one.
+  const height = (small ? control.height.sm : control.height.default) - 2 * SEGMENT_INSET
+  const slop = slopFor(height + 2 * SEGMENT_INSET) + SEGMENT_INSET
   const track = c.hover
   const thumb = scheme === 'light' ? c.raised2 : c.selected
   return (
@@ -1116,8 +1338,8 @@ export function Segmented<K extends string>({
         {
           flexDirection: 'row',
           backgroundColor: track,
-          borderRadius: radius.row + 3,
-          padding: 3,
+          borderRadius: radius.s + SEGMENT_INSET,
+          padding: SEGMENT_INSET,
         },
         style,
       ]}
@@ -1131,7 +1353,7 @@ export function Segmented<K extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={option.count ? `${option.label}, ${option.count}` : option.label}
-            hitSlop={small ? 8 : 4}
+            hitSlop={{ top: slop, bottom: slop }}
             onPress={() => {
               if (!selected) {
                 tap()
@@ -1140,10 +1362,10 @@ export function Segmented<K extends string>({
             }}
             style={{
               flex: 1,
-              minHeight: small ? 28 : 44,
-              paddingVertical: 3,
+              minHeight: height,
+              paddingVertical: 2,
               paddingHorizontal: space.s,
-              borderRadius: radius.row,
+              borderRadius: radius.s,
               alignItems: 'center',
               justifyContent: 'center',
               flexDirection: 'row',
@@ -1154,9 +1376,10 @@ export function Segmented<K extends string>({
                 : { borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' }),
             }}
           >
-            {I ? <I size={small ? 13 : 15} color={selected ? c.text : c.text2} strokeWidth={1.9} /> : null}
+            {I ? <I size={small ? 12 : control.icon.sm} color={selected ? c.text : c.text2} strokeWidth={1.9} /> : null}
             <T
-              size={small ? font.control : font.body}
+              size={small ? font.caption : font.control}
+              maxFontSizeMultiplier={BUTTON_FONT_LIMIT}
               weight={selected ? '600' : '500'}
               tone={selected ? 'text' : 'text2'}
               numberOfLines={1}
@@ -1182,16 +1405,6 @@ export function Segmented<K extends string>({
 
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  button: {
-    minHeight: 44,
-    paddingVertical: space.s,
-    borderRadius: radius.m,
-    paddingHorizontal: space.l,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.s,
-  },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { holdStatus, limitedStartNote, roomAction } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
@@ -14,9 +14,8 @@ import type { ModelChoice } from './Composer'
 import { useNearLimit } from './UsageLimitChip'
 import { Markdown } from './Markdown'
 import { UserBubble } from './Transcript'
-import { useSheetInputStyle } from './SheetOptions'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Card, IconButton, Sheet, T } from './ui'
+import { Button, Card, IconButton, Sheet, T, TextField } from './ui'
 
 /**
  * A thread's parked start, as on the desktop: read while it has no agent and again whenever the host says it changed,
@@ -103,7 +102,6 @@ export function ParkedBrief({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const inputStyle = useSheetInputStyle()
   const [editing, setEditing] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const save = async () => {
@@ -127,15 +125,14 @@ export function ParkedBrief({
           <Markdown text={parked.prompt} density="compact" />
         ) : (
           <>
-            <TextInput
+            <TextField
               value={editing}
               onChangeText={setEditing}
               autoFocus
               multiline
               maxLength={100_000}
-              placeholderTextColor={c.text3}
               accessibilityLabel={say('Brief')}
-              style={[inputStyle, { minHeight: 140, maxHeight: 360, textAlignVertical: 'top' }]}
+              style={{ minHeight: 140, maxHeight: 360, textAlignVertical: 'top' }}
             />
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.s }}>
               <Button kind="ghost" title={say('Cancel')} onPress={() => setEditing(null)} />

@@ -2,46 +2,55 @@ import type { TranscriptItem } from './types'
 
 type Row = TranscriptItem | { kind: string; id: string }
 
-/** The words a row shows, folded steps included, so a match inside "Worked for" or a tool group leads to that row. */
-function rowText(row: Row): string {
+/** The words a row shows, folded steps included, each with the folds that hide them (outermost first). */
+function rowParts(row: Row): { text: string; folds: string[] }[] {
   const item = row as TranscriptItem
+  const shown = (text: string) => [{ text, folds: [] }]
+  const inside = (fold: string, rows: readonly Row[]) =>
+    rows.flatMap(rowParts).map((part) => ({ text: part.text, folds: [fold, ...part.folds] }))
   switch (item.kind) {
     case 'user':
     case 'text':
+      return shown(item.text)
     case 'thinking':
-      return item.text
+      return [{ text: item.text, folds: [`thinking:${item.id}`] }]
     case 'report':
-      return `${item.name} ${item.body}`
+      return shown(`${item.name} ${item.body}`)
     case 'error':
-      return item.message
+      return shown(item.message)
     case 'tool':
-      return `${item.verb} ${item.subject}`
+      return shown(`${item.verb} ${item.subject}`)
     case 'tools':
-      return item.entries.map((entry) => rowText(entry as TranscriptItem)).join('\n')
+      return inside(`tools:${item.tools[0]?.id ?? item.id}`, item.entries as Row[])
     case 'summary':
-      return item.items.map(rowText).join('\n')
+      return inside(`summary:${item.id}`, item.items)
     case 'plan':
-      return item.entries.map((entry) => entry.content).join('\n')
+      return shown(item.entries.map((entry) => entry.content).join('\n'))
     case 'note':
-      return `${item.title} ${item.detail ?? ''}`
+      return shown(`${item.title} ${item.detail ?? ''}`)
     case 'goal':
-      return item.objective
+      return shown(item.objective)
     case 'permission':
-      return `${item.title} ${item.command}`
+      return shown(`${item.title} ${item.command}`)
     default:
-      return ''
+      return []
   }
 }
 
-/** Every occurrence of the query in the rows, in order, each naming its row; case is ignored. */
-export function findInRows(rows: readonly Row[], query: string): { id: string; index: number }[] {
+/**
+ * Every occurrence of the query in the rows, in order, each naming its row and the folds to open to show it; case is
+ * ignored.
+ */
+export function findInRows(rows: readonly Row[], query: string): { id: string; index: number; folds: string[] }[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return []
-  const matches: { id: string; index: number }[] = []
+  const matches: { id: string; index: number; folds: string[] }[] = []
   rows.forEach((row, index) => {
-    const text = rowText(row).toLowerCase()
-    for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length))
-      matches.push({ id: row.id, index })
+    for (const part of rowParts(row)) {
+      const text = part.text.toLowerCase()
+      for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length))
+        matches.push({ id: row.id, index, folds: part.folds })
+    }
   })
   return matches
 }

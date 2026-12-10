@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { Plus, X } from '../icons'
 import type { TerminalInfo } from '@ramu/shared/api'
-import { font, radius, useTheme } from '../theme'
-import { T } from './ui'
+import { control, font, radius, slopFor, useTheme } from '../theme'
+import { IconButton, T } from './ui'
 import { useSay } from '../i18n'
 import { StatusGlyph } from './StatusGlyph'
 
@@ -58,8 +58,8 @@ export function TerminalTabs({
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              height: 34,
-              borderRadius: radius.row,
+              height: control.height.sm,
+              borderRadius: radius.s,
               backgroundColor: selected ? c.accentSoft : c.fill,
             }}
           >
@@ -76,8 +76,9 @@ export function TerminalTabs({
                 gap: 6,
                 paddingLeft: 12,
                 paddingRight: selected ? 4 : 12,
-                height: 34,
+                height: control.height.sm,
               }}
+              hitSlop={{ top: slopFor(control.height.sm), bottom: slopFor(control.height.sm) }}
             >
               <StatusGlyph status={tab.exited ? 'idle' : 'running'} size={10} label={null} />
               <T
@@ -95,7 +96,7 @@ export function TerminalTabs({
                 accessibilityLabel={say('Close shell {0}', { 0: index + 1 })}
                 hitSlop={6}
                 onPress={() => onClose(tab)}
-                style={{ width: 30, height: 34, alignItems: 'center', justifyContent: 'center' }}
+                style={{ width: 30, height: control.height.sm, alignItems: 'center', justifyContent: 'center' }}
               >
                 <X size={14} color={c.text2} />
               </Pressable>
@@ -103,23 +104,14 @@ export function TerminalTabs({
           </View>
         )
       })}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={say('New terminal')}
+      <IconButton
+        icon={Plus}
+        label={say('New terminal')}
+        size={control.height.sm}
+        filled
         disabled={busy}
         onPress={onNew}
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: radius.row,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: c.fill,
-          opacity: busy ? 0.4 : 1,
-        }}
-      >
-        <Plus size={16} color={c.text2} />
-      </Pressable>
+      />
     </ScrollView>
   )
 }

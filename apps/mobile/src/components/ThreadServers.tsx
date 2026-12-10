@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { Globe, Server, Unplug } from '../icons'
+import { Server, Unplug } from '../icons'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
-import { Button, Card, Divider, Row, Sheet, T } from './ui'
+import { Button, Card, Divider, Sheet, T } from './ui'
+import { ActivityItem } from './ActivitySheets'
 
 /**
  * How often the thread's servers are read. Every few seconds only while the person has the list open: a request that
@@ -125,7 +126,8 @@ export function ThreadServers({
           // The browser's own pill wears the globe; a server is a server, as on the desktop.
           icon={Server}
           // A fixed name and a count, as the desktop's chip: a label that changed with each server moved the row.
-          label={`${say('Servers')} · ${servers.length}`}
+          label={say('Servers')}
+          count={servers.length}
           accessibilityLabel={`${say('Servers')}, ${servers.map(serverAddress).join(', ')}`}
           onPress={onOpen}
         />
@@ -145,14 +147,18 @@ export function ThreadServers({
                 const origin = [server.owner.kind === 'agent' ? say('Agent') : server.owner.name, server.process]
                   .filter(Boolean)
                   .join(' · ')
-                const Icon = server.web ? Globe : Unplug
+                const Icon = server.web ? Server : Unplug
                 return (
                   <View key={key(server)}>
-                    {index ? <Divider inset={space.l + 28} /> : null}
-                    <Row
-                      accessibilityRole={server.web ? 'button' : undefined}
-                      accessibilityLabel={server.web ? say('Open {0}', { 0: address }) : address}
-                      accessibilityHint={server.web ? undefined : say('Not a web page')}
+                    {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                    <ActivityItem
+                      lead={<Icon size={16} color={c.text2} />}
+                      title={address}
+                      detail={server.orphaned ? `${origin} · ${say('Outlived what started it')}` : origin}
+                      detailTone={server.orphaned ? 'need' : 'text2'}
+                      accessibilityLabel={
+                        server.web ? say('Open {0}', { 0: address }) : `${address}, ${say('Not a web page')}`
+                      }
                       onPress={
                         server.web
                           ? () => {
@@ -161,25 +167,17 @@ export function ThreadServers({
                             }
                           : undefined
                       }
-                      style={{ paddingVertical: space.m, paddingRight: space.s }}
-                    >
-                      <Icon size={16} color={c.text2} />
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <T weight="500" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-                          {address}
-                        </T>
-                        <T size={font.caption} tone={server.orphaned ? 'need' : 'text2'} numberOfLines={1}>
-                          {server.orphaned ? `${origin} · ${say('Outlived what started it')}` : origin}
-                        </T>
-                      </View>
-                      <Button
-                        kind="ghost"
-                        title={stopping === key(server) ? say('Stopping') : say('Stop')}
-                        accessibilityLabel={say('Stop {0}', { 0: address })}
-                        disabled={!online || stopping !== null}
-                        onPress={() => stop(server)}
-                      />
-                    </Row>
+                      actions={
+                        <Button
+                          kind="ghost"
+                          size="sm"
+                          title={stopping === key(server) ? say('Stopping') : say('Stop')}
+                          accessibilityLabel={say('Stop {0}', { 0: address })}
+                          disabled={!online || stopping !== null}
+                          onPress={() => stop(server)}
+                        />
+                      }
+                    />
                   </View>
                 )
               })}

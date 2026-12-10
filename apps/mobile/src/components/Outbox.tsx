@@ -7,9 +7,11 @@ import { ActionSheetIOS, Alert, Platform, Pressable, View } from 'react-native'
 import { Clock, CornerDownRight, ListPlus } from '../icons'
 import { font, useTheme } from '../theme'
 import { useStore, type OutboxItem } from '../runtime/store'
-import { T, tap } from './ui'
+import { Button, T, tap } from './ui'
 import { MessageActions, MessageFooter, UserBubble } from './Transcript'
 import { visibleText } from '../runtime/transcript'
+import { copyText } from '../runtime/feedback'
+import { plainSystemError } from '@ramu/shared/systemErrors'
 
 /** Asks how to cancel an outbox item: edit opens it in the message box where it stays in its place, delete drops it. */
 export function confirmCancel(
@@ -132,6 +134,8 @@ export function OutboxFooter({
   const say = useSay()
   const [reviewing, setReviewing] = useState(false)
   const text = visibleText(item.text)
+  // A raw system error reads as plain words; its own words stay one tap away under Details.
+  const plain = item.error ? plainSystemError(item.error) : null
   if (delivering) return <MessageFooter end at={item.createdAt} text={text} copyLabel={say('Copy message')} />
   const ModeIcon = item.mode === 'steer' ? CornerDownRight : item.mode === 'queue' ? ListPlus : Clock
   // A delivery in doubt keeps its whole reason in view: it waits for the person, so nothing below it moves meanwhile.
@@ -155,7 +159,7 @@ export function OutboxFooter({
     : item.held
       ? say('Editing in the message box')
       : doubt
-        ? item.error && say(item.error)
+        ? item.error && (plain ? say(plain.text, plain.values) : say(item.error))
         : say('sends when {0} is back', { 0: computer })
   return (
     <MessageFooter
@@ -182,17 +186,21 @@ export function OutboxFooter({
               </T>
             </T>
           </Pressable>
+          {doubt && plain ? (
+            <Button
+              kind="link"
+              size="sm"
+              title={say('Details')}
+              onPress={() =>
+                Alert.alert(say('Details'), plain.detail, [
+                  { text: say('Copy'), onPress: () => void copyText(plain.detail) },
+                  { text: say('OK'), style: 'cancel' },
+                ])
+              }
+            />
+          ) : null}
           {!viewOnly && item.state === 'review' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.branchReviewBases}
-              hitSlop={8}
-              onPress={() => setReviewing(true)}
-            >
-              <T size={font.caption} tone="accent" weight="600">
-                {t.branchReviewBases}
-              </T>
-            </Pressable>
+            <Button kind="link" size="sm" title={t.branchReviewBases} onPress={() => setReviewing(true)} />
           ) : null}
           {!viewOnly && reviewing && item.state === 'review' ? (
             <WorktreeBaseReview item={item} onClose={() => setReviewing(false)} />

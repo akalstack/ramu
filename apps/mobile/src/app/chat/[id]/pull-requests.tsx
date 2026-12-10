@@ -8,9 +8,8 @@ import { useSay } from '../../../i18n'
 import { font, space, useTheme } from '../../../theme'
 import { Header, PageScrollView, Screen } from '../../../components/Screen'
 import { ReadableColumn } from '../../../components/ReadableColumn'
-import { TextField } from '../../../components/RoutineFields'
 import { PullRequestGlyph, StageText } from '../../../components/PullRequestParts'
-import { Button, Card, Divider, IconButton, Row, T } from '../../../components/ui'
+import { Button, Card, Divider, IconButton, Row, T, TextField } from '../../../components/ui'
 import { X } from '../../../icons'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

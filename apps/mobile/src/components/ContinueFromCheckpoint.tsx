@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Pressable, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { CheckpointCopy } from '@ramu/shared/continuation'
 import { CloudOff } from '../icons'
 import { useSay } from '../i18n'
@@ -7,9 +7,9 @@ import { useContinuable } from '../runtime/needsYouWaiting'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
-import { font, space } from '../theme'
+import { space } from '../theme'
 import { useOpenThread } from './paneContext'
-import { T, tap } from './ui'
+import { Button, tap } from './ui'
 import { ActivityPill } from './ActivityPill'
 
 export function useLost() {
@@ -58,19 +58,14 @@ export function ContinueActions({ copy, hosts, done }: { copy: CheckpointCopy; h
         const pc = store.computers.find((computer) => computer.id === host)
         const disabled = busy || pc?.access === 'viewer'
         return (
-          <Pressable
+          <Button
             key={host}
-            accessibilityRole="button"
-            accessibilityState={{ disabled }}
+            kind="link"
+            size="sm"
+            title={say('Continue on {0}', { 0: pc?.name ?? host })}
             disabled={disabled}
-            hitSlop={8}
             onPress={() => start(host)}
-            style={{ minHeight: 32, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}
-          >
-            <T size={font.control} weight="600" tone="accent">
-              {say('Continue on {0}', { 0: pc?.name ?? host })}
-            </T>
-          </Pressable>
+          />
         )
       })}
     </View>

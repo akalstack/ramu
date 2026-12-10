@@ -7,7 +7,7 @@ import type { Attachment } from '@ramu/shared/types'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, slopFor, space, useTheme } from '../theme'
 import InteractiveFrame from './InteractiveFrame'
 import { Card, Sheet, T, tap } from './ui'
 
@@ -23,6 +23,7 @@ export function ModelTile({ file, computerId }: { file: Attachment; computerId: 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={say('Open 3D model {0}', { '0': file.name })}
+        hitSlop={slopFor(control.height.sm)}
         onPress={() => {
           tap()
           setOpen(true)
@@ -30,15 +31,15 @@ export function ModelTile({ file, computerId }: { file: Attachment; computerId: 
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 6,
-          height: 32,
+          gap: control.gap.sm,
+          height: control.height.sm,
           paddingHorizontal: 10,
           borderRadius: radius.s,
           backgroundColor: c.fill,
           maxWidth: 240,
         }}
       >
-        <Box size={14} color={c.text2} />
+        <Box size={control.icon.sm} color={c.text2} />
         <T size={font.control} tone="text2" numberOfLines={1}>
           {file.name}
         </T>

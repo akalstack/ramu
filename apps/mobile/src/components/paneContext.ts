@@ -1,6 +1,7 @@
 import { createContext, use, useCallback } from 'react'
 import { useRouter } from 'expo-router'
 import { threadRoute, type ThreadOrigin as Origin } from '../runtime/splitLayout'
+import type { ThreadViewer } from '../runtime/actionPlace'
 
 /** Rows in the list beside an open thread open threads in place, and the open one is marked. */
 export const ThreadPicker = createContext<{ openId: string; open(id: string): void } | null>(null)
@@ -16,16 +17,23 @@ export const useThreadPicker = () => use(ThreadPicker)
 export const useInDetailPane = () => use(DetailPane)
 
 /**
- * Opens a thread in place beside the list it was picked from, or as its own screen remembering that list.
+ * Opens a thread in place beside the list it was picked from, or as its own screen remembering that list. A viewer to
+ * bring up with it (a question's sign-in tab) needs the thread's own screen, since the pane beside the list takes no
+ * link parameters.
  */
 export function useOpenThread() {
   const router = useRouter()
   const picker = use(ThreadPicker)
   const origin = use(ThreadOrigin)
   return useCallback(
-    (id: string) => {
-      if (picker) return picker.open(id)
-      router.push(threadRoute(id, origin))
+    (id: string, view?: { viewer: ThreadViewer; tabId?: string }) => {
+      if (!view && picker) return picker.open(id)
+      const route = threadRoute(id, origin)
+      if (!view) return router.push(route)
+      router.push({
+        ...route,
+        params: { ...route.params, view: view.viewer, ...(view.tabId ? { tab: view.tabId } : {}) },
+      })
     },
     [picker, origin, router],
   )

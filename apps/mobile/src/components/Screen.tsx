@@ -36,7 +36,7 @@ import { MenuView, type MenuComponentRef } from '@react-native-menu/menu'
 import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-router'
 import { ScrollViewMarker } from 'react-native-screens/experimental'
 import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
@@ -570,7 +570,7 @@ export function Header({
             : typeof title === 'string'
               ? title
               : '',
-          headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+          headerTitleStyle: { fontSize: font.heading, fontWeight: '600' },
           // Material top bars lead with the title. Centered, it collides with trailing items such as the host chip.
           headerTitleAlign: 'left',
           headerBackVisible: false,
@@ -621,7 +621,7 @@ export function Header({
         ) : !subtitle && typeof title === 'string' ? (
           <Stack.Title
             large={large && nativeScrollEdge}
-            style={{ color: c.text, fontSize: 17, fontWeight: '600' }}
+            style={{ color: c.text, fontSize: font.heading, fontWeight: '600' }}
             largeStyle={{ color: c.text }}
           >
             {large && !nativeScrollEdge && !collapsed ? '' : title}
@@ -822,7 +822,10 @@ export function LargeTitle({ children }: { children: string }) {
   )
 }
 
-/** A floating action on glass (iOS 26 toolbar style); primary ones are tinted. Android falls back to the filled Button. */
+/**
+ * A floating action on glass (iOS 26 toolbar style); primary ones are tinted. It keeps a large Button's height, corner,
+ * words and icon, so it reads as the same button on glass. Android falls back to the filled Button.
+ */
 export function GlassButton({
   title,
   icon: I,
@@ -845,9 +848,10 @@ export function GlassButton({
         title={title}
         icon={I}
         kind={primary ? 'primary' : 'secondary'}
+        size="lg"
         disabled={disabled}
         onPress={onPress}
-        style={[{ minHeight: 48 }, style]}
+        style={style}
       />
     )
   const ink = primary ? c.primaryInk : c.text
@@ -858,24 +862,24 @@ export function GlassButton({
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
-      style={[{ opacity: disabled ? 0.45 : 1 }, style]}
+      style={[{ opacity: disabled ? control.disabledOpacity : 1 }, style]}
     >
       <Glass
-        radius={radius.full}
+        radius={radius.s}
         interactive
         tint={primary ? c.primary : undefined}
         style={{
-          minHeight: 48,
-          paddingVertical: space.s,
+          minHeight: control.height.lg,
+          paddingVertical: space.xs,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: space.s,
-          paddingHorizontal: space.l,
+          gap: control.gap.lg,
+          paddingHorizontal: control.padding.lg,
         }}
       >
-        {I ? <I size={20} color={ink} strokeWidth={2} /> : null}
-        <T weight="600" size={font.body} style={{ color: ink, flexShrink: 1, textAlign: 'center' }}>
+        {I ? <I size={control.icon.lg} color={ink} strokeWidth={2} /> : null}
+        <T weight="500" size={control.label.lg} style={{ color: ink, flexShrink: 1, textAlign: 'center' }}>
           {title}
         </T>
       </Glass>

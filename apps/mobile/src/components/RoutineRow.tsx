@@ -1,12 +1,13 @@
 import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Pause, Play, Trash2, Zap } from '../icons'
+import { Pause, Play, Trash2, X, Zap } from '../icons'
 import type { Routine, RoutineRun } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
 import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
+import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { Divider, ROW_INSET, Row, T, paletteTone } from './ui'
 import { SwipeRow } from './SwipeRow'
 
@@ -28,6 +29,12 @@ export function useRoutineCommands(computerId: string, routine: Routine) {
     viewOnly: computer?.access === 'viewer',
     toggle: () => run(() => auto.pauseRoutine(computerId, routine.id, routine.state !== 'paused')),
     runNow: () => run(() => auto.runRoutineNow(computerId, routine.id)),
+    /** A wait is called off at once: it is cheap to ask for again and leaves no threads behind. */
+    cancel: (after?: () => void) =>
+      run(async () => {
+        await auto.deleteRoutine(computerId, routine.id)
+        after?.()
+      }),
     remove: (after?: () => void) =>
       Alert.alert(routine.name, undefined, [
         { text: t.cancel, style: 'cancel' },
@@ -69,25 +76,29 @@ export function RoutineRow({
   const upcoming = routine.state === 'active' && routine.nextRunAt !== null
   // Its next run is on the routine's own page; the list says only when it is not coming (paused or none due).
   const state = upcoming ? null : nextRunText(routine, language)
+  const wait = isWait(routine)
   return (
     <>
       {divider ? <Divider inset={ROW_INSET} /> : null}
       <SwipeRow
         background={c.window}
-        fullSwipe
+        // A full swipe on a wait would call it off with no way back.
+        fullSwipe={!wait}
         actions={
           commands.disabled
             ? []
-            : [
-                {
-                  icon: commands.paused ? Play : Pause,
-                  label: commands.paused ? t.resume : t.pause,
-                  color: c.primary,
-                  onPress: () => void commands.toggle(),
-                },
-                { icon: Zap, label: t.runNow, color: c.need, onPress: () => void commands.runNow() },
-                { icon: Trash2, label: t.delete, color: c.bad, onPress: () => commands.remove() },
-              ]
+            : wait
+              ? [{ icon: X, label: say('Cancel'), color: c.bad, onPress: () => void commands.cancel() }]
+              : [
+                  {
+                    icon: commands.paused ? Play : Pause,
+                    label: commands.paused ? t.resume : t.pause,
+                    color: c.primary,
+                    onPress: () => void commands.toggle(),
+                  },
+                  { icon: Zap, label: t.runNow, color: c.need, onPress: () => void commands.runNow() },
+                  { icon: Trash2, label: t.delete, color: c.bad, onPress: () => commands.remove() },
+                ]
         }
       >
         <Row
@@ -122,7 +133,15 @@ export function RoutineRow({
             </View>
             {/* One line under the name: the host once the list mixes hosts, when it repeats, and whether it is held. */}
             <T size={font.control} tone="text2" numberOfLines={1}>
-              {[host, describeRule(routine.rule, language, routine.timezone, say), state].filter(Boolean).join(' · ')}
+              {[
+                host,
+                wait
+                  ? waitLabel(routine, say, language === 'id' ? 'id-ID' : 'en-US')
+                  : describeRule(routine.rule, language, routine.timezone, say),
+                wait ? null : state,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </T>
           </View>
         </Row>

@@ -7,14 +7,24 @@ import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileChip, fileChipLabel } from '@ramu/shared/chat/referenceChip'
 import { copyText } from '../runtime/feedback'
 import { useSay } from '../i18n'
-import { copiedMarkdown, FILE_SCHEME, QUOTE_SCHEME, SKILL_SCHEME } from '../runtime/nativeMarkdownSource'
-import { useTheme } from '../theme'
+import {
+  copiedMarkdown,
+  FILE_SCHEME,
+  PULL_REQUEST_SCHEME,
+  QUOTE_SCHEME,
+  SKILL_SCHEME,
+  THREAD_SCHEME,
+} from '../runtime/nativeMarkdownSource'
+import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
+import { radius, useTheme } from '../theme'
 import type { PhoneProse } from '../runtime/prose'
 import type { ReferenceActions } from './Markdown'
 import fileIcon from '../../assets/chips/file.png'
 import folderIcon from '../../assets/chips/folder.png'
 import quoteIcon from '../../assets/chips/quote.png'
 import skillIcon from '../../assets/chips/skill.png'
+import threadIcon from '../../assets/chips/thread.png'
+import pullRequestIcon from '../../assets/chips/pull-request.png'
 
 /**
  * Whether this app binary has the native Markdown view. Builds made before it was added do not, and drawing it there
@@ -31,10 +41,22 @@ export const nativeMarkdown = (() => {
 
 // The native view draws a chip's icon from an image, not from the icon components the rest of the app uses: these are
 // the same Lucide icons as white glyphs, tinted to the theme where they are drawn.
-const CHIP_ICONS = { file: fileIcon, folder: folderIcon, skill: skillIcon, quote: quoteIcon }
+const CHIP_ICONS = {
+  file: fileIcon,
+  folder: folderIcon,
+  skill: skillIcon,
+  quote: quoteIcon,
+  thread: threadIcon,
+  pullRequest: pullRequestIcon,
+}
 const chipIcon = (kind: keyof typeof CHIP_ICONS) => Image.resolveAssetSource(CHIP_ICONS[kind])?.uri ?? ''
 
 const REFERENCE_LINK = new RegExp(`\\[([^\\]\\n]*)\\]\\(((?:${FILE_SCHEME}|${SKILL_SCHEME})[^)\\s]+)\\)`, 'g')
+// A thread's title or a pull request's number and title, which may hold escaped brackets.
+const TITLED_LINK = new RegExp(
+  `\\[((?:\\\\.|[^\\\\\\]\\n])+)\\]\\(((?:${THREAD_SCHEME}|${PULL_REQUEST_SCHEME})[^)\\s]+)\\)`,
+  'g',
+)
 
 /**
  * What each reference chip in `source` shows: a link's words or a file's name, with a folder's icon for a folder, and a skill's name. The
@@ -62,6 +84,7 @@ export function referencePills(source: string, folderTint: string): Record<strin
         ...(chip.kind === 'folder' ? { iconUri: chipIcon('folder'), iconTintColor: folderTint } : {}),
       }
   }
+  for (const [, words, url] of source.matchAll(TITLED_LINK)) pills[url!] = { label: words!.replace(/\\(.)/g, '$1') }
   return pills
 }
 
@@ -121,10 +144,11 @@ export function NativeMarkdown({
     const block = {
       marginTop: 2,
       marginBottom: prose.blockGap,
-      borderRadius: 10,
+      borderRadius: radius.row,
       borderWidth: StyleSheet.hairlineWidth,
     }
     const dark = scheme === 'dark'
+    // The desktop's inline code and reference corner (--pele-radius), between the 4pt key and the 8pt control.
     const pill = { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, maxWidth: 260 }
     // A file or skill reads as a link with its icon, with no fill, as the desktop draws it; only a quote is a filled chip.
     const reference = { ...pill, paddingHorizontal: 0 }
@@ -222,6 +246,16 @@ export function NativeMarkdown({
           backgroundColor: 'transparent',
           pill: { ...reference, iconUri: chipIcon('skill'), iconTintColor: c.accent },
         },
+        [`^${THREAD_SCHEME}`]: {
+          color: c.accent,
+          backgroundColor: 'transparent',
+          pill: { ...reference, iconUri: chipIcon('thread'), iconTintColor: c.accent },
+        },
+        [`^${PULL_REQUEST_SCHEME}`]: {
+          color: c.accent,
+          backgroundColor: 'transparent',
+          pill: { ...reference, iconUri: chipIcon('pullRequest'), iconTintColor: c.accent },
+        },
         [`^${QUOTE_SCHEME}`]: {
           color: c.text2,
           backgroundColor: c.fill,
@@ -273,6 +307,17 @@ export function NativeMarkdown({
             return actions.openSkill?.(decodeURIComponent(url.slice(SKILL_SCHEME.length)))
           if (url.startsWith(FILE_SCHEME)) return actions.openFile(decodeURIComponent(url.slice(FILE_SCHEME.length)))
           if (url.startsWith(QUOTE_SCHEME)) return actions.openQuote?.(Number(url.slice(QUOTE_SCHEME.length)))
+          const thread = threadLinkTaskId(url)
+          if (thread) return actions.openThread?.(thread)
+          if (url.startsWith(PULL_REQUEST_SCHEME)) {
+            let address: string
+            try {
+              address = decodeURIComponent(url.slice(PULL_REQUEST_SCHEME.length))
+            } catch {
+              return
+            }
+            return (actions.openPullRequest ?? actions.openUrl)(address)
+          }
           if (/^https?:\/\//i.test(url)) return actions.openUrl(url)
           if (localFileLink(url)) actions.openFile(url)
         }}

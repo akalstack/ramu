@@ -36,8 +36,6 @@ export function useHostGrants(hostId: string): [HostGrants, () => void] {
     ]).then(([computer, devices, connectors, channels]) =>
       setState({
         computer: computer && {
-          enabled: computer.enabled,
-          available: computer.runtime.available || !!computer.apps?.available,
           permissionsMissing: !!computer.appPermissions && !computer.appPermissions.allGranted,
         },
         testDevices: devices && { enabled: devices.enabled, installed: devices.installed },
@@ -72,7 +70,6 @@ export function grantPreferences(host: Host): GrantPreferences {
   const read = <T,>(path: string, fallback: T) => (host.read(path) as T | undefined) ?? fallback
   const defaults = DEFAULT_APP_PREFERENCES
   return {
-    browserControl: read('browserControl', defaults.browserControl),
     threadsStartThreads: read('threadsStartThreads', defaults.threadsStartThreads),
     keepAwake: read('keepAwake', defaults.keepAwake),
     defaultAccess: read('defaultAccess', defaults.defaultAccess),
@@ -96,8 +93,10 @@ export function GrantSettings({ host, locked }: { host: Host; locked: boolean })
   if (host.state.status !== 'ready') return null
   const grants = ramuGrants({ ...state, preferences: grantPreferences(host) })
   const open = (grant: Grant) => {
-    // A section the phone leaves to the host (Chat apps: a bot token to paste, a manifest to copy) says where it is.
-    if (!sectionById(grant.section)) return showToast(say('{0} are set in Ramu on the host.', { 0: say(grant.title) }))
+    // What the phone leaves to the host says where it is: a section it does not have, and linking chat apps (a bot token
+    // to paste, a manifest to copy), which its Chats page leaves out.
+    if (!sectionById(grant.section) || grant.section === 'chat-apps')
+      return showToast(say('{0} are set in Ramu on the host.', { 0: say(grant.title) }))
     router.push({
       pathname: '/settings/[section]',
       params: { section: grant.section, ...(grant.target ? { target: grant.target } : {}) },

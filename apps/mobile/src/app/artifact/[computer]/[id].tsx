@@ -4,7 +4,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { MoreHorizontal, RefreshCw } from '../../../icons'
 import { docBlocks, withDocBlocks, type DocBlock } from '@ramu/shared/docBlocks'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
-import { shareContent } from '../../../runtime/feedback'
+import { openLink, shareContent } from '../../../runtime/feedback'
+import { showError, showToast } from '../../../runtime/toast'
 import {
   interactiveHtml,
   readInteractiveState,
@@ -23,15 +24,17 @@ import {
   type ArtifactRun,
   type ArtifactVersion,
 } from '@ramu/shared/artifacts'
-import { font, space, useTheme } from '../../../theme'
+import { font, radius, space, useTheme } from '../../../theme'
 import { useStore } from '../../../runtime/store'
 import { ago, useSay } from '../../../i18n'
+import { plainErrorText } from '../../../runtime/plainError'
 import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
-import { Button, Card, Row, SHEET_SETTLE_MS, Sheet, SheetScrollView, T } from '../../../components/ui'
+import { Button, Card, Row, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
 import InteractiveFrame from '../../../components/InteractiveFrame'
 import { ArtifactSettings } from '../../../components/ArtifactSettings'
 import { MakeProjectSheet } from '../../../components/MakeProjectSheet'
+import { PublishSheet } from '../../../components/ArtifactPublish'
 import { HOST_SHARE_LABELS, SHARE_LABELS } from '../../../components/ArtifactKindMark'
 import { shareFile } from '../../../components/interactiveShare'
 import { hostExportFormats, kindExports } from '@ramu/shared/interactiveExport'
@@ -39,6 +42,7 @@ import { pageRunActivity } from '../../../runtime/pageRunActivity'
 import {
   QUEUEABLE,
   pageCopy,
+  publishChoice,
   queueCall,
   queuedCalls,
   savePageCopy,
@@ -87,6 +91,8 @@ export default function PageScreen() {
   const [menu, setMenu] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [makingProject, setMakingProject] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersion[] | null>(null)
   const [running, setRunning] = useState<ArtifactRun | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; text: string } | null>(null)
@@ -180,7 +186,11 @@ export default function PageScreen() {
       setError('')
     } catch (failure) {
       if (pageCopy(contentStorage, computerId, artifactId)) setSaved(true)
-      setError(unreachable(failure) || !online ? say('Host unavailable. Reconnect to load content.') : reason(failure))
+      setError(
+        unreachable(failure) || !online
+          ? say('Host unavailable. Reconnect to load content.')
+          : plainErrorText(reason(failure), say),
+      )
     }
   }, [invoke, language, computerId, artifactId, shareToken, say, online, saved])
   useEffect(() => {
@@ -526,7 +536,7 @@ export default function PageScreen() {
                 }}
               />
               <Button
-                kind="danger"
+                kind="destructive"
                 title={say('Allow')}
                 onPress={() => {
                   setConfirm(null)
@@ -541,14 +551,12 @@ export default function PageScreen() {
             <T size={font.caption} tone="text2" numberOfLines={1}>
               {picked.text || picked.selector}
             </T>
-            <TextInput
+            <TextField
               autoFocus
               accessibilityLabel={say('What should change here?')}
               placeholder={say('What should change here?')}
-              placeholderTextColor={c.text2}
               value={change}
               onChangeText={setChange}
-              style={{ minHeight: 44, padding: space.m, borderRadius: 10, backgroundColor: c.fill, color: c.text }}
             />
             <View style={{ flexDirection: 'row', gap: space.s }}>
               <Button kind="ghost" title={say('Cancel')} onPress={() => setPicked(null)} />
@@ -569,15 +577,14 @@ export default function PageScreen() {
         ) : null}
         {about !== null ? (
           <View style={{ gap: space.s, paddingHorizontal: space.l, paddingVertical: space.s }}>
-            <TextInput
+            <TextField
               autoFocus
               multiline
               accessibilityLabel={say('Ask about this artifact')}
               placeholder={say('Ask about this artifact')}
-              placeholderTextColor={c.text2}
               value={about}
               onChangeText={setAbout}
-              style={{ minHeight: 64, padding: space.m, borderRadius: 10, backgroundColor: c.fill, color: c.text }}
+              style={{ minHeight: 64 }}
             />
             <T size={font.caption} tone="text2">
               {say('A new thread starts with this artifact attached. It works with its usual access and approvals.')}
@@ -597,22 +604,14 @@ export default function PageScreen() {
         ) : null}
         {records && online ? (
           <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l, paddingVertical: space.s }}>
-            <TextInput
+            <TextField
               accessibilityLabel={say('Ask this artifact')}
               placeholder={say('Ask this artifact, such as “how much on food in March?”')}
-              placeholderTextColor={c.text2}
               value={question}
               onChangeText={setQuestion}
               onSubmitEditing={ask}
               returnKeyType="send"
-              style={{
-                flex: 1,
-                minHeight: 40,
-                paddingHorizontal: space.m,
-                borderRadius: 10,
-                backgroundColor: c.fill,
-                color: c.text,
-              }}
+              style={{ flex: 1 }}
             />
           </View>
         ) : null}
@@ -756,6 +755,51 @@ export default function PageScreen() {
                 }
               >
                 <T>{say('Make it a project…')}</T>
+              </Row>
+            ) : null}
+            {page && online && !shared && !viewer ? (
+              <Row
+                accessibilityHint={say('The site is public: anyone with its address can open it, without Ramu.')}
+                onPress={() =>
+                  afterMenu(() => {
+                    // One that keeps records or uses a model needs a server of its own, so it becomes a project.
+                    if (publishChoice(page).kind === 'project') setMakingProject(true)
+                    else setPublishing(true)
+                  })
+                }
+              >
+                <T>{publishLabel(page, say)}</T>
+              </Row>
+            ) : null}
+            {page?.published && !shared ? (
+              <Row
+                onPress={() => {
+                  setMenu(false)
+                  void openLink(page.published!.url)
+                }}
+              >
+                <T>{say('Open live site')}</T>
+              </Row>
+            ) : null}
+            {page && online && !shared && !viewer ? (
+              <Row
+                disabled={duplicating}
+                onPress={() => {
+                  setMenu(false)
+                  setDuplicating(true)
+                  invoke(computerId, 'artifacts.duplicate', artifactId)
+                    .then((copy) => {
+                      showToast(say('Duplicated as {0}', { 0: copy.title }), undefined, { success: true })
+                      router.push({
+                        pathname: '/artifact/[computer]/[id]',
+                        params: { computer: computerId, id: copy.id },
+                      })
+                    })
+                    .catch((failure: unknown) => showError(reason(failure), { again: true }))
+                    .finally(() => setDuplicating(false))
+                }}
+              >
+                <T>{duplicating ? say('Duplicating…') : say('Duplicate')}</T>
               </Row>
             ) : null}
             <Row
@@ -954,7 +998,7 @@ export default function PageScreen() {
                   fontSize: font.control,
                   fontFamily: 'Menlo',
                   backgroundColor: c.fill,
-                  borderRadius: 10,
+                  borderRadius: radius.s,
                   padding: space.m,
                 }}
               />
@@ -1027,6 +1071,15 @@ export default function PageScreen() {
             />
           </View>
         </Sheet>
+      ) : null}
+      {page && publishing ? (
+        <PublishSheet
+          open={publishing}
+          onClose={() => setPublishing(false)}
+          page={page}
+          computerId={computerId}
+          onPublished={setPage}
+        />
       ) : null}
       {page && makingProject ? (
         <MakeProjectSheet
@@ -1112,4 +1165,10 @@ function allowAll(page: ArtifactInfo, accounts: ArtifactAccount[]) {
 
 function denyAll(page: ArtifactInfo) {
   return Object.fromEntries(page.pendingGrants.map((name) => [name, false]))
+}
+
+/** The menu's publish row: Update live site while the live copy is behind, Publish to the web otherwise. */
+function publishLabel(page: ArtifactInfo, say: ReturnType<typeof useSay>): string {
+  const choice = publishChoice(page)
+  return choice.kind === 'publish' && choice.outdated ? say('Update live site') : say('Publish to the web…')
 }

@@ -4,6 +4,7 @@ import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
+import * as openFolds from '../../../packages/shared/src/chat/openFolds.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
 import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
@@ -16,13 +17,14 @@ import * as profileSave from '../src/runtime/profileSave.ts'
 import * as agentTasksModule from '../../../packages/shared/src/chat/agentTasks.ts'
 import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
 import * as goalVerify from '../src/runtime/goalVerify.ts'
-import * as threadGroups from '../src/runtime/threadGroups.ts'
+import { appModule } from './tsModule.mjs'
 import * as newChatHosts from '../src/runtime/newChatHost.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
+import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
 import * as sentRow from '../src/runtime/sentRow.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as modelPick from '../src/runtime/modelPick.ts'
@@ -69,6 +71,7 @@ import * as taskRemoval from '../../../packages/shared/src/chat/taskRemoval.ts'
 import * as backgroundCommands from '../../../packages/shared/src/chat/backgroundCommands.ts'
 import * as terminalOutput from '../../../packages/shared/src/workspace/terminalOutput.ts'
 import * as mcpConnector from '../../../packages/shared/src/mcp.ts'
+import * as customizeRules from '../src/runtime/customize.ts'
 import * as terminalKeys from '../src/runtime/terminalKeys.ts'
 import * as workspaceDefaults from '../../../packages/shared/src/workspaceDefaults.ts'
 import * as workspaceChoices from '../src/runtime/workspaces.ts'
@@ -85,15 +88,18 @@ import * as fileContextKeys from '../../../packages/shared/src/chat/fileContext.
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
+import * as phoneScale from '../src/theme/scale.ts'
+// Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
+const threadGroups = appModule('runtime/threadGroups')
 
 const require = createRequire(import.meta.url)
 const palette = new Proxy({}, { get: (_, key) => String(key) })
 const theme = {
+  ...phoneScale,
   useTheme: () => ({ c: palette, scheme: 'light', textSize: 'normal' }),
   TEXT_SCALE: { normal: 1 },
-  font: { body: 15, control: 13, caption: 12 },
-  radius: { s: 8, m: 12, full: 999 },
-  space: { s: 8, m: 12, l: 16, xl: 24 },
+  ROW_FONT_LIMIT: 1.3,
+  font: phoneScale.typeScale,
 }
 const components = new Proxy({}, { get: (_, key) => String(key) })
 const Toolbar = Object.assign(() => {}, {
@@ -178,6 +184,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
+    '@ramu/shared/chat/openFolds': openFolds,
     '@ramu/shared/chat/questions': questions,
     '@ramu/shared/chat/resolvedApprovals': resolvedApprovals,
     '@ramu/shared/chat/resolvedRequests': resolvedRequests,
@@ -187,9 +194,14 @@ function load(file, os, given = {}, globals = {}) {
     '../../../runtime/sentRow': sentRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
+    '@ramu/shared/chat/turnHeadline': turnHeadline,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
     '../runtime/threadGroups': threadGroups,
+    '../runtime/rowGoal': appModule('runtime/rowGoal'),
+    '../runtime/openFolds': appModule('runtime/openFolds'),
+    '../runtime/threadProjects': appModule('runtime/threadProjects'),
+    '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
       useReadableColumn: () => ({ gutter: 0, onLayout() {}, contentContainerStyle: (style) => style }),
@@ -265,6 +277,7 @@ function load(file, os, given = {}, globals = {}) {
     useFocusEffect() {},
     useRoute: () => ({ key: 'screen' }),
     useNavigation: () => ({ getState: () => ({ routes: [{ key: 'screen' }] }) }),
+    usePreventRemove: () => () => {},
     ...mocks['expo-router'],
   }
   const code = ts.transpileModule(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'), {
@@ -313,6 +326,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './chat/threadLifecycle')
         return load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {}, globals)
       if (id === '@ramu/shared/startMark') return startMark
+      if (id === '@ramu/shared/promptLink') return load('../../../packages/shared/src/promptLink.ts', os, {}, globals)
       if (id === '@ramu/shared/types')
         return {
           DEFAULT_AGENT_SETTINGS: {
@@ -339,8 +353,19 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/browserLiveViewer.ts', os, {}, globals)
       if (id === '@ramu/shared/browserLinks') return browserLinks
       if (id === '@ramu/shared/browserBridge') return browserBridge
+      if (id === '@ramu/shared/closedBrowserTabs')
+        return load('../../../packages/shared/src/closedBrowserTabs.ts', os, {}, globals)
+      if (id === '@ramu/shared/browserViewerProblem')
+        return load('../../../packages/shared/src/browserViewerProblem.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/toolActivity') return toolActivity
+      if (id === '@ramu/shared/chat/trayChip')
+        return load('../../../packages/shared/src/chat/trayChip.ts', os, {}, globals)
+      if (id === '@ramu/shared/countBadges') return load('../../../packages/shared/src/countBadges.ts', os, {}, globals)
       if (id.endsWith('/runtime/feedback')) return load('runtime/feedback.ts', os, overrides, globals)
+      // Where a diff's changes are is plain arithmetic, used as it is.
+      if (id === '@ramu/shared/review/diffOverview')
+        return load('../../../packages/shared/src/review/diffOverview.ts', os, {}, globals)
+      if (id.endsWith('/runtime/diffStrip')) return load('runtime/diffStrip.ts', os, {}, globals)
       // The message box's chips and a sent quote's link are plain text rules, used as they are.
       if (id.endsWith('/inlineQuotes')) return load('runtime/inlineQuotes.ts', os, overrides, globals)
       if (id.endsWith('/nativeMarkdownSource')) return load('runtime/nativeMarkdownSource.ts', os, {}, globals)
@@ -363,6 +388,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './goalVerify') return goalVerify
       if (id === './hostName') return load('runtime/hostName.ts', os, {}, globals)
       if (id === '@ramu/shared/hostLabel') return load('../../../packages/shared/src/hostLabel.ts', os, {}, globals)
+      if (id === '@ramu/shared/networkLabel')
+        return load('../../../packages/shared/src/networkLabel.ts', os, {}, globals)
       if (id === '@ramu/shared/sync/streamSync')
         return load('../../../packages/shared/src/sync/streamSync.ts', os, {}, globals)
       if (id === '@ramu/shared/transcriptChanges')
@@ -372,12 +399,24 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/earlierWork')
         return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/routeStale')
+        return load('../../../packages/shared/src/chat/routeStale.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/messagePreview')
+        return load('../../../packages/shared/src/chat/messagePreview.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/composerCommands')
+        return load('../../../packages/shared/src/chat/composerCommands.ts', os, {}, globals)
+      if (id === '@ramu/shared/screenViewerProblem')
+        return load('../../../packages/shared/src/screenViewerProblem.ts', os, {}, globals)
+      // The viewer's control button and next steps are plain rules, used as they are.
+      if (id.endsWith('/runtime/screenViewer')) return load('runtime/screenViewer.ts', os, {}, globals)
       if (id === '@ramu/shared/repositoryIdentity')
         return load('../../../packages/shared/src/repositoryIdentity.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/projectOrder')
         return load('../../../packages/shared/src/workspace/projectOrder.ts', os, {}, globals)
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
+      if (id.endsWith('/runtime/threadProjects')) return appModule('runtime/threadProjects')
       if (id.endsWith('/runtime/threadsSync')) return threadsSync
       if (id === '../../../runtime/sideChat') return sideChat
       if (id === '@ramu/shared/chat/presentation') return chatPresentation
@@ -396,12 +435,19 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/composerDrafts')) return explorerDrafts
       if (id.endsWith('/routingChoices')) return routingChoices
       if (id.endsWith('/explorerNavigation')) return explorerNavigation
+      if (id === '@ramu/shared/workspace/gitMarks')
+        return load('../../../packages/shared/src/workspace/gitMarks.ts', os, {}, globals)
       if (id.endsWith('/routingDraft')) return routingDraft
       if (id.endsWith('/otherHostTargets')) return otherHostTargets
       if (id.endsWith('/correlationId')) return correlation
       if (id === '@ramu/shared/chat/fileContext') return fileContextKeys
       if (id === '@ramu/shared/chat/replyPreview') return replyPreviews
       if (id === '@ramu/shared/chat/composerTrigger') return composerTriggers
+      // Thread and pull request chips, and the pull request stages `#` names, are plain rules, used as they are.
+      if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
+      if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
+      if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
+      if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       // The send guard reads the draft with the real detection rules.
       if (id === '@ramu/shared/secrets' || id === '../secrets')
         return load('../../../packages/shared/src/secrets.ts', os, {}, globals)
@@ -429,6 +475,20 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/workspace/threadOrigin') return { threadOriginLabel: () => 'Started by another thread' }
       if (id.endsWith('/BulkThreadActions'))
         return { useBulkThreadActions: () => ({ archive: async () => {}, markDone: async () => {} }) }
+      // Chats reads which hosts keep chats from the store's settings and chat apps' kinds from their hosts; the list's
+      // own rules (`chatsRows`) are tested on their own.
+      if (id === './ChatsSection')
+        return {
+          CHATS_FOLDED_KEY: 'pref-device:chatsFolded',
+          ChatsHead: 'ChatsHead',
+          ChatsGroupLabel: 'ChatsGroupLabel',
+          StartChatRow: 'StartChatRow',
+          useInAppChat: () => () => undefined,
+          useChannelKinds: () => () => undefined,
+        }
+      if (id === '@ramu/shared/chat/conversations') return sharedModule('chat/conversations')
+      if (id.endsWith('/clearChatAction')) return load('components/clearChatAction.ts', os, overrides, globals)
+      if (id.endsWith('/runtime/clearChat')) return load('runtime/clearChat.ts', os, {}, globals)
       // Uploads on their way outlive the composer, in the real registry.
       if (id.endsWith('/pendingUploads'))
         return load('runtime/pendingUploads.ts', os, mocks.react ? { react: mocks.react } : {}, globals)
@@ -604,36 +664,37 @@ test('the Browser pill says a page is ready for the person until the browser vie
   const pill = () => find(render(), 'ActivityPill').props
   render()
   await settle()
-  // The agent presented the page: the pill says so, and stands out, until the person opens the browser from it.
-  assert.equal(pill().label, 'Browser: page ready for you')
+  // The agent presented the page: the pill wears the amber badge, with no count beside it, and stands out, until the person opens the browser from it.
+  assert.equal(pill().state, 'needs-you')
+  assert.equal(pill().label, 'Browser')
   assert.equal(pill().emphasis, true)
   pill().onPress()
   render()
   await settle()
   open = false
-  assert.equal(pill().label, 'Browser')
+  assert.notEqual(pill().state, 'needs-you')
   // A helper's presented page reaches the phone as the host's event, not in the thread's transcript.
   for (const listener of listeners) listener('hostBrowser:present', { id: 'tab', threadId: 'other' })
-  assert.equal(pill().label, 'Browser')
+  assert.notEqual(pill().state, 'needs-you')
   for (const listener of listeners) listener('hostBrowser:present', { id: 'tab', threadId: 'thread' })
-  assert.equal(pill().label, 'Browser: page ready for you')
+  assert.equal(pill().state, 'needs-you')
   open = true
   render()
   open = false
-  assert.equal(pill().label, 'Browser')
+  assert.notEqual(pill().state, 'needs-you')
   // A page opened in the foreground asks the same; one from before the person's last message does not.
   chat.items = [
     ...chat.items,
     { kind: 'user', id: 'next' },
     call('front', 'browser_open', '{"presentation":"foreground"}'),
   ]
-  assert.equal(pill().label, 'Browser: page ready for you')
+  assert.equal(pill().state, 'needs-you')
   chat.items = [
     ...chat.items,
     { kind: 'user', id: 'later' },
     call('quiet', 'browser_open', '{"url":"https://example.com"}'),
   ]
-  assert.equal(pill().label, 'Browser')
+  assert.notEqual(pill().state, 'needs-you')
   hooks.dispose()
 })
 
@@ -790,7 +851,7 @@ for (const os of ['ios', 'android']) {
     const render = () => hooks.render(() => RuleEditor({ hostId: 'remote', rule, onClose() {}, onSaved() {} }))
     const all = () => nodes(render())
     const patterns = () =>
-      all().find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === 'File patterns')
+      all().find((node) => node.type === 'TextField' && node.props.accessibilityLabel === 'File patterns')
     const save = () => all().find((node) => node.type === 'Button' && node.props.title === 'Save')
     assert.equal(all().find((node) => node.type === 'Segmented').props.value, 'paths')
     assert.equal(patterns().props.value, 'src/api/**')
@@ -856,7 +917,7 @@ for (const os of ['ios', 'android']) {
         (node) => (node.type === 'Button' || node.type?.name === 'ContentAction') && node.props.title === title,
       )
     const input = (label) =>
-      nodes(render()).find((node) => node.type === 'TextInput' && node.props.accessibilityLabel === label)
+      nodes(render()).find((node) => node.type === 'TextField' && node.props.accessibilityLabel === label)
     input('Rule name').props.onChangeText('Careful changes')
     input('Rule text').props.onChangeText('Preserve user edits.')
     assert.equal(button('Save').props.disabled, true)
@@ -932,7 +993,7 @@ for (const os of ['ios', 'android']) {
       )
     const input = () =>
       nodes(render()).find(
-        (node) => node.type === 'TextInput' && node.props.accessibilityLabel === 'Other names, separated by commas',
+        (node) => node.type === 'TextField' && node.props.accessibilityLabel === 'Other names, separated by commas',
       )
     const save = () => nodes(render()).find((node) => node.type === 'Button' && node.props.title === 'Save')
     input().props.onChangeText('Storefront, Payments')
@@ -961,7 +1022,7 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('What Ramu can do on the phone turns browser control on in one step, through the host settings that offer Undo', () => {
+test('What Ramu can do on the phone turns a grant on in one step, through the host settings that offer Undo, with no browser switch', () => {
   const shared = (file, given = {}) => load(`../../../packages/shared/src/${file}`, 'ios', given)
   const grants = shared('grants.ts', {
     './accessLabels': shared('accessLabels.ts'),
@@ -974,7 +1035,6 @@ test('What Ramu can do on the phone turns browser control on in one step, throug
     '@ramu/shared/grants': grants,
     '@ramu/shared/types': {
       DEFAULT_APP_PREFERENCES: {
-        browserControl: true,
         threadsStartThreads: true,
         keepAwake: false,
         defaultAccess: 'full',
@@ -982,7 +1042,7 @@ test('What Ramu can do on the phone turns browser control on in one step, throug
       },
     },
   })
-  const values = { browserControl: false }
+  const values = { threadsStartThreads: false }
   const host = {
     computerId: 'a',
     state: { status: 'ready' },
@@ -990,11 +1050,12 @@ test('What Ramu can do on the phone turns browser control on in one step, throug
     set: (path, value) => saved.push([path, value]),
   }
   const tree = GrantSettings({ host, locked: false })
-  const browser = nodes(tree).find((node) => node.type === 'ToggleRow' && node.props.title === 'Browser control')
-  assert.ok(browser, 'Browser control has its own switch')
-  assert.equal(browser.props.value, false)
-  browser.props.onChange(true)
-  assert.deepEqual(saved, [['browserControl', true]])
+  const toggles = nodes(tree).filter((node) => node.type === 'ToggleRow')
+  assert.ok(!toggles.some((node) => node.props.title === 'Browser control'), 'the browser follows the access mode')
+  const threads = toggles.find((node) => node.props.title === 'Let threads start threads')
+  assert.equal(threads.props.value, false)
+  threads.props.onChange(true)
+  assert.deepEqual(saved, [['threadsStartThreads', true]])
 })
 
 test('a setting changed on the phone applies at once and Undo restores it', async () => {
@@ -1018,7 +1079,7 @@ test('a setting changed on the phone applies at once and Undo restores it', asyn
     './store': { useStore: () => store },
     './toast': toast,
     './settingsModel': settingsModel,
-    'react-native': { Alert: { alert() {} } },
+    ...scopeModules(),
     '@ramu/shared/settingsCatalog': {
       catalogEntryFor: (path) => (path === 'threadsStartThreads' ? { title: 'Let threads start threads' } : undefined),
     },
@@ -1038,66 +1099,84 @@ test('a setting changed on the phone applies at once and Undo restores it', asyn
   hooks.dispose()
 })
 
-test('a phone settings row says where a linked host differs, and Match gives that host this value with Undo', async () => {
+/** The shared scope rules and the phone's use of them, as the settings hook and rows load them. */
+function scopeModules() {
+  const scopes = load('../../../packages/shared/src/settingScopes.ts', 'ios', {
+    '@ramu/shared/settingsCompatibility': settingsCompatibility,
+  })
+  return {
+    '@ramu/shared/settingScopes': scopes,
+    './settingScopeWrites': load('runtime/settingScopeWrites.ts', 'ios', { '@ramu/shared/settingScopes': scopes }),
+  }
+}
+
+test('an every-host setting saves on every connected host, and waits in this phone for an offline one', async () => {
   const hooks = hookHarness()
   const toast = load('runtime/toast.ts', 'ios')
-  const values = { a: true, b: false, c: false }
-  // The hook runs in its own context; compare its answers as plain data.
-  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const values = { a: true, b: true, c: true }
+  const patched = []
   const snapshot = (id) => ({
     protocol: 1,
-    settings: [{ path: 'browserControl', schema: { type: 'boolean' }, value: values[id], agentMayChange: false }],
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value: values[id], agentMayChange: false }],
   })
+  const drafts = {}
   const store = {
     computers: [
       { id: 'a', name: 'Laptop', status: 'online' },
       { id: 'b', name: 'Home server', status: 'online' },
-      { id: 'c', name: 'Away', status: 'offline' },
+      { id: 'c', name: 'Mini', status: 'offline' },
     ],
     appPreferences: {},
+    drafts,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      drafts[key] = value
+    },
     invoke: async (id, method, edits) => {
-      if (method === 'settings.app.patch') for (const edit of edits) values[id] = edit.value
+      if (method === 'settings.app.patch') {
+        if (id === 'b' && values.refuseB) throw new Error('Setting changed elsewhere')
+        patched.push(id)
+        for (const edit of edits) values[id] = edit.value
+      }
       return snapshot(id)
     },
   }
-  const { useLinkedSettings } = load('runtime/useLinkedSettings.ts', 'ios', {
+  const modules = scopeModules()
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
     react: hooks.react,
     './store': { useStore: () => store },
     './toast': toast,
     './settingsModel': settingsModel,
-    '@ramu/shared/settingsCompatibility': settingsCompatibility,
-    '../i18n': {
-      useSay:
-        () =>
-        (text, params = {}) =>
-          text.replace(/\{(\w+)\}/g, (_, key) => String(params[key] ?? '')),
-    },
+    ...modules,
+    '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
   })
-  hooks.render(() => useLinkedSettings('a'))
+  hooks.render(() => useHostSettings('a'))
   await settle()
-  let linked = hooks.render(() => useLinkedSettings('a'))
-  // An offline host is not compared; one that agrees is not named.
-  assert.deepEqual(plain(linked.differing('browserControl', true)), [{ id: 'b', name: 'Home server', locked: false }])
-  assert.deepEqual(plain(linked.differing('browserControl', false)), [])
-  linked.match([['browserControl', true]], 'Laptop')
+  let host = hooks.render(() => useHostSettings('a'))
+  host.set('threadsStartThreads', false)
   await settle()
-  assert.equal(values.b, true)
-  assert.equal(values.a, true)
-  linked = hooks.render(() => useLinkedSettings('a'))
-  assert.deepEqual(plain(linked.differing('browserControl', true)), [])
-  const shown = toast.currentToast()
-  assert.equal(shown.message, 'Matched Laptop on every host')
-  assert.equal(shown.action.label, 'Undo')
-  shown.action.run()
+  assert.deepEqual(patched.sort(), ['a', 'b'], 'both connected hosts take it')
+  const queue = JSON.parse(drafts[modules['./settingScopeWrites'].SETTING_QUEUE_KEY])
+  assert.deepEqual(
+    queue.map(({ host, path, value }) => [host, path, value]),
+    [['c', 'threadsStartThreads', false]],
+  )
+  host = hooks.render(() => useHostSettings('a'))
+  const scopes = modules['@ramu/shared/settingScopes']
+  const last = host.write('threadsStartThreads')
+  assert.equal(
+    scopes.writeStatus(scopes.writeOutcome(last.plan, last.hosts, last.failed), (text, v = {}) =>
+      text.replace(/\{(\w+)\}/g, (_, k) => String(v[k])),
+    ).text,
+    'Saved on 2 of 3 · Mini offline, will apply when it’s back',
+  )
+  // A host that refuses goes back to what it had, and the line offers Retry.
+  values.refuseB = true
+  host.set('threadsStartThreads', true)
   await settle()
-  assert.equal(values.b, false)
-  // A host this phone may only view is still named, but Match leaves it alone.
-  store.computers[1] = { ...store.computers[1], access: 'viewer' }
-  linked = hooks.render(() => useLinkedSettings('a'))
-  assert.deepEqual(plain(linked.differing('browserControl', true)), [{ id: 'b', name: 'Home server', locked: true }])
-  linked.match([['browserControl', true]], 'Laptop')
-  await settle()
-  assert.equal(values.b, false)
+  host = hooks.render(() => useHostSettings('a'))
+  assert.deepEqual(JSON.parse(JSON.stringify(host.write('threadsStartThreads').failed)), ['b'])
+  assert.equal(host.spread('threadsStartThreads').differing.length, 1, 'Home server kept its own value')
   hooks.dispose()
 })
 
@@ -1180,6 +1259,7 @@ test('Android top bars lay leading items in a row, and the main create action fl
   assert.ok(back.some((node) => node.type?.name === 'AndroidBack'))
   const ui = {
     './ui': { T: 'T', tap() {} },
+    './Motion': { ENTER_EASING: 'ease', useReducedMotion: () => false },
     'react-native-reanimated': {
       default: { View: 'AnimatedView' },
       useSharedValue: (value) => ({ value }),
@@ -2256,6 +2336,7 @@ for (const os of ['ios', 'android']) {
           return [{ repoId: 'r', repoName: 'Repo', taskBranch: 'ramu/login', cwd: '/work/login', setupState: 'ready' }]
         if (method === 'files.browse')
           return { entries: [{ name: 'README.md', path: 'README.md', kind: 'file' }], truncated: false }
+        if (method === 'git.status') return { entries: [{ path: 'README.md', unstaged: 'modified', staged: null }] }
         throw Error(`Unexpected ${method}`)
       },
     }
@@ -2282,13 +2363,21 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     const files = find(render(), 'PageLegendList')
-    assert.equal(files.props.data[0].entry.path, 'README.md')
-    files.props.renderItem({ item: files.props.data[0] }).props.onPress()
+    // One repository opens at its root, with no step up above its files.
+    assert.deepEqual(
+      Array.from(files.props.data, (row) => row.entry?.path),
+      ['README.md'],
+    )
+    const readme = find(files.props.renderItem({ item: files.props.data[0], index: 0 }), 'Row')
+    // The file's Git change shows as Source Control's letter, and is read out with its name.
+    assert.equal(readme.props.accessibilityLabel, 'README.md, Modified')
+    readme.props.onPress()
     assert.deepEqual(JSON.parse(JSON.stringify(destinations)), [
       { pathname: '/file', params: { computer: 'remote', ctx: 'worktree:w', repoId: 'r', path: 'README.md' } },
     ])
     assert.deepEqual(calls, [
       ['remote', 'files.explorerBindings', 'worktree:w'],
+      ['remote', 'git.status', 'worktree:w', 'r'],
       ['remote', 'files.browse', 'worktree:w', 'r', ''],
     ])
     assert.ok(nodes(files.props.ListHeaderComponent).some((node) => node.props?.children === '/work/login'))
@@ -2301,6 +2390,7 @@ test('file suggestions qualify cached catalogs by host even when scope and repos
   const calls = []
   const store = {
     appPreferences: {},
+    chats: [],
     catalogs: {},
     isOnline: () => true,
     mayUse: () => true,
@@ -2714,13 +2804,14 @@ test('file previews discard late host reads and an absent standalone binding nev
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} Show in Explorer expands only the selected repository, scrolls to the file and respects Collapse`, async () => {
+  test(`${os} Show in Explorer opens the folder holding the file, and Back and the crumbs climb one folder at a time`, async () => {
     const hooks = hookHarness()
     const calls = [],
       navigations = [],
       scrolls = [],
       frames = new Map()
     let frameId = 0
+    let prevent
     let params = { computer: 'a', ctx: 'project:p', repoId: 'r2', path: 'src/deep/README.md', revealId: 'one' }
     const directories = {
       '': [{ name: 'src', path: 'src', kind: 'dir' }],
@@ -2750,6 +2841,10 @@ for (const os of ['ios', 'android']) {
             entries: repoId === 'r1' ? [{ name: 'README.md', path: 'README.md', kind: 'file' }] : directories[path],
             truncated: false,
           }
+        if (method === 'git.status')
+          return {
+            entries: repoId === 'r2' ? [{ path: 'src/deep/README.md', unstaged: 'untracked', staged: null }] : [],
+          }
         throw Error(`Unexpected ${method}`)
       },
     }
@@ -2762,11 +2857,15 @@ for (const os of ['ios', 'android']) {
           useLocalSearchParams: () => params,
           useRouter: () => ({ push: (to) => navigations.push(to) }),
           useFocusEffect() {},
+          usePreventRemove: (on, callback) => {
+            prevent = { on, callback }
+            return () => {}
+          },
         },
         '@ramu/shared/workspace/explorer': explorerScopes,
         '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
         '../runtime/store': { useStore: () => store },
-        '../i18n': { useT: () => ({ collapseFolders: 'Collapse', refreshFiles: 'Refresh' }) },
+        '../i18n': { useT: () => ({ refreshFiles: 'Refresh' }) },
       },
       {
         requestAnimationFrame: (callback) => {
@@ -2779,80 +2878,210 @@ for (const os of ['ios', 'android']) {
     const render = () => hooks.render(() => Explorer())
     const initial = find(render(), 'PageLegendList')
     initial.props.ref.current = { scrollToIndex: (value) => scrolls.push(value), scrollToOffset() {} }
-    await settle()
-    render()
-    await settle()
-    let tree
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       await settle()
-      tree = render()
-      if (!nodes(tree).some((node) => node.type === 'Spinner' || node.type?.name === 'Spinner')) break
+      render()
     }
-    assert.equal(
-      nodes(tree).some((node) => node.type === 'Spinner' || node.type?.name === 'Spinner'),
-      false,
-    )
-    const list = find(tree, 'PageLegendList')
+    const shown = () => find(render(), 'PageLegendList').props.data
+    const rowAt = (index) => {
+      const list = find(render(), 'PageLegendList')
+      return find(list.props.renderItem({ item: list.props.data[index], index }), 'Row')
+    }
+    const crumbs = () => find(render(), 'FolderCrumbs')
+    // The file's folder is the one shown, with the step up to its parent first.
     assert.deepEqual(
-      list.props.data.map((row) => [row.repoId, row.entry.path]),
-      // Each repository is a root row (path '') with its tree one level below.
-      [
-        ['r1', ''],
-        ['r1', 'README.md'],
-        ['r2', ''],
-        ['r2', 'src'],
-        ['r2', 'src/deep'],
-        ['r2', 'src/deep/README.md'],
-      ],
+      Array.from(shown(), (row) => (row.kind === 'parent' ? `up:${row.name}` : row.entry.path)),
+      ['up:src', 'src/deep/README.md'],
     )
     assert.deepEqual(
-      list.props.data.map((row) => row.depth),
-      [0, 1, 0, 1, 2, 3],
+      Array.from(crumbs().props.crumbs, (crumb) => crumb.name),
+      ['Repositories', 'Second', 'src', 'deep'],
     )
-    const targetRow = list.props.renderItem({ item: list.props.data[5] })
-    assert.equal(targetRow.props.accessibilityState.selected, true)
-    assert.equal(list.props.renderItem({ item: list.props.data[1] }).props.accessibilityState.selected, false)
+    assert.equal(rowAt(1).props.accessibilityState.selected, true)
+    // Untracked reads as added, as on the desktop; the folder above it carries the modified mark.
+    assert.equal(rowAt(1).props.accessibilityLabel, 'README.md, Added')
     for (const callback of frames.values()) callback()
     frames.clear()
-    assert.equal(scrolls.at(-1).index, 5)
-    nodes(find(tree, 'Header').props.right)
-      .find((node) => node.type === 'HeaderButton' && node.props.label === 'Collapse')
-      .props.onPress()
-    // Collapse leaves only the repository roots; opening one shows its top level again.
-    let collapsed = find(render(), 'PageLegendList')
+    assert.equal(scrolls.at(-1).index, 1)
+    // Up goes one folder at a time: the parent row, then Back, then Back to the list of repositories.
+    rowAt(0).props.onPress()
+    await settle()
     assert.deepEqual(
-      collapsed.props.data.map((row) => [row.repoId, row.entry.path]),
-      [
-        ['r1', ''],
-        ['r2', ''],
-      ],
+      Array.from(shown(), (row) => (row.kind === 'parent' ? `up:${row.name}` : row.entry.path)),
+      ['up:Second', 'src/deep'],
     )
-    collapsed.props.renderItem({ item: collapsed.props.data[0] }).props.onPress()
-    collapsed = find(render(), 'PageLegendList')
+    assert.equal(rowAt(1).props.accessibilityLabel, 'deep, Modified')
+    render()
+    assert.equal(prevent.on, true)
+    prevent.callback({ data: { action: { type: 'GO_BACK' } } })
+    await settle()
     assert.deepEqual(
-      collapsed.props.data.map((row) => row.entry.path),
-      ['', 'README.md', ''],
+      Array.from(shown(), (row) => (row.kind === 'parent' ? `up:${row.name}` : row.entry.path)),
+      ['up:Repositories', 'src'],
     )
-    collapsed.props.renderItem({ item: collapsed.props.data[0] }).props.onPress()
-    assert.equal(find(render(), 'PageLegendList').props.data.length, 2)
+    prevent.callback({ data: { action: { type: 'POP', payload: { count: 1 } } } })
+    await settle()
+    assert.deepEqual(
+      Array.from(shown(), (row) => row.kind),
+      ['repo', 'repo'],
+    )
+    assert.equal(crumbs(), undefined)
+    render()
+    // At the top Back leaves the screen.
+    assert.equal(prevent.on, false)
+    // A repository opens as a folder; a crumb jumps straight back to the top.
+    rowAt(1).props.onPress()
+    await settle()
+    rowAt(1).props.onPress()
+    await settle()
+    assert.deepEqual(
+      Array.from(crumbs().props.crumbs, (crumb) => crumb.name),
+      ['Repositories', 'Second', 'src'],
+    )
+    crumbs().props.onOpen(0)
+    await settle()
+    assert.deepEqual(
+      Array.from(shown(), (row) => row.kind),
+      ['repo', 'repo'],
+    )
+    rowAt(0).props.onPress()
+    await settle()
     nodes(find(render(), 'Header').props.right)
       .find((node) => node.type === 'HeaderButton' && node.props.label === 'Refresh')
       .props.onPress()
-    render()
-    await settle()
-    render()
-    await settle()
-    assert.equal(find(render(), 'PageLegendList').props.data.length, 2, 'a refresh cannot undo an explicit Collapse')
-    // A stale row from another host cannot open or expand anything in the newly selected scope.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      render()
+      await settle()
+    }
+    assert.deepEqual(
+      Array.from(shown(), (row) => (row.kind === 'parent' ? `up:${row.name}` : row.entry.path)),
+      ['up:Repositories', 'README.md'],
+      'a refresh lists the open folder again and stays in it',
+    )
+    // A stale row from another host cannot open anything in the newly selected scope.
+    const stale = rowAt(1)
     params = { ...params, computer: 'b', revealId: 'two' }
     render()
-    targetRow.props.onPress()
+    stale.props.onPress()
     assert.equal(navigations.length, 0)
     await settle()
     render()
     await settle()
     assert.ok(calls.some(([host]) => host === 'b'))
-    assert.ok(calls.every(([, method]) => method.startsWith('files.')))
+    assert.ok(calls.every(([, method]) => method.startsWith('files.') || method === 'git.status'))
+    hooks.dispose()
+  })
+}
+
+for (const os of ['ios', 'android']) {
+  test(`${os} Explorer makes new files and folders in the open folder and shows a search result in its folder`, async () => {
+    const hooks = hookHarness()
+    const calls = [],
+      destinations = []
+    const listing = {
+      '': [{ name: 'src', path: 'src', kind: 'dir' }],
+      src: [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }],
+      'src/lib': [],
+      'src/deep': [{ name: 'b.ts', path: 'src/deep/b.ts', kind: 'file' }],
+    }
+    const store = {
+      drafts: {},
+      rememberExplorer() {},
+      projects: [],
+      computers: [{ id: 'a', name: 'Laptop' }],
+      isOnline: () => true,
+      mayUse: () => true,
+      subscribe: () => () => {},
+      invoke: async (host, method, context, repoId, path, kind) => {
+        calls.push([method, path, kind])
+        if (method === 'files.explorerBindings') return [{ repoId: 'r', repoName: 'Repo', setupState: 'ready' }]
+        if (method === 'files.browse') return { entries: listing[path] ?? [], truncated: false }
+        if (method === 'files.all') return [{ repoId: 'r', path: 'src/deep/b.ts' }]
+        if (method === 'files.create') return undefined
+        throw Error(`Unexpected ${method}`)
+      },
+    }
+    const { default: Explorer } = load(
+      'app/explorer.tsx',
+      os,
+      {
+        react: hooks.react,
+        'expo-router': {
+          useLocalSearchParams: () => ({ computer: 'a', ctx: 'project:p' }),
+          useRouter: () => ({ push: (to) => destinations.push(to) }),
+          useFocusEffect() {},
+        },
+        '@ramu/shared/workspace/explorer': explorerScopes,
+        '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
+        '../runtime/store': { useStore: () => store },
+        '../runtime/explorerActions': await import('../src/runtime/explorerActions.ts'),
+      },
+      { requestAnimationFrame: () => 0, cancelAnimationFrame() {} },
+    )
+    const render = () => hooks.render(() => Explorer())
+    for (let attempt = 0; attempt < 4; attempt++) {
+      render()
+      await settle()
+    }
+    const rowAt = (index) => {
+      const list = find(render(), 'PageLegendList')
+      return find(list.props.renderItem({ item: list.props.data[index], index }), 'Row')
+    }
+    rowAt(0).props.onPress()
+    await settle()
+    const sheet = () => nodes(render()).find((node) => node.type === 'Sheet' && node.props.title?.startsWith('New'))
+    const create = async (kind, name) => {
+      nodes(find(render(), 'Header').props.right)
+        .find((node) => node.type === 'HeaderButton' && node.props.label === 'New')
+        .props.onPress()
+      nodes(sheet())
+        .find((node) => node.type === 'SheetOption' && node.props.title === kind)
+        .props.onPress()
+      find(sheet(), 'TextField').props.onChangeText(name)
+      find(sheet(), 'Button').props.onPress()
+      await settle()
+      render()
+      await settle()
+    }
+    const shown = () =>
+      Array.from(find(render(), 'PageLegendList').props.data, (row) =>
+        row.kind === 'parent' ? `up:${row.name}` : row.entry.path,
+      )
+    // A name the folder already has is refused here, before the host is asked.
+    await create('New folder', 'a.ts')
+    assert.equal(find(sheet(), 'TextField').props.error, 'a.ts already exists in this folder.')
+    find(sheet(), 'TextField').props.onChangeText('lib')
+    find(sheet(), 'Button').props.onPress()
+    await settle()
+    render()
+    await settle()
+    // A new folder goes in the open one and opens to be filled.
+    assert.deepEqual(shown(), ['up:src'])
+    rowAt(0).props.onPress()
+    await settle()
+    // A new file opens to be written.
+    await create('New file', 'c.ts')
+    assert.deepEqual(
+      calls.filter(([method]) => method === 'files.create'),
+      [
+        ['files.create', 'src/lib', 'dir'],
+        ['files.create', 'src/c.ts', 'file'],
+      ],
+    )
+    assert.equal(destinations.at(-1).params.path, 'src/c.ts')
+    // A search result can be shown in the folder that holds it.
+    find(render(), 'BottomSearch').props.onChangeText('b.ts')
+    render()
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await settle()
+    const results = find(render(), 'PageLegendList')
+    const result = results.props.renderItem({ item: results.props.data[0], index: 0 })
+    nodes(result)
+      .find((node) => node.type === 'IconButton' && node.props.label === 'Show in folder')
+      .props.onPress()
+    await settle()
+    assert.deepEqual(shown(), ['up:src', 'src/deep/b.ts'])
+    assert.equal(rowAt(1).props.accessibilityState.selected, true)
     hooks.dispose()
   })
 }
@@ -3224,6 +3453,7 @@ test('/secret is offered where the phone can send, and choosing it opens the she
   const hooks = hookHarness()
   const store = {
     appPreferences: {},
+    chats: [],
     catalogs: {},
     isOnline: () => true,
     mayUse: () => true,
@@ -3262,6 +3492,7 @@ test('@ and a few letters offer the host’s models, then its skills as helpers,
   })
   const store = {
     appPreferences: {},
+    chats: [],
     catalogs: {
       a: [
         {
@@ -3324,6 +3555,93 @@ test('@ and a few letters offer the host’s models, then its skills as helpers,
     ['File'],
     '@ alone still lists files',
   )
+  hooks.dispose()
+})
+
+test('@ lists the host’s other threads after files and # the project’s pull requests, each inserted as its link', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const chat = (id, taskId, title, lastActiveAt, extra = {}) => ({
+    id,
+    taskId,
+    computerId: 'a',
+    projectId: 'a:p',
+    title,
+    lastActiveAt,
+    status: 'idle',
+    ...extra,
+  })
+  const pr = (number, state, title, projectId = 'p') => ({
+    projectId,
+    pullRequests: [
+      {
+        number,
+        title,
+        state,
+        url: `https://github.com/acme/app/pull/${number}`,
+        draft: false,
+        checks: null,
+        reviewDecision: 'review-required',
+        mergeable: 'clean',
+        openThreads: 0,
+      },
+    ],
+  })
+  const store = {
+    appPreferences: {},
+    catalogs: {},
+    chats: [
+      chat('a:here', 'here', 'Login here', 9),
+      chat('a:old', 'old', 'Fix login', 1),
+      chat('a:new', 'new', 'Login page', 5),
+      chat('b:other', 'other', 'Login elsewhere', 7, { computerId: 'b' }),
+    ],
+    isOnline: () => true,
+    mayUse: () => true,
+    invoke: async (_host, method, ...args) => {
+      calls.push([method, ...args])
+      if (method === 'files.all') return [{ repoId: 'r', path: 'login.ts' }]
+      if (method === 'tasks.bindings') return [{ repoId: 'r', repoName: 'app' }]
+      if (method === 'forge.allPullRequests')
+        return [pr(4, 'merged', 'Old'), pr(7, 'open', 'Add login'), pr(9, 'open', 'Elsewhere', 'q')]
+      return []
+    },
+  }
+  const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+  })
+  let props = { computerId: 'a', scope: 'here', chatId: 'a:here', text: 'see @login', caret: 10 }
+  const render = () => hooks.render(() => useComposerSuggest(props))
+  render()
+  await settle()
+  let suggest = render()
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(suggest.choices.map((choice) => [choice.kind, choice.label]))),
+    [
+      ['File', 'app/login.ts'],
+      ['Thread', 'Login page'],
+      ['Thread', 'Fix login'],
+    ],
+    'the thread being written in and another host’s threads are left out',
+  )
+  assert.equal(suggest.choose(suggest.choices[1]).text, 'see [Login page](ramu-thread:new) ')
+  props = { ...props, text: 'about #', caret: 7 }
+  render()
+  await settle()
+  suggest = render()
+  assert.deepEqual(
+    calls.filter(([method]) => method === 'forge.allPullRequests'),
+    [['forge.allPullRequests', true, false]],
+  )
+  assert.deepEqual(JSON.parse(JSON.stringify(suggest.choices.map((choice) => [choice.kind, choice.label]))), [
+    ['Pull request', '#7 Add login'],
+    ['Pull request', '#4 Old'],
+  ])
+  assert.equal(suggest.choose(suggest.choices[0]).text, 'about [#7 Add login](https://github.com/acme/app/pull/7) ')
+  assert.deepEqual(JSON.parse(JSON.stringify(suggest.pullRequests.map((entry) => entry.number))), [7, 4])
+  props = { ...props, text: 'about #8', caret: 8 }
+  assert.equal(render().visible, false, 'a number no pull request starts with stays text')
   hooks.dispose()
 })
 
@@ -3540,9 +3858,9 @@ test('a quote and a tagged file sit inline in the message box, and one backspace
     )
   const field = () => find(render(), 'TextInput')
   const chip = (text) => nodes(field()).find((node) => node.type === 'Text' && node.props.children === text)
-  // The quote is a filled chip of its first words on a line of its own; the file reference keeps its text and reads as
-  // a link with no fill, its @ quieter in place of an icon.
-  assert.ok(chip('“The passage in full”\n').props.style.backgroundColor)
+  // The quote is a filled chip of its first words inline, a space after it; the file reference keeps its text and reads
+  // as a link with no fill, its @ quieter in place of an icon.
+  assert.ok(chip('“The passage in full” ').props.style.backgroundColor)
   const reference = nodes(field()).find(
     (node) => node.type === 'Text' && [node.props.children].flat().includes('src/a.ts'),
   )
@@ -3550,7 +3868,7 @@ test('a quote and a tagged file sit inline in the message box, and one backspace
   assert.ok(chip('@') && !chip('@').props.style.backgroundColor)
   // No box of quotes above the field: the quote's chip there shows only with the caret on it.
   assert.equal(nodes(render()).filter((node) => node.props?.icon === 'Quote').length, 0)
-  const shown = '“The passage in full”\nAbout @src/a.ts now'
+  const shown = '“The passage in full” About @src/a.ts now'
   field().props.onSelectionChange({ nativeEvent: { selection: { start: 3, end: 3 } } })
   assert.equal(nodes(render()).filter((node) => node.props?.icon === 'Quote').length, 1)
   // Typing changes only the words; the draft keeps the whole quote.
@@ -3640,9 +3958,8 @@ for (const leaves of [false, true]) {
       'expo-router': { useFocusEffect() {} },
       'react-native': { Alert: { alert() {} } },
       './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
-      '@ramu/shared/chat/composerDraft': {
-        composerDraft: (text) => ({ chips: [], segments: [{ kind: 'text', source: text }] }),
-      },
+      // Typing after a failed send goes through the real chip rules, as the restored draft does.
+      '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
       '../runtime/store': { useStore: () => store },
       '../i18n': { useT: () => ({}) },
       '../runtime/goalVerify': { canEditVerify: () => false },
@@ -3711,7 +4028,7 @@ for (const [initial, path] of [
       '../i18n': { useT: () => ({ addToMessage: 'Add', addImageReference: 'Add image' }) },
       '../runtime/useWorkspaces': { useWorkspaces: () => ({ host: 'a', rows: [] }) },
       '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
-      '../runtime/diff': { changedFile: () => ({ path, hunks: [] }) },
+      '../runtime/diff': { changedFile: () => ({ path, hunks: [], lines: [] }) },
     })
     const render = () =>
       hooks.render(() => FileViewer({ computerId: 'a', contextId: 'task', repoId: 'r', path, initial }))
@@ -4298,7 +4615,7 @@ for (const os of ['ios', 'android']) {
         }),
       )
     let tree = render()
-    find(tree, 'TextInput').props.onChangeText('  Shared login  ')
+    find(tree, 'TextField').props.onChangeText('  Shared login  ')
     workspace = { id: 'w', name: 'Someone else changed it' }
     tree = render()
     const save = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Save')
@@ -4312,13 +4629,13 @@ for (const os of ['ios', 'android']) {
     requests[0].reject(new Error('Workspace name changed elsewhere. Reopen the name editor to review it.'))
     await settle()
     tree = render()
-    assert.equal(find(tree, 'TextInput').props.value, '  Shared login  ')
+    assert.equal(find(tree, 'TextField').props.value, '  Shared login  ')
     assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'Name changed elsewhere'))
     online = false
     tree = render()
-    find(tree, 'TextInput').props.onSubmitEditing()
+    find(tree, 'TextField').props.onSubmitEditing()
     assert.equal(requests.length, 1)
-    assert.equal(find(tree, 'TextInput').props.editable, false)
+    assert.equal(find(tree, 'TextField').props.disabled, true)
     online = true
     tree = render()
     nodes(tree)
@@ -4466,7 +4783,7 @@ for (const os of ['ios', 'android']) {
     const original = requests[0]
     assert.match(original.args[3], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     tree = render()
-    find(tree, 'TextInput').props.onChangeText('mine/login')
+    find(tree, 'TextField').props.onChangeText('mine/login')
     tree = render()
     original.resolve({ name: 'late/login', source: 'generated' })
     await settle()
@@ -4527,12 +4844,12 @@ for (const os of ['ios', 'android']) {
       )
     let tree = render()
     assert.equal(button(tree, 'branchNameGenerate'), undefined)
-    find(tree, 'TextInput').props.onChangeText('bad..name')
+    find(tree, 'TextField').props.onChangeText('bad..name')
     tree = render()
     assert.equal(button(tree, 'branchNamePreview').props.disabled, true)
     button(tree, 'branchNamePreview').props.onPress()
     assert.equal(requests.length, 0)
-    find(tree, 'TextInput').props.onChangeText('manual/login')
+    find(tree, 'TextField').props.onChangeText('manual/login')
     tree = render()
     button(tree, 'branchNamePreview').props.onPress()
     requests[0].resolve([{ id: 'repo' }])
@@ -4556,7 +4873,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     tree = render()
     assert.ok(nodes(tree).some((node) => node.props?.children === 'branchNameProvisional'))
-    find(tree, 'TextInput').props.onChangeText('manual/changed')
+    find(tree, 'TextField').props.onChangeText('manual/changed')
     render()
     tree = render()
     assert.ok(!nodes(tree).some((node) => node.props?.children === 'branchNameProvisional'))
@@ -4961,7 +5278,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     tree = render()
     assert.deepEqual(
-      find(tree, 'PageLegendList').props.data.map((row) => row.entry.path),
+      Array.from(find(tree, 'PageLegendList').props.data, (row) => row.entry.path),
       ['a.txt', 'second.txt'],
     )
     assert.equal(
@@ -4990,7 +5307,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     tree = render()
     assert.deepEqual(
-      find(tree, 'PageLegendList').props.data.map((row) => row.entry.path),
+      Array.from(find(tree, 'PageLegendList').props.data, (row) => row.entry.path),
       ['b.txt'],
     )
     assert.equal(
@@ -5666,7 +5983,9 @@ function chatView() {
   const openMemory = new Map()
   const openContext = Object.assign(() => {}, {
     get: (key) => openMemory.get(key),
+    has: (key) => openMemory.has(key),
     set: (key, value) => openMemory.set(key, value),
+    subscribe: () => () => {},
   })
   const component = load('components/Transcript.tsx', 'ios', {
     react: {
@@ -5690,6 +6009,7 @@ function chatView() {
       useEffect() {},
       useMemo: (make) => make(),
       useCallback: (callback) => callback,
+      useSyncExternalStore: (_subscribe, read) => read(),
       // Stable context reference per view; open rows remember by key just like OpenRows in the real app.
       useContext: () => openContext,
     },
@@ -5840,7 +6160,7 @@ function questionView({ inline = false } = {}) {
     },
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({}), useSay: () => (text) => text, fill: (text) => text },
-    './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet' },
+    './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet', TextField: 'TextField' },
     './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
     './ChoiceOption': { Option: 'Option' },
   })
@@ -5887,7 +6207,7 @@ test('a waiting question in the transcript is answered in a sheet that sends the
   const submit = () => nodes(actionsOf()).find((node) => node.props?.title === 'Submit')
   assert.equal(submit().props.disabled, true)
   // A question with no options takes a typed answer.
-  const field = find(formOf(), 'TextInput')
+  const field = find(formOf(), 'TextField')
   assert.equal(field.props.placeholder, 'Your answer…')
   field.props.onChangeText('orbit')
   tree = view.invoke(prompt)
@@ -5979,13 +6299,35 @@ test('a tool group and a single tool open with the same animation, and a group k
   assert.equal(find(view.block(single), 'Collapse').props.open, true)
 })
 
+test('a failed tool row wears the failed glyph and the failed edge, and flips its down chevron', () => {
+  const view = chatView()
+  const failed = {
+    kind: 'tool',
+    id: 'failed-run',
+    tool: 'execute',
+    source: { name: 'Bash', kind: 'execute', summary: 'pnpm test' },
+    verb: 'Bash',
+    subject: 'pnpm test',
+    status: 'failed',
+    detail: 'Error: 2 tests failed',
+  }
+  const tree = view.block(failed)
+  const glyph = nodes(tree).find((node) => node.type === 'StatusGlyph' || node.type?.name === 'StatusGlyph')
+  assert.equal(glyph?.props.status, 'failed')
+  assert.equal(tree.props.style?.borderLeftWidth, 2)
+  assert.equal(find(tree, 'Disclosure').props.flip, true)
+  assert.equal(find(tree, 'CircleX'), undefined)
+})
+
 test('mobile resolved approval rows expand on tap, copy the full target, and render inside a folded tool row', () => {
   const copied = []
   const forgotten = []
   const openMemory = new Map()
   const openContext = Object.assign(() => {}, {
     get: (key) => openMemory.get(key),
+    has: (key) => openMemory.has(key),
     set: (key, value) => openMemory.set(key, value),
+    subscribe: () => () => {},
   })
   const hooks = hookHarness()
   const react = require('react')
@@ -5998,6 +6340,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
       useMemo: (fn) => fn(),
       useRef: (initial) => ({ current: initial }),
       useEffect() {},
+      useSyncExternalStore: (_subscribe, read) => read(),
       useContext: (ctx) => {
         if (ctx === undefined) return undefined
         return openContext
@@ -6133,10 +6476,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
   assert.match(embeddedTexts, /Allowed for this project/)
   assert.match(embeddedTexts, /Bash\(pnpm test:\*\)/)
   assert.match(embeddedTexts, /Runs workspace tests/)
-  const forgetBtn = nodes(embeddedTree).find(
-    (node) =>
-      node.type === 'Pressable' && nodes(node).some((child) => child.type === 'T' && child.props.children === 'Forget'),
-  )
+  const forgetBtn = nodes(embeddedTree).find((node) => node.props?.title === 'Forget')
   assert.ok(forgetBtn)
   forgetBtn.props.onPress()
   assert.deepEqual(JSON.parse(JSON.stringify(forgotten)), [['chat-1', 'perm-2', 'project']])
@@ -6146,7 +6486,9 @@ test('mobile settled forms, secrets and questions are one row that opens to thei
   const openMemory = new Map()
   const openContext = Object.assign(() => {}, {
     get: (key) => openMemory.get(key),
+    has: (key) => openMemory.has(key),
     set: (key, value) => openMemory.set(key, value),
+    subscribe: () => () => {},
   })
   const hooks = hookHarness()
   const react = require('react')
@@ -6159,6 +6501,7 @@ test('mobile settled forms, secrets and questions are one row that opens to thei
       useMemo: (fn) => fn(),
       useRef: (initial) => ({ current: initial }),
       useEffect() {},
+      useSyncExternalStore: (_subscribe, read) => read(),
       useContext: (ctx) => (ctx === undefined ? undefined : openContext),
     },
     '../runtime/store': {
@@ -6398,8 +6741,8 @@ for (const os of ['ios', 'android']) {
     const store = {
       language: 'en',
       computers: [
-        { id: 'a', name: 'Host A' },
-        { id: 'b', name: 'Host B' },
+        { id: 'a', name: 'Host A', status: 'online' },
+        { id: 'b', name: 'Host B', status: 'online' },
       ],
       drafts: { message: 'keep this draft' },
       isOnline: () => online,
@@ -6440,6 +6783,7 @@ for (const os of ['ios', 'android']) {
       },
       './CommandSheet': { CommandSheet: 'CommandSheet' },
       './Helpers': { HelperTime: 'HelperTime' },
+      './ActivitySheets': { ActivityItem: 'ActivityItem' },
     })
     const render = () =>
       hooks.render(() =>
@@ -6466,7 +6810,7 @@ for (const os of ['ios', 'android']) {
     }
     // A command opens once the list's own sheet has gone.
     const openFirst = async () => {
-      find(render(), 'Row').props.onPress()
+      find(render(), 'ActivityItem').props.onPress()
       await new Promise((resolve) => setTimeout(resolve, 320))
       render()
     }
@@ -6638,7 +6982,7 @@ for (const os of ['ios', 'android']) {
       finished.render()
       await settle()
       const shown = finished.render()
-      assert.equal(find(shown, 'Row'), undefined, `a command that is ${state} is not listed`)
+      assert.equal(find(shown, 'ActivityItem'), undefined, `a command that is ${state} is not listed`)
       assert.equal(find(shown, 'ActivityPill'), undefined, `no pill for a command that is ${state}`)
       finished.hooks.dispose()
     }
@@ -6667,11 +7011,13 @@ for (const os of ['ios', 'android']) {
     f.render()
     await settle()
     const pill = find(f.render(), 'ActivityPill')
-    // A fixed name and a count, as on the desktop.
-    assert.equal(pill.props.label, 'Commands · 1')
+    // A fixed name and a count, as on the desktop; the agent waiting on it is not the person being needed.
+    assert.equal(pill.props.label, 'Commands')
+    assert.equal(pill.props.count, 1)
+    assert.equal(pill.props.state, undefined)
     f.setOpen(true)
     const row = nodes(f.render()).find(
-      (node) => node.type === 'Row' && String(node.props.accessibilityLabel).includes('Running'),
+      (node) => node.type === 'ActivityItem' && String(node.props.accessibilityLabel).includes('Running'),
     )
     assert.ok(row, 'the command is listed')
     row.props.onPress()
@@ -6695,9 +7041,13 @@ for (const os of ['ios', 'android']) {
     })
     f.render()
     await settle()
-    const rows = nodes(f.render()).filter((node) => node.type === 'Row')
+    const rows = nodes(f.render()).filter((node) => node.type === 'ActivityItem')
     assert.match(rows[0].props.accessibilityLabel, /^Run the tests · Agent is waiting/)
     assert.match(rows[1].props.accessibilityLabel, /^pnpm dev · Keeps running/)
+    // Each row leads with its state's glyph, names it in the UI font, and keeps Stop in view: a phone has no hover.
+    assert.equal(rows[1].props.lead.props.status, 'running')
+    assert.equal(rows[1].props.title, 'pnpm dev')
+    assert.equal(rows[1].props.actions.props.title, 'Stop')
     f.setCommands([])
     await f.select()
     f.setRecord({
@@ -6840,6 +7190,12 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/hostLabel': { shortHostName: (name) => name },
       '@ramu/shared/chat/threadStatus': status,
       '@ramu/shared/chat/threadProviders': providers,
+      '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os),
+      '@ramu/shared/types': { NO_PROJECT: 'no-project' },
+      '@ramu/shared/pullRequests': {
+        PULL_REQUEST_STAGE_TONE: { review: 'accent' },
+        pullRequestStageDetail: () => 'Waiting on review',
+      },
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({
@@ -6896,9 +7252,9 @@ for (const os of ['ios', 'android']) {
     // Offline is on the line that says where the thread runs, in its host part after the host, so the host's state is not mistaken for
     // the thread's.
     assert.ok(nodes(tree).some((node) => /(^| · )Offline$/.test(node.props?.children)))
-    // A thread handed from Claude to Codex keeps both agents, the leading one last.
+    // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
-    assert.ok(nodes(tree).some((node) => JSON.stringify(node.props?.agents) === '["claude-code","codex"]'))
+    assert.ok(!nodes(tree).some((node) => node.props?.agents))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
     assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -6919,9 +7275,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(marks.length, 1)
     const order = nodes(tree)
     assert.ok(order.indexOf(marks[0]) > order.findIndex((node) => node.props?.children === 'Build'))
-    const stack = order.find((node) => node.props?.agents)
-    assert.deepEqual([...stack.props.agents], ['codex'])
-    assert.equal(stack.props.working, undefined)
+    assert.ok(!order.some((node) => node.props?.agents))
     // The second line says where it runs, the project, then its branch, then its host.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
@@ -6929,14 +7283,26 @@ for (const os of ['ios', 'android']) {
     assert.ok(says('main') && says('ramu'))
     // Two lines, also before the first reply: no placeholder line for a reply that has not come.
     assert.ok(!says('No replies yet'))
+    // Every row is the same height, whatever it carries; its pull request is the one fact after the project.
+    const height = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.height)?.height
+    assert.equal(height(), 60)
+    tree = ChatRow({
+      chat: { ...placed, branch: 'feat/a-very-long-branch-name', pullRequest: { number: 231, stage: 'review' } },
+    })
+    assert.equal(height(), 60)
+    assert.ok(nodes(tree).some((node) => /^#231 /.test(node.props?.children ?? '')))
+    assert.ok(!says('feat/a-very-long-branch-name'))
+    // A thread outside any project leaves the project out and keeps its branch alone.
+    tree = ChatRow({ chat: { ...placed, projectId: 'no-project' } })
+    assert.ok(says('main') && !says('No project'))
     // With several hosts each row names its own after the project, as the desktop's rows do, and says when it cannot be
     // reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
     tree = ChatRow({ chat: placed })
-    assert.ok(says('ramu') && says('mac-mini'))
+    assert.ok(says('ramu · mac-mini'))
     host = 'offline'
     tree = ChatRow({ chat: placed })
-    assert.ok(says('mac-mini · Offline'))
+    assert.ok(says('ramu · mac-mini · Offline'))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
     hosts = []
@@ -7128,10 +7494,8 @@ test('a steer is not counted as queued: it waits in the transcript, as on the de
     { id: 's1', text: 'now', mode: 'steer' },
   ]
   const tree = hooks.render(() => ThreadActivity({ chat: { computerId: 'a', queue } }))
-  const labels = nodes(tree)
-    .map((node) => node.props?.label)
-    .filter(Boolean)
-  assert.ok(labels.includes('1 queued'), JSON.stringify(labels))
+  const queuePill = nodes(tree).find((node) => node.type === 'ActivityPill' && node.props.label === 'Queued')
+  assert.equal(queuePill?.props.count, 1)
   hooks.dispose()
 })
 
@@ -7298,14 +7662,14 @@ test('the phone’s working time stops while its host is away and is right at on
     render()
     return find(render(), 'Shimmer')?.props.children
   }
-  assert.equal(shown(), `Working for ${elapsedText(9000)}`)
+  assert.equal(shown(), `On it · ${elapsedText(9000)}`)
   assert.equal(ticks.size, 1)
   online = false
   assert.equal(shown(), undefined)
   assert.equal(ticks.size, 0)
   now = 71_000
   online = true
-  assert.equal(shown(), `Working for ${elapsedText(70_000)}`)
+  assert.equal(shown(), `On it · ${elapsedText(70_000)}`)
   assert.equal(ticks.size, 1)
   hooks.dispose()
 })
@@ -7334,9 +7698,9 @@ test('each activity keeps its own pill, and only past four does the rest gather 
       .filter((node) => node.type === 'ActivityPill')
       .map((node) => node.props.label)
   }
-  assert.deepEqual(render(['goal', 'queue']), ['Goal', '1 queued'])
+  assert.deepEqual(render(['goal', 'queue']), ['Goal', 'Queued'])
   // The desktop's order, whatever order the activity arrives in: what waits on a limit and the goal first, the queue last.
-  assert.deepEqual(render(['queue', 'provider', 'goal']), ['Waiting for limit reset', 'Goal', '1 queued'])
+  assert.deepEqual(render(['queue', 'provider', 'goal']), ['Waiting for limit reset', 'Goal', 'Queued'])
   const many = render(['goal', 'queue', 'connection', 'provider', 'input'])
   assert.equal(many.length, 4)
   assert.equal(many.at(-1), '2 more')
@@ -7376,8 +7740,10 @@ test('the agents pill counts agents at work and its card lists a long history as
   })
   let tree = hooks.render(() => ThreadActivity({ chat }))
   const pill = find(tree, 'ActivityPill')
-  // The pill counts the agents at work, in the desktop chip's words.
-  assert.equal(pill.props.label, '1 running')
+  // Agents at work are live work, as the desktop's chip: its name and the green dot, no count.
+  assert.equal(pill.props.label, 'Agents')
+  assert.equal(pill.props.state, 'live')
+  assert.equal(pill.props.count, undefined)
   pill.props.onPress()
   tree = hooks.render(() => ThreadActivity({ chat }))
   const listed = nodes(tree).find((node) => node.props?.agents && node.props.chat === chat).props.agents
@@ -7448,7 +7814,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   // A finished agent's row reads the first line of its report and how long it ran, without a Sub-agent badge.
   const finished = nodes(tree).find((node) => node.props?.helper?.name === 'Find the bug')
   const row = card.render(() => finished.type(finished.props))
-  assert.equal(row.props.accessibilityLabel, 'Find the bug, Completed, Found it: a stale cache. · 49s')
+  assert.equal(row.props.accessibilityLabel, 'Find the bug, Completed, Found it: a stale cache., 49s')
   // The model and effort it ran on lead that line when its provider said them.
   const named = card.render(() =>
     finished.type({
@@ -7458,7 +7824,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   )
   assert.equal(
     named.props.accessibilityLabel,
-    'Find the bug, Completed, Opus 5.5 · High · Found it: a stale cache. · 49s',
+    'Find the bug, Completed, Found it: a stale cache., Opus 5.5 · High, 49s',
   )
   card.dispose()
 })
@@ -7710,9 +8076,11 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     onOpen: (screen) => opened.push(screen),
   })
   const tree = hooks.render(() => notice.type(notice.props))
-  // The pill shows the target and opens the computer; its Stop control sits inside it.
+  // The pill is named as the desktop's chip, says the target to a screen reader and opens the computer; its Stop
+  // control sits inside it.
   const pill = nodes(tree).find((node) => node.props?.accessibilityLabel?.startsWith('Open computer'))
-  assert.match(pill.props.label, /Chrome/)
+  assert.equal(pill.props.label, 'Computer')
+  assert.match(pill.props.accessibilityLabel, /Chrome/)
   pill.props.onPress()
   assert.deepEqual(opened, ['computer'])
   nodes(pill.props.trailing)
@@ -7747,7 +8115,9 @@ test('an unreachable host’s computer is named, never shown as in use, and cann
     })
     const [notice] = ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' } })
     const pill = nodes(hooks.render(() => notice.type(notice.props))).find((node) => node.props?.trailing)
-    assert.equal(pill.props.label, online ? 'Using computer · Chrome' : 'Computer · Chrome')
+    // In use shows the green dot, never while the host cannot say so.
+    assert.equal(pill.props.label, 'Computer')
+    assert.equal(pill.props.state, online ? 'live' : undefined)
     assert.equal(pill.props.trailing.props.disabled, !online)
     hooks.dispose()
   }
@@ -7880,7 +8250,7 @@ test('a recording shows as it happens and stops just itself, its card says how i
   assert.ok(texts.includes('2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
 })
 
-test('a test device’s pill names it by its model, never as a computer, and stops it', async () => {
+test('a test device’s pill is named as the desktop’s chip, never as a computer, and stops it', async () => {
   const hooks = hookHarness()
   const calls = []
   const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
@@ -7907,8 +8277,9 @@ test('a test device’s pill names it by its model, never as a computer, and sto
   const [notice] = ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' }, onOpen() {} })
   const tree = hooks.render(() => notice.type(notice.props))
   const pill = nodes(tree).find((node) => node.props?.trailing)
-  assert.equal(pill.props.label, 'Using iPhone 17 · iOS 27.0')
-  assert.match(pill.props.accessibilityLabel, /^Open test device/)
+  assert.equal(pill.props.label, 'Test device')
+  assert.equal(pill.props.state, 'live')
+  assert.match(pill.props.accessibilityLabel, /^Open test device, iPhone 17/)
   nodes(pill.props.trailing)
     .find((node) => node.props?.accessibilityLabel === 'Stop using test device')
     .props.onPress({ stopPropagation() {} })
@@ -8304,7 +8675,7 @@ for (const os of ['ios', 'android']) {
     const render = (text) => hooks.render(() => UserBubble({ text, chat: { id: 'chat', computerId: 'a' } }))
     assert.equal(find(render('Nothing quoted'), 'QuoteSheet'), undefined)
     const text = '> The passage\n> in full\n\nAbout this'
-    // The quote is a chip where it was written, on one line, and the words after it start below it.
+    // The quote is a chip where it was written, and the words after it follow on the same line.
     const line = nodes(render(text)).find((node) => node.props?.tone === 'text')
     const parts = (node) =>
       typeof node === 'string'
@@ -8314,7 +8685,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(badge.props.chip.kind, 'quote')
     assert.equal(badge.props.chip.label, 'The passage in full')
     assert.equal(badge.props.chip.title, 'Quote: The passage\nin full')
-    assert.deepEqual(parts(line), ['\n', 'About this'])
+    assert.deepEqual(parts(line), [' ', 'About this'])
     assert.equal(find(render(text), 'QuoteSheet').props.quote, undefined)
     badge.props.onPress()
     const sheet = find(render(text), 'QuoteSheet')
@@ -8568,7 +8939,7 @@ for (const os of ['ios', 'android']) {
     calls.length = 0
     store = { ...store, computers: [{ id: 'host', status: 'online', access: 'viewer' }] }
     tree = render()
-    assert.ok(row(tree, 'Copy thread ID'))
+    assert.ok(row(tree, 'Copy thread'))
     for (const label of ['Pin to top', 'Rename', 'Archive', 'Delete…']) assert.equal(row(tree, label), undefined)
     pin.props.onPress()
     rename.props.onPress()
@@ -9053,7 +9424,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.deepEqual(calls, [])
     assert.deepEqual(routes, [])
-    assert.equal(find(render(), 'TextInput'), undefined)
+    assert.equal(find(render(), 'TextField'), undefined)
     row(tree, 'New thread').props.onPress()
     timers.splice(0).forEach((run) => run())
     assert.equal(routes[0].pathname, '/new')
@@ -9078,13 +9449,13 @@ for (const os of ['ios', 'android']) {
     })
     const render = () => hooks.render(() => ProjectRoutingSettings({ project, onClose() {} }))
     let tree = render()
-    find(tree, 'TextInput').props.onChangeText('Draft alias')
+    find(tree, 'TextField').props.onChangeText('Draft alias')
     tree = render()
     const save = nodes(tree).find((node) => node.props.title === 'Save')
     store = { ...store, computers: [{ id: 'a', access: 'viewer' }] }
     tree = render()
-    assert.equal(find(tree, 'TextInput').props.value, 'Draft alias')
-    assert.equal(find(tree, 'TextInput').props.editable, false)
+    assert.equal(find(tree, 'TextField').props.value, 'Draft alias')
+    assert.equal(find(tree, 'TextField').props.disabled, true)
     save.props.onPress()
     await settle()
     assert.deepEqual(calls, [])
@@ -9352,8 +9723,11 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    const give = find(tree, 'ControlStrip').props.action
-    assert.equal(give.title, 'Let the agent continue')
+    // Control is a toggle in the toolbar, drawn as on while this phone has the screen.
+    const toggle = (tree, label) =>
+      nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === label)
+    const give = toggle(tree, 'Let the agent continue').props
+    assert.equal(give.selected, true)
     const type = find(tree, 'RemoteKeyboard').props.onKeys
     store = { ...store, computers: [{ id: 'a', name: 'Host', access: 'viewer' }] }
     tree = render()
@@ -9364,7 +9738,8 @@ for (const os of ['ios', 'android']) {
     assert.deepEqual(calls, [])
     assert.ok(find(tree, 'Image'))
     // A viewer has no control action, no keyboard and no Stop in the menu.
-    assert.equal(find(tree, 'ControlStrip').props.action, undefined)
+    assert.equal(toggle(tree, 'Let the agent continue'), undefined)
+    assert.equal(toggle(tree, 'Take over'), undefined)
     assert.equal(find(tree, 'RemoteKeyboard'), undefined)
     assert.ok(!find(tree, 'ViewerMenu').props.items.some((item) => item.key === 'stop'))
     assert.deepEqual(calls, [])
@@ -9553,7 +9928,9 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     let tree = render()
-    find(tree, 'ControlStrip').props.action.onPress()
+    nodes(tree)
+      .find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
+      .props.onPress()
     await settle()
     const banner = () => nodes(render()).find((node) => node.type === 'ViewerBanner' && node.props.tone === 'bad')
     assert.ok(banner(), 'the refusal is shown')
@@ -9919,8 +10296,11 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    assert.equal(find(tree, 'ControlStrip').props.action.title, 'Take over')
-    find(tree, 'ControlStrip').props.action.onPress()
+    // Control is a toggle in the toolbar, not a row of its own.
+    const takeOver = nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
+    assert.ok(takeOver)
+    assert.equal(find(tree, 'ControlStrip'), undefined)
+    takeOver.props.onPress()
     await settle()
     render()
     await settle()
@@ -10156,7 +10536,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(label.props.style.fontSize, theme.font.body * 1.3)
     const style = Object.assign({}, ...button.props.style({ pressed: false }).flat(Infinity).filter(Boolean))
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
-    assert.ok(style.minHeight >= 44)
+    assert.ok(style.minHeight + 2 * button.props.hitSlop >= 44, 'the button reaches the touch target with its slop')
     assert.equal(label.props.style.flexShrink, 1)
     const screen = load('components/Screen.tsx', os)
     const glass = screen.GlassButton({ title: 'Pair', disabled: true })
@@ -10165,15 +10545,19 @@ for (const os of ['ios', 'android']) {
       assert.equal(glass.props.accessibilityLabel, 'Pair')
       const surface = find(glass, 'Glass')
       assert.equal(surface.props.style.height, undefined)
-      assert.equal(surface.props.style.minHeight, 48)
+      assert.equal(
+        surface.props.style.minHeight,
+        theme.control.height.lg,
+        'a glass button is as tall as a large button',
+      )
+      assert.equal(surface.props.radius, theme.radius.s)
     } else {
-      const style = Object.assign({}, ...glass.props.style.flat())
-      assert.equal(style.height, undefined)
-      assert.equal(style.minHeight, 48)
+      assert.equal(glass.props.size, 'lg', 'Android draws the large shared button')
     }
     const segments = ui.Segmented({ value: 'a', onChange() {}, options: [{ key: 'a', label: 'Translated tab' }] })
-    assert.equal(find(segments, 'Pressable').props.style.height, undefined)
-    assert.ok(find(segments, 'Pressable').props.style.minHeight >= 44)
+    const segment = find(segments, 'Pressable').props
+    assert.equal(segment.style.height, undefined)
+    assert.ok(segment.style.minHeight + segment.hitSlop.top + segment.hitSlop.bottom >= 44)
   })
 }
 
@@ -10242,6 +10626,7 @@ test('the status bar follows the screen color, so a dark palette under light app
 for (const os of ['ios', 'android']) {
   test(`${os} Settings sections center the title on iOS and lead with it on Android`, () => {
     const { default: Section } = load('app/settings/[section].tsx', os, {
+      '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
       'expo-router': { useLocalSearchParams: () => ({ section: 'about' }) },
       '../../runtime/settingsModel': settingsModel,
       '../../runtime/store': {
@@ -10357,6 +10742,7 @@ for (const os of ['ios', 'android']) {
       '../i18n': i18n,
     })
     const { default: Section } = load('app/settings/[section].tsx', os, {
+      '@ramu/shared/settingsCatalog': { catalogEntryFor: () => undefined },
       'expo-router': { useLocalSearchParams: () => ({ section: 'threads' }) },
       '../../runtime/settingsModel': settingsModel,
       '../../runtime/store': { useStore: () => store },
@@ -12289,7 +12675,7 @@ test('a message to a helper shows at once, and goes back to its box when the hos
   assert.deepEqual(shown(), [])
 
   // Its steps group as the thread's do, and the newest group is live only while it works.
-  events = ['one', 'two'].map((id) => ({ kind: 'tool', id, agentId: 'a' }))
+  events = ['one', 'two'].map((id) => ({ kind: 'tool', id, agentId: 'a', source: { name: 'Bash', kind: 'execute' } }))
   chat = { ...chat, items: [...chat.items] }
   const list = () => find(render(), 'PageKeyboardLegendList').props
   const { data, extraData, renderItem } = list()
@@ -12326,7 +12712,9 @@ test('a helper reads as a thread: its task as the first message, its work folded
     title: 'Task',
     items: [{ kind: 'agents', agents: [helper] }],
   }
-  const events = [{ kind: 'tool', id: 'read', status: 'completed', agentId: 'a', at: 2_000 }]
+  const events = [
+    { kind: 'tool', id: 'read', status: 'completed', agentId: 'a', at: 2_000, source: { name: 'Read', kind: 'read' } },
+  ]
   const { default: AgentScreen } = load('app/chat/[id]/agent.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useLocalSearchParams: () => ({ id: 'chat', agent: 'a' }) },
@@ -12372,7 +12760,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     [...list.data].map((row) => [row.kind, row.text ?? row.label]),
     [
       ['user', 'Find the flaky test'],
-      ['summary', 'Working'],
+      ['summary', 'On it'],
       ['tool', undefined],
     ],
   )
@@ -12380,7 +12768,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
   // No loading dots, tool count or token count anywhere on the screen.
   assert.ok(!nodes(tree).some((node) => node.type === 'LoadingDots'))
   assert.ok(!texts(tree).some((text) => typeof text === 'string' && /tokens|tools/.test(text)))
-  // Done: its work folds into "Worked for" and its report is the answer, with the reply's time and Copy under it.
+  // Done: its work folds into what it came to and its report is the answer, with the reply's time and Copy under it.
   chat = { ...chat, items: [{ kind: 'agents', agents: [{ ...helper, status: 'completed' }] }] }
   tree = render()
   list = find(tree, 'PageKeyboardLegendList').props
@@ -12388,7 +12776,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     [...list.data].map((row) => [row.kind, row.text ?? row.label]),
     [
       ['user', 'Find the flaky test'],
-      ['summary', 'Worked for 1m 0s'],
+      ['summary', 'Read a file · 1m 0s'],
       ['text', 'It was the clock.'],
     ],
   )
@@ -12614,9 +13002,10 @@ test('a phone without the Terminals permission is offered a request, never a she
   hooks.dispose()
 })
 
-test('the Skills & MCP page reads every project’s servers and skills without offering host administration', async () => {
-  const hooks = hookHarness(),
-    calls = []
+test('Customize lists each agent’s own servers and skills, and a share switch moves at once and rolls back when refused', async () => {
+  const calls = [],
+    errors = []
+  let refuse = true
   const store = {
     language: 'en',
     isOnline: () => true,
@@ -12626,16 +13015,7 @@ test('the Skills & MCP page reads every project’s servers and skills without o
     invoke: async (...args) => {
       calls.push(args)
       if (args[1] === 'mcpConnectors.status')
-        return {
-          connections: [
-            {
-              connection: { id: 'c1', name: 'Issues', providers: ['codex'] },
-              status: 'sign-in-required',
-              toolCount: 3,
-            },
-          ],
-          providerManaged: [{ provider: 'claude-code', name: 'figma' }],
-        }
+        return { canAdminister: true, connections: [], providerManaged: [{ provider: 'claude-code', name: 'figma' }] }
       if (args[1] === 'projects.setup')
         return {
           mcp: [
@@ -12666,40 +13046,70 @@ test('the Skills & MCP page reads every project’s servers and skills without o
             },
           ],
         }
+      if (args[1] === 'mcpConnectors.share' && refuse) throw new Error('Change this on the host')
+      if (args[1] === 'mcpConnectors.share' || args[1] === 'skills.share') return undefined
       throw new Error(`Unexpected ${args[1]}`)
     },
   }
-  const { AgentSetupSettings } = load('components/AgentSetupSettings.tsx', 'ios', {
-    react: hooks.react,
-    '../runtime/store': { useStore: () => store },
-    './SettingRows': { RowLabel: 'RowLabel' },
-    '@ramu/shared/providers/providers': { providerName: (id) => id },
-    '@ramu/shared/listView': { matchesWords: () => true, searchWords: () => [] },
-    '@ramu/shared/mcp': mcpConnector,
-  })
-  const render = () => hooks.render(() => AgentSetupSettings({ hostId: 'a' }))
-  render()
+  const page = (kind) => {
+    const hooks = hookHarness()
+    const { AgentSetupSettings } = load('components/AgentSetupSettings.tsx', 'ios', {
+      react: hooks.react,
+      '../runtime/store': { useStore: () => store },
+      '../runtime/customize': customizeRules,
+      '../runtime/toast': { showError: (text) => errors.push(text) },
+      './SettingRows': { RowLabel: 'RowLabel' },
+      '@ramu/shared/providers/providers': { providerName: (id) => id },
+      '@ramu/shared/listView': { matchesWords: () => true, searchWords: () => [] },
+      '@ramu/shared/mcp': mcpConnector,
+    })
+    return { hooks, render: () => hooks.render(() => AgentSetupSettings({ hostId: 'a', kind })) }
+  }
+  const labels = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === 'RowLabel')
+      .map((node) => [node.props.title, [node.props.description, node.props.help].filter(Boolean).join(' · ')])
+  const servers = page('mcp')
+  servers.render()
   await settle()
-  const labels = nodes(render())
-    .filter((node) => node.type === 'RowLabel')
-    .map((node) => [node.props.title, [node.props.description, node.props.help].filter(Boolean).join(' · ')])
-  assert.deepEqual(labels, [
-    // Declared servers for every project, with the projects that chose differently.
+  assert.deepEqual(labels(servers.render()), [
+    // Declared servers for every project, with the projects that chose differently; Ramu's own are listed above them.
     ['atlassian', 'https://mcp.example/a · Only in codex · Different in 1 project'],
-    ['Issues', 'Sign-in required · 3 tools · codex'],
     ['figma', 'Only claude-code has it, from its own settings'],
-    // Who loads it, where it comes from, and a name two places use for different content.
-    ['deploy', 'Ships it · Only in claude-code · From site/.claude/skills/deploy · Different content shares this name'],
   ])
   assert.deepEqual(
     calls.find(([, method]) => method === 'projects.setup'),
     ['a', 'projects.setup', null],
   )
   assert.equal(
-    calls.some(([, method]) => /^mcpConnectors\.(save|approve|signIn|setSecret|remove)/.test(method)),
+    calls.some(([, method]) => /share$/.test(method)),
     false,
+    'reading the page changes nothing',
   )
-  hooks.dispose()
+  const toggle = (tree) => nodes(tree).find((node) => node.type === 'Toggle')
+  toggle(servers.render()).props.onValueChange(true)
+  assert.equal(toggle(servers.render()).props.value, true, 'the switch moves before the host answers')
+  await settle()
+  assert.equal(toggle(servers.render()).props.value, false, 'refused, it goes back')
+  assert.deepEqual(errors, ['Could not save: Change this on the host'])
+  servers.hooks.dispose()
+
+  refuse = false
+  const skills = page('skills')
+  skills.render()
+  await settle()
+  assert.deepEqual(labels(skills.render()), [
+    // Who loads it, where it comes from, and a name two places use for different content.
+    ['deploy', 'Ships it · Only in claude-code · From site/.claude/skills/deploy · Different content shares this name'],
+  ])
+  toggle(skills.render()).props.onValueChange(true)
+  await settle()
+  assert.deepEqual(
+    calls.find(([, method]) => method === 'skills.share'),
+    ['a', 'skills.share', 'deploy', true, undefined],
+  )
+  assert.equal(errors.length, 1)
+  skills.hooks.dispose()
 })
 
 test('a required MCP form answer counts only once it holds a value, and a list needs at least one choice', () => {
@@ -12720,27 +13130,18 @@ test('a required MCP form answer counts only once it holds a value, and a list n
   assert.equal(elicitationAnswered(field('array'), '["a"]'), true)
 })
 
-/** A phone paired with one host, so no settings row has another host to differ from. */
-const noLinkedHosts = { useLinkedSettings: () => ({ differing: () => [], match() {} }) }
-
-test('a phone settings row names the linked host whose value differs, and its Match saves this host’s value', () => {
+test('an every-host row says how many hosts differ, and Make all match gives them this host’s value', () => {
   const matched = []
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
-    '../runtime/store': { useStore: () => ({ language: 'en' }) },
-    '../runtime/useLinkedSettings': {
-      useLinkedSettings: () => ({
-        differing: (path, value) =>
-          path === 'browserControl' && value === true ? [{ id: 'b', name: 'Home server', locked: false }] : [],
-        match: (values, from) => matched.push(JSON.parse(JSON.stringify([values, from]))),
-      }),
-    },
+    '../runtime/store': { useStore: () => ({ language: 'en', computers: [] }) },
+    ...Object.fromEntries(Object.entries(scopeModules()).map(([id, mod]) => [id.replace('./', '../runtime/'), mod])),
     '../runtime/settingsModel': {
       ...settingsModel,
       visibleGroups: () => [
         {
           title: null,
           rows: [
-            { path: 'browserControl', kind: 'toggle', title: 'Browser control' },
+            { path: 'threadsStartThreads', kind: 'toggle', title: 'Let threads start threads' },
             { path: 'autoTitles', kind: 'toggle', title: 'Titles' },
           ],
         },
@@ -12749,15 +13150,14 @@ test('a phone settings row names the linked host whose value differs, and its Ma
   })
   const host = {
     computerId: 'a',
-    state: {
-      status: 'ready',
-      settings: [
-        { path: 'browserControl', schema: { type: 'boolean' }, value: true },
-        { path: 'autoTitles', schema: { type: 'boolean' }, value: true },
-      ],
-      marks: [],
-    },
+    state: { status: 'ready', settings: [], marks: [] },
     read: () => true,
+    spread: (path) => ({
+      value: true,
+      differing: path === 'threadsStartThreads' ? [{ id: 'b', name: 'Home server', value: false, locked: false }] : [],
+      unknown: [],
+    }),
+    setOn: (id, values) => matched.push([id, values]),
   }
   const lines = nodes(HostGroups({ section: 'threads', host, name: 'Laptop' }))
     .filter((node) => node.type?.name === 'DifferentLine')
@@ -12767,17 +13167,14 @@ test('a phone settings row names the linked host whose value differs, and its Ma
   const text = nodes(line)
     .flatMap((node) => [node.props?.children].flat())
     .filter((child) => typeof child === 'string')
-  assert.ok(text.includes('Different on Home server'))
-  assert.ok(text.includes('Match'))
-  nodes(line)
-    .find((node) => node.props?.accessibilityRole === 'button')
-    .props.onPress()
-  assert.deepEqual(matched, [[[['browserControl', true]], 'Laptop']])
+  assert.ok(text.includes('Differs on 1 host'))
+  const match = nodes(line).find((node) => node.props?.title === 'Make all match')
+  match.props.onPress()
+  assert.deepEqual(JSON.parse(JSON.stringify(matched)), [['b', [['threadsStartThreads', true]]]])
 })
 
 test('a device without Change settings sees a host’s settings rows read-only', () => {
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
-    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': {
       ...settingsModel,
@@ -12800,7 +13197,6 @@ test('a device without Change settings sees a host’s settings rows read-only',
 
 test('a row an agent changed carries that thread’s mark, and other rows none', () => {
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
-    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': {
       ...settingsModel,
@@ -12835,7 +13231,6 @@ test('a choice with an unset option shows it while unset and removes the setting
     ],
   }
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
-    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [{ title: null, rows: [row] }] },
     '../runtime/backgroundWork': { useBackgroundWork: () => ({ of: () => ({ resources: null }) }) },
@@ -12884,7 +13279,6 @@ test('Agents running at once names how many Automatic lets run on that host', ()
   }
   const read = (resources) => {
     const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
-      '../runtime/useLinkedSettings': noLinkedHosts,
       '../runtime/store': { useStore: () => ({ language: 'en' }) },
       '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [{ title: null, rows: [row] }] },
       '../runtime/backgroundWork': {
@@ -12913,10 +13307,26 @@ test('every toast sits near the bottom within reach and can be closed, errors in
           effect()
         },
         useState: (initial) => [initial, () => {}],
+        useMemo: (compute) => compute(),
         useSyncExternalStore: (_subscribe, read) => read(),
       },
+      './Motion': { ENTER_EASING: 'ease', useReducedMotion: () => false },
+      'react-native-reanimated': {
+        default: { View: 'AnimatedView' },
+        cancelAnimation() {},
+        useSharedValue: (value) => ({ value }),
+        useAnimatedStyle: (style) => style(),
+        withSpring: (value) => value,
+        withTiming: (value) => value,
+      },
+      'react-native-worklets': { scheduleOnRN: (run, ...args) => run(...args) },
+      'react-native-gesture-handler': {
+        GestureDetector: 'GestureDetector',
+        Gesture: new Proxy({}, { get: () => () => new Proxy({}, { get: (_target, _key, gesture) => () => gesture }) }),
+      },
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: inset }) },
-      '../i18n': { useT: () => ({ dismiss: 'Dismiss' }) },
+      '../i18n': { useT: () => ({ dismiss: 'Dismiss' }), useSay: () => (text) => text },
+      '../runtime/plainError': { plainErrorText: (text) => text },
       '../runtime/toast': {
         TOAST_MS: 6000,
         ERROR_TOAST_MS: 10000,
@@ -13027,14 +13437,6 @@ const hostStore = (answers, calls) => ({
     return answers[method]?.(...args)
   },
 })
-const pressByText = (tree, text) => {
-  const pressable = nodes(tree).find(
-    (node) => node.type === 'Pressable' && nodes(node.props.children).some((child) => child.props?.children === text),
-  )
-  assert.ok(pressable, `a ${text} action`)
-  pressable.props.onPress()
-}
-
 test('saved approvals list the host’s Always allow rules and remove one from the phone', async () => {
   const hooks = hookHarness(),
     calls = []
@@ -13058,7 +13460,9 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   await settle()
   const tree = render()
   assert.ok(nodes(tree).some((node) => node.props?.children === 'Bash(git status)'))
-  pressByText(tree, 'Remove')
+  nodes(tree)
+    .find((node) => node.type === 'Button' && node.props.title === 'Remove')
+    .props.onPress()
   await settle()
   assert.deepEqual(
     calls.map((call) => call[0]),
@@ -13120,8 +13524,9 @@ test('a learned turn offers Undo, says what Undo left because it changed since, 
   const tree = render()
   const texts = nodes(tree).map((node) => [node.props?.children].flat().join(''))
   assert.ok(texts.includes('Learned 1 note · 1 new skill'))
-  for (const action of ['Apply', 'Dismiss']) assert.ok(!texts.includes(action))
-  pressByText(tree, 'Undo')
+  const actions = nodes(tree).filter((node) => node.type === 'Button')
+  for (const action of ['Apply', 'Dismiss']) assert.ok(!actions.some((node) => node.props.title === action))
+  actions.find((node) => node.props.title === 'Undo').props.onPress()
   await settle()
   assert.deepEqual(calls, [['host', 'undo', 'j']])
   assert.deepEqual(toasts, ['Undone. 1 item changed since, so it was kept.'])
@@ -13132,7 +13537,7 @@ test('a learned turn offers Undo, says what Undo left because it changed since, 
   harness = hookHarness()
   const details = () => nodes(harness.render(() => link.type(link.props)))
   details()
-    .find((node) => node.type === 'Pressable')
+    .find((node) => node.type === 'Button' && node.props.title === 'Details')
     .props.onPress()
   const sheet = details().find((node) => node.type === 'Sheet')
   assert.equal(sheet.props.open, true)
@@ -13199,7 +13604,7 @@ test('Source Control branch actions confirm, refuse the checked-out branch and s
   const { BranchActionOptions, BranchActionSheets } = load('components/BranchActionSheets.tsx', 'ios', {
     react: hooks.react,
     '../runtime/branchActions': branchActions,
-    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption', useSheetInputStyle: () => ({}) },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
   })
   const branches = [
@@ -13257,18 +13662,18 @@ test('Source Control branch actions confirm, refuse the checked-out branch and s
   sheet = 'rename'
   render()
   let tree = render()
-  assert.equal(find(tree, 'TextInput').props.value, 'feature')
-  find(tree, 'TextInput').props.onChangeText('main')
+  assert.equal(find(tree, 'TextField').props.value, 'feature')
+  find(tree, 'TextField').props.onChangeText('main')
   tree = render()
   assert.equal(button(tree).props.disabled, true)
-  find(tree, 'TextInput').props.onChangeText('feature-2')
+  find(tree, 'TextField').props.onChangeText('feature-2')
   button(render()).props.onPress()
   assert.deepEqual(runs.at(-1), { kind: 'rename', name: 'feature-2' })
 
   sheet = 'create-from'
   render()
   option('main').props.onPress()
-  find(render(), 'TextInput').props.onChangeText('fix')
+  find(render(), 'TextField').props.onChangeText('fix')
   button(render()).props.onPress()
   assert.deepEqual(runs.at(-1), { kind: 'create-from', name: 'fix', from: 'main' })
   hooks.dispose()
@@ -13572,6 +13977,9 @@ test('a test device becomes a starting point, or one is removed, only after conf
   hooks.dispose()
 })
 
+/** A host with no chat apps linked: a skill's sheet has no Where it works. */
+const noChatApps = { useChatApps: () => [], WhereItWorks: 'WhereItWorks' }
+
 test('managed skills on the phone pin a skill, and restore an earlier revision only after confirming', async () => {
   const skillControls = await import('../../../packages/shared/src/skillControls.ts')
   const hooks = hookHarness(),
@@ -13597,6 +14005,7 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
     calls,
   )
   store.computers = [{ id: 'host', access: 'full', status: 'online' }]
+  store.subscribe = () => () => {}
   store.catalogs = {
     host: [
       {
@@ -13617,6 +14026,7 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
     '../runtime/toast': { showToast() {} },
     './SettingRows': { RowLabel: 'RowLabel' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './WhereItWorks': noChatApps,
     './ui': proxyUi(),
   })
   const render = () => hooks.render(() => ManagedSkills({ hostId: 'host', locked: false }))
@@ -13628,9 +14038,11 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
   const option = (title) => options().find((node) => node.props.title === title)
   render()
   await settle()
-  // The description is cut to two lines on its own; the states stay whole beneath it.
-  assert.equal(find(render(), 'RowLabel').props.description, 'Ships it')
-  assert.equal(find(render(), 'RowLabel').props.help, 'Used 3 times, last 2h')
+  // A learned skill lists under Learned by Ramu, after the empty Your skills. The description is cut to two lines on
+  // its own; the states stay whole beneath it.
+  const row = () => nodes(render()).find((node) => node.type === 'RowLabel' && node.props.title === 'deploy')
+  assert.equal(row().props.description, 'Ships it')
+  assert.equal(row().props.help, 'Used 3 times, last 2h')
   openSkill()
   // How it runs as a helper comes first; an active skill offers Pin, Disable and Archive, not Unpin or Restore.
   assert.deepEqual(
@@ -13682,6 +14094,153 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
   hooks.dispose()
 })
 
+test('your own skill edits and removes after confirming; an installed one edits as a copy', async () => {
+  const skillControls = await import('../../../packages/shared/src/skillControls.ts')
+  const hooks = hookHarness(),
+    calls = [],
+    alerts = []
+  const base = { status: 'active', pinned: true, revision: 3, updatedAt: 1, useCount: 0, lastUsedAt: null }
+  const mine = {
+    ...base,
+    id: 'own',
+    name: 'notes',
+    description: 'Notes',
+    content: 'Write notes',
+    changedBy: 'user',
+    sourceSessionId: '',
+  }
+  const pdf = {
+    ...base,
+    id: 'pdf',
+    name: 'pdf',
+    description: 'PDFs',
+    content: 'Read PDFs',
+    changedBy: 'user',
+    sourceSessionId: '',
+    installation: { source: 'anthropics/skills', skill: 'pdf', cliVersion: '1', markdown: '', files: {} },
+  }
+  const store = hostStore(
+    {
+      'learning.get': () => ({ skills: [mine, pdf], jobs: [], running: false }),
+      'skills.fork': () => ({ ...pdf, id: 'copy', name: 'pdf-copy', installation: undefined, revision: 1 }),
+    },
+    calls,
+  )
+  store.computers = [{ id: 'host', access: 'full', status: 'online' }]
+  store.subscribe = () => () => {}
+  const { ManagedSkills } = load('components/ManagedSkills.tsx', 'ios', {
+    ...helperModules,
+    react: hooks.react,
+    'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+    '@ramu/shared/skillControls': skillControls,
+    '../i18n': fillingSay,
+    '../runtime/store': { useStore: () => store },
+    '../runtime/toast': { showToast() {}, showError() {} },
+    './SettingRows': { RowLabel: 'RowLabel' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './WhereItWorks': noChatApps,
+    './ui': proxyUi(),
+  })
+  const render = () => hooks.render(() => ManagedSkills({ hostId: 'host', locked: false }))
+  const open = (title) =>
+    nodes(render())
+      .find((node) => node.type === 'Row' && find(node, 'RowLabel')?.props.title === title)
+      .props.onPress()
+  const titles = () =>
+    nodes(render())
+      .filter((node) => node.type === 'SheetOption')
+      .map((node) => node.props.title)
+  const option = (title) => nodes(render()).find((node) => node.type === 'SheetOption' && node.props.title === title)
+  render()
+  await settle()
+  open('notes')
+  assert.deepEqual(titles(), ['Model', 'Effort', 'Only reads', 'Edit', 'Turn off', 'History', 'Remove'])
+  option('Edit').props.onPress()
+  assert.equal(find(render(), 'SkillEditor').props.draft.id, 'own', 'Edit opens the editor on the skill')
+  assert.equal(find(render(), 'SkillEditor').props.draft.revision, 3, 'an edit keeps the revision it started from')
+  open('notes')
+  calls.length = 0
+  option('Remove').props.onPress()
+  assert.deepEqual(calls, [], 'nothing is removed until the person confirms')
+  alerts
+    .at(-1)[2]
+    .find((button) => button.style === 'destructive')
+    .onPress()
+  await settle()
+  assert.deepEqual(calls, [['skills.remove', 'own'], ['learning.get']])
+  open('pdf')
+  assert.deepEqual(titles(), ['Model', 'Effort', 'Only reads', 'Edit a copy', 'Turn off', 'Remove'])
+  calls.length = 0
+  option('Edit a copy').props.onPress()
+  await settle()
+  assert.deepEqual(calls[0], ['skills.fork', 'pdf'])
+  assert.equal(find(render(), 'SkillEditor').props.draft.id, 'copy', 'the copy, not the original, opens to edit')
+  hooks.dispose()
+})
+
+test('a server’s Where it works on the phone keeps it to chosen chat apps and lets others use it per app', async () => {
+  const hooks = hookHarness(),
+    calls = []
+  const store = hostStore(
+    {
+      'channels.list': () => ({
+        canAdminister: true,
+        channels: [
+          { id: 'wa', kind: 'whatsapp', account: '+62 811', canAsk: [{ id: 'rina', name: 'Rina' }] },
+          { id: 'tg', kind: 'telegram', account: '@ramu_bot', canAsk: [] },
+          { id: 'waiting', kind: 'whatsapp', account: '', canAsk: [] },
+        ],
+      }),
+    },
+    calls,
+  )
+  const chatAppTools = load('../../../packages/shared/src/chatAppTools.ts', 'ios', {
+    './types/channels': { CHANNEL_APP_NAMES: { whatsapp: 'WhatsApp', telegram: 'Telegram' } },
+  })
+  const { useChatApps, WhereItWorks } = load('components/WhereItWorks.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/chatAppTools': chatAppTools,
+    '../i18n': fillingSay,
+    '../runtime/store': { useStore: () => store },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './ui': proxyUi(),
+  })
+  const changes = []
+  const view = (props) =>
+    hooks.render(() =>
+      WhereItWorks({
+        chatApps: useChatApps('host'),
+        disabled: false,
+        onPlace: (place) => changes.push(['place', place]),
+        onChatApp: (id, on) => changes.push(['app', id, on]),
+        onOthers: (id, on) => changes.push(['others', id, on]),
+        ...props,
+      }),
+    )
+  view({ place: '', chosen: [], others: [] })
+  await settle()
+  const options = (props) => nodes(view(props)).filter((node) => node.type === 'SheetOption')
+  // A number still waiting for its code is no place to use a server yet.
+  const everywhere = options({ place: '', chosen: [], others: [] })
+  assert.deepEqual(
+    everywhere.map((node) => node.props.title),
+    ['Everywhere', 'Only in chat apps', 'WhatsApp', 'Others can use this too', 'Telegram'],
+  )
+  assert.equal(everywhere[2].props.disabled, true, 'a server every thread has is in every chat app already')
+  everywhere.find((node) => node.props.title === 'Only in chat apps').props.onPress()
+  everywhere.find((node) => node.props.title === 'Others can use this too').props.onPress()
+  const kept = options({ place: 'chat-apps', chosen: ['wa'], others: [] })
+  assert.equal(kept.find((node) => node.props.title === 'WhatsApp').props.disabled, true, 'one chat app stays chosen')
+  kept.find((node) => node.props.title === 'Telegram').props.onPress()
+  assert.deepEqual(changes, [
+    ['place', 'chat-apps'],
+    ['others', 'wa', true],
+    ['app', 'tg', true],
+  ])
+  assert.deepEqual(calls, [['channels.list']])
+  hooks.dispose()
+})
+
 test('managed skills stay off a view-only device, which may not read the learning library', async () => {
   const hooks = hookHarness(),
     calls = []
@@ -13689,6 +14248,7 @@ test('managed skills stay off a view-only device, which may not read the learnin
   const { ManagedSkills } = load('components/ManagedSkills.tsx', 'ios', {
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
+    './WhereItWorks': noChatApps,
     './ui': proxyUi(),
   })
   assert.equal(
@@ -13846,6 +14406,7 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
       '@ramu/shared/servers': sharedServers,
       '../i18n': { useSay: () => say },
       '../runtime/store': { useStore: () => ({ ...store, computers: [{ ...store.computers[0], access }] }) },
+      './ActivitySheets': { ActivityItem: 'ActivityItem' },
     },
     { setTimeout: () => 1, clearTimeout() {} },
   )
@@ -13868,18 +14429,21 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
   render()
   await settle()
   const pill = find(render(), 'ActivityPill')
-  assert.equal(pill.props.label, 'Servers · 2')
+  assert.equal(pill.props.label, 'Servers')
+  assert.equal(pill.props.count, 2)
   pill.props.onPress()
-  const rows = nodes(render()).filter((node) => node.type === 'Row')
+  const rows = nodes(render()).filter((node) => node.type === 'ActivityItem')
   // A web server opens in the thread's browser on the host; a database is listed but not opened.
   rows[0].props.onPress()
   assert.deepEqual(opened, ['http://localhost:3000'])
   assert.equal(rows[1].props.onPress, undefined)
-  assert.ok(nodes(render()).some((node) => String(node.props?.children).includes('Outlived what started it')))
+  assert.ok(rows.some((row) => String(row.props.detail).includes('Outlived what started it')))
   open = true
-  const stop = nodes(render()).find(
-    (node) => node.type === 'Button' && node.props.accessibilityLabel === 'Stop localhost:5432',
-  )
+  // Stop sits on the row itself, in view: a phone has no hover to reveal it.
+  const stop = nodes(render())
+    .filter((node) => node.type === 'ActivityItem')
+    .map((row) => row.props.actions)
+    .find((node) => node.type === 'Button' && node.props.accessibilityLabel === 'Stop localhost:5432')
   stop.props.onPress()
   await settle()
   render()
@@ -13888,7 +14452,7 @@ test('a thread’s servers show as a pill, open in its browser on the host and s
     calls.find(([, method]) => method === 'servers.stop'),
     ['a', 'servers.stop', 'task', 42, 5432],
   )
-  assert.equal(find(render(), 'ActivityPill').props.label, 'Servers · 1')
+  assert.equal(find(render(), 'ActivityPill').props.count, 1)
   assert.match(find(render(), 'ActivityPill').props.accessibilityLabel, /localhost:3000/)
   hooks.dispose()
   // A view-only device neither reads nor stops a host's servers.
@@ -14176,7 +14740,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     '../../../components/PullRequestOverview': {
       ACTION_BAR_SPACE: 64,
       PullRequestActionBar: 'PullRequestActionBar',
-      PullRequestIdentity: 'PullRequestIdentity',
+      PullRequestHeadline: 'PullRequestHeadline',
       PullRequestNote: 'PullRequestNote',
       PullRequestReadinessCard: 'PullRequestReadinessCard',
       PullRequestWorkRow: 'PullRequestWorkRow',
@@ -14358,13 +14922,12 @@ test('a queued message is named in its menu by its first line, clipped, so the a
 
 test('a section with panels of its own does not say its host offers no settings there', () => {
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
-    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [] },
   })
   const host = { state: { status: 'ready', settings: [], marks: [] }, read: () => {} }
   const text = (tree) => JSON.stringify(nodes(tree).map((node) => node.props?.children))
-  // Rules and environment lists rules of its own: an empty notice under them read as a fault.
+  // Permissions lists rules of its own: an empty notice under them read as a fault.
   assert.equal(HostGroups({ section: 'agent-setup', host, name: 'Mac', withPanels: true }), null)
   // A section with nothing else on it still says why it is empty.
   assert.ok(text(HostGroups({ section: 'computer', host, name: 'Mac' })).includes('offers no settings here'))
@@ -14415,9 +14978,11 @@ test('the image viewer says an image was saved or copied, or why not, above the 
     'react-native-reanimated': {
       default: { View: 'AnimatedView' },
       Easing: { out: (easing) => easing },
+      ReduceMotion: { System: 'system' },
       cancelAnimation() {},
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: () => ({}),
+      withSpring: (value) => value,
     },
     'react-native-gesture-handler': {
       GestureHandlerRootView: 'GestureHandlerRootView',
@@ -14528,7 +15093,7 @@ test('the phone thread inspector caps long checks behind Show more and leaves ch
     .join(' | ')
   assert.match(texts, /pnpm test s-4/)
   assert.doesNotMatch(texts, /pnpm test s-5/)
-  assert.match(texts, /Show 3 more/)
+  assert.ok(tree.some((node) => node.type === 'Button' && node.props.title === 'Show 3 more'))
   assert.doesNotMatch(texts, /src\/f-0\.ts/)
   assert.doesNotMatch(texts, /Changes/)
 })
@@ -14550,4 +15115,85 @@ test('only a page list whose own child is the scroll view sits in the native scr
   assert.notEqual(chat.type?.name, 'PrimaryScroll')
   assert.ok(!nodes(chat).some((node) => node.type === 'ScrollViewMarker' || node.type?.name === 'PrimaryScroll'))
   assert.equal(chat.props.alignItemsAtEnd, true)
+})
+
+test('the phone review offers each service’s own verdicts, Azure DevOps’s votes included, and its thread statuses', async () => {
+  const hooks = hookHarness()
+  const support = load('../../../packages/shared/src/pullRequestSupport.ts', 'ios', {
+    './pullRequests': {
+      FORGE_NAMES: { github: 'GitHub', gitlab: 'GitLab', bitbucket: 'Bitbucket', azure: 'Azure DevOps' },
+    },
+  })
+  const shared = {
+    '@ramu/shared/pullRequestReadiness': load('../../../packages/shared/src/pullRequestReadiness.ts', 'ios', {
+      './pullRequestSupport': support,
+    }),
+    '@ramu/shared/pullRequestSupport': support,
+  }
+  const ui = new Proxy({}, { get: (_target, key) => String(key) })
+  const { FinishReviewSheet } = load('components/PullRequestReview.tsx', 'ios', {
+    react: hooks.react,
+    ...shared,
+    '../i18n': { useSay: () => english },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './ui': ui,
+  })
+  const verdicts = (service, own = false) =>
+    nodes(
+      hooks.render(() =>
+        FinishReviewSheet({
+          service,
+          own,
+          pending: [],
+          busy: false,
+          error: null,
+          onRemove() {},
+          onSubmit() {},
+          onClose() {},
+        }),
+      ),
+    )
+      .filter((node) => node.type === 'SheetOption')
+      .map((node) => node.props.title)
+  assert.deepEqual(verdicts('azure'), ['Comment', 'Approve', 'Approve with suggestions', 'Wait for author', 'Reject'])
+  assert.deepEqual(verdicts('bitbucket'), ['Comment', 'Approve', 'Request changes'])
+  assert.deepEqual(verdicts('gitlab'), ['Comment', 'Approve', 'Request changes'])
+  assert.deepEqual(verdicts('azure', true), ['Comment'])
+
+  hooks.dispose()
+  const threadHooks = hookHarness()
+  const { ThreadReply } = load('components/ThreadReply.tsx', 'ios', {
+    react: threadHooks.react,
+    '../i18n': { useSay: () => english },
+    './PullRequestComments': { CommentField: 'CommentField' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
+  })
+  const chosen = []
+  const reply = (closeAs) =>
+    threadHooks.render(() =>
+      ThreadReply({
+        resolved: false,
+        resolvable: true,
+        disabled: false,
+        onReply: async () => true,
+        onStatus: async () => true,
+        closeAs,
+      }),
+    )
+  const titles = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === 'Button')
+      .map((node) => node.props.title)
+  // Services with only Resolve offer no extra menu.
+  assert.deepEqual(titles(reply([])), ['Reply', 'Resolve'])
+  const closeAs = [{ key: 'wont-fix', label: 'Won’t fix', onPress: () => chosen.push('wont-fix') }]
+  const more = nodes(reply(closeAs)).find((node) => node.type === 'Button' && node.props.title === 'Close thread as…')
+  assert.ok(more, 'Azure DevOps’s closing statuses wait behind Close thread as…')
+  more.props.onPress()
+  const option = find(reply(closeAs), 'SheetOption')
+  assert.equal(option.props.title, 'Won’t fix')
+  option.props.onPress()
+  assert.deepEqual(chosen, ['wont-fix'])
+  threadHooks.dispose()
 })

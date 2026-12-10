@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, TextInput, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Eye, EyeOff, KeyRound, ShieldAlert } from '../icons'
 import { useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
-import { Button, IconButton, Sheet, SheetScrollView, T } from './ui'
+import { font, space, useTheme } from '../theme'
+import { Button, IconButton, Sheet, SheetScrollView, T, TextField } from './ui'
 
 const NOTE = 'The agent gets a private file with the value, never the value itself. The file is deleted after a day.'
 
@@ -23,7 +23,6 @@ export function SecretSheet({
   onSave: (label: string, secret: string) => Promise<void>
 }) {
   const say = useSay()
-  const { c } = useTheme()
   const [label, setLabel] = useState('')
   const [secret, setSecret] = useState('')
   const [shown, setShown] = useState(false)
@@ -52,42 +51,28 @@ export function SecretSheet({
       setSaving(false)
     }
   }
-  const field = {
-    color: c.text,
-    backgroundColor: c.fill,
-    borderRadius: radius.m,
-    paddingHorizontal: space.m,
-    paddingVertical: space.m,
-    fontSize: font.body,
-  }
   return (
     <Sheet open={open} onClose={onClose} title={say('Add a secret')} scroll={false}>
       <SheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+          <TextField
+            label={say('Name')}
+            accessibilityLabel={say('Name')}
+            placeholder={say('Vercel token')}
+            value={label}
+            maxLength={100}
+            autoFocus
+            autoCorrect={false}
+            disabled={saving}
+            returnKeyType="next"
+            onChangeText={setLabel}
+          />
           <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="text2">
-              {say('Name')}
-            </T>
-            <TextInput
-              accessibilityLabel={say('Name')}
-              placeholder={say('Vercel token')}
-              placeholderTextColor={c.text3}
-              value={label}
-              maxLength={100}
-              autoFocus
-              autoCorrect={false}
-              editable={!saving}
-              returnKeyType="next"
-              onChangeText={setLabel}
-              style={field}
-            />
-          </View>
-          <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="text2">
+            <T size={font.control} weight="500" tone="text2">
               {say('Value')}
             </T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <TextInput
+              <TextField
                 accessibilityLabel={say('Value')}
                 value={secret}
                 maxLength={64 * 1024}
@@ -96,11 +81,11 @@ export function SecretSheet({
                 autoCorrect={false}
                 spellCheck={false}
                 textContentType="password"
-                editable={!saving}
+                disabled={saving}
                 returnKeyType="done"
                 onSubmitEditing={() => void save()}
                 onChangeText={setSecret}
-                style={{ ...field, flex: 1 }}
+                style={{ flex: 1 }}
               />
               <IconButton
                 icon={shown ? EyeOff : Eye}

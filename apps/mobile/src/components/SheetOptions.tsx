@@ -1,7 +1,7 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Check } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Card, Divider, Row, SectionLabel, T, tap, type Icon } from './ui'
 
 /**
@@ -43,6 +43,9 @@ function flatten(children: ReactNode): ReactNode[] {
   )
 }
 
+/** An option's icon tile: the desktop's 28pt action square. */
+const OPTION_TILE = 28
+
 /**
  * One option or action: an icon tile, the title, an optional line of help (or the reason it is unavailable) and a check
  * when it is the current choice.
@@ -81,26 +84,30 @@ export function SheetOption({
             }
           : undefined
       }
-      style={{ minHeight: 52, paddingVertical: space.s + 2, opacity: disabled ? 0.45 : 1 }}
+      style={{
+        minHeight: TOUCH_TARGET + space.xs,
+        paddingVertical: space.s,
+        opacity: disabled ? control.disabledOpacity : 1,
+      }}
     >
       {/* A choice among several marks the chosen one first, where the eye starts; every choice keeps the room for it. */}
       {selected === undefined ? null : (
-        <View style={{ width: 17, alignItems: 'center' }}>
-          {selected ? <Check size={17} color={c.accent} strokeWidth={2.2} /> : null}
+        <View style={{ width: control.icon.default, alignItems: 'center' }}>
+          {selected ? <Check size={control.icon.default} color={c.accent} strokeWidth={2.2} /> : null}
         </View>
       )}
       {I ? (
         <View
           style={{
-            width: 30,
-            height: 30,
+            width: OPTION_TILE,
+            height: OPTION_TILE,
             borderRadius: radius.s,
             backgroundColor: danger ? c.badWash : selected ? c.accentSoft : c.fill,
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <I size={16} color={danger ? c.bad : selected ? c.accent : c.text2} strokeWidth={1.8} />
+          <I size={control.icon.default} color={danger ? c.bad : selected ? c.accent : c.text2} strokeWidth={1.8} />
         </View>
       ) : null}
       <View style={{ flex: 1, gap: 2 }}>
@@ -133,19 +140,4 @@ export function SheetPanelGroup({ title, children }: { title: string; children: 
       </Card>
     </View>
   )
-}
-
-/** The text field every sheet form uses: a raised field on the sheet, like the cards around it. */
-export function useSheetInputStyle(multiline = false) {
-  const { c } = useTheme()
-  return {
-    color: c.text,
-    backgroundColor: c.raised2,
-    borderRadius: radius.m,
-    paddingHorizontal: space.m,
-    paddingVertical: space.m,
-    fontSize: font.body,
-    minHeight: multiline ? 96 : 48,
-    ...(multiline ? { textAlignVertical: 'top' as const } : {}),
-  }
 }

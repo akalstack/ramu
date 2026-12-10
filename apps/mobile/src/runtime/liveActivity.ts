@@ -4,7 +4,7 @@ import { isLimitHold } from '@ramu/shared/chat/goalHold'
 import type { Chat } from './types'
 
 type LiveChat = Pick<Chat, 'id' | 'sessionId' | 'title' | 'status' | 'items' | 'goal' | 'lastActiveAt'> &
-  Partial<Pick<Chat, 'waitingUntil' | 'inputSummary' | 'helperSummary'>>
+  Partial<Pick<Chat, 'waitingUntil' | 'inputSummary' | 'helperSummary' | 'channel'>>
 
 /** Where one thread stands, as the Live Activity names it; null for one that is archived. */
 export function liveThreadStatus(chat: LiveChat): LiveActivityThreadStatus | null {
@@ -31,12 +31,15 @@ export function liveThreadStatus(chat: LiveChat): LiveActivityThreadStatus | nul
 
 /**
  * The threads of the current stretch of work: those it already followed and any that work or wait now. A thread
- * that finished before the stretch began is not part of it, so the activity never reports old work as done.
+ * that finished before the stretch began is not part of it, so the activity never reports old work as done. A chat,
+ * in the app or a chat app, is read where it is written: it shows only while it waits on the person, and the threads
+ * it starts show as their own.
  */
 export function liveActivityThreads(chats: readonly LiveChat[], followed: ReadonlySet<string>) {
   return chats
     .flatMap((chat) => {
-      const status = liveThreadStatus(chat)
+      const found = liveThreadStatus(chat)
+      const status = chat.channel && (found === 'working' || found === 'done') ? null : found
       return status && (followed.has(chat.id) || liveActivityOngoing(status))
         ? [{ id: chat.id, sessionId: chat.sessionId, title: chat.title, status, at: chat.lastActiveAt }]
         : []

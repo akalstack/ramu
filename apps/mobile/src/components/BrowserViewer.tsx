@@ -1,9 +1,12 @@
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import { BROWSER_NEXT_STEP_LABEL, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
+import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, AppState, Image, PanResponder, Platform, Pressable, TextInput, View } from 'react-native'
+import { Alert, AppState, Image, PanResponder, Platform, StyleSheet, TextInput, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,10 +16,12 @@ import {
   Ellipsis,
   Keyboard as KeyboardIcon,
   Plus,
+  RotateCcw,
   RotateCw,
   Upload,
   X,
   Globe,
+  Hand,
   Minus,
   RefreshCcwDot,
   SunMoon,
@@ -48,11 +53,10 @@ import type { Chat } from '../runtime/types'
 import type { RemoteKey } from '../runtime/remoteKeyboard'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
-import { Button, Segmented, Sheet, T } from './ui'
-import { SheetGroup, SheetOption, SheetPanelGroup, useSheetInputStyle } from './SheetOptions'
+import { Button, IconButton, Segmented, Sheet, T, TextField } from './ui'
+import { SheetGroup, SheetOption, SheetPanelGroup } from './SheetOptions'
 import {
   ControlPill,
-  ControlStrip,
   RemoteKeyboard,
   type RemoteKeyboardHandle,
   ViewerBanner,
@@ -74,7 +78,10 @@ import {
   frameScroll,
   profileLabel,
   tabTitle,
-  viewerMessage,
+  viewerProblem,
+  addressLabel,
+  frameLayout,
+  quietControlState,
 } from '../runtime/browserViewerState'
 
 /** This device's choice of page layout. Phone layout is the default; Desktop layout is remembered once chosen. */
@@ -86,7 +93,8 @@ const SEARCH_CUSTOM_KEY = 'pref-device:searchCustom'
 
 /**
  * The phone views the owning host's browser; it never substitutes a phone WebView or copies credentials. Laid out as a
- * mobile browser: close, page title and tabs; back, forward, address, reload and more; who is in control; the page.
+ * mobile browser: one toolbar (close, back, the address, the keyboard and control toggles, tabs and more), a line saying
+ * why the page will not take taps when it will not, then the page.
  */
 /** How long the area must stay one size before the host lays the page out for it: long enough to skip the keyboard's
  * own animation frames, short enough that the page follows the keyboard and a turn of the phone promptly. */
@@ -94,18 +102,23 @@ const FIT_SETTLE_MS = 150
 const BLOCKED_NOTICE_MS = 5000
 /** When to ask again which field has focus after a tap that found none: at once, then as late-focusing pages settle. */
 const FOCUS_RECHECK_MS = [0, 150, 400]
+/** The toolbar's and the typing dock's controls; with their hit slop each takes a 48-point touch. */
+const TOOLBAR_PILL = 40
 
 export function BrowserViewer({
   chat,
   onClose,
   hostManaged,
   openUrl,
+  openTabId,
   onOpened,
 }: {
   chat: Chat
   onClose(): void
   /** A page to open as a new tab once the viewer is up, such as a server the thread started. */
   openUrl?: string | null
+  /** The tab to show, such as the one a question asked the person to sign in on. */
+  openTabId?: string | null
   onOpened?(): void
   /**
    * The host-managed browser, rather than the attached desktop's: only it handles file transfers and phone layout,
@@ -119,9 +132,13 @@ export function BrowserViewer({
   const currentTarget = useRef(target)
   currentTarget.current = target
   const { c: theme } = useTheme()
+  const insets = useSafeAreaInsets()
   const t = (text: string) => translate(store.language, text)
   const [tabs, setTabs] = useState<BrowserTabInfo[]>([])
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(openTabId ?? '')
+  useEffect(() => {
+    if (openTabId) setSelected(openTabId)
+  }, [openTabId])
   const [owned, setOwned] = useState<number | null>(null)
   const [frame, setFrame] = useState('')
   const [frameSize, setFrameSize] = useState({ width: 4, height: 3 })
@@ -137,6 +154,10 @@ export function BrowserViewer({
   const [screenError, setScreenError] = useState('')
   const [frameError, setFrameError] = useState('')
   const [frameReady, setFrameReady] = useState(false)
+  // Live frames were too heavy for this page, so it is shown from slower screenshots for now.
+  const [reduced, setReduced] = useState(false)
+  // Retry and Reconnect start the page reads and the frame stream over.
+  const [attempt, setAttempt] = useState(0)
   const inputQueue = useRef<BrowserViewerInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [newTab, setNewTab] = useState(false)
@@ -159,6 +180,7 @@ export function BrowserViewer({
   const downloadsOpen = panel === 'downloads'
   const menu = useViewerMenu()
   const addressField = useRef<import('react-native').TextInputInstance>(null)
+  const [addressFocused, setAddressFocused] = useState(false)
   const [area, setArea] = useState({ width: 0, height: 0 })
   const phoneLayout = store.drafts?.[LAYOUT_KEY] !== 'desktop'
   const fitted = useRef<{ key: string; size: { width: number; height: number } } | null>(null)
@@ -253,7 +275,7 @@ export function BrowserViewer({
       clearTimeout(timer)
       if (allowed()) void io.current.invoke(chat.computerId, 'hostBrowser.disconnect').catch(() => {})
     }
-  }, [chat.computerId, chat.taskId, active, viewOnly, online, allowed])
+  }, [chat.computerId, chat.taskId, active, viewOnly, online, allowed, attempt])
   const act = async (work: () => Promise<unknown>) => {
     if (!allowed() || busy) return
     setBusy(true)
@@ -270,6 +292,7 @@ export function BrowserViewer({
     setFrameReady(false)
     setFrame('')
     setFrameError('')
+    setReduced(false)
     // The host stops capturing while the page is open in this phone's own browser.
     if (viewOnly || !active || phonePage || !online || !chat.taskId || !tabId || !allowed()) return
     return watchBrowserFrames({
@@ -286,8 +309,11 @@ export function BrowserViewer({
       error: (message) => {
         if (allowed()) setFrameError(message)
       },
+      reduced: (value) => {
+        if (allowed()) setReduced(value)
+      },
     })
-  }, [chat.computerId, chat.taskId, tabId, active, phonePage, online, viewOnly, allowed])
+  }, [chat.computerId, chat.taskId, tabId, active, phonePage, online, viewOnly, allowed, attempt])
   useEffect(() => {
     if (!controlled || !frameReady || !tabId || generation === undefined || !chat.taskId) return
     const taskId = chat.taskId
@@ -397,15 +423,9 @@ export function BrowserViewer({
         })
   }
   const aspect = frameSize.width / frameSize.height
-  // A page laid out for the phone keeps the phone's full width. When the keyboard rises or the phone turns, the area
-  // changes before the host has laid the page out again: shrinking the old picture to fit made the page go narrow and
-  // snap back, so it stays full width and its bottom waits under the keyboard until the new layout arrives.
-  const width =
-    area.width && area.height
-      ? phoneLayout && own
-        ? area.width
-        : Math.min(area.width, area.height * aspect)
-      : area.width
+  // Only the host-managed browser lays the page out for the phone; the desktop's own page keeps its size.
+  const placed = frameLayout(area, frameSize, hostManaged && phoneLayout && own)
+  const width = placed?.width ?? 0
   const touch = useRef({ at: 0, lastTap: 0, lastX: 0, lastY: 0, x: 0, y: 0, dx: 0, dy: 0, scrolling: false })
   // A tap on a page the agent or another device holds says why and offers Take over, instead of doing nothing.
   const [blocked, setBlocked] = useState(false)
@@ -546,6 +566,20 @@ export function BrowserViewer({
       setNewTab(false)
       setDraft(null)
     })
+  /** The tab closed most recently in this thread, opened again with the profile its sign-ins came from. */
+  const reopenClosed = () => {
+    const page = chat.taskId ? takeClosedTab(chat.computerId, chat.taskId) : undefined
+    if (!page) return startNewTab()
+    setPanel(null)
+    void act(async () => {
+      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, page.url, page.profileId)
+      setTabs((list) => [...list.filter((entry) => entry.id !== result.tab.id), result.tab])
+      setSelected(result.tab.id)
+      setOwned(result.tab.generation)
+      setNewTab(false)
+      setDraft(null)
+    })
+  }
   const opening = useRef<string | null>(null)
   useEffect(() => {
     if (!openUrl || opening.current === openUrl || !allowed()) return
@@ -621,6 +655,13 @@ export function BrowserViewer({
   const phoneUrl = tab && computer ? phoneBrowserUrl(tab.url, computer.address) : null
   const fileInputs = observation?.elements.filter((element) => element.type === 'file') ?? []
   const MENU_ITEMS: Record<ReturnType<typeof browserMenu>[number], Omit<ViewerMenuItem, 'key'>> = {
+    forward: {
+      title: t('Forward'),
+      icon: ChevronRight,
+      disabled: busy,
+      onPress: () =>
+        tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'forward')),
+    },
     keys: { title: t('Keys and shortcuts'), icon: Command, onPress: () => setPanel('keys') },
     paste: {
       title: t('Paste'),
@@ -678,6 +719,7 @@ export function BrowserViewer({
         const performClose = () =>
           void act(async () => {
             await invoke(chat.computerId, 'hostBrowser.close', chat.taskId!, tab.id)
+            rememberClosedTabs(chat.computerId, chat.taskId!, [tab])
             selectTab('')
           })
         if (tab.controller === 'agent') {
@@ -704,9 +746,6 @@ export function BrowserViewer({
     key,
     ...MENU_ITEMS[key],
   }))
-  const inputStyle = useSheetInputStyle()
-  // The touch surface is exactly the drawn frame: gestures map touches through its width and aspect ratio.
-  const fitWidth = width
   if (viewOnly)
     return (
       <View style={{ flex: 1 }}>
@@ -747,105 +786,157 @@ export function BrowserViewer({
       />
     )
   const editable = own || !tab || newTab
+  // The domain stands in for the address until the person edits it or types one.
+  const showDomain = !addressFocused && draft === null && !newTab && !!addressLabel(tab?.url)
   const nextControl = state ? controlAction(state) : null
   // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
   const browserAllowed = store.mayUse(chat.computerId, 'browser')
   const message = error || screenError || frameError
+  const problem = message ? viewerProblem(message) : null
+  const runNext = (next: BrowserNextStep) => {
+    setError('')
+    if (next === 'reopen') return reopenClosed()
+    if (next === 'take' && !controlled) return toggleControl()
+    setScreenError('')
+    setFrameError('')
+    setAttempt((value) => value + 1)
+  }
   return (
     <View style={{ flex: 1 }}>
-      <ViewerHeader
-        title={newTab ? t('New tab') : tabTitle(tab, t)}
-        subtitle={tab ? `${host ?? ''}${host ? ' · ' : ''}${t(profileLabel(tab.profileId))}` : host}
-        closeLabel={t('Close browser')}
-        onClose={onClose}
-        right={
-          <ControlPill
-            icon={Globe}
-            badge={String(Math.max(tabs.length, 1))}
-            label={t('Tabs')}
-            size={44}
-            onPress={() => setPanel('tabs')}
-          />
-        }
-      />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs + 2, paddingHorizontal: space.s }}>
+      {/* One toolbar row, so the page keeps the height: the page's title and where it runs are in the menu. */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          paddingHorizontal: space.s,
+          paddingVertical: space.xs + 2,
+          backgroundColor: theme.window,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: theme.line2,
+        }}
+      >
+        <ControlPill icon={X} label={t('Close browser')} size={TOOLBAR_PILL} solid onPress={onClose} />
         <ControlPill
           icon={ChevronLeft}
           label={t('Back')}
+          size={TOOLBAR_PILL}
+          solid
           disabled={!own || busy}
           onPress={() =>
             tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'back'))
           }
         />
-        <ControlPill
-          icon={ChevronRight}
-          label={t('Forward')}
-          disabled={!own || busy}
-          onPress={() =>
-            tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'forward'))
-          }
-        />
-        <TextInput
-          ref={addressField}
-          accessibilityLabel={t('Address')}
-          value={draft ?? (newTab ? '' : (tab?.url ?? ''))}
-          onChangeText={setDraft}
-          onBlur={() => {
-            // A typed address is a draft and stays until it is opened or the tab changes; an empty one cancels.
-            if (draftValue.current?.trim()) return
-            setDraft(null)
-            setNewTab(false)
-          }}
-          onSubmitEditing={submitAddress}
-          editable={editable}
-          placeholder={t('Search or enter a web address')}
-          placeholderTextColor={theme.text3}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType={Platform.OS === 'ios' ? 'web-search' : 'url'}
-          returnKeyType="go"
-          selectTextOnFocus
-          numberOfLines={1}
+        <View
           style={{
             flex: 1,
             minWidth: 0,
-            height: 40,
+            height: TOOLBAR_PILL,
+            flexDirection: 'row',
+            alignItems: 'center',
             borderRadius: radius.full,
-            borderWidth: 1,
-            borderColor: theme.line2,
-            backgroundColor: theme.fill,
-            paddingHorizontal: space.l,
-            color: editable ? theme.text : theme.text2,
-            fontSize: font.body,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: addressFocused ? theme.accent : theme.line2,
+            backgroundColor: theme.raised2,
           }}
+        >
+          <TextInput
+            ref={addressField}
+            accessibilityLabel={t('Address')}
+            value={draft ?? (newTab ? '' : (tab?.url ?? ''))}
+            onChangeText={setDraft}
+            onFocus={() => setAddressFocused(true)}
+            onBlur={() => {
+              setAddressFocused(false)
+              // A typed address is a draft and stays until it is opened or the tab changes; an empty one cancels.
+              if (draftValue.current?.trim()) return
+              setDraft(null)
+              setNewTab(false)
+            }}
+            onSubmitEditing={submitAddress}
+            editable={editable}
+            placeholder={showDomain ? '' : t('Search or enter a web address')}
+            placeholderTextColor={theme.text3}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType={Platform.OS === 'ios' ? 'web-search' : 'url'}
+            returnKeyType="go"
+            selectTextOnFocus
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              height: '100%',
+              paddingLeft: space.m,
+              paddingRight: showDomain ? 0 : space.m,
+              // The whole address stays in the field, so a tap selects all of it; until then the domain is drawn over it.
+              color: showDomain ? 'transparent' : editable ? theme.text : theme.text2,
+              fontSize: font.control,
+            }}
+          />
+          {showDomain ? (
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{ position: 'absolute', left: space.m, right: TOOLBAR_PILL, alignItems: 'center' }}
+            >
+              <T size={font.control} tone={editable ? 'text' : 'text2'} numberOfLines={1}>
+                {addressLabel(tab?.url)}
+              </T>
+            </View>
+          ) : null}
+          {showDomain ? (
+            <IconButton
+              icon={RotateCw}
+              label={t('Reload')}
+              size={TOOLBAR_PILL - 4}
+              disabled={!own || busy}
+              onPress={() =>
+                tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'reload'))
+              }
+            />
+          ) : null}
+        </View>
+        {tab && nextControl && (nextControl === 'release' || browserAllowed) ? (
+          <ControlPill
+            icon={Hand}
+            label={nextControl === 'release' ? t('Let the agent continue') : t('Take over')}
+            selected={nextControl === 'release'}
+            size={TOOLBAR_PILL}
+            solid
+            disabled={busy || !active}
+            onPress={toggleControl}
+          />
+        ) : null}
+        <ControlPill
+          icon={Globe}
+          badge={String(Math.max(tabs.length, 1))}
+          label={t('Tabs')}
+          size={TOOLBAR_PILL}
+          solid
+          onPress={() => setPanel('tabs')}
         />
         <ControlPill
-          icon={RotateCw}
-          label={t('Reload')}
-          disabled={!own || busy}
-          onPress={() =>
-            tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'reload'))
-          }
+          pillRef={menu.anchor}
+          icon={Ellipsis}
+          label={t('Browser options')}
+          size={TOOLBAR_PILL}
+          solid
+          onPress={menu.open}
         />
-        <ControlPill pillRef={menu.anchor} icon={Ellipsis} label={t('Browser options')} onPress={menu.open} />
       </View>
-      {tab && state ? (
-        <ControlStrip
-          text={t(CONTROL_TEXT[state])}
-          tone={state === 'disconnected' ? 'need' : state === 'yours' ? 'accent' : 'text2'}
-          action={
-            nextControl && (nextControl === 'release' || browserAllowed)
-              ? {
-                  title: nextControl === 'release' ? t('Let the agent continue') : t('Take over'),
-                  disabled: busy || !active,
-                  onPress: toggleControl,
-                }
-              : undefined
-          }
-        />
-      ) : (
-        <View style={{ height: space.s }} />
-      )}
+      {tab && state && !quietControlState(state) ? (
+        <T
+          accessibilityLiveRegion="polite"
+          size={font.caption}
+          tone={state === 'disconnected' ? 'need' : 'text2'}
+          numberOfLines={1}
+          style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
+        >
+          {t(CONTROL_TEXT[state])}
+        </T>
+      ) : null}
       {blocked && blockedText ? (
         <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
           <T size={font.control}>{t(blockedText)}</T>
@@ -868,21 +959,39 @@ export function BrowserViewer({
           <PermissionNeeded computerId={chat.computerId} permission="browser" />
         </ViewerBanner>
       ) : null}
-      {message ? (
+      {problem ? (
         <ViewerBanner tone="bad" onDismiss={error ? () => setError('') : undefined} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(viewerMessage(message))}</T>
+          <T size={font.control}>{t(problem.text)}</T>
           <RequestPermission computerId={chat.computerId} message={message} />
+          {problem.next && (problem.next !== 'take' || browserAllowed) ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <Button
+                kind="secondary"
+                title={t(BROWSER_NEXT_STEP_LABEL[problem.next])}
+                disabled={busy || !online}
+                onPress={() => runNext(problem.next!)}
+              />
+            </View>
+          ) : null}
         </ViewerBanner>
+      ) : reduced ? (
+        <T
+          tone="text2"
+          size={font.caption}
+          numberOfLines={1}
+          style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
+        >
+          {t('Lower quality while the page is busy')}
+        </T>
       ) : null}
       {dialog && tab ? (
         <ViewerBanner tone="need">
           <T>{dialog.message}</T>
           {dialog.type === 'prompt' && controlled ? (
-            <TextInput
+            <TextField
               accessibilityLabel={t('Website dialog answer')}
               value={dialogText}
               onChangeText={setDialogText}
-              style={inputStyle}
             />
           ) : null}
           {controlled ? (
@@ -926,12 +1035,12 @@ export function BrowserViewer({
         }}
         onLayout={(event) => setArea(event.nativeEvent.layout)}
       >
-        {frame && fitWidth > 0 ? (
+        {frame && placed ? (
           <View
             accessibilityRole="image"
             accessibilityLabel={t('Browser page on the execution host')}
             accessibilityHint={own ? t('Tap to click, hold to right-click, drag to scroll') : undefined}
-            style={{ width: fitWidth, aspectRatio: aspect }}
+            style={{ width: placed.width, height: placed.height, marginTop: placed.top }}
           >
             <Image
               pointerEvents="none"
@@ -958,18 +1067,50 @@ export function BrowserViewer({
             </T>
           </View>
         )}
-        {own && tab ? (
-          <View style={{ position: 'absolute', right: space.m, bottom: space.m }}>
-            <ControlPill
-              icon={KeyboardIcon}
-              label={typing ? t('Hide keyboard') : t('Show keyboard')}
-              selected={typing}
-              size={48}
-              onPress={() => (typing ? keyboard.current?.close() : keyboard.current?.open())}
-            />
-          </View>
-        ) : null}
       </View>
+      {own && tab ? (
+        // Docked under the page, so it rides above the phone keyboard and never covers the page itself.
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.s,
+            paddingHorizontal: space.s,
+            paddingTop: space.xs + 2,
+            paddingBottom: typing || addressFocused ? space.xs + 2 : Math.max(insets.bottom, space.xs + 2),
+            backgroundColor: theme.window,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: theme.line2,
+          }}
+        >
+          <ControlPill
+            icon={KeyboardIcon}
+            label={typing ? t('Hide keyboard') : t('Show keyboard')}
+            selected={typing}
+            size={TOOLBAR_PILL}
+            solid
+            onPress={() => (typing ? keyboard.current?.close() : keyboard.current?.open())}
+          />
+          <ControlPill
+            icon={Command}
+            label={t('Keys and shortcuts')}
+            size={TOOLBAR_PILL}
+            solid
+            onPress={() => setPanel('keys')}
+          />
+          <ControlPill
+            icon={ClipboardPaste}
+            label={t('Paste')}
+            size={TOOLBAR_PILL}
+            solid
+            disabled={busy}
+            onPress={MENU_ITEMS.paste.onPress}
+          />
+          <T tone="text2" size={font.caption} numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+            {typing ? t('Typing into the website') : ''}
+          </T>
+        </View>
+      ) : null}
       {own ? (
         <RemoteKeyboard
           handle={keyboard}
@@ -978,7 +1119,20 @@ export function BrowserViewer({
           onKeys={typeKeys}
         />
       ) : null}
-      <ViewerMenu at={menu.at} onClose={menu.close} items={menuItems} label={t('Close menu')} />
+      <ViewerMenu
+        at={menu.at}
+        onClose={menu.close}
+        items={menuItems}
+        label={t('Close menu')}
+        header={
+          tab
+            ? {
+                title: tabTitle(tab, t),
+                detail: [host, t(profileLabel(tab.profileId))].filter(Boolean).join(' · '),
+              }
+            : undefined
+        }
+      />
       {/* Keys a phone keyboard lacks, and everyday shortcuts; the sheet stays open for several presses in a row. */}
       <Sheet open={panel === 'keys' && own} onClose={() => setPanel(null)} title={t('Keys and shortcuts')}>
         {(
@@ -1019,16 +1173,14 @@ export function BrowserViewer({
         </SheetGroup>
         {searchEngine === CUSTOM_SEARCH ? (
           <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-            <TextInput
+            <TextField
               accessibilityLabel={t('Custom search address')}
               value={searchCustom}
               onChangeText={(value) => store.setDraft(SEARCH_CUSTOM_KEY, value.trim())}
               placeholder="https://example.com/search?q=%s"
-              placeholderTextColor={theme.text3}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
-              style={inputStyle}
             />
             <T tone="text2" size={font.caption}>
               {validSearchTemplate(searchCustom)
@@ -1059,6 +1211,9 @@ export function BrowserViewer({
         )}
         <SheetGroup>
           <SheetOption icon={Plus} title={t('New tab')} onPress={startNewTab} />
+          {chat.taskId && hasClosedTab(chat.computerId, chat.taskId) ? (
+            <SheetOption icon={RotateCcw} title={t('Reopen closed tab')} disabled={busy} onPress={reopenClosed} />
+          ) : null}
         </SheetGroup>
       </Sheet>
       <Sheet open={panel === 'display'} onClose={() => setPanel(null)} title={t('Display')}>
@@ -1093,14 +1248,13 @@ export function BrowserViewer({
               disabled={busy || (tab?.zoom ?? 1) <= 0.5}
               onPress={() => adjust({ zoom: zoomStep(tab?.zoom ?? 1, -1) })}
             />
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              kind="ghost"
               accessibilityLabel={t('Actual size')}
+              title={`${Math.round((tab?.zoom ?? 1) * 100)}%`}
               onPress={() => adjust({ zoom: 1 })}
-              style={{ flex: 1, alignItems: 'center', paddingVertical: space.s }}
-            >
-              <T weight="600">{Math.round((tab?.zoom ?? 1) * 100)}%</T>
-            </Pressable>
+              style={{ flex: 1 }}
+            />
             <ControlPill
               icon={Plus}
               label={t('Zoom in')}
@@ -1120,7 +1274,7 @@ export function BrowserViewer({
       </Sheet>
       <Sheet open={panel === 'upload'} onClose={() => setPanel(null)} title={t('Upload a file')}>
         <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-          <TextInput
+          <TextField
             accessibilityLabel={t('Upload from workspace path')}
             value={uploadPath}
             maxLength={4000}
@@ -1128,8 +1282,6 @@ export function BrowserViewer({
             autoCorrect={false}
             onChangeText={setUploadPath}
             placeholder={t('Workspace file path (up to 8 MiB)')}
-            placeholderTextColor={theme.text3}
-            style={inputStyle}
           />
           {fileInputs.length ? null : (
             <T tone="text2">{busy ? t('Reading the page…') : observation ? t('This page has no file field.') : ''}</T>
@@ -1185,13 +1337,12 @@ export function BrowserViewer({
               </T>
               {entry.state === 'completed' && (
                 <>
-                  <TextInput
+                  <TextField
                     accessibilityLabel={t('Save to workspace path')}
                     value={paths[entry.id] ?? entry.name}
                     maxLength={4000}
                     autoCapitalize="none"
                     autoCorrect={false}
-                    style={inputStyle}
                     onChangeText={(value) => setPaths((paths) => ({ ...paths, [entry.id]: value }))}
                   />
                   <Button

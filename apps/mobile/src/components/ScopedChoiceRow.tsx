@@ -4,7 +4,7 @@ import type { PreferenceScope } from '@ramu/shared/preferenceScopes'
 import { font, space } from '../theme'
 import { useSay, useT, type Strings } from '../i18n'
 import type { ScopeBlock, ScopedChoiceControl } from '../runtime/useScopedChoice'
-import { deviceKind, scopeText, sourceText } from './ScopeControl'
+import { deviceKind, scopeSegmentText, sourceText } from './ScopeControl'
 import { SettingHighlight } from './SettingHighlight'
 import { Hint, RowLabel } from './SettingRowContent'
 import { Row, Segmented, T } from './ui'
@@ -62,9 +62,9 @@ export function ScopedChoiceRow<V extends string>({
           value={scope}
           onChange={setScope}
           options={[
-            { key: 'all', label: scopeText(t, 'all', kind) },
-            { key: 'mobile', label: scopeText(t, 'mobile', kind) },
-            { key: 'device', label: scopeText(t, 'device', kind) },
+            { key: 'all', label: scopeSegmentText(t, 'all', kind) },
+            { key: 'mobile', label: scopeSegmentText(t, 'mobile', kind) },
+            { key: 'device', label: scopeSegmentText(t, 'device', kind) },
           ]}
         />
         <Segmented<V>

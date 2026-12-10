@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { Activity } from '../icons'
 import { useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, useTheme } from '../theme'
 import { Section } from './NeedsYouParts'
-import { Divider, ROW_INSET, Row, T, tap } from './ui'
+import { Button, Divider, ROW_INSET, Row, T, tap } from './ui'
 
 /**
  * What each host runs for itself (learning, memory cleanup), beside Resources in Work, as on the desktop: work whose
@@ -58,17 +58,14 @@ export function HostActivity({ host }: { host: string | null }) {
                   </T>
                 </View>
                 {item.cancellable && store.isOnline(computerId) ? (
-                  <Pressable
-                    accessibilityRole="button"
+                  <Button
+                    kind="link"
+                    size="sm"
+                    title={stopping.has(key) ? say('Stopping…') : say('Stop')}
                     accessibilityLabel={say('Stop {0}', { 0: say(item.label) })}
-                    disabled={stopping.has(key)}
-                    hitSlop={8}
+                    busy={stopping.has(key)}
                     onPress={() => stop(computerId, item.id)}
-                  >
-                    <T size={font.caption} weight="600" tone="accent">
-                      {stopping.has(key) ? say('Stopping…') : say('Stop')}
-                    </T>
-                  </Pressable>
+                  />
                 ) : null}
               </Row>
             </View>

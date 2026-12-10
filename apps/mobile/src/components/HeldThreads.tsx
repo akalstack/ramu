@@ -51,7 +51,7 @@ export function HeldActions({ host, held, acted }: { host: string; held: HeldThr
       {held.reason === 'unpushed' ? (
         <Button kind="secondary" title={say('Push')} disabled={disabled} onPress={() => act('threads.pushHeld')} />
       ) : null}
-      <Button kind="danger" title={say('Discard')} disabled={disabled} onPress={discard} />
+      <Button kind="destructive" title={say('Discard')} disabled={disabled} onPress={discard} />
     </View>
   )
 }

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
+import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
@@ -18,6 +19,9 @@ import { StatusGlyph } from './StatusGlyph'
  * command or file) and for how long, and opens the turn's latest steps and Stop. `inline` is the desktop's status line
  * at the end of the running turn instead.
  */
+/** The inline status line's one height, whatever it says or while it is quiet. */
+export const WORKING_LINE_HEIGHT = 24
+
 export function WorkingLine({
   chat,
   sending,
@@ -54,15 +58,19 @@ export function WorkingLine({
     return () => clearInterval(timer)
   }, [running, since, counts])
   // The lead finished its turn but sub-agents it started, or commands it said it is waiting on, are still at work: the
-  // thread is waiting on them, not done, as T3 Code shows it. Other background commands such as a dev server are not
-  // waited on; their own pill shows them.
+  // thread is waiting on them, not done. Other background commands such as a dev server are not waited on; their own
+  // pill shows them.
   const agentsAtWork =
     !running && !sending && online ? mobileThreadActivity(chat, online).helpers.filter(holdsTurn) : []
   const waitingOn =
     !running && !sending && online ? [...agentsAtWork, ...(chat.awaited ?? []).filter(holdsTurn)] : agentsAtWork
   if (inline && waitingOn.length)
     return (
-      <View accessibilityRole="text" accessibilityLiveRegion="polite" style={{ height: 24, justifyContent: 'center' }}>
+      <View
+        accessibilityRole="text"
+        accessibilityLiveRegion="polite"
+        style={{ height: WORKING_LINE_HEIGHT, justifyContent: 'center' }}
+      >
         <Shimmer size={font.control}>
           {waitingOn.length === 1
             ? translate(language, 'Waiting on {0}', { 0: waitingOn[0]!.name })
@@ -78,26 +86,27 @@ export function WorkingLine({
   // Inline, the line keeps its height while idle too, so sending a message does not add a row to the end of the chat
   // and move the transcript under it.
   const working = running || (!!starting && online)
-  if (!working && !(sending && online)) return inline ? <View style={{ height: 24 }} /> : null
+  if (!working && !(sending && online)) return inline ? <View style={{ height: WORKING_LINE_HEIGHT }} /> : null
   const step = chat.compacting
     ? { label: 'Compacting context…' }
     : running
       ? (chat.step ?? { label: 'Working' })
       : { label: 'Sending…' }
   // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn, nothing to tap. How long the
-  // turn took shows once it folds into "Worked for…".
+  // turn took shows on the row it folds into.
   if (inline)
     return (
       <View
         accessibilityRole="text"
         accessibilityLiveRegion="polite"
         // One height from sending to the turn's end, whatever it says, so the end of the chat never shifts under it.
-        style={{ height: 24, justifyContent: 'center' }}
+        style={{ height: WORKING_LINE_HEIGHT, justifyContent: 'center' }}
       >
         <Shimmer size={font.control}>
           {counts && running && since
-            ? translate(language, chat.goal?.status === 'active' ? 'Working on the goal for {0}' : 'Working for {0}', {
-                0: elapsedText(now - since),
+            ? workingHeadline([], (text, values) => translate(language, text, values), {
+                elapsed: elapsedText(now - since),
+                goal: chat.goal?.status === 'active',
               })
             : t(working ? (chat.compacting ? 'Compacting context…' : (chat.activityLabel ?? 'Working')) : 'Sending…')}
         </Shimmer>
@@ -148,17 +157,17 @@ export function WorkingLine({
 }
 
 /**
- * The end of a thread, or the thread list, while its host catches up what this phone holds, as T3 Code shows it.
- * Quieter than the turn's status: nothing is wrong and nothing needs the person, so it neither shimmers nor takes the accent.
- */
-/**
- * A pill saying a list or a thread is being read again. Its screen floats it over the content, so nothing moves when it
- * comes and goes.
+ * A pill saying the host is catching up what this phone holds of a list or a thread. Its screen floats it over the
+ * content, so nothing moves when it comes and goes. Quieter than the turn's status: nothing is wrong and nothing needs
+ * the person, so it neither shimmers nor takes the accent.
  */
 export function SyncLine({ what = 'messages' }: { what?: 'messages' | 'threads' }) {
   const language = useAppLanguage()
   const { c } = useTheme()
-  const label = what === 'threads' ? translate(language, 'Syncing threads…') : translate(language, 'Syncing messages…')
+  const label =
+    what === 'threads'
+      ? translate(language, 'Catching up on threads…')
+      : translate(language, 'Catching up on messages…')
   return (
     <View pointerEvents="none" style={{ alignItems: 'center' }}>
       {/* The composer's glass, so it reads as part of the controls floating over the conversation. */}

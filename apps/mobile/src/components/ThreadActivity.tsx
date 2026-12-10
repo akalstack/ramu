@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { View } from 'react-native'
-import { helperActive, helperRoster } from '@ramu/shared/chat/helperPresentation'
+import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import type { ActivityKind } from '@ramu/shared/chat/threadActivity'
@@ -86,7 +86,7 @@ export function ThreadActivity({
   const runningAgents = activity.helpers.filter(helperActive).length
   // Every sub-agent the thread has had, listed and counted as the desktop's agents chip does.
   const everyHelper = activity.groups.flatMap((group) => group.agents)
-  const roster = helperRoster(everyHelper.map((task) => ({ ...task, agentId: task.agentId ?? task.id })))
+  const waitingAgents = activity.helpers.some((task) => helperActive(task) && task.waitingFor === 'input')
   /** Whether a sheet still has something to show: answered questions, a cleared goal or finished agents leave none. */
   const present = (kind: ActivityKind | 'more'): boolean =>
     kind === 'working' || kind === 'more'
@@ -115,18 +115,15 @@ export function ThreadActivity({
   const label = (kind: ActivityKind | 'more'): string =>
     ({
       connection: connecting ? say('Connecting…') : say('Offline'),
-      input: activity.requests.some((r) => r.kind === 'permission')
-        ? say('Approval needed')
-        : activity.requests.length === 1
-          ? say('{0} question', { 0: 1 })
-          : say('{0} questions', { 0: activity.requests.length }),
+      // Its amber badge says it waits on the person; the sheet lists each one, so the name carries no count.
+      input: activity.requests.some((r) => r.kind === 'permission') ? say('Approval needed') : say('Questions'),
       provider: say('Waiting for limit reset'),
       working: chat.compacting ? say('Compacting context…') : say('Working'),
-      // Fixed names with a count, as the desktop's chips, so the row above the message box holds still as work
-      // starts and ends; the sheet each opens says what is going on.
-      helpers: say(roster.chip.text, { 0: roster.chip.count }),
+      // Fixed names, as the desktop's chips, so the row above the message box holds still as work starts and ends; a
+      // count, the live dot or the amber badge beside them (see ActivityPill), and the sheet each opens says the rest.
+      helpers: say('Agents'),
       goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word)}` : say('Goal'),
-      queue: say('{0} queued', { 0: queued.length }),
+      queue: say('Queued'),
       more: say('More activity'),
     })[kind]
   /** One line under a row in the overview: what is waiting there, in the thread's own words. */
@@ -164,7 +161,15 @@ export function ThreadActivity({
       lead={kind === 'goal' && goalChip ? <StatusGlyph status={goalChip.status} size={12} label={null} /> : undefined}
       accessibilityLabel={kind === 'goal' && chat.goal ? `${label(kind)}: ${chat.goal.objective}` : undefined}
       label={kind === 'more' ? say('{0} more', { 0: folded }) : label(kind)}
-      tone={kind === 'connection' ? 'off' : kind === 'input' || kind === 'provider' ? 'attention' : 'quiet'}
+      count={kind === 'queue' ? queued.length : undefined}
+      state={
+        kind === 'input' || (kind === 'helpers' && waitingAgents)
+          ? 'needs-you'
+          : kind === 'helpers' && runningAgents
+            ? 'live'
+            : undefined
+      }
+      tone={kind === 'connection' ? 'off' : kind === 'provider' ? 'attention' : 'quiet'}
       emphasis={kind === primaryKind}
       onPress={() => {
         if (kind === 'input' && onShowRequest?.()) return
@@ -203,11 +208,13 @@ export function ThreadActivity({
             ? say('Working')
             : opened === 'connection'
               ? say('Connection')
-              : opened === 'goal'
-                ? say('Goal')
-                : opened
-                  ? label(opened)
-                  : ''
+              : opened === 'queue'
+                ? say('Queued messages')
+                : opened === 'goal'
+                  ? say('Goal')
+                  : opened
+                    ? label(opened)
+                    : ''
         }
       >
         {opened === 'working' ? <WorkingSheet chat={chat} onDone={() => setOpened(null)} /> : null}
@@ -271,6 +278,7 @@ export function ThreadActivity({
             onVerify={(command) => store.setGoalVerify(chat.id, command)}
             defaultLimit={store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
             onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
+            onQuickCheck={(on) => store.setGoalQuick(chat.id, on)}
           />
         ) : null}
         {online && opened === 'queue' ? (

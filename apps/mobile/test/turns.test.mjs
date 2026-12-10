@@ -21,13 +21,13 @@ test('durations roll over to minutes and hours like the desktop', () => {
   assert.equal(formatDuration(3_900_000), '1h 5m')
 })
 
-test('a finished turn folds routine steps under "Worked for" and keeps the answer', () => {
+test('a finished turn folds routine steps under what it came to and keeps the answer', () => {
   const rows = foldTurns(transcript(finished), false, false)
   assert.deepEqual(
     rows.map((r) => r.kind),
     ['user', 'summary', 'text'],
   )
-  assert.equal(rows[1].label, 'Worked for 1m 5s')
+  assert.equal(rows[1].label, 'Ran a command · 1m 5s')
   assert.deepEqual(
     rows[1].items.map((r) => r.kind),
     ['text', 'tool'],
@@ -37,10 +37,10 @@ test('a finished turn folds routine steps under "Worked for" and keeps the answe
 
 test('a turn whose start is not loaded yet gives no time rather than a wrong one', () => {
   const whole = [{ kind: 'user', text: 'first', at: 1 }, ...finished.slice(1)]
-  assert.equal(foldTurns(transcript(whole), false, false)[1].label, 'Worked for 1m 6s')
-  assert.equal(foldTurns(transcript(finished.slice(1)), false, false)[0].label, 'Worked')
+  assert.equal(foldTurns(transcript(whole), false, false)[1].label, 'Ran a command · 1m 6s')
+  assert.equal(foldTurns(transcript(finished.slice(1)), false, false)[0].label, 'Ran a command')
   const steered = [{ kind: 'user', text: 'also this', at: 30_000, steered: true }, ...finished.slice(2)]
-  assert.equal(foldTurns(transcript(steered), false, false)[1].label, 'Worked')
+  assert.equal(foldTurns(transcript(steered), false, false)[1].label, 'Ran a command')
   // Nor does a running one count from the wrong moment.
   const running = foldTurns(transcript(finished.slice(1, -1)), true, false)
   assert.equal(
@@ -52,20 +52,42 @@ test('a turn whose start is not loaded yet gives no time rather than a wrong one
 test('a message on its way does not make the finished turn above read as resumed', () => {
   // The thread is busy for the next message before the host has echoed it.
   const resumed = foldTurns(transcript(finished), true, false)
-  assert.equal(resumed[1].running?.text, 'Working for {0}')
+  assert.equal(resumed[1].running?.text, 'On it · {0}')
   const sent = foldTurns(transcript(finished), true, false, undefined, [], true)
-  assert.equal(sent[1].label, 'Worked for 1m 5s')
+  assert.equal(sent[1].label, 'Ran a command · 1m 5s')
   assert.equal(sent[1].running, undefined)
+})
+
+test('a turn is named by the files it edits while it runs and by the files it changed once done', () => {
+  const edit = (id, path, at, done = true) => [
+    { kind: 'tool-use', toolUseId: id, name: 'Edit', summary: path, toolKind: 'edit', locations: [{ path }], at },
+    ...(done ? [{ kind: 'tool-result', toolUseId: id, summary: 'ok', isError: false, at }] : []),
+  ]
+  const work = [
+    { kind: 'user', text: 'fix both', at: 1_000 },
+    ...edit('a', 'src/a.ts', 2_000),
+    ...edit('b', 'src/a.ts', 3_000),
+    ...edit('c', 'src/b.ts', 4_000, false),
+  ]
+  assert.equal(foldTurns(transcript(work), true, false)[1].running.text, 'Editing 2 files · {0}')
+  const done = [
+    ...work,
+    { kind: 'tool-result', toolUseId: 'c', summary: 'ok', isError: false, at: 5_000 },
+    ...tool('t', 6_000),
+    { kind: 'text', text: 'fixed', at: 8_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 9_000 },
+  ]
+  assert.equal(foldTurns(transcript(done), false, false)[1].label, 'Changed 2 files · 8s')
 })
 
 test('the running turn is not folded and shows its steps as they come', () => {
   const rows = foldTurns(transcript(finished.slice(0, 3)), true, false)
-  // It counts at its top, on the row its "Worked for" summary will take, with nothing folded into it yet.
+  // It counts at its top, on the row its summary will take, saying what it is doing, with nothing folded into it yet.
   assert.deepEqual(
     rows.map((r) => r.kind),
     ['user', 'summary', 'text', 'tool'],
   )
-  assert.equal(rows[1].running.text, 'Working for {0}')
+  assert.equal(rows[1].running.text, 'Running a command · {0}')
   assert.deepEqual(rows[1].items, [])
   assert.equal(rows[1].id, foldTurns(transcript(finished), false, false)[1].id)
 })
@@ -97,12 +119,12 @@ test('an answer that mentions aborting, or a turn steered into, still reads as w
       at: 66_000,
     },
   ]
-  assert.equal(foldTurns(transcript(answered), false, false)[1].label, 'Worked for 1m 5s')
+  assert.equal(foldTurns(transcript(answered), false, false)[1].label, 'Ran a command · 1m 5s')
   const steered = [...finished.slice(0, 3), { kind: 'user', text: 'also add tests', at: 4_000 }, ...finished.slice(3)]
   const rows = foldTurns(transcript(steered), false, false).filter((r) => r.kind === 'summary')
   assert.deepEqual(
     rows.map((r) => r.label),
-    ['Worked for 2s'],
+    ['Ran a command · 2s'],
   )
   const stopped = [
     ...finished.slice(0, 3),
@@ -393,8 +415,8 @@ test('work long after a finished turn opens a running turn instead of folding in
     rows.map((r) => r.kind),
     ['user', 'summary', 'text', 'summary', 'thinking', 'text'],
   )
-  assert.equal(rows[1].label, 'Worked for 1m 5s')
-  assert.equal(rows[3].running.text, 'Working for {0}')
+  assert.equal(rows[1].label, 'Ran a command · 1m 5s')
+  assert.equal(rows[3].running.text, 'On it · {0}')
   assert.equal(rows.at(-1).text, 'Building the hero next.')
 })
 
@@ -412,7 +434,7 @@ test('a goal note stays where it happened instead of trailing every new step', (
   assert.deepEqual(kinds(foldTurns(done, false, false)), ['user', 'summary', 'goal-set', 'text', 'stopped'])
 })
 
-test('a steered message stays in its turn: one "Worked for" for the whole turn and "Continued for" after the steer', () => {
+test('a steered message stays in its turn: one summary for the whole turn and "Continued for" after the steer', () => {
   const rows = foldTurns(
     transcript([
       { kind: 'user', text: 'go', at: 1_000 },
@@ -429,7 +451,7 @@ test('a steered message stays in its turn: one "Worked for" for the whole turn a
     rows.map((r) => (r.kind === 'user' ? `user:${r.text}` : r.kind)),
     ['user:go', 'summary', 'user:also add tests', 'summary', 'text'],
   )
-  assert.equal(rows[1].label, 'Worked for 40s')
+  assert.equal(rows[1].label, 'Ran 2 commands · 40s')
   assert.equal(rows[3].label, 'Continued for 31s')
 })
 
@@ -559,20 +581,20 @@ test('goal notes with no work between read as their net change', () => {
 const helper = (status, patch = {}) => ({ kind: 'agent', agentId: 'reviewer', name: 'Reviewer', status, ...patch })
 const summaries = (rows) => rows.filter((r) => r.kind === 'summary')
 
-test('"Worked for" waits until the thread has stopped: a turn with its result in keeps counting while work goes on', () => {
+test('the outcome waits until the thread has stopped: a turn with its result in keeps counting while work goes on', () => {
   const settled = summaries(foldTurns(transcript(finished), false, false))[0]
-  assert.equal(settled.label, 'Worked for 1m 5s')
+  assert.equal(settled.label, 'Ran a command · 1m 5s')
   assert.equal(settled.running, undefined)
   // The agent picked the work up again and has shown nothing new yet.
   assert.deepEqual(summaries(foldTurns(transcript(finished), true, false))[0].running, {
     since: 1_000,
-    text: 'Working for {0}',
+    text: 'On it · {0}',
   })
   // Sub-agents the turn started are still running after the main agent's result.
   const waiting = [finished[0], helper('running', { startedAt: 1_500 }), ...finished.slice(1)]
   assert.deepEqual(summaries(foldTurns(transcript(waiting), false, false))[0].running, {
     since: 1_000,
-    text: 'Working for {0}',
+    text: 'On it · {0}',
   })
   // A background command does not hold the turn open.
   const beside = [finished[0], helper('running', { taskType: 'local_bash', background: true }), ...finished.slice(1)]
@@ -589,7 +611,7 @@ test('a background command the agent is waiting on keeps the last turn working u
   const fold = (events, awaited) => summaries(foldTurns(transcript(events), false, false, undefined, awaited))[0]
   assert.deepEqual(fold(finished, [{ ...command, status: 'running', awaited: true }]).running, {
     since: 1_000,
-    text: 'Working for {0}',
+    text: 'On it · {0}',
   })
   // One left running beside the turn, or restored without a process, does not hold it.
   assert.equal(fold(finished, [{ ...command, status: 'running' }]).running, undefined)
@@ -597,17 +619,17 @@ test('a background command the agent is waiting on keeps the last turn working u
   // Once it ends the turn settles, and lasted until then.
   const ended = fold(finished, [{ ...command, status: 'completed', awaited: true, endedAt: 301_000 }])
   assert.equal(ended.running, undefined)
-  assert.equal(ended.label, 'Worked for 5m 0s')
+  assert.equal(ended.label, 'Ran a command · 5m 0s')
 })
 
 test('a turn lasted until the sub-agents it started were done, never past the turn after it', () => {
   const reviewed = [finished[0], helper('completed', { startedAt: 1_500, endedAt: 301_000 }), ...finished.slice(1)]
-  assert.equal(summaries(foldTurns(transcript(reviewed), false, false))[0].label, 'Worked for 5m 0s')
+  assert.equal(summaries(foldTurns(transcript(reviewed), false, false))[0].label, 'Ran a command · 5m 0s')
   const next = [...reviewed, { kind: 'user', text: 'next', at: 121_000 }, { kind: 'text', text: 'ok', at: 122_000 }]
-  assert.equal(summaries(foldTurns(transcript(next), false, false))[0].label, 'Worked for 2m 0s')
+  assert.equal(summaries(foldTurns(transcript(next), false, false))[0].label, 'Ran a command · 2m 0s')
 })
 
-test('work the agent picked up by itself soon after continues its turn; long after, it is its own "Worked for"', () => {
+test('work the agent picked up by itself soon after continues its turn; long after, it is its own outcome', () => {
   const events = (gap) => [
     ...finished,
     { kind: 'thinking', text: 'The checks finished', at: 70_000 + gap },
@@ -615,22 +637,28 @@ test('work the agent picked up by itself soon after continues its turn; long aft
     { kind: 'text', text: 'They passed.', at: 90_000 + gap },
     { kind: 'result', isError: false, text: '', costUsd: null, at: 91_000 + gap },
   ]
-  // A background command ending a few seconds after the turn: one clock for the whole turn, its next piece continued.
+  // A background command ending a few seconds after the turn: one clock and one row for the whole turn, the new steps
+  // inside it and only the latest reply below.
+  const soon = foldTurns(transcript(events(0)), false, false)
   assert.deepEqual(
-    summaries(foldTurns(transcript(events(0)), false, false)).map((r) => r.label),
-    ['Worked for 1m 30s', 'Continued for 21s'],
+    summaries(soon).map((r) => r.label),
+    ['Ran 2 commands · 1m 30s'],
+  )
+  assert.deepEqual(
+    soon.filter((r) => r.kind === 'text').map((r) => r.text),
+    ['They passed.'],
   )
   assert.deepEqual(
     summaries(foldTurns(transcript(events(LATER)), false, false)).map((r) => r.label),
-    ['Worked for 1m 5s', 'Worked for 21s'],
+    ['Ran a command · 1m 5s', 'Ran a command · 21s'],
   )
   assert.deepEqual(summaries(foldTurns(transcript(events(LATER)), true, false))[1].running, {
     since: 70_000 + LATER,
-    text: 'Working for {0}',
+    text: 'On it · {0}',
   })
 })
 
-test('several wakes in a row read as one "Continued for", and what the agent said while it waited folds into it', () => {
+test("several wakes in a row stay in the turn's one row, and what the agent said while it waited folds into it", () => {
   const wake = (at) => [
     { kind: 'thinking', text: 'A command finished', at },
     ...tool(`w${at}`, at + 1_000),
@@ -640,7 +668,7 @@ test('several wakes in a row read as one "Continued for", and what the agent sai
   const rows = foldTurns(transcript([...finished, ...wake(70_000), ...wake(80_000), ...wake(90_000)]), false, false)
   assert.deepEqual(
     summaries(rows).map((r) => r.label),
-    ['Worked for 1m 32s', 'Continued for 23s'],
+    ['Ran 4 commands · 1m 32s'],
   )
   const texts = rows.filter((r) => r.kind === 'text').map((r) => r.text)
   assert.ok(texts.includes('Update at 90000'))
@@ -711,14 +739,19 @@ test('a goal carrying on by itself leaves a steered message, and its "Continued 
     { kind: 'result', isError: false, text: '', costUsd: null, at: 41_000 },
   ]
   const shape = (rows) => rows.map((r) => (r.kind === 'summary' ? r.label : r.kind === 'user' ? r.text : r.kind))
-  const before = ['go', 'Worked for 40s', 'also add tests', 'Continued for 31s', 'text']
+  const before = ['go', 'Ran a command · 40s', 'also add tests', 'Continued for 31s', 'text']
   assert.deepEqual(shape(foldTurns(transcript(steered), false, false)), before)
   // The goal saves its next turn, then works on it: the steer stays put, and the goal's work is its own.
   const carried = [...steered, goal(1, 45_000), ...tool('b', 50_000), { kind: 'text', text: 'more', at: 60_000 }]
   // The goal's first save reads as "Goal set" where it happened.
-  assert.deepEqual(shape(foldTurns(transcript(carried), true, false)), [...before, 'note', 'Working', 'tool', 'text'])
+  assert.deepEqual(shape(foldTurns(transcript(carried), true, false)), [...before, 'note', 'On it', 'tool', 'text'])
   const settled = [...carried, { kind: 'result', isError: false, text: '', costUsd: null, at: 61_000 }]
-  assert.deepEqual(shape(foldTurns(transcript(settled), false, false)), [...before, 'note', 'Worked for 11s', 'text'])
+  assert.deepEqual(shape(foldTurns(transcript(settled), false, false)), [
+    ...before,
+    'note',
+    'Ran a command · 11s',
+    'text',
+  ])
   // Sub-agents started after the steer acted on it too, as the desktop reads it.
   const helped = [...steered.slice(0, 4), helper('completed'), ...steered.slice(5), ...tool('b', 50_000)]
   const kinds = foldTurns(transcript(helped), true, false).map((r) => (r.kind === 'user' ? r.text : r.kind))
@@ -727,10 +760,10 @@ test('a goal carrying on by itself leaves a steered message, and its "Continued 
   const late = [...steered, ...tool('b', 50_000)]
   assert.deepEqual(shape(foldTurns(transcript(late), true, false)), [
     'go',
-    'Worked for 40s',
+    'Ran a command · 40s',
     'text',
     'also add tests',
-    'Working',
+    'On it',
     'tool',
   ])
 })
@@ -807,12 +840,98 @@ test("a turn's answer stays visible under the fold when a report card or a tool 
     false,
   )
   assert.deepEqual(visible(within), ['go', 'done!', 'Polish'])
-  assert.equal(summaries(within)[0].label, 'Worked for 1m 5s')
+  assert.equal(summaries(within)[0].label, 'Ran 2 commands · 1m 5s')
   // Soon after the result, carrying the turn on: the answer still shows, then the report card in the open.
   const after = foldTurns(transcript([...finished, report(70_000), result(71_000)]), false, false)
   assert.deepEqual(visible(after), ['go', 'done!', 'Polish'])
   assert.deepEqual(
     summaries(after).map((row) => row.label),
-    ['Worked for 1m 10s'],
+    ['Ran a command · 1m 10s'],
   )
+})
+
+test('a sub-agent reads as its helper row where it started, not as a tool row, and folds with the turn once done', () => {
+  const brief = { description: 'Find callers', prompt: 'Find every caller', subagent_type: 'Explore' }
+  const task = {
+    kind: 'agent',
+    agentId: 'callers',
+    toolUseId: 'call-agent',
+    name: 'Find callers',
+    agentType: 'Explore',
+    taskType: 'local_agent',
+    status: 'running',
+    startedAt: 4_000,
+  }
+  const started = [
+    { kind: 'user', text: 'go', at: 1_000 },
+    ...tool('a', 2_000),
+    { kind: 'tool-use', toolUseId: 'call-agent', name: 'Agent', summary: 'Find callers', input: JSON.stringify(brief) },
+    { ...task, at: 4_000 },
+    { kind: 'text', text: 'Searching.', agentId: 'callers', at: 5_000 },
+  ]
+  const working = groupTools(foldTurns(transcript(started), true, false))
+  assert.ok(!working.some((row) => row.kind === 'tool' && row.id === 'call-agent'))
+  assert.deepEqual(
+    working.flatMap((row) => (row.kind === 'summary' ? [] : [row.kind])),
+    ['user', 'tool', 'agents'],
+  )
+  const done = [
+    ...started,
+    { ...task, status: 'completed', summary: 'Three callers', endedAt: 30_000, at: 30_000 },
+    { kind: 'tool-result', toolUseId: 'call-agent', isError: false, summary: 'done', at: 30_500 },
+    { kind: 'text', text: 'Editing now.', at: 31_000 },
+    { kind: 'result', isError: false, text: 'Editing now.', costUsd: null, at: 32_000 },
+  ]
+  const turn = foldTurns(transcript(done), false, false)
+  const summary = summaries(turn)[0]
+  assert.equal(summary.label.startsWith('Ran a command'), true)
+  assert.deepEqual(
+    summary.items.map((row) => row.kind),
+    ['tool', 'agents'],
+  )
+  // A failed start has no helper to stand for it, so its call stays.
+  const failed = transcript([
+    { kind: 'user', text: 'go', at: 1_000 },
+    { kind: 'tool-use', toolUseId: 'call-agent', name: 'Agent', summary: 'Find callers', input: JSON.stringify(brief) },
+    { kind: 'tool-result', toolUseId: 'call-agent', isError: true, summary: 'Agent type not found' },
+  ])
+  assert.ok(failed.some((row) => row.kind === 'tool' && row.id === 'call-agent'))
+})
+
+test('while a wake runs, the work before it stays folded and the reply the person read stays in view', () => {
+  const wake = [
+    { kind: 'thinking', text: 'The tests finished', at: 70_000 },
+    { kind: 'tool-use', toolUseId: 'w', name: 'Bash', title: 'run w', summary: 'w', toolKind: 'execute', at: 71_000 },
+  ]
+  const rows = foldTurns(transcript([...finished, ...wake]), true, false)
+  const [summary] = summaries(rows)
+  assert.deepEqual(
+    summary.items.map((r) => r.kind),
+    ['text', 'tool'],
+  )
+  assert.deepEqual(summary.running, { since: 1_000, text: 'Running a command · {0}' })
+  const done = rows.findIndex((r) => r.kind === 'text' && r.text === 'done!')
+  assert.ok(done > rows.indexOf(summary))
+  // The wake's own steps come after the reply, as they arrive.
+  assert.ok(rows.slice(done + 1).some((r) => r.kind === 'tool' || r.kind === 'tools'))
+})
+
+test('a wake that asks the person something keeps its question in view inside the one row', () => {
+  const events = [
+    ...finished,
+    { kind: 'text', text: 'Tests passed. Deploy now?', at: 71_000 },
+    {
+      kind: 'permission-request',
+      requestId: 'q',
+      toolName: 'Bash',
+      title: 'Deploy',
+      input: 'pnpm deploy',
+      options: [],
+      at: 72_000,
+    },
+  ]
+  const rows = foldTurns(transcript(events), false, true)
+  assert.equal(summaries(rows).length, 1)
+  assert.ok(rows.some((r) => r.kind === 'permission'))
+  assert.ok(rows.some((r) => r.kind === 'text' && r.text === 'Tests passed. Deploy now?'))
 })

@@ -4,7 +4,7 @@ import { Laptop, Server, Smartphone, Tablet } from '../icons'
 import type { DeviceOs } from '@ramu/shared/types'
 import { guessForm, osMark } from '@ramu/shared/deviceOs'
 import { markXml } from './Logos'
-import { useTheme } from '../theme'
+import { radius, useTheme } from '../theme'
 
 const SHAPES = { phone: Smartphone, tablet: Tablet, computer: Laptop, server: Server }
 
@@ -29,7 +29,7 @@ export function DeviceIcon({ os, name = '', size = 17 }: { os?: DeviceOs; name?:
             right: -6,
             bottom: -6,
             padding: 1.5,
-            borderRadius: 99,
+            borderRadius: radius.full,
             backgroundColor: c.raised,
           }}
         >

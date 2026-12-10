@@ -1,23 +1,51 @@
 import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
-import { Alert, Image, Linking, ScrollView, TextInput, View } from 'react-native'
+import {
+  AccessibilityInfo,
+  Alert,
+  Image,
+  Linking,
+  ScrollView,
+  TextInput,
+  View,
+  type ScrollViewInstance,
+} from 'react-native'
 import { SvgXml } from 'react-native-svg'
-import { Check, Copy, FileQuestion, FolderSearch, Pencil, X } from '../icons'
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CircleHelp,
+  Copy,
+  File,
+  FileCode,
+  FileLock,
+  FileQuestion,
+  FolderOpen,
+  FolderSearch,
+  Pencil,
+  WifiOff,
+  X,
+} from '../icons'
+import { fileProblemView, systemErrorKind, type FileProblemKind } from '@ramu/shared/systemErrors'
 import { Nothing } from './NeedsYouParts'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { copyText } from '../runtime/feedback'
+import { copyText, failed } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { ExplorerDraftError, type NewComposerOrigin } from '../runtime/composerDrafts'
-import type { RepositoryBinding } from '@ramu/shared/types'
+import type { GitStatusEntry, RepositoryBinding } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { changedFile } from '../runtime/diff'
 import type { ChangedFile } from '../runtime/types'
 import { Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
-import { DiffLines } from '../components/DiffLines'
+import { DIFF_LINES_INSET, DiffLines } from '../components/DiffLines'
+import { DiffOverviewStrip } from '../components/DiffOverviewStrip'
+import { diffChanges } from '@ramu/shared/review/diffOverview'
+import { changeOffset, stepChange, type DiffRows } from '../runtime/diffStrip'
 import { CodeTokens, grammarFor, highlightLines } from '../components/Code'
 import { Markdown, ReferenceContext, type ReferenceActions } from '../components/Markdown'
 import { markdownLinkTarget, previewImagePath } from '@ramu/shared/workspace/fileLinks'
@@ -26,6 +54,15 @@ import { diffMethod, type Revision } from '../runtime/gitRevision'
 import { Button, Segmented, T } from '../components/ui'
 
 type Mode = 'file' | 'changes' | 'staged' | 'revision'
+const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
+  missing: File,
+  denied: FileLock,
+  folder: FolderOpen,
+  tooLarge: File,
+  binary: FileCode,
+  offline: WifiOff,
+  unknown: CircleHelp,
+}
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i
 const OTHER_MEDIA = /\.(pdf|mp3|wav|ogg|m4a|flac|mp4|mov|webm)$/i
 const MARKDOWN = /\.(md|markdown|mdx)$/i
@@ -121,11 +158,13 @@ export function FileViewer({
   )
   type FileState =
     | { kind: 'loading' }
-    | { kind: 'error'; message: string }
+    | { kind: 'error'; error: unknown }
     | { kind: 'text'; lines: string[]; raw: string; hash?: string }
     | { kind: 'image'; uri: string }
     | { kind: 'unsupported'; note: string }
     | { kind: 'diff'; file: ChangedFile | null }
+  // Bumped to read the file again: Retry, a restore, or the file coming back on the host.
+  const [attempt, setAttempt] = useState(0)
   const [file, setFile] = useState<{ owner: string; value: FileState }>({
     owner: readIdentity,
     value: { kind: 'loading' },
@@ -204,6 +243,40 @@ export function FileViewer({
     if (target !== undefined) setPreview(false)
   }, [identity, target])
   const list = useRef<LegendListRef>(null)
+  // A diff's rows are all one height, so its changes are found and scrolled to by row index.
+  const diffFile = state.kind === 'diff' ? state.file : null
+  const changes = useMemo(() => diffChanges(diffFile?.lines ?? []), [diffFile])
+  const scroller = useRef<ScrollViewInstance>(null)
+  const [scroll, setScroll] = useState({ offset: 0, viewport: 0, content: 0 })
+  const [diffBox, setDiffBox] = useState<{ y: number; height: number } | null>(null)
+  const lastJump = useRef<{ index: number; offset: number } | null>(null)
+  const rowCount = diffFile?.lines.length ?? 0
+  const diffRows: DiffRows | null =
+    diffBox && rowCount
+      ? { top: diffBox.y + DIFF_LINES_INSET, rowHeight: (diffBox.height - 2 * DIFF_LINES_INSET) / rowCount }
+      : null
+  const maxOffset = Math.max(0, scroll.content - scroll.viewport)
+  const jumpTo = (index: number) => {
+    const change = changes[index]
+    if (!change || !diffRows) return
+    const y = changeOffset(change, diffRows, maxOffset)
+    lastJump.current = { index, offset: y }
+    scroller.current?.scrollTo({ y, animated: true })
+    // Said aloud, so stepping with a screen reader tells where each change is and how big.
+    const where =
+      change.firstLine === undefined
+        ? ''
+        : change.firstLine === change.lastLine
+          ? `${say('Line {0}', { 0: change.firstLine })} · `
+          : `${say('Lines {0}', { 0: `${change.firstLine}–${change.lastLine}` })} · `
+    AccessibilityInfo.announceForAccessibility(`${where}+${change.added} −${change.removed}`)
+  }
+  const stepTo = (direction: 'next' | 'previous') =>
+    diffRows ? stepChange(changes, direction, scroll.offset, diffRows, lastJump.current) : -1
+  const step = (direction: 'next' | 'previous') => {
+    const index = stepTo(direction)
+    if (index >= 0) jumpTo(index)
+  }
   const name = path?.split('/').at(-1) ?? ''
   const dir = path?.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 
@@ -279,18 +352,61 @@ export function FileViewer({
         if (alive)
           setFile({
             owner: readIdentity,
-            value: {
-              kind: 'error',
-              message: error instanceof Error ? error.message : String(error),
-            },
+            value: { kind: 'error', error },
           })
       },
     )
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [readIdentity, online, binding] by design; the values it reads beyond these are current as of that run
-  }, [readIdentity, online, binding])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [readIdentity, online, binding, attempt] by design; the values it reads beyond these are current as of that run
+  }, [readIdentity, online, binding, attempt])
+
+  // A file that could not be read: what Git knows of it, and a read again when it comes back on the host.
+  const failure = state.kind === 'error' ? state.error : null
+  const missing = failure !== null && systemErrorKind(failure) === 'missing'
+  const [change, setChange] = useState<{ owner: string; entry: GitStatusEntry | null } | null>(null)
+  useEffect(() => {
+    if (!missing || !computerId || !taskId || !binding || !gitAvailable) return
+    let alive = true
+    store.invoke(computerId, 'git.status', taskId, repoId).then(
+      (status) => {
+        if (alive)
+          setChange({ owner: readIdentity, entry: status.entries.find((entry) => entry.path === path) ?? null })
+      },
+      () => {},
+    )
+    const unwatch = store.watch(computerId, ['fs:changed'])
+    const off = store.subscribe(computerId, (channel, payload) => {
+      if (channel === 'fs:changed' && payload.cwd === binding.cwd && payload.path === path)
+        setAttempt((value) => value + 1)
+    })
+    return () => {
+      alive = false
+      off()
+      unwatch()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per missing file and checkout by design
+  }, [missing, readIdentity, binding?.cwd, gitAvailable])
+  const problem =
+    failure === null
+      ? null
+      : fileProblemView(failure, {
+          hostName: store.computers.find((host) => host.id === computerId)?.name ?? say('this host'),
+          change: change?.owner === readIdentity ? change.entry : null,
+        })
+  const [restoring, setRestoring] = useState(false)
+  const restore = () => {
+    if (!computerId || !taskId || restoring) return
+    setRestoring(true)
+    store
+      .invoke(computerId, 'git.discard', taskId, repoId, [path])
+      .then(
+        () => setAttempt((value) => value + 1),
+        (error: unknown) => failed(error),
+      )
+      .finally(() => setRestoring(false))
+  }
 
   const rows = useMemo(() => (state.kind === 'text' ? state.lines : []), [state])
   // Coloured like the chat's code blocks; very large files stay plain (see highlightLines).
@@ -574,6 +690,24 @@ export function FileViewer({
                   onPress={() => setDraft(state.raw)}
                 />
               ) : null}
+              {changes.length ? (
+                <>
+                  <HeaderButton
+                    icon={ChevronUp}
+                    label={say('Previous change')}
+                    systemIcon="chevron.up"
+                    disabled={stepTo('previous') < 0}
+                    onPress={() => step('previous')}
+                  />
+                  <HeaderButton
+                    icon={ChevronDown}
+                    label={say('Next change')}
+                    systemIcon="chevron.down"
+                    disabled={stepTo('next') < 0}
+                    onPress={() => step('next')}
+                  />
+                </>
+              ) : null}
               {revision ? null : (
                 <HeaderButton icon={FolderSearch} label={t.showInExplorer} systemIcon="folder" onPress={reveal} />
               )}
@@ -641,66 +775,158 @@ export function FileViewer({
           )}
         />
       ) : (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ padding: space.l, paddingBottom: space.xl * 2, flexGrow: 1 }}
-        >
-          {head}
-          {online &&
-          (scope.loading ||
-            (state.kind === 'loading' && scope.owner === identity && binding?.setupState === 'ready')) ? (
-            <Spinner style={{ marginTop: space.xl }} />
-          ) : null}
-          {state.kind === 'error' ? <T tone="bad">{state.message}</T> : null}
-          {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
-          {state.kind === 'image' ? (
-            <ScrollView
-              maximumZoomScale={5}
-              minimumZoomScale={1}
-              bouncesZoom
-              centerContent
-              style={{ borderRadius: radius.m, backgroundColor: c.code }}
-              contentContainerStyle={{ alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Image
-                source={{ uri: state.uri }}
-                resizeMode="contain"
-                accessibilityLabel={name}
-                style={{ width: '100%', aspectRatio: 1, minHeight: 240 }}
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <ScrollView
+            ref={scroller}
+            style={{ flex: 1 }}
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={{ padding: space.l, paddingBottom: space.xl * 2, flexGrow: 1 }}
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent
+              setScroll({ offset: contentOffset.y, viewport: layoutMeasurement.height, content: contentSize.height })
+            }}
+            onLayout={(event) => {
+              const viewport = event.nativeEvent.layout.height
+              setScroll((current) => ({ ...current, viewport }))
+            }}
+            onContentSizeChange={(_, content) => setScroll((current) => ({ ...current, content }))}
+          >
+            {head}
+            {online &&
+            (scope.loading ||
+              (state.kind === 'loading' && scope.owner === identity && binding?.setupState === 'ready')) ? (
+              <Spinner style={{ marginTop: space.xl }} />
+            ) : null}
+            {problem ? (
+              <Nothing
+                inline
+                icon={PROBLEM_ICONS[problem.kind]}
+                title={say(problem.title, problem.values)}
+                detail={say(problem.body)}
+                action={
+                  <View style={{ gap: space.s }}>
+                    {problem.actions.map((action) =>
+                      action === 'viewChange' ? (
+                        <Button
+                          key={action}
+                          kind={problem.actions.includes('restore') ? 'secondary' : 'primary'}
+                          title={say('View the change')}
+                          onPress={() => setMode('changes')}
+                        />
+                      ) : action === 'restore' ? (
+                        <Button
+                          key={action}
+                          title={restoring ? say('Restoring…') : say('Restore')}
+                          busy={restoring}
+                          disabled={restoring}
+                          onPress={restore}
+                        />
+                      ) : action === 'reveal' ? (
+                        <Button key={action} title={say('Show in file tree')} onPress={reveal} />
+                      ) : action === 'retry' ? (
+                        <Button
+                          key={action}
+                          kind={problem.kind === 'offline' ? 'primary' : 'secondary'}
+                          title={say('Retry')}
+                          onPress={() => setAttempt((value) => value + 1)}
+                        />
+                      ) : (
+                        <Button key={action} kind="secondary" title={say('Close')} onPress={() => router.back()} />
+                      ),
+                    )}
+                    {problem.detail ? (
+                      <Button
+                        kind="ghost"
+                        title={say('Details')}
+                        onPress={() =>
+                          Alert.alert(say('Details'), problem.detail ?? '', [
+                            { text: say('Copy'), onPress: () => void copyText(problem.detail ?? '') },
+                            { text: say('OK'), style: 'cancel' },
+                          ])
+                        }
+                      />
+                    ) : null}
+                  </View>
+                }
               />
-            </ScrollView>
+            ) : null}
+            {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
+            {state.kind === 'image' ? (
+              <ScrollView
+                maximumZoomScale={5}
+                minimumZoomScale={1}
+                bouncesZoom
+                centerContent
+                style={{ borderRadius: radius.m, backgroundColor: c.code }}
+                contentContainerStyle={{ alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Image
+                  source={{ uri: state.uri }}
+                  resizeMode="contain"
+                  accessibilityLabel={name}
+                  style={{ width: '100%', aspectRatio: 1, minHeight: 240 }}
+                />
+              </ScrollView>
+            ) : null}
+            {state.kind === 'text' && markdown && preview ? (
+              <ReferenceContext.Provider value={markdownActions}>
+                <Markdown text={state.raw} density="document" />
+              </ReferenceContext.Provider>
+            ) : null}
+            {state.kind === 'text' && svg && !svgBroken && preview ? (
+              <ScrollView
+                maximumZoomScale={5}
+                minimumZoomScale={1}
+                bouncesZoom
+                centerContent
+                style={{ borderRadius: radius.m, backgroundColor: c.code }}
+                contentContainerStyle={{ alignItems: 'center', justifyContent: 'center', padding: space.m }}
+              >
+                <SvgXml
+                  xml={state.raw}
+                  width="100%"
+                  height={320}
+                  accessibilityLabel={name}
+                  onError={() => setSvgBroken(true)}
+                />
+              </ScrollView>
+            ) : null}
+            {state.kind === 'diff' ? (
+              state.file ? (
+                <View
+                  onLayout={(event) =>
+                    setDiffBox({ y: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height })
+                  }
+                >
+                  <DiffLines file={state.file} />
+                </View>
+              ) : (
+                <T tone="text2">{mode === 'staged' ? t.fileNothingStaged : t.fileNoChanges}</T>
+              )
+            ) : null}
+          </ScrollView>
+          {changes.length > 0 && diffRows ? (
+            <DiffOverviewStrip
+              changes={changes}
+              rowCount={rowCount}
+              rows={diffRows}
+              offset={scroll.offset}
+              viewport={scroll.viewport}
+              onJump={jumpTo}
+              onStep={step}
+              onScrollTo={(fraction) =>
+                scroller.current?.scrollTo({
+                  y: Math.min(
+                    maxOffset,
+                    Math.max(0, diffRows.top + fraction * rowCount * diffRows.rowHeight - scroll.viewport / 2),
+                  ),
+                  animated: true,
+                })
+              }
+            />
           ) : null}
-          {state.kind === 'text' && markdown && preview ? (
-            <ReferenceContext.Provider value={markdownActions}>
-              <Markdown text={state.raw} density="document" />
-            </ReferenceContext.Provider>
-          ) : null}
-          {state.kind === 'text' && svg && !svgBroken && preview ? (
-            <ScrollView
-              maximumZoomScale={5}
-              minimumZoomScale={1}
-              bouncesZoom
-              centerContent
-              style={{ borderRadius: radius.m, backgroundColor: c.code }}
-              contentContainerStyle={{ alignItems: 'center', justifyContent: 'center', padding: space.m }}
-            >
-              <SvgXml
-                xml={state.raw}
-                width="100%"
-                height={320}
-                accessibilityLabel={name}
-                onError={() => setSvgBroken(true)}
-              />
-            </ScrollView>
-          ) : null}
-          {state.kind === 'diff' ? (
-            state.file ? (
-              <DiffLines file={state.file} />
-            ) : (
-              <T tone="text2">{mode === 'staged' ? t.fileNothingStaged : t.fileNoChanges}</T>
-            )
-          ) : null}
-        </ScrollView>
+        </View>
       )}
     </Screen>
   )

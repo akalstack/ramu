@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import {
   INSPECTOR_CHECKS_SHOWN,
@@ -19,7 +19,7 @@ import { font, space } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { GoalSheet } from './GoalSheet'
 import { confirmClearGoal } from './confirmClearGoal'
-import { ClampedText, Sheet, T } from './ui'
+import { Button, ClampedText, Sheet, T } from './ui'
 
 const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
   passed: 'done',
@@ -31,7 +31,7 @@ const CHECK_GLYPH: Record<WorkCheckVerdict, StatusKind> = {
 }
 
 /**
- * The thread's inspector (DIRECTION.md change #6), the desktop's right pane as a sheet: its goal and every check the host
+ * The thread's inspector, the desktop's right pane as a sheet: its goal and every check the host
  * saw by exit code, read from the host's card for the thread. Changes have their own screen.
  */
 export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boolean; onClose: () => void }) {
@@ -97,6 +97,7 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
               onVerify={(command) => store.setGoalVerify(chat.id, command)}
               defaultLimit={store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
               onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
+              onQuickCheck={(on) => store.setGoalQuick(chat.id, on)}
             />
           </View>
         ) : goal ? (
@@ -147,16 +148,13 @@ export function ThreadInspector({ chat, open, onClose }: { chat: Chat; open: boo
               </View>
             ))}
             {checks.length > INSPECTOR_CHECKS_SHOWN ? (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={6}
+              <Button
+                kind="link"
+                size="sm"
+                title={allChecks ? say('Show less') : say('Show {0} more', { 0: hiddenChecks })}
                 onPress={() => setAllChecks((shown) => !shown)}
-                style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
-              >
-                <T size={font.caption} tone="accent" weight="500">
-                  {allChecks ? say('Show less') : say('Show {0} more', { 0: hiddenChecks })}
-                </T>
-              </Pressable>
+                style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
+              />
             ) : null}
           </>
         ) : (

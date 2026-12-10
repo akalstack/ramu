@@ -1,4 +1,5 @@
 import { translate } from '@ramu/shared/i18n'
+import { plainErrorText } from '../../../runtime/plainError'
 import { ReadableColumn } from '../../../components/ReadableColumn'
 import { BottomSearch } from '../../../components/BottomSearch'
 import { readSyncConfirmation } from '@ramu/shared/protectedBranch'
@@ -34,7 +35,7 @@ import {
   Trash2,
   Undo2,
 } from '../../../icons'
-import { font, radius, space, useTheme } from '../../../theme'
+import { control, font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import type { ChangedFile } from '../../../runtime/types'
 import {
@@ -45,7 +46,8 @@ import {
   type GitStatus,
   type GitBranchInfo,
 } from '@ramu/shared/types'
-import type { ConflictChoice } from '@ramu/shared/conflicts'
+import { conflictGroup, type ConflictChoice } from '@ramu/shared/conflicts'
+import { trackingMoves, type TrackingMove } from '@ramu/shared/gitTracking'
 import { validBranchName } from '@ramu/shared/workspaceDefaults'
 import { branchSections, worktreePlaces } from '@ramu/shared/branchSections'
 interface GitCommitInfo {
@@ -89,6 +91,7 @@ import {
   Segmented,
   Sheet,
   T,
+  TextField,
   tap,
   type Icon,
 } from '../../../components/ui'
@@ -290,13 +293,15 @@ function ConflictRow({
 type GroupHeadProps = {
   title: string
   count: number
+  /** The count is the amber needs-you badge, shown alone. */
+  needsYou?: boolean
   open: boolean
   onToggle: () => void
   action?: { icon: Icon; label: string; onPress: () => void }
 }
 
 /** A group's heading in the changes list: it folds the rows below it and holds the group's stage or unstage-all. */
-function GroupHead({ title, count, open, onToggle, action }: GroupHeadProps) {
+function GroupHead({ title, count, needsYou, open, onToggle, action }: GroupHeadProps) {
   const { c } = useTheme()
   return (
     // The action sits in the rows' trailing column, nearer the edge than the heading's text.
@@ -321,9 +326,9 @@ function GroupHead({ title, count, open, onToggle, action }: GroupHeadProps) {
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'stretch' }}
       >
         <Disclosure open={open} size={14} color={c.text2} />
-        <T size={font.control} weight="600" tone="text2">
+        <T size={font.control} weight="600" tone="text2" style={{ flexShrink: 1 }}>
           {title}{' '}
-          <T size={font.control} tone="text3">
+          <T size={font.control} tone={needsYou ? 'need' : 'text3'}>
             {count}
           </T>
         </T>
@@ -379,6 +384,8 @@ export default function SourceControl() {
   const [tab, setTab] = useState<'changes' | 'commits' | 'stashes'>('changes')
   const [filter, setFilter] = useState('')
   const [folded, setFolded] = useState<{ staged?: boolean; changes?: boolean; conflicts?: boolean }>({})
+  // The pull or push started from the branch row, which shows it working until it ends.
+  const [moving, setMoving] = useState<TrackingMove['kind'] | null>(null)
   const [sheet, setSheet] = useState<
     'repo' | 'branch' | 'newBranch' | 'action' | 'menu' | 'conflicts' | 'conflict' | null
   >(null)
@@ -484,12 +491,19 @@ export default function SourceControl() {
       if (!chat || !binding || binding.notGit) return
       if (focused.current) void readRef.current().catch(() => {})
       focused.current = true
-      // The host decides whether a fetch is due; opening never pulls. It reports through fs:changed below.
+      // The host decides whether a fetch is due; opening never pulls. It reports through git:state below.
       void store.invoke(chat.computerId, 'git.refreshRemote', chat.taskId, binding.repoId, false).catch(() => {})
       let timer: ReturnType<typeof setTimeout> | undefined
-      const unwatch = store.watch(chat.computerId, ['fs:changed'])
+      // The host announces its Git state once per settled change and answers the reads from its cache. A host from
+      // before that only reports file changes, so until this one announces, those stand in for it.
+      let announces = false
+      const unwatch = store.watch(chat.computerId, ['git:state', 'fs:changed'])
       const off = store.subscribe(chat.computerId, (channel, payload) => {
-        if (channel !== 'fs:changed' || payload.cwd !== binding.cwd || running.current) return
+        if (channel === 'git:state') {
+          announces = true
+          if (!payload.parts.some((part) => part !== 'lineStats')) return
+        } else if (channel !== 'fs:changed' || announces) return
+        if (payload.cwd !== binding.cwd || running.current) return
         clearTimeout(timer)
         timer = setTimeout(() => void readRef.current().catch(() => {}), 400)
       })
@@ -520,7 +534,9 @@ export default function SourceControl() {
   const shownStaged = needle ? staged.filter((f) => f.path.toLowerCase().includes(needle)) : staged
   const shownUnstaged = needle ? changes.filter((f) => f.path.toLowerCase().includes(needle)) : changes
   const gates = gitGates(gitStatus, commits.length)
-  const conflictsLeft = gates.conflicts - resolvedConflicts.length
+  const moves = gitStatus ? trackingMoves(gitStatus) : []
+  const conflictState = conflictGroup(gates.conflicts, resolvedConflicts.length)
+  const conflictsLeft = conflictState.left
   const loaded = gitStatus !== null
   const hasRemote = !!gitStatus?.remote
   const canWrite = canWriteHost(store.computers.find((pc) => pc.id === chat?.computerId))
@@ -546,7 +562,7 @@ export default function SourceControl() {
       if (result !== CANCELLED) say(done)
     } catch (error) {
       await read().catch(() => {})
-      notify(error instanceof Error ? error.message : String(error), true)
+      notify(plainErrorText(error instanceof Error ? error.message : String(error), tr), true)
     } finally {
       running.current = false
       setBusy(false)
@@ -604,6 +620,13 @@ export default function SourceControl() {
     }
   }
   const sync = () => void run(syncRepo, 'Synced changes')
+  // The same pull and push as the Remote menu, started from the branch row's incoming and outgoing counts.
+  const move = (kind: TrackingMove['kind']) => {
+    setMoving(kind)
+    void run(() => gitAction(kind === 'pull' ? 'git.pull' : 'git.push'), kind === 'pull' ? 'Pulled' : 'Pushed').finally(
+      () => setMoving(null),
+    )
+  }
   const continueOperation = (method: 'git.continueOperation' | 'git.abortOperation') => {
     if (!chat || !binding) throw new Error(tr('Select a repository first.'))
     return store.invoke(chat.computerId, method, chat.taskId, binding.repoId)
@@ -671,7 +694,7 @@ export default function SourceControl() {
       await store.refresh(chat.computerId).catch(() => {})
       router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, started) } })
     } catch (error) {
-      notify(error instanceof Error ? error.message : String(error), true)
+      notify(plainErrorText(error instanceof Error ? error.message : String(error), tr), true)
     } finally {
       running.current = false
       setBusy(false)
@@ -971,15 +994,23 @@ export default function SourceControl() {
                   key: 'head:conflicts',
                   title: tr('Conflicts'),
                   count: shownConflicted.length,
+                  needsYou: conflictState.needsYou,
                   open: !folded.conflicts,
                   onToggle: () => setFolded((f) => ({ ...f, conflicts: !f.conflicts })),
-                  action: canWrite
-                    ? {
-                        icon: CheckCheck,
-                        label: tr('Accept a side in every conflicted file'),
-                        onPress: () => setSheet('conflicts'),
-                      }
-                    : undefined,
+                  // With markers left the sheet holds every bulk step; once none is left only staging remains.
+                  action: !canWrite
+                    ? undefined
+                    : conflictState.resolveAll
+                      ? {
+                          icon: CheckCheck,
+                          label: tr('Accept a side in every conflicted file'),
+                          onPress: () => setSheet('conflicts'),
+                        }
+                      : {
+                          icon: Plus,
+                          label: tr('Stage resolved ({0})', { 0: resolvedConflicts.length }),
+                          onPress: () => setStaged(resolvedConflicts, true),
+                        },
                 },
                 shownConflicted.map((path, i) => ({ kind: 'conflict', key: `conflict:${path}`, path, divider: i > 0 })),
               )
@@ -1131,13 +1162,13 @@ export default function SourceControl() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: space.s,
-                    height: 44,
+                    minHeight: control.field,
                     paddingHorizontal: space.m,
-                    borderRadius: radius.m,
-                    backgroundColor: pressed ? c.raised : c.raised2,
+                    borderRadius: radius.s,
+                    backgroundColor: pressed ? c.pressed : c.fill,
                   })}
                 >
-                  <FolderGit2 size={15} color={c.text2} />
+                  <FolderGit2 size={control.icon.default} color={c.text2} />
                   <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {repo}
                   </T>
@@ -1149,7 +1180,7 @@ export default function SourceControl() {
                         : tr('{count} changes', { count: changeCount })}{' '}
                     · {tr('{count} repositories', { count: repos.length })}
                   </T>
-                  <ChevronDown size={15} color={c.text2} />
+                  <ChevronDown size={control.icon.default} color={c.text2} />
                 </Pressable>
               ) : null}
 
@@ -1166,43 +1197,51 @@ export default function SourceControl() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: space.s,
-                    height: 44,
+                    minHeight: control.field,
                     paddingHorizontal: space.m,
-                    borderRadius: radius.m,
-                    backgroundColor: pressed ? c.raised : c.raised2,
+                    borderRadius: radius.s,
+                    backgroundColor: pressed ? c.pressed : c.fill,
                   })}
                 >
-                  <GitBranch size={15} color={c.text2} />
+                  <GitBranch size={control.icon.default} color={c.text2} />
                   <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                     {branch}
                   </T>
-                  <ChevronDown size={15} color={c.text2} />
+                  <ChevronDown size={control.icon.default} color={c.text2} />
                 </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy || !gates.canRemote}
-                  onPress={() => {
-                    tap()
-                    if (published) sync()
-                    else void run(() => gitAction('git.push'), tr('Published {0} to origin', { 0: branch }))
-                  }}
-                  accessibilityLabel={published ? tr('Sync changes') : tr('Publish branch')}
-                  style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    height: 44,
-                    paddingHorizontal: space.m,
-                    borderRadius: radius.m,
-                    backgroundColor: pressed ? c.raised : c.raised2,
-                    opacity: busy || !gates.canRemote ? 0.5 : 1,
-                  })}
-                >
-                  {published ? <RefreshCcw size={15} color={c.text2} /> : <CloudUpload size={15} color={c.text2} />}
-                  <T size={font.control} weight="500" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                    {published ? `${behind}↓ ${ahead}↑` : tr('Publish')}
-                  </T>
-                </Pressable>
+                {/* Incoming and outgoing commits are each one tap from pulled or pushed; with neither, Sync. */}
+                {moves.length ? (
+                  moves.map((step) => (
+                    <Button
+                      key={step.kind}
+                      kind="secondary"
+                      size="lg"
+                      icon={step.kind === 'pull' ? ArrowDown : ArrowUp}
+                      busy={moving === step.kind}
+                      disabled={busy || !gates.canRemote}
+                      onPress={() => {
+                        tap()
+                        move(step.kind)
+                      }}
+                      accessibilityLabel={tr(step.label, { 0: step.count })}
+                      title={String(step.count)}
+                    />
+                  ))
+                ) : (
+                  <Button
+                    kind="secondary"
+                    size="lg"
+                    icon={published ? RefreshCcw : CloudUpload}
+                    disabled={busy || !gates.canRemote}
+                    onPress={() => {
+                      tap()
+                      if (published) sync()
+                      else void run(() => gitAction('git.push'), tr('Published {0} to origin', { 0: branch }))
+                    }}
+                    accessibilityLabel={published ? tr('Sync changes') : tr('Publish branch')}
+                    title={published ? `${behind}↓ ${ahead}↑` : tr('Publish')}
+                  />
+                )}
               </View>
 
               {gates.operation ? (
@@ -1264,7 +1303,11 @@ export default function SourceControl() {
                           : 'Merging. Every conflict is resolved, so the merge can be finished.',
                       )
                     : conflictsLeft === 0
-                      ? tr('Merging. Every conflict is resolved; stage the files to finish.')
+                      ? tr(
+                          gates.operation === 'rebase'
+                            ? 'Rebasing. Every conflict is resolved; stage the files to go on.'
+                            : 'Merging. Every conflict is resolved; stage the files to finish.',
+                        )
                       : conflictsLeft === 1
                         ? tr('1 file still has conflicts. Open it to choose a side, or let AI resolve it.')
                         : tr('{0} files still have conflicts. Open each to choose a side, or let AI resolve them.', {
@@ -1308,18 +1351,18 @@ export default function SourceControl() {
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: space.s,
-                    height: 44,
+                    minHeight: control.field,
                     marginTop: -space.s,
                     paddingHorizontal: space.m,
-                    borderRadius: radius.m,
-                    backgroundColor: pressed ? c.raised : c.raised2,
+                    borderRadius: radius.s,
+                    backgroundColor: pressed ? c.pressed : c.fill,
                   })}
                 >
-                  <GitPullRequest size={15} color={c.text2} />
+                  <GitPullRequest size={control.icon.default} color={c.text2} />
                   <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
                     {tr('All pull requests in {0}', { 0: binding.repoName })}
                   </T>
-                  <ChevronRight size={15} color={c.text2} />
+                  <ChevronRight size={control.icon.default} color={c.text2} />
                 </Pressable>
               ) : null}
               <Segmented
@@ -1451,8 +1494,8 @@ export default function SourceControl() {
                 style={{
                   flexDirection: 'row',
                   alignItems: 'flex-end',
-                  backgroundColor: c.raised2,
-                  borderRadius: radius.m,
+                  backgroundColor: c.fill,
+                  borderRadius: radius.s,
                   paddingRight: space.xs,
                 }}
               >
@@ -1465,15 +1508,15 @@ export default function SourceControl() {
                   style={{
                     flex: 1,
                     color: c.text,
-                    fontSize: font.control,
-                    minHeight: 44,
+                    fontSize: font.body,
+                    minHeight: control.field,
                     maxHeight: 140,
                     paddingHorizontal: space.m,
-                    paddingTop: 12,
-                    paddingBottom: 12,
+                    paddingTop: space.m,
+                    paddingBottom: space.m,
                   }}
                 />
-                <View style={{ height: 44, justifyContent: 'center' }}>
+                <View style={{ height: control.field, justifyContent: 'center' }}>
                   <IconButton
                     icon={Sparkles}
                     label={tr('Draft a commit message from staged changes')}
@@ -1486,8 +1529,8 @@ export default function SourceControl() {
               <View
                 style={{
                   flexDirection: 'row',
-                  height: 44,
-                  borderRadius: radius.m,
+                  minHeight: control.height.lg,
+                  borderRadius: radius.s,
                   overflow: 'hidden',
                   opacity: busy ? 0.6 : 1,
                 }}
@@ -1504,20 +1547,20 @@ export default function SourceControl() {
                   }}
                   style={({ pressed }) => ({
                     flex: 1,
-                    opacity: blocked ? 0.5 : pressed ? 0.85 : 1,
+                    opacity: blocked ? control.disabledOpacity : pressed ? 0.8 : 1,
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: space.s,
+                    gap: control.gap.lg,
                     backgroundColor: c.primary,
                   })}
                 >
                   {gates.syncOnly ? (
-                    <RefreshCcw size={16} color={c.primaryInk} strokeWidth={2.2} />
+                    <RefreshCcw size={control.icon.lg} color={c.primaryInk} strokeWidth={2} />
                   ) : (
-                    <Check size={16} color={c.primaryInk} strokeWidth={2.2} />
+                    <Check size={control.icon.lg} color={c.primaryInk} strokeWidth={2} />
                   )}
-                  <T weight="600" style={{ color: c.primaryInk }}>
+                  <T size={control.label.lg} weight="500" style={{ color: c.primaryInk }}>
                     {busy
                       ? tr('Working…')
                       : gates.syncOnly
@@ -1535,14 +1578,14 @@ export default function SourceControl() {
                     setSheet('action')
                   }}
                   style={({ pressed }) => ({
-                    width: 46,
+                    width: control.height.lg,
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: c.primary,
-                    opacity: pressed ? 0.85 : 1,
+                    opacity: pressed ? 0.8 : 1,
                   })}
                 >
-                  <ChevronDown size={17} color={c.primaryInk} />
+                  <ChevronDown size={control.icon.lg} color={c.primaryInk} />
                 </Pressable>
               </View>
               <T
@@ -1696,7 +1739,7 @@ export default function SourceControl() {
       >
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <T tone="text2">{tr('The new branch starts from {branch} and is checked out right away.', { branch })}</T>
-          <TextInput
+          <TextField
             value={branchName}
             onChangeText={setBranchName}
             autoFocus
@@ -1704,24 +1747,15 @@ export default function SourceControl() {
             autoCorrect={false}
             maxLength={200}
             placeholder="feature/name"
-            placeholderTextColor={c.text3}
             accessibilityLabel={tr('Branch name')}
             returnKeyType="done"
             onSubmitEditing={createBranch}
-            style={{
-              color: c.text,
-              backgroundColor: c.raised2,
-              borderRadius: radius.m,
-              paddingHorizontal: space.m,
-              height: 48,
-              fontSize: font.body,
-            }}
+            error={
+              branchName.trim() && !validBranchName(branchName.trim())
+                ? tr('Use letters, numbers, “/”, “-”, “_” and “.” without spaces.')
+                : null
+            }
           />
-          {branchName.trim() && !validBranchName(branchName.trim()) ? (
-            <T size={font.caption} tone="bad">
-              {tr('Use letters, numbers, “/”, “-”, “_” and “.” without spaces.')}
-            </T>
-          ) : null}
           <Button
             title={tr('Create and switch')}
             disabled={!validBranchName(branchName.trim()) || branches.includes(branchName.trim())}
@@ -1763,6 +1797,17 @@ export default function SourceControl() {
 
       <Sheet open={sheet === 'conflicts'} onClose={() => setSheet(null)} title={tr('Conflicts')}>
         <SheetGroup>
+          {conflictState.stageResolved ? (
+            <SheetOption
+              icon={Plus}
+              title={tr('Stage resolved ({0})', { 0: resolvedConflicts.length })}
+              disabled={busy}
+              onPress={() => {
+                setSheet(null)
+                setStaged(resolvedConflicts, true)
+              }}
+            />
+          ) : null}
           <SheetOption
             icon={Sparkles}
             title={tr('Resolve with AI')}

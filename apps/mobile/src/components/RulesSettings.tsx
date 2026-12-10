@@ -1,13 +1,13 @@
 import { Spinner } from './Spinner'
 import { BottomSearch } from './BottomSearch'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, TextInput, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { RULE_BODY_LIMIT, RULE_NAME_LIMIT, type Rule, type RuleInput, type RuleRevision } from '@ramu/shared/types'
 import { useStore } from '../runtime/store'
-import { font, radius, space, useTheme } from '../theme'
-import { Button, Row, Segmented, Sheet, T } from './ui'
+import { font, space } from '../theme'
+import { Button, Row, Segmented, Sheet, T, TextField } from './ui'
 import { ToggleRow } from './SettingRows'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
 import { normalizeRulePaths, rulePathsProblem } from '@ramu/shared/rules'
@@ -135,7 +135,6 @@ export function RuleEditor({
   onSaved: () => void
 }) {
   const store = useStore()
-  const { c } = useTheme()
   const t = (key: string) => translate(store.language, key)
   const [pathsText, setPathsText] = useState(rule?.paths.join('\n') ?? '')
   const paths = normalizeRulePaths(pathsText.split('\n'))
@@ -195,13 +194,6 @@ export function RuleEditor({
       if (live.current) setBusy(false)
     }
   }
-  const inputStyle = {
-    color: c.text,
-    fontSize: font.body,
-    padding: space.m,
-    borderRadius: radius.m,
-    backgroundColor: c.raised2,
-  }
   return (
     <Sheet
       open
@@ -218,26 +210,23 @@ export function RuleEditor({
             {t('This device is view-only, so it cannot change this. Ask the host owner to pair it with full access.')}
           </T>
         ) : null}
-        <TextInput
+        <TextField
           value={draft.name}
           onChangeText={(name) => setDraft((value) => ({ ...value, name }))}
-          editable={!disabled}
+          disabled={disabled}
           maxLength={RULE_NAME_LIMIT}
           accessibilityLabel={t('Rule name')}
           placeholder={t('Rule name')}
-          placeholderTextColor={c.text3}
-          style={inputStyle}
         />
-        <TextInput
+        <TextField
           value={draft.body}
           onChangeText={(body) => setDraft((value) => ({ ...value, body }))}
-          editable={!disabled}
+          disabled={disabled}
           maxLength={RULE_BODY_LIMIT}
           multiline
           accessibilityLabel={t('Rule text')}
           placeholder={t('Rule text')}
-          placeholderTextColor={c.text3}
-          style={{ ...inputStyle, minHeight: 160, textAlignVertical: 'top' }}
+          style={{ minHeight: 160 }}
         />
         <T weight="600">{t('Project scope')}</T>
         {!scopeChosen ? <T tone="text2">{t('Choose where this rule applies before saving.')}</T> : null}
@@ -304,18 +293,17 @@ export function RuleEditor({
         />
         {draft.activation === 'paths' ? (
           <>
-            <TextInput
+            <TextField
               value={pathsText}
               onChangeText={setPathsText}
-              editable={!disabled}
+              disabled={disabled}
               multiline
               autoCapitalize="none"
               autoCorrect={false}
               accessibilityLabel={t('File patterns')}
               accessibilityHint={t('One pattern per line, such as src/api/**')}
               placeholder={'src/api/**\n**/*.test.ts'}
-              placeholderTextColor={c.text3}
-              style={{ ...inputStyle, minHeight: 88, textAlignVertical: 'top' }}
+              style={{ minHeight: 88 }}
             />
             <T tone="text2" size={font.caption}>
               {t(

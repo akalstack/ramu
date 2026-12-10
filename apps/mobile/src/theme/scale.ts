@@ -1,0 +1,65 @@
+import { PHONE_TYPE, RADIUS, SPACE, TYPE_SCALE } from '@ramu/shared/tokens'
+
+// The phone's sizes, kept free of React Native so tests can hold them to the platform's minimums. They come from the
+// shared tokens (packages/shared/src/tokens.ts), so the phone and the desktop keep one scale.
+export const radius = {
+  xs: RADIUS.kbd,
+  chip: RADIUS.chip,
+  /** Every button, field, chip and menu row: the desktop's one 8pt control corner. */
+  s: RADIUS.chip,
+  /** List rows and the tiles inside them. */
+  row: RADIUS.row,
+  /** Small panes: tiles and code. */
+  m: RADIUS.pane,
+  /**
+   * Cards and grouped lists. The desktop draws its cards (settings cards, panes, strips) at 12; its 20 is kept for a
+   * few large surfaces, and on a 390pt-wide phone a 20pt card corner made every group read as a bubble.
+   */
+  l: RADIUS.pane,
+  card: RADIUS.pane,
+  /** The composer. */
+  xl: RADIUS.composer,
+  full: RADIUS.full,
+} as const
+export const space = { xs: SPACE[1], s: SPACE[2], m: SPACE[3], l: SPACE[4], xl: SPACE[6] } as const
+/**
+ * The phone's one type ladder, 11 · 12 · 13 · 15 · 17 · 20 · 28 · 34: the desktop's 11 · 12 · 13 · 14 · 16 · 20 · 28
+ * with reading text a step up for arm's length. Every text takes a step from it, never a step plus or minus a point.
+ */
+export const typeScale = {
+  micro: TYPE_SCALE.micro,
+  caption: TYPE_SCALE.caption,
+  control: TYPE_SCALE.control,
+  /** Reading text, button and field words on the phone sit a step above the desktop's 14. */
+  body: 15,
+  rowTitle: PHONE_TYPE.title,
+  rowSecondary: PHONE_TYPE.secondary,
+  heading: 17,
+  title: TYPE_SCALE.heading,
+  /** A page's large title, as iOS draws them. */
+  largeTitle: 34,
+  hero: TYPE_SCALE.hero,
+} as const
+
+/** The smallest a touch target may be, as iOS and Android ask; a smaller control reaches it with hit slop. */
+export const TOUCH_TARGET = 44
+
+/**
+ * Controls on the desktop's steps (desktop-button.tsx: sm 24, default 28, lg 32; fields 32), raised to phone heights.
+ * A field is as tall as a large button, as on the desktop, so a field and its button line up in a row.
+ */
+export const control = {
+  height: { sm: 32, default: 40, lg: TOUCH_TARGET },
+  field: TOUCH_TARGET,
+  /** Words on a button: body, and control on a small one (the desktop's control and caption, a step up). */
+  label: { sm: TYPE_SCALE.control, default: 15, lg: 15 },
+  padding: { sm: SPACE[3], default: SPACE[4], lg: SPACE[4] },
+  /** The desktop's 16pt icon and 14pt compact icon. */
+  icon: { sm: 14, default: 16, lg: 16 },
+  gap: { sm: SPACE[1], default: 6, lg: 6 },
+  /** The desktop's dimmed disabled control. */
+  disabledOpacity: 0.4,
+} as const
+
+/** Hit slop that brings a control of this height up to the touch target. */
+export const slopFor = (height: number) => Math.max(0, Math.ceil((TOUCH_TARGET - height) / 2))

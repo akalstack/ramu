@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native'
 import { ChevronDown } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
-import { T, tap, type Icon } from './ui'
+import { font, space, useTheme } from '../theme'
+import { Button, T, tap, type Icon } from './ui'
 
 /**
  * One line above the message box for a thread that is held: what happened, the one fact that matters now and the usual
@@ -53,29 +53,16 @@ export function ComposerNotice({
         </T>
         <ChevronDown size={12} color={c.text2} />
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={action.label}
-        accessibilityState={{ disabled: action.disabled }}
+      <Button
+        kind={action.primary ? 'primary' : 'secondary'}
+        size="sm"
+        title={action.label}
         disabled={action.disabled}
-        hitSlop={8}
         onPress={() => {
           tap()
           action.onPress()
         }}
-        style={({ pressed }) => ({
-          height: 30,
-          paddingHorizontal: space.m,
-          justifyContent: 'center',
-          borderRadius: radius.full,
-          backgroundColor: action.primary ? c.primary : pressed ? c.pressed : c.fill,
-          opacity: action.disabled ? 0.5 : 1,
-        })}
-      >
-        <T size={font.caption} weight="600" style={{ color: action.primary ? c.primaryInk : c.text }}>
-          {action.label}
-        </T>
-      </Pressable>
+      />
     </View>
   )
 }

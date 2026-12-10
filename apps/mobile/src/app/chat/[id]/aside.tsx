@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useThreadAsides } from '../../../runtime/useThreadAsides'
 import { asideSeenKey } from '@ramu/shared/chat/asideMark'
-import { Alert, Platform, Pressable, View } from 'react-native'
+import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -24,7 +24,7 @@ import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../componen
 import { Markdown } from '../../../components/Markdown'
 import { Shimmer } from '../../../components/Motion'
 import { UserBubble } from '../../../components/Transcript'
-import { T } from '../../../components/ui'
+import { Button, IconButton, T } from '../../../components/ui'
 import { Composer, type ModelChoice } from '../../../components/Composer'
 
 const RowSeparator = () => <View style={{ height: space.m + 2 }} />
@@ -278,31 +278,23 @@ export default function AsideScreen() {
               <View style={{ gap: space.xs, alignItems: 'flex-start' }}>
                 <T tone="bad">{m.text}</T>
                 {!viewOnly && m === messages.at(-1) ? (
-                  <Pressable accessibilityRole="button" hitSlop={8} onPress={retry}>
-                    <T size={font.control} weight="600" tone="accent">
-                      {say('Try again')}
-                    </T>
-                  </Pressable>
+                  <Button kind="link" size="sm" title={say('Try again')} onPress={retry} />
                 ) : null}
               </View>
             ) : (
               <View style={{ gap: space.s, alignItems: 'flex-start' }}>
                 <Markdown text={m.text} />
                 {viewOnly ? null : (
-                  <Pressable
-                    accessibilityRole="button"
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    icon={Quote}
+                    title={say('Add to message')}
                     accessibilityHint={say(
                       'Adds this question and answer to your message in the thread. Nothing is sent.',
                     )}
-                    hitSlop={8}
                     onPress={() => addToMessage(index)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
-                  >
-                    <Quote size={14} color={c.text2} />
-                    <T size={font.control} tone="text2">
-                      {say('Add to message')}
-                    </T>
-                  </Pressable>
+                  />
                 )}
               </View>
             )
@@ -352,14 +344,7 @@ export default function AsideScreen() {
                   }}
                 >
                   <View style={{ flex: 1 }}>{quoteBlock(pendingQuote, 3)}</View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={say('Remove quote')}
-                    hitSlop={8}
-                    onPress={() => setPendingQuote('')}
-                  >
-                    <X size={16} color={c.text2} />
-                  </Pressable>
+                  <IconButton icon={X} label={say('Remove quote')} size={28} onPress={() => setPendingQuote('')} />
                 </View>
               ) : null}
               {/* The thread's own composer, with its files and its model and login picker, focused on the side question. */}

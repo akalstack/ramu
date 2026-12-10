@@ -1,4 +1,5 @@
 import { CHAT_MOTION, SENT_MOTION, TOOL_MOTION } from '@ramu/shared/chat/presentation'
+import { MOTION } from '@ramu/shared/tokens'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, LayoutAnimation, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Reanimated, {
@@ -16,7 +17,8 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { font } from '../theme'
-import { ChevronRight } from '../icons'
+import { EXIT_MS, motionMs } from '../runtime/motionPhysics'
+import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
 
@@ -31,7 +33,7 @@ const setReduceMotion = (value: boolean) => {
 void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion)
 AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion)
 
-/** The one enter and leave curve (DIRECTION.md, `cubic-bezier(.2,.8,.2,1)`): it moves at once and settles gently. */
+/** The one enter and leave curve (`cubic-bezier(.2,.8,.2,1)`): it moves at once and settles gently. */
 export const ENTER_EASING = ReEasing.bezier(0.2, 0.8, 0.2, 1)
 
 /** Honors the system "Reduce Motion" setting, as the desktop does with prefers-reduced-motion. */
@@ -255,7 +257,8 @@ const COLLAPSE_MS = 120
  * Disclosure panel shared by every expandable transcript block, matching the desktop: it opens at its full natural
  * height and fades in, and unmounts at once on close. Animating height with Reanimated inside a virtualized list
  * re-measured the row on every frame and could wedge Fabric's layout or nested disclosures at zero height; pure opacity
- * on a natural-height panel avoids layout thrash and cannot stick.
+ * on a natural-height panel avoids layout thrash and cannot stick. The row's size changes once, in a single frame, so
+ * the list re-anchors once instead of following a growing row; only the drawing fades.
  */
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
   const reduced = useReducedMotion()
@@ -285,7 +288,8 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
 
 /**
  * Animates the next layout change (a group opening or closing) with the platform's own layout animator:
- * Core Animation on iOS, Android's view animator on Android. Rows below slide instead of jumping.
+ * Core Animation on iOS, Android's view animator on Android. Rows below slide instead of jumping. Never for the
+ * transcript or any other virtualized list: it resizes rows the list is measuring and anchoring, so the list jumps.
  */
 export function animateLayout(duration = 220) {
   if (reduceMotion) return
@@ -305,18 +309,31 @@ export function animateLayout(duration = 220) {
   })
 }
 
-/** A disclosure chevron that turns from right to down, as in iOS lists and Android expandable rows. */
-export function Disclosure({ open, size = 14, color }: { open: boolean; size?: number; color: string }) {
+/**
+ * A disclosure chevron that turns from right to down, as in iOS lists and Android expandable rows. `flip`: a down
+ * chevron that flips to point up while open, as the transcript's rows of work and Ramu's expandable sections use.
+ */
+export function Disclosure({
+  open,
+  size = 14,
+  color,
+  flip = false,
+}: {
+  open: boolean
+  size?: number
+  color: string
+  flip?: boolean
+}) {
   const reduced = useReducedMotion()
   const turn = useSharedValue(open ? 1 : 0)
   useEffect(() => {
     turn.value = reduced ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 150, easing: ENTER_EASING })
     return () => cancelAnimation(turn)
   }, [open, reduced, turn])
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }))
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * (flip ? 180 : 90)}deg` }] }))
   return (
     <Reanimated.View style={style}>
-      <ChevronRight size={size} color={color} />
+      {flip ? <ChevronDown size={size} color={color} /> : <ChevronRight size={size} color={color} />}
     </Reanimated.View>
   )
 }
@@ -334,21 +351,24 @@ export function Presence({
   style?: StyleProp<ViewStyle>
   fade?: boolean
 }) {
+  const reduced = useReducedMotion()
   const [mounted, setMounted] = useState(visible)
   const progress = useSharedValue(visible ? 1 : 0)
   useEffect(() => {
     if (visible) setMounted(true)
+    // From wherever it is: shown again while leaving, it turns around instead of restarting.
     progress.value = withTiming(
       visible ? 1 : 0,
-      { duration: reduceMotion ? 0 : visible ? 180 : 140, easing: ReEasing.out(ReEasing.quad) },
+      { duration: motionMs(visible ? MOTION.enterMs : EXIT_MS, reduced), easing: ENTER_EASING },
       (finished) => {
         if (finished && !visible) scheduleOnRN(setMounted, false)
       },
     )
-  }, [visible, progress])
+  }, [visible, reduced, progress])
+  // A glass button that cannot fade grows from its centre instead; with a fade it only settles from 95%.
   const animated = useAnimatedStyle(() => ({
     ...(fade ? { opacity: progress.value } : {}),
-    transform: [{ scale: interpolate(progress.value, [0, 1], [fade ? 0.92 : 0.01, 1]) }],
+    transform: [{ scale: interpolate(progress.value, [0, 1], [fade ? 0.95 : 0.01, 1]) }],
   }))
   if (!mounted) return null
   return (

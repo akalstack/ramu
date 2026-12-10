@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { TextInput, View } from 'react-native'
-import { font, radius, space, useTheme } from '../theme'
+import { View } from 'react-native'
+import { space } from '../theme'
 import { useT } from '../i18n'
-import { Button, Sheet, T } from './ui'
+import { Button, Sheet, T, TextField } from './ui'
 
 export function WorkspaceNameSheet({
   workspace,
@@ -15,7 +15,6 @@ export function WorkspaceNameSheet({
   onSave: (name: string, before: string) => Promise<void>
   onClose: () => void
 }) {
-  const { c } = useTheme()
   const t = useT()
   const before = useRef(workspace.name).current
   const [name, setName] = useState(before)
@@ -55,27 +54,17 @@ export function WorkspaceNameSheet({
     <Sheet open onClose={close} title={t.renameWorkspace}>
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         <T tone="text2">{t.workspaceNameHint}</T>
-        <TextInput
+        <TextField
           value={name}
           onChangeText={setName}
           maxLength={200}
-          editable={online && !busy}
+          disabled={!online || busy}
           autoFocus
           selectTextOnFocus
           accessibilityLabel={t.workspaceName}
           placeholder={t.workspaceName}
-          placeholderTextColor={c.text3}
           returnKeyType="done"
           onSubmitEditing={() => void save()}
-          style={{
-            color: c.text,
-            backgroundColor: c.raised2,
-            borderRadius: radius.m,
-            paddingHorizontal: space.l,
-            paddingVertical: space.m,
-            fontSize: font.body,
-            minHeight: 46,
-          }}
         />
         {!online ? <T tone="text2">{t.workspaceRenameOffline}</T> : null}
         {error ? (

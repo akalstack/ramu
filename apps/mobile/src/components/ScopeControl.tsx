@@ -22,6 +22,13 @@ export function scopeText(t: Strings, scope: PreferenceScope, kind: DeviceKind):
   return kind === 'phone' ? t.scopeThisPhone : kind === 'tablet' ? t.scopeThisTablet : t.scopeThisDevice
 }
 
+/** The scope's name in the three-across Apply to control, where the full names are cut off on a phone. */
+export function scopeSegmentText(t: Strings, scope: PreferenceScope, kind: DeviceKind): string {
+  if (scope === 'all') return t.scopeAllShort
+  if (scope === 'mobile') return t.scopeMobileShort
+  return scopeText(t, scope, kind)
+}
+
 export function sourceText(t: Strings, source: PreferenceSource, kind: DeviceKind): string {
   if (source === 'all') return t.scopeUsingAll
   if (source === 'mobile') return t.scopeUsingMobile

@@ -7,7 +7,7 @@ import { sameRowChat } from '../src/runtime/rowRedraw.ts'
 import { shareRows } from '../src/runtime/shareRows.ts'
 
 // Sending from the phone, as the thread screen draws it: the message on its way, the thread turning busy, the host's
-// copy arriving with the turn's "Working for" row, and that row's clock ticking. Each step counts the rows on screen
+// copy arriving with the turn's counting row, and that row's clock ticking. Each step counts the rows on screen
 // the list would draw again.
 
 const tool = (id, at, isError = false) => [
@@ -67,12 +67,12 @@ test('sending, the thread turning busy and the host copy arriving redraw no row 
   const echoed = [...history, { kind: 'user', text: 'next', at: 30_000 }]
   const started = frame(chat('running', echoed), false, busy)
   assert.equal(redrawn(busy, started), 0)
-  // Only the message and its "Working for" row are new, in that order at the end.
+  // Only the message and its counting row are new, in that order at the end.
   assert.deepEqual(
     started.rows.slice(idle.rows.length).map((row) => [row.kind, row.running?.text]),
     [
       ['user', undefined],
-      ['summary', 'Working for {0}'],
+      ['summary', 'On it · {0}'],
     ],
   )
   assert.deepEqual(started.rows.slice(0, idle.rows.length), idle.rows)
@@ -85,13 +85,13 @@ test('the host copy of a sent message takes the row it was drawn in, so it keeps
   assert.deepEqual([...arrived], [[echoed.at(-1).id, 'out-1']])
 })
 
-test('the clock of the "Working for" row is not in the rows, so its ticks redraw none of them', () => {
+test('the clock of the counting row is not in the rows, so its ticks redraw none of them', () => {
   const events = [...history, { kind: 'user', text: 'next', at: 30_000 }, ...tool('c', 31_000)]
   const first = frame(chat('running', events), false)
   const later = frame(chat('running', events), false, first)
   assert.equal(later.rows, first.rows)
   const counting = first.rows.find((row) => row.kind === 'summary' && row.running)
-  assert.deepEqual(counting.running, { since: 30_000, text: 'Working for {0}' })
+  assert.deepEqual(counting.running, { since: 30_000, text: 'On it · {0}' })
 })
 
 test('a turn starting or ending redraws only the rows whose tools offer Move to background', () => {

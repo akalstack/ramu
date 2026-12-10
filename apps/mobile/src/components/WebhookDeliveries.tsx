@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import type { Routine, WebhookDelivery } from '@ramu/shared/types'
 import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
-import { Divider, SectionLabel, T, tap } from './ui'
+import { Button, Divider, SectionLabel, T, tap } from './ui'
 
 const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'text2' | 'text2' | 'bad' | 'ok' }> = {
   started: { label: 'Started', tone: 'ok' },
@@ -21,7 +21,7 @@ const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'text2'
 
 /**
  * What reached a webhook routine and what came of each request, as the desktop's Requests shows it: one that started
- * no run can be replayed from here. The address and secret stay on the desktop, where full-access devices manage them.
+ * no run can be replayed from here. `WebhookSetup` above it holds the address and secret.
  */
 export function WebhookDeliveries({ computer, routine }: { computer: string; routine: Routine }) {
   const store = useStore()
@@ -55,16 +55,13 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
       <SectionLabel
         right={
           online && !viewer ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              kind="link"
+              size="sm"
+              title={say('Send test')}
               disabled={busy}
-              hitSlop={8}
               onPress={() => send(() => store.invoke(computer, 'routines.sendTest', routine.id))}
-            >
-              <T size={font.caption} weight="600" tone={busy ? 'text2' : 'accent'}>
-                {say('Send test')}
-              </T>
-            </Pressable>
+            />
           ) : null
         }
       >
@@ -98,17 +95,14 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
                 </T>
               </View>
               {!delivery.runId && online && !viewer ? (
-                <Pressable
-                  accessibilityRole="button"
+                <Button
+                  kind="link"
+                  size="sm"
+                  title={say('Replay')}
                   accessibilityHint={say('Start a run from this request anyway')}
                   disabled={busy}
-                  hitSlop={8}
                   onPress={() => send(() => store.invoke(computer, 'routines.replay', routine.id, delivery.id))}
-                >
-                  <T size={font.caption} weight="600" tone={busy ? 'text2' : 'accent'}>
-                    {say('Replay')}
-                  </T>
-                </Pressable>
+                />
               ) : null}
             </View>
           </View>

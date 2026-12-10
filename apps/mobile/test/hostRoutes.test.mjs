@@ -6,11 +6,10 @@ import {
   verifyHost,
   developmentHostRoute,
   chooseHostRoute,
-  automaticRoutes,
-  plainAllowed,
   networkIdentityKey,
 } from '../src/runtime/hostRoutes.ts'
 import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
+import { plainAllowed } from '@ramu/shared/networkLabel'
 const lan = 'http://192.168.1.3:7788'
 const vpn = 'http://100.99.224.30:7788'
 const verified = { state: 'verified', hostId: 'paired', routes: [vpn] }
@@ -230,7 +229,7 @@ test('offline recovery follows the Automatic order: a local route that answers w
   const result = await chooseHostRoute({
     address: lan,
     routes: [vpn, other],
-    allowPlain: true,
+    plain: true,
     signal: new AbortController().signal,
     verify: async (address) => (address === lan ? { state: 'unreachable' } : verified),
     usable: async () => true,
@@ -248,7 +247,7 @@ test('leaving the network falls back to a VPN before Ramu Link, waiting for the 
   const pending = chooseHostRoute({
     address: lan,
     routes: [link, vpn],
-    allowPlain: true,
+    plain: true,
     signal: new AbortController().signal,
     verify: async (address) => {
       if (address === lan) return { state: 'unreachable' }
@@ -271,7 +270,7 @@ test('outside, with only Ramu Link answering, the phone moves to Ramu Link', asy
   const result = await chooseHostRoute({
     address: lan,
     routes: [vpn, link],
-    allowPlain: true,
+    plain: true,
     signal: new AbortController().signal,
     verify: async (address) => (address === link ? verified : { state: 'unreachable' }),
     usable: async () => true,
@@ -279,26 +278,24 @@ test('outside, with only Ramu Link answering, the phone moves to Ramu Link', asy
   assert.equal(result.address, link)
 })
 
-test('from Ramu Link, the verified local network is allowed unless explicitly disabled', async () => {
+test('from Ramu Link, the local network is tried only for a host paired over plain http', async () => {
   const link = 'https://mac.link.ramu.app'
-  const seen = []
-  await chooseHostRoute({
-    address: link,
-    routes: [lan, vpn],
-    signal: new AbortController().signal,
-    verify: async (address) => {
-      seen.push(address)
-      return { state: 'unreachable' }
-    },
-  })
-  assert.deepEqual(seen.sort(), [link, lan, vpn].sort())
-  assert.equal(plainAllowed({ address: link }), true)
-  assert.equal(plainAllowed({ address: link, plainLan: false }), false)
-  assert.equal(plainAllowed({ address: link, plainLan: true }), true)
-  // Already reaching the host on the local network counts as allowing it.
-  assert.equal(plainAllowed({ address: lan }), true)
-  assert.deepEqual(automaticRoutes([lan, vpn, link], false), [vpn, link])
-  assert.deepEqual(automaticRoutes([lan, 'http://example.com:7788', vpn, link], true), [lan, vpn, link])
+  const tried = async (plain) => {
+    const seen = []
+    await chooseHostRoute({
+      address: link,
+      routes: [lan, 'http://example.com:7788', vpn],
+      plain,
+      signal: new AbortController().signal,
+      verify: async (address) => {
+        seen.push(address)
+        return { state: 'unreachable' }
+      },
+    })
+    return seen.sort()
+  }
+  assert.deepEqual(await tried(true), [link, lan, vpn].sort())
+  assert.deepEqual(await tried(false), [link, vpn].sort())
 })
 
 test('a reachable identity endpoint that cannot carry the app teaches the VPN fallback', async () => {
@@ -318,7 +315,7 @@ test('an unresponsive VPN cannot hold offline recovery forever when another LAN 
   const pending = chooseHostRoute({
     address: lan,
     routes: [vpn, other],
-    allowPlain: true,
+    plain: true,
     signal: new AbortController().signal,
     verify: async (address) =>
       address === lan ? { state: 'unreachable' } : address === vpn ? new Promise(() => {}) : verified,
@@ -357,14 +354,14 @@ test('only the saved address can say the pairing is gone, and a proven route sti
   assert.equal(moved.address, vpn)
 })
 
-test('an explicit encrypted-only preference keeps Automatic off LAN; enabling LAN lets it reach home', async () => {
+test('a host paired over https or a VPN never falls back to plain LAN; one paired over plain http reaches home', async () => {
   const link = 'https://ramu-abc.akalstack.com'
   const tried = []
-  const choose = (plainLan) =>
+  const choose = (pairedPlain) =>
     chooseHostRoute({
       address: link,
       routes: [lan, vpn],
-      allowPlain: plainAllowed({ address: link, plainLan }),
+      plain: plainAllowed(link, pairedPlain),
       signal: new AbortController().signal,
       verify: async (address) => {
         tried.push(address)
@@ -372,6 +369,8 @@ test('an explicit encrypted-only preference keeps Automatic off LAN; enabling LA
       },
     })
   assert.equal((await choose(false)).address, vpn)
+  // Saved before pairing recorded it and on Ramu Link now: kept to encrypted routes too.
+  assert.equal((await choose(undefined)).address, vpn)
   assert.ok(!tried.includes(lan))
   assert.equal((await choose(true)).address, lan)
 })

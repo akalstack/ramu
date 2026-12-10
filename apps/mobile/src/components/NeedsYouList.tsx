@@ -39,6 +39,7 @@ import { ContinueActions, useLost } from './ContinueFromCheckpoint'
 import { HeldActions } from './HeldThreads'
 import { Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
+import { DoneForYou } from './DoneForYou'
 import { LearnedRules, QuietActions, quietWhy } from './GoneQuiet'
 import { LaterChoices, LaterList } from './NeedsYouLater'
 import { ListRow } from './ListRow'
@@ -61,7 +62,7 @@ const QUIET_MARKS = { 'pull-request': GitPullRequest, mail: Mail, thread: Messag
  * Needs you, as on the desktop, as a triage inbox. **Waiting** lists what waits on the person in four groups:
  * **Decide** (questions, approvals and sign-ins, threads held by cleanup, stopped goals and low memory, reminders),
  * **Failed** (failures, threads stuck on an offline host, live apps down), **Ready for review** (pull requests, what
- * pinned pages raised) and **Gone quiet**. Rows are plain; tapping one opens a sheet with its steps and **Later**. Its
+ * pinned pages raised) and **Gone quiet**, then **Done for you** with Undo. Rows are plain; tapping one opens a sheet with its steps and **Later**. Its
  * count is the tab bar's badge. **Later** lists
  * what was put away, with **Bring back**; **Learned** holds learning reviews and learned rules with Undo. As a pane
  * (`pane`) it sits beside a thread opened from it on a wide window.
@@ -165,6 +166,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
           </View>
         </Section>
       ) : null}
+      <DoneForYou host={host} />
     </>
   )
   const later = laterCount ? (

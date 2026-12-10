@@ -2,7 +2,7 @@ import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pul
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, TextInput, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import {
   CircleAlert,
   GitMerge,
@@ -31,7 +31,7 @@ import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChan
 import { useOpenThread } from './paneContext'
 import { quietWhy } from './GoneQuiet'
 import type { GoneQuietItem } from '@ramu/shared/goneQuiet'
-import { Button, T } from './ui'
+import { Button, T, TextField } from './ui'
 import { showError } from '../runtime/toast'
 
 const MARK: Record<BriefMark, typeof CircleAlert> = {
@@ -49,7 +49,7 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
 /**
- * What a thread's Needs you row says and the steps it offers, for the home chat's rows and for Needs you's sheet. `acted`
+ * What a thread's Needs you row says and the steps it offers, for Needs you's rows and the sheet a row opens. `acted`
  * runs once a step starts, so a sheet can close as the row leaves.
  */
 export function useBriefRow(row: BriefRow, acted?: () => void) {
@@ -202,7 +202,13 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} />
   ) : request?.choices ? (
     <>
-      {request.open ? <ActionPlaceButton place={request.open} /> : null}
+      {request.open ? (
+        <ActionPlaceButton
+          place={request.open}
+          onLeave={acted}
+          openThread={chat ? (viewer, tabId) => openThread(chat.id, { viewer, tabId }) : undefined}
+        />
+      ) : null}
       {request.choices.options.map((option) => (
         <Button
           key={option}
@@ -255,30 +261,18 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
  */
 function GoalReply({ disabled, send }: { disabled: boolean; send: (text: string) => void }) {
   const say = useSay()
-  const { c } = useTheme()
   const [text, setText] = useState('')
   const message = text.trim()
   return (
     <View style={{ gap: space.s }}>
-      <TextInput
+      <TextField
         value={text}
         onChangeText={setText}
         multiline
         maxLength={100_000}
-        editable={!disabled}
+        disabled={disabled}
         placeholder={say('Reply to continue the goal')}
         accessibilityLabel={say('Reply to continue the goal')}
-        placeholderTextColor={c.text3}
-        style={{
-          color: c.text,
-          fontSize: font.body,
-          backgroundColor: c.raised2,
-          borderRadius: radius.m,
-          paddingHorizontal: space.l,
-          paddingVertical: space.m,
-          minHeight: 96,
-          textAlignVertical: 'top',
-        }}
       />
       <Button title={say('Send')} disabled={disabled || !message} onPress={() => send(message)} />
     </View>
@@ -370,11 +364,12 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
       {plain && shown?.why ? <T tone="text2">{shown.why}</T> : null}
       {request?.kind === 'approval' && plain && !viewOnly ? (
         <View style={{ gap: space.s }}>
-          <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} style={{ minHeight: 50 }} />
+          <Button size="lg" title={say('Allow once')} disabled={off} onPress={() => allow('once')} />
           <View style={{ flexDirection: 'row', gap: space.s }}>
             {permission?.inThread ? (
               <Button
                 kind="secondary"
+                size="lg"
                 title={say(
                   permission.productionDeploy ? 'Allow production deploys in this thread' : 'Always in this thread',
                 )}
@@ -383,7 +378,14 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
                 style={{ flex: 1 }}
               />
             ) : null}
-            <Button kind="danger" title={say('Deny')} disabled={off} onPress={deny} style={{ flex: 1 }} />
+            <Button
+              kind="destructive"
+              size="lg"
+              title={say('Deny')}
+              disabled={off}
+              onPress={deny}
+              style={{ flex: 1 }}
+            />
           </View>
         </View>
       ) : request && chat ? (
@@ -394,15 +396,19 @@ export function BriefRowSheet({ row, quiet, acted }: { row: BriefRow; quiet?: Go
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
       ) : null}
       {chat ? (
-        <Pressable accessibilityRole="button" hitSlop={8} onPress={open} style={{ alignSelf: 'center' }}>
-          <T size={font.control} tone="text2">
-            {request?.kind === 'approval'
+        <Button
+          kind="ghost"
+          size="sm"
+          title={
+            request?.kind === 'approval'
               ? say('Open thread to reply instead')
               : row.kind === 'pull-request'
                 ? say('Open the review')
-                : say('Open thread')}
-          </T>
-        </Pressable>
+                : say('Open thread')
+          }
+          onPress={open}
+          style={{ alignSelf: 'center' }}
+        />
       ) : null}
     </View>
   )

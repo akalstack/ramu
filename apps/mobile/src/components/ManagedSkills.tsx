@@ -2,7 +2,7 @@ import { Spinner } from './Spinner'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { AgentModel, ManagedSkill, ReasoningEffort, SkillHelper } from '@ramu/shared/types'
-import { SKILL_ACTION_LABELS, skillActions, type SkillAction } from '@ramu/shared/skillControls'
+import { SKILL_ACTION_LABELS, learnedByRamu, skillActions, type SkillAction } from '@ramu/shared/skillControls'
 import { findModelByHandle, modelHandle } from '@ramu/shared/chat/modelChoice'
 import { skillHelperEfforts, skillHelperLabel } from '@ramu/shared/chat/skillHelper'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
@@ -14,9 +14,15 @@ import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { ago, useSay } from '../i18n'
 import { showError } from '../runtime/toast'
+import { Plus } from '../icons'
+import type { SkillDraft } from '../runtime/customize'
 import { RowLabel } from './SettingRows'
 import { Button, Card, Chip, Divider, Row, SectionLabel, Sheet, T, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { useChatApps, WhereItWorks } from './WhereItWorks'
+import { CHAT_APPS_PLACE } from '@ramu/shared/chatAppTools'
+import { SkillDirectory } from './SkillDirectory'
+import { SkillEditor } from './SkillEditor'
 
 /** Models a skill's picker lists before a search narrows them. */
 const MODEL_ROWS = 100
@@ -48,9 +54,14 @@ export function nextHelper(
   return { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(readOnly ? { readOnly } : {}) }
 }
 
+/** A skill that came with a built-in connector: it updates, turns off and is removed with the connector. */
+const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
+
 /**
- * The skills Ramu manages on a host, as the desktop's Managed skills lists them: pin one so learning never rewrites it,
- * turn it off or archive it, bring it back, and restore an earlier revision when a learned change made it worse.
+ * Customize → Skills on the phone, as on the desktop: the skills you wrote (write and edit them here), the ones
+ * installed from skills.sh or a repository (edit a copy, remove), and the ones Ramu learned (pin one so learning never
+ * rewrites it, turn it off or archive it, and restore an earlier revision), then the skills.sh directory to install
+ * more from.
  */
 export function ManagedSkills({ hostId, locked }: { hostId: string; locked: boolean }) {
   const store = useStore()
@@ -68,6 +79,8 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
   // One level down in a skill's sheet: its helper's model or effort list.
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [query, setQuery] = useState('')
+  const [draft, setDraft] = useState<SkillDraft | null>(null)
+  const chatApps = useChatApps(hostId)
   const catalog = store.catalogs[hostId]
   const models = useMemo(
     () => (catalog ?? []).flatMap((entry) => entry.models).filter((model) => !model.isLegacy),
@@ -81,8 +94,14 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store.invoke is stable; reloads when the host or its connection changes
   }, [hostId])
   useEffect(() => {
-    if (online && !viewer) load()
-  }, [online, viewer, load])
+    if (!online || viewer) return
+    load()
+    // Learning, another device or an agent's skill tools change the library while this is open.
+    return store.subscribe(hostId, (...[channel]) => {
+      if (channel === 'memory:changed') load()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- store.subscribe is stable; resubscribes per host and connection
+  }, [hostId, online, viewer, load])
   if (!online || viewer) return null
   const run = (work: () => Promise<unknown>) => {
     if (busy || !writable) return
@@ -129,14 +148,104 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
         },
       ],
     )
-  const shown = (skills ?? [])
-    .filter((skill) => (skill.status === 'archived') === archived)
-    .sort((a, b) => a.name.localeCompare(b.name))
+  const remove = (skill: ManagedSkill) =>
+    Alert.alert(say('Remove {name}?', { name: skill.name }), say('Agents stop using it in new turns.'), [
+      { text: say('Cancel'), style: 'cancel' },
+      {
+        text: say('Remove'),
+        style: 'destructive',
+        onPress: () =>
+          run(async () => {
+            await store.invoke(hostId, 'skills.remove', skill.id)
+            setOpen(null)
+          }),
+      },
+    ])
+  // An installed skill is never edited in place: the copy is the person's own, and opens in the editor.
+  const editCopy = (skill: ManagedSkill) =>
+    run(async () => {
+      const copy = await store.invoke(hostId, 'skills.fork', skill.id)
+      setOpen(null)
+      setDraft({
+        id: copy.id,
+        revision: copy.revision,
+        name: copy.name,
+        description: copy.description,
+        content: copy.content,
+      })
+    })
+  const byName = (a: ManagedSkill, b: ManagedSkill) => a.name.localeCompare(b.name)
+  const all = skills ?? []
+  const own = all.filter((skill) => !skill.installation && !learnedByRamu(skill)).sort(byName)
+  const installed = all.filter((skill) => skill.installation).sort(byName)
+  const shown = all.filter((skill) => learnedByRamu(skill) && (skill.status === 'archived') === archived).sort(byName)
+  const list = (entries: ManagedSkill[]) =>
+    entries.slice(0, 100).map((skill, index) => (
+      <View key={skill.id}>
+        {index ? <Divider inset={space.l} /> : null}
+        <Row
+          accessibilityRole="button"
+          style={{ paddingVertical: space.m }}
+          onPress={() => {
+            setHistory(null)
+            setOpen(skill.id)
+          }}
+        >
+          <RowLabel
+            title={skill.name}
+            description={skill.description ?? ''}
+            help={[
+              skill.status === 'disabled' ? say('Off') : skill.status === 'archived' ? say('Archived') : null,
+              skill.pinned && learnedByRamu(skill) ? say('Pinned') : null,
+              skill.installation && !fromConnector(skill) ? skill.installation.source : null,
+              fromConnector(skill) ? say('From {0}', { 0: skill.installation!.source.slice(7) }) : null,
+              helperSummary(skill, models, say) || null,
+              skill.lastUsedAt
+                ? say('Used {0} times, last {1}', { 0: skill.useCount, 1: ago(skill.lastUsedAt) })
+                : say('Not used yet'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        </Row>
+      </View>
+    ))
   const current = skills?.find((skill) => skill.id === open) ?? null
   const helperModel = current?.model ? findModelByHandle(models, current.model) : undefined
   const revisions = current && history?.id === current.id ? history.revisions : null
+  const learned = current ? learnedByRamu(current) : false
   return (
     <>
+      <SectionLabel
+        right={
+          writable ? (
+            <Button
+              kind="secondary"
+              size="sm"
+              icon={Plus}
+              title={say('Write a skill')}
+              onPress={() => setDraft({ name: '', description: '', content: '' })}
+            />
+          ) : null
+        }
+      >
+        {say('Your skills')}
+      </SectionLabel>
+      <Card style={{ marginHorizontal: space.l }}>
+        {skills === null ? <Spinner style={{ padding: space.m }} /> : null}
+        {skills && !own.length ? (
+          <Row style={{ paddingVertical: space.m }}>
+            <RowLabel title={say('None written yet')} help={say('Learning never changes the skills you write.')} />
+          </Row>
+        ) : null}
+        {list(own)}
+      </Card>
+      {installed.length ? (
+        <>
+          <SectionLabel>{say('Installed')}</SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>{list(installed)}</Card>
+        </>
+      ) : null}
       <SectionLabel
         right={
           <Chip
@@ -147,7 +256,7 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
           />
         }
       >
-        {say('Managed skills')}
+        {say('Learned by Ramu')}
       </SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {skills === null ? <Spinner style={{ padding: space.m }} /> : null}
@@ -159,35 +268,18 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
             />
           </Row>
         ) : null}
-        {shown.slice(0, 100).map((skill, index) => (
-          <View key={skill.id}>
-            {index ? <Divider inset={space.l} /> : null}
-            <Row
-              accessibilityRole="button"
-              style={{ paddingVertical: space.m }}
-              onPress={() => {
-                setHistory(null)
-                setOpen(skill.id)
-              }}
-            >
-              <RowLabel
-                title={skill.name}
-                description={skill.description ?? ''}
-                help={[
-                  skill.status === 'disabled' ? say('Off') : null,
-                  skill.pinned ? say('Pinned') : null,
-                  helperSummary(skill, models, say) || null,
-                  skill.lastUsedAt
-                    ? say('Used {0} times, last {1}', { 0: skill.useCount, 1: ago(skill.lastUsedAt) })
-                    : say('Not used yet'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            </Row>
-          </View>
-        ))}
+        {list(shown)}
       </Card>
+      {skills ? <SkillDirectory hostId={hostId} have={all} writable={writable} onInstalled={load} /> : null}
+      <SkillEditor
+        hostId={hostId}
+        draft={draft}
+        onClose={() => setDraft(null)}
+        onSaved={() => {
+          setDraft(null)
+          load()
+        }}
+      />
       <Sheet
         open={!!current}
         onClose={() => {
@@ -256,6 +348,37 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
           </SheetGroup>
         ) : current ? (
           <>
+            {fromConnector(current) ? null : (
+              <WhereItWorks
+                place={current.channels ? CHAT_APPS_PLACE : (current.projectId ?? '')}
+                chosen={current.channels ?? []}
+                chatApps={chatApps}
+                disabled={!writable || busy}
+                onPlace={(next) =>
+                  run(async () => {
+                    if (next === CHAT_APPS_PLACE)
+                      return store.invoke(
+                        hostId,
+                        'skills.setChannels',
+                        current.id,
+                        chatApps.map((app) => app.id),
+                      )
+                    if (current.channels) await store.invoke(hostId, 'skills.setChannels', current.id, null)
+                    if (current.projectId) await store.invoke(hostId, 'skills.move', current.id, null)
+                  })
+                }
+                onChatApp={(id, on) =>
+                  run(() =>
+                    store.invoke(
+                      hostId,
+                      'skills.setChannels',
+                      current.id,
+                      on ? [...(current.channels ?? []), id] : (current.channels ?? []).filter((entry) => entry !== id),
+                    ),
+                  )
+                }
+              />
+            )}
             <SheetGroup
               title={say('As a helper')}
               footer={say('Writing @ and this skill’s name runs it as a helper. Inherit follows the thread that asks.')}
@@ -287,17 +410,69 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
                 onPress={() => setHelper(current, { readOnly: !current.readOnly })}
               />
             </SheetGroup>
-            <SheetGroup footer={writable ? undefined : say('Changing skills needs the Change settings permission.')}>
-              {skillActions(current).map((action) => (
+            <SheetGroup
+              footer={
+                !writable
+                  ? say('Changing skills needs the Change settings permission.')
+                  : fromConnector(current)
+                    ? say('Comes with the {0} connector: it updates, turns off and is removed with it.', {
+                        0: current.installation!.source.slice(7),
+                      })
+                    : undefined
+              }
+            >
+              {!learned && !current.installation ? (
                 <SheetOption
-                  key={action}
-                  title={say(SKILL_ACTION_LABELS[action])}
-                  danger={action === 'archive'}
+                  title={say('Edit')}
                   disabled={!writable || busy}
-                  onPress={() => control(current, action)}
+                  onPress={() => {
+                    setOpen(null)
+                    setDraft({
+                      id: current.id,
+                      revision: current.revision,
+                      name: current.name,
+                      description: current.description,
+                      content: current.content,
+                    })
+                  }}
                 />
-              ))}
-              <SheetOption title={say('History')} disabled={busy} onPress={() => readHistory(current)} />
+              ) : null}
+              {current.installation && !fromConnector(current) ? (
+                <SheetOption
+                  title={say('Edit a copy')}
+                  help={say('The copy is yours to change; this one keeps updating from its source.')}
+                  disabled={!writable || busy}
+                  onPress={() => editCopy(current)}
+                />
+              ) : null}
+              {learned ? (
+                skillActions(current).map((action) => (
+                  <SheetOption
+                    key={action}
+                    title={say(SKILL_ACTION_LABELS[action])}
+                    danger={action === 'archive'}
+                    disabled={!writable || busy}
+                    onPress={() => control(current, action)}
+                  />
+                ))
+              ) : fromConnector(current) ? null : (
+                <SheetOption
+                  title={current.status === 'active' ? say('Turn off') : say('Turn on')}
+                  disabled={!writable || busy}
+                  onPress={() => control(current, current.status === 'active' ? 'disable' : 'restore')}
+                />
+              )}
+              {current.installation ? null : (
+                <SheetOption title={say('History')} disabled={busy} onPress={() => readHistory(current)} />
+              )}
+              {learned || fromConnector(current) ? null : (
+                <SheetOption
+                  title={say('Remove')}
+                  danger
+                  disabled={!writable || busy}
+                  onPress={() => remove(current)}
+                />
+              )}
             </SheetGroup>
             {revisions ? (
               <>

@@ -72,9 +72,11 @@ export function BrowserNotice({ chat, tabs, onOpen }: { chat: Chat; tabs: Browse
   return (
     <ActivityPill
       icon={Globe}
-      label={ready ? say('Browser: page ready for you') : agent ? say('Using browser') : say('Browser')}
-      accessibilityLabel={`${say('Open browser')}, ${tab.title || tab.url}`}
-      tone={!online ? 'off' : agent || ready ? 'attention' : 'quiet'}
+      label={say('Browser')}
+      count={tabs.length}
+      state={!online ? undefined : ready ? 'needs-you' : agent ? 'live' : undefined}
+      accessibilityLabel={`${ready ? say('Browser: page ready for you') : say('Open browser')}, ${tab.title || tab.url}`}
+      tone={!online ? 'off' : 'quiet'}
       emphasis={agent || ready}
       onPress={onOpen}
     />

@@ -20,6 +20,8 @@ export function ActivityRow({
 }: {
   icon: Icon
   title: string
+  /** 2 for text the person reads whole, such as a follow-up's note; a phone has no tooltip to show the rest. */
+  titleLines?: 1 | 2
   detail?: string | null
   tone?: 'quiet' | 'attention' | 'off'
   onPress?(): void
@@ -48,6 +50,56 @@ export function ActivityRow({
           </T>
         ) : null}
       </View>
+      {onPress ? <ChevronRight size={16} color={c.text2} /> : null}
+    </Row>
+  )
+}
+
+/**
+ * One item in a tray sheet (commands, servers, follow-ups), drawn as the desktop's tray card rows: the status glyph or
+ * icon in the lead, the name on one line in the UI font, its state or command line quietly under it, and its actions
+ * (Stop, Cancel) always in view at the row's end, since a phone has no hover to reveal them. A press on the row opens
+ * the item, which a chevron says.
+ */
+export function ActivityItem({
+  lead,
+  title,
+  titleLines = 1,
+  detail,
+  detailTone = 'text2',
+  actions,
+  onPress,
+  accessibilityLabel,
+}: {
+  lead: React.ReactNode
+  title: string
+  /** 2 for text the person reads whole, such as a follow-up's note; a phone has no tooltip to show the rest. */
+  titleLines?: 1 | 2
+  detail?: string | null
+  detailTone?: 'text2' | 'need' | 'bad'
+  actions?: React.ReactNode
+  onPress?(): void
+  accessibilityLabel?: string
+}) {
+  const { c } = useTheme()
+  return (
+    <Row
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel ?? (detail ? `${title}, ${detail}` : title)}
+      style={{ gap: space.m, paddingRight: space.s }}
+    >
+      <View style={{ width: 18, alignItems: 'center' }}>{lead}</View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T weight="500" numberOfLines={titleLines}>
+          {title}
+        </T>
+        {detail ? (
+          <T size={font.caption} tone={detailTone} numberOfLines={1}>
+            {detail}
+          </T>
+        ) : null}
+      </View>
+      {actions}
       {onPress ? <ChevronRight size={16} color={c.text2} /> : null}
     </Row>
   )
@@ -179,7 +231,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
       {running ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           <Button
-            kind="danger"
+            kind="destructive"
             icon={Square}
             title={t('Stop')}
             onPress={() => {

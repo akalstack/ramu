@@ -71,9 +71,11 @@ function draw({ computers, chats = [], snapshots = {}, servers = {}, open = fals
             radius: {},
             space: { xs: 4, s: 8, m: 12, l: 16 },
             font: {},
+            control: { height: { sm: 32 } },
           }
         if (id === '../i18n') return { useSay: () => fill }
-        if (id === './ui') return { IconButton: 'IconButton', Segmented: 'Segmented', T: 'T', tap() {} }
+        if (id === './ui')
+          return { Button: 'Button', IconButton: 'IconButton', Segmented: 'Segmented', T: 'T', tap() {} }
         if (id === './paneContext') return { useOpenThread: () => (chatId) => calls.push(['open', chatId]) }
         return new Proxy({}, { get: (_, key) => key })
       },
@@ -135,11 +137,12 @@ test('one host: its name as other screens show it, the bars, a compact idle acti
   assert.ok(!texts.some((text) => text === 'STUDIO'))
   assert.ok(texts.includes('Ramu total'))
   assert.ok(texts.includes('Running in threads · 2'))
-  assert.ok(texts.includes('Stop 1 idle agents · 300 MB'))
+  const titles = flat.filter((node) => node.type === 'Button').map((node) => node.props.title)
+  assert.ok(titles.includes('Stop 1 idle agents · 300 MB'))
   assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Memory 8.0 GB of 16 GB')))
   assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('CPU 38% of 8 cores')))
-  // No full-width buttons: each thread is one tappable row and one small Stop.
-  assert.equal(flat.filter((node) => node.type === 'Button').length, 0)
+  // No full-width buttons: each thread is one tappable row and one small Stop; Stop idle agents is a small link.
+  assert.ok(flat.filter((node) => node.type === 'Button').every((node) => node.props.size === 'sm'))
   const stops = flat.filter((node) => node.type === 'IconButton').map((node) => node.props.label)
   assert.deepEqual(stops, ['Stop everything Fix login left running', 'Stop everything Tidy styles left running'])
   const rows = flat.filter((node) => node.type === 'Pressable' && node.props.accessibilityState?.expanded === false)
@@ -166,7 +169,7 @@ test('Stop confirms before stopping a working or idle thread, and Stop idle agen
   alerts[1][2].find((button) => button.style === 'destructive').onPress()
   const stopIdle = flat.find(
     (node) =>
-      node.type === 'Pressable' &&
+      node.type === 'Button' &&
       node.props?.accessibilityHint?.includes('Each starts again with its thread’s next message'),
   )
   stopIdle.props.onPress()
@@ -223,7 +226,11 @@ test('an opened thread lists what it runs, confirms before stopping a server or 
   assert.equal(alerts.length, 2)
   assert.equal(alerts[1][0], 'Stop build daemons?')
   alerts[1][2].find((button) => button.style === 'destructive').onPress()
-  const open = flat.filter((node) => node.props?.accessibilityLabel === 'Open thread')
+  const open = flat.filter(
+    (node) =>
+      node.props?.accessibilityLabel === 'Open thread' ||
+      (node.type === 'Button' && node.props.title === 'Open thread'),
+  )
   assert.equal(open.length, 2)
   open[1].props.onPress()
   await new Promise((resolve) => setImmediate(resolve))
@@ -252,16 +259,26 @@ test('Room for agents shows slots in use, who is waiting and why, and Start now 
   }
   const { flat, texts } = draw({ computers: [host], chats, snapshots: { h1: withRoom }, calls })
   assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Room for agents 3.5 of 4, 1 waiting')))
-  assert.ok(texts.includes('limit set by the host’s memory, cores and load'))
+  assert.ok(texts.includes('The host sets this limit from its memory, cores and load.'))
   assert.ok(texts.includes('Write docs'))
   assert.ok(texts.includes('The host is low on memory'))
   const startNow = flat.find(
-    (node) => node.type === 'Pressable' && node.props?.accessibilityLabel === 'Start now, Write docs',
+    (node) => node.type === 'Button' && node.props?.accessibilityLabel === 'Start now, Write docs',
   )
   assert.ok(startNow)
   startNow.props.onPress()
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(calls, [['h1', 'threads.startNow', 't-wait']])
+})
+
+test('a limit the person chose reads as its own sentence under Room for agents', () => {
+  const chosen = {
+    ...snapshot,
+    room: { used: 0, limit: 4, automatic: false, agents: 0, devices: 0, heavyCommands: 0, servers: 0, waiting: [] },
+  }
+  const { texts } = draw({ computers: [host], chats, snapshots: { h1: chosen } })
+  assert.ok(texts.includes('You chose this limit.'))
+  assert.ok(!texts.some((text) => /^limit /.test(text)))
 })
 
 test('several hosts switch with the segmented control, by short name and thread count', () => {

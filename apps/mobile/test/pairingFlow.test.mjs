@@ -61,7 +61,6 @@ function harness(os, options = {}) {
       useRouter: () => ({ canDismiss: () => false, replace: (path) => navigation.push(path) }),
     },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, () => {}] },
-    '../runtime/transport': { needsHttpConsent: (address) => address.startsWith('http:') },
     '@ramu/contracts': { normalizePairCode, pairAtFirstReachable, parsePairInput },
     'expo-clipboard': { getStringAsync: async () => options.clipboard ?? '' },
     '../runtime/pairingModel': pairing,
@@ -90,7 +89,7 @@ function harness(os, options = {}) {
     '../components/ui': {
       T: 'T',
       Card: 'Card',
-      Toggle: 'Toggle',
+      TextField: 'TextField',
       Notice: ({ title, children, actions }) =>
         jsxs('Notice', { children: [title ? jsx('T', { children: title }) : null, jsx('T', { children }), actions] }),
       tap() {},
@@ -114,7 +113,7 @@ function harness(os, options = {}) {
   const code = ts.transpileModule(readFileSync(new URL('../src/app/pair.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText
-  runInNewContext(code, { exports: module.exports, require: (id) => mocks[id] ?? components })
+  runInNewContext(code, { exports: module.exports, require: (id) => mocks[id] ?? components, AbortController })
   return {
     render: () => {
       cursor = 0
@@ -155,14 +154,14 @@ for (const os of ['ios', 'android']) {
     })
     camera.props.onBarcodeScanned({ data })
     camera.props.onBarcodeScanned({ data })
-    assert.deepEqual(h.calls, [['Studio', 'https://studio.local:7788', 'ABCDE-FGHJK', false]])
+    assert.deepEqual(h.calls, [['Studio', 'https://studio.local:7788', 'ABCDE-FGHJK']])
     tree = h.render()
     assert.equal(find(tree, 'CameraView'), undefined)
     assert.ok(
       find(tree, 'T', (props) => props.children === 'pairPairingWith'),
       'shows which computer it is pairing with',
     )
-    assert.equal(find(tree, 'TextInput'), undefined, 'no detour through the form')
+    assert.equal(find(tree, 'TextField'), undefined, 'no detour through the form')
     h.finish()
     await new Promise((resolve) => setTimeout(resolve, 0))
     assert.deepEqual(h.toasts, ['pairedWith'])
@@ -217,16 +216,14 @@ for (const os of ['ios', 'android']) {
     assert.ok(find(tree, 'GlassButton', (props) => props.title === 'pairScanAgain'))
     assert.deepEqual(h.navigation, [])
   })
-  test(`${os}: editing a scanned address clears HTTP consent and failed scans can be retried`, () => {
+  test(`${os}: a code for a plain HTTP local address pairs at once with nothing to allow, after a failed scan`, () => {
     const h = harness(os)
     let tree = h.render()
-    const qr = () =>
-      find(
-        tree,
-        'Pressable',
-        (props) => props.accessibilityRole === 'tab' && props.children.props.children === 'pairScanQr',
-      ).props.onPress()
-    qr()
+    find(
+      tree,
+      'Pressable',
+      (props) => props.accessibilityRole === 'tab' && props.children.props.children === 'pairScanQr',
+    ).props.onPress()
     tree = h.render()
     find(tree, 'CameraView').props.onBarcodeScanned({ data: 'invalid QR' })
     tree = h.render()
@@ -237,17 +234,32 @@ for (const os of ['ios', 'android']) {
     find(tree, 'CameraView').props.onBarcodeScanned({
       data: encodePairWebLink({ url: 'http://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: Date.now() + 60000 }),
     })
+    assert.deepEqual(h.calls, [['', 'http://studio.local:7788', 'ABCDE-FGHJK']])
+    assert.equal(h.alerts.length, 0)
     tree = h.render()
-    assert.equal(find(tree, 'GlassButton', (props) => props.primary).props.disabled, true)
-    find(tree, 'Toggle').props.onValueChange(true)
+    assert.equal(find(tree, 'Toggle'), undefined)
+    assert.equal(find(tree, 'TextField'), undefined, 'no detour through the form')
+  })
+  test(`${os}: a typed plain HTTP address and code are ready to pair, with no switch to turn on`, () => {
+    const h = harness(os)
+    let tree = h.render()
+    find(
+      tree,
+      'Pressable',
+      (props) => props.accessibilityRole === 'tab' && props.children.props.children === 'pairManual',
+    ).props.onPress()
     tree = h.render()
-    assert.equal(find(tree, 'GlassButton', (props) => props.primary).props.disabled, false)
-    find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairAddress').props.onChangeText(
-      'http://other.local:7788',
+    find(tree, 'TextField', (props) => props.accessibilityLabel === 'pairAddress').props.onChangeText(
+      'http://192.168.1.4:7788',
     )
+    find(tree, 'TextField', (props) => props.accessibilityLabel === 'pairCode').props.onChangeText('ABCDE-FGHJK')
     tree = h.render()
-    assert.equal(find(tree, 'Toggle').props.value, false)
-    assert.equal(find(tree, 'GlassButton', (props) => props.primary).props.disabled, true)
+    assert.equal(find(tree, 'Toggle'), undefined)
+    assert.equal(find(tree, 'Notice'), undefined)
+    const button = find(tree, 'GlassButton', (props) => props.primary)
+    assert.equal(button.props.disabled, false)
+    button.props.onPress()
+    assert.deepEqual(h.calls, [['', 'http://192.168.1.4:7788', 'ABCDEFGHJK']])
   })
   test(`${os}: a pairing link pasted into the code field fills the form and pairs as a scan would`, () => {
     const h = harness(os)
@@ -260,27 +272,15 @@ for (const os of ['ios', 'android']) {
       ).props.onPress()
     manual()
     tree = h.render()
-    const code = () => find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairCode')
+    const code = () => find(tree, 'TextField', (props) => props.accessibilityLabel === 'pairCode')
     code().props.onChangeText('abcde fghjk')
     tree = h.render()
     assert.equal(code().props.value, 'ABCDEFGHJK')
-    // Plain HTTP: filled in, with the consent to give before pairing.
+    // A link pairs at once, over plain HTTP as over https.
     code().props.onChangeText(
-      encodePairWebLink({ url: 'http://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: Date.now() + 60000 }),
+      encodePairWebLink({ url: 'http://studio.local:7788', code: 'ABCDE-FGHJK', name: 'Studio' }),
     )
-    tree = h.render()
-    assert.equal(
-      find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairAddress').props.value,
-      'http://studio.local:7788',
-    )
-    assert.equal(code().props.value, 'ABCDEFGHJK')
-    assert.ok(find(tree, 'Toggle'))
-    assert.deepEqual(h.calls, [])
-    // An encrypted address pairs at once.
-    find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairAddress').props.onChangeText(
-      encodePairWebLink({ url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', name: 'Studio' }),
-    )
-    assert.deepEqual(h.calls, [['Studio', 'https://studio.local:7788', 'ABCDE-FGHJK', false]])
+    assert.deepEqual(h.calls, [['Studio', 'http://studio.local:7788', 'ABCDE-FGHJK']])
   })
   test(`${os}: Paste link or code fills in the code the host copied`, async () => {
     const h = harness(os, { clipboard: ' abcde-fghjk\n' })
@@ -294,7 +294,7 @@ for (const os of ['ios', 'android']) {
     await find(tree, 'GlassButton', (props) => props.title === 'Paste link or code').props.onPress()
     await new Promise((resolve) => setTimeout(resolve, 0))
     tree = h.render()
-    assert.equal(find(tree, 'TextInput', (props) => props.accessibilityLabel === 'pairCode').props.value, 'ABCDEFGHJK')
+    assert.equal(find(tree, 'TextField', (props) => props.accessibilityLabel === 'pairCode').props.value, 'ABCDEFGHJK')
     assert.deepEqual(h.toasts, [])
   })
 }
@@ -341,6 +341,33 @@ for (const os of ['ios', 'android']) {
     ])
     assert.equal(h.calls.length, 0, 'no new pairing request or credential')
     assert.deepEqual(h.navigation, ['/'])
+  })
+
+  test(`${os}: a nearby host on plain HTTP is asked to pair at once, with nothing to allow first`, async () => {
+    const requests = []
+    const host = {
+      key: 'studio',
+      name: 'Studio',
+      label: 'Studio',
+      hostId: 'b'.repeat(32),
+      pairedHostId: null,
+      scheme: 'http',
+      routes: [{ url: 'http://192.168.1.4:7788', interfaceName: null }],
+    }
+    const h = harness(os, {
+      hosts: [host],
+      store: { pairByRequest: async (...args) => void requests.push(args.slice(0, 2)) },
+    })
+    find(
+      h.render(),
+      'Pressable',
+      (props) => props.accessibilityRole === 'button' && props.accessibilityState?.selected === false,
+    ).props.onPress()
+    await find(h.render(), 'GlassButton', (props) => props.primary && props.title === 'nearbyContinue').props.onPress()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(h.alerts.length, 0)
+    assert.deepEqual(requests, [['Studio', 'http://192.168.1.4:7788']])
+    assert.deepEqual(h.toasts, ['pairedWith'])
   })
 
   test(`${os}: failed host proof stays in discovery and never reconnects or pairs`, async () => {

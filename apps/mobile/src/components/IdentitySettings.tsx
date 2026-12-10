@@ -166,6 +166,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
               help={t('One per line: a folder such as ~/work/** or a remote such as github.com/acme.')}
               value={identity.rules.map(ruleText).join('\n')}
               maxLength={4000}
+              multiline
               disabled={locked}
               onCommit={(text) => {
                 const rules = text.split('\n').map(parseRule)

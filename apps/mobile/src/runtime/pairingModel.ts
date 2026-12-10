@@ -19,17 +19,17 @@ export type ScanResult =
   | { kind: 'invalid' }
 
 /**
- * What a scanned QR code leads to. A code with an encrypted address pairs at once; one that needs a decision (plain
- * HTTP to allow, or no code) opens the form to review. Reads the getramu.dev/pair link and `ramu://pair`.
+ * What a scanned QR code leads to. One with a code pairs at once, over https or plain http alike; one without opens the
+ * form for the code. Reads the getramu.dev/pair link and `ramu://pair`.
  */
-export function readScan(data: string, needsConsent: (url: string) => boolean, now = Date.now()): ScanResult {
+export function readScan(data: string, now = Date.now()): ScanResult {
   let offer: PairInput
   try {
     offer = parsePairInput(data, now)
   } catch (error) {
     return error instanceof Error && /expired/i.test(error.message) ? { kind: 'expired' } : { kind: 'invalid' }
   }
-  if (offer.code && !needsConsent(offer.url)) return { kind: 'pair', offer: { ...offer, code: offer.code } }
+  if (offer.code) return { kind: 'pair', offer: { ...offer, code: offer.code } }
   return { kind: 'review', offer }
 }
 
@@ -37,9 +37,9 @@ export function readScan(data: string, needsConsent: (url: string) => boolean, n
  * What text typed or pasted into the address or code field leads to when it holds a pairing link: the same as scanning
  * that link. Null for anything else, which the field keeps as typed.
  */
-export function readPaste(text: string, needsConsent: (url: string) => boolean, now = Date.now()): ScanResult | null {
+export function readPaste(text: string, now = Date.now()): ScanResult | null {
   const link = findPairLink(text)
-  return link ? readScan(link, needsConsent, now) : null
+  return link ? readScan(link, now) : null
 }
 
 /** The code in pasted text that is only a pairing code, however it is spaced or cased; null for any other text. */

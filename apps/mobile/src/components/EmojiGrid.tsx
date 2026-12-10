@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { EMOJI_GROUPS } from '@ramu/shared/emojiChoices'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
-import { useSheetInputStyle } from './SheetOptions'
-import { Button, T, tap } from './ui'
+import { Button, T, tap, TextField } from './ui'
 
 /**
  * Emoji for what the person names and owns (such as an artifact), as the desktop's picker offers them: a grid by
@@ -23,7 +22,6 @@ export function EmojiGrid({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const inputStyle = useSheetInputStyle()
   const [typed, setTyped] = useState('')
   const pick = (emoji: string) => {
     tap()
@@ -61,16 +59,15 @@ export function EmojiGrid({
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
-        <TextInput
+        <TextField
           value={typed}
           onChangeText={setTyped}
           maxLength={max}
           placeholder={say('Type or paste an emoji')}
-          placeholderTextColor={c.text3}
           accessibilityLabel={say('Type or paste an emoji')}
           returnKeyType="done"
           onSubmitEditing={() => typed.trim() && pick(typed.trim())}
-          style={[inputStyle, { flex: 1 }]}
+          style={{ flex: 1 }}
         />
         {typed.trim() ? (
           <Button kind="secondary" title={say('Use')} onPress={() => pick(typed.trim())} />

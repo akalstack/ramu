@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, Platform, Pressable, View } from 'react-native'
+import { BackHandler, Platform, View } from 'react-native'
 import { useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Bell, ChartColumn, ChevronLeft, Globe, Monitor, Radar, ScanQrCode, Send, UserRound } from '../icons'
@@ -27,7 +27,7 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { AnimatedMark } from '../components/AnimatedMark'
 import { AccountSettings } from '../components/AccountSettings'
 import { RequestPermission } from '../components/DevicePermissions'
-import { Button, Card, T, tap } from '../components/ui'
+import { Button, Card, IconButton, T, tap } from '../components/ui'
 import { UsageSharingPreviewRow } from '../components/UsageSharing'
 import { PHONE_USAGE_KEY, setUsageSharing } from '../runtime/usageSharing'
 import { fill, useSay, useT, type Strings } from '../i18n'
@@ -46,7 +46,6 @@ export default function Welcome() {
   const navigation = useNavigation()
   const store = useStore()
   const insets = useSafeAreaInsets()
-  const { c } = useTheme()
   const paired = store.computers.length > 0
   const [step, setStepState] = useState<OnboardingStep>(() =>
     resumeStep(store.drafts[ONBOARDING_STEP], store.computers.length),
@@ -93,15 +92,7 @@ export default function Welcome() {
       >
         <View style={{ flex: 1, alignItems: 'flex-start' }}>
           {back ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.onboardBack}
-              hitSlop={8}
-              onPress={() => setStep(back)}
-              style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
-            >
-              <ChevronLeft size={24} color={c.text} />
-            </Pressable>
+            <IconButton icon={ChevronLeft} label={t.onboardBack} tone="text" size={44} onPress={() => setStep(back)} />
           ) : null}
         </View>
         <View
@@ -117,23 +108,7 @@ export default function Welcome() {
         {/* Both sides share the room evenly, so the dots stay centered whatever this button's words need. */}
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           {step !== 'done' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={finish}
-              hitSlop={8}
-              style={{ minHeight: 44, justifyContent: 'center' }}
-            >
-              <T
-                size={font.control}
-                weight="600"
-                tone="accent"
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.75}
-              >
-                {paired ? t.onboardSkip : t.welcomeLater}
-              </T>
-            </Pressable>
+            <Button kind="link" size="sm" title={paired ? t.onboardSkip : t.welcomeLater} onPress={finish} />
           ) : null}
         </View>
       </View>

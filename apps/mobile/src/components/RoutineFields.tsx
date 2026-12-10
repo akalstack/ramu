@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Minus, Plus, X } from '../icons'
 import { MAX_ROUTINE_STEPS, type RoutineStep } from '@ramu/shared/types'
 import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/routineModel'
-import { T, tap } from './ui'
+import { Button, IconButton, T, TextField, tap } from './ui'
 import { useSay } from '../i18n'
 
 /** A small caption above a form control. */
@@ -20,55 +20,19 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   )
 }
 
-export function TextField(props: {
-  value: string
-  onChangeText: (text: string) => void
-  placeholder?: string
-  multiline?: boolean
-  maxLength?: number
-  keyboardType?: 'default' | 'number-pad'
-}) {
-  const { c } = useTheme()
+function StepButton({ icon, label, onPress }: { icon: typeof Plus; label: string; onPress: () => void }) {
   return (
-    <TextInput
-      {...props}
-      placeholderTextColor={c.text3}
-      style={{
-        color: c.text,
-        fontSize: font.body,
-        backgroundColor: c.raised2,
-        borderRadius: radius.m,
-        paddingHorizontal: space.l,
-        paddingVertical: space.m,
-        minHeight: props.multiline ? 96 : 46,
-        textAlignVertical: props.multiline ? 'top' : 'center',
-      }}
-    />
-  )
-}
-
-function StepButton({ icon: I, label, onPress }: { icon: typeof Plus; label: string; onPress: () => void }) {
-  const { c } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={6}
+    <IconButton
+      icon={icon}
+      label={label}
+      tone="text"
+      size={control.height.default}
+      filled
       onPress={() => {
         tap()
         onPress()
       }}
-      style={({ pressed }) => ({
-        width: 40,
-        height: 40,
-        borderRadius: radius.full,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: pressed ? c.pressed : c.fill,
-      })}
-    >
-      <I size={18} color={c.text} />
-    </Pressable>
+    />
   )
 }
 
@@ -104,7 +68,6 @@ export function Stepper({
 /** "09:00" typed or nudged by 15 minutes. Only a valid time is passed on. */
 export function TimeField({ value, onChange }: { value: string; onChange: (time: string) => void }) {
   const say = useSay()
-  const { c } = useTheme()
   const [text, setText] = useState(value)
   useEffect(() => setText(value), [value])
   const commit = () => {
@@ -115,7 +78,7 @@ export function TimeField({ value, onChange }: { value: string; onChange: (time:
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
       <StepButton icon={Minus} label={say('Earlier')} onPress={() => onChange(shiftTime(value, -15))} />
-      <TextInput
+      <TextField
         value={text}
         onChangeText={setText}
         onBlur={commit}
@@ -123,16 +86,7 @@ export function TimeField({ value, onChange }: { value: string; onChange: (time:
         keyboardType="numbers-and-punctuation"
         maxLength={5}
         returnKeyType="done"
-        style={{
-          width: 88,
-          height: 46,
-          textAlign: 'center',
-          color: c.text,
-          fontSize: font.heading,
-          fontWeight: '600',
-          backgroundColor: c.raised2,
-          borderRadius: radius.m,
-        }}
+        style={{ width: 88, textAlign: 'center', fontSize: font.heading, fontWeight: '600' }}
       />
       <StepButton icon={Plus} label={say('Later')} onPress={() => onChange(shiftTime(value, 15))} />
     </View>
@@ -167,7 +121,7 @@ export function WeekdayPicker({
             style={{
               width: 42,
               height: 42,
-              borderRadius: 21,
+              borderRadius: radius.full,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: on ? c.accentSoft : c.raised2,
@@ -202,34 +156,20 @@ function stepHint(kind: RoutineStep['kind'], say: Say): string {
 
 /** What a routine's run does after its prompt, each step once the one before has finished. Optional. */
 export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange: (steps: RoutineStep[]) => void }) {
-  const { c } = useTheme()
   const say = useSay()
   const [choosing, setChoosing] = useState(false)
   const replace = (index: number, step: RoutineStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
   const chip = (label: string, onPress: () => void, accent = false) => (
-    <Pressable
+    <Button
       key={label}
-      accessibilityRole="button"
-      hitSlop={6}
+      kind="secondary"
+      title={label}
+      icon={accent ? Plus : undefined}
       onPress={() => {
         tap()
         onPress()
       }}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: 40,
-        paddingHorizontal: space.l,
-        borderRadius: radius.full,
-        backgroundColor: pressed ? c.pressed : c.raised2,
-      })}
-    >
-      {accent ? <Plus size={16} color={c.accent} /> : null}
-      <T weight="600" tone={accent ? 'accent' : 'text'}>
-        {label}
-      </T>
-    </Pressable>
+    />
   )
   return (
     <View style={{ gap: space.l }}>
@@ -246,18 +186,15 @@ export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange
               >
                 {label}
               </T>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={say('Remove {0}', { 0: label })}
-                hitSlop={8}
+              <IconButton
+                icon={X}
+                label={say('Remove {0}', { 0: label })}
+                size={control.height.default}
                 onPress={() => {
                   tap()
                   onChange(steps.filter((_, i) => i !== index))
                 }}
-                style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <X size={18} color={c.text2} />
-              </Pressable>
+              />
             </View>
             <TextField
               multiline={step.kind === 'ask'}

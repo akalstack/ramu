@@ -56,7 +56,7 @@ const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
 /**
  * One sub-agent on a screen of its own, drawn as a thread is: its task as the first message, then its messages, thoughts
- * and tool calls in the thread's own turns, folding into "Worked for" when it is done, and the thread's message box to
+ * and tool calls in the thread's own turns, folding into its summary row when it is done, and the thread's message box to
  * talk to it through the main agent. Stop is in the bar.
  */
 export default function AgentScreen() {
@@ -336,14 +336,7 @@ function DockNote({
           {children}
         </T>
       </View>
-      {action ? (
-        <Button
-          kind="secondary"
-          title={action.label}
-          onPress={action.onPress}
-          style={{ minHeight: 34, paddingVertical: space.xs, paddingHorizontal: space.m }}
-        />
-      ) : null}
+      {action ? <Button kind="secondary" title={action.label} size="sm" onPress={action.onPress} /> : null}
     </Glass>
   )
 }

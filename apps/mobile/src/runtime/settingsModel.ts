@@ -6,8 +6,10 @@ import {
   limitChoicePatch,
   type LimitChoice,
 } from '@ramu/shared/chat/limitPolicy'
+import { catalogEntryFor, settingsLinkSection } from '@ramu/shared/settingsCatalog'
 import {
   HOST_ONLY_SECTIONS,
+  PHONE_ELSEWHERE,
   SETTINGS_MENU,
   SETTINGS_MENU_GROUPS,
   type PhoneSettingsMenuId,
@@ -51,7 +53,6 @@ export const SETTINGS_GROUPS: { id: SettingsGroup; label: Text }[] = SETTINGS_ME
  */
 const PHONE_PAGES: Partial<Record<SettingsSection, Text | null>> = {
   remote: null,
-  account: text('Ramu account'),
   appearance: null,
   about: null,
 }
@@ -64,9 +65,9 @@ const menuSection = (id: SettingsSection, group: SettingsGroup, label: Text) => 
 /** `host` pages edit the selected computer's shared preferences; `phone` pages only touch this device. */
 export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; scope: 'host' | 'phone'; label: Text }[] =
   SETTINGS_MENU.filter((entry) => entry.phone).map((entry) =>
-    // The phone's Ramu account stands where the desktop keeps Accounts; provider logins are signed in on the host.
+    // Accounts keeps its phone route `account`: this phone's Ramu account, then the host's providers and their logins.
     entry.id === 'accounts'
-      ? menuSection('account', 'You', text('Ramu account'))
+      ? menuSection('account', entry.group, text(entry.label))
       : menuSection(entry.id, entry.group, text(entry.label)),
   )
 
@@ -75,6 +76,43 @@ export const HOST_ONLY_LABELS = HOST_ONLY_SECTIONS
 
 export const sectionById = (id: string) => SETTINGS_SECTIONS.find((section) => section.id === id)
 export const sectionLabel = (id: SettingsSection) => sectionById(id)!.label
+
+/**
+ * Where a link to a Settings section lands on the phone. Links (`request_action`, notices, `ramu://settings/<id>`) name
+ * the desktop's section ids, read through `settingsLinkSection`: an id folded into another section (`SECTION_ALIASES`,
+ * Providers into Accounts) or a row that moved to another page (`target`) opens where it is now. Accounts opens the
+ * phone's `account` page, Usage and limits its own screen, Customize and Skills the More tab's Customize, and a section
+ * left to the computer or an unknown id the menu, which names them.
+ */
+export type SettingsRoute =
+  { kind: 'section'; section: SettingsSection } | { kind: 'usage' } | { kind: 'customize' } | { kind: 'menu' }
+
+export function settingsRouteFor(id: string | null | undefined, target?: string): SettingsRoute {
+  if (!id) return { kind: 'menu' }
+  // The phone's own route for Accounts, which its pairing and onboarding links name.
+  if (id === 'account') return { kind: 'section', section: 'account' }
+  const desktop = settingsLinkSection(id, target)
+  if (!desktop) return { kind: 'menu' }
+  if (desktop === 'usage') return { kind: 'usage' }
+  // Connectors, MCP servers and Skills live on the More tab's Customize; their old Settings ids still lead there.
+  if ((PHONE_ELSEWHERE as readonly string[]).includes(desktop)) return { kind: 'customize' }
+  if (desktop === 'accounts') return { kind: 'section', section: 'account' }
+  const section = sectionById(desktop)?.id
+  return section ? { kind: 'section', section } : { kind: 'menu' }
+}
+
+/** The screen a Settings link opens, with the setting to light up when the link names one. */
+export function settingsHref(id: string | null | undefined, target?: string) {
+  const route = settingsRouteFor(id, target)
+  if (route.kind === 'usage') return '/usage' as const
+  if (route.kind === 'customize')
+    return { pathname: '/customize' as const, params: { section: id === 'skills' ? 'skills' : 'connectors' } }
+  if (route.kind === 'menu') return '/settings' as const
+  return {
+    pathname: '/settings/[section]' as const,
+    params: target ? { section: route.section, target } : { section: route.section },
+  }
+}
 
 type Value = string | number | boolean | null
 export interface Option {
@@ -95,10 +133,24 @@ interface RowBase {
   advanced?: true
 }
 export type SettingRow =
-  | (RowBase & { kind: 'toggle' })
-  /** `unsetLabel` adds a first choice that removes the setting, such as "Use default" for a per-provider override. */
-  | (RowBase & { kind: 'choice'; options: Option[]; unsetLabel?: string })
-  | (RowBase & { kind: 'text'; placeholder?: string; maxLength?: number })
+  /** A switch; `values` names what on and off store when the setting is not a plain true or false. */
+  | (RowBase & { kind: 'toggle'; values?: { on: Value; off: Value } })
+  /** A switch (`path`) with the time range it turns on, from `startPath` to `endPath`, as one row. */
+  | (RowBase & { kind: 'range'; startPath: string; endPath: string; options: Option[] })
+  /**
+   * `unsetLabel` adds a first choice that removes the setting, such as "Use default" for a per-provider override.
+   * `whenUnset` is the option an unset setting stands for, as a host that has not stored it yet reads it.
+   */
+  | (RowBase & {
+      kind: 'choice'
+      options: Option[]
+      unsetLabel?: string
+      whenUnset?: Value
+      /** A last Custom choice that takes any whole number in this range. */
+      custom?: { min: number; max: number }
+    })
+  /** `multiline` for instructions that run to several lines; a short value such as a prefix stays on one. */
+  | (RowBase & { kind: 'text'; placeholder?: string; maxLength?: number; multiline?: true })
   /**
    * One of the host's model steps, stored as provider, model and effort (and the step's id with `withId`, for a setting
    * that stores a whole step such as the advisor's); `emptyLabel` names the choice of none.
@@ -155,8 +207,33 @@ const TASK_SIZE_HELP: Readonly<Record<TaskSize, string>> = {
   small: 'The model and effort for small tasks. Automatic picks a small model on a provider with room.',
 }
 const PROVIDER_SWITCHES: ProviderSwitch[] = ['room', 'limit', 'never']
-/** The desktop's rows that make sense on a phone, in the desktop's order and wording. Heavy editors stay on the desktop. */
-export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
+/**
+ * Each provider's own /goal choice, as `NATIVE_GOAL_SUPPORT` (`@ramu/shared/types`) lists them: a provider whose loop
+ * is opt-in stays off by default. Listed here because the phone's settings load without the shared types at run time.
+ */
+const NATIVE_GOAL_ROWS: SettingRow[] = (
+  [
+    ['codex', 'Codex’s own /goal', false],
+    ['claude-code', 'Claude Code’s own /goal', false],
+    ['opencode', 'OpenCode’s own /goal', false],
+    ['cursor', 'Cursor’s own /goal', true],
+  ] as const
+).map(([provider, title, optIn]) => ({
+  kind: 'choice',
+  path: `goals.providerOverrides.${provider}`,
+  title,
+  ...(optIn ? { help: 'Off unless you turn it on here: its own goal loop is still unreliable.' } : {}),
+  words: `goal native provider own loop override ${provider}`,
+  advanced: true,
+  whenUnset: 'default',
+  options: [
+    { value: 'default', label: optIn ? 'Default (off)' : 'Same as above' },
+    { value: 'on', label: 'On' },
+    { value: 'off', label: 'Off' },
+  ],
+}))
+/** The rows as the phone draws them; `SETTINGS_ROWS` takes the shared catalog's wording for the rows it lists. */
+const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   git: [
     {
       title: 'New threads & worktrees',
@@ -191,6 +268,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Describe the complete branch name, including any ticket or team prefix.',
           words: 'branch naming instructions',
           maxLength: 2000,
+          multiline: true,
           when: { path: 'worktreeBranchNaming', equals: 'custom' },
         },
         {
@@ -280,6 +358,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'commit message pull request custom ticket language subject',
           placeholder: 'Describe how commit messages and pull requests should be written',
           maxLength: 2000,
+          multiline: true,
           when: { path: 'commitStyle', equals: 'custom' },
         },
         {
@@ -350,11 +429,19 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'agent thread start delegate host',
         },
         {
+          kind: 'choice',
+          path: 'threadsPerRequest',
+          title: 'Threads per request without asking',
+          help: 'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
+          words: 'budget request limit threads start ask many',
+          options: [...choice([4, 8, 12, 20], (n) => count(Number(n))), { value: 0, label: 'No limit' }],
+        },
+        {
           kind: 'toggle',
-          path: 'warmHelpers',
-          title: 'Keep a helper ready',
-          help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
-          words: 'helper warm model @ start faster memory idle second opinion review',
+          path: 'threadsAnswerQuestions',
+          title: "Let agents answer their threads' questions",
+          help: "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
+          words: 'answer question orchestrator chat starter thread decide',
         },
       ],
     },
@@ -411,6 +498,35 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'cleanup retention history delete days',
           options: choice([0, 7, 30, 90, 365], days),
         },
+        {
+          kind: 'choice',
+          path: 'toolDetailsDays',
+          advanced: true,
+          title: 'Clear tool details after',
+          words: 'cleanup tool calls output thinking details trim history delete days',
+          options: choice([7, 30, 0], days),
+        },
+      ],
+    },
+  ],
+  // Chat in Ramu and how long chats keep their history. Linking a chat app is work for the host's keyboard (a token
+  // to paste, a manifest to copy), so the page says where that is instead.
+  'chat-apps': [
+    {
+      rows: [
+        {
+          kind: 'toggle',
+          path: 'inAppChat',
+          title: 'Chat in Ramu',
+          words: 'chat in app conversation orchestrate assistant talk ask ramu chats chat apps channels',
+        },
+        {
+          kind: 'choice',
+          path: 'chatHistoryDays',
+          title: 'Keep chat history for',
+          words: 'chat history clear delete trim keep days retention cleanup chats chat apps',
+          options: choice([30, 7, 90, 0], (n) => (n === 0 ? 'Forever' : `${String(n)} days`)),
+        },
       ],
     },
   ],
@@ -431,13 +547,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
         {
           kind: 'toggle',
-          path: 'modelCatalogLookups',
-          title: 'Look up model dates online',
-          help: 'Once a day, this host reads public model lists (models.dev and LiteLLM) to tag new models and ones their provider is retiring or has deprecated. Nothing about you is sent. When off, Ramu tags older versions as legacy itself.',
-          words: 'new legacy deprecated retiring release date models.dev litellm',
-        },
-        {
-          kind: 'toggle',
           path: 'newModelNotices',
           title: 'Tell me about new models',
           help: 'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.',
@@ -453,7 +562,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'providers',
           path: 'startedThreads.providers',
           title: 'Providers for started threads',
-          help: 'Threads agents start run only on the providers switched on here. A model an agent names from another provider is refused.',
+          help: 'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.',
           words: 'models for started threads allowed providers only block restrict thread_start',
         },
         {
@@ -502,14 +611,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
           words: 'background model cheap tokens learning cleanup maintenance account',
         },
-        {
-          kind: 'work-model',
-          path: 'titleModel',
-          advanced: true,
-          title: 'Title model',
-          help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
-          words: 'thread title name rename automatic ai model account login',
-        },
       ],
     },
     {
@@ -540,8 +641,8 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
   ],
-  // Updates sit under Advanced: the providers and their logins are what this page is for.
-  providers: [
+  // Accounts holds the providers too: their updates sit under Advanced, as their logins are what the page is for.
+  account: [
     {
       title: 'Updates',
       rows: [
@@ -632,20 +733,17 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
   ],
-  workflows: [
+  goals: [
     {
       title: 'Goals',
       rows: [
         {
-          kind: 'choice',
+          kind: 'toggle',
           path: 'goals.mode',
+          values: { on: 'auto', off: 'manual' },
           title: 'Automatic goals',
-          help: 'Let the agent set a goal for longer tasks. When off, start one with /goal. Applies when a thread starts or restarts.',
+          help: 'Let the agent set a goal for longer tasks. When off, start one with /goal.',
           words: 'goal auto manual off automatic completion continue unfinished',
-          options: [
-            { value: 'auto', label: 'On' },
-            { value: 'manual', label: 'Off' },
-          ],
         },
         {
           kind: 'choice',
@@ -654,7 +752,16 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: "How many follow-up turns a goal may take on its own. Your messages and the first turn don't count.",
           words: 'goal max limit budget unlimited retry available quota reset custom turn limit',
           options: [...choice([3, 5, 10, 25, 50, 100], (n) => count(Number(n))), { value: null, label: 'Unlimited' }],
+          custom: { min: 1, max: 1000 },
         },
+        {
+          kind: 'toggle',
+          path: 'goals.native',
+          title: 'Goals use each provider’s own /goal when it has one',
+          help: 'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
+          words: 'goal native provider own loop codex claude opencode continue driver',
+        },
+        ...NATIVE_GOAL_ROWS,
       ],
     },
     {
@@ -779,26 +886,13 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           options: [{ value: 'phone', label: 'Phone' }],
         },
         {
-          kind: 'toggle',
+          kind: 'range',
           path: 'notifications.quietHours.enabled',
+          startPath: 'notifications.quietHours.start',
+          endPath: 'notifications.quietHours.end',
           title: 'Quiet hours',
-          help: 'Hold notifications until quiet hours end. A reminder you set for a time inside them still arrives on time.',
-          words: 'notify notification quiet hours night sleep do not disturb silence hold',
-        },
-        {
-          kind: 'choice',
-          path: 'notifications.quietHours.start',
-          title: 'Quiet hours start',
-          words: 'notify notification quiet hours night start time',
-          when: { path: 'notifications.quietHours.enabled', equals: true },
-          options: choice(HOURS, String),
-        },
-        {
-          kind: 'choice',
-          path: 'notifications.quietHours.end',
-          title: 'Quiet hours end',
-          words: 'notify notification quiet hours morning end time',
-          when: { path: 'notifications.quietHours.enabled', equals: true },
+          help: 'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.',
+          words: 'notify notification quiet hours night sleep do not disturb silence hold start end time range',
           options: choice(HOURS, String),
         },
         {
@@ -914,6 +1008,63 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   ],
 }
 
+/**
+ * Rows whose title, help and choices come from the shared catalog, so both apps word them alike. Rows whose choices
+ * the phone builds itself (models, hours, countries) keep their own.
+ */
+const FROM_CATALOG = new Set([
+  'defaultAccess',
+  'cleanupArchivedDays',
+  'toolDetailsDays',
+  'inAppChat',
+  'chatHistoryDays',
+  'threadsPerRequest',
+  'startedThreads.switchProviders',
+  'defaultCheckoutMode',
+  'worktreeBranchNaming',
+  'commitStyle',
+  'pullMode',
+  'defaultCommitBranch',
+  'defaultCommitAction',
+  'fallback.switchAt',
+  'agentsAtOnce',
+  'heavyCommandsAtOnce',
+  'memory.staleAfterDays',
+  'intelligence.learning',
+  'intelligence.dailyReviews',
+  'intelligence.archiveSkillDays',
+  'notifications.quietUntilNeeded.checkEveryHours',
+  'notifications.quietUntilNeeded.afterDays',
+  '$models.defaultBarMode',
+  'goals.mode',
+  'goals.maxTurns',
+  'goals.providerOverrides.codex',
+  'goals.providerOverrides.claude-code',
+  'goals.providerOverrides.opencode',
+  'goals.providerOverrides.cursor',
+])
+
+/** A row with the catalog's title, help and choices where the catalog has them. */
+function withCatalog(row: SettingRow): SettingRow {
+  if (!FROM_CATALOG.has(row.path)) return row
+  const entry = catalogEntryFor(row.path)
+  if (!entry) return row
+  return {
+    ...row,
+    title: entry.title,
+    ...(entry.help ? { help: entry.help } : {}),
+    ...(entry.options && row.kind === 'choice' ? { options: entry.options.map((option) => ({ ...option })) } : {}),
+  }
+}
+
+/** The desktop's rows that make sense on a phone, in the desktop's order and wording. Heavy editors stay on the desktop. */
+export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = Object.fromEntries(
+  Object.entries(ROWS).map(([section, groups]) => [
+    section,
+    groups.map((group) => ({ ...group, rows: group.rows.map(withCatalog) })),
+  ]),
+)
+
 /** Settings that live on this phone, for search. Their pages draw them directly. */
 const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[] = [
   {
@@ -943,9 +1094,6 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     title: 'Let threads use test devices',
     words: 'test devices simulator emulator ios android iphone pixel phone app setup xcode in use stop',
   },
-  { section: 'connectors', title: 'MCP servers', words: 'shared tools external service connection skills' },
-  { section: 'connectors', title: 'Services', words: 'connectors jira linear google microsoft gmail outlook sign in' },
-  { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
 ]
 
@@ -976,13 +1124,21 @@ export function splitAdvanced(groups: RowGroup[]): { main: RowGroup[]; advanced:
   return { main: part(false), advanced: part(true) }
 }
 
+/** The settings one row stores: the usage-limit choice is two, a time range three. */
+export const rowPaths = (row: SettingRow) =>
+  row.kind === 'limit'
+    ? [row.path, row.resumePath]
+    : row.kind === 'range'
+      ? [row.path, row.startPath, row.endPath]
+      : [row.path]
+
+/** Whether a switch row is on: its own `on` value, or true. */
+export const toggleOn = (row: SettingRow, value: unknown) =>
+  row.kind === 'toggle' && row.values ? value === row.values.on : value === true
+
 /** The edits that put these rows back to the defaults the host advertises; a limit row stores two settings. */
 export function rowDefaultEdits(rows: SettingRow[], settings: SharedSetting[], read: (path: string) => unknown) {
-  return defaultEdits(
-    settings,
-    rows.flatMap((row) => (row.kind === 'limit' ? [row.path, row.resumePath] : [row.path])),
-    read,
-  )
+  return defaultEdits(settings, rows.flatMap(rowPaths), read)
 }
 
 /** The choices a row offers on this computer: the server's own enum and numeric range win over the phone's list. */
@@ -1032,13 +1188,19 @@ export function applyValue(snapshot: SettingsSnapshot, path: string, value: unkn
   }
 }
 
-/** A settings row on a page, or the Threads list's Archived filter, which search still finds. */
-export type SearchHit = { section: SettingsSection; title: string } | { view: 'archived'; title: string }
+/**
+ * A settings row on a page, a whole page (`page`, when its own name matches), or the Threads list's Archived filter,
+ * which search still finds.
+ */
+export type SearchHit = { section: SettingsSection; title: string; page?: true } | { view: 'archived'; title: string }
 
 const ARCHIVED_VIEW = { title: 'Archived threads', words: 'archived archive history restore unarchive delete threads' }
 
 const norm = (text: string) => text.toLowerCase()
-/** Every word of the query must appear in the title, the section name or the row's search terms. */
+/**
+ * Every word of the query must appear in the title (in English or the phone's language), the section name or the row's
+ * search terms, as the desktop's search matches. Pages whose own name matches lead, so "git" opens Git itself first.
+ */
 export function searchSettings(
   query: string,
   settings: SharedSetting[] | null,
@@ -1079,15 +1241,21 @@ export function searchSettings(
   )
     ? [{ view: 'archived', title: ARCHIVED_VIEW.title }]
     : []
+  const pages = SETTINGS_SECTIONS.filter((section) => {
+    const name = `${norm(section.label)} ${norm(say(section.label))}`
+    return words.every((word) => name.includes(word))
+  }).map((section): SearchHit => ({ section: section.id, title: section.label, page: true }))
   const rows = candidates
     .map((entry) => {
-      const title = norm(entry.title)
+      const title = `${norm(entry.title)} ${norm(say(entry.title))}`
       const label = sectionLabel(entry.section)
       const haystack = `${title} ${norm(label)} ${norm(say(label))} ${norm(entry.words)}`
       if (!words.every((word) => haystack.includes(word))) return null
       return {
         entry,
-        score: words.filter((word) => title.includes(word)).length * 2 + (title.startsWith(words[0]!) ? 1 : 0),
+        score:
+          words.filter((word) => title.includes(word)).length * 2 +
+          (norm(entry.title).startsWith(words[0]!) || norm(say(entry.title)).startsWith(words[0]!) ? 1 : 0),
       }
     })
     .filter((hit): hit is NonNullable<typeof hit> => !!hit)
@@ -1097,7 +1265,7 @@ export function searchSettings(
   const leads = words.some(
     (word) => norm(say(ARCHIVED_VIEW.title)).includes(word) || norm(ARCHIVED_VIEW.title).includes(word),
   )
-  return (leads ? [...views, ...rows] : [...rows, ...views]).slice(0, 12)
+  return [...pages, ...(leads ? [...views, ...rows] : [...rows, ...views])].slice(0, 12)
 }
 
 /**
@@ -1105,7 +1273,7 @@ export function searchSettings(
  * not say what it is about ("Default access · Auto"). Sections with nothing short to show are left out.
  */
 const SUMMARIES: Partial<Record<SettingsSection, { path: string; named?: true }>> = {
-  workflows: { path: 'goals.mode', named: true },
+  goals: { path: 'goals.mode', named: true },
   review: { path: 'pullRequestReview.enabled' },
   memory: { path: 'memory.enabled' },
   git: { path: 'defaultCheckoutMode' },
@@ -1125,7 +1293,7 @@ export function sectionSummary(section: SettingsSection, settings: readonly Shar
   if (!row || value === undefined) return null
   const label =
     row.kind === 'toggle'
-      ? value
+      ? toggleOn(row, value)
         ? 'On'
         : 'Off'
       : row.kind === 'choice'
@@ -1164,6 +1332,82 @@ export async function patchSettings(
 
 export const patchSetting = (host: SettingsHost, confirmed: SettingsSnapshot, path: string, value: unknown) =>
   patchSettings(host, confirmed, [[path, value]])
+
+type SettingValues = readonly (readonly [path: string, value: unknown])[]
+
+/**
+ * One host's settings edited live: a change shows at once and saves in order against what the host last confirmed. If
+ * the host refuses it, only the settings that change touched go back to their confirmed values, so another change still
+ * on its way keeps showing. `saved` hears what each change replaced, for its Undo.
+ */
+export function settingsSaver(
+  host: () => SettingsHost,
+  on: {
+    show(snapshot: SettingsSnapshot): void
+    saved(values: SettingValues, before: SettingValues, undoing: boolean): void
+    failed(error: unknown): void
+  },
+) {
+  let confirmed: SettingsSnapshot | null = null
+  let shown: SettingsSnapshot | null = null
+  let pending = 0
+  let queue: Promise<unknown> = Promise.resolve()
+  const valueIn = (snapshot: SettingsSnapshot | null, path: string) =>
+    snapshot?.settings.find((setting) => setting.path === path)?.value
+  const show = (snapshot: SettingsSnapshot) => {
+    shown = snapshot
+    on.show(snapshot)
+  }
+  /** Resolves true once the host has saved the change, false when it refused it or there was nothing to save against. */
+  const save = (values: SettingValues, undoing = false): Promise<boolean> => {
+    const base = shown
+    if (!base || !confirmed || !values.length) return Promise.resolve(false)
+    const before = values.map(([path]) => [path, valueIn(confirmed, path)] as const)
+    pending++
+    const optimistic = values.reduce((snapshot, [path, value]) => applyValue(snapshot, path, value), base)
+    // The person's own change replaces an agent's, so its mark goes with it.
+    show({
+      ...optimistic,
+      agentMarks: optimistic.agentMarks?.filter((mark) => !values.some(([path]) => path === mark.path)),
+    })
+    const run = queue.then(async () => {
+      try {
+        // The page moved to another host meanwhile; nothing of this one is on screen to save against.
+        if (!confirmed) throw new Error('This host’s settings were closed before the change was saved.')
+        const next = await patchSettings(host(), confirmed, values)
+        confirmed = next
+        pending--
+        if (!pending) show(next)
+        on.saved(values, before, undoing)
+        return true
+      } catch (error) {
+        pending--
+        if (shown)
+          show(values.reduce((snapshot, [path]) => applyValue(snapshot, path, valueIn(confirmed, path)), shown))
+        on.failed(error)
+        return false
+      }
+    })
+    queue = run
+    return run
+  }
+  return {
+    read: (path: string) => valueIn(shown, path),
+    /** What is on screen, optimistic changes included. */
+    settings: () => shown?.settings,
+    /** Forgets the host's values, as when the page turns to another host. */
+    reset() {
+      confirmed = shown = null
+    },
+    /** A snapshot the host sent; while a change is on its way it is ignored, since that change's answer follows. */
+    loaded(snapshot: SettingsSnapshot) {
+      if (pending) return
+      confirmed = snapshot
+      show(snapshot)
+    },
+    save,
+  }
+}
 
 /**
  * The settings that turn a provider on or off. The host requires an executable path on every provider entry, so a

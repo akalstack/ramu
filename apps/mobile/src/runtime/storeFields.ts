@@ -27,7 +27,6 @@ export interface ChatScreenFields {
   projects: Store['projects']
   syncing: boolean
   terminal: boolean
-  command: boolean
   storedEdit: string | undefined
   storedModel: string | undefined
   terminalDraft: string | undefined
@@ -46,8 +45,6 @@ export function chatScreenFields(store: Store, chat: Chat | undefined, terminalK
     projects: store.projects,
     syncing: !!chat?.sessionId && store.syncing.has(`${host}:${chat.sessionId}`),
     terminal: store.mayUse(host, 'terminal'),
-    // The message box's text redraws the screen only when it turns into a command or back.
-    command: (store.drafts[draft] ?? '').trim().startsWith('/'),
     storedEdit: store.drafts[`${draft}:editing`],
     storedModel: store.drafts[`${draft}:model`],
     terminalDraft: store.drafts[terminalKey],

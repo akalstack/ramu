@@ -3,7 +3,6 @@ import {
   PROTOCOL_VERSION,
   RECOVERABLE_MUTATIONS,
   UPDATE_APP_MESSAGE,
-  isLoopbackHost,
   protocolMatch,
 } from '@ramu/contracts'
 import type { RamuMethods } from '@ramu/shared/api'
@@ -34,7 +33,8 @@ export function operationKey(): string {
       .padStart(6, '0')
   return `${Date.now().toString(36)}-${part()}${part()}${part()}`
 }
-export function normalizeAddress(input: string, allowHttp = false): string {
+/** A host address as the phone saves it: an http(s) origin, https when the scheme is left out. */
+export function normalizeAddress(input: string): string {
   const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`)
   if (
     !['https:', 'http:'].includes(url.protocol) ||
@@ -45,17 +45,7 @@ export function normalizeAddress(input: string, allowHttp = false): string {
     url.hash
   )
     throw new Error('Enter an HTTP(S) origin: scheme, host and port, without credentials or a path.')
-  if (url.protocol === 'http:' && !allowHttp && !isLoopbackHost(url.hostname))
-    throw new Error('Allow HTTP only for a trusted private network.')
   return url.origin
-}
-export function needsHttpConsent(input: string): boolean {
-  try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`)
-    return url.protocol === 'http:' && !isLoopbackHost(url.hostname)
-  } catch {
-    return false
-  }
 }
 /** The host's one socket, registered by `socketTransport.ts`: it carries every call and every event for the phone. */
 export interface HostSocket {

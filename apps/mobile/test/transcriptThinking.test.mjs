@@ -16,7 +16,7 @@ test('reasoning becomes its own row and an empty text block draws nothing', () =
   )
 })
 
-test('a finished turn folds its reasoning into Worked for, keeping the answer', () => {
+test('a finished turn folds its reasoning into its summary, keeping the answer', () => {
   const items = transcript([
     { kind: 'user', text: 'Why?', at: 1000 },
     { kind: 'thinking', text: 'Looking at the cause.' },

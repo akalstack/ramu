@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import { appModule } from './tsModule.mjs'
+import * as tokens from '../../../packages/shared/src/tokens.ts'
 
 const require = createRequire(import.meta.url)
 // Exercise the native animation boundary without a simulator or animation timers.
@@ -118,23 +120,27 @@ function harness(reduced = false) {
     require: (id) =>
       id === '@ramu/shared/chat/presentation'
         ? chatPresentation
-        : id === 'react'
-          ? react
-          : id === 'react-native'
-            ? native
-            : id === 'react-native-reanimated'
-              ? reanimated
-              : id === 'react-native-worklets'
-                ? { scheduleOnRN: (run, ...args) => run(...args) }
-                : id === './screenCovered'
-                  ? { useScreenCovered: () => screen.covered }
-                  : id === './ui'
-                    ? { T: 'T' }
-                    : id === '../theme'
-                      ? { font: {} }
-                      : id === 'react/jsx-runtime'
-                        ? require(id)
-                        : {},
+        : id === '@ramu/shared/tokens'
+          ? tokens
+          : id === '../runtime/motionPhysics'
+            ? appModule('runtime/motionPhysics')
+            : id === 'react'
+              ? react
+              : id === 'react-native'
+                ? native
+                : id === 'react-native-reanimated'
+                  ? reanimated
+                  : id === 'react-native-worklets'
+                    ? { scheduleOnRN: (run, ...args) => run(...args) }
+                    : id === './screenCovered'
+                      ? { useScreenCovered: () => screen.covered }
+                      : id === './ui'
+                        ? { T: 'T' }
+                        : id === '../theme'
+                          ? { font: {} }
+                          : id === 'react/jsx-runtime'
+                            ? require(id)
+                            : {},
   })
   return {
     ...module.exports,
@@ -216,9 +222,9 @@ test('Starting, Working and tool status changes fade once each without replaying
   h.render(h.Arrive, { animate: true, identity: 'Starting…', children: 'Starting…' })
   assert.equal(h.timings.length, 1)
   assert.equal(h.timings[0].duration, chatPresentation.CHAT_MOTION.durationMs)
-  h.render(h.Arrive, { animate: true, identity: 'Working', children: 'Working for 1s' })
+  h.render(h.Arrive, { animate: true, identity: 'Working', children: 'On it · 1s' })
   assert.equal(h.timings.length, 2)
-  h.render(h.Arrive, { animate: true, identity: 'Working', children: 'Working for 2s' })
+  h.render(h.Arrive, { animate: true, identity: 'Working', children: 'On it · 2s' })
   assert.equal(h.timings.length, 2)
   h.render(h.Arrive, { animate: true, identity: 'Writing…', children: 'Writing…' })
   assert.equal(h.timings.length, 3)
@@ -282,4 +288,31 @@ test('a working label crossfades its muted text with the bright copy, so it neve
   assert.equal(base.props.style.opacity + copy.props.style[1].opacity, 1)
   h.screen.covered = true
   assert.equal(parts()[0].props.style.opacity, 1)
+})
+
+test('a floating control fades in at the shared enter time and leaves a little quicker, from where it is', () => {
+  const h = harness()
+  const draw = (visible) => h.render(h.Presence, { visible, children: 'Button' })
+  assert.equal(draw(false), null)
+  h.timings.length = 0
+  draw(true)
+  assert.equal(h.timings.at(-1).toValue, 1)
+  assert.equal(h.timings.at(-1).duration, tokens.MOTION.enterMs)
+  // Mounted by the effect that starts the fade, so the next frame draws it.
+  assert.ok(draw(true))
+  // Leaving, it stays mounted and stops taking touches until the fade ends.
+  const leaving = draw(false)
+  assert.equal(leaving.props.pointerEvents, 'none')
+  assert.equal(h.timings.at(-1).toValue, 0)
+  assert.ok(h.timings.at(-1).duration < tokens.MOTION.enterMs)
+  h.finish()
+  assert.equal(draw(false), null)
+})
+
+test('reduced motion shows and hides a floating control at once', async () => {
+  const h = harness(true)
+  h.render(h.Presence, { visible: false, children: 'Button' })
+  await Promise.resolve()
+  h.render(h.Presence, { visible: true, children: 'Button' })
+  assert.equal(h.timings.at(-1).duration, 0)
 })

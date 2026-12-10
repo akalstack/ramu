@@ -3,9 +3,12 @@ import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Command, FileText, Sparkles } from '../icons'
-import type { AgentProvider, ProviderCatalog, SkillInfo } from '@ramu/shared/types'
+import { Command, FileText, GitPullRequest, MessagesSquare, Sparkles } from '../icons'
+import type { AgentProvider, ProviderCatalog, PullRequestSummary, SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
+import { slashCommand, type CommandLabel } from '@ramu/shared/chat/composerCommands'
+import { pullRequestChipSource, pullRequestOptions, threadChipSource, threadOptions } from '@ramu/shared/chat/linkChips'
+import { PULL_REQUEST_STAGE_LABEL, pullRequestStage } from '@ramu/shared/pullRequests'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { skillHelperLabel } from '@ramu/shared/chat/skillHelper'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
@@ -13,20 +16,27 @@ import type { TranslationValues } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { workHref } from '../runtime/places'
+import { STANDALONE } from '../runtime/types'
 import { ProviderIcon } from './Logos'
 import { T, tap } from './ui'
 
-export interface Choice {
+export type Choice = {
   id: string
-  label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model'
   insertion?: string
   file?: { repoId: string; path: string }
   /** A model's provider, whose mark the row shows. */
   provider?: AgentProvider
   run?: () => void
-}
+  // A command's label is built by `slashCommand`, so every command offered is one the draft shows as a chip.
+} & (
+  | { kind: 'Command'; label: CommandLabel }
+  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Pull request'; label: string }
+)
+
+/** Threads `@` lists after the files, kept in view however many files match. */
+const THREADS_SHOWN = 8
+const NO_PULL_REQUESTS: PullRequestSummary[] = []
 
 /**
  * What `@` and a name asks as a helper: the host's models by handle, then its skills, each run with the rest of the
@@ -77,6 +87,13 @@ export function helperChoices(
   return [...modelChoices, ...skillChoices]
 }
 
+/** A project's pull requests as `#` lists them, for the host and project they were read for. */
+interface LoadedPullRequests {
+  computerId: string
+  projectId: string
+  list: PullRequestSummary[]
+}
+
 interface Loaded {
   computerId: string
   scope: string
@@ -86,8 +103,9 @@ interface Loaded {
 }
 
 /**
- * The desktop composer's `/` and `@` pickers: commands and skills after a slash, files after an at-sign. The trigger is the
- * word at the caret; choosing an entry replaces it. Files and skills come from the computer for the chat's workspace.
+ * The desktop composer's `/`, `@` and `#` pickers: commands and skills after a slash, files and threads after an at-sign,
+ * pull requests after a hash. The trigger is the word at the caret; choosing an entry replaces it. Files and skills come
+ * from the computer for the chat's workspace, pull requests for its project.
  */
 export function useComposerSuggest({
   computerId,
@@ -124,11 +142,54 @@ export function useComposerSuggest({
   const visible = Boolean(mode) && dismissed !== signature
   const online = store.isOnline(computerId)
   const offersSecret = !!onSecret
+  const listsPullRequests = mode === '#'
+  const chat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
+  // The project whose pull requests `#` lists: the thread's, or the one a new thread starts in.
+  const projectId = chat
+    ? chat.projectId === STANDALONE
+      ? null
+      : chat.projectId.slice(chat.projectId.indexOf(':') + 1)
+    : scope?.startsWith('project:')
+      ? scope.slice('project:'.length)
+      : null
+  const [pullRequests, setPullRequests] = useState<LoadedPullRequests>()
+  const [pullRequestsLoading, setPullRequestsLoading] = useState(false)
   useEffect(() => {
     setDismissed(null)
   }, [mode, query])
   useEffect(() => {
-    if (!visible || !scope || (loaded?.scope === scope && loaded.computerId === computerId)) return
+    if (!visible || !listsPullRequests || !projectId || !online) return
+    if (pullRequests?.computerId === computerId && pullRequests.projectId === projectId) return
+    let alive = true
+    setPullRequestsLoading(true)
+    // Closed and merged ones too, so an older pull request can be named; the host keeps each repository's list briefly.
+    void store
+      .invoke(computerId, 'forge.allPullRequests', true, false)
+      .then(
+        (repositories) => {
+          if (alive)
+            setPullRequests({
+              computerId,
+              projectId,
+              list: repositories.filter((repo) => repo.projectId === projectId).flatMap((repo) => repo.pullRequests),
+            })
+        },
+        () => {},
+      )
+      .finally(() => {
+        if (alive) setPullRequestsLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, listsPullRequests, projectId, online, computerId] by design; the values it reads beyond these are current as of that run
+  }, [visible, listsPullRequests, projectId, online, computerId])
+  const projectPullRequests =
+    pullRequests?.computerId === computerId && pullRequests.projectId === projectId
+      ? pullRequests.list
+      : NO_PULL_REQUESTS
+  useEffect(() => {
+    if (!visible || listsPullRequests || !scope || (loaded?.scope === scope && loaded.computerId === computerId)) return
     if (!online) {
       setError(say('Reconnect this host to browse its files and skills.'))
       return
@@ -162,29 +223,36 @@ export function useComposerSuggest({
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, scope, online, computerId] by design; the values it reads beyond these are current as of that run
-  }, [visible, scope, online, computerId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, listsPullRequests, scope, online, computerId] by design; the values it reads beyond these are current as of that run
+  }, [visible, listsPullRequests, scope, online, computerId])
   const data = loaded && loaded.scope === scope && loaded.computerId === computerId ? loaded : undefined
 
+  const hostCatalogs = store.catalogs[computerId]
   const choices = useMemo<Choice[]>(() => {
     if (!mode) return []
     const go = (to: Parameters<typeof router.push>[0]) => () => router.push(to)
     // A tab is gone to, not pushed over the thread.
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
     const commands: Choice[] = [
-      { id: 'new', label: '/new', description: say('Start a new thread'), kind: 'Command', run: go('/new') },
+      {
+        id: 'new',
+        label: slashCommand('new'),
+        description: say('Start a new thread'),
+        kind: 'Command',
+        run: go('/new'),
+      },
       {
         id: 'goal',
-        label: '/goal',
+        label: slashCommand('goal'),
         description: say('Keep working until a goal is complete'),
         kind: 'Command',
-        insertion: '/goal ',
+        insertion: `${slashCommand('goal')} `,
       },
       ...(onSecret
         ? [
             {
               id: 'secret',
-              label: '/secret',
+              label: slashCommand('secret'),
               description: say('Give the agent a secret without putting it in the message'),
               kind: 'Command' as const,
               insertion: '',
@@ -196,24 +264,24 @@ export function useComposerSuggest({
         ? [
             {
               id: 'goal-pause',
-              label: '/goal pause',
+              label: slashCommand('goal', 'pause'),
               description: say('Pause goal'),
               kind: 'Command' as const,
-              insertion: '/goal pause',
+              insertion: slashCommand('goal', 'pause'),
             },
             {
               id: 'goal-resume',
-              label: '/goal resume',
+              label: slashCommand('goal', 'resume'),
               description: say('Resume goal'),
               kind: 'Command' as const,
-              insertion: '/goal resume',
+              insertion: slashCommand('goal', 'resume'),
             },
             {
               id: 'goal-clear',
-              label: '/goal clear',
+              label: slashCommand('goal', 'clear'),
               description: say('Clear goal'),
               kind: 'Command' as const,
-              insertion: '/goal clear',
+              insertion: slashCommand('goal', 'clear'),
             },
           ]
         : []),
@@ -221,7 +289,7 @@ export function useComposerSuggest({
         ? [
             {
               id: 'mcp',
-              label: '/mcp',
+              label: slashCommand('mcp'),
               description: say('Show MCP connection status'),
               kind: 'Command' as const,
               // The thread's own servers, where one is signed in, as the desktop's /mcp opens.
@@ -229,39 +297,39 @@ export function useComposerSuggest({
             },
             {
               id: 'clear',
-              label: '/clear',
+              label: slashCommand('clear'),
               description: say('Start this thread over; the earlier conversation is kept under Archived'),
               kind: 'Command' as const,
-              insertion: '/clear',
+              insertion: slashCommand('clear'),
             },
             ...(compact
               ? [
                   {
                     id: 'compact',
-                    label: '/compact',
+                    label: slashCommand('compact'),
                     description: say('Summarize the conversation to free up context'),
                     kind: 'Command' as const,
-                    insertion: '/compact',
+                    insertion: slashCommand('compact'),
                   },
                 ]
               : []),
             {
               id: 'aside',
-              label: '/aside',
+              label: slashCommand('aside'),
               description: say('Ask a side question without interrupting the thread'),
               kind: 'Command' as const,
-              insertion: '/aside ',
+              insertion: `${slashCommand('aside')} `,
             },
             {
               id: 'btw',
-              label: '/btw',
+              label: slashCommand('btw'),
               description: say('Same as /aside: ask without interrupting the thread'),
               kind: 'Command' as const,
-              insertion: '/btw ',
+              insertion: `${slashCommand('btw')} `,
             },
             {
               id: 'changes',
-              label: '/changes',
+              label: slashCommand('changes'),
               description: say('Open the thread’s changed files'),
               kind: 'Command' as const,
               run: go({ pathname: '/chat/[id]/changes', params: { id: chatId } }),
@@ -270,21 +338,21 @@ export function useComposerSuggest({
         : []),
       {
         id: 'routine',
-        label: '/routine',
+        label: slashCommand('routine'),
         description: say('Create a routine through the agent'),
         kind: 'Command',
         insertion: say('Create a routine for: '),
       },
       {
         id: 'routines',
-        label: '/routines',
+        label: slashCommand('routines'),
         description: say('Open routines and run history'),
         kind: 'Command',
         run: goTab(workHref('routines')),
       },
       {
         id: 'settings',
-        label: '/settings',
+        label: slashCommand('settings'),
         description: say('Open app settings'),
         kind: 'Command',
         run: goTab('/settings'),
@@ -294,21 +362,21 @@ export function useComposerSuggest({
         : [
             {
               id: 'remember',
-              label: '/remember',
+              label: slashCommand('remember'),
               description: say('Save something to shared memory'),
               kind: 'Command' as const,
               insertion: say('Remember this for future threads: '),
             },
             {
               id: 'forget',
-              label: '/forget',
+              label: slashCommand('forget'),
               description: say('Ask the agent to forget a memory'),
               kind: 'Command' as const,
               insertion: say('Forget this memory: '),
             },
             {
               id: 'memory',
-              label: '/memory',
+              label: slashCommand('memory'),
               description: say('Open saved memories'),
               kind: 'Command' as const,
               run: go({ pathname: '/settings/[section]', params: { section: 'memory' } }),
@@ -316,7 +384,7 @@ export function useComposerSuggest({
           ]),
       {
         id: 'learn',
-        label: '/learn',
+        label: slashCommand('learn'),
         description: say('Review recent threads for lessons and skills now'),
         kind: 'Command',
         run: () => {
@@ -328,40 +396,84 @@ export function useComposerSuggest({
       },
     ]
     const names = data?.names ?? {}
+    const threads = store.chats
+      .filter((entry) => entry.computerId === computerId)
+      .map((entry) => ({
+        id: entry.taskId,
+        title: entry.title,
+        lastActiveAt: entry.lastActiveAt,
+        status: entry.status,
+      }))
     const options: Choice[] =
-      mode === '@'
-        ? [
-            ...helperChoices(query, store.catalogs[computerId] ?? [], data?.skills ?? [], say),
-            ...(data?.files ?? []).map((file) => ({
-              id: `${file.repoId}:${file.path}`,
-              label: `${names[file.repoId] ?? ''}${names[file.repoId] ? '/' : ''}${file.path}`,
-              description: say('Add file context'),
-              kind: 'File' as const,
-              insertion: `@"${names[file.repoId] ? `${names[file.repoId]}/` : ''}${file.path}" `,
-              file,
-            })),
-          ]
-        : [
-            ...(mode === '/' ? commands : []),
-            ...(data?.skills ?? []).map((s): Choice => ({
-              id: `skill:${s.path}`,
-              label: `${mode}${s.name}`,
-              description: s.description,
-              kind: s.learned ? 'Learned skill' : 'Skill',
-              insertion: `$${s.name} `,
-            })),
-          ]
-    return options
-      .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
-      .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, the host's models, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, compact, computerId, store.catalogs[computerId], store.language, offersSecret])
+      mode === '#'
+        ? pullRequestOptions(projectPullRequests, query).map((pr): Choice => ({
+            id: `pr:${pr.url}`,
+            label: `#${pr.number} ${pr.title}`,
+            description: say(PULL_REQUEST_STAGE_LABEL[pullRequestStage(pr)]),
+            kind: 'Pull request',
+            insertion: `${pullRequestChipSource(pr)} `,
+          }))
+        : mode === '@'
+          ? [
+              ...helperChoices(query, hostCatalogs ?? [], data?.skills ?? [], say),
+              ...(data?.files ?? []).map((file) => ({
+                id: `${file.repoId}:${file.path}`,
+                label: `${names[file.repoId] ?? ''}${names[file.repoId] ? '/' : ''}${file.path}`,
+                description: say('Add file context'),
+                kind: 'File' as const,
+                insertion: `@"${names[file.repoId] ? `${names[file.repoId]}/` : ''}${file.path}" `,
+                file,
+              })),
+              ...threadOptions(threads, query, chat?.taskId).map((thread): Choice => ({
+                id: `thread:${thread.id}`,
+                label: thread.title,
+                description: say('Link this thread'),
+                kind: 'Thread',
+                insertion: `${threadChipSource(thread.title, thread.id)} `,
+              })),
+            ]
+          : [
+              ...(mode === '/' ? commands : []),
+              ...(data?.skills ?? []).map((s): Choice => ({
+                id: `skill:${s.path}`,
+                label: `${mode}${s.name}`,
+                description: s.description,
+                kind: s.learned ? 'Learned skill' : 'Skill',
+                insertion: `$${s.name} `,
+              })),
+            ]
+    // Threads and pull requests matched their words already; the rest match the text typed as it is.
+    const matched = options.filter(
+      (choice) =>
+        choice.kind === 'Thread' ||
+        choice.kind === 'Pull request' ||
+        `${choice.label} ${choice.description}`.toLowerCase().includes(query),
+    )
+    const shownThreads = matched.filter((choice) => choice.kind === 'Thread').slice(0, THREADS_SHOWN)
+    return [...matched.filter((choice) => choice.kind !== 'Thread').slice(0, 30 - shownThreads.length), ...shownThreads]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, the host's models, language, whether /secret is offered, the host's threads, the project's pull requests] by design; the values it reads beyond these are current as of that run
+  }, [
+    mode,
+    query,
+    data,
+    chatId,
+    compact,
+    computerId,
+    hostCatalogs,
+    store.language,
+    offersSecret,
+    store.chats,
+    projectPullRequests,
+  ])
 
+  const busy = listsPullRequests ? pullRequestsLoading : loading
   return {
-    // `$` is ordinary text unless a skill matches, so it never shows an empty picker.
-    visible: visible && !(mode === '$' && !loading && choices.length === 0),
+    // `$` and `#` are ordinary text unless a skill or pull request matches, so they never show an empty picker.
+    visible: visible && !((mode === '$' || mode === '#') && !busy && choices.length === 0),
     choices,
-    loading,
+    loading: busy,
+    /** The project's pull requests as `#` last listed them, open first, so a typed `#12` can become its chip. */
+    pullRequests: pullRequestOptions(projectPullRequests, ''),
     error,
     dismiss: () => setDismissed(signature),
     /** Replaces the typed trigger with the choice; the caller stores the result. */
@@ -420,6 +532,10 @@ export function SuggestionList({
               <FileText size={15} color={c.text2} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
+            ) : choice.kind === 'Thread' ? (
+              <MessagesSquare size={15} color={c.text2} />
+            ) : choice.kind === 'Pull request' ? (
+              <GitPullRequest size={15} color={c.text2} />
             ) : (
               <Command size={15} color={c.text2} />
             )}

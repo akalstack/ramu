@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, TextInput, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import type { ChatGoal } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { fill, useT } from '../i18n'
 import { outcomeKey, verifyDraft, verifyView, VERIFY_LIMIT } from '../runtime/goalVerify'
-import { Button, Sheet, SheetScrollView, T } from './ui'
+import { Button, Sheet, SheetScrollView, T, TextField } from './ui'
 
 /**
  * Edits the command Ramu runs itself when the agent says the goal is done, mirroring the desktop's goal bar: the current
@@ -95,26 +95,17 @@ export function GoalVerifySheet({
               ) : null}
             </View>
           ) : null}
-          <TextInput
+          <TextField
             value={draft}
             onChangeText={setDraft}
             accessibilityLabel={t.verifyCommand}
             placeholder={t.verifyField}
-            placeholderTextColor={c.text3}
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
             returnKeyType="done"
             onSubmitEditing={() => void save()}
-            style={{
-              ...mono,
-              color: c.text,
-              backgroundColor: c.raised2,
-              borderRadius: radius.m,
-              paddingHorizontal: space.l,
-              paddingVertical: space.m,
-              minHeight: 46,
-            }}
+            style={mono}
           />
           <T size={font.caption} tone={view.tooLong || error ? 'bad' : 'text2'}>
             {error ?? (view.tooLong ? fill(t.verifyTooLong, VERIFY_LIMIT) : t.verifyHint)}
@@ -123,7 +114,7 @@ export function GoalVerifySheet({
             <Button title={t.cancel} kind="ghost" onPress={onClose} />
             <Button
               title={view.command || !goal.verify ? t.save : t.verifyRemove}
-              kind={view.command || !goal.verify ? 'primary' : 'danger'}
+              kind={view.command || !goal.verify ? 'primary' : 'destructive'}
               disabled={view.tooLong || !view.changed || saving}
               onPress={() => void save()}
             />

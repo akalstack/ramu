@@ -16,8 +16,8 @@ import {
   TerminalSquare,
 } from '../icons'
 import { Glass } from './Glass'
-import { T, tap, type Icon } from './ui'
-import { font, useTheme } from '../theme'
+import { IconButton, T, tap, type Icon } from './ui'
+import { TOUCH_TARGET, font, radius, useTheme } from '../theme'
 import { DEFAULT_RAIL } from '../runtime/terminalKeys'
 import { useSay } from '../i18n'
 
@@ -92,26 +92,17 @@ export function TerminalDock({
   useEffect(() => release, [])
   const { c } = useTheme()
   const button = (I: Icon, label: string, onPress: () => void, disabled = false) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
+    <IconButton
+      icon={I}
+      label={label}
+      size={TOUCH_TARGET}
+      tone="text"
       disabled={disabled}
       onPress={() => {
         tap()
         onPress()
       }}
-      style={({ pressed }) => ({
-        width: 44,
-        height: 44,
-        borderRadius: 14,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: pressed ? c.pressed : 'transparent',
-        opacity: disabled ? 0.35 : 1,
-      })}
-    >
-      <I size={21} strokeWidth={1.8} color={c.text} />
-    </Pressable>
+    />
   )
   // The folder only earns a place when it says something the top line doesn't (a subfolder, or a worktree directory).
   const same = (a?: string, b?: string) =>
@@ -142,7 +133,7 @@ export function TerminalDock({
             minHeight: 48,
             paddingHorizontal: 12,
             paddingVertical: 6,
-            borderRadius: 16,
+            borderRadius: radius.m,
             backgroundColor: pressed ? c.pressed : c.accentWash,
             flexDirection: 'row',
             alignItems: 'center',
@@ -160,7 +151,7 @@ export function TerminalDock({
                   style={{
                     paddingHorizontal: 6,
                     height: 16,
-                    borderRadius: 8,
+                    borderRadius: radius.full,
                     backgroundColor: c.fill,
                     justifyContent: 'center',
                   }}

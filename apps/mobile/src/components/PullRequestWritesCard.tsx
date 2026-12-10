@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { GitPullRequest, Undo2 } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
@@ -10,11 +10,11 @@ import {
   pullRequestWriteTitle,
 } from '@ramu/shared/pullRequestWriteText'
 import { openLink } from '../runtime/feedback'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
-import { Button, Card, Divider, T } from './ui'
+import { Button, Card, Divider, T, TextField } from './ui'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -114,7 +114,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
         {card.account
           ? say('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
           : say('Posts on {0}', { '0': FORGE_NAMES[card.service] })}
-        {card.role === 'reviewer' ? ` · ${say('someone else’s pull request: each comment waits for you')}` : ''}
+        {card.role === 'reviewer' ? ` · ${say('someone else’s pull request')}` : ''}
       </T>
       {card.items.map((item) => (
         <WriteRow
@@ -205,22 +205,7 @@ function WriteRow({
         </T>
       </View>
       {editing && open && body !== null ? (
-        <TextInput
-          value={body}
-          onChangeText={onText}
-          multiline
-          accessibilityLabel={say('Text to post')}
-          style={{
-            color: c.text,
-            backgroundColor: c.fill,
-            borderRadius: radius.s,
-            paddingHorizontal: space.m,
-            paddingVertical: space.s,
-            fontSize: font.control,
-            minHeight: 96,
-            textAlignVertical: 'top',
-          }}
-        />
+        <TextField value={body} onChangeText={onText} multiline accessibilityLabel={say('Text to post')} />
       ) : body ? (
         <Markdown text={body} density="compact" />
       ) : null}

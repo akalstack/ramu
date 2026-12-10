@@ -1,15 +1,20 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { ActionPlace } from '@ramu/shared/types'
 import { ACTION_CANT, ACTION_DONE } from '@ramu/shared/chat/questions'
 import { ExternalLink, Globe, Monitor, Settings, Smartphone } from '../icons'
+import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
-import { sectionById } from '../runtime/settingsModel'
-import { Button } from './ui'
+import { settingsRouteFor } from '../runtime/settingsModel'
+import { actionPlaceStep, stepLeavesSheet, type ThreadViewer } from '../runtime/actionPlace'
+import { Button, SHEET_SETTLE_MS } from './ui'
 
-/** Opens the thread's browser, computer or test device viewer; set by the chat screen that holds them. */
-export const OpenThreadViewer = createContext<((viewer: 'browser' | 'computer' | 'device') => void) | null>(null)
+/**
+ * Opens the thread's browser (on `tabId` when given), computer or test device viewer; set by the chat screen that holds
+ * them.
+ */
+export const OpenThreadViewer = createContext<((viewer: ThreadViewer, tabId?: string) => void) | null>(null)
 
 const ICONS = { url: ExternalLink, browser: Globe, computer: Monitor, device: Smartphone, settings: Settings }
 
@@ -17,25 +22,66 @@ const ICONS = { url: ExternalLink, browser: Globe, computer: Monitor, device: Sm
 export const actionAnswerLabel = (label: string, say: (key: string) => string) =>
   label === ACTION_DONE ? say('Done') : label === ACTION_CANT ? say("I can't") : label
 
-/** Takes the person where a thread asked them to act, labeled by the agent (Sign in, Open checkout). */
-export function ActionPlaceButton({ place }: { place: ActionPlace }) {
+/**
+ * Takes the person where a thread asked them to act, labeled by the agent (Sign in, Open checkout). Inside a sheet,
+ * `onLeave` closes it first: iOS shows no viewer over an open sheet, so the place opens once the sheet has gone. Away
+ * from the thread, `openThread` opens it with the viewer up.
+ */
+export function ActionPlaceButton({
+  place,
+  onLeave,
+  openThread,
+}: {
+  place: ActionPlace
+  onLeave?: () => void
+  openThread?: (viewer: ThreadViewer, tabId?: string) => void
+}) {
   const router = useRouter()
+  const say = useSay()
   const openViewer = useContext(OpenThreadViewer)
-  const open = () => {
-    if (place.kind === 'url') return void Linking.openURL(place.url).catch(showError)
-    if (place.kind === 'settings') {
-      const section = place.section && sectionById(place.section)
-      if (section) router.push({ pathname: '/settings/[section]', params: { section: section.id } })
-      else router.navigate('/settings')
-      return
+  const [opening, setOpening] = useState(false)
+  // The place still opens when the closing sheet takes this button with it; only the busy state is dropped.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
     }
-    openViewer?.(place.kind)
+  }, [])
+  const step = actionPlaceStep(place, {
+    viewerHere: !!openViewer,
+    threadReachable: !!openThread,
+    // Desktop section ids the phone keeps elsewhere or under another page still open the right place.
+    knownSection: (id) => settingsRouteFor(id).kind !== 'menu',
+  })
+  const go = () => {
+    switch (step.kind) {
+      case 'link':
+        return void Linking.openURL(step.url).catch(() => showError(say('Could not open {0}', { 0: step.url })))
+      case 'settings':
+        if (step.section) return router.push({ pathname: '/settings/[section]', params: { section: step.section } })
+        return router.navigate('/settings')
+      case 'viewer':
+        return openViewer?.(step.viewer, step.tabId)
+      case 'thread':
+        return openThread?.(step.viewer, step.tabId)
+      case 'unavailable':
+        return showError(say(step.reason))
+    }
   }
-  // Outside a thread screen the viewers aren't there to open; the question still answers with Done or I can't.
-  if (place.kind !== 'url' && place.kind !== 'settings' && !openViewer) return null
+  const open = () => {
+    if (opening) return
+    if (!onLeave || !stepLeavesSheet(step)) return go()
+    setOpening(true)
+    onLeave()
+    setTimeout(() => {
+      if (mounted.current) setOpening(false)
+      go()
+    }, SHEET_SETTLE_MS)
+  }
   return (
     <View style={{ flexDirection: 'row' }}>
-      <Button kind="secondary" icon={ICONS[place.kind]} title={place.label} onPress={open} />
+      <Button kind="secondary" icon={ICONS[place.kind]} title={place.label} busy={opening} onPress={open} />
     </View>
   )
 }

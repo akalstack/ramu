@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { Hourglass, X } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { font, space, useTheme } from '../theme'
+import { space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
-import { Sheet, T, tap } from './ui'
+import { Card, Divider, IconButton, Sheet, tap } from './ui'
+import { ActivityItem } from './ActivitySheets'
 
 /**
  * What a thread that started threads waits on: notes it gets back once the threads
@@ -15,14 +16,13 @@ import { Sheet, T, tap } from './ui'
  */
 export function RamuFollowUps({ computerId, taskId }: { computerId: string; taskId: string | undefined }) {
   const say = useSay()
-  const { c } = useTheme()
   const store = useStore()
+  const { c } = useTheme()
   const [open, setOpen] = useState(false)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const chats = store.chats.filter((chat) => chat.computerId === computerId)
   const followUps = chats.find((chat) => chat.taskId === taskId)?.followUps ?? []
   if (!followUps.length) return null
-  const label = followUps.length === 1 ? say('1 follow-up') : say('{0} follow-ups', { 0: followUps.length })
   const cancel = (id: string) => {
     tap()
     setCancelling(id)
@@ -34,37 +34,41 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
   }
   return (
     <>
-      <ActivityPill icon={Hourglass} label={label} onPress={() => setOpen(true)} />
+      <ActivityPill icon={Hourglass} label={say('Follow-ups')} count={followUps.length} onPress={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Follow-ups')}>
-        <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-          {followUps.map((followUp) => {
-            const waiting = followUp.threadIds
-              .filter((id) => !followUp.reported.includes(id))
-              .map((id) => chats.find((chat) => chat.taskId === id)?.title || say('a thread'))
-            return (
-              <View key={followUp.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T size={font.body}>{followUp.note}</T>
-                  <T size={font.caption} tone="text2">
-                    {say('Waiting for {0}', { 0: waiting.join(', ') })}
-                    {followUp.reported.length > 0
-                      ? ` · ${say('{0} of {1} reported', { 0: followUp.reported.length, 1: followUp.threadIds.length })}`
-                      : ''}
-                  </T>
+        <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
+          <Card>
+            {followUps.map((followUp, index) => {
+              const waiting = followUp.threadIds
+                .filter((id) => !followUp.reported.includes(id))
+                .map((id) => chats.find((chat) => chat.taskId === id)?.title || say('a thread'))
+              const detail = `${say('Waiting for {0}', { 0: waiting.join(', ') })}${
+                followUp.reported.length > 0
+                  ? ` · ${say('{0} of {1} reported', { 0: followUp.reported.length, 1: followUp.threadIds.length })}`
+                  : ''
+              }`
+              return (
+                <View key={followUp.id}>
+                  {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                  <ActivityItem
+                    lead={<Hourglass size={16} color={c.text2} />}
+                    title={followUp.note}
+                    titleLines={2}
+                    detail={detail}
+                    actions={
+                      <IconButton
+                        icon={X}
+                        label={say('Cancel follow-up')}
+                        size={32}
+                        disabled={cancelling !== null || !store.isOnline(computerId)}
+                        onPress={() => cancel(followUp.id)}
+                      />
+                    }
+                  />
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={say('Cancel follow-up')}
-                  disabled={cancelling !== null || !store.isOnline(computerId)}
-                  hitSlop={8}
-                  onPress={() => cancel(followUp.id)}
-                  style={{ minHeight: 32, minWidth: 32, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <X size={16} color={c.text2} />
-                </Pressable>
-              </View>
-            )
-          })}
+              )
+            })}
+          </Card>
         </View>
       </Sheet>
     </>

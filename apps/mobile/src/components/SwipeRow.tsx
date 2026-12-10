@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 import { Pressable } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Reanimated, {
+  cancelAnimation,
   Extrapolation,
   interpolate,
   useAnimatedStyle,
@@ -11,7 +12,8 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { tap } from './ui'
-import { ENTER_EASING } from './Motion'
+import { ENTER_EASING, useReducedMotion } from './Motion'
+import { EXIT_MS, project, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
 import { useSay } from '../i18n'
 import { radius } from '../theme'
 
@@ -24,8 +26,6 @@ export type SwipeAction = {
   removes?: boolean
 }
 
-/** Settles open or closed without overshoot, carrying the finger's speed into the spring. */
-const SETTLE_SPRING = { damping: 30, stiffness: 320, overshootClamping: true }
 const BUTTON = 64
 const GAP = 6
 const INSET = 6
@@ -47,6 +47,7 @@ export function SwipeRow({
   fullSwipe?: boolean
 }) {
   const say = useSay()
+  const reduced = useReducedMotion()
   const shown = actions.slice(0, 3)
   // The finger's offset: negative while the row is pulled left. On the UI thread, stretching action included, so the
   // row keeps up with the finger and settles smoothly while JavaScript is busy.
@@ -72,7 +73,7 @@ export function SwipeRow({
     setOpen(false)
     openNow.value = false
     if (!action.removes) {
-      x.value = withTiming(0, { duration: 220, easing: ENTER_EASING })
+      x.value = withSpring(0, SETTLE_SPRING)
       action.onPress()
       return
     }
@@ -86,9 +87,14 @@ export function SwipeRow({
         x.value = 0
       }, 1500)
     }
-    x.value = withTiming(-(state.current.rowWidth || 400), { duration: 180, easing: ENTER_EASING }, (finished) => {
+    // Under Reduce Motion the row neither slides nor folds: the list drops it as soon as the action runs.
+    if (reduced) {
+      gone()
+      return
+    }
+    x.value = withTiming(-(state.current.rowWidth || 400), { duration: EXIT_MS, easing: ENTER_EASING }, (finished) => {
       if (!finished) return
-      height.value = withTiming(0, { duration: 200, easing: ENTER_EASING }, (done) => {
+      height.value = withTiming(0, { duration: EXIT_MS, easing: ENTER_EASING }, (done) => {
         if (done) scheduleOnRN(gone)
       })
     })
@@ -130,7 +136,9 @@ export function SwipeRow({
     .activeOffsetX([-10, 10])
     .failOffsetY([-12, 12])
     .onStart(() => {
-      start.value = openNow.value ? -widthNow.value : 0
+      // Caught while it settles, the row stays under the finger from where it is instead of jumping to open or closed.
+      cancelAnimation(x)
+      start.value = x.value
       armed.value = false
     })
     .onUpdate((event) => {
@@ -148,8 +156,9 @@ export function SwipeRow({
         return
       }
       armed.value = false
-      // Past either end the row resists instead of stopping dead.
-      x.value = next > 0 ? next / 4 : next < -w ? -w + (next + w) / 4 : next
+      // Past either end the row resists more the further it goes, instead of stopping dead.
+      const span = rowWidth.value || 400
+      x.value = next > 0 ? rubberband(next, span) : next < -w ? -w + rubberband(next + w, span) : next
     })
     .onEnd((event) => {
       const at = start.value + event.translationX
@@ -159,7 +168,8 @@ export function SwipeRow({
         scheduleOnRN(runFirst)
         return
       }
-      const opened = speed < -300 || (speed < 300 && at < -w / 2)
+      // Where the flick was heading decides, so a quick short swipe opens and a slow drag back closes.
+      const opened = at + project(speed) < -w / 2
       openNow.value = opened
       x.value = withSpring(opened ? -w : 0, { ...SETTLE_SPRING, velocity: speed })
       scheduleOnRN(settled, opened ? 'open' : 'closed')

@@ -1,6 +1,6 @@
 import { Platform, Pressable } from 'react-native'
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { ENTER_EASING } from './Motion'
+import { ENTER_EASING, useReducedMotion } from './Motion'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { space, useTheme } from '../theme'
 import { tap, type Icon } from './ui'
@@ -31,10 +31,12 @@ export function FloatingActionButton({
 }) {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
   const pressed = useSharedValue(0)
+  // Under Reduce Motion the press still rounds the shape, but the button keeps its size.
   const shape = useAnimatedStyle(() => ({
     borderRadius: REST + (PRESSED - REST) * pressed.value,
-    transform: [{ scale: 1 - 0.06 * pressed.value }],
+    transform: [{ scale: reduced ? 1 : 1 - 0.06 * pressed.value }],
   }))
   if (Platform.OS !== 'android') return null
   return (

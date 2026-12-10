@@ -4,29 +4,25 @@ import {
   AppState,
   KeyboardAvoidingView,
   Keyboard,
-  Alert,
   Linking,
   Platform,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { needsHttpConsent } from '../runtime/transport'
 import * as Clipboard from 'expo-clipboard'
 import { normalizePairCode, pairAtFirstReachable, parsePairInput } from '@ramu/contracts'
-import { CameraOff, CircleAlert, ClipboardPaste, Monitor, QrCode, ShieldAlert, UserRound } from '../icons'
+import { CameraOff, CircleAlert, ClipboardPaste, Monitor, QrCode, UserRound } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { GlassButton, Header, Screen, useSheetKeyboardOffset, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { AccountHostList, useAccountHosts } from '../components/AccountHostList'
-import { confirmPlainLan } from '../components/HostAddressSheet'
-import { Card, Notice, T, Toggle, succeeded, tap } from '../components/ui'
+import { Card, Notice, T, TextField, succeeded, tap } from '../components/ui'
 import { showToast } from '../runtime/toast'
 import { animateLayout } from '../components/Motion'
 import { fill, useSay, useT } from '../i18n'
@@ -89,7 +85,6 @@ export default function Pair() {
   const [address, setAddress] = useState('')
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
-  const [http, setHttp] = useState(false)
   const [offerScanned, setOfferScanned] = useState(false)
   const [busy, setBusy] = useState(false)
   // What stopped the last try, shown in place with what to do next, instead of an alert.
@@ -159,15 +154,13 @@ export default function Pair() {
       setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
       if (offer.code) setCode(normalizePairCode(offer.code))
       if (offer.name) setName((current) => current || offer.name!)
-      setHttp(false)
       setMethod('manual')
     } catch (error) {
       setProblem(error instanceof Error && /expired/i.test(error.message) ? { kind: 'expired' } : { kind: 'invalid' })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [params.url, params.code, params.exp, params.name, params.alt] by design; the values it reads beyond these are current as of that run
   }, [params.url, params.code, params.exp, params.name, params.alt])
-  const insecure = needsHttpConsent(address)
-  const ready = address.trim().length > 3 && code.length === LENGTH && (!insecure || http)
+  const ready = address.trim().length > 3 && code.length === LENGTH
 
   const { width } = useWindowDimensions()
   const side = Math.min(width - space.l * 2, 320)
@@ -190,19 +183,8 @@ export default function Pair() {
     !!selected &&
     savedHost.address.replace(/^https?:\/\//, '') !== selected.url.replace(/^https?:\/\//, '')
   const reconnectHost =
-    savedHost?.status !== 'revoked' && !['unsupported', 'insecure', 'mismatch'].includes(moved ?? '')
-      ? savedHost
-      : undefined
+    savedHost?.status !== 'revoked' && !['unsupported', 'mismatch'].includes(moved ?? '') ? savedHost : undefined
   useEffect(() => setMoved(null), [selected?.key, selected?.url])
-  const field = {
-    color: c.text,
-    fontSize: font.body,
-    minHeight: 46,
-    paddingVertical: space.s,
-    paddingHorizontal: space.m,
-    borderRadius: radius.m,
-    backgroundColor: c.raised2,
-  } as const
   const corner = { position: 'absolute', width: 30, height: 30, borderColor: '#ffffff', opacity: 0.9 } as const
   const rescan = () => {
     tap()
@@ -210,7 +192,7 @@ export default function Pair() {
     setProblem(null)
     setScanning(true)
   }
-  // A scanned code with an encrypted address needs no review: pairing starts the moment it is read.
+  // A scanned code needs no review: pairing starts the moment it is read.
   const pairScanned = async (url: string, scannedCode: string, offeredName?: string, alternates: string[] = []) => {
     if (pairing.current) return
     pairing.current = true
@@ -220,7 +202,7 @@ export default function Pair() {
     try {
       await pairAtFirstReachable(
         [url, ...alternates],
-        (next) => pair(offeredName?.trim() ?? '', next, scannedCode, false),
+        (next) => pair(offeredName?.trim() ?? '', next, scannedCode),
         unreachable,
       )
       if (mounted.current) done(host)
@@ -234,8 +216,7 @@ export default function Pair() {
       }
     }
   }
-  // A scanned or pasted pairing link: a code with an encrypted address pairs at once; one with something to decide
-  // (plain HTTP to allow, or a code to type) fills the form to review.
+  // A scanned or pasted pairing link: one with a code pairs at once; one without fills the form to type the code.
   const takeLink = (result: ScanResult, scannedNow: boolean) => {
     if (result.kind === 'expired' || result.kind === 'invalid') {
       setProblem({ kind: result.kind })
@@ -247,7 +228,6 @@ export default function Pair() {
     setLinkAlternates({ url: offer.url, alternates: offer.alternates ?? [] })
     setCode(normalizePairCode(offer.code ?? ''))
     if (offer.name) setName((current) => current || offer.name!)
-    setHttp(false)
     if (result.kind === 'pair') return void pairScanned(offer.url, result.offer.code, offer.name, offer.alternates)
     setOfferScanned(scannedNow)
     Keyboard.dismiss()
@@ -260,7 +240,7 @@ export default function Pair() {
     tap()
     const text = await Clipboard.getStringAsync().catch(() => '')
     if (!mounted.current) return
-    const link = readPaste(text, needsHttpConsent)
+    const link = readPaste(text)
     if (link) return takeLink(link, false)
     const pasted = pairCodeIn(text)
     if (pasted) return setCode(pasted)
@@ -310,7 +290,7 @@ export default function Pair() {
                     alignItems: 'center',
                     justifyContent: 'center',
                     paddingHorizontal: space.s,
-                    borderRadius: radius.m,
+                    borderRadius: radius.s,
                     backgroundColor: method === item ? c.raised2 : 'transparent',
                   }}
                 >
@@ -461,13 +441,11 @@ export default function Pair() {
                           ? fill(t.nearbyMismatch, savedHost.name)
                           : moved === 'unsupported'
                             ? fill(t.nearbyUnsupported, savedHost.name)
-                            : moved === 'insecure'
-                              ? fill(t.nearbyInsecure, savedHost.name)
-                              : moved === 'unreachable'
-                                ? t.nearbyUnreachable
-                                : newAddress
-                                  ? fill(t.nearbyNewAddress, savedHost.name)
-                                  : fill(t.nearbyAlready, savedHost.name)}
+                            : moved === 'unreachable'
+                              ? t.nearbyUnreachable
+                              : newAddress
+                                ? fill(t.nearbyNewAddress, savedHost.name)
+                                : fill(t.nearbyAlready, savedHost.name)}
                     </T>
                   ) : null}
                   <GlassButton
@@ -483,17 +461,7 @@ export default function Pair() {
                         pairing.current = true
                         setMoved('checking')
                         try {
-                          let result = await reviewAddress(reconnectHost.id, selected.url)
-                          if (!mounted.current) return
-                          // A host paired over an encrypted route moves to the plain local network once the person agrees.
-                          if (
-                            result === 'insecure' &&
-                            (await confirmPlainLan(say, reconnectHost.name)) &&
-                            mounted.current
-                          )
-                            result = await reviewAddress(reconnectHost.id, selected.url, undefined, {
-                              allowPlain: true,
-                            })
+                          const result = await reviewAddress(reconnectHost.id, selected.url)
                           if (!mounted.current) return
                           setMoved(result)
                           if (result !== 'moved' && result !== 'unchanged') return
@@ -515,7 +483,6 @@ export default function Pair() {
                         setName((existing) => existing || choice.name)
                         setCode('')
                         setOfferScanned(false)
-                        setHttp(false)
                         animateLayout()
                         setMethod('manual')
                         setTimeout(() => codeField.current?.focus(), 250)
@@ -531,7 +498,6 @@ export default function Pair() {
                           await pairByRequest(
                             choice.name,
                             choice.address,
-                            needsHttpConsent(choice.address),
                             (number) => {
                               if (mounted.current) setAsking({ host: choice.name, code: number })
                             },
@@ -550,12 +516,7 @@ export default function Pair() {
                           if (askAbort.current === controller) askAbort.current = null
                         }
                       }
-                      if (!needsHttpConsent(choice.address)) return void ask()
-                      // The same consent as a typed address: this host is reached without encryption.
-                      Alert.alert(t.pairHttpAllow, t.pairHttpNotice, [
-                        { text: t.cancel, style: 'cancel' },
-                        { text: fill(t.nearbyContinue, choice.name), onPress: () => void ask() },
-                      ])
+                      void ask()
                     }}
                   />
                 </View>
@@ -620,7 +581,7 @@ export default function Pair() {
                         if (scanned.current) return
                         scanned.current = true
                         setScanning(false)
-                        takeLink(readScan(data, needsHttpConsent), true)
+                        takeLink(readScan(data), true)
                       }}
                     />
                     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -723,100 +684,50 @@ export default function Pair() {
                   onPress={() => void paste()}
                 />
               )}
-              <View style={{ gap: space.s }}>
-                <T size={font.control} weight="500" tone="text2">
-                  {t.pairAddress}
-                </T>
-                <TextInput
-                  value={address}
-                  editable={!busy}
-                  accessibilityLabel={t.pairAddress}
-                  onChangeText={(value) => {
-                    const link = readPaste(value, needsHttpConsent)
-                    if (link) return takeLink(link, false)
-                    setAddress(value)
-                    setHttp(false)
-                    setOfferScanned(false)
-                  }}
-                  placeholder="https://my-mac.local:7421"
-                  placeholderTextColor={c.text3}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  style={field}
-                />
-                <T size={font.caption} tone="text2">
-                  {t.pairAddressHint}
-                </T>
-              </View>
+              <TextField
+                value={address}
+                disabled={busy}
+                label={t.pairAddress}
+                help={t.pairAddressHint}
+                accessibilityLabel={t.pairAddress}
+                onChangeText={(value) => {
+                  const link = readPaste(value)
+                  if (link) return takeLink(link, false)
+                  setAddress(value)
+                  setOfferScanned(false)
+                }}
+                placeholder="https://my-mac.local:7421"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+              />
 
-              <View style={{ gap: space.s }}>
-                <T size={font.control} weight="500" tone="text2">
-                  {t.pairCode}
-                </T>
-                <TextInput
-                  ref={codeField}
-                  editable={!busy}
-                  accessibilityLabel={t.pairCode}
-                  value={code}
-                  onChangeText={(value) => {
-                    const link = readPaste(value, needsHttpConsent)
-                    if (link) return takeLink(link, false)
-                    setCode(normalizePairCode(value))
-                  }}
-                  placeholder="ABCDE-FGHIJ"
-                  placeholderTextColor={c.text3}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  style={{ ...field, fontFamily: font.mono, letterSpacing: 2 }}
-                />
-              </View>
+              <TextField
+                ref={codeField}
+                disabled={busy}
+                label={t.pairCode}
+                accessibilityLabel={t.pairCode}
+                value={code}
+                onChangeText={(value) => {
+                  const link = readPaste(value)
+                  if (link) return takeLink(link, false)
+                  setCode(normalizePairCode(value))
+                }}
+                placeholder="ABCDE-FGHIJ"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                style={{ fontFamily: font.mono, letterSpacing: 2 }}
+              />
 
-              <View style={{ gap: space.s }}>
-                <T size={font.control} weight="500" tone="text2">
-                  {t.pairName}
-                </T>
-                <TextInput
-                  editable={!busy}
-                  accessibilityLabel={t.pairName}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder={t.pairNameHint}
-                  placeholderTextColor={c.text3}
-                  style={field}
-                />
-              </View>
+              <TextField
+                disabled={busy}
+                label={t.pairName}
+                accessibilityLabel={t.pairName}
+                value={name}
+                onChangeText={setName}
+                placeholder={t.pairNameHint}
+              />
             </View>
-          ) : null}
-
-          {showFields ? (
-            <>
-              {insecure ? (
-                <View style={{ width: '100%' }}>
-                  <Notice
-                    tone="need"
-                    icon={ShieldAlert}
-                    actions={
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <T size={font.control} weight="500" style={{ flex: 1 }}>
-                          {t.pairHttpAllow}
-                        </T>
-                        <Toggle
-                          accessibilityLabel={t.pairHttpAllow}
-                          disabled={busy}
-                          value={http}
-                          onValueChange={(value) => {
-                            if (!pairing.current) setHttp(value)
-                          }}
-                        />
-                      </View>
-                    }
-                  >
-                    {t.pairHttpNotice}
-                  </Notice>
-                </View>
-              ) : null}
-            </>
           ) : null}
         </ScrollView>
         {showFields ? (
@@ -845,7 +756,7 @@ export default function Pair() {
                     const backups = linkAlternates?.url === address.trim() ? linkAlternates.alternates : []
                     await pairAtFirstReachable(
                       [address.trim(), ...backups],
-                      (next) => pair(name.trim(), next, code, http),
+                      (next) => pair(name.trim(), next, code),
                       unreachable,
                     )
                     done(name.trim() || pairedName({ url: address.trim() }))

@@ -23,24 +23,26 @@ import { useSay } from '../i18n'
 import {
   DELIVERY_STEP_LABELS,
   NEXT_ACTION_LABELS,
-  PROGRESS_STEPS,
+  lifecycleChip,
   nextAction,
-  progressStep,
-  threadLifecycle,
   type NextAction,
 } from '@ramu/shared/chat/threadLifecycle'
 import { ordinal } from '@ramu/shared/i18n'
+import { FINISH_LINE_LABEL } from '@ramu/shared/ship'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { threadChipSource } from '@ramu/shared/chat/linkChips'
+import type { ShipProjectStatus } from '@ramu/shared/types/ship'
+import { useEffect, useRef, useState } from 'react'
 import { useChatCommands } from './ChatActions'
 import { useStore } from '../runtime/store'
+import { chatHasChanges, chatJourney, chatLifecycle } from '../runtime/threadJourney'
 import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { font, space } from '../theme'
-import { LifecycleChip } from './LifecycleChip'
+import { LifecycleChip, LIFECYCLE_TONE } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { ThreadJourneySteps } from './ThreadJourney'
 import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
-
-const STEP_LABELS = { running: 'Running', verified: 'Verified', delivered: 'Delivered' } as const
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -100,15 +102,15 @@ export function ThreadInfoSheet({
         }
       : undefined
   const commands = useChatCommands(chat)
-  const lifecycle = threadLifecycle(
-    chat,
-    chat.goal ? { ...chat.goal, verifying: !!chat.goal.claim } : chat.goalState,
-    chat.lifecycle,
-  )
-  const step = progressStep(lifecycle)
-  const next = viewOnly
-    ? null
-    : nextAction(lifecycle, !!chat.branch || !!chat.lifecycle?.verified || !!chat.pullRequest)
+  const lifecycle = chatLifecycle(chat)
+  const next = viewOnly ? null : nextAction(lifecycle, chatHasChanges(chat))
+  const ship = useProjectShip(chat, open)
+  const journey = chatJourney(chat, ship)
+  const chipTone = LIFECYCLE_TONE[lifecycleChip(lifecycle).tone]
+  // What lets the thread continue and the goal it works toward read under the step it stands on, not as loose lines.
+  const hint = status?.next ? say(status.next) : null
+  const goalLine = chat.goal && chat.goal.status !== 'completed' ? say('Goal: {0}', { 0: chat.goal.objective }) : null
+  const notes = [hint, goalLine].filter((line): line is string => !!line)
   const NEXT_ICONS: Record<NextAction, LucideIcon> = {
     answer: MessageCircle,
     reply: MessageCircle,
@@ -152,46 +154,21 @@ export function ThreadInfoSheet({
         <View style={{ flexDirection: 'row' }}>
           <LifecycleChip chat={chat} />
         </View>
-        {step ? (
-          <T size={font.caption} tone="text2" accessibilityLabel={say('Progress: {0}', { 0: say(STEP_LABELS[step]) })}>
-            {PROGRESS_STEPS.map((entry, index) => (
-              <T
-                key={entry}
-                size={font.caption}
-                tone={entry === step ? undefined : 'text2'}
-                weight={entry === step ? '600' : undefined}
-              >
-                {index ? ' → ' : ''}
-                {say(STEP_LABELS[entry])}
-              </T>
-            ))}
-          </T>
-        ) : null}
-        {status ? (
-          <T size={font.caption} tone="text2">
-            {[say(status.full, status.values), status.next ? say(status.next) : null].filter(Boolean).join(' · ')}
-          </T>
-        ) : null}
-        {chat.deliveryReturn && !chat.delivery ? (
-          <T size={font.caption} tone="need">
-            {chat.deliveryReturn.reason === 'conflict'
-              ? chat.deliveryReturn.owner
-                ? say('Delivering conflicts with "{0}"', { 0: chat.deliveryReturn.owner.title })
-                : say('Delivering conflicts with main')
-              : say('A check failed while delivering')}
-            {' · '}
-            {chat.deliveryReturn.reason === 'conflict'
-              ? say('In {0}: {1}. The thread is fixing it and joins the line again by itself.', {
-                  0: chat.deliveryReturn.repo,
-                  1: chat.deliveryReturn.files.slice(0, 5).join(', '),
-                })
-              : say('{0} failed in {1}. The thread is fixing it and joins the line again by itself.', {
-                  0: chat.deliveryReturn.command ?? '',
-                  1: chat.deliveryReturn.repo,
-                })}
+        {/* Without a path to show, what lets it continue and its goal stay under the chip. */}
+        {!journey && notes.length ? (
+          <T size={font.caption} tone="text2" numberOfLines={4}>
+            {notes.join(' · ')}
           </T>
         ) : null}
       </View>
+      {journey ? (
+        <SheetGroup
+          title={ship ? say(FINISH_LINE_LABEL[ship.finishLine]) : say('Path to done')}
+          footer={journey.rule ? say(journey.rule.label, journey.rule.values) : undefined}
+        >
+          <ThreadJourneySteps journey={journey} tone={chipTone} extra={notes} />
+        </SheetGroup>
+      ) : null}
       {next ? (
         <SheetGroup>
           <SheetOption
@@ -252,20 +229,43 @@ export function ThreadInfoSheet({
             )
           : null}
         {row(CalendarClock, when(chat.createdAt), say('Created'))}
-        {row(IdCard, chat.taskId, say('Thread ID'))}
+        {row(IdCard, chat.taskId, say('Thread ID'), () => void copyText(chat.taskId))}
       </SheetGroup>
       <SheetGroup>
         {onRename ? <SheetOption key="rename" icon={Pencil} title={say('Rename')} onPress={then(onRename)} /> : null}
         <SheetOption
           key="copy"
           icon={Copy}
-          title={say('Copy thread ID')}
+          title={say('Copy thread')}
           onPress={() => {
             onClose()
-            void copyText(chat.taskId)
+            void copyText(threadChipSource(chat.title, chat.taskId))
           }}
         />
       </SheetGroup>
     </Sheet>
   )
+}
+
+/** The project's finish line and whether it delivers by itself, read once the sheet opens; null until the host says. */
+function useProjectShip(chat: Chat, open: boolean): ShipProjectStatus | null {
+  const store = useStore()
+  const runtime = useRef(store)
+  runtime.current = store
+  const [ship, setShip] = useState<ShipProjectStatus | null>(null)
+  const online = store.isOnline(chat.computerId)
+  const standalone = chat.projectId === STANDALONE
+  useEffect(() => {
+    if (!open || !online || standalone) return
+    let current = true
+    // A host that cannot say (an older one, or a viewer it refuses) leaves the path on the lifecycle's own steps.
+    runtime.current.invoke(chat.computerId, 'ship.project', chat.projectId).then(
+      (value) => current && setShip(value),
+      () => undefined,
+    )
+    return () => {
+      current = false
+    }
+  }, [open, online, standalone, chat.computerId, chat.projectId])
+  return standalone ? null : ship
 }

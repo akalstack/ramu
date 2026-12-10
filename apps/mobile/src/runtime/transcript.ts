@@ -154,12 +154,17 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       helperEvents.set(e.agentId, own)
     }
   }
+  // As on the desktop, the call that started a sub-agent is the helper row it produced, not a tool row of its own.
+  const agentCalls = new Set(
+    events.flatMap((e) => (e.kind === 'agent' && e.taskType !== 'local_bash' && e.toolUseId ? [e.toolUseId] : [])),
+  )
+  const ownPlace = (e: Extract<AgentEvent, { kind: 'tool-use' }>) => ramuToolHasOwnUi(e) || agentCalls.has(e.toolUseId)
   const visibleTools = new Set<string>()
   for (const e of events) {
     if (e.agentId || e.kind !== 'tool-use') continue
     const result = results.get(`:${e.toolUseId}`)
     const failedCall = result ? result.isError : e.status === 'failed'
-    if (ramuToolHasOwnUi(e) && !failedCall) continue
+    if (ownPlace(e) && !failedCall) continue
     visibleTools.add(e.toolUseId)
   }
   const { byToolUseId: toolApprovals, folded: foldedApprovals } = matchResolvedApprovals(events, visibleTools)
@@ -294,12 +299,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       if (card) items.push({ kind: 'delivery', id, entries: card.entries })
     } else if (e.kind === 'review-draft')
       items.push({ kind: 'review-draft', id, url: e.url, number: e.number, repoId: e.repoId, drafts: e.drafts })
-    else if (e.kind === 'test-device-wait') items.push({ kind: 'test-device-wait', id, platform: e.platform })
     else if (e.kind === 'recording') items.push({ kind: 'recording', id, recording: e.recording })
     else if (e.kind === 'settings-change') items.push({ kind: 'settings-change', id, cardId: e.cardId })
     else if (e.kind === 'tool-suggestion') items.push({ kind: 'tool-suggestion', id, cardId: e.cardId })
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
+    else if (e.kind === 'turn-diff' && e.diff.trim()) items.push({ kind: 'turn-diff', id, diff: e.diff })
     // A block can open empty as a reply starts; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
       // A reply that only repeats why the turn failed: the error card below says it.
@@ -349,7 +354,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       }
       const failedCall = result ? result.isError : e.status === 'failed'
       // As on desktop, a question, goal, routine or sub-agent call has its own place in the chat; a failed one stays.
-      if (ramuToolHasOwnUi(e) && !failedCall) return
+      if (ownPlace(e) && !failedCall) return
       const call = ramuTool(e)
       const ramu = call ? describeRamuTool(call, result?.summary) : undefined
       // As on desktop, file tools say only the file's name (and an edit its +/- lines) until opened.
@@ -386,6 +391,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               ? 'completed'
               : 'in_progress',
         detail: result?.summary,
+        ...(e.cleared !== undefined ? { cleared: e.cleared } : {}),
         input: toolInputText(e.input, kind === 'execute'),
         output: toolOutput(result?.content ?? e.content, result?.summary),
         ...toolImages(result?.content ?? e.content, file),
@@ -398,7 +404,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         questions: e.questions.filter(
           (q) => resolved.has(e.requestId) || !answers.get(e.requestId)?.[q.id ?? q.question],
         ),
-        submitted: answers.get(e.requestId),
+        // Opening a question records its state with no answers yet; only a saved answer counts as submitted.
+        submitted: Object.values(answers.get(e.requestId) ?? {}).some(Boolean) ? answers.get(e.requestId) : undefined,
         answers: resolved.has(e.requestId) ? (answers.get(e.requestId) ?? {}) : undefined,
         outcome: resolved.get(e.requestId),
         reason: questionState(events, e.requestId).reason,

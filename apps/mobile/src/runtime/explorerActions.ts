@@ -17,24 +17,30 @@ export function explorerActions(options: {
   return options.viewOnly ? read : [...read, 'duplicate', 'move', 'rename', 'delete']
 }
 
+const invalidName = (name: string) => name === '.' || name === '..' || /[\\/\0]/.test(name) || name.length > 255
+
 export type RenamePlan = { ok: true; destination: string } | { ok: false; reason: 'empty' | 'unchanged' | 'invalid' }
 
 /** The new path for renaming an entry within its folder. A name never moves an entry to another folder. */
 export function planRename(path: string, rawName: string): RenamePlan {
   const name = rawName.trim()
   if (!name) return { ok: false, reason: 'empty' }
-  if (name === '.' || name === '..' || /[\\/\0]/.test(name) || name.length > 255)
-    return { ok: false, reason: 'invalid' }
+  if (invalidName(name)) return { ok: false, reason: 'invalid' }
   const slash = path.lastIndexOf('/')
   const folder = slash === -1 ? '' : path.slice(0, slash + 1)
   const destination = `${folder}${name}`
   return destination === path ? { ok: false, reason: 'unchanged' } : { ok: true, destination }
 }
 
-/** The folder whose listing changes after an operation, so only that folder is reloaded. */
-export const parentFolder = (path: string): string => {
-  const slash = path.lastIndexOf('/')
-  return slash === -1 ? '' : path.slice(0, slash)
+export type NewEntryPlan = { ok: true; path: string } | { ok: false; reason: 'empty' | 'invalid' | 'taken' }
+
+/** The path of a new file or folder named in `folder` ('' is the root). `taken` are the folder's loaded names. */
+export function planNewEntry(folder: string, rawName: string, taken: Iterable<string>): NewEntryPlan {
+  const name = rawName.trim()
+  if (!name) return { ok: false, reason: 'empty' }
+  if (invalidName(name)) return { ok: false, reason: 'invalid' }
+  if (new Set(taken).has(name)) return { ok: false, reason: 'taken' }
+  return { ok: true, path: folder ? `${folder}/${name}` : name }
 }
 
 export type MovePlan =

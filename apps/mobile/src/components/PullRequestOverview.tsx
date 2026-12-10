@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  ArrowLeft,
   ChevronRight,
   CircleCheck,
   CircleDot,
@@ -14,7 +13,7 @@ import {
   type LucideIcon,
 } from '../icons'
 import type { ForgeService, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
-import { pullRequestGlyph, pullRequestRef, pullRequestWaitingDetail, reviewedByYou } from '@ramu/shared/pullRequests'
+import { pullRequestRef, pullRequestWaitingDetail, reviewedByYou } from '@ramu/shared/pullRequests'
 import {
   READINESS_WAITING,
   readinessRows,
@@ -22,17 +21,21 @@ import {
   type ReadinessTone,
 } from '@ramu/shared/pullRequestReadiness'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
+import { ordinal } from '@ramu/shared/i18n'
+import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
+import type { StatusKind } from '@ramu/shared/tokens'
+import { badgeText } from '@ramu/shared/countBadges'
 import { copyText } from '../runtime/feedback'
+import { useStoreValue } from '../runtime/store'
+import { diffCount } from '../runtime/pullRequestList'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Card, Divider, T, paletteTone } from './ui'
-import { PullRequestGlyph, StageText } from './PullRequestParts'
+import { ChecksLine, StageText } from './PullRequestParts'
+import { StatusGlyph } from './StatusGlyph'
 import { Glass } from './Glass'
 import { GlassButton } from './Screen'
 import { ReadableColumn } from './ReadableColumn'
-
-const STATE_LABEL = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' } as const
-const STATE_TONE = { open: 'ok', draft: 'text2', merged: 'accent', closed: 'bad' } as const
 
 /** A branch name that copies itself on tap, as the services let you grab it. */
 function BranchName({ name }: { name: string }) {
@@ -41,104 +44,181 @@ function BranchName({ name }: { name: string }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={say('Copy branch {0}', { 0: name })}
-      hitSlop={8}
+      // A caption line, reaching the touch target.
+      hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
       onPress={() => {
         void copyText(name)
       }}
       style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
     >
-      <T size={font.caption} mono tone="text2" numberOfLines={1}>
+      {/* Branches of one person often share a long start and differ at the end, so the middle is what gives way. */}
+      <T size={font.caption} mono tone="text2" numberOfLines={1} ellipsizeMode="middle">
         {name}
       </T>
     </Pressable>
   )
 }
 
+/** The `·` between details, which a screen reader skips. */
+function Dot() {
+  return (
+    <T size={font.caption} tone="text3" accessibilityElementsHidden importantForAccessibility="no">
+      ·
+    </T>
+  )
+}
+
+/** Where the linked thread's Deliver stands, in the words its thread row and Thread info use. */
+function DeliverFact({ computerId, taskId }: { computerId: string; taskId?: string }) {
+  const say = useSay()
+  const chat = useStoreValue((store) =>
+    taskId ? store.chats.find((entry) => entry.computerId === computerId && entry.taskId === taskId) : undefined,
+  )
+  const fact: [StatusKind, string] | null = chat?.delivery
+    ? chat.delivery.state === 'landing'
+      ? ['running', say(chat.delivery.step ? DELIVERY_STEP_LABELS[chat.delivery.step] : 'Delivering')]
+      : ['idle', say('In line to deliver · {2}', { 2: ordinal(chat.delivery.position) })]
+    : chat?.deliveryReturn
+      ? [
+          'failed',
+          chat.deliveryReturn.reason === 'checks'
+            ? say('A check failed while delivering')
+            : chat.deliveryReturn.owner
+              ? say('Delivering conflicts with "{0}"', { 0: chat.deliveryReturn.owner.title })
+              : say('Delivering conflicts with main'),
+        ]
+      : null
+  if (!fact) return null
+  const [status, words] = fact
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+      <StatusGlyph status={status} size={12} label={null} />
+      <T
+        size={font.caption}
+        tone={status === 'failed' ? 'bad' : status === 'running' ? 'run' : 'text2'}
+        numberOfLines={1}
+        style={{ flexShrink: 1 }}
+      >
+        {words}
+      </T>
+    </View>
+  )
+}
+
 /**
- * Who and what a pull request is, as GitHub's and T3 Code's phones lead with it: its state, number and size, the title,
- * its author and last change, the branches it merges (each copies on tap), and its labels.
+ * A pull request's headline, in the order Ramu works on it: where it stands first (its stage, its checks and the
+ * linked thread's Deliver), so the screen answers "what does it need" before anything else; then the title; then a
+ * quiet line of who, which branches (each copies on tap), how big and when, for when the person needs them.
  */
-export function PullRequestIdentity({
+export function PullRequestHeadline({
   pr,
   service,
   stage,
+  computerId,
+  threadTaskId,
 }: {
   pr: PullRequestSummary
   service: ForgeService
   stage: PullRequestStage
+  computerId: string
+  /** The thread working on it, whose Deliver state shows beside the stage. */
+  threadTaskId?: string
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const glyph = pullRequestGlyph(pr)
-  const tone = STATE_TONE[glyph]
-  const wash = { ok: c.okWash, text2: c.fill, accent: c.accentSoft, bad: c.badWash }[tone]
+  // A stage about the checks already says how they stand.
+  const checks = pr.state === 'open' && stage !== 'checks-failing' && stage !== 'checks-pending' ? pr.checks : null
+  const waiting = pullRequestWaitingDetail(stage, pr.waiting, say)
+  const sized = pr.additions !== undefined && pr.deletions !== undefined
   return (
     <View style={{ gap: space.s }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            minHeight: 26,
-            paddingHorizontal: space.s,
-            borderRadius: radius.full,
-            backgroundColor: wash,
-          }}
-        >
-          <PullRequestGlyph pr={pr} size={13} />
-          <T size={font.caption} weight="600" tone={tone}>
-            {say(STATE_LABEL[glyph])}
-          </T>
-        </View>
+      <View
+        style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: space.xs }}
+      >
+        <StageText stage={stage} reviewed={reviewedByYou(pr, stage)} />
+        <ChecksLine checks={checks} />
+        <DeliverFact computerId={computerId} taskId={threadTaskId} />
+      </View>
+      {waiting ? (
         <T size={font.caption} tone="text2">
+          {waiting}
+        </T>
+      ) : null}
+      <T size={font.heading} weight="600" selectable style={{ lineHeight: 24 }}>
+        {pr.title}{' '}
+        <T size={font.heading} weight="400" tone="text3">
           {pullRequestRef(service, pr.number)}
         </T>
-        {pr.additions !== undefined || pr.deletions !== undefined ? (
-          <T size={font.caption}>
-            <T size={font.caption} tone="ok">{`+${pr.additions ?? 0}`}</T>
-            <T size={font.caption} tone="bad">{` −${pr.deletions ?? 0}`}</T>
-          </T>
+      </T>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 6,
+          rowGap: space.xs,
+          paddingTop: space.s,
+          borderTopWidth: 1,
+          borderTopColor: c.line,
+        }}
+      >
+        {pr.author ? (
+          <>
+            <T size={font.caption} tone="text2">
+              {pr.author}
+            </T>
+            <Dot />
+          </>
         ) : null}
-        {pr.state === 'open' ? <StageText stage={stage} reviewed={reviewedByYou(pr, stage)} /> : null}
-      </View>
-      <T size={font.heading} weight="700" selectable style={{ lineHeight: 26 }}>
-        {pr.title}
-      </T>
-      <T size={font.caption} tone="text2" numberOfLines={1}>
-        {[pr.author, say('updated {0}', { 0: ago(pr.updatedAt) }), pr.fork ? say('From a fork') : null]
-          .filter(Boolean)
-          .join(' · ')}
-      </T>
-      {pullRequestWaitingDetail(stage, pr.waiting, say) ? (
-        <T size={font.caption} tone="text2">
-          {pullRequestWaitingDetail(stage, pr.waiting, say)}
-        </T>
-      ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <BranchName name={pr.baseBranch} />
-        <ArrowLeft size={11} color={c.text2} />
         <BranchName name={pr.headBranch} />
-      </View>
-      {pr.labels?.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {pr.labels.map((label) => (
-            <View
-              key={label}
-              style={{
-                paddingHorizontal: space.s,
-                paddingVertical: 2,
-                borderRadius: radius.full,
-                backgroundColor: c.fill,
-              }}
+        <T size={font.caption} tone="text3" accessibilityLabel={say('into')}>
+          →
+        </T>
+        <BranchName name={pr.baseBranch} />
+        {sized ? (
+          <>
+            <Dot />
+            <T
+              size={font.caption}
+              accessibilityLabel={say('{0} lines added, {1} removed', { 0: pr.additions ?? 0, 1: pr.deletions ?? 0 })}
+              style={{ fontVariant: ['tabular-nums'] }}
             >
-              <T size={font.caption} tone="text2">
-                {label}
-              </T>
-            </View>
-          ))}
-        </View>
-      ) : null}
+              <T size={font.caption} tone="ok">{`+${diffCount(pr.additions ?? 0)}`}</T>
+              <T size={font.caption} tone="bad">{` −${diffCount(pr.deletions ?? 0)}`}</T>
+            </T>
+          </>
+        ) : null}
+        <Dot />
+        <T size={font.caption} tone="text3">
+          {say('Updated {0}', { 0: ago(pr.updatedAt) })}
+        </T>
+        {pr.fork ? (
+          <>
+            <Dot />
+            <T size={font.caption} tone="text3">
+              {say('From a fork')}
+            </T>
+          </>
+        ) : null}
+        {/* The app's chip look (a quiet fill, no edge), each kept to the line so a long label cannot run off it. */}
+        {pr.labels?.map((label) => (
+          <View
+            key={label}
+            style={{
+              maxWidth: '100%',
+              flexShrink: 1,
+              paddingHorizontal: 6,
+              paddingVertical: 1,
+              borderRadius: radius.chip,
+              backgroundColor: c.fill,
+            }}
+          >
+            <T size={font.micro} weight="500" tone="text2" numberOfLines={1}>
+              {label}
+            </T>
+          </View>
+        ))}
+      </View>
     </View>
   )
 }
@@ -352,8 +432,8 @@ function ShortcutCircle({ shortcut, disabled }: { shortcut: PullRequestBarShortc
               justifyContent: 'center',
             }}
           >
-            <T size={10} weight="700" style={{ color: c.primaryInk, fontVariant: ['tabular-nums'] }}>
-              {String(shortcut.count)}
+            <T size={font.micro} weight="700" style={{ color: c.primaryInk, fontVariant: ['tabular-nums'] }}>
+              {badgeText(shortcut.count)}
             </T>
           </View>
         ) : null}

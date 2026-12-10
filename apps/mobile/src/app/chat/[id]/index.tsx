@@ -12,17 +12,8 @@ import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import {
-  Alert,
-  AppState,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { Alert, AppState, Platform, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -32,6 +23,8 @@ import {
   Archive,
   ArrowDown,
   CircleArrowUp,
+  Eye,
+  EyeOff,
   Folder,
   GitBranch,
   GitFork,
@@ -44,7 +37,6 @@ import {
   Plug,
   MessageSquarePlus,
   Search,
-  AppWindow,
   BookmarkCheck,
   ArrowUpRight,
 } from '../../../icons'
@@ -53,13 +45,14 @@ import { ThreadSplit } from '../../../components/SplitPane'
 import { useInDetailPane } from '../../../components/paneContext'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
-import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
-import { useChat, useLatestStore, useStoreFields, type OutboxItem } from '../../../runtime/store'
+import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { foldTurns, rowsShowRun } from '../../../runtime/turns'
+import { conversationRows, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
+import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
@@ -87,7 +80,8 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { RamuFollowUps } from '../../../components/RamuFollowUps'
 import { ThreadActivity } from '../../../components/ThreadActivity'
-import { SyncLine, WorkingLine } from '../../../components/WorkingLine'
+import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
+import { endLine, holdsReadingRow } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
 import { BackgroundTerminals } from '../../../components/BackgroundTerminals'
 import { ThreadServers } from '../../../components/ThreadServers'
@@ -96,6 +90,7 @@ import { BrowserNotice, useThreadBrowserTabs } from '../../../components/Browser
 import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
 import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
+import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
 import { RecordingNotice } from '../../../components/Recording'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate } from '@ramu/shared/i18n'
@@ -118,11 +113,15 @@ import {
   CancelPendingSettings,
   ApprovalsAboveComposer,
   MessageMenuProvider,
+  openRowsOf,
   TranscriptListRow,
   TurnStarting,
   type ItemMeta,
 } from '../../../components/Transcript'
+import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
+import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { AsideNotice } from '../../../components/AsideNotice'
+import { NextWaitingPill } from '../../../components/NextWaiting'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadInspector } from '../../../components/ThreadInspector'
@@ -130,7 +129,7 @@ import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
-import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
+import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass, TopFade } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
@@ -141,8 +140,8 @@ import { confirmClearGoal } from '../../../components/confirmClearGoal'
 import { QueuedOpening } from '../../../components/QueuedOpening'
 import { PlanUsageSheet } from '../../../components/PlanUsage'
 import { ContextMeter } from '../../../components/ContextMeter'
-import { useCompactOffer, useContextUsage } from '../../../runtime/useContextUsage'
-import { Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
+import { ENTER_EASING, Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
+import { EXIT_MS, motionMs } from '../../../runtime/motionPhysics'
 import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
 import { runChatAction } from '../../../runtime/threadActions'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
@@ -206,21 +205,42 @@ const shownApprovals = new Set<string>()
 const STARTING_GRACE_MS = 15_000
 
 export default function ChatScreen() {
-  const { id, from, started, approve } = useLocalSearchParams<{
+  const { id, from, started, approve, view, tab } = useLocalSearchParams<{
     id: string
     from?: string
     started?: ThreadArrival
     /** Opened to answer an approval (a notification, Needs you): its sheet comes up over the thread. */
     approve?: string
+    /** Opened for a place a thread asked the person to go (Needs you): this viewer comes up over the thread. */
+    view?: string
+    /** The browser tab that viewer opens on. */
+    tab?: string
   }>()
+  const viewer = threadViewerParam(view)
   return (
     <ThreadSplit id={id} from={from}>
-      <ChatView key={id} id={id} started={started} approve={approve === '1'} />
+      <ChatView
+        key={id}
+        id={id}
+        started={started}
+        approve={approve === '1'}
+        view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
+      />
     </ThreadSplit>
   )
 }
 
-function ChatView({ id, started, approve = false }: { id: string; started?: ThreadArrival; approve?: boolean }) {
+function ChatView({
+  id,
+  started,
+  approve = false,
+  view,
+}: {
+  id: string
+  started?: ThreadArrival
+  approve?: boolean
+  view?: { viewer: ThreadViewer; tabId?: string }
+}) {
   const [approving, setApproving] = useState(approve)
   const tr = useSay()
   const chat = useChat(id)
@@ -382,6 +402,15 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   useEffect(() => () => scrollBusy.set(false), [])
   const topInset = ios && !inPane ? insets.top + (liquidGlass ? 54 : 44) : 0
   const toEnd = (animated: boolean) => scroll.current?.scrollToEnd({ animated: animated && !reducedMotion })
+  /**
+   * Where the reader stopped scrolling away from the end, the row at the top of the view stays where it is as rows
+   * around it change height: by itself the list keeps the first row wholly in view still, so a row the reader is part
+   * way through moved when it grew or folded below what they read. It holds until they scroll again.
+   */
+  const endGap = useRef(0)
+  const holdReading = () => {
+    if (holdsReadingRow(endGap.current)) scroll.current?.anchorVisibleContent()
+  }
   const sendScroll = useSendScroll(scroll, keyboard.height > 0)
   /**
    * Sending closes the keyboard and brings the end into view, as T3 Code does, so the message just sent (a steer
@@ -425,7 +454,20 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   const [usageOpen, setUsageOpen] = useState(false)
   // The viewers open only from their pills and menu items: the agent using a browser, computer or test device keeps the
   // person in the conversation.
-  const [tool, setTool] = useState<'browser' | 'computer' | 'device' | null>(null)
+  const [tool, setTool] = useState<ThreadViewer | null>(null)
+  // The browser tab a question asked the person to use, shown when the viewer opens.
+  const [tabToShow, setTabToShow] = useState<string | null>(null)
+  const openViewer = useCallback((viewer: ThreadViewer, tabId?: string) => {
+    setTabToShow(tabId ?? null)
+    setTool(viewer)
+  }, [])
+  // A viewer asked for from Needs you opens once the thread's screen has settled; iOS presents nothing mid-push.
+  useEffect(() => {
+    if (!view) return
+    const timer = setTimeout(() => openViewer(view.viewer, view.tabId), SHEET_SETTLE_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for the link the thread was opened with
+  }, [])
   // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
   const [serversFor, setServersFor] = useState<string | null>(null)
@@ -608,7 +650,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   // New chat blocks animate in; first loads, history pagination and recycled rows do not.
   const openedAt = useRef(Date.now())
   const seen = useRef(new Set<string>())
-  // Finished turns fold into "Worked for…"; the running turn renders block by block, and only its newest reply animates.
+  // Finished turns fold into their summary row; the running turn renders block by block, and only its newest reply animates.
   // The host streams the open thread's transcript in full and every other thread in brief, so a thread on screen asks for it.
   useEffect(() => {
     if (!chat?.sessionId) return
@@ -671,30 +713,45 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   // A message this phone sent that the host has not echoed yet already starts the next turn.
   const nextSent = !!chat && shown.outbox.some((item) => item.chatId === chat.id && !deliveryVisible(item, chat))
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
+  // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
+  const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
   const rows = useMemo(() => {
     const next = shareRows(
       previousRows.current,
-      withLearningLines(
-        withChangeCards(
-          foldTurns(
-            chat?.items ?? [],
+      conversationRows(
+        withLearningLines(
+          withChangeCards(
+            foldTurns(
+              chat?.items ?? [],
+              chat?.status === 'running',
+              chat?.status === 'needs-input',
+              (text, values) => translate(shown.language, text, values),
+              chat?.awaited,
+              nextSent,
+            ),
+            reviews,
+            chat?.sessionId,
             chat?.status === 'running',
-            chat?.status === 'needs-input',
-            (text, values) => translate(shown.language, text, values),
-            chat?.awaited,
-            nextSent,
           ),
-          reviews,
+          learningJobs ?? [],
           chat?.sessionId,
-          chat?.status === 'running',
         ),
-        learningJobs ?? [],
-        chat?.sessionId,
+        toolCalls,
       ),
     )
     previousRows.current = next
     return next
-  }, [chat?.items, chat?.status, chat?.awaited, chat?.sessionId, nextSent, reviews, learningJobs, shown.language])
+  }, [
+    chat?.items,
+    chat?.status,
+    chat?.awaited,
+    chat?.sessionId,
+    nextSent,
+    reviews,
+    learningJobs,
+    shown.language,
+    toolCalls,
+  ])
   const arrivalReady = useRef(false)
   const arrivalChat = useRef(id)
   if (arrivalChat.current !== id) {
@@ -791,10 +848,26 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
     setTimeout(() => setFound((current) => (current?.at === at ? null : current)), 2600)
   }
   // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
-  const jumpToMatch = (match: { id: string; index: number }, query: string) => {
+  // Its folds open first, outermost first, as the person would open them; they can fold them again.
+  const jumpToMatch = (match: { id: string; index: number; folds: readonly string[] }, query: string) => {
+    if (chat) for (const fold of match.folds) openRowsOf(chat.id).set(fold, true)
     toTop(match.index, true)
     setFound({ id: match.id, at: Date.now(), mark: [query] })
   }
+  // As the newest turn moves on, the one before a new turn folds again with what was opened in it, and a running turn
+  // that is stopped opens to where it stopped (see `turnFoldStep`). Before paint; the list keeps what is read in place.
+  const turnSeen = useRef<{ chat?: string; mark?: TurnMark }>({})
+  const turnMark = newestTurn(chat?.items ?? [], rowsRunning)
+  useLayoutEffect(() => {
+    const before = turnSeen.current.chat === chat?.id ? turnSeen.current.mark : undefined
+    turnSeen.current = { chat: chat?.id, mark: turnMark }
+    const step = chat && turnFoldStep(before, turnMark)
+    if (!step) return
+    const memory = openRowsOf(chat.id)
+    if ('fold' in step) foldAll(memory, turnRows(rows, step.fold).flatMap(openKeysOf))
+    else for (const row of turnRows(rows, step.open)) if (row.kind === 'summary') memory.set(`summary:${row.id}`, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the newest turn moves on; it reads the rows as they are then
+  }, [chat?.id, turnMark?.key, turnMark?.state])
   // Where each message sits in time and in its turn: date labels above turns, time and copy under each turn's last answer.
   const itemMeta = useMemo(() => {
     const map = new Map<string, ItemMeta>()
@@ -881,6 +954,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
               readOnly={viewOnly || offline}
               editing={queuedEdit.edit?.id === steer.id}
               onEdit={() => queuedEdit.open(steer)}
+              step={chat!.step}
             />
           ) : undefined
         }
@@ -911,20 +985,6 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
     !!chat && store.isOnline(chat.computerId),
     chat?.turnStartedAt ?? null,
   )
-  const contextUsage = useContextUsage(chat?.computerId ?? '', chat?.sessionId ?? null)
-  const compactTokens = useCompactOffer(
-    chat?.provider,
-    !!chat?.sessionId &&
-      chat.status !== 'running' &&
-      chat.status !== 'needs-input' &&
-      !chat.compacting &&
-      !limitWaitOf(chat.items, chat.doneAt) &&
-      store.isOnline(chat.computerId) &&
-      !viewOnly,
-    contextUsage,
-  )
-  // Keep is chosen per thread for one message; the next idle spell offers Compact again.
-  const [keepHistoryFor, setKeepHistoryFor] = useState<string | null>(null)
   // With nothing of the thread held here, the list says why in its place: its shape while it loads, why it failed with
   // Retry, or that its host is away. Never an empty page.
   const loadState = openThreadLoad({
@@ -970,12 +1030,12 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   const running = chat.status === 'running'
   // As on the desktop, once the running turn has a tool row its headline says what the agent is doing, so the status
   // line under it stays quiet instead of flashing Working between one step and the next.
-  // A running turn already counts at its own top ("Working for 9s"); the line at its end then only says what the agent
+  // A running turn already counts at its own top ("Running tests · 9s"); the line at its end then only says what the agent
   // is doing, as on the desktop, so the time is not shown twice.
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // The newest row says what the agent is doing and keeps a line of its own for it (a live tool group, or a thought), so
   // the end of the chat needs no status line too: both left two empty lines under a running step.
-  const lastShowsWork = rowsRunning && ['thinking', 'tool', 'tools'].includes(rows.at(-1)?.kind ?? '')
+  const lastShowsWork = endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const stopped =
@@ -985,10 +1045,6 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   const limitWait = limitWaitOf(chat.items, chat.doneAt)
   const limit = limitWait ? limitTrayModel(limitWait, chat.settings, shown.preferences?.fallback) : null
   const currentModel = parked.data ? parkedChoice(parked.data) : threadChoice(chat)
-  // Commands, edits and a model change waiting to apply do not continue this conversation as it is.
-  const compactOffer =
-    compactTokens !== null && !editing && staged?.chatId !== chat.id && !shown.command ? compactTokens : null
-  const compactFirst = compactOffer !== null && keepHistoryFor !== chat.id
   const changeModel = (m: import('../../../components/Composer').ModelChoice) => {
     if (parked.data) return void parked.edit({ settings: parkedSettings(parked.data, m) })
     // As on the desktop: while the agent works, or is held at a usage limit (a change made to get unblocked, which the
@@ -1040,7 +1096,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
       )
     : []
   const inTranscript = queueing.length ? pending.filter((item) => !queueing.includes(item)) : pending
-  // Until the host reports the new turn its top is drawn here, so the "Working for…" row arriving with the host's copy
+  // Until the host reports the new turn its top is drawn here, so the counting row arriving with the host's copy
   // takes the same place instead of adding a row and moving the chat. It counts from the host's time for the message
   // once that is here, as the turn's own row will; before, it says only Working, so the count does not jump back. The
   // line under it then only says what the agent does, as it will once the turn is in.
@@ -1069,7 +1125,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
   )
   for (const [row, sent] of handover.arrived) aliases.current.set(row, `pending:${sent}`)
   handedOver.current = [...handover.waiting, ...pending.map((item) => ({ id: item.id, text: visibleText(item.text) }))]
-  // A finished turn folds its steps into one "Worked for" row in their place. That row takes the key of the first step
+  // A finished turn folds its steps into one summary row in their place. That row takes the key of the first step
   // it replaces, so the list knows its size at once (both are one collapsed line) instead of laying out an unmeasured
   // row at an estimate and moving the end when it is measured.
   const keysNow = new Set(pageRows.map(rowKey))
@@ -1254,6 +1310,14 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
       group: 'workspace' as const,
       onPress: () => setFinding(true),
     },
+    // The same phone setting as Settings › Appearance, here where the person reads, for every thread at once.
+    {
+      icon: toolCalls === 'shown' ? EyeOff : Eye,
+      label: tr(toolCalls === 'shown' ? 'Hide tool calls' : 'Show tool calls'),
+      symbol: toolCalls === 'shown' ? ('eye.slash' as const) : ('eye' as const),
+      group: 'workspace' as const,
+      onPress: () => store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
+    },
     {
       icon: Folder,
       label: say_('Browse files'),
@@ -1326,21 +1390,6 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
             symbol: 'arrow.up.right' as const,
             group: 'continue' as const,
             onPress: () => setContinueHost(otherHosts[0]!.host.id),
-          },
-        ]
-      : []),
-    // As on the desktop: one tap asks the agent to turn what the thread found into an artifact, after its current work.
-    ...(chat.sessionId && chat.items.length && computer?.access !== 'viewer'
-      ? [
-          {
-            icon: AppWindow,
-            label: tr('Make an artifact from this thread'),
-            symbol: 'macwindow' as const,
-            group: 'more' as const,
-            onPress: () => {
-              followSend()
-              void store.send(chat.id, MAKE_PAGE_PROMPT, 'queue')
-            },
           },
         ]
       : []),
@@ -1770,7 +1819,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
               },
             }}
           >
-            <OpenThreadViewer.Provider value={setTool}>
+            <OpenThreadViewer.Provider value={openViewer}>
               <CancelPendingSettings.Provider value={() => setStaged(null)}>
                 <ImageGalleryProvider items={listRows.map((row) => row.id)}>
                   <PageKeyboardLegendList
@@ -1788,7 +1837,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                     freeze={sendScroll.freeze}
                     // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                     applyWorkaroundForContentInsetHitTestBug
-                    // An empty home chat opens on the day's brief, as the desktop opens it on Ramu's start.
+                    // A thread with no rows yet shows its brief while its agent waits to start, or how its conversation is loading.
                     ListEmptyComponent={
                       parked.data ? (
                         <ParkedBrief
@@ -1815,25 +1864,16 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                           </T>
                         ) : null}
                         {hiddenTurns > 0 ? (
-                          <Pressable
-                            accessibilityRole="button"
+                          <Button
+                            kind="secondary"
+                            size="sm"
+                            title={tr('Show earlier turns')}
                             onPress={() => {
                               tap()
                               setTurnsShown((n) => n + TURN_PAGE)
                             }}
-                            style={{
-                              alignSelf: 'center',
-                              minHeight: 44,
-                              paddingHorizontal: space.l,
-                              borderRadius: radius.full,
-                              justifyContent: 'center',
-                              backgroundColor: c.fill,
-                            }}
-                          >
-                            <T size={font.control} weight="500" tone="text2">
-                              {tr('Show earlier turns')}
-                            </T>
-                          </Pressable>
+                            style={{ alignSelf: 'center' }}
+                          />
                         ) : null}
                       </View>
                     }
@@ -1887,27 +1927,37 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                       const gap =
                         contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
                       setAway(gap > AWAY_GAP)
+                      endGap.current = gap
                       setScrolled(contentOffset.y > 8 - topInset)
                     }}
                     scrollEventThrottle={16}
                     onScrollBeginDrag={() => scrollBusy.set(true)}
                     onScrollEndDrag={(event) => {
-                      if (!event.nativeEvent.velocity?.y) scrollBusy.set(false)
+                      if (event.nativeEvent.velocity?.y) return
+                      scrollBusy.set(false)
+                      holdReading()
                     }}
-                    onMomentumScrollEnd={() => scrollBusy.set(false)}
+                    onMomentumScrollEnd={() => {
+                      scrollBusy.set(false)
+                      holdReading()
+                    }}
                     keyboardDismissMode="on-drag"
                     keyboardShouldPersistTaps="handled"
                     ListFooterComponent={
-                      // The running turn's status at its end, as on the desktop: a shimmering label, unless the newest row
-                      // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
-                      lastShowsWork ? null : (
-                        <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                          {turnStart ? (
-                            // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
-                            <View style={{ marginTop: 2 }}>
-                              <TurnStarting since={turnStart.since} computerId={chat.computerId} />
-                            </View>
-                          ) : null}
+                      // The running turn's status at its end, as on the desktop: a shimmering label, kept quiet while the
+                      // newest row (reasoning, or a tool group at work) already says what the agent is doing on a line of
+                      // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
+                      // a reply and back.
+                      <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                        {turnStart ? (
+                          // Where the list's separator puts the turn's own top, which is 2 points taller than this gap.
+                          <View style={{ marginTop: 2 }}>
+                            <TurnStarting since={turnStart.since} computerId={chat.computerId} />
+                          </View>
+                        ) : null}
+                        {lastShowsWork ? (
+                          <View style={{ height: WORKING_LINE_HEIGHT }} />
+                        ) : (
                           <WorkingLine
                             inline
                             timed={!turnCounts && !turnStart}
@@ -1916,8 +1966,8 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                             sending={going.length > 0}
                             starting={turnStarting}
                           />
-                        </View>
-                      )
+                        )}
+                      </View>
                     }
                   />
                 </ImageGalleryProvider>
@@ -2078,9 +2128,6 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                               params: { id: chat.id, ask: side[1]!.trim() },
                             })
                           followSend()
-                          // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
-                          if (compactFirst) await store.send(chat.id, '/compact', 'queue', undefined, undefined, picked)
-                          setKeepHistoryFor(null)
                           const excerpts = readTerminalDraft(latest().drafts, terminalKey)
                           const sent = await store.send(
                             chat.id,
@@ -2088,7 +2135,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                             mode,
                             attachments,
                             context,
-                            compactFirst ? undefined : picked,
+                            picked,
                           )
                           if (excerpts.length) store.setDraft(terminalKey, '[]')
                           return sent
@@ -2106,15 +2153,6 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                               ) : null}
                             </>
                           ) : undefined
-                        }
-                        compaction={
-                          compactOffer !== null
-                            ? {
-                                tokens: compactOffer,
-                                compact: compactFirst,
-                                onChange: (compact) => setKeepHistoryFor(compact ? null : chat.id),
-                              }
-                            : undefined
                         }
                         taskId={chat.taskId || undefined}
                         chatId={chat.id}
@@ -2229,6 +2267,18 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
                       />
                     )}
                   </ComposerDock>
+                  {chat.taskId && !chat.pending ? (
+                    // At the trailing edge above the message box, over Scroll to latest and Catching up when they show.
+                    <NextWaitingPill
+                      host={chat.computerId}
+                      taskId={chat.taskId}
+                      style={{
+                        position: 'absolute',
+                        right: space.m,
+                        bottom: composerHeight + space.s + (away ? 34 + space.s : 0) + (syncShown ? 32 + space.s : 0),
+                      }}
+                    />
+                  ) : null}
                   {/* Floats just above the message box, where Scroll to latest does, and over it when that shows, so
                       the transcript never moves for it. */}
                   {syncShown ? (
@@ -2305,8 +2355,10 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
             onClose={() => {
               setTool(null)
               setPageToOpen(null)
+              setTabToShow(null)
             }}
             openUrl={pageToOpen}
+            openTabId={tabToShow}
             onOpened={() => setPageToOpen(null)}
           />
           <ComputerActivity
@@ -2443,6 +2495,7 @@ function OpeningCover({
   const cover = useRef<ComponentRef<typeof View>>(null)
   // The cover's own top in the window: it is not the screen's, and the cover runs past the bottom edge.
   const [offset, setOffset] = useState<number | null>(null)
+  const reduced = useReducedMotion()
   const opacity = useSharedValue(visible ? 1 : 0)
   const [mounted, setMounted] = useState(visible)
   // Most threads land within a few frames; the shape appears only for one that takes longer, so opening never flashes it.
@@ -2462,11 +2515,11 @@ function OpeningCover({
       setMounted(true)
       return
     }
-    opacity.value = withTiming(0, { duration: 200 }, (finished) => {
+    opacity.value = withTiming(0, { duration: motionMs(EXIT_MS, reduced), easing: ENTER_EASING }, (finished) => {
       if (finished) scheduleOnRN(hide)
     })
     return () => cancelAnimation(opacity)
-  }, [visible, opacity])
+  }, [visible, reduced, opacity])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
   if (!mounted) return null
   return (

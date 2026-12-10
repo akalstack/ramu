@@ -4,6 +4,10 @@ import { inlineCodeFileLink, localFileLink } from '@ramu/shared/workspace/fileLi
 export const FILE_SCHEME = 'ramu-file:'
 export const SKILL_SCHEME = 'ramu-skill:'
 export const QUOTE_SCHEME = 'ramu-quote:'
+/** A thread named in a message, written the same everywhere (`threadLink`). */
+export const THREAD_SCHEME = 'ramu-thread:'
+/** A pull request chip in a sent message; the message itself links the pull request's web address. */
+export const PULL_REQUEST_SCHEME = 'ramu-pull-request:'
 
 const QUOTE_LENGTH = 60
 
@@ -24,6 +28,14 @@ export function quoteLink(label: string, index: number): string {
     .replace(/`/g, "'")
     .replace(/[\\*_~<>#!|$@=]/g, '\\$&')
   return `[${words}](${QUOTE_SCHEME}${index})`
+}
+
+/**
+ * A pull request chip's link (`[#12 Title](https://…)`) as the native view draws it: the same words, pointing at the
+ * address through the app's own scheme, so it is drawn as a chip rather than as a web link.
+ */
+export function pullRequestChipLink(source: string, url: string): string {
+  return `${source.slice(0, source.length - url.length - 1)}${PULL_REQUEST_SCHEME}${encodeURIComponent(url)})`
 }
 
 /** An image alone on its line; it is drawn as its own tappable image between the text, never by the native view. */
@@ -51,15 +63,25 @@ export function nativeMarkdownSource(text: string, linked: (href: string) => boo
     .join('')
 }
 
-const APP_LINK = new RegExp(`\\[([^\\]\\n]*)\\]\\(((${FILE_SCHEME}|${SKILL_SCHEME}|${QUOTE_SCHEME})[^)\\s]*)\\)`, 'g')
+const APP_LINK = new RegExp(
+  `\\[([^\\]\\n]*)\\]\\(((${FILE_SCHEME}|${SKILL_SCHEME}|${QUOTE_SCHEME}|${PULL_REQUEST_SCHEME})[^)\\s]*)\\)`,
+  'g',
+)
 
 /**
  * A selection copied as Markdown, as it was written rather than as this view draws it: a reference link goes back to
- * the `@file`, `$skill`, file path in backticks or link to a path it came from, a quote chip to its words, and the
- * highlight markers a find added (`marked`) are taken out.
+ * the `@file`, `$skill`, file path in backticks or link to a path it came from, a quote chip to its words, a pull
+ * request chip to its link, and the highlight markers a find added (`marked`) are taken out.
  */
 export function copiedMarkdown(text: string, marked = false): string {
   const restored = text.replace(APP_LINK, (whole, words: string, url: string, scheme: string) => {
+    if (scheme === PULL_REQUEST_SCHEME) {
+      try {
+        return `[${words}](${decodeURIComponent(url.slice(scheme.length))})`
+      } catch {
+        return whole
+      }
+    }
     if (scheme !== FILE_SCHEME) return words
     let target: string
     try {

@@ -7,33 +7,25 @@ import { setupFromText, setupReachText, type ProjectSetup, type McpConnectorMana
 import type { Memory } from '@ramu/shared/types'
 import { isPersonal, personalMemoryPlan, type HostMemories } from '@ramu/shared/personalMemory'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
+import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { messageOf, optimistic } from '../runtime/customize'
 import { useStore } from '../runtime/store'
+import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
 import { BottomSearch } from './BottomSearch'
-import { Button, Card, Chip, Divider, Row, SectionLabel, T } from './ui'
+import { Button, Card, Chip, Divider, Row, SectionLabel, T, Toggle } from './ui'
 import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
 import { RowLabel } from './SettingRows'
-
-const STATUS_LABEL: Record<McpConnectorManagement['connections'][number]['status'], string> = {
-  disabled: 'Off',
-  'not-connected': 'Not connected',
-  connecting: 'Connecting',
-  connected: 'Connected',
-  failed: 'Failed',
-  unsupported: 'Unsupported',
-  'sign-in-required': 'Sign-in required',
-  'insufficient-permission': 'Insufficient permission',
-}
 
 /** The host project id behind a phone project id (`<host>:<project>`). */
 const hostProjectId = (id: string) => id.slice(id.indexOf(':') + 1)
 
 /**
- * What agents on a host start with beyond the prompt, as on the desktop's Agent setup: for every project or one of them,
- * the MCP servers and skills agents get and who has each. Sharing, adding servers, signing in and approving tools stay on
- * the host, which holds the credentials.
+ * What agents on a host find in their own config and folders, as on the desktop's Customize: for every project or one
+ * of them, the MCP servers (`mcp`) or skills (`skills`) each agent declares, who has each, and a switch that shares one
+ * with every provider and account. A switch moves at once and goes back with the reason if the host refuses.
  */
-export function AgentSetupSettings({ hostId }: { hostId: string }) {
+export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mcp' | 'skills' }) {
   const store = useStore()
   const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const online = store.isOnline(hostId)
@@ -41,8 +33,9 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
   // Every project unless one is picked, as on the desktop: a project is where its own servers and exceptions show.
   const [projectId, setProjectId] = useState<string | null>(null)
   const [setup, setSetup] = useState<ProjectSetup | null>(null)
-  const [mcp, setMcp] = useState<McpConnectorManagement | null>(null)
+  const [mcp, setMcp] = useState<(McpConnectorManagement & { canAdminister: boolean }) | null>(null)
   const [error, setError] = useState('')
+  const [flips, setFlips] = useState<Record<string, boolean>>({})
   const runtime = useRef(store)
   runtime.current = store
   useEffect(() => {
@@ -51,7 +44,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
     const read = () =>
       void runtime.current.invoke(hostId, 'mcpConnectors.status').then(
         (status) => active && setMcp(status),
-        (reason: unknown) => active && setError(reason instanceof Error ? reason.message : String(reason)),
+        (reason: unknown) => active && setError(messageOf(reason)),
       )
     read()
     const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
@@ -62,14 +55,23 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       unsubscribe()
     }
   }, [hostId, online])
-  useEffect(() => {
+  const [reads, setReads] = useState(0)
+  // Another project's inventory starts from a spinner; a reread after a switch keeps the list in place.
+  const choose = (id: string | null) => {
     setSetup(null)
+    setProjectId(id)
+  }
+  useEffect(() => {
     if (!online) return
     let active = true
-    // The same inventory the desktop's Agent setup reads: who has each server and skill, and where it comes from.
+    // The same inventory the desktop's Customize reads: who has each server and skill, and where it comes from.
     const read = () =>
       void runtime.current.invoke(hostId, 'projects.setup', projectId ? hostProjectId(projectId) : null).then(
-        (next) => active && setSetup(next),
+        (next) => {
+          if (!active) return
+          setSetup(next)
+          setFlips({})
+        },
         () => active && setSetup({ projectId: null, roots: [], mcp: [], skills: [], diagnostics: [] }),
       )
     read()
@@ -80,7 +82,22 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       active = false
       unsubscribe()
     }
-  }, [hostId, online, projectId])
+  }, [hostId, online, projectId, reads])
+  const canAdminister = mcp?.canAdminister === true
+  const share = (key: string, shared: boolean, save: () => Promise<unknown>) =>
+    void optimistic({
+      apply: () => setFlips((all) => ({ ...all, [key]: shared })),
+      revert: () => setFlips(({ [key]: _gone, ...rest }) => rest),
+      save: async () => {
+        await save()
+        setReads((value) => value + 1)
+      },
+      failed: (reason) =>
+        showError(`${t('Could not save')}: ${messageOf(reason)}`, {
+          again: true,
+        }),
+    })
+  const scope = projectId ? hostProjectId(projectId) : undefined
   const skills = setup ? [...setup.skills].sort((a, b) => a.name.localeCompare(b.name)) : null
   const exceptions = (count?: number) =>
     count ? t(count === 1 ? 'Different in 1 project' : 'Different in {count} projects', { count }) : null
@@ -88,6 +105,18 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
     server.transport.type === 'http'
       ? server.transport.url
       : [server.transport.command, ...server.transport.args].join(' ')
+  const shareToggle = (
+    item: Pick<ProjectSetup['skills'][number], 'name' | 'shared' | 'shareBlocked' | 'nativeProviders'>,
+    key: string,
+    save: (shared: boolean) => Promise<unknown>,
+  ) => (
+    <Toggle
+      accessibilityLabel={t('Share {name} with every provider and account', { name: item.name })}
+      value={flips[key] ?? item.shared}
+      disabled={!canAdminister || !!item.shareBlocked || !item.nativeProviders.length}
+      onValueChange={(shared) => share(key, shared, () => save(shared))}
+    />
+  )
   return (
     <View style={{ gap: space.s, paddingBottom: space.l }}>
       {!online ? (
@@ -95,137 +124,119 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           {t('Reconnect to use these controls.')}
         </T>
       ) : null}
+      <SectionLabel>{kind === 'mcp' ? t('In your agents’ config') : t('In your agents’ folders')}</SectionLabel>
+      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
+        {kind === 'mcp'
+          ? t(
+              'Servers each agent declares in its own files and in your projects. Sharing one gives it to every provider and account; new threads pick it up.',
+            )
+          : t(
+              'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
+            )}
+      </T>
       {error ? (
         <T tone="bad" style={{ paddingHorizontal: space.l }}>
           {error}
         </T>
       ) : null}
       {projects.length ? (
-        <>
-          <SectionLabel>{t('Applies to')}</SectionLabel>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
-            <Chip label={t('All projects')} selected={!projectId} small onPress={() => setProjectId(null)} />
-            {projects.map((project) => (
-              <Chip
-                key={project.id}
-                label={project.name}
-                selected={project.id === projectId}
-                small
-                onPress={() => setProjectId(project.id)}
-              />
-            ))}
-          </View>
-        </>
-      ) : null}
-      <SectionLabel>{t('MCP servers')}</SectionLabel>
-      <Card style={{ marginHorizontal: space.l }}>
-        {setup === null && online ? <Spinner style={{ padding: space.m }} /> : null}
-        {setup && !setup.mcp.length ? (
-          <Row style={{ paddingVertical: space.m }}>
-            <RowLabel title={t('No MCP servers found yet.')} />
-          </Row>
-        ) : null}
-        {setup?.mcp.map((server, index) => (
-          <View key={`${server.key}:${index}`}>
-            {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
-            <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon name={server.name} />
-              <RowLabel
-                title={server.name}
-                help={[
-                  transport(server),
-                  setupReachText(server, t, providerName),
-                  exceptions(server.exceptions),
-                  server.scope === 'project' ? t('This project only') : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            </Row>
-          </View>
-        ))}
-      </Card>
-      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {t('Change sharing in Customize on the host.')}
-      </T>
-      <SectionLabel>{t('Ramu connections')}</SectionLabel>
-      <Card style={{ marginHorizontal: space.l }}>
-        {!mcp && online && !error ? <Spinner style={{ padding: space.m }} /> : null}
-        {mcp && !mcp.connections.length && !mcp.providerManaged?.length ? (
-          <Row style={{ paddingVertical: space.m }}>
-            <RowLabel title={t('No shared servers yet')} help={t('Add one in Customize on the host.')} />
-          </Row>
-        ) : null}
-        {mcp?.connections.map(({ connection, status, reason, toolCount, connector }, index) => (
-          <View key={connection.id}>
-            {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
-            <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon name={connection.name} />
-              <RowLabel
-                title={connection.name}
-                help={[
-                  t(STATUS_LABEL[status]),
-                  // Built-in connectors go by a lowercase id such as jira; the service's name is that, capitalized.
-                  connector
-                    ? t('From {0}', { 0: connector.name.charAt(0).toUpperCase() + connector.name.slice(1) })
-                    : null,
-                  toolCount != null ? t('{count} tools', { count: toolCount }) : null,
-                  connection.providers.map(providerName).join(', '),
-                  reason ?? null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            </Row>
-          </View>
-        ))}
-        {mcp?.providerManaged?.map((server, index) => (
-          <View key={`${server.provider}:${server.name}:${index}`}>
-            {index || mcp.connections.length ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
-            <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon name={server.name} />
-              <RowLabel
-                title={server.name}
-                help={t('Only {provider} has it, from its own settings', { provider: providerName(server.provider) })}
-              />
-            </Row>
-          </View>
-        ))}
-      </Card>
-      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {t('Add servers, sign in and approve their tools on the host. It keeps the credentials.')}
-      </T>
-      <SectionLabel>{t('Skills')}</SectionLabel>
-      <Card style={{ marginHorizontal: space.l }}>
-        {skills === null && online ? <Spinner style={{ padding: space.m }} /> : null}
-        {skills && !skills.length ? (
-          <Row style={{ paddingVertical: space.m }}>
-            <RowLabel
-              title={t('No skills found')}
-              help={t('Skills in a project or your provider folders show here.')}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
+          <Chip label={t('All projects')} selected={!projectId} small onPress={() => choose(null)} />
+          {projects.map((project) => (
+            <Chip
+              key={project.id}
+              label={project.name}
+              selected={project.id === projectId}
+              small
+              onPress={() => choose(project.id)}
             />
-          </Row>
-        ) : null}
-        {skills?.map((skill, index) => (
-          <View key={`${skill.name}:${index}`}>
-            {index ? <Divider inset={space.l} /> : null}
+          ))}
+        </View>
+      ) : null}
+      {kind === 'mcp' ? (
+        <Card style={{ marginHorizontal: space.l }}>
+          {setup === null && online ? <Spinner style={{ padding: space.m }} /> : null}
+          {setup && !setup.mcp.length && !mcp?.providerManaged?.length ? (
+            <Row style={{ paddingVertical: space.m }}>
+              <RowLabel title={t('No MCP servers found yet.')} />
+            </Row>
+          ) : null}
+          {setup?.mcp.map((server, index) => (
+            <View key={`${server.key}:${index}`}>
+              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              <Row style={{ paddingVertical: space.m }}>
+                <ExtensionIcon name={server.name} />
+                <RowLabel
+                  title={server.name}
+                  help={[
+                    transport(server),
+                    setupReachText(server, t, providerName),
+                    exceptions(server.exceptions),
+                    server.scope === 'project' ? t('This project only') : null,
+                    server.managedConnectionId ? t('Connected through Ramu') : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+                {shareToggle(server, `mcp:${server.key}`, (shared) =>
+                  runtime.current.invoke(hostId, 'mcpConnectors.share', server.key, shared, scope),
+                )}
+              </Row>
+            </View>
+          ))}
+          {mcp?.providerManaged?.map((server, index) => (
+            <View key={`${server.provider}:${server.name}:${index}`}>
+              {index || setup?.mcp.length ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              <Row style={{ paddingVertical: space.m }}>
+                <ExtensionIcon name={server.name} />
+                <RowLabel
+                  title={server.name}
+                  help={t('Only {provider} has it, from its own settings', { provider: providerName(server.provider) })}
+                />
+              </Row>
+            </View>
+          ))}
+        </Card>
+      ) : (
+        <Card style={{ marginHorizontal: space.l }}>
+          {skills === null && online ? <Spinner style={{ padding: space.m }} /> : null}
+          {skills && !skills.length ? (
             <Row style={{ paddingVertical: space.m }}>
               <RowLabel
-                title={skill.name}
-                description={skill.description ?? ''}
-                help={[
-                  setupReachText(skill, t, providerName),
-                  skill.sources.length ? t('From {places}', { places: setupFromText(skill.sources, t) }) : null,
-                  exceptions(skill.exceptions),
-                  skill.nameConflict ? t('Different content shares this name') : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                title={t('No skills found')}
+                help={t('Skills in a project or your provider folders show here.')}
               />
             </Row>
-          </View>
-        ))}
-      </Card>
+          ) : null}
+          {skills?.map((skill, index) => (
+            <View key={`${skill.name}:${index}`}>
+              {index ? <Divider inset={space.l} /> : null}
+              <Row style={{ paddingVertical: space.m }}>
+                <RowLabel
+                  title={skill.name}
+                  description={skill.description ?? ''}
+                  help={[
+                    setupReachText(skill, t, providerName),
+                    skill.sources.length ? t('From {places}', { places: setupFromText(skill.sources, t) }) : null,
+                    exceptions(skill.exceptions),
+                    skill.nameConflict ? t('Different content shares this name') : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+                {shareToggle(skill, `skill:${skill.name}`, (shared) =>
+                  runtime.current.invoke(hostId, 'skills.share', skill.name, shared, scope),
+                )}
+              </Row>
+            </View>
+          ))}
+        </Card>
+      )}
+      {mcp && !canAdminister ? (
+        <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
+          {t(ADMINISTER_REFUSAL)}
+        </T>
+      ) : null}
     </View>
   )
 }
@@ -290,7 +301,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
         setReload((value) => value + 1)
         if (isPersonal(memory)) void spread().catch(() => {})
       },
-      (reason: unknown) => Alert.alert(reason instanceof Error ? reason.message : String(reason)),
+      (reason: unknown) => Alert.alert(messageOf(reason)),
     )
   }
   return (

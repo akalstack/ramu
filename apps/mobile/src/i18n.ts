@@ -19,9 +19,6 @@ const en = {
   pairBusy: 'Pairing…',
   pairAddressHint: 'Scheme, host and port only, with no path.',
   pairNameHint: "Defaults to the host's own name",
-  pairHttpNotice:
-    'Plain HTTP sends your device token unencrypted. Only allow it on a network you trust (home LAN or VPN).',
-  pairHttpAllow: 'Allow HTTP for this host',
   pairPaused: 'Camera paused',
   pairScanAgain: 'Scan again',
   pairQrHint:
@@ -116,8 +113,6 @@ const en = {
   nearbyMoved: '{0} now uses this address.',
   nearbyMismatch: 'That address could not be confirmed as {0}. Nothing changed. Pair it again to add it as a new host.',
   nearbyUnsupported: '{0} was paired before Ramu could check hosts. Pair it again to use this address.',
-  nearbyInsecure:
-    'This address is not encrypted, so {0} stays on its current network. Choose it again and allow the local network to switch.',
   nearbyUnreachable: 'Could not reach that address to check it. Nothing changed.',
   nearbyNewAddress: 'You already paired {0} at a different address.',
   nearbyAlready: 'You already paired {0}.',
@@ -240,7 +235,6 @@ const en = {
   chooseCheckout: 'Choose a checkout',
   chooseHostProject: 'Choose a host and project',
   changeCheckout: 'Change checkout',
-  collapseFolders: 'Collapse folders',
   refreshFiles: 'Refresh files',
   searchCheckout: 'Search files in this checkout',
   searchFilePaths: 'Search file names and paths',
@@ -377,6 +371,9 @@ const en = {
   scopeApplyTo: 'Apply to',
   scopeAll: 'All devices',
   scopeMobile: 'All mobile devices',
+  // The Apply to control's segments, short enough for three across a phone.
+  scopeAllShort: 'All devices',
+  scopeMobileShort: 'Mobile',
   scopeThisPhone: 'This phone',
   scopeThisTablet: 'This tablet',
   scopeThisDevice: 'This device',
@@ -546,9 +543,6 @@ const id: typeof en = {
   pairBusy: 'Memasangkan…',
   pairAddressHint: 'Hanya skema, host, dan port, tanpa path.',
   pairNameHint: 'Kalau kosong, pakai nama host',
-  pairHttpNotice:
-    'HTTP mengirim token perangkat tanpa enkripsi. Izinkan hanya di jaringan tepercaya (LAN rumah atau VPN).',
-  pairHttpAllow: 'Izinkan HTTP untuk host ini',
   pairPaused: 'Kamera dijeda',
   pairScanAgain: 'Pindai lagi',
   pairQrHint:
@@ -645,8 +639,6 @@ const id: typeof en = {
   nearbyMismatch:
     'Alamat itu tidak bisa dipastikan sebagai {0}. Tidak ada yang berubah. Pasangkan lagi untuk menambahkannya sebagai host baru.',
   nearbyUnsupported: '{0} dipasangkan sebelum Ramu dapat memeriksa host. Pasangkan lagi untuk memakai alamat ini.',
-  nearbyInsecure:
-    'Alamat ini tidak terenkripsi, jadi {0} tetap di jaringannya sekarang. Pilih lagi dan izinkan jaringan lokal untuk berpindah.',
   nearbyUnreachable: 'Alamat itu tidak bisa dijangkau untuk diperiksa. Tidak ada yang berubah.',
   nearbyNewAddress: 'Kamu sudah memasangkan {0} di alamat lain.',
   nearbyAlready: 'Kamu sudah memasangkan {0}.',
@@ -771,7 +763,6 @@ const id: typeof en = {
   chooseCheckout: 'Pilih checkout',
   chooseHostProject: 'Pilih host dan proyek',
   changeCheckout: 'Ganti checkout',
-  collapseFolders: 'Tutup semua folder',
   refreshFiles: 'Muat ulang file',
   searchCheckout: 'Cari file di checkout ini',
   searchFilePaths: 'Cari nama dan jalur file',
@@ -909,6 +900,8 @@ const id: typeof en = {
   scopeApplyTo: 'Terapkan ke',
   scopeAll: 'Semua perangkat',
   scopeMobile: 'Semua perangkat seluler',
+  scopeAllShort: 'Semua',
+  scopeMobileShort: 'Seluler',
   scopeThisPhone: 'Ponsel ini',
   scopeThisTablet: 'Tablet ini',
   scopeThisDevice: 'Perangkat ini',

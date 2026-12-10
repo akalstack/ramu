@@ -6,7 +6,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useRecording } from '../runtime/useRecording'
-import { font, radius, space, useTheme } from '../theme'
+import { font, radius, slopFor, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
 import AttachmentVideo from './AttachmentVideo'
 import { Card, T } from './ui'
@@ -45,7 +45,7 @@ export function RecordingNotice({ chat }: { chat: Chat }) {
                 )
                 .finally(() => setStopping(false))
             }}
-            hitSlop={8}
+            hitSlop={slopFor(26)}
             style={{
               width: 26,
               height: 26,

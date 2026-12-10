@@ -1,17 +1,22 @@
 import { useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { Send, Trash2, Upload } from '../icons'
+import { reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
+import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
 import type {
+  ForgeService,
   PullRequestDraftBatch,
   ReviewDraftBatch,
   ReviewReplyBatch,
   ReviewReplyOutcome,
   ReviewVerdict,
 } from '@ramu/shared/types'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { Button, Card, Divider, IconButton, Segmented, T, Toggle } from './ui'
+import { Button, Card, Divider, IconButton, Segmented, T, TextField, Toggle } from './ui'
+import { showError } from '../runtime/toast'
+import { replyDraftChange, reviewDraftChange } from '../runtime/reviewDraftEdits'
 
 const OUTCOMES: { key: ReviewReplyOutcome; label: string }[] = [
   { key: 'fixed', label: 'Fixed' },
@@ -20,45 +25,36 @@ const OUTCOMES: { key: ReviewReplyOutcome; label: string }[] = [
   { key: 'skipped', label: 'Skip' },
 ]
 
-const VERDICTS: { key: ReviewVerdict; label: string }[] = [
-  { key: 'comment', label: 'Comment' },
-  { key: 'approve', label: 'Approve' },
-  { key: 'request-changes', label: 'Request changes' },
-]
-
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Discarding drops what the agent drafted, so it asks first. */
+function confirmDiscard(say: ReturnType<typeof useSay>, discard: () => void) {
+  Alert.alert(say('Discard drafts?'), say('The agent’s drafts and your edits to them are deleted.'), [
+    { text: say('Cancel'), style: 'cancel' },
+    { text: say('Discard'), style: 'destructive', onPress: discard },
+  ])
+}
 
 /** What the agent drafted for a pull request, to check, edit and send in one action. `readOnly` shows it without sending. */
 export function ReviewDrafts({
   computerId,
   batch,
+  service,
   readOnly,
   onDone,
 }: {
   computerId: string
   batch: PullRequestDraftBatch
+  /** The pull request's service, whose verdicts a drafted review offers in its own words. */
+  service: ForgeService
   readOnly: boolean
   onDone: () => void
 }) {
   return batch.kind === 'replies' ? (
     <Replies computerId={computerId} batch={batch} readOnly={readOnly} onDone={onDone} />
   ) : (
-    <Review computerId={computerId} batch={batch} readOnly={readOnly} onDone={onDone} />
+    <Review computerId={computerId} batch={batch} service={service} readOnly={readOnly} onDone={onDone} />
   )
-}
-
-function useField(multiline = true) {
-  const { c } = useTheme()
-  return {
-    color: c.text,
-    backgroundColor: c.fill,
-    borderRadius: radius.s,
-    paddingHorizontal: space.m,
-    paddingVertical: space.s,
-    fontSize: font.control,
-    minHeight: multiline ? 64 : 40,
-    textAlignVertical: 'top' as const,
-  }
 }
 
 function ToggleRow({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
@@ -86,7 +82,6 @@ function Replies({
   const say = useSay()
   const store = useStore()
   const { c } = useTheme()
-  const field = useField()
   const [edits, setEdits] = useState<Record<string, { outcome: ReviewReplyOutcome; reply: string }>>({})
   const [push, setPush] = useState(true)
   const [resolveFixed, setResolveFixed] = useState(false)
@@ -104,6 +99,13 @@ function Replies({
     return current.outcome !== 'skipped' && current.reply.trim()
   })
   const waiting = batch.threads.filter((thread) => !batch.drafts.some((draft) => draft.threadId === thread.id)).length
+  /** Keeps an edit on the host, where the agent reads it; the edit stays here whatever the host answers. */
+  const persist = (threadId: string, edit: { outcome: ReviewReplyOutcome; reply: string }) => {
+    if (readOnly) return
+    const change = replyDraftChange(batch.drafts, threadId, edit)
+    if (change)
+      void store.invoke(computerId, 'forge.editDrafts', batch.id, change).catch((e: unknown) => showError(message(e)))
+  }
 
   const send = async () => {
     setBusy(true)
@@ -141,6 +143,11 @@ function Replies({
             ? say('{0} drafted · the agent is still on {1}', { 0: drafts.length, 1: waiting })
             : say('{0} drafted', { 0: drafts.length })}
         </T>
+        {readOnly ? null : (
+          <T size={font.caption} tone="text2">
+            {say('Edit here, or ask in the thread to change a reply. The agent sees your edits.')}
+          </T>
+        )}
       </View>
       {drafts.map((draft) => {
         const thread = batch.threads.find((entry) => entry.id === draft.threadId)
@@ -163,18 +170,22 @@ function Replies({
             <Segmented
               small
               value={current.outcome}
-              onChange={(outcome) => !readOnly && setEdits({ ...edits, [draft.threadId]: { ...current, outcome } })}
+              onChange={(outcome) => {
+                if (readOnly) return
+                setEdits({ ...edits, [draft.threadId]: { ...current, outcome } })
+                persist(draft.threadId, { ...current, outcome })
+              }}
               options={OUTCOMES.map((option) => ({ key: option.key, label: say(option.label) }))}
             />
-            <TextInput
+            <TextField
               value={current.reply}
               onChangeText={(reply) => setEdits({ ...edits, [draft.threadId]: { ...current, reply } })}
+              onBlur={() => persist(draft.threadId, current)}
               multiline
               maxLength={8_000}
-              editable={!readOnly && current.outcome !== 'skipped'}
+              editable={!readOnly}
+              disabled={current.outcome === 'skipped'}
               accessibilityLabel={say('Reply')}
-              placeholderTextColor={c.text3}
-              style={[field, { opacity: current.outcome === 'skipped' ? 0.5 : 1 }]}
             />
             {draft.outcome === 'fixed' && draft.commit ? (
               <T size={font.caption} tone="text2">
@@ -222,11 +233,19 @@ function Replies({
           <Button
             icon={push ? Upload : Send}
             title={busy ? say('Sending…') : push ? say('Push and reply') : say('Reply')}
-            disabled={busy || !sending.length}
+            busy={busy}
+            disabled={!sending.length}
             onPress={() => void send()}
             style={{ flex: 1 }}
           />
-          <IconButton icon={Trash2} label={say('Discard')} tone="text2" size={44} disabled={busy} onPress={discard} />
+          <IconButton
+            icon={Trash2}
+            label={say('Discard')}
+            tone="text2"
+            size={44}
+            disabled={busy}
+            onPress={() => confirmDiscard(say, discard)}
+          />
         </View>
       )}
     </Card>
@@ -236,24 +255,37 @@ function Replies({
 function Review({
   computerId,
   batch,
+  service,
   readOnly,
   onDone,
 }: {
   computerId: string
   batch: ReviewDraftBatch
+  /** The pull request's service, whose verdicts the review offers in its own words. */
+  service: ForgeService
   readOnly: boolean
   onDone: () => void
 }) {
   const say = useSay()
   const store = useStore()
-  const { c } = useTheme()
-  const field = useField()
   const [verdict, setVerdict] = useState<ReviewVerdict>(batch.verdict)
   const [body, setBody] = useState(batch.body)
   const [comments, setComments] = useState(batch.comments)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const empty = !batch.body && !batch.comments.length
+  /** Keeps the review as the person left it on the host, where the agent reads it. */
+  const save = (change: { verdict?: ReviewVerdict; body?: string; comments?: typeof comments }) => {
+    if (readOnly) return
+    void store
+      .invoke(
+        computerId,
+        'forge.editDrafts',
+        batch.id,
+        reviewDraftChange(change.verdict ?? verdict, change.body ?? body, change.comments ?? comments),
+      )
+      .catch((e: unknown) => showError(message(e)))
+  }
 
   const post = async () => {
     setBusy(true)
@@ -285,25 +317,35 @@ function Review({
           <T size={font.caption} tone="text2">
             {say('The agent is reviewing…')}
           </T>
-        ) : null}
+        ) : readOnly ? null : (
+          <T size={font.caption} tone="text2">
+            {say('Edit here, or ask in the thread to change the review. The agent sees your edits.')}
+          </T>
+        )}
       </View>
       {empty ? null : (
         <>
           <Segmented
             small
             value={verdict}
-            onChange={(next) => !readOnly && setVerdict(next)}
-            options={VERDICTS.map((option) => ({ key: option.key, label: say(option.label) }))}
+            onChange={(next) => {
+              if (readOnly) return
+              setVerdict(next)
+              save({ verdict: next })
+            }}
+            options={reviewVerdicts(service, false).map((key) => ({
+              key,
+              label: say(reviewVerdictCopy(service, key).label),
+            }))}
           />
-          <TextInput
+          <TextField
             value={body}
             onChangeText={setBody}
+            onBlur={() => save({})}
             multiline
             maxLength={20_000}
             editable={!readOnly}
             accessibilityLabel={say('Summary')}
-            placeholderTextColor={c.text3}
-            style={[field, { minHeight: 88 }]}
           />
           {comments.map((comment) => (
             <View key={comment.id} style={{ gap: space.s }}>
@@ -318,21 +360,24 @@ function Review({
                     label={say('Remove comment')}
                     tone="text2"
                     size={32}
-                    onPress={() => setComments(comments.filter((entry) => entry.id !== comment.id))}
+                    onPress={() => {
+                      const rest = comments.filter((entry) => entry.id !== comment.id)
+                      setComments(rest)
+                      save({ comments: rest })
+                    }}
                   />
                 )}
               </View>
-              <TextInput
+              <TextField
                 value={comment.body}
                 onChangeText={(text) =>
                   setComments(comments.map((entry) => (entry.id === comment.id ? { ...entry, body: text } : entry)))
                 }
+                onBlur={() => save({})}
                 multiline
                 maxLength={8_000}
                 editable={!readOnly}
                 accessibilityLabel={say('Comment')}
-                placeholderTextColor={c.text3}
-                style={field}
               />
             </View>
           ))}
@@ -348,11 +393,19 @@ function Review({
           <Button
             icon={Send}
             title={busy ? say('Posting…') : say('Post review')}
-            disabled={busy || empty || (!body.trim() && !comments.length)}
+            busy={busy}
+            disabled={empty || (!body.trim() && !comments.length)}
             onPress={() => void post()}
             style={{ flex: 1 }}
           />
-          <IconButton icon={Trash2} label={say('Discard')} tone="text2" size={44} disabled={busy} onPress={discard} />
+          <IconButton
+            icon={Trash2}
+            label={say('Discard')}
+            tone="text2"
+            size={44}
+            disabled={busy}
+            onPress={() => confirmDiscard(say, discard)}
+          />
         </View>
       )}
     </Card>

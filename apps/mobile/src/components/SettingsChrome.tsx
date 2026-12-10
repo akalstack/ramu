@@ -1,11 +1,10 @@
 import { useState, type ComponentProps } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import {
   Bell,
-  BookOpen,
   Brain,
   CalendarClock,
-  Cpu,
+  Target,
   Globe,
   GitBranch,
   GitPullRequest,
@@ -13,10 +12,10 @@ import {
   Laptop,
   Layers,
   MessageSquare,
+  MessagesSquare,
   MonitorCog,
   MonitorSmartphone,
   Palette,
-  Plug,
   UsersRound,
   CircleUserRound,
   ShieldCheck,
@@ -24,9 +23,12 @@ import {
   Sparkles,
   type LucideIcon,
   ChartColumn,
+  ChevronDown,
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
+import { SECTION_SCOPES, scopeLabel } from '@ramu/shared/settingScopes'
+import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { Header } from './Screen'
 import { HostChipButton, HostSheet } from './HostChip'
 import { grantPreferences, useHostGrants } from './GrantSettings'
@@ -44,12 +46,10 @@ const icons: Record<SettingsSection, LucideIcon> = {
   computer: MonitorCog,
   devices: Smartphone,
   threads: MessageSquare,
-  providers: Cpu,
+  goals: Target,
   models: Layers,
   usage: ChartColumn,
   'agent-setup': ShieldCheck,
-  connectors: Plug,
-  skills: BookOpen,
   review: GitPullRequest,
   routines: CalendarClock,
   identities: UsersRound,
@@ -60,6 +60,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   system: Laptop,
   remote: MonitorSmartphone,
   notifications: Bell,
+  'chat-apps': MessagesSquare,
   about: Info,
 }
 
@@ -108,15 +109,56 @@ export function PhoneTag() {
 }
 
 /**
- * A settings screen's bar. With `host`, the host its pages edit stays named at the trailing edge, wherever the page is
- * scrolled, and switches from there.
+ * The line under a page's title in its bar, saying where its settings live: Every host, This phone, or the host a host
+ * page edits, which switches from there when more than one host is connected. It stands in for a phone-wide host
+ * picker, and sits in the bar so it never lines up under the back button.
  */
-export function SettingsHeader({ host, ...props }: Omit<ComponentProps<typeof Header>, 'right'> & { host?: boolean }) {
+function PageScope({ section, onChoose }: { section: SettingsSection; onChoose: () => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const { computers, selected } = useStore()
+  const scope = SECTION_SCOPES[(section === 'account' ? 'accounts' : section) as SettingsMenuId] ?? 'everywhere'
+  const name = computers.find((computer) => computer.id === selected)?.name ?? say('This host')
+  const label = scope === 'device' ? say('This phone') : scopeLabel(scope, name, say)
+  const switchable = scope === 'host' && computers.filter((computer) => computer.status === 'online').length > 1
+  return switchable ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say('On {0}. Choose another host', { 0: label })}
+      hitSlop={8}
+      onPress={onChoose}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+    >
+      <T size={font.caption} tone="text2" weight="500" numberOfLines={1}>
+        {label}
+      </T>
+      <ChevronDown size={12} color={c.text2} />
+    </Pressable>
+  ) : (
+    <T size={font.caption} tone="text2" numberOfLines={1}>
+      {label}
+    </T>
+  )
+}
+
+/**
+ * A settings screen's bar. With `host`, the host its pages edit stays named at the trailing edge, wherever the page is
+ * scrolled, and switches from there. With `scope`, the page's scope is the title's second line.
+ */
+export function SettingsHeader({
+  host,
+  scope,
+  ...props
+}: Omit<ComponentProps<typeof Header>, 'right' | 'subtitle'> & { host?: boolean; scope?: SettingsSection }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Header {...props} right={host ? <HostChipButton compact onOpen={() => setOpen(true)} /> : undefined} />
-      {host ? <HostSheet open={open} onClose={() => setOpen(false)} /> : null}
+      <Header
+        {...props}
+        subtitle={scope ? <PageScope section={scope} onChoose={() => setOpen(true)} /> : undefined}
+        right={host ? <HostChipButton compact onOpen={() => setOpen(true)} /> : undefined}
+      />
+      {host || scope ? <HostSheet open={open} onClose={() => setOpen(false)} /> : null}
     </>
   )
 }

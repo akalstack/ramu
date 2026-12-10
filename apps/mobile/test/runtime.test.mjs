@@ -1,14 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeAddress, needsHttpConsent } from '../src/runtime/transport.ts'
+import { normalizeAddress } from '../src/runtime/transport.ts'
 import { transcript } from '../src/runtime/transcript.ts'
 
-test('addresses default to HTTPS and require explicit trusted HTTP, rejecting dropped paths and credentials', () => {
+test('addresses default to HTTPS and take plain HTTP as typed, rejecting dropped paths and credentials', () => {
   assert.equal(normalizeAddress('my-host.local:7421'), 'https://my-host.local:7421')
-  assert.throws(() => normalizeAddress('http://host:7421'), /Allow HTTP/)
-  assert.equal(normalizeAddress('http://host:7421', true), 'http://host:7421')
+  assert.equal(normalizeAddress('http://192.168.1.10:7421'), 'http://192.168.1.10:7421')
+  for (const host of ['localhost', '127.0.0.1', '[::1]'])
+    assert.ok(normalizeAddress(`http://${host}:7421`).startsWith('http:'))
   for (const url of ['https://user:secret@host', 'https://host/proxy', 'https://host/?token=x', 'ftp://host'])
-    assert.throws(() => normalizeAddress(url, true))
+    assert.throws(() => normalizeAddress(url))
 })
 test('transcript restores tool outcomes, resolved questions and permissions without asking twice', () => {
   const items = transcript([
@@ -37,15 +38,6 @@ test('a theme an agent drafts becomes a transcript item the phone can preview', 
   assert.equal(found.theme.name, 'Dusk')
 })
 
-test('loopback HTTP addresses do not require a warning or consent, private LAN HTTP still does', () => {
-  for (const host of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]']) {
-    assert.equal(needsHttpConsent(`http://${host}:7421`), false)
-    assert.ok(normalizeAddress(`http://${host}:7421`).startsWith('http:'))
-  }
-  assert.equal(needsHttpConsent('http://192.168.1.10:7421'), true)
-  assert.equal(needsHttpConsent('https://host.example'), false)
-})
-
 test('mobile question history merges independent replies and keeps original options and typed answers', () => {
   const questions = [
     {
@@ -68,6 +60,20 @@ test('mobile question history merges independent replies and keeps original opti
   assert.deepEqual(question.answers, { target: 'Story', details: 'My own answer' })
   assert.deepEqual(question.questions, questions)
   assert.equal(question.outcome, 'answered')
+})
+
+test('mobile treats an opened question with no saved answers as not yet submitted', () => {
+  const question = transcript([
+    { kind: 'question', requestId: 'q', questions: [{ id: 'a', question: 'Where?', options: [] }] },
+    { kind: 'question-state', requestId: 'q', drafts: {}, answers: {} },
+  ])[0]
+  assert.equal(question.submitted, undefined)
+  assert.equal(question.questions.length, 1)
+  const partly = transcript([
+    { kind: 'question', requestId: 'q', questions: [{ id: 'a', question: 'Where?', options: [] }] },
+    { kind: 'question-state', requestId: 'q', answers: { a: 'Here' } },
+  ])[0]
+  assert.deepEqual(partly.submitted, { a: 'Here' })
 })
 
 test('mobile closed questions display a close reason without treating it as an answer', () => {

@@ -1,13 +1,13 @@
 import { Fragment, useMemo, useState } from 'react'
-import { Image, Pressable, View } from 'react-native'
+import { Image, View } from 'react-native'
 import type { ChangeFile } from '@ramu/shared/types'
 import type { DiffRow } from '@ramu/shared/review/lineDiff'
 import { diffNotebook, type NotebookCell, type NotebookCellChange } from '@ramu/shared/review/notebookDiff'
 import { useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { ImagePreview } from './ImagePreview'
 import { Markdown } from './Markdown'
-import { T, tap } from './ui'
+import { Button, T, tap } from './ui'
 
 const LABEL = { added: 'Added', removed: 'Removed', modified: 'Modified', same: 'Unchanged' } as const
 
@@ -141,18 +141,18 @@ function Unchanged({ changes }: { changes: NotebookCellChange[] }) {
   const [open, setOpen] = useState(false)
   if (open) return changes.map((change, index) => <Cell key={index} change={change} />)
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Button
+      kind="link"
+      size="sm"
+      title={
+        changes.length === 1 ? say('Show 1 unchanged cell') : say('Show {0} unchanged cells', { '0': changes.length })
+      }
       onPress={() => {
         tap()
         setOpen(true)
       }}
-      style={{ minHeight: 32, justifyContent: 'center' }}
-    >
-      <T size={font.control} tone="accent">
-        {changes.length === 1 ? say('Show 1 unchanged cell') : say('Show {0} unchanged cells', { '0': changes.length })}
-      </T>
-    </Pressable>
+      style={{ minHeight: control.height.sm }}
+    />
   )
 }
 

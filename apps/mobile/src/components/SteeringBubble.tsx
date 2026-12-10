@@ -2,6 +2,7 @@ import { View } from 'react-native'
 import { Pencil, Send, Trash2 } from '../icons'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { steerWaitLine, type AgentStep } from '@ramu/shared/chat/agentActivity'
 import { font } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -44,6 +45,7 @@ export function SteeringFooter({
   readOnly,
   editing,
   onEdit,
+  step,
 }: {
   chatId: string
   message: QueuedMessage
@@ -51,6 +53,8 @@ export function SteeringFooter({
   /** Open in the message box, held on the host until it is saved or cancelled. */
   editing: boolean
   onEdit: () => void
+  /** What the running turn is doing, so the line can name the call it waits on. */
+  step?: AgentStep | null
 }) {
   const say = useSay()
   const { removeQueued, sendQueuedNow } = useStore()
@@ -74,7 +78,10 @@ export function SteeringFooter({
                 ? say('Held while editing')
                 : message.sending
                   ? say('Sending…')
-                  : say('Steering · sends after the current tool call')}
+                  : (() => {
+                      const line = steerWaitLine(step)
+                      return say(line.text, line.values)
+                    })()}
           </T>
           {readOnly || editing || message.sending ? null : (
             <>

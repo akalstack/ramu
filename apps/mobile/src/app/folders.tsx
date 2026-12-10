@@ -1,6 +1,6 @@
 import { Spinner } from '../components/Spinner'
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView as HScroll, TextInput, View, type ScrollViewInstance } from 'react-native'
+import { TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -38,13 +38,14 @@ import { childPath, repositoryCloneUrl } from '../runtime/cloneRepository'
 import { Header, Screen, GlassButton, PageLegendList, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { KeyboardPadding } from '../components/Keyboard'
-import { Button, Chip, Divider, IconButton, ROW_INSET, Row, SectionLabel, T, tap } from '../components/ui'
+import { Button, Divider, IconButton, ROW_INSET, Row, SectionLabel, T, TextField, tap } from '../components/ui'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
 import { useSay } from '../i18n'
 import { PageLoader } from '../components/PageLoader'
 import { DeliveryChoice } from '../components/DeliveryChoice'
+import { FolderCrumbs } from '../components/FolderCrumbs'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: FolderGit2 } as const
@@ -91,7 +92,6 @@ export default function HostFolders() {
   const [naming, setNaming] = useState<string | null>(null)
   // A path being typed; null while its row is closed.
   const [typing, setTyping] = useState<string | null>(null)
-  const crumbBar = useRef<ScrollViewInstance>(null)
   const browsing = useRef(0)
   const cloneRun = useClone(computerId)
   // The repository's clone address is looked up once, while a folder is chosen, so Clone here starts at once.
@@ -303,36 +303,17 @@ export default function HostFolders() {
       ) : null}
       {/* Where you are, one tap per step back up; Locations returns to the host's starting places. */}
       {listing ? (
-        <HScroll
-          ref={crumbBar}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ flexGrow: 0 }}
-          onContentSizeChange={() => crumbBar.current?.scrollToEnd({ animated: false })}
-          contentContainerStyle={{ paddingHorizontal: space.l, paddingVertical: space.s, gap: 4, alignItems: 'center' }}
-        >
-          {(places?.length ?? 0) > 1 ? (
-            <>
-              <Chip small icon={HardDrive} label={say('Locations')} onPress={showLocations} />
-              <ChevronRight size={12} color={c.text3} />
-            </>
-          ) : null}
-          {crumbs.map((crumb, index) => (
-            <View key={crumb.path} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              {index ? <ChevronRight size={12} color={c.text3} /> : null}
-              <Chip
-                small
-                label={crumb.name}
-                selected={index === crumbs.length - 1}
-                maxLabelWidth={160}
-                onPress={() => {
-                  if (index < crumbs.length - 1) open(crumb.path)
-                }}
-              />
-            </View>
-          ))}
-          {opening ? <Spinner size="small" color={c.text2} style={{ marginLeft: space.xs }} /> : null}
-        </HScroll>
+        <FolderCrumbs
+          crumbs={crumbs.map((crumb) => ({ key: crumb.path, name: crumb.name }))}
+          onOpen={(index) => {
+            const crumb = crumbs[index]
+            if (crumb) open(crumb.path)
+          }}
+          lead={
+            (places?.length ?? 0) > 1 ? { label: say('Locations'), icon: HardDrive, onPress: showLocations } : undefined
+          }
+          busy={!!opening}
+        />
       ) : null}
       {/* A folder can hold thousands of others; only the rows near the screen are mounted. */}
       <PageLegendList
@@ -635,12 +616,6 @@ function CloneRepository({
     }
   }
   const status = cloneProgressText(progress, say)
-  const field = {
-    flex: 1,
-    color: c.text,
-    fontSize: font.body,
-    paddingVertical: space.s,
-  } as const
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -724,25 +699,24 @@ function CloneRepository({
       </View>
       <SectionLabel>{say('Or paste a Git URL')}</SectionLabel>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.l }}>
-        <View style={{ flex: 1, paddingHorizontal: space.m, borderRadius: radius.m, backgroundColor: c.fill }}>
-          <TextInput
-            value={url}
-            onChangeText={setUrl}
-            onSubmitEditing={() => void clone(url.trim())}
-            returnKeyType="go"
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            placeholder="https://github.com/owner/repo.git"
-            placeholderTextColor={c.text3}
-            accessibilityLabel={say('Or paste a Git URL')}
-            style={field}
-          />
-        </View>
+        <TextField
+          value={url}
+          onChangeText={setUrl}
+          onSubmitEditing={() => void clone(url.trim())}
+          returnKeyType="go"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder="https://github.com/owner/repo.git"
+          accessibilityLabel={say('Or paste a Git URL')}
+          style={{ flex: 1 }}
+        />
         <Button
           title={cloning === url.trim() && cloning ? status : say('Clone')}
           kind="secondary"
-          disabled={!!cloning || !cloneFolderName(url)}
+          size="lg"
+          busy={!!cloning && cloning === url.trim()}
+          disabled={(!!cloning && cloning !== url.trim()) || !cloneFolderName(url)}
           onPress={() => void clone(url.trim())}
         />
       </View>

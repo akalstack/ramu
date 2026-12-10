@@ -12,6 +12,7 @@ import {
 import { View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
 import { PageScrollView } from './Screen'
 import { Glow } from './Glow'
+import { useSay } from '../i18n'
 
 type Target = {
   /** The setting a search result opened, by its title. */
@@ -68,10 +69,12 @@ export function SettingScroll({
  */
 export function SettingHighlight({ title, children }: { title: string; children: ReactNode }) {
   const target = useContext(SettingTarget)
+  const say = useSay()
   const ref = useRef<ComponentRef<typeof View>>(null)
   const [pulse, setPulse] = useState<number | null>(null)
   const done = useRef(false)
-  const wanted = !!target && target.title === title
+  // A search names the setting by its English title; the row may be drawn in the phone's language.
+  const wanted = !!target && (target.title === title || say(target.title) === title)
   useEffect(() => {
     if (!wanted || done.current) return
     // Rows above may still be laying out (a host's settings arriving); measure once the page has settled.

@@ -1,14 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  approvalSheetText,
-  needsYouItemCount,
-  needsYouModel,
-  triageGroups,
-  triageItems,
-} from '../src/runtime/needsYouItems.ts'
-import { approvalView } from '@ramu/shared/approvalCard'
-import { buildNeedsYou } from '../src/runtime/needsYou.ts'
+import { registerHooks } from 'node:module'
+
+// Shared modules import their siblings without an extension, as the app's bundler resolves them; Node needs `.ts`.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && context.parentURL?.includes('/packages/shared/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const { approvalSheetText, needsYouItemCount, needsYouModel, triageGroups, triageItems } =
+  await import('../src/runtime/needsYouItems.ts')
+const { approvalView } = await import('@ramu/shared/approvalCard')
+const { buildNeedsYou } = await import('../src/runtime/needsYou.ts')
 
 const NOW = new Date(2026, 9, 17, 15, 0, 0).getTime()
 let n = 0

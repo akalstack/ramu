@@ -34,10 +34,11 @@ test('the places 2.0 folds away and Ramu have no tabs or routes of their own', (
   assert.ok(!has('computers.tsx'), 'hosts are Settings → Hosts and phones')
 })
 
-test('More holds Routines, Artifacts, Usage and limits, Resources and Settings, which open over the tabs; older links still land', () => {
+test('More holds Routines, Artifacts, Usage and limits, Resources, Customize and Settings, which open over the tabs; older links still land', () => {
   for (const page of ['index', 'routines', 'docs']) assert.ok(has(`(tabs)/more/${page}.tsx`), page)
   assert.ok(has('usage.tsx'), 'usage screen is on the root stack')
   assert.ok(has('resources.tsx'), 'resources screen is on the root stack')
+  assert.ok(has('customize.tsx'), 'Customize (connectors, MCP servers, skills) is on the root stack, not in Settings')
   assert.ok(!has('(tabs)/settings'), 'Settings is no longer a tab')
   assert.ok(has('settings/index.tsx'), 'the settings menu is on the root stack')
   assert.match(source('(tabs)/more/settings.tsx'), /<Redirect href="\/settings" \/>/)

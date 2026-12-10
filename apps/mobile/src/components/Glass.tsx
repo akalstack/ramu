@@ -5,6 +5,8 @@ import { BlurView } from 'expo-blur'
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../theme'
+import { MOTION } from '@ramu/shared/tokens'
+import { ENTER_EASING } from './Motion'
 
 /** iOS 26+ draws real Liquid Glass; older iOS and web get a blurred material; Android uses an opaque Material surface. */
 export const liquidGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable()
@@ -123,7 +125,7 @@ export function TopFade({
   const insets = useSafeAreaInsets()
   const opacity = useSharedValue(0)
   useEffect(() => {
-    opacity.value = withTiming(visible ? 1 : 0, { duration: 180 })
+    opacity.value = withTiming(visible ? 1 : 0, { duration: MOTION.enterMs, easing: ENTER_EASING })
   }, [visible, opacity])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
   const steps = 12

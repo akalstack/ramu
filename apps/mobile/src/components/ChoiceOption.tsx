@@ -36,7 +36,7 @@ export function Option({
         flexDirection: 'row',
         gap: space.m,
         padding: space.m,
-        borderRadius: radius.s + 2,
+        borderRadius: radius.s,
         backgroundColor: selected ? c.accentWash : pressed ? c.pressed : c.fill,
       })}
     >
@@ -45,7 +45,7 @@ export function Option({
           width: 18,
           height: 18,
           marginTop: 1,
-          borderRadius: multi ? 5 : 9,
+          borderRadius: multi ? radius.xs : radius.full,
           borderWidth: 1.5,
           borderColor: selected ? c.primary : c.line2,
           backgroundColor: selected ? c.primary : 'transparent',

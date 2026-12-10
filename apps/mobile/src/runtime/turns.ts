@@ -3,6 +3,8 @@ import type { AgentTask } from '@ramu/shared/types'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from '@ramu/shared/chat/turnResult'
+import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
+import { outcomeHeadline, workingHeadline, type TurnCall } from '@ramu/shared/chat/turnHeadline'
 
 /** A message Ramu or another thread sent by itself (a report, a check result), not one the person wrote. */
 const automatic = (item: TranscriptItem) =>
@@ -69,7 +71,11 @@ const settled = (item: TranscriptItem) =>
   item.kind === 'thinking' ||
   item.kind === 'earlier-work' ||
   commandFinished(item) ||
+  // Ramu saying the commands the agent waited on all passed is a step of the work, as on the desktop.
+  (item.kind === 'user' && !item.steered && routineWake(item.from)) ||
   (item.kind === 'plan' && item.entries.every((entry) => entry.status === 'completed')) ||
+  // As on the desktop, sub-agents that all finished fold with the work around them; one at work or failed stays in view.
+  (item.kind === 'agents' && item.agents.every((agent) => agent.status === 'completed')) ||
   (item.kind === 'permission' && item.decision === 'allow') ||
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved'))
@@ -81,10 +87,17 @@ const madeCalls = (item: TranscriptItem) =>
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
 
+/** A tool row as the turn's headline counts it: the file it touched, or the command or query it ran. */
+const turnCall = (item: TranscriptItem): TurnCall[] =>
+  item.kind === 'tool'
+    ? [{ kind: item.source.kind, subject: item.file?.path ?? item.subject, running: item.status === 'in_progress' }]
+    : []
+
 /**
  * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
- * steps fold into one "Worked for …" row; the answer, failed or open steps, and unanswered prompts stay visible. That
- * row keeps counting as "Working for …" while the thread is still at work under it. Work the agent picks up by itself
+ * steps fold into one row naming what it came to ("Changed 4 files · 22s"); the answer, failed or open steps, and
+ * unanswered prompts stay visible. That row keeps counting, saying what the turn is doing, while the thread is still at
+ * work under it. Work the agent picks up by itself
  * after a clean result that carries the turn on (a goal still active, the commands it waited on ending, a helper
  * reporting back, a message from Ramu or another thread soon after) stays in the turn, so its clock never starts over:
  * like what follows a steer, it reads "Continued for …".
@@ -115,7 +128,7 @@ export function foldTurns(
       continues = false
       continue
     }
-    // A message steered into a running turn continues it: one start, one timer, one "Worked for".
+    // A message steered into a running turn continues it: one start, one timer, one summary row.
     const opens = item.kind === 'user' && !(item.steered && turns.length)
     if (opens || !turns.length || (ended && output)) {
       // A message steered in while the answer was already being written: no step followed it, so the provider ran it as
@@ -158,6 +171,7 @@ export function foldTurns(
         (item, at): item is Extract<TranscriptItem, { kind: 'end' }> => item.kind === 'end' && at > lastResume,
       )
       const result = ends.find((item) => item.ended)
+      const calls = turn.flatMap(turnCall)
       const isLast = index === turns.length - 1
       const finished = Boolean(result) || !isLast || (!live && !waiting)
       // A thread opens on its latest events first. It starts with a message, so a first turn without one of its own, or
@@ -166,23 +180,52 @@ export function foldTurns(
       const startedAt = cut
         ? undefined
         : (user?.at ?? body.find((item) => item.kind !== 'note' && item.at !== undefined)?.at)
+      // Each steered message starts a part, and so does a report that carried the turn on. A wake that only says the
+      // agent's commands or helpers finished stays in the part it continues, as on the desktop: one row, one clock.
+      const parts = continuedParts(body, {
+        steer: (item) => item.kind === 'user' && !!item.steered,
+        resume: (item) => resumes.has(item),
+        heads: (item) => automatic(item) && !(item.kind === 'user' && wakeOnlyOrigin(item.from)),
+      })
+      // While the agent carries a finished turn on by itself, the work before the wake stays folded with its reply in
+      // view, and only the wake's own steps show as they come.
+      const wake = finished ? -1 : parts.findLastIndex((part) => part.continuedFrom !== undefined)
       // A running turn shows its steps as they come; the status line above the composer says it is working.
-      // It counts at its top, on the row its "Worked for" summary will take, so nothing moves when the steps fold.
-      if (!finished) {
-        const counting =
-          live && !waiting && startedAt !== undefined
+      // It counts at its top, on the row its summary will take, so nothing moves when the steps fold.
+      const counting =
+        live && !waiting && startedAt !== undefined
+          ? { since: startedAt, text: workingHeadline(calls, say, { elapsed: '{0}' }) }
+          : undefined
+      if (!finished && wake < 0)
+        return [
+          ...(user ? [user] : []),
+          ...(counting
             ? [
                 {
                   kind: 'summary' as const,
                   id: `summary-${user?.id ?? index}`,
-                  label: say('Working'),
-                  running: { since: startedAt, text: 'Working for {0}' as const },
+                  label: workingHeadline(calls, say),
+                  running: counting,
                   items: [],
                 },
               ]
-            : []
-        return [...(user ? [user] : []), ...counting, ...body, ...notes]
-      }
+            : []),
+          ...body,
+          ...notes,
+        ]
+      const going = wake >= 0
+      const shownParts = going
+        ? [
+            ...parts.slice(0, wake),
+            { head: parts[wake]!.head, items: parts[wake]!.items.slice(0, parts[wake]!.continuedFrom) },
+          ]
+        : parts
+      const wakeSteps = going
+        ? [
+            ...parts[wake]!.items.slice(parts[wake]!.continuedFrom),
+            ...parts.slice(wake + 1).flatMap((part) => [...(part.head ? [part.head] : []), ...part.items]),
+          ]
+        : []
       const clean = !!result && !result.interrupted
       // A clean result's turn lasted until the sub-agents it started and the commands it waited on were done, since the
       // person watched them under it.
@@ -195,70 +238,67 @@ export function foldTurns(
       // in between, the agent carried on rather than stopped.
       const done = result ? !result.interrupted : !isLast && !ends.length
       const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
-      const total = done
-        ? duration !== undefined
-          ? say('Worked for {0}', { 0: formatDuration(duration) })
-          : say('Worked')
-        : duration !== undefined
-          ? say('Stopped after {0}', { 0: formatDuration(duration) })
-          : say('Stopped')
-      // Each steered message starts a part. The part with the agent's last reply ends in the answer; earlier ones fold
-      // whole, since what the agent said there was overtaken by the steer. The first fold carries the turn's whole time, later ones how long
-      // the work went on after their steer.
-      // Carrying on again before the person steers (several commands ending one after another) stays in the first
-      // "Continued for" part, as on the desktop, so what the agent said while it waited folds into it.
-      const parts: { steer?: TranscriptItem; resumedAt?: number; items: TranscriptItem[] }[] = [{ items: [] }]
-      let carryingOn = false
-      for (const item of body)
-        if (item.kind === 'user' && item.steered) {
-          carryingOn = false
-          parts.push({ steer: item, items: [] })
-        } else if (resumes.has(item) && carryingOn) parts.at(-1)!.items.push(item)
-        else if (resumes.has(item)) {
-          carryingOn = true
-          if (automatic(item)) parts.push({ steer: item, items: [] })
-          else parts.push({ ...('at' in item && item.at !== undefined ? { resumedAt: item.at } : {}), items: [item] })
-        } else parts.at(-1)!.items.push(item)
+      const total = going
+        ? workingHeadline(calls, say)
+        : done
+          ? outcomeHeadline(calls, say, duration === undefined ? undefined : formatDuration(duration))
+          : duration !== undefined
+            ? say('Stopped after {0}', { 0: formatDuration(duration) })
+            : say('Stopped')
       // Updates sent with the message that heads each part stay right under it, above the work that folds.
-      const leads = parts.map((part) => {
+      const leads = shownParts.map((part) => {
         let lead = 0
         while (lead < part.items.length && joinedTo(part.items[lead]!)) lead++
         return lead
       })
-      // The answer is the agent's last reply, kept below the fold with what arrived after it for the person.
+      // The answer is the agent's last reply, kept below the fold with what arrived after it for the person. Parts
+      // before the one with the answer fold whole, since what the agent said there was overtaken by the steer.
       const results = turnShown(
-        parts.map((part, p) => part.items.slice(leads[p])),
+        shownParts.map((part, p) => part.items.slice(leads[p])),
         { reply: (item) => item.kind === 'text', folds: settled },
       )
       let first = true
-      const shown = parts.flatMap((part, p) => {
-        const last = p === parts.length - 1
+      const shown = shownParts.flatMap((part, p) => {
+        const last = p === shownParts.length - 1
         const head = part.items.slice(0, leads[p])
-        const { work, answer, after } = results[p]!
+        const shownItems = part.items.slice(leads[p])
+        // Replies from before the agent last carried the part on by itself were overtaken by the ones after: only the
+        // latest stays in view. The desktop has the turn's result between them, which ends the run of replies there.
+        const wokeAt = part.continuedFrom === undefined ? -1 : part.continuedFrom - leads[p]!
+        const overtaken = results[p]!.answer.filter((item) => shownItems.indexOf(item) < wokeAt)
+        const answer = results[p]!.answer.filter((item) => !overtaken.includes(item))
+        const work = [...results[p]!.work, ...overtaken].sort((a, b) => shownItems.indexOf(a) - shownItems.indexOf(b))
+        const { after } = results[p]!
         const folded = work.filter(settled)
         const kept = work.filter((item) => !settled(item))
-        const from = part.steer && 'at' in part.steer ? part.steer.at : (part.resumedAt ?? startedAt)
+        const from = part.head && 'at' in part.head ? part.head.at : startedAt
         const to = last ? endedAt : part.items.findLast((item) => item.kind !== 'note' && item.at !== undefined)?.at
         const span = from !== undefined && to !== undefined ? Math.max(0, to - from) : undefined
+        // The first fold carries the turn's whole time, later ones how long the work went on after their steer.
         const label = first
           ? total
           : span !== undefined
             ? say('Continued for {0}', { 0: formatDuration(span) })
             : say('Continued')
         const since = first ? startedAt : from
-        const running =
-          resumed && since !== undefined && (first || last)
-            ? { since, text: first ? ('Working for {0}' as const) : ('Continuing for {0}' as const) }
+        const running = going
+          ? first
+            ? counting
+            : last && counting && since !== undefined
+              ? { since, text: 'Continuing for {0}' }
+              : undefined
+          : resumed && since !== undefined && (first || last)
+            ? { since, text: first ? workingHeadline(calls, say, { elapsed: '{0}' }) : 'Continuing for {0}' }
             : undefined
         if (folded.length) first = false
         return [
-          ...(part.steer ? [part.steer] : []),
+          ...(part.head ? [part.head] : []),
           ...head,
           ...(folded.length
             ? [
                 {
                   kind: 'summary' as const,
-                  id: `summary-${part.steer?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? user?.id ?? index}`,
+                  id: `summary-${part.head?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? user?.id ?? index}`,
                   label,
                   ...(running ? { running } : {}),
                   items: folded,
@@ -270,7 +310,7 @@ export function foldTurns(
           ...after,
         ]
       })
-      return [...(user ? [user] : []), ...shown, ...notes]
+      return [...(user ? [user] : []), ...shown, ...wakeSteps, ...notes]
     }),
   )
 }

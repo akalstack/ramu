@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { LIVE_HEALTH_LABEL, deployLines, liveCardLines, liveHealth } from '@ramu/shared/liveCard'
 import type { LiveCard } from '@ramu/shared/types/deploy'
-import { Ellipsis, ExternalLink, Rocket } from '../icons'
+import { Ellipsis, ExternalLink, Folder, Plus, Rocket } from '../icons'
 import { useSay } from '../i18n'
 import { liveActionCall, liveActions, liveCardEntries, liveDown, type LiveAction } from '../runtime/liveCards'
+import { LIVE_SETTING_TITLE, addableProjects, liveSettings, type LiveSetting } from '../runtime/liveSetup'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, radius, space, useTheme } from '../theme'
+import { LIVE_SETTING_ICON, LiveAddressPanel, LiveSettingPanel } from './LiveSetup'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
-import { Button, Sheet, T, Toggle, tap } from './ui'
+import { Button, IconButton, Sheet, T, Toggle, tap } from './ui'
 
 const time = (at: number) => new Date(at).toLocaleString()
 const openUrl = (url: string) => void Linking.openURL(url).catch(showError)
@@ -18,7 +20,8 @@ const openUrl = (url: string) => void Linking.openURL(url).catch(showError)
 /**
  * A project's Live card on the phone, the same facts the desktop draws: whether its live app answers, the incident Ramu
  * is looking into with Open and Fix it, the latest deploy's checks with Open, the last production deploy and the app on
- * the host's computer. Its menu holds the switches; addresses and the database are set on a computer.
+ * the host's computer. Its menu holds the switches and, one level down, the live address with its uptime, Run on this
+ * computer and the production database.
  */
 export function LiveCardView({ host, card, onChanged }: { host: string; card: LiveCard; onChanged: () => void }) {
   const { c } = useTheme()
@@ -26,7 +29,15 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
   const store = useStore()
   const openThread = useOpenThread()
   const [menu, setMenu] = useState(false)
+  // A setting open one level down inside the menu: a second sheet would not appear on iOS while the first closes.
+  const [setting, setSetting] = useState<LiveSetting | null>(null)
   const [busy, setBusy] = useState(false)
+  const closeMenu = () => {
+    setMenu(false)
+    // What a setting changed shows on the card once the sheet is gone.
+    if (setting) onChanged()
+    setSetting(null)
+  }
   const health = liveHealth(card)
   const incident = card.uptime.incident
   const writable = store.isOnline(host) && store.computers.find((computer) => computer.id === host)?.access !== 'viewer'
@@ -77,18 +88,15 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
           ) : null}
         </View>
         {writable ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={say('Live app settings')}
-            hitSlop={10}
+          <IconButton
+            icon={Ellipsis}
+            label={say('Live app settings')}
+            size={32}
             onPress={() => {
               tap()
               setMenu(true)
             }}
-            style={{ minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Ellipsis size={18} color={c.text2} />
-          </Pressable>
+          />
         ) : null}
       </View>
       {liveCardLines(card, say, time).map((line) => (
@@ -129,24 +137,45 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
           ) : null}
         </View>
       ) : null}
-      <Sheet open={menu} onClose={() => setMenu(false)} title={card.projectName}>
-        <SheetGroup>
-          {liveActions(card, say).map((action) =>
-            'on' in action ? (
-              <SheetOption
-                key={action.key}
-                title={action.label}
-                disabled={busy}
-                trailing={
-                  <Toggle accessibilityLabel={action.label} value={action.on} onValueChange={() => run(action)} />
-                }
-                onPress={() => run(action)}
-              />
-            ) : (
-              <SheetOption key={action.key} title={action.label} disabled={busy} onPress={() => run(action)} />
-            ),
-          )}
-        </SheetGroup>
+      <Sheet
+        open={menu}
+        onClose={closeMenu}
+        title={setting ? say(LIVE_SETTING_TITLE[setting]) : card.projectName}
+        onBack={setting ? () => setSetting(null) : undefined}
+      >
+        {setting ? (
+          <LiveSettingPanel host={host} projectId={card.projectId} setting={setting} />
+        ) : (
+          <>
+            <SheetGroup>
+              {liveActions(card, say).map((action) =>
+                'on' in action ? (
+                  <SheetOption
+                    key={action.key}
+                    title={action.label}
+                    disabled={busy}
+                    trailing={
+                      <Toggle accessibilityLabel={action.label} value={action.on} onValueChange={() => run(action)} />
+                    }
+                    onPress={() => run(action)}
+                  />
+                ) : (
+                  <SheetOption key={action.key} title={action.label} disabled={busy} onPress={() => run(action)} />
+                ),
+              )}
+            </SheetGroup>
+            <SheetGroup title={say('Set up')}>
+              {liveSettings(card).map((key) => (
+                <SheetOption
+                  key={key}
+                  icon={LIVE_SETTING_ICON[key]}
+                  title={say(LIVE_SETTING_TITLE[key])}
+                  onPress={() => setSetting(key)}
+                />
+              ))}
+            </SheetGroup>
+          </>
+        )}
       </Sheet>
     </View>
   )
@@ -170,22 +199,69 @@ function useLiveCards(host: string | null) {
         .catch(() => {})
   }, [key, store])
   useEffect(() => load(), [load])
-  return { entries: liveCardEntries(cards, host).filter((entry) => !key || key.split('\n').includes(entry.host)), load }
+  const entries = liveCardEntries(cards, host).filter((entry) => !key || key.split('\n').includes(entry.host))
+  // Only a host whose cards were read takes a new address, so a project never shows twice.
+  const read = hosts.filter((id) => cards[id] !== undefined)
+  return { entries, load, addable: addableProjects(store.projects, entries, read) }
 }
 
-/** Work's live apps on the phone: one card per project with something live, a down app first. */
+/**
+ * Work's live apps on the phone: one card per project with something live, a down app first. **Add a live address**
+ * gives one to a project that has none yet.
+ */
 export function WorkLive({ host }: { host: string | null }) {
   const say = useSay()
-  const { entries, load } = useLiveCards(host)
+  const { entries, load, addable } = useLiveCards(host)
+  const [adding, setAdding] = useState(false)
+  const [project, setProject] = useState<(typeof addable)[number] | null>(null)
   if (!entries.length) return null
+  const close = () => {
+    setAdding(false)
+    if (project) load()
+    setProject(null)
+  }
   return (
     <View style={{ gap: space.s, paddingTop: space.m }} accessibilityLabel={say('Live apps')}>
-      <T size={font.caption} weight="600" tone="text2" style={{ paddingHorizontal: space.l }}>
-        {say('Live apps')}
-      </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s }}>
+        <T size={font.caption} weight="600" tone="text2" style={{ flex: 1 }}>
+          {say('Live apps')}
+        </T>
+        {addable.length ? (
+          <IconButton
+            icon={Plus}
+            size={32}
+            label={say('Add a live address')}
+            onPress={() => {
+              tap()
+              setAdding(true)
+            }}
+          />
+        ) : null}
+      </View>
       {entries.map(({ host: id, card }) => (
         <LiveCardView key={`${id}:${card.projectId}`} host={id} card={card} onChanged={load} />
       ))}
+      <Sheet
+        open={adding}
+        onClose={close}
+        title={project ? say('Live address · {0}', { 0: project.name }) : say('Add a live address')}
+        onBack={project ? () => setProject(null) : undefined}
+      >
+        {project ? (
+          <LiveAddressPanel host={project.host} projectId={project.projectId} />
+        ) : (
+          <SheetGroup>
+            {addable.map((entry) => (
+              <SheetOption
+                key={`${entry.host}:${entry.projectId}`}
+                icon={Folder}
+                title={entry.name}
+                onPress={() => setProject(entry)}
+              />
+            ))}
+          </SheetGroup>
+        )}
+      </Sheet>
     </View>
   )
 }

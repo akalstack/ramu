@@ -102,7 +102,8 @@ export function RequestDetails({ children }: { children: ReactNode }) {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        hitSlop={8}
+        // A caption line, reaching the touch target.
+        hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
         onPress={() => {
           tap()
           setOpen(!open)

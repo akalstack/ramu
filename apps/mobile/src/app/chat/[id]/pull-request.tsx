@@ -105,7 +105,7 @@ import { BottomSearch } from '../../../components/BottomSearch'
 import {
   ACTION_BAR_SPACE,
   PullRequestActionBar,
-  PullRequestIdentity,
+  PullRequestHeadline,
   type PullRequestBarAction,
   PullRequestNote,
   PullRequestReadinessCard,
@@ -117,7 +117,12 @@ import { ReviewDrafts } from '../../../components/ReviewDrafts'
 import { PullRequestComments, ReactionRow } from '../../../components/PullRequestComments'
 import { PullRequestPeopleCard } from '../../../components/PullRequestPickers'
 import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
-import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
+import {
+  canWithdrawReview,
+  supportsPullRequest,
+  threadStatusChoices,
+  withdrawReviewLabel,
+} from '@ramu/shared/pullRequestSupport'
 import type { ForgeService, PullRequestWrite, ReviewVerdict } from '@ramu/shared/types'
 import { pullRequestHostChoices } from '../../../runtime/pullRequestHosts'
 import { pullRequestCopy } from '../../../runtime/pullRequestCopy'
@@ -801,6 +806,16 @@ export default function PullRequestScreen() {
                 run: () => void act({ kind: 'draft' }),
               }
             : null,
+          pr.viewerReview && canWithdrawReview(service, mine, pr.viewerReview)
+            ? {
+                key: 'withdraw-review',
+                label: say(withdrawReviewLabel(service, pr.viewerReview.verdict)),
+                icon: RotateCcw,
+                symbol: 'arrow.uturn.backward',
+                section: 'state',
+                run: () => void write('withdraw-review', { kind: 'withdraw-review' }),
+              }
+            : null,
           ...(['reviewers', 'labels', 'assignees', 'milestone'] as const)
             .filter((kind) => supportsPullRequest(service, kind))
             .map((kind): MenuEntry => ({
@@ -913,7 +928,13 @@ export default function PullRequestScreen() {
           ) : null}
           {pr && stage ? (
             <>
-              <PullRequestIdentity pr={pr} service={service} stage={stage} />
+              <PullRequestHeadline
+                pr={pr}
+                service={service}
+                stage={stage}
+                computerId={computerId}
+                threadTaskId={thread?.taskId}
+              />
               {/* Where it lives: the hosting service's mark and name, then, with several hosts, the host its thread and
                   checkout are on, marked as thread and pull request rows mark a host. With its repository on several
                   hosts, the chip moves it to another one. */}
@@ -1145,6 +1166,7 @@ export default function PullRequestScreen() {
                       key={`${batch.id}:${batch.kind === 'review' ? `${batch.body.length}:${batch.comments.length}` : batch.drafts.map((draft) => `${draft.threadId}${draft.reply.length}${draft.postedId ?? ''}`).join()}`}
                       computerId={computerId}
                       batch={batch}
+                      service={service}
                       readOnly={!canWrite}
                       onDone={() => void read(true)}
                     />
@@ -1302,6 +1324,18 @@ export default function PullRequestScreen() {
                                   status: resolve ? 'resolved' : 'active',
                                 })
                               }
+                              closeAs={threadStatusChoices(service, entry.resolved)
+                                .filter((choice) => choice.status !== 'resolved' && choice.status !== 'active')
+                                .map((choice) => ({
+                                  key: choice.status,
+                                  label: say(choice.label),
+                                  onPress: () =>
+                                    void write('thread', {
+                                      kind: 'thread-status',
+                                      threadId: entry.id,
+                                      status: choice.status,
+                                    }),
+                                }))}
                             />
                           ) : null}
                         </Card>

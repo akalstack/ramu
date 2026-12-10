@@ -21,7 +21,7 @@ import {
 } from '@ramu/shared/theme'
 import { themePreset } from '@ramu/shared/themePresets'
 import { mobilePalette, rgba } from '@ramu/shared/themeMobile'
-import { PHONE_TYPE, RADIUS, SPACE, TYPE_SCALE } from '@ramu/shared/tokens'
+import { typeScale } from './scale'
 import { pageLayer, readableBackdrop, type ThemeBackdrop } from '@ramu/shared/themeBackdrop'
 import { subscribeThemePictures, themePicture, themePicturesVersion } from './pictures'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -91,7 +91,7 @@ const light: Palette = {
   text: '#111118',
   // Small grey text stays at 4.5:1 or more on the page and on cards.
   text2: '#50505a',
-  text3: '#6e6e78',
+  text3: '#66666f',
   primary: '#5b47e6',
   primaryInk: '#ffffff',
   accent: '#5b47e6',
@@ -112,40 +112,9 @@ const light: Palette = {
   stage: '#f3f3f5',
 }
 
-// Sizes come from the shared tokens (packages/shared/src/tokens.ts), so the phone and the desktop keep one scale.
-export const radius = {
-  xs: RADIUS.kbd,
-  chip: RADIUS.chip,
-  /** List rows and the buttons and fields inside them. */
-  s: RADIUS.row,
-  row: RADIUS.row,
-  /** Small panes: tiles, code, 44pt fields. */
-  m: RADIUS.pane,
-  /** Cards, grouped lists and sheets. */
-  l: RADIUS.card,
-  card: RADIUS.card,
-  /** The composer. */
-  xl: RADIUS.composer,
-  full: RADIUS.full,
-} as const
-export const space = { xs: SPACE[1], s: SPACE[2], m: SPACE[3], l: SPACE[4], xl: SPACE[6] } as const
-/**
- * The phone's one type ladder, 11 · 12 · 13 · 15 · 17 · 22 · 28 · 34: every text takes a step from it, never a step plus
- * or minus a point, so the same kind of text is the same size on every page.
- */
+export { TOUCH_TARGET, control, radius, slopFor, space } from './scale'
 export const font = {
-  micro: TYPE_SCALE.micro,
-  caption: TYPE_SCALE.caption,
-  control: TYPE_SCALE.control,
-  /** Reading text on the phone sits a step above the desktop's 14. */
-  body: 15,
-  rowTitle: PHONE_TYPE.title,
-  rowSecondary: PHONE_TYPE.secondary,
-  heading: 17,
-  title: 22,
-  /** A page's large title and a hero number, as iOS draws them. */
-  largeTitle: 34,
-  hero: TYPE_SCALE.hero,
+  ...typeScale,
   mono: Platform.select({
     ios: 'Menlo',
     android: 'monospace',

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Alert, TextInput, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { GitBranch, GitBranchPlus, GitMerge, Pencil, Trash2 } from '../icons'
 import { useSay } from '../i18n'
-import { font, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import {
   branchActionBlock,
   branchOptionBlock,
@@ -10,8 +10,8 @@ import {
   type BranchAction,
   type BranchContext,
 } from '../runtime/branchActions'
-import { SheetGroup, SheetOption, useSheetInputStyle } from './SheetOptions'
-import { Button, Sheet, T, type Icon } from './ui'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { Button, Sheet, T, type Icon, TextField } from './ui'
 
 export type BranchSheet = BranchAction['kind']
 
@@ -91,8 +91,6 @@ export function BranchActionSheets({
   onRun: (action: BranchAction) => void
 }) {
   const say = useSay()
-  const { c } = useTheme()
-  const inputStyle = useSheetInputStyle()
   const current = context.status.branch ?? ''
   const [from, setFrom] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -223,7 +221,7 @@ export function BranchActionSheets({
                   })
                 : say('The new branch starts from {branch} and is checked out right away.', { branch: from ?? '' })}
             </T>
-            <TextInput
+            <TextField
               value={name}
               onChangeText={setName}
               autoFocus
@@ -232,11 +230,9 @@ export function BranchActionSheets({
               autoCorrect={false}
               maxLength={200}
               placeholder="feature/name"
-              placeholderTextColor={c.text3}
               accessibilityLabel={say('Branch name')}
               returnKeyType="done"
               onSubmitEditing={submit}
-              style={inputStyle}
             />
             {name.trim() && blocked && !(sheet === 'rename' && name.trim() === current) ? (
               <T size={font.caption} tone="bad">

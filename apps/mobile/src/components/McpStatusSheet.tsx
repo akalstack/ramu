@@ -1,12 +1,12 @@
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Linking, TextInput, View } from 'react-native'
+import { Linking, View } from 'react-native'
 import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { font, radius, space, useTheme } from '../theme'
-import { Button, Card, Divider, Sheet, T } from './ui'
+import { font, space, useTheme } from '../theme'
+import { Button, Card, Divider, Sheet, T, TextField } from './ui'
 
 /**
  * A thread's MCP connections, for recovering on the go: what each one is doing, and Reconnect for one that failed or
@@ -169,7 +169,7 @@ export function McpStatusSheet({
                           </T>
                           {signingIn.paste ? (
                             <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
-                              <TextInput
+                              <TextField
                                 value={returned}
                                 onChangeText={setReturned}
                                 autoCapitalize="none"
@@ -177,15 +177,7 @@ export function McpStatusSheet({
                                 keyboardType="url"
                                 accessibilityLabel={say('Address your browser ended on')}
                                 placeholder="http://localhost:…"
-                                placeholderTextColor={c.text3}
-                                style={{
-                                  flex: 1,
-                                  color: c.text,
-                                  fontSize: font.body,
-                                  padding: space.m,
-                                  borderRadius: radius.m,
-                                  backgroundColor: c.raised2,
-                                }}
+                                style={{ flex: 1 }}
                               />
                               <Button
                                 title={say('Finish')}

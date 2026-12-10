@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import type { IdentitySnapshot, ProjectIdentity } from '@ramu/shared/identities'
 import { useLatestStore, useStoreValue } from './store'
 
+// Each host's last read identities, so a chat or list mounting again shows its chips at once while they are read again.
+const known = new Map<string, IdentitySnapshot | null>()
+
 export function useHostIdentities(hostId: string | undefined): IdentitySnapshot | null {
   const snapshots = useHostsIdentities(hostId ? [hostId] : [])
   return (hostId && snapshots.get(hostId)) || null
@@ -14,12 +17,17 @@ export function useHostsIdentities(hostIds: readonly string[]): ReadonlyMap<stri
   // Only which hosts are reachable redraws; the store itself is read when asking.
   const runtime = useLatestStore()
   const online = useStoreValue((store) => hostIds.filter((id) => store.isOnline(id)).join('\n'))
-  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, IdentitySnapshot | null>>(new Map())
+  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, IdentitySnapshot | null>>(
+    () => new Map(hostIds.filter((id) => known.has(id)).map((id) => [id, known.get(id) ?? null])),
+  )
   useEffect(() => {
     const ids = online ? online.split('\n') : []
     let active = true
-    const set = (hostId: string, next: IdentitySnapshot | null) =>
-      active && setSnapshots((current) => new Map(current).set(hostId, next))
+    const set = (hostId: string, next: IdentitySnapshot | null) => {
+      // A failed read keeps what was last read for later mounts.
+      if (next || !known.has(hostId)) known.set(hostId, next)
+      if (active) setSnapshots((current) => new Map(current).set(hostId, next))
+    }
     const stops = ids.map((hostId) => {
       const read = () =>
         void runtime()

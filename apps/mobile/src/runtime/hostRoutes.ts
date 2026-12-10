@@ -1,15 +1,5 @@
 import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
-import { routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
-
-/** Automatic may use encrypted routes and, when enabled, unencrypted routes on the host's local network. */
-export function automaticRoutes(routes: string[], allowPlain: boolean): string[] {
-  return routes.filter((route) => routeEncrypted(route) || (allowPlain && routeSpeed(route) === 0))
-}
-
-/** An unset preference defaults to the verified local network; only explicit false keeps Automatic encrypted. */
-export function plainAllowed(host: { address: string; plainLan?: boolean }): boolean {
-  return host.plainLan !== false || !routeEncrypted(host.address)
-}
+import { fallbackRoutes, routeSpeed } from '@ramu/shared/networkLabel'
 
 /** Expo keeps the same Wi-Fi state when moving between access points; include the assigned IP in the change key. */
 export function networkIdentityKey(
@@ -129,12 +119,12 @@ export { verifyHost }
 
 /**
  * Keep a working saved/manual choice. When it fails, try the others by the Automatic order: the fastest route that
- * answers, the local network, then a VPN, then Ramu Link, with plain HTTP limited to local-network routes and gated by
- * `allowPlain`. `forgotten` means no route proved itself and the saved address, the last one that did, says it no
- * longer has this device paired.
+ * answers, the local network, then a VPN, then Ramu Link, with plain HTTP limited to local-network routes of a host
+ * paired that way (`plain`, from `plainAllowed`). `forgotten` means no route proved itself and the saved address, the
+ * last one that did, says it no longer has this device paired.
  */
 export async function chooseHostRoute(
-  input: Parameters<typeof findHostRoute>[0] & { allowPlain?: boolean },
+  input: Parameters<typeof findHostRoute>[0] & { plain: boolean },
 ): Promise<Awaited<ReturnType<typeof findHostRoute>> | 'forgotten'> {
   let learned: string[] = []
   let expectedHost: string | undefined
@@ -154,7 +144,7 @@ export async function chooseHostRoute(
   if (current || input.signal.aborted) return current
   const other = await findHostRoute({
     ...input,
-    routes: automaticRoutes(learnedRoutes([...input.routes, ...learned]), input.allowPlain !== false),
+    routes: fallbackRoutes(learnedRoutes([...input.routes, ...learned]), input.plain),
     includeCurrent: false,
     allowDowngrade: true,
     rank: routeSpeed,

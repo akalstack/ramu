@@ -51,9 +51,8 @@ const otherStreams = (n) => (s) => ({
   chats: s.chats.map((c) => (c.id === 'b' ? { ...c, preview: `step ${n}` } : c)),
 })
 
-test('typing in the message box does not draw the thread screen again, until it becomes a command', () => {
-  assert.equal(draws(['h', 'he', 'hel', 'hell', 'hello'].map(typing)), 0)
-  assert.equal(draws(['/', '/c', '/co'].map(typing)), 1)
+test('typing in the message box, a command included, does not draw the thread screen again', () => {
+  assert.equal(draws(['h', 'he', 'hel', 'hell', 'hello', '/', '/c', '/co'].map(typing)), 0)
 })
 
 test('another thread streaming, or another host’s usage and models, leave the thread screen as drawn', () => {

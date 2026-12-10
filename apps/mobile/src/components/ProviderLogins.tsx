@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Linking, Pressable, TextInput, View } from 'react-native'
+import { Alert, Linking, View } from 'react-native'
 import {
   accountDisplayName,
   changeLogins,
@@ -12,21 +12,29 @@ import {
   type ProviderConfiguration,
   type ProviderStatus,
 } from '@ramu/shared/providers/providers'
-import { ArrowDown, ArrowUp, Ellipsis, ExternalLink, Pencil, Plus, Power, RefreshCw, Trash2, Undo2 } from '../icons'
+import {
+  ArrowDown,
+  ArrowUp,
+  Ellipsis,
+  ExternalLink,
+  KeyRound,
+  Pencil,
+  Plus,
+  Power,
+  RefreshCw,
+  Trash2,
+  Undo2,
+} from '../icons'
 import { useSay } from '../i18n'
 import { correlationId } from '../runtime/correlationId'
+import { keyChoices, phoneSignInOf } from '../runtime/providerSignIn'
 import { useSetupCommand } from '../runtime/setupCommand'
 import { useStore } from '../runtime/store'
 import type { useHostSettings } from '../runtime/useHostSettings'
-import { font, space, useTheme } from '../theme'
-import { SheetGroup, SheetOption, useSheetInputStyle } from './SheetOptions'
-import { Button, Divider, IconButton, Pill, Sheet, T, tap } from './ui'
-
-/**
- * Providers whose login is a terminal command that shows a link and then a code to paste or type, so it can be finished
- * from the phone's browser. Cursor and Antigravity sign in through a browser on the host itself.
- */
-const PHONE_SIGN_IN = new Set<ProviderStatus['provider']>(['claude-code', 'codex', 'opencode'])
+import { TOUCH_TARGET, font, space } from '../theme'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { Button, Divider, IconButton, Pill, Sheet, T, tap, TextField } from './ui'
+import { AntigravitySheet, ApiKeySheet } from './ProviderSignIn'
 
 /** The setting paths one login change writes, the same fields the desktop saves. */
 export function loginEdits(
@@ -54,28 +62,32 @@ const SHEET_GAP_MS = 300
 /**
  * A provider's logins in the order they are tried, each with how it signs in and a menu to sign in again, rename,
  * reorder, turn off or remove it, as on the desktop. Signing in runs the provider's own login in a terminal on the
- * host, which the phone opens; API keys stay on the host, since they are secrets. Every change saves at once, with Undo.
+ * host, which the phone opens, or for Antigravity finishes Google's page in the phone's browser; a login can also run
+ * on an API key, typed into a secure field and kept on the host. Every change saves at once, with Undo.
  */
 export function ProviderLogins({
   status,
   settings,
   disabled,
   onSignIn,
+  onSignedIn,
 }: {
   status: ProviderStatus
   settings: ReturnType<typeof useHostSettings>
   disabled: boolean
   /** Told when a sign-in starts, so the list reads every login again once the person comes back. */
   onSignIn(): void
+  /** Told when a sign-in or key finished on the phone itself, so the list reads the login again now. */
+  onSignedIn?(): void
 }) {
   const say = useSay()
   const store = useStore()
-  const { c } = useTheme()
   const setup = useSetupCommand()
-  const field = useSheetInputStyle()
   const [acting, setActing] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [name, setName] = useState('')
+  const [keying, setKeying] = useState<string | null>(null)
+  const [googling, setGoogling] = useState<string | null>(null)
   const provider = status.provider
   const base = `providerBinaries.${provider}`
   const accounts = (settings.read(`${base}.accounts`) as ProviderAccount[] | undefined) ?? []
@@ -94,10 +106,15 @@ export function ProviderLogins({
   const inUse = changeLogins(config, provider, { kind: 'order', order: ids }).accountId
   const ready = settings.state.status === 'ready'
   const editable = ready && !disabled
-  const phoneSignIn = PHONE_SIGN_IN.has(provider) && editable
+  const way = editable ? phoneSignInOf(provider) : null
+  const phoneSignIn = way === 'terminal' || way === 'antigravity'
+  // Antigravity picks its key in its own sign-in sheet, as on the desktop.
+  const keyed = editable && provider !== 'antigravity' && keyChoices(provider).length > 0
   const defaultGone = !ids.includes('default')
   const apply = (change: LoginChange) => settings.setAll(loginEdits(config, provider, change))
   const signIn = (accountId: string, logins = accounts) => {
+    if (way === 'antigravity') return setGoogling(accountId)
+    if (way === 'api-key') return setKeying(accountId)
     onSignIn()
     // The login's own folder and variables come from this; the executable stays the one the host already uses.
     const configuration = {
@@ -187,8 +204,8 @@ export function ProviderLogins({
                   </T>
                 ) : null}
               </View>
-              {phoneSignIn && !off && login && !login.signedIn ? (
-                <Button kind="secondary" title={say('Sign in')} onPress={() => signIn(id)} />
+              {way && !off && login && !login.signedIn ? (
+                <Button kind="secondary" size="sm" title={say('Sign in')} onPress={() => signIn(id)} />
               ) : null}
               <IconButton
                 icon={Ellipsis}
@@ -202,49 +219,33 @@ export function ProviderLogins({
           </View>
         )
       })}
-      {phoneSignIn || (editable && defaultGone) ? <Divider /> : null}
-      {phoneSignIn ? (
-        <Pressable
-          accessibilityRole="button"
+      {way || (editable && defaultGone) ? <Divider /> : null}
+      {way ? (
+        <Button
+          kind="link"
+          size="sm"
+          icon={Plus}
+          title={say('Add account')}
           onPress={() => {
             tap()
             add()
           }}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            minHeight: 48,
-            opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <Plus size={16} color={c.accent} strokeWidth={2} />
-          <T size={font.control} tone="accent" weight="500">
-            {say('Add account')}
-          </T>
-        </Pressable>
+          style={{ minHeight: TOUCH_TARGET, alignSelf: 'flex-start' }}
+        />
       ) : null}
       {editable && defaultGone ? (
         // The CLI's own login is not a new account, so it comes back as itself rather than through Add account.
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          kind="link"
+          size="sm"
+          icon={Undo2}
+          title={say(provider === 'antigravity' ? 'Add the default account back' : 'Add the default CLI account back')}
           onPress={() => {
             tap()
             apply({ kind: 'restore-default' })
           }}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            minHeight: 48,
-            opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <Undo2 size={16} color={c.accent} strokeWidth={2} />
-          <T size={font.control} tone="accent" weight="500">
-            {say(provider === 'antigravity' ? 'Add the default account back' : 'Add the default CLI account back')}
-          </T>
-        </Pressable>
+          style={{ minHeight: TOUCH_TARGET, alignSelf: 'flex-start' }}
+        />
       ) : null}
 
       <Sheet open={!!acting} onClose={() => setActing(null)} title={acting ? nameOf(acting) : undefined}>
@@ -255,10 +256,24 @@ export function ProviderLogins({
                 <SheetOption
                   icon={RefreshCw}
                   title={actingLogin?.signedIn ? say('Switch login') : say('Sign in')}
-                  help={say('Opens the provider’s sign-in in a terminal on the computer.')}
+                  help={
+                    way === 'antigravity'
+                      ? say('Choose how this account signs in.')
+                      : say('Opens the provider’s sign-in in a terminal on the computer.')
+                  }
                   onPress={() => {
                     const id = acting
                     after(() => signIn(id))
+                  }}
+                />
+              ) : null}
+              {keyed ? (
+                <SheetOption
+                  icon={KeyRound}
+                  title={actingLogin?.apiKey ? say('Change or remove the API key') : say('Use an API key')}
+                  onPress={() => {
+                    const id = acting
+                    after(() => setKeying(id))
                   }}
                 />
               ) : null}
@@ -341,22 +356,41 @@ export function ProviderLogins({
         ) : null}
       </Sheet>
 
+      {keying ? (
+        <ApiKeySheet
+          hostId={settings.computerId}
+          provider={provider}
+          accountId={keying}
+          account={nameOf(keying)}
+          saved={!!status.signIn?.[keying]?.apiKey}
+          onDone={() => onSignedIn?.()}
+          onClose={() => setKeying(null)}
+        />
+      ) : null}
+      {googling ? (
+        <AntigravitySheet
+          hostId={settings.computerId}
+          accountId={googling}
+          current={status.signIn?.[googling]?.detail}
+          onDone={() => onSignedIn?.()}
+          onClose={() => setGoogling(null)}
+        />
+      ) : null}
+
       <Sheet open={!!renaming} onClose={() => setRenaming(null)} title={say('Rename account')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <TextInput
+          <TextField
             value={name}
             onChangeText={setName}
             autoFocus
             maxLength={80}
             placeholder={renaming ? nameOf(renaming) : undefined}
-            placeholderTextColor={c.text2}
             accessibilityLabel={say('Account name')}
             returnKeyType="done"
             onSubmitEditing={() => {
               if (renaming) apply({ kind: 'rename', id: renaming, name })
               setRenaming(null)
             }}
-            style={field}
           />
           <T size={font.caption} tone="text2">
             {say('Leave it empty to name it by its sign-in email.')}

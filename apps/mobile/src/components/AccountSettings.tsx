@@ -328,7 +328,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
                 help={t('Deletes every backup, listed host and sign-in in the account. Settings on your hosts stay.')}
               />
               <Button
-                kind="danger"
+                kind="destructive"
                 title={t('Delete account…')}
                 disabled={busy}
                 onPress={() =>

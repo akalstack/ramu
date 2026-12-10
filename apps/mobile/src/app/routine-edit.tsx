@@ -1,12 +1,12 @@
 import { Spinner } from '../components/Spinner'
 import { goBackOrHome } from '../runtime/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Platform, Pressable, View } from 'react-native'
+import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleDot, Folder, GitPullRequest, MessagesSquare } from '../icons'
 import type { RoutineInput } from '@ramu/shared/types'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -31,8 +31,8 @@ import { useSay, useT } from '../i18n'
 import { GlassButton, Header, PageScrollView, Screen } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
-import { Field, Stepper, StepsField, TextField, TimeField, WeekdayPicker } from '../components/RoutineFields'
-import { Row, Segmented, Sheet, T, Toggle } from '../components/ui'
+import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
+import { Button, Row, Segmented, Sheet, T, TextField, Toggle } from '../components/ui'
 import {
   ConnectorRuleFields,
   ReminderTimingField,
@@ -42,6 +42,7 @@ import {
 } from '../components/RoutineOptions'
 import { applyPreset, asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
+import { WebhookSetup } from '../components/RoutineTriggerSetup'
 
 const UNITS = [
   { key: 'minutes', label: 'min', factor: 1 },
@@ -322,16 +323,12 @@ export default function RoutineEdit() {
             <T tone="text2">
               {say('Each run sends this message into {0}, with its agent and settings.', { 0: target })}
             </T>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              kind="link"
+              title={say('Start a new thread each run')}
               onPress={() => patch({ targetTaskId: null })}
-              hitSlop={8}
               style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
-            >
-              <T weight="600" tone="accent">
-                {say('Start a new thread each run')}
-              </T>
-            </Pressable>
+            />
           </Field>
         ) : (
           <Field label={t.scope}>
@@ -340,8 +337,8 @@ export default function RoutineEdit() {
                 onPress={() => setProjectSheet(true)}
                 style={{
                   backgroundColor: c.raised2,
-                  borderRadius: 999,
-                  paddingVertical: 8,
+                  borderRadius: radius.full,
+                  paddingVertical: space.s,
                   minHeight: 0,
                   flexShrink: 1,
                 }}
@@ -360,22 +357,30 @@ export default function RoutineEdit() {
           <Field label={t.repeat}>
             <T tone="text2">{describeRule(rule, lang, undefined, say)}</T>
             <T size={font.caption} tone="text2">
-              {say('Set up the trigger, address and secret on a computer, where you can copy them into the sender.')}
+              {existing && computerId === ownerId
+                ? say('Its filters are chosen on a computer. Give the sender the address and secret below.')
+                : say(
+                    'Its filters are chosen on a computer. Once saved, its page shows the address and secret to give the sender.',
+                  )}
             </T>
           </Field>
+        ) : null}
+        {rule.kind === 'webhook' ? (
+          existing && computerId === ownerId ? (
+            // The setup draws its own inset, as on the routine's page.
+            <View style={{ marginHorizontal: -space.l }}>
+              <WebhookSetup computer={ownerId} routine={existing} />
+            </View>
+          ) : null
         ) : rule.kind === 'connector' || rule.kind === 'timing' ? (
           <Field label={t.repeat}>
             <T tone="text2">{describeRule(rule, lang, input.timezone, say)}</T>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              kind="link"
+              title={say('Run on a clock instead')}
               onPress={() => patch({ rule: ruleOfKind('daily', rule) })}
-              hitSlop={8}
               style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
-            >
-              <T weight="600" tone="accent">
-                {say('Run on a clock instead')}
-              </T>
-            </Pressable>
+            />
           </Field>
         ) : (
           <Field label={t.repeat}>

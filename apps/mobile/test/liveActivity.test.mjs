@@ -136,3 +136,15 @@ test('a turn that ended while the commands it waits on still run is still at wor
     'done',
   )
 })
+
+test('a chat shows only while it waits on the person; the threads it starts show as their own', () => {
+  const channel = { id: 'ramu-chat', name: 'Chat', inApp: true }
+  const chats = [
+    chat('chat-reply', 'running', { channel }),
+    chat('chat-asks', 'needs-input', { channel, items: [{ kind: 'permission', id: 'p' }] }),
+    chat('chat-replied', 'idle', { channel }),
+    chat('started', 'running'),
+  ]
+  const ids = liveActivityThreads(chats, new Set(['chat-replied'])).map((thread) => thread.id)
+  assert.deepEqual(ids.sort(), ['chat-asks', 'started'])
+})

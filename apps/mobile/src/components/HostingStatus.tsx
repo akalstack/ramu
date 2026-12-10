@@ -21,9 +21,9 @@ const lastKnown = new Map<string, ForgeConnectionSummary>()
 const GITHUB_SIGN_IN = 'gh auth login --hostname github.com --git-protocol https --web'
 
 /**
- * GitHub on the selected host: the sign-ins it detected and the tokens saved there, in words, with Sign in through the
- * host's GitHub CLI (and GitLab's, when it is installed) in a terminal the phone opens. Tokens are added, replaced and
- * removed on the host's own computer; the phone never holds one.
+ * GitHub on the selected host: whether it is connected, in words, with Sign in through the host's GitHub CLI (and
+ * GitLab's, when it is installed) in a terminal the phone opens. Each account and its token are managed under Hosting
+ * accounts (`ForgeAccounts`); the phone never keeps a token.
  */
 export function HostingStatus({ hostId }: { hostId: string }) {
   const store = useStore()
@@ -89,7 +89,9 @@ export function HostingStatus({ hostId }: { hostId: string }) {
       ? t(
           'The credential store on the host is locked or missing, so tokens cannot be saved there. Sign-ins from the GitHub CLI still work.',
         )
-      : summary?.cli === 'no-cli' && !summary.saved?.some((connection) => connection.state === 'connected')
+      : summary?.canAdminister === false &&
+          summary.cli === 'no-cli' &&
+          !summary.saved?.some((connection) => connection.state === 'connected')
         ? t(
             'Connect GitHub in Ramu on the host computer (Settings → Git → Hosting accounts). The phone never stores a GitHub token.',
           )
@@ -124,17 +126,6 @@ export function HostingStatus({ hostId }: { hostId: string }) {
               <T weight="600">{`${account.login} · ${account.host}`}</T>
               <T size={font.caption} tone="text2">
                 {words.accountDetail(account)}
-              </T>
-            </View>
-          </View>
-        ))}
-        {summary?.saved?.map((connection) => (
-          <View key={connection.id}>
-            <Divider inset={space.l} />
-            <View style={{ padding: space.m, gap: space.xs }}>
-              <T weight="600">{`${connection.login ?? t('Saved token')} · ${connection.origin}`}</T>
-              <T size={font.caption} tone={connection.state === 'connected' ? 'text2' : 'need'}>
-                {words.savedDetail(connection)}
               </T>
             </View>
           </View>

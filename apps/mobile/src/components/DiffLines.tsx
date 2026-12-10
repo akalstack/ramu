@@ -1,10 +1,13 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { CodeTokens, grammarFor, highlightLines } from './Code'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import type { ChangedFile, DiffLine } from '../runtime/types'
 import { T } from './ui'
 import { useSay } from '../i18n'
+
+/** The space above the first line and below the last; unwrapped lines are all one height, so a row's place is its index. */
+export const DIFF_LINES_INSET = space.s
 
 /**
  * The lines of one file's diff, shared by the review screen, the file viewer and a pull request's Files changed. Scrolls
@@ -52,7 +55,7 @@ export function DiffLines({
     return { old: build('del'), new: build('add') }
   }, [file])
   const body = (
-    <View style={{ paddingVertical: space.s, minWidth: '100%', width: wrap ? '100%' : undefined }}>
+    <View style={{ paddingVertical: DIFF_LINES_INSET, minWidth: '100%', width: wrap ? '100%' : undefined }}>
       {file.lines.map((l, i) => {
         const bg =
           l.type === 'add' ? c.okWash : l.type === 'del' ? c.badWash : l.type === 'hunk' ? c.accentWash : 'transparent'
@@ -113,9 +116,13 @@ export function DiffLines({
       })}
     </View>
   )
-  if (wrap) return <View style={{ backgroundColor: c.code, borderRadius: 10 }}>{body}</View>
+  if (wrap) return <View style={{ backgroundColor: c.code, borderRadius: radius.row }}>{body}</View>
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: c.code, borderRadius: 10 }}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ backgroundColor: c.code, borderRadius: radius.row }}
+    >
       {body}
     </ScrollView>
   )

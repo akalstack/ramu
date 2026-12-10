@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Pressable, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { SavedPermissionRule } from '@ramu/shared/types'
 import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
@@ -65,17 +65,14 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
                         ].join(' · ')}
                   </T>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
+                <Button
+                  kind="destructive"
+                  size="sm"
+                  title={say('Remove')}
                   accessibilityLabel={`${say('Remove')}: ${rule.label}`}
                   disabled={busy || locked}
-                  hitSlop={8}
                   onPress={() => change(() => store.invoke(hostId, 'settings.permissions.remove', rule.id))}
-                >
-                  <T size={font.caption} weight="600" tone={busy || locked ? 'text2' : 'bad'}>
-                    {say('Remove')}
-                  </T>
-                </Pressable>
+                />
               </View>
             </View>
           ))
@@ -84,7 +81,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
       {rules.length > 1 ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           <Button
-            kind="danger"
+            kind="destructive"
             title={say('Remove displayed approvals')}
             disabled={busy || locked}
             onPress={() =>

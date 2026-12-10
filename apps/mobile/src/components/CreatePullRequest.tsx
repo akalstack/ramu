@@ -1,11 +1,11 @@
 import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
-import { Alert, TextInput, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { PullRequestInput } from '@ramu/shared/types'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { Button, Card, Divider, Sheet, T, Toggle } from './ui'
+import { Button, Card, Divider, Sheet, T, TextField, Toggle } from './ui'
 import { PICKER_KINDS, PickerOptions, PickerRow, pickerText, usePullRequestCandidates } from './PullRequestPickers'
 import { currentPick, offersPick, type PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
 
@@ -31,7 +31,6 @@ export function CreatePullRequest({
 }) {
   const store = useStore()
   const say = useSay()
-  const { c } = useTheme()
   const [input, setInput] = useState<PullRequestInput | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -95,13 +94,6 @@ export function CreatePullRequest({
       setBusy(false)
     }
   }
-  const field = {
-    color: c.text,
-    fontSize: font.body,
-    padding: space.m,
-    borderRadius: radius.m,
-    backgroundColor: c.raised2,
-  }
   if (picking && offered)
     return (
       <Sheet
@@ -151,46 +143,32 @@ export function CreatePullRequest({
                 : say('Into {0}. The branch is published first if it is not on the remote yet.', { 0: input.base })}
             </T>
             {input.branch !== undefined ? (
-              <View style={{ gap: space.xs }}>
-                <T size={font.caption} tone="text2">
-                  {say('New branch')}
-                </T>
-                <TextInput
-                  editable={!busy}
-                  value={input.branch}
-                  maxLength={200}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  onChangeText={(branch) => setInput({ ...input, branch })}
-                  style={field}
-                />
-              </View>
+              <TextField
+                label={say('New branch')}
+                disabled={busy}
+                value={input.branch}
+                maxLength={200}
+                autoCapitalize="none"
+                autoCorrect={false}
+                onChangeText={(branch) => setInput({ ...input, branch })}
+              />
             ) : null}
-            <View style={{ gap: space.xs }}>
-              <T size={font.caption} tone="text2">
-                {say('Title')}
-              </T>
-              <TextInput
-                editable={!busy}
-                value={input.title}
-                maxLength={500}
-                onChangeText={(title) => setInput({ ...input, title })}
-                style={field}
-              />
-            </View>
-            <View style={{ gap: space.xs }}>
-              <T size={font.caption} tone="text2">
-                {say('Description')}
-              </T>
-              <TextInput
-                editable={!busy}
-                value={input.body}
-                maxLength={100_000}
-                multiline
-                onChangeText={(body) => setInput({ ...input, body })}
-                style={[field, { minHeight: 160, textAlignVertical: 'top' }]}
-              />
-            </View>
+            <TextField
+              label={say('Title')}
+              disabled={busy}
+              value={input.title}
+              maxLength={500}
+              onChangeText={(title) => setInput({ ...input, title })}
+            />
+            <TextField
+              label={say('Description')}
+              disabled={busy}
+              value={input.body}
+              maxLength={100_000}
+              multiline
+              onChangeText={(body) => setInput({ ...input, body })}
+              style={{ minHeight: 160 }}
+            />
             {offered ? (
               <Card>
                 {PICKER_KINDS.filter((kind) => offersPick(kind, offered)).map((kind, index) => (

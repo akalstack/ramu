@@ -1,4 +1,5 @@
 import { Spinner } from '../components/Spinner'
+import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from '../components/ProjectIcon'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { goBackOrHome, type ThreadArrival } from '../runtime/navigation'
@@ -28,6 +29,7 @@ import { useAgentDraft } from '../runtime/useAgentDraft'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { routingChoiceLabels } from '../runtime/routingChoices'
 import { openingHost } from '../runtime/newChatHost'
+import { prefillPrompt, promptLinkFrom, promptLinkProject } from '@ramu/shared/promptLink'
 import {
   encodeRouteChoice,
   readRouteChoice,
@@ -58,7 +60,7 @@ import {
   Search,
   Sparkles,
 } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, slopFor, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { STANDALONE, type MobileProject } from '../runtime/types'
 import { useT, useSay } from '../i18n'
@@ -93,6 +95,8 @@ function TrayButton({
   const { c } = useTheme()
   return (
     <Pressable
+      accessibilityRole="button"
+      hitSlop={slopFor(control.height.sm)}
       onPress={() => {
         tap()
         onPress()
@@ -101,15 +105,15 @@ function TrayButton({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        height: 32,
+        minHeight: control.height.sm,
         paddingHorizontal: space.s + 2,
         // Pills, like everything in and around the composer, as on the desktop.
         borderRadius: radius.full,
         backgroundColor: pressed ? c.pressed : prompt ? c.accentWash : 'transparent',
       })}
     >
-      <I size={14} color={prompt ? c.accent : c.text2} strokeWidth={1.8} />
-      <T size={font.control} weight="500" tone={prompt ? 'accent' : 'text2'} numberOfLines={1}>
+      <I size={control.icon.sm} color={prompt ? c.accent : c.text2} strokeWidth={1.8} />
+      <T size={control.label.sm} weight="500" tone={prompt ? 'accent' : 'text2'} numberOfLines={1}>
         {label}
       </T>
       <ChevronDown size={13} color={c.text2} />
@@ -137,8 +141,25 @@ export default function NewChat() {
     model?: string
     /** An issue from Work → Issues, by its address: its brief fills the box and the thread is linked to it. */
     issue?: string
+    /** A `ramu://new` link's prompt: it goes into the box and is never sent by itself. */
+    prompt?: string
   }>()
   const [selected, setHost] = useState(() => openingHost(params, projects, store.selected))
+  // Inside the app a project is handed over by this app's own id (No project, or the host's id before the project's,
+  // which may not be listed yet); a `ramu://new` link names it by the id its host knows or by its name, and one that
+  // matches nothing here opens as if it named none.
+  const named = params.project
+  const openedProject =
+    named === undefined ||
+    named === STANDALONE ||
+    projects.some((p) => p.id === named) ||
+    computers.some((computer) => named.startsWith(`${computer.id}:`))
+      ? named
+      : promptLinkProject(
+          projects.filter((p) => p.computerId === selected),
+          promptLinkFrom({ project: named }).project,
+          (p) => p.id.slice(p.id.indexOf(':') + 1),
+        )?.id
   // "Quote in new chat" hands the passage over once: it goes into the box, then leaves the route, so removing it there
   // (or coming back to this tab later) does not bring it back.
   const [quoted, setQuoted] = useState<{ text: string; n: number } | undefined>()
@@ -162,11 +183,11 @@ export default function NewChat() {
       selected,
       list.map((project) => project.id),
     )
-  const [projectId, setProjectId] = useState<string | null>(params.project ?? initialSelection().projectId)
+  const [projectId, setProjectId] = useState<string | null>(openedProject ?? initialSelection().projectId)
   // Auto picks the project from the first message; an explicit choice always wins for this draft.
-  const [auto, setAuto] = useState(!params.project && initialSelection().auto)
+  const [auto, setAuto] = useState(!openedProject && initialSelection().auto)
   // Start something new: the thread starts with no project and asks the agent to create one, as on the desktop.
-  const [startingNew, setStartingNew] = useState(!params.project && initialSelection().startsNew)
+  const [startingNew, setStartingNew] = useState(!openedProject && initialSelection().startsNew)
   const [choices, setChoices] = useState<{ projectId: string; reason: string }[] | null>(null)
   // The router thought the request starts something new, so No project is the suggestion.
   const [suggestNew, setSuggestNew] = useState(false)
@@ -185,7 +206,7 @@ export default function NewChat() {
   const others = otherHostTargets(selected, computers, projects)
   const activeScope = useRef({ host: selected, project: projectId })
   activeScope.current = { host: selected, project: projectId }
-  const draftContext = params.computer === selected && params.project === projectId ? params.draftContext : undefined
+  const draftContext = params.computer === selected && openedProject === projectId ? params.draftContext : undefined
   const composerKey = newComposerKey(selected, projectId, draftContext)
   const choiceKey = `${composerKey}:workspace`
   const choice = readWorkspaceChoice(store.drafts[choiceKey])
@@ -291,9 +312,12 @@ export default function NewChat() {
   const draftText = store.drafts[composerKey] ?? ''
   const routeChoiceKey = `${composerKey}:routing-choice`
   const routeSnapshot = routingSnapshot(store.drafts, composerKey)
+  const routePlace = useRef({ projectId, auto, selected })
   // A pending routing answer belongs to the exact message, destination and host it was asked for.
   useEffect(() => {
-    routeRevision.current++
+    const stale = routeStale(routePlace.current, { projectId, auto, selected }, routingStart.current)
+    routePlace.current = { projectId, auto, selected }
+    if (stale) routeRevision.current++
     const restored =
       auto && !projectId
         ? readRouteChoice(
@@ -320,7 +344,7 @@ export default function NewChat() {
   // A project's menu, opened from its row in the picker: new thread, files, terminal, rename and the rest.
   const [projectMenu, setProjectMenu] = useState<MobileProject | null>(null)
   const [picker, setPickerState] = useState<Picker>(() =>
-    opensOnComposer({ project: params.project, auto, offline, projects: list.length }) ? null : 'project',
+    opensOnComposer({ project: openedProject, auto, offline, projects: list.length }) ? null : 'project',
   )
   // The picker the screen opened on is only a default until someone chooses it.
   const pickerChosen = useRef(false)
@@ -330,7 +354,7 @@ export default function NewChat() {
     setPickerState(next)
   }
   // The tab mounts before its host connects, so Auto's composer becomes reachable only once the host and projects load.
-  const composerReady = opensOnComposer({ project: params.project, auto, offline, projects: list.length })
+  const composerReady = opensOnComposer({ project: openedProject, auto, offline, projects: list.length })
   useEffect(() => {
     if (composerReady && !pickerChosen.current) setPickerState((current) => (current === 'project' ? null : current))
   }, [composerReady])
@@ -415,6 +439,24 @@ export default function NewChat() {
       )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [params.issue] by design; the router is stable
   }, [params.issue])
+  // A `ramu://new` link's prompt goes into the box once, above whatever was being written there, and leaves the route
+  // as a quote does. A link that reaches this screen already open also moves it to the project it names.
+  useEffect(() => {
+    if (params.prompt === undefined) return
+    router.setParams({ prompt: undefined })
+    const { prompt } = promptLinkFrom({ prompt: params.prompt })
+    const target = openedProject ?? projectId
+    if (openedProject && openedProject !== projectId) {
+      setProjectId(openedProject)
+      setAuto(false)
+      setStartingNew(false)
+      setPickerState(null)
+    }
+    if (!prompt) return
+    const draft = storeRef.current.drafts[newComposerKey(selected, target, draftContext)] ?? ''
+    setQuoted((current) => ({ text: prefillPrompt(draft, prompt), n: (current?.n ?? 0) + 1 }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [params.prompt] by design; the router is stable
+  }, [params.prompt])
   const pickIssue = async (picked: NonNullable<typeof issues>[number] | null) => {
     setTrackedIssue(null)
     setPicker(null)
@@ -773,27 +815,6 @@ export default function NewChat() {
         onPress={() => {
           setProjectId(STANDALONE)
           setAuto(false)
-          setStartingNew(false)
-          store.setDraft(
-            routingSelectionKey(selected),
-            JSON.stringify({ version: 1, auto: false, projectId: STANDALONE }),
-          )
-          setPicker(null)
-        }}
-      >
-        <MessageCircle size={17} color={c.text2} />
-        <View style={{ flex: 1 }}>
-          <T weight="500">{say('Standalone')}</T>
-          <T size={font.caption} tone="text2">
-            {say('No project folder')}
-          </T>
-        </View>
-        {projectId === STANDALONE && !startingNew ? <Check size={16} color={c.accent} /> : null}
-      </Row>
-      <Row
-        onPress={() => {
-          setProjectId(STANDALONE)
-          setAuto(false)
           setStartingNew(true)
           store.setDraft(
             routingSelectionKey(selected),
@@ -820,6 +841,28 @@ export default function NewChat() {
       >
         <Monitor size={17} color={c.text2} />
         <T tone="text2">{say('Add a folder on {0}…', { 0: pc?.name ?? '' })}</T>
+      </Row>
+      {/* Work outside every project is the rare case, so it comes last. */}
+      <Row
+        onPress={() => {
+          setProjectId(STANDALONE)
+          setAuto(false)
+          setStartingNew(false)
+          store.setDraft(
+            routingSelectionKey(selected),
+            JSON.stringify({ version: 1, auto: false, projectId: STANDALONE }),
+          )
+          setPicker(null)
+        }}
+      >
+        <MessageCircle size={17} color={c.text2} />
+        <View style={{ flex: 1 }}>
+          <T weight="500">{say('Standalone')}</T>
+          <T size={font.caption} tone="text2">
+            {say('No project folder')}
+          </T>
+        </View>
+        {projectId === STANDALONE && !startingNew ? <Check size={16} color={c.accent} /> : null}
       </Row>
     </>
   )

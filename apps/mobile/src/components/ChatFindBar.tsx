@@ -23,7 +23,7 @@ export function ChatFindBar({
   onClose,
 }: {
   rows: readonly (TranscriptItem | { kind: string; id: string })[]
-  onJump: (match: { id: string; index: number }, query: string) => void
+  onJump: (match: { id: string; index: number; folds: readonly string[] }, query: string) => void
   onClose: () => void
 }) {
   const { c } = useTheme()

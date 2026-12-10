@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { canOpenBrowserLinkOnDevice } from '@ramu/shared/browserLinks'
+import { browserViewerProblem } from '@ramu/shared/browserViewerProblem'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
@@ -18,6 +19,7 @@ export function BrowserActivity({
   open,
   onClose,
   openUrl,
+  openTabId,
   onOpened,
 }: {
   chat: Chat
@@ -25,6 +27,8 @@ export function BrowserActivity({
   onClose(): void
   /** A page to open in the host's browser for this thread when the viewer shows. */
   openUrl?: string | null
+  /** The tab to show first, such as the one a question asked the person to sign in on. */
+  openTabId?: string | null
   onOpened?(): void
 }) {
   const store = useStore()
@@ -77,8 +81,7 @@ export function BrowserActivity({
       (reason) => {
         if (!active) return
         setTabs([])
-        const message = reason instanceof Error ? reason.message : String(reason)
-        setStatus(message)
+        setStatus(browserViewerProblem(reason instanceof Error ? reason.message : String(reason)).text)
       },
     )
     return () => {
@@ -91,7 +94,14 @@ export function BrowserActivity({
   return (
     <ViewerScreen open={open} onClose={onClose}>
       {open && hosted ? (
-        <BrowserViewer chat={chat} hostManaged={hostManaged} onClose={onClose} openUrl={openUrl} onOpened={onOpened} />
+        <BrowserViewer
+          chat={chat}
+          hostManaged={hostManaged}
+          onClose={onClose}
+          openUrl={openUrl}
+          openTabId={openTabId}
+          onOpened={onOpened}
+        />
       ) : (
         <View style={{ flex: 1 }}>
           <ViewerHeader title={t('Browser')} subtitle={host} closeLabel={t('Close browser')} onClose={onClose} />
@@ -136,7 +146,7 @@ export function BrowserActivity({
                         title={t('Open in system browser')}
                         disabled={!online}
                         onPress={() => {
-                          void Linking.openURL(tab.url).catch((reason) => setStatus(String(reason)))
+                          void Linking.openURL(tab.url).catch(() => setStatus('This link cannot be opened.'))
                         }}
                       />
                     ) : (

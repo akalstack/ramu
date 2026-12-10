@@ -1,11 +1,31 @@
 import { useSay } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { Alert } from 'react-native'
 import type { AgentSettingMark, SettingsSnapshot, SharedSetting } from '@ramu/shared/settingsCompatibility'
+import { settingSpread, type ScopeHost, type SettingWritePlan } from '@ramu/shared/settingScopes'
 import { useStore } from './store'
-import { showToast } from './toast'
+import { showError, showToast } from './toast'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
-import { applyValue, looseInvoke, patchSettings, type SettingsHost } from './settingsModel'
+import { applyValue, buildEdit, looseInvoke, settingsSaver, type SettingsHost } from './settingsModel'
+import { SETTING_QUEUE_KEY, planScopedWrites, queueWrites, scopeHosts } from './settingScopeWrites'
+
+type Values = readonly (readonly [path: string, value: unknown])[]
+
+/** How the last change to a row went across hosts, for the line under it. */
+export interface RowWrite {
+  plan: SettingWritePlan
+  hosts: ScopeHost[]
+  failed: string[]
+  values: Values
+}
+
+/** Tells apart each copy of a host's preferences the store holds; a new copy means its settings changed. */
+const copies = new WeakMap<object, number>()
+let copyCount = 0
+const copyOf = (preferences: object | undefined) => {
+  if (!preferences) return 0
+  if (!copies.has(preferences)) copies.set(preferences, ++copyCount)
+  return copies.get(preferences)!
+}
 
 export type HostSettingsState =
   | { status: 'offline' }
@@ -15,37 +35,48 @@ export type HostSettingsState =
   | { status: 'ready'; settings: SharedSetting[]; marks: AgentSettingMark[] }
 
 /**
- * The shared preferences of one computer, edited live: each change shows at once, is saved in order against what the
- * computer last confirmed, and snaps back with an alert if the computer refuses it.
+ * The shared preferences of the host a Settings page shows, edited live across every host this phone uses: a change
+ * goes where its setting lives (`@ramu/shared/settingScopes`), shows at once, is saved on each host against what it
+ * last confirmed, and snaps back on a host that refuses it. Changes for an offline host wait in this phone's storage.
  */
 export function useHostSettings(computerId: string) {
   const store = useStore()
   const say = useSay()
   const online = store.computers.find((computer) => computer.id === computerId)?.status === 'online'
   const [state, setState] = useState<HostSettingsState>({ status: online ? 'loading' : 'offline' })
-  const confirmed = useRef<SettingsSnapshot | null>(null)
-  const shown = useRef<SettingsSnapshot | null>(null)
-  const pending = useRef(0)
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const generation = useRef(0)
   const call = looseInvoke(store.invoke)
   const host = ((method: string, ...args: unknown[]) => call(computerId, method, ...args)) as SettingsHost
   const hostRef = useRef(host)
   hostRef.current = host
+  const sayRef = useRef(say)
+  sayRef.current = say
+  const saverRef = useRef<ReturnType<typeof settingsSaver> | null>(null)
+  const saver = (saverRef.current ??= settingsSaver(() => hostRef.current, {
+    show: (snapshot) => setState({ status: 'ready', settings: snapshot.settings, marks: snapshot.agentMarks ?? [] }),
+    saved: (values, before, undoing) => {
+      // Undo saves what the change replaced; Undo itself offers none.
+      if (undoing) return
+      const say = sayRef.current
+      const title = values.length === 1 ? catalogEntryFor(values[0]![0])?.title : undefined
+      showToast(title ? say('{0} changed', { 0: say(title) }) : say('Settings changed'), {
+        label: 'Undo',
+        run: () => void saveRef.current(before, true),
+      })
+    },
+    failed: (error) => {
+      const say = sayRef.current
+      const reason = error instanceof Error ? error.message : String(error)
+      showError(`${say('Could not save')}: ${say(reason)}`, { again: true })
+    },
+  }))
 
-  const show = (snapshot: SettingsSnapshot) => {
-    shown.current = snapshot
-    setState({ status: 'ready', settings: snapshot.settings, marks: snapshot.agentMarks ?? [] })
-  }
   const load = () => {
     const mine = ++generation.current
     void hostRef
       .current('settings.app.snapshot')
       .then((snapshot) => {
-        // A save in flight owns what is on screen; its own answer follows.
-        if (mine !== generation.current || pending.current) return
-        confirmed.current = snapshot
-        show(snapshot)
+        if (mine === generation.current) saver.loaded(snapshot)
       })
       .catch((error) => {
         if (mine !== generation.current) return
@@ -56,7 +87,7 @@ export function useHostSettings(computerId: string) {
   loadRef.current = load
 
   useEffect(() => {
-    confirmed.current = shown.current = null
+    saverRef.current?.reset()
     generation.current++
     setState({ status: online ? 'loading' : 'offline' })
     if (online) loadRef.current()
@@ -69,46 +100,120 @@ export function useHostSettings(computerId: string) {
     else if (online) loadRef.current()
   }, [changed, online])
 
-  const read = (path: string) => shown.current?.settings.find((setting) => setting.path === path)?.value
-  /**
-   * Saves several settings as one change; they show at once and snap back together if the computer refuses. Once saved,
-   * a toast offers Undo, which saves what they were; Undo itself offers none.
-   */
-  const save = (values: readonly (readonly [path: string, value: unknown])[], undoing = false) => {
-    if (!shown.current || !confirmed.current || !values.length) return
-    const before = values.map(
-      ([path]) => [path, confirmed.current?.settings.find((setting) => setting.path === path)?.value] as const,
+  // Every other connected host's settings, for where a setting differs and for the changes that go there too.
+  const [others, setOthers] = useState<Record<string, SettingsSnapshot>>({})
+  const othersRef = useRef(others)
+  othersRef.current = others
+  const linked = store.computers.filter((computer) => computer.id !== computerId && computer.status === 'online')
+  const linkedKey = linked.map((computer) => `${computer.id}:${copyOf(store.appPreferences[computer.id])}`).join(',')
+  const callRef = useRef(call)
+  callRef.current = call
+  useEffect(() => {
+    let active = true
+    for (const { id } of linked)
+      void callRef
+        .current(id, 'settings.app.snapshot')
+        .then((snapshot) => {
+          if (active) setOthers((current) => ({ ...current, [id]: snapshot as SettingsSnapshot }))
+        })
+        .catch(() => {})
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads again when the linked hosts or their settings change
+  }, [computerId, linkedKey])
+
+  const [writes, setWrites] = useState<Record<string, RowWrite>>({})
+  const storeRef = useRef(store)
+  storeRef.current = store
+  const hosts = (): ScopeHost[] =>
+    scopeHosts(
+      storeRef.current.computers,
+      {
+        ...Object.fromEntries(Object.entries(othersRef.current).map(([id, snapshot]) => [id, snapshot.settings])),
+        [computerId]: saver.settings(),
+      },
+      (id) => storeRef.current.mayUse?.(id, 'settings') ?? true,
     )
-    pending.current++
-    const optimistic = values.reduce((snapshot, [path, value]) => applyValue(snapshot, path, value), shown.current)
-    // The person's own change replaces an agent's, so its mark goes with it.
-    show({
-      ...optimistic,
-      agentMarks: optimistic.agentMarks?.filter((mark) => !values.some(([path]) => path === mark.path)),
+
+  /** Saves on one other host: its values show at once and go back if that host refuses them. */
+  const patchOn = async (id: string, values: Values) => {
+    const before = othersRef.current[id]
+    if (!before) throw new Error('This host’s settings were closed before the change was saved.')
+    const edits = values.flatMap(([path, value]) => {
+      const field = before.settings.find((setting) => setting.path === path)
+      return field ? [buildEdit(field, value)] : []
     })
-    queue.current = queue.current.then(async () => {
+    if (!edits.length) return
+    setOthers((current) => ({
+      ...current,
+      [id]: values.reduce((snapshot, [path, value]) => applyValue(snapshot, path, value), before),
+    }))
+    try {
+      const next = (await callRef.current(id, 'settings.app.patch', edits)) as SettingsSnapshot
+      setOthers((current) => ({ ...current, [id]: next }))
+    } catch (error) {
+      setOthers((current) => ({ ...current, [id]: before }))
+      throw error
+    }
+  }
+
+  /** Saves a change everywhere it belongs, and keeps how that went for the rows it touched. */
+  const save = async (values: Values, undoing = false) => {
+    if (!values.length) return
+    const all = hosts()
+    const plan = planScopedWrites(values, all, computerId, Date.now())
+    const failed: string[] = []
+    const jobs = plan.writes.map(async (write) => {
+      const paths = new Set(write.edits.map((edit) => edit.path))
+      const mine = values.filter(([path]) => paths.has(path))
       try {
-        const next = await patchSettings(hostRef.current, confirmed.current!, values)
-        confirmed.current = next
-        pending.current--
-        if (!pending.current) show(next)
-        if (!undoing) {
-          const title = values.length === 1 ? catalogEntryFor(values[0]![0])?.title : undefined
-          showToast(title ? say('{0} changed', { 0: say(title) }) : say('Settings changed'), {
-            label: 'Undo',
-            run: () => save(before, true),
-          })
-        }
-      } catch (error) {
-        pending.current--
-        const was = (path: string) => confirmed.current?.settings.find((setting) => setting.path === path)?.value
-        if (shown.current)
-          show(values.reduce((snapshot, [path]) => applyValue(snapshot, path, was(path)), shown.current))
-        Alert.alert(say('Could not save'), error instanceof Error ? error.message : String(error))
+        if (write.host === computerId) {
+          if (!(await saver.save(mine, undoing))) failed.push(write.host)
+        } else await patchOn(write.host, mine)
+      } catch {
+        failed.push(write.host)
       }
     })
+    if (plan.queued.length) {
+      const current = storeRef.current
+      current.setDraft(SETTING_QUEUE_KEY, queueWrites(current.drafts[SETTING_QUEUE_KEY], plan.queued))
+    }
+    await Promise.all(jobs)
+    // A change only this host takes needs no line: the toast already says it was saved.
+    if (plan.hosts.length < 2 && !failed.length && !plan.queued.length) return
+    const write: RowWrite = { plan, hosts: all, failed, values }
+    setWrites((current) => ({ ...current, ...Object.fromEntries(values.map(([path]) => [path, write])) }))
   }
-  const setAll = (values: readonly (readonly [path: string, value: unknown])[]) => save(values)
+  const saveRef = useRef(save)
+  saveRef.current = save
+
+  /** Saves several settings as one change; they show at once and snap back together where a host refuses. */
+  const setAll = (values: Values) => void save(values)
   const set = (path: string, value: unknown) => setAll([[path, value]])
-  return { state, read, set, setAll, reload: load, computerId }
+  /** Gives one host its own value, as an override or to bring it in line with the others. */
+  const setOn = (id: string, values: Values) =>
+    void (id === computerId ? saver.save(values) : patchOn(id, values)).catch((error: unknown) =>
+      showError(error instanceof Error ? error.message : String(error)),
+    )
+  return {
+    state,
+    read: saver.read,
+    set,
+    setAll,
+    setOn,
+    reload: load,
+    computerId,
+    /** The hosts as the scope rules see them, each with the settings it last reported. */
+    hosts,
+    /** Where hosts stand on one setting, preferring this page's host's value as the shared one. */
+    spread: (path: string) => settingSpread(path, hosts(), computerId),
+    /** How the last change to a row went across hosts, while it is worth saying. */
+    write: (path: string): RowWrite | undefined => writes[path],
+    /** Tries a row's last change again on the hosts that did not take it. */
+    retry: (path: string) => {
+      const last = writes[path]
+      if (last) void save(last.values)
+    },
+  }
 }

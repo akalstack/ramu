@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Settings2, Undo2 } from '../icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
@@ -111,16 +111,13 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
         label={`${say(STATE_LABEL[card.state])} · ${heading}: ${card.rows.map((row) => say(row.title)).join(', ')}`}
         action={
           card.state === 'applied' ? (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={8}
+            <Button
+              kind="link"
+              size="sm"
+              title={say('Undo')}
               disabled={busy}
               onPress={() => void run('settings.changeCard.undo')}
-            >
-              <T size={font.caption} tone="accent">
-                {say('Undo')}
-              </T>
-            </Pressable>
+            />
           ) : null
         }
       >
@@ -132,11 +129,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
           </ResolvedPart>
           <ResolvedPart label={say('Changes')}>{changes}</ResolvedPart>
           {openSettings ? (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={openSettings}>
-              <T size={font.caption} tone="accent">
-                {say('Open in Settings')}
-              </T>
-            </Pressable>
+            <Button kind="link" size="sm" title={say('Open in Settings')} onPress={openSettings} />
           ) : null}
         </ResolvedBox>
       </ResolvedRow>

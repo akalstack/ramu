@@ -1,5 +1,5 @@
-// Needs you's triage list and its one count, so the tab's badge, the app icon, the home chat and the screen's Waiting
-// tab always say the same number. No React Native in here, so it is unit tested.
+// Needs you's triage list and its one count, so the tab's badge, the app icon and the screen's Waiting tab always say
+// the same number. No React Native in here, so it is unit tested.
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { CheckpointCopy } from '@ramu/shared/continuation'
 import {

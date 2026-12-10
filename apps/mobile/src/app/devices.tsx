@@ -190,7 +190,7 @@ export default function Devices() {
                         }
                       />
                       <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
-                        <Button kind="danger" title={say('Remove')} onPress={() => remove(row)} />
+                        <Button kind="destructive" title={say('Remove')} onPress={() => remove(row)} />
                       </View>
                     </>
                   ) : null}
@@ -259,7 +259,7 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
         style={{
           width: 34,
           height: 34,
-          borderRadius: radius.s + 2,
+          borderRadius: radius.row,
           backgroundColor: c.fill,
           alignItems: 'center',
           justifyContent: 'center',
@@ -267,10 +267,18 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
       >
         <DeviceIcon os={device.os} name={device.name} />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T weight="600" numberOfLines={1}>
-          {name}
-        </T>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        {/* A long name shortens on its own, so which row is this phone stays readable. */}
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+          <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {device.name}
+          </T>
+          {row.self ? (
+            <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
+              {say('This phone')}
+            </T>
+          ) : null}
+        </View>
         <T size={font.caption} tone="text2" numberOfLines={2}>
           {detail}
         </T>

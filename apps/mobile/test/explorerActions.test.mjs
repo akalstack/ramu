@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { duplicateName, explorerActions, parentFolder, planMove, planRename } from '../src/runtime/explorerActions.ts'
+import { parentFolder } from '@ramu/shared/workspace/explorer'
+import { duplicateName, explorerActions, planMove, planNewEntry, planRename } from '../src/runtime/explorerActions.ts'
 
 test('copying a path is always offered; changes need a reachable host and a device that is not view-only', () => {
   assert.deepEqual(explorerActions({ online: true, viewOnly: false }), [
@@ -51,4 +52,13 @@ test('a duplicate takes the first free sibling name', () => {
   assert.equal(duplicateName('src/a.ts', ['a.ts', 'a copy.ts']), 'src/a copy 2.ts')
   assert.equal(duplicateName('Makefile', []), 'Makefile copy')
   assert.equal(duplicateName('.env', []), '.env copy')
+})
+
+test('a new file or folder goes in the open folder under a free, plain name', () => {
+  assert.deepEqual(planNewEntry('src/app', ' notes.md ', ['a.ts']), { ok: true, path: 'src/app/notes.md' })
+  assert.deepEqual(planNewEntry('', 'docs', []), { ok: true, path: 'docs' })
+  assert.deepEqual(planNewEntry('src', '  ', []), { ok: false, reason: 'empty' })
+  assert.deepEqual(planNewEntry('src', 'a.ts', ['a.ts']), { ok: false, reason: 'taken' })
+  for (const bad of ['..', '.', 'x/y', 'x\\y', 'a'.repeat(256)])
+    assert.deepEqual(planNewEntry('src', bad, []), { ok: false, reason: 'invalid' })
 })

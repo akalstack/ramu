@@ -142,7 +142,7 @@ export default function Revision() {
               onPress={() => act('git.popStash', say('Could not pop stash'))}
             />
             <Button
-              kind="danger"
+              kind="destructive"
               icon={Trash2}
               title={say('Delete')}
               disabled={busy}

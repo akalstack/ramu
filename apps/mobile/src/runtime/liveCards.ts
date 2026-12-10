@@ -43,7 +43,7 @@ export type LiveAction =
 
 /**
  * What the card's menu offers on the phone: the switches, Check it daily while there is an address and no daily check,
- * and Stop for an app running on the host's computer. Addresses and the database are set on a computer.
+ * and Stop for an app running on the host's computer. The settings below them are in `liveSetup.ts`.
  */
 export function liveActions(card: LiveCard, say: Say): LiveAction[] {
   return [

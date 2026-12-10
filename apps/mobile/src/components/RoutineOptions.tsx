@@ -30,9 +30,9 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useHostIdentities } from '../runtime/identities'
 import { font, space } from '../theme'
-import { Field, Stepper, TextField } from './RoutineFields'
+import { Field, Stepper } from './RoutineFields'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Segmented, T, Toggle } from './ui'
+import { Segmented, T, TextField, Toggle } from './ui'
 
 type States = Record<TriggerNeed, TriggerState> | null
 

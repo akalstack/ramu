@@ -172,7 +172,7 @@ export default function SearchScreen() {
     if (row.kind === 'head') return <Section title={row.title} count={row.count || undefined} />
     if (row.kind === 'chat') return <ChatRow chat={row.chat} divider={row.divider} />
     if (row.kind === 'more')
-      return <Button kind="ghost" title={say('Show more messages')} disabled={loadingMore} onPress={moreMessages} />
+      return <Button kind="ghost" title={say('Show more messages')} busy={loadingMore} onPress={moreMessages} />
     const { chat, hit } = row
     return (
       <View>

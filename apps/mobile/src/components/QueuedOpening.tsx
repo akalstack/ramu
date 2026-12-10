@@ -21,7 +21,7 @@ export function QueuedOpening({ message }: { message: QueuedMessage }) {
         <View
           style={{
             backgroundColor: c.raised,
-            borderRadius: radius.l - 2,
+            borderRadius: radius.m,
             borderBottomRightRadius: radius.xs,
             paddingHorizontal: space.m + 2,
             paddingVertical: space.s + 2,

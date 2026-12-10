@@ -13,7 +13,7 @@
  *     onPress={open}
  *   />
  *
- * A 60pt row (scaled with the in-app text size, and the OS text size up to 1.3) that never grows: the title is 15.5pt and the reason 13.5pt, each one
+ * A 60pt row (scaled with the in-app text size, and the OS text size up to 1.3) that never grows: the title is 15pt and the reason 13pt, each one
  * line with an ellipsis, and the meta sits right-aligned in tabular numbers. A state change swaps the badge in place,
  * so the row never moves.
  */
@@ -79,7 +79,7 @@ export function ListRow({
         style={{
           width: AVATAR,
           height: AVATAR,
-          borderRadius: radius.row + 2,
+          borderRadius: radius.m,
           backgroundColor: c.raised2,
           borderWidth: 1,
           borderColor: c.line,
@@ -230,7 +230,7 @@ export function GroupRow({
           style={{
             width: TILE,
             height: TILE,
-            borderRadius: 9,
+            borderRadius: radius.s,
             backgroundColor: tone === 'need' ? c.needWash : c.hover,
             alignItems: 'center',
             justifyContent: 'center',

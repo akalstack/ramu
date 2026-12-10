@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import { Trash2 } from '../icons'
 import type { ForgeService, ReviewVerdict } from '@ramu/shared/types'
 import { reviewNeedsWords, reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
-import { font, radius, space, useTheme } from '../theme'
+import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
+import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, IconButton, Sheet, T } from './ui'
+import { Button, IconButton, Sheet, T, TextField } from './ui'
 
 /** A line comment waiting to go out with the review, on the new side of `line` in `path`. */
 export interface PendingComment {
@@ -30,17 +31,6 @@ export const commentLines = (
 /** The services' longest comment, which the host also enforces. */
 const MAX_COMMENT = 20_000
 
-/** The desktop's review choices, with its English copy keys. */
-const VERDICTS: { value: ReviewVerdict; label: string; help: string }[] = [
-  { value: 'comment', label: 'Comment', help: 'Submit general feedback without explicit approval.' },
-  { value: 'approve', label: 'Approve', help: 'Submit feedback and approve merging these changes.' },
-  {
-    value: 'request-changes',
-    label: 'Request changes',
-    help: 'Submit feedback that must be addressed before merging.',
-  },
-]
-
 function CommentInput({
   value,
   onChange,
@@ -50,27 +40,15 @@ function CommentInput({
   onChange: (value: string) => void
   placeholder: string
 }) {
-  const { c } = useTheme()
   return (
-    <TextInput
+    <TextField
       value={value}
       onChangeText={onChange}
       multiline
       maxLength={MAX_COMMENT}
       placeholder={placeholder}
-      placeholderTextColor={c.text3}
       accessibilityLabel={placeholder}
-      style={{
-        color: c.text,
-        backgroundColor: c.fill,
-        borderRadius: radius.m,
-        padding: space.m,
-        paddingTop: space.m,
-        minHeight: 96,
-        maxHeight: 220,
-        fontSize: font.control,
-        textAlignVertical: 'top',
-      }}
+      style={{ maxHeight: 220 }}
     />
   )
 }
@@ -167,15 +145,19 @@ export function FinishReviewSheet({
         <CommentInput value={body} onChange={setBody} placeholder={say('Leave a comment')} />
       </View>
       <SheetGroup title={say('Review')}>
-        {VERDICTS.filter((entry) => allowed.includes(entry.value)).map((entry) => (
-          <SheetOption
-            key={entry.value}
-            title={say(entry.label)}
-            help={say(entry.help)}
-            selected={verdict === entry.value}
-            onPress={() => setVerdict(entry.value)}
-          />
-        ))}
+        {allowed.map((value) => {
+          // The desktop's review choices, in the service's own words.
+          const copy = reviewVerdictCopy(service, value)
+          return (
+            <SheetOption
+              key={value}
+              title={say(copy.label)}
+              help={say(copy.help)}
+              selected={verdict === value}
+              onPress={() => setVerdict(value)}
+            />
+          )
+        })}
       </SheetGroup>
       {pending.length ? (
         <SheetGroup title={say('{0} line comments', { 0: pending.length })}>

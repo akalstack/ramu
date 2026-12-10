@@ -5,7 +5,7 @@ import { Check, Copy, Play } from '../icons'
 import { codeBlockLabel, dedentCode } from '@ramu/shared/workspace/codeLanguage'
 import { font, radius, space, useTheme } from '../theme'
 import { grammarFor, highlightLines, type Token } from '../runtime/highlight'
-import { tap } from './ui'
+import { Button, tap } from './ui'
 import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
 import { runnableCommand } from '@ramu/shared/chat/runnableCommand'
@@ -199,48 +199,26 @@ export function CodeBlock({ source: raw, hint }: { source: string; hint?: string
           {header.label === 'Path' || header.label === 'Text' ? say(header.label) : header.label}
         </Text>
         {command && runCommand ? (
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            kind="ghost"
+            size="sm"
+            icon={Play}
+            title={say('Run')}
             accessibilityLabel={say('Run in terminal')}
-            hitSlop={6}
             onPress={() => {
               tap()
               runCommand(command)
             }}
-            style={({ pressed }) => ({
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              height: 28,
-              paddingHorizontal: space.s,
-              borderRadius: radius.full,
-              backgroundColor: pressed ? c.pressed : 'transparent',
-            })}
-          >
-            <Play size={13} color={c.text2} />
-            <Text style={{ color: c.text2, fontSize: font.caption }}>{say('Run')}</Text>
-          </Pressable>
+          />
         ) : null}
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          kind="ghost"
+          size="sm"
+          icon={copied ? Check : Copy}
+          title={say(copied ? 'Copied' : 'Copy')}
           accessibilityLabel={say(copied ? 'Copied' : 'Copy code')}
-          hitSlop={6}
           onPress={copy}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-            height: 28,
-            paddingHorizontal: space.s,
-            borderRadius: radius.full,
-            backgroundColor: pressed ? c.pressed : 'transparent',
-          })}
-        >
-          {copied ? <Check size={13} color={c.ok} /> : <Copy size={13} color={c.text2} />}
-          <Text style={{ color: copied ? c.ok : c.text2, fontSize: font.caption }}>
-            {say(copied ? 'Copied' : 'Copy')}
-          </Text>
-        </Pressable>
+        />
       </View>
       {/* Code never wraps: a long line scrolls sideways, keeping its indentation readable. */}
       <ScrollView

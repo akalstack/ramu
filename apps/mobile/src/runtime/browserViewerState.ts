@@ -1,4 +1,5 @@
 import { BROWSER_ZOOM_LEVELS } from '@ramu/shared/browserBridge'
+import { browserViewerProblem, type BrowserViewerProblem } from '@ramu/shared/browserViewerProblem'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 
 /**
@@ -55,6 +56,15 @@ export function viewerMessage(error: string): string {
   if (/too large to stream/i.test(error))
     return 'This page is too large to show on the phone. Make the page smaller on the computer.'
   return error
+}
+
+/**
+ * The viewer's message for a failure and its one next step: the phone's own wording for refusals it explains itself,
+ * else the shared browser wording.
+ */
+export function viewerProblem(error: string): BrowserViewerProblem {
+  const phone = viewerMessage(error)
+  return phone !== error ? { text: phone, next: null } : browserViewerProblem(error)
 }
 
 /** Where a touch on the shown frame lands in the page, as fractions of the captured viewport. */
@@ -132,6 +142,7 @@ export function controlAction(state: ControlState): 'take' | 'release' | null {
 }
 
 export type BrowserMenuKey =
+  | 'forward'
   | 'keys'
   | 'paste'
   | 'hardReload'
@@ -155,7 +166,10 @@ export function browserMenu(context: {
   phonePage: boolean
 }): BrowserMenuKey[] {
   const keys: BrowserMenuKey[] = []
-  if (context.own) keys.push(...(context.hasTab ? (['keys'] as const) : []), 'paste', 'hardReload', 'display')
+  // Forward is rarely needed on a phone, so it waits here while Back stays in the toolbar. Keys and Paste sit in the
+  // typing dock under a page the phone controls, and in this menu only when there is no page to dock under.
+  if (context.own)
+    keys.push(...(context.hasTab ? (['forward'] as const) : (['paste'] as const)), 'hardReload', 'display')
   keys.push('newTab', 'searchEngine')
   if (!context.hasTab) return keys
   if (context.phonePage) keys.push('openOnPhone')
@@ -186,4 +200,41 @@ export function zoomStep(current: number, direction: 1 | -1): number {
   const levels: readonly number[] = BROWSER_ZOOM_LEVELS
   if (direction > 0) return levels.find((level) => level > current + 0.001) ?? levels.at(-1)!
   return [...levels].reverse().find((level) => level < current - 0.001) ?? levels[0]!
+}
+
+/**
+ * States the toolbar's control toggle says enough about. The others get a short line under the toolbar, since they
+ * explain why the page does not take taps.
+ */
+export const quietControlState = (state: ControlState) => state === 'yours' || state === 'viewing'
+
+/** What the address field shows while not being edited: the site's domain, as a phone browser shows it. */
+export function addressLabel(url: string | undefined): string {
+  if (!url || url === 'about:blank') return ''
+  try {
+    const address = new URL(url)
+    if (address.protocol !== 'http:' && address.protocol !== 'https:') return url
+    return address.hostname.replace(/^www\./, '') + (address.port ? `:${address.port}` : '')
+  } catch {
+    return url
+  }
+}
+
+/**
+ * Where the page picture sits in the area under the toolbar. A page the host lays out for this phone (`fill`) keeps the
+ * full width and starts at the top: when the keyboard rises, its bottom waits under the keyboard until the host lays it
+ * out again for the smaller area. A page at a fixed size (the desktop's own browser, Desktop layout) is scaled whole into
+ * the area and centred, so no strip of page sits above an empty screen.
+ */
+export function frameLayout(
+  area: { width: number; height: number },
+  frame: { width: number; height: number },
+  fill: boolean,
+): { width: number; height: number; top: number } | null {
+  if (area.width <= 0 || area.height <= 0 || frame.width <= 0 || frame.height <= 0) return null
+  const aspect = frame.width / frame.height
+  if (fill) return { width: area.width, height: area.width / aspect, top: 0 }
+  const width = Math.min(area.width, area.height * aspect)
+  const height = width / aspect
+  return { width, height, top: Math.max(0, Math.round((area.height - height) / 2)) }
 }

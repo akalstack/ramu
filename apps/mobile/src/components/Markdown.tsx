@@ -15,13 +15,14 @@ export { ReferenceBadge } from './ReferenceChip'
 import { CodeBlock } from './Code'
 import { Arrive } from './Motion'
 import { parseBlocks, splitLongParagraph, type Block } from '../runtime/markdown'
-import { chatReferences } from '@ramu/shared/chat/chatReferences'
+import { chatReferences, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { draftChip, skillChip } from '@ramu/shared/chat/referenceChip'
 import { inlineCodeFileLink, localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileLinkLook, type FileLinkChecks } from '@ramu/shared/workspace/fileLinkChecks'
 import { TEXT_SCALE, font, radius, useTheme } from '../theme'
 import type { ProseDensity } from '@ramu/shared/prose'
 import { phoneProse, type PhoneProse } from '../runtime/prose'
+import { knownRatio, rememberRatio } from '../runtime/imageRatio'
 import { ImagePreview } from './ImagePreview'
 import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
@@ -38,6 +39,10 @@ export interface ReferenceActions {
   /** Shows what a skill a message names does, with a way to open its SKILL.md; absent where there is no host. */
   openSkill?(name: string): void
   openUrl(url: string): void
+  /** Opens a thread a message names, on the host of the message; absent where there is no thread to go to. */
+  openThread?(taskId: string): void
+  /** Opens a pull request a message names in the app's own view, or on its service when the host does not list it. */
+  openPullRequest?(url: string): void
   /** Opens the `index`th quote of the sent message being drawn in full; provided by that message. */
   openQuote?(index: number): void
   /** The whole of a tool output whose start alone is in the thread, by its reference. */
@@ -151,6 +156,15 @@ function inline(
       const url = link ? link[2]! : /^<https?:\/\//.test(p) ? p.slice(1, -1) : /^https?:\/\//.test(p) ? p : null
       if (url) {
         const label = link ? link[1]! : url
+        const thread = threadLinkTaskId(url)
+        if (thread)
+          return (
+            <ReferenceBadge
+              key={k}
+              chip={{ kind: 'thread', label: label.replace(/\\(.)/g, '$1'), title: label, target: thread }}
+              onPress={() => actions.openThread?.(thread)}
+            />
+          )
         if (url.startsWith(QUOTE_SCHEME))
           return (
             <ReferenceBadge
@@ -212,7 +226,7 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
   const actions = useContext(ReferenceContext)
   const remote = /^(https?:|data:image\/)/i.test(src)
   const [uri, setUri] = useState<string | null>(remote ? src : null)
-  const [ratio, setRatio] = useState(4 / 3)
+  const [ratio, setRatio] = useState(() => knownRatio(src))
   useEffect(() => {
     if (remote) return
     let alive = true
@@ -232,11 +246,12 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
       Image.getSize(
         uri,
         (w, h) => {
-          if (w && h) setRatio(w / h)
+          const measured = rememberRatio(src, w, h)
+          if (measured) setRatio(measured)
         },
         () => {},
       )
-  }, [uri])
+  }, [uri, src])
   if (!uri)
     return thumbnail ? (
       <View
@@ -244,7 +259,24 @@ function MarkdownImage({ src, alt, thumbnail = false }: { src: string; alt: stri
         style={{ width: THUMBNAIL, height: THUMBNAIL, borderRadius: radius.s, backgroundColor: c.fill }}
       />
     ) : (
-      <Text style={{ color: c.text2, fontSize: font.control }}>{alt || src}</Text>
+      // The frame the picture will fill, so the text under it does not move down when it arrives. Its name shows in it,
+      // which is all that stays when the host cannot give the file.
+      <View
+        style={{
+          width: '100%',
+          aspectRatio: ratio,
+          maxHeight: 420,
+          borderRadius: radius.m,
+          backgroundColor: c.fill,
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 8,
+        }}
+      >
+        <Text numberOfLines={2} style={{ color: c.text2, fontSize: font.control }}>
+          {alt || src}
+        </Text>
+      </View>
     )
   if (thumbnail)
     return (

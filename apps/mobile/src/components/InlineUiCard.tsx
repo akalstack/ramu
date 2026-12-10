@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
   type ImageStyle,
   type ViewStyle,
@@ -133,6 +132,7 @@ import {
   ToneMark,
   toneColor,
   type Icon,
+  TextField,
 } from './ui'
 
 const ICONS: Record<InlineUiIcon, Icon> = {
@@ -402,13 +402,6 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
   const write = (value: unknown) => tokens && context.write(tokens, value)
   const check = checkComponent(component, scope)
   const editable = context.canAct && !!tokens
-  const field = {
-    color: c.text,
-    fontSize: font.body,
-    padding: space.m,
-    borderRadius: radius.s + 2,
-    backgroundColor: c.fill,
-  }
   switch (component.component) {
     case 'Text':
       return (
@@ -589,16 +582,17 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
         <Button
           title={context.busy === component.id ? say('Sending…') : title}
           accessibilityLabel={label ?? title}
+          busy={context.busy === component.id}
           kind={
             component.variant === 'primary'
               ? 'primary'
               : component.variant === 'danger'
-                ? 'danger'
+                ? 'destructive'
                 : component.variant === 'borderless'
                   ? 'ghost'
                   : 'secondary'
           }
-          disabled={!context.canAct || !check.valid || context.busy !== null}
+          disabled={!context.canAct || !check.valid || (context.busy !== null && context.busy !== component.id)}
           onPress={() => context.press(component, scope)}
           style={flex}
         />
@@ -610,17 +604,16 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
       return (
         <View style={flex}>
           <Labelled label={name} error={value && !check.valid ? check.message : undefined}>
-            <TextInput
+            <TextField
               value={value}
               editable={editable}
               accessibilityLabel={name}
               placeholder={component.placeholder === undefined ? undefined : text(component.placeholder)}
-              placeholderTextColor={c.text3}
               multiline={component.variant === 'longText'}
               secureTextEntry={component.variant === 'obscured'}
               keyboardType={component.variant === 'number' ? 'decimal-pad' : 'default'}
               onChangeText={(next) => write(component.variant === 'number' ? (asNumber(next) ?? next) : next)}
-              style={[field, component.variant === 'longText' ? { minHeight: 72, textAlignVertical: 'top' } : null]}
+              style={component.variant === 'longText' ? { minHeight: 72 } : undefined}
             />
           </Labelled>
         </View>
@@ -728,17 +721,15 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
       return (
         <View style={flex}>
           <Labelled label={name} error={check.valid ? undefined : check.message}>
-            <TextInput
+            <TextField
               value={text(component.value)}
               editable={editable}
               accessibilityLabel={name}
               placeholder={hint}
-              placeholderTextColor={c.text3}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="numbers-and-punctuation"
               onChangeText={write}
-              style={field}
             />
           </Labelled>
         </View>
@@ -769,6 +760,7 @@ export function InlineUiSurface({
   onRequest(request: InlineUiRequest): Promise<boolean>
 }) {
   const store = useStore()
+  const say = useSay()
   const [edits, setEdits] = useState<InlineUiEdits>(() => {
     try {
       const saved = JSON.parse(store.drafts[draftKey] ?? '[]') as [string, { tokens: string[]; value: unknown }][]
@@ -801,7 +793,8 @@ export function InlineUiSurface({
     write: (tokens, value) => setEdits((current) => new Map(current).set(editKey(tokens), { tokens, value })),
     press: (component, scope) => {
       const outcome = pressButton(surface, component, scope)
-      if (outcome.kind === 'open') void Linking.openURL(outcome.url).catch(() => {})
+      if (outcome.kind === 'open')
+        void Linking.openURL(outcome.url).catch(() => setError(say('Could not open {0}', { 0: outcome.url })))
       if (outcome.kind === 'open' || outcome.kind === 'none') return
       setBusy(component.id)
       setError(null)

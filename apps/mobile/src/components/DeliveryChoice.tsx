@@ -84,18 +84,6 @@ export function DeliveryChoice({
         {!ship ? <Spinner /> : null}
         {ship && recommended && finishLine && options ? (
           <>
-            <FinishLinePicker
-              value={finishLine}
-              marked={recommended}
-              markLabel={say('Recommended')}
-              allowed={reachableFinishLines(ship)}
-              description={[
-                finishLineHelp(finishLine, options, say),
-                ...(finishLine === ship.recommended.finishLine ? [say(ship.recommended.reason)] : []),
-              ]}
-              disabled={busy}
-              onChange={setPicked}
-            />
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T size={font.control}>{say(SHIP_OPTION_LABEL.autoShip.title)}</T>
@@ -110,6 +98,18 @@ export function DeliveryChoice({
                 onValueChange={setAutoShip}
               />
             </View>
+            <FinishLinePicker
+              value={finishLine}
+              marked={recommended}
+              markLabel={say('Recommended')}
+              allowed={reachableFinishLines(ship)}
+              description={[
+                finishLineHelp(finishLine, options, say),
+                ...(finishLine === ship.recommended.finishLine ? [say(ship.recommended.reason)] : []),
+              ]}
+              disabled={busy}
+              onChange={setPicked}
+            />
           </>
         ) : null}
         {ship ? <Button title={say('Confirm')} disabled={busy} onPress={confirm} /> : null}

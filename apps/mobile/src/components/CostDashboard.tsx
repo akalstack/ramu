@@ -290,7 +290,7 @@ export function CostDashboard() {
               <Legend color={c.accent} label={say('Estimated')} />
             </View>
           </Card>
-          {summary.plans.length ? (
+          {summary.plans.length || summary.unpricedPlans.length ? (
             <>
               <SectionLabel>{say('Plans')}</SectionLabel>
               <Card style={{ marginHorizontal: space.l }}>
@@ -354,6 +354,24 @@ export function CostDashboard() {
                     </View>
                   )
                 })}
+                {/* In the value at API prices but in no saving, since the plan's price is not known. */}
+                {summary.unpricedPlans.map((plan, index) => (
+                  <View key={`${plan.provider}:${plan.accountId}`}>
+                    {index || summary.plans.length ? <Divider inset={space.m} /> : null}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
+                      <ProviderIcon provider={plan.provider} size={16} />
+                      <View style={{ flex: 1 }}>
+                        <T weight="500">{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
+                        <T size={font.caption} tone="text2" numberOfLines={2}>
+                          {[plan.name ? nameOf(plan.name) : null, say('No known plan price')]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </T>
+                      </View>
+                      <T style={{ fontVariant: ['tabular-nums'] }}>{money(plan.valueUsd)}</T>
+                    </View>
+                  </View>
+                ))}
               </Card>
             </>
           ) : null}
@@ -583,13 +601,14 @@ function Legend({ color, label }: { color: string; label: string }) {
 function Tokens({ summary, compact }: { summary: CostSummary; compact: (value: number) => string }) {
   const say = useSay()
   const { c } = useTheme()
-  const { input, output, cacheRead, cacheWrite } = summary.tokens
-  const total = input + output + cacheRead + cacheWrite
+  const { input, output, cacheRead, cacheWrite, unsplit } = summary.tokens
+  const total = input + output + cacheRead + cacheWrite + unsplit
   const parts = [
     { label: say('Cache read'), value: cacheRead, color: c.accentSoft },
-    { label: say('Input'), value: input, color: c.accent },
+    { label: say('New input'), value: input, color: c.accent },
     { label: say('Output'), value: output, color: c.ok },
     { label: say('Cache write'), value: cacheWrite, color: c.need },
+    ...(unsplit > 0 ? [{ label: say('Input, cache not recorded'), value: unsplit, color: c.text3 }] : []),
   ]
   return (
     <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.m }}>

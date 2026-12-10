@@ -1,58 +1,178 @@
 import { Spinner } from './Spinner'
-import { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
-import { translate } from '@ramu/shared/i18n'
-import { connectorWaitsForKey, type InstalledConnector } from '@ramu/shared/builtInConnectors'
-import type { WaitingTool } from '@ramu/shared/toolSync'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert, Linking, View } from 'react-native'
+import {
+  connectorWaitsForKey,
+  type BuiltInConnector,
+  type ConnectorListing,
+  type InstalledConnector,
+} from '@ramu/shared/builtInConnectors'
+import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { mcpLogins, type WaitingTool } from '@ramu/shared/toolSync'
+import { useSay } from '../i18n'
+import { optimistic, messageOf } from '../runtime/customize'
 import { useStore } from '../runtime/store'
+import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
 import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
-import { RowLabel } from './SettingRows'
-import { Card, Divider, Row, SectionLabel, T } from './ui'
+import { McpSignIn } from './McpSignIn'
+import { Hint, RowLabel } from './SettingRows'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
+
+const needsSetup = (connector: InstalledConnector) =>
+  connector.credentials.some((slot) => slot.state !== 'saved') ||
+  connector.accounts.some((account) => !account.signedIn)
 
 /**
- * Settings → Customize on the phone: the services built into Ramu (Jira, Linear, Google, Microsoft) the host is signed
- * in to, with what each still needs, and the servers and skills other hosts sent it to review, read-only: adding,
- * signing in, pasting a credential and removing stay on the host, which keeps the credentials.
+ * Customize → Connectors on the phone: the services built into Ramu (Jira, Linear, Google, Microsoft). Sign in to one,
+ * paste its key, turn it or one of its parts on and off, and remove it; the host keeps every credential. Servers and
+ * skills other hosts sent wait here to be reviewed on the host.
  */
 export function ConnectorSettings({ hostId }: { hostId: string }) {
+  const say = useSay()
   const store = useStore()
-  const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const online = store.isOnline(hostId)
   const [connectors, setConnectors] = useState<InstalledConnector[] | null>(null)
+  const [listings, setListings] = useState<ConnectorListing[]>([])
   const [waiting, setWaiting] = useState<WaitingTool[]>([])
+  const [canAdminister, setCanAdminister] = useState(false)
   const [error, setError] = useState('')
+  const [flips, setFlips] = useState<Record<string, boolean>>({})
+  const [openId, setOpenId] = useState<string | null>(null)
+  // A service opened from Sign in is only tried until its key is saved or its sign-in starts: closing it before then
+  // takes it out again, so looking at a service never leaves it added.
+  const [trial, setTrial] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [signInFailed, setSignInFailed] = useState<{ connectorId: string; slot: string; message: string } | null>(null)
   const runtime = useRef(store)
   runtime.current = store
+  const read = useCallback(() => {
+    void runtime.current.invoke(hostId, 'connectors.list').then(
+      (next) => {
+        setConnectors(next)
+        setError('')
+      },
+      (reason: unknown) => setError(messageOf(reason)),
+    )
+    void runtime.current.invoke(hostId, 'connectors.available').then(setListings, () => {})
+    void runtime.current.invoke(hostId, 'mcpConnectors.status').then(
+      (status) => setCanAdminister(status.canAdminister),
+      () => {},
+    )
+  }, [hostId])
   useEffect(() => {
     if (!online) return
-    let active = true
-    const read = () =>
-      void runtime.current.invoke(hostId, 'connectors.list').then(
-        (next) => active && setConnectors(next),
-        (reason: unknown) => active && setError(reason instanceof Error ? reason.message : String(reason)),
-      )
     const readWaiting = () =>
       void runtime.current.invoke(hostId, 'toolSync.status').then(
-        (next) => active && setWaiting(next.waiting),
+        (next) => setWaiting(next.waiting),
         () => {},
       )
     read()
     readWaiting()
-    const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
+    return runtime.current.subscribe(hostId, (...[channel, payload]) => {
       if (channel === 'connectors:changed') read()
+      // An account sign-in finishes on the MCP connection the connector added.
+      if (channel === 'mcp:changed') read()
+      if (channel === 'connectors:signInFailed') setSignInFailed(payload)
       if (channel === 'toolSync:changed' || channel === 'mcp:changed') readWaiting()
     })
-    return () => {
-      active = false
-      unsubscribe()
+  }, [hostId, online, read])
+  const act = async (key: string, work: () => Promise<unknown>) => {
+    setBusy(key)
+    try {
+      await work()
+    } catch (reason) {
+      showError(messageOf(reason), { again: true })
+    } finally {
+      setBusy(null)
+      read()
     }
-  }, [hostId, online])
+  }
+  const preferences = store.appPreferences[hostId]
+  /** A suite's parts that are on but were never turned on for this host's logins get each tool's default. */
+  const turnOnParts = async (connector: InstalledConnector, only?: string) => {
+    if (!preferences) return
+    const status = await store.invoke(hostId, 'mcpConnectors.status')
+    for (const part of connector.parts ?? []) {
+      if (!part.connectionId || (only ? part.server !== only : !part.on)) continue
+      const entry = status.connections.find((item) => item.connection.id === part.connectionId)
+      if (!entry || entry.granted?.length) continue
+      const logins = mcpLogins(preferences, entry.connection)
+      if (logins.length) await store.invoke(hostId, 'mcpConnectors.turnOn', part.connectionId, logins)
+    }
+  }
+  const signIn = (name: BuiltInConnector) =>
+    void act(`listing:${name}`, async () => {
+      const connector = await store.invoke(hostId, 'connectors.add', name)
+      setTrial(connector.id)
+      setOpenId(connector.id)
+    })
+  const setEnabled = (connector: InstalledConnector, enabled: boolean) =>
+    void optimistic({
+      apply: () => setFlips((all) => ({ ...all, [connector.id]: enabled })),
+      revert: () => setFlips(({ [connector.id]: _gone, ...rest }) => rest),
+      save: async () => {
+        const saved = await store.invoke(hostId, 'connectors.setEnabled', connector.id, enabled)
+        setConnectors((all) => all?.map((entry) => (entry.id === saved.id ? saved : entry)) ?? all)
+        setFlips(({ [connector.id]: _gone, ...rest }) => rest)
+      },
+      failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
+    })
+  const setPart = (connector: InstalledConnector, server: string, on: boolean) => {
+    const key = `${connector.id}:${server}`
+    void optimistic({
+      apply: () => setFlips((all) => ({ ...all, [key]: on })),
+      revert: () => setFlips(({ [key]: _gone, ...rest }) => rest),
+      save: async () => {
+        const saved = await store.invoke(hostId, 'connectors.setPart', connector.id, server, on)
+        setConnectors((all) => all?.map((entry) => (entry.id === saved.id ? saved : entry)) ?? all)
+        setFlips(({ [key]: _gone, ...rest }) => rest)
+        if (on) await turnOnParts(saved, server).catch(() => {})
+      },
+      failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
+    })
+  }
+  const close = () => {
+    const tried = connectors?.find((connector) => connector.id === trial && connector.id === openId)
+    setOpenId(null)
+    setTrial(null)
+    if (tried && needsSetup(tried))
+      void store.invoke(hostId, 'connectors.remove', tried.id).then(read, (reason) => showError(messageOf(reason)))
+  }
+  const remove = (connector: InstalledConnector) =>
+    Alert.alert(
+      say('Remove {name}?', { name: connector.label }),
+      say('Its skills, MCP servers, rule and saved key go with it. Threads already running keep what they had.'),
+      [
+        { text: say('Cancel'), style: 'cancel' },
+        {
+          text: say('Remove'),
+          style: 'destructive',
+          onPress: () =>
+            void act(`remove:${connector.id}`, async () => {
+              await store.invoke(hostId, 'connectors.remove', connector.id)
+              setOpenId(null)
+              setTrial(null)
+            }),
+        },
+      ],
+    )
+  const trying = connectors?.find((connector) => connector.id === trial)?.name
+  const added = (connectors ?? []).filter((connector) => connector.id !== trial)
+  const available = listings.filter((listing) => !listing.added || listing.name === trying)
+  const open = connectors?.find((connector) => connector.id === openId) ?? null
+  if (!online)
+    return (
+      <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
+        {say('Reconnect to use these controls.')}
+      </T>
+    )
   return (
     <View>
       {waiting.length ? (
         <>
-          <SectionLabel>{t('From your other hosts')}</SectionLabel>
+          <SectionLabel>{say('From your other hosts')}</SectionLabel>
           <Card style={{ marginHorizontal: space.l }}>
             {waiting.map((entry, index) => (
               <View key={entry.key}>
@@ -62,8 +182,8 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
                     title={entry.tool.name}
                     help={
                       entry.tool.kind === 'mcp'
-                        ? t('From {0} · review it in Connectors on the host', { 0: entry.from })
-                        : t('From {0} · review it in Skills on the host', { 0: entry.from })
+                        ? say('From {0} · review it in Connectors on the host', { 0: entry.from })
+                        : say('From {0} · review it in Skills on the host', { 0: entry.from })
                     }
                   />
                 </Row>
@@ -72,41 +192,383 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
           </Card>
         </>
       ) : null}
-      <SectionLabel>{t('Services')}</SectionLabel>
+      <SectionLabel>{say('Signed in')}</SectionLabel>
       {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l }}>
+        <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
           {error}
         </T>
       ) : null}
       <Card style={{ marginHorizontal: space.l }}>
-        {connectors === null && online ? <Spinner style={{ padding: space.m }} /> : null}
-        {connectors && !connectors.length ? (
+        {connectors === null && !error ? <Spinner style={{ padding: space.m }} /> : null}
+        {connectors && !added.length ? (
           <Row style={{ paddingVertical: space.m }}>
-            <RowLabel
-              title={t('No services signed in yet')}
-              help={t('Sign in to Jira, Linear, Google or Microsoft in Customize → Connectors on the host.')}
-            />
+            <RowLabel title={say('None signed in yet. Pick one below.')} />
           </Row>
         ) : null}
-        {connectors?.map((entry, index) => (
-          <View key={entry.id}>
-            {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
-            <Row style={{ paddingVertical: space.m }}>
-              <ExtensionIcon name={entry.name} />
-              <RowLabel
-                title={entry.label}
-                description={entry.description}
-                help={[!entry.enabled ? t('Off') : null, connectorWaitsForKey(entry) ? t('Waiting for its key') : null]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            </Row>
-          </View>
-        ))}
+        {added.map((connector, index) => {
+          const enabled = flips[connector.id] ?? connector.enabled
+          const help = [
+            !enabled ? say('Off') : connectorWaitsForKey(connector) ? say('Waiting for its key') : null,
+            needsSetup(connector) ? say('Needs setup') : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+          return (
+            <View key={connector.id}>
+              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>
+                <Row
+                  accessibilityLabel={[connector.label, help].filter(Boolean).join(', ')}
+                  accessibilityHint={say('Opens its sign-in and keys')}
+                  style={{ flex: 1, paddingVertical: space.m }}
+                  onPress={() => setOpenId(connector.id)}
+                >
+                  <ExtensionIcon name={connector.name} />
+                  <RowLabel title={connector.label} description={connector.description} help={help || undefined} />
+                </Row>
+                <Toggle
+                  accessibilityLabel={say('Use {name}', { name: connector.label })}
+                  value={enabled}
+                  disabled={!canAdminister}
+                  onValueChange={(value) => setEnabled(connector, value)}
+                />
+              </View>
+            </View>
+          )
+        })}
       </Card>
-      <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {t('Services are signed in to on the host, which keeps the sign-in.')}
+      {connectors && !canAdminister ? <Hint>{say(ADMINISTER_REFUSAL)}</Hint> : null}
+      {available.length ? (
+        <>
+          <SectionLabel>{say('Built into Ramu')}</SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>
+            {available.map((listing, index) => (
+              <View key={listing.name}>
+                {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+                <Row style={{ paddingVertical: space.m }}>
+                  <ExtensionIcon name={listing.name} />
+                  <RowLabel title={listing.label} description={listing.description} />
+                  {canAdminister ? (
+                    <RowAction
+                      label={busy === `listing:${listing.name}` ? say('Signing in…') : say('Sign in')}
+                      onPress={() => busy === null && signIn(listing.name)}
+                    />
+                  ) : null}
+                </Row>
+              </View>
+            ))}
+          </Card>
+          <Hint>{say('Sign in; there is nothing to install.')}</Hint>
+        </>
+      ) : null}
+      <Sheet open={!!open} onClose={close} title={open?.label}>
+        {open ? (
+          <ConnectorDetail
+            key={open.id}
+            hostId={hostId}
+            connector={open}
+            enabled={flips[open.id] ?? open.enabled}
+            partOn={(server, on) => flips[`${open.id}:${server}`] ?? on}
+            canAdminister={canAdminister}
+            busy={busy !== null}
+            signInFailed={signInFailed?.connectorId === open.id ? signInFailed : null}
+            onEnabled={(value) => setEnabled(open, value)}
+            onPart={(server, on) => setPart(open, server, on)}
+            onSaved={() => {
+              setTrial(null)
+              read()
+            }}
+            onRemove={() => remove(open)}
+          />
+        ) : null}
+      </Sheet>
+    </View>
+  )
+}
+
+/** An added connector in its sheet: on or off, each account to sign in to, each key to paste, its parts, Remove. */
+function ConnectorDetail({
+  hostId,
+  connector,
+  enabled,
+  partOn,
+  canAdminister,
+  busy,
+  signInFailed,
+  onEnabled,
+  onPart,
+  onSaved,
+  onRemove,
+}: {
+  hostId: string
+  connector: InstalledConnector
+  enabled: boolean
+  partOn: (server: string, on: boolean) => boolean
+  canAdminister: boolean
+  busy: boolean
+  signInFailed: { slot: string; message: string } | null
+  onEnabled: (enabled: boolean) => void
+  onPart: (server: string, on: boolean) => void
+  onSaved: () => void
+  onRemove: () => void
+}) {
+  const say = useSay()
+  const store = useStore()
+  const waitingForKey = connectorWaitsForKey(connector)
+  const signOut = (connectionId: string) =>
+    void store
+      .invoke(hostId, 'mcpConnectors.disconnect', connectionId)
+      .then(onSaved, (reason) => showError(messageOf(reason), { again: true }))
+  return (
+    <View style={{ paddingBottom: space.l }}>
+      <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
+        {connector.description}
       </T>
+      <SheetGroup footer={canAdminister ? undefined : say(ADMINISTER_REFUSAL)}>
+        <SheetOption
+          title={!enabled ? say('Off') : waitingForKey ? say('Waiting for its key') : say('On')}
+          help={
+            !enabled
+              ? say('Agents do not get it until you turn it on.')
+              : waitingForKey
+                ? say('Agents get it once the key below is saved.')
+                : say('Agents use it in new turns.')
+          }
+          trailing={
+            <Toggle
+              accessibilityLabel={say('Use {name}', { name: connector.label })}
+              value={enabled}
+              disabled={!canAdminister}
+              onValueChange={onEnabled}
+            />
+          }
+        />
+      </SheetGroup>
+      {connector.accounts.map((account) =>
+        account.connectionId ? (
+          <View key={account.server} style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+            <T weight="500">{account.signedIn ? say('{label}: signed in', { label: account.label }) : account.label}</T>
+            {account.signedIn ? (
+              <View style={{ flexDirection: 'row' }}>
+                <Button
+                  kind="ghost"
+                  title={say('Sign out')}
+                  disabled={!canAdminister}
+                  onPress={() => signOut(account.connectionId!)}
+                />
+              </View>
+            ) : (
+              <McpSignIn
+                hostId={hostId}
+                connectionId={account.connectionId}
+                label={say('Sign in to {label}', { label: account.label })}
+                disabled={!canAdminister}
+                onDone={onSaved}
+              />
+            )}
+          </View>
+        ) : null,
+      )}
+      {connector.credentials.map((slot) => (
+        <ConnectorKey
+          key={slot.id}
+          hostId={hostId}
+          connector={connector}
+          slot={slot}
+          disabled={!canAdminister}
+          failure={signInFailed?.slot === slot.id ? signInFailed.message : null}
+          onSaved={onSaved}
+        />
+      ))}
+      {connector.parts?.length ? (
+        <SheetGroup
+          title={say('Its parts')}
+          footer={say('One sign-in covers every part; turning one off takes only its tools.')}
+        >
+          {connector.parts.map((part) => (
+            <SheetOption
+              key={part.server}
+              title={part.label}
+              trailing={
+                <Toggle
+                  accessibilityLabel={say('Use {name}', { name: part.label })}
+                  value={partOn(part.server, part.on)}
+                  disabled={!canAdminister || !enabled}
+                  onValueChange={(on) => onPart(part.server, on)}
+                />
+              }
+            />
+          ))}
+        </SheetGroup>
+      ) : null}
+      <SheetGroup>
+        <SheetOption title={say('Remove')} danger disabled={!canAdminister || busy} onPress={onRemove} />
+      </SheetGroup>
+    </View>
+  )
+}
+
+/** One key on a connector: what is saved and Replace or Remove, or a secure field to paste it (or a client id to sign in with). */
+function ConnectorKey({
+  hostId,
+  connector,
+  slot,
+  disabled,
+  failure,
+  onSaved,
+}: {
+  hostId: string
+  connector: InstalledConnector
+  slot: InstalledConnector['credentials'][number]
+  disabled: boolean
+  /** Why the host's last browser sign-in for this key failed, which it reports after the browser comes back. */
+  failure: string | null
+  onSaved: () => void
+}) {
+  const say = useSay()
+  const store = useStore()
+  const declared = connector.slots.find((entry) => entry.id === slot.id)
+  const [editing, setEditing] = useState(slot.state !== 'saved')
+  const [token, setToken] = useState('')
+  const [secret, setSecret] = useState('')
+  const [fields, setFields] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [started, setStarted] = useState(false)
+  if (!declared) return null
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await work()
+      setToken('')
+      setSecret('')
+      setFields({})
+      onSaved()
+      return true
+    } catch (reason) {
+      setError(messageOf(reason))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  const signIn = declared.kind === 'sign-in'
+  const submit = () =>
+    void run(async () => {
+      if (signIn) {
+        const { url } = await store.invoke(hostId, 'connectors.signIn', connector.id, slot.id, {
+          clientId: token.trim(),
+          ...(declared.clientSecret ? { clientSecret: secret.trim() } : {}),
+        })
+        setStarted(true)
+        await Linking.openURL(url)
+      } else {
+        await store.invoke(hostId, 'connectors.setCredential', connector.id, slot.id, { token, fields })
+        setEditing(false)
+      }
+    })
+  const problem = error || failure
+  if (!editing && slot.state === 'saved')
+    return (
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <T style={{ flex: 1 }} numberOfLines={2}>
+            {declared.label}: {slot.account}
+          </T>
+          <Button kind="ghost" size="sm" title={say('Replace')} disabled={disabled} onPress={() => setEditing(true)} />
+          <Button
+            kind="ghost"
+            size="sm"
+            title={say('Remove')}
+            accessibilityLabel={say('Remove {0}', { 0: declared.label })}
+            disabled={disabled || busy}
+            onPress={() => void run(() => store.invoke(hostId, 'connectors.removeCredential', connector.id, slot.id))}
+          />
+        </View>
+      </View>
+    )
+  return (
+    <View style={{ paddingTop: space.s }}>
+      <SectionLabel>{declared.label}</SectionLabel>
+      <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.m }}>
+        <T size={font.caption} tone="text2">
+          {signIn
+            ? declared.clientSecret
+              ? say('Sign in with your own client: paste its client id and secret, then finish in the browser.')
+              : say('Sign in with your own client: paste its client id, then finish in the browser.')
+            : say('Paste {label}. It stays in the host’s credential store.', { label: declared.label })}
+          {declared.scope ? ` ${say('Scope: {scope}', { scope: declared.scope })}` : ''}
+        </T>
+        {declared.page ? (
+          <View style={{ flexDirection: 'row' }}>
+            <Button
+              kind="link"
+              title={signIn ? say('Make a client') : say('Get one')}
+              onPress={() => void Linking.openURL(declared.page!)}
+            />
+          </View>
+        ) : null}
+        <TextField
+          label={signIn ? say('Client id') : declared.label}
+          value={token}
+          secureTextEntry={!signIn}
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType={signIn ? 'none' : 'password'}
+          disabled={disabled || busy}
+          onChangeText={setToken}
+        />
+        {signIn && declared.clientSecret ? (
+          <TextField
+            label={say('Client secret')}
+            value={secret}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="password"
+            disabled={disabled || busy}
+            onChangeText={setSecret}
+          />
+        ) : null}
+        {!signIn
+          ? declared.fields.map((field) => (
+              <TextField
+                key={field.id}
+                label={field.label}
+                value={fields[field.id] ?? ''}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType={field.kind === 'url' ? 'url' : 'default'}
+                disabled={disabled || busy}
+                onChangeText={(value) => setFields({ ...fields, [field.id]: value })}
+              />
+            ))
+          : null}
+        {started && signIn ? (
+          <T size={font.caption} tone="text2">
+            {say(
+              'The service returns to the host to finish. If its page does not load on this phone, sign in on the host.',
+            )}
+          </T>
+        ) : null}
+        {problem ? (
+          <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
+            {problem}
+          </T>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: space.s }}>
+          <Button
+            title={signIn ? say('Sign in') : busy ? say('Checking…') : say('Save')}
+            busy={busy}
+            disabled={disabled || !token.trim() || (signIn && !!declared.clientSecret && !secret.trim())}
+            onPress={submit}
+          />
+          {slot.state === 'saved' ? (
+            <Button kind="ghost" title={say('Cancel')} onPress={() => setEditing(false)} />
+          ) : null}
+        </View>
+      </Card>
     </View>
   )
 }

@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { memorySize } from '@ramu/shared/resources'
 import {
   preselected,
   selectedBytes,
   STORAGE_CATEGORIES,
   STORAGE_CATEGORY_LABEL,
+  STORAGE_UNDO_GROUP,
   type StorageSnapshot,
 } from '@ramu/shared/storage'
 import { failed } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
-import { T } from './ui'
+import { Button, Sheet, T } from './ui'
+import { Spinner } from './Spinner'
+import { safeToFree } from '../runtime/storageFree'
 
 /** Hosts reads its disk less often than the Resources sheet, since the tab can stay open all day. */
 const POLL_MS = 15_000
@@ -55,6 +58,8 @@ export function HostStorage({
   const { c } = useTheme()
   const [data, setData] = useState<StorageSnapshot | null>(null)
   const [freeing, setFreeing] = useState(false)
+  // Free up space measures again first, so what it offers to remove is what is on the disk now.
+  const [sizing, setSizing] = useState(false)
   const [round, setRound] = useState(0)
   useEffect(() => {
     let live = true
@@ -76,21 +81,22 @@ export function HostStorage({
   const ramu = Math.min(data.ramuBytes, used)
   const safe = preselected(data.items)
   const safeBytes = selectedBytes(data.items, safe)
-  const free = () =>
+  const free = (ids: string[], bytes: number) =>
     Alert.alert(
       say('Free up space'),
       say('Removes {0} that Ramu can make again or no longer needs. Work that is not pushed stays.', {
-        0: memorySize(safeBytes),
+        0: memorySize(bytes),
       }),
       [
         { text: say('Cancel'), style: 'cancel' },
         {
-          text: say('Remove {0}', { 0: memorySize(safeBytes) }),
+          text: say('Remove {0}', { 0: memorySize(bytes) }),
           style: 'destructive',
           onPress: () => {
+            setSizing(false)
             setFreeing(true)
             void store
-              .invoke(hostId, 'storage.free', safe, [])
+              .invoke(hostId, 'storage.free', ids, [])
               .then(() => setRound((value) => value + 1), failed)
               .finally(() => setFreeing(false))
           },
@@ -132,30 +138,110 @@ export function HostStorage({
           <T size={font.caption} tone={data.low ? 'need' : 'text2'} style={{ flex: 1 }}>
             {data.low ? (data.critical ? say('Disk nearly full') : say('Low disk')) : ''}
           </T>
-          {canAct && safeBytes > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: freeing }}
-              disabled={freeing}
-              hitSlop={8}
-              onPress={() => {
-                free()
-              }}
-              style={({ pressed }) => ({
-                paddingHorizontal: space.m,
-                paddingVertical: 6,
-                borderRadius: radius.full,
-                backgroundColor: c.hover,
-                opacity: freeing ? 0.5 : pressed ? 0.7 : 1,
-              })}
-            >
-              <T size={font.caption} weight="600">
-                {freeing ? say('Removing…') : say('Free up space')}
-              </T>
-            </Pressable>
+          {canAct && (safeBytes > 0 || data.low) ? (
+            <Button
+              kind="secondary"
+              size="sm"
+              title={freeing ? say('Removing…') : say('Free up space')}
+              busy={freeing}
+              onPress={() => setSizing(true)}
+            />
           ) : null}
         </View>
+      ) : null}
+      <Sheet open={sizing} onClose={() => setSizing(false)} title={say('Free up space')}>
+        {sizing ? <FreeSpace hostId={hostId} onFree={free} /> : null}
+      </Sheet>
+    </View>
+  )
+}
+
+/**
+ * Free up space's sheet: measures the host again, then lists only what is safe to remove, grouped by what removing it
+ * does, with what it frees in all. Anything holding work not committed or pushed is never offered here.
+ */
+function FreeSpace({ hostId, onFree }: { hostId: string; onFree: (ids: string[], bytes: number) => void }) {
+  const say = useSay()
+  const store = useStore()
+  const [measured, setMeasured] = useState<StorageSnapshot | null>(null)
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    let live = true
+    void store.invoke(hostId, 'storage.measure').then(
+      (snapshot) => live && setMeasured(snapshot),
+      (reason: unknown) => live && setProblem(reason instanceof Error ? reason.message : String(reason)),
+    )
+    return () => {
+      live = false
+    }
+  }, [hostId, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
+  if (problem)
+    return (
+      <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.l }} accessibilityLiveRegion="polite">
+        {problem}
+      </T>
+    )
+  if (!measured)
+    return (
+      <View style={{ alignItems: 'center', gap: space.s, padding: space.l }}>
+        <Spinner />
+        <T tone="text2" accessibilityLiveRegion="polite">
+          {say('Measuring…')}
+        </T>
+      </View>
+    )
+  const plan = safeToFree(measured.items)
+  return (
+    <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
+      {plan.ids.length ? (
+        plan.groups.map((group) => (
+          <View key={group.undo} style={{ gap: space.xs }}>
+            <View style={{ flexDirection: 'row', gap: space.s }}>
+              <T size={font.caption} weight="600" tone="text2" style={{ flex: 1 }}>
+                {say(STORAGE_UNDO_GROUP[group.undo])}
+              </T>
+              <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                {memorySize(group.bytes)}
+              </T>
+            </View>
+            {group.items.slice(0, FREE_ITEMS_SHOWN).map((item) => (
+              <View key={item.id} style={{ flexDirection: 'row', gap: space.s }}>
+                <T size={font.control} numberOfLines={1} style={{ flex: 1 }}>
+                  {item.projectName ? `${item.label} · ${item.projectName}` : item.label}
+                </T>
+                <T size={font.control} style={{ fontVariant: ['tabular-nums'] }}>
+                  {memorySize(item.bytes)}
+                </T>
+              </View>
+            ))}
+            {group.items.length > FREE_ITEMS_SHOWN ? (
+              <T size={font.caption} tone="text2">
+                {say('and {0} more', { 0: group.items.length - FREE_ITEMS_SHOWN })}
+              </T>
+            ) : null}
+          </View>
+        ))
+      ) : (
+        <T tone="text2">{say('Nothing is safe to remove right now.')}</T>
+      )}
+      {plan.asking ? (
+        <T size={font.caption} tone="text2">
+          {say('{0} more may hold work or be in use. Storage on the desktop asks about each.', {
+            0: plan.asking,
+          })}
+        </T>
+      ) : null}
+      {plan.ids.length ? (
+        <Button
+          kind="destructive"
+          size="lg"
+          title={say('Remove {0}', { 0: memorySize(plan.bytes) })}
+          onPress={() => onFree(plan.ids, plan.bytes)}
+        />
       ) : null}
     </View>
   )
 }
+
+/** Items listed per group before "and N more", so a host with hundreds of caches keeps a short sheet. */
+const FREE_ITEMS_SHOWN = 6

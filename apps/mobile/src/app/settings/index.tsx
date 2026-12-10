@@ -14,6 +14,7 @@ import {
   sectionById,
   sectionLabel,
   sectionSummary,
+  settingsHref,
   type SearchHit,
   type SettingsSection,
 } from '../../runtime/settingsModel'
@@ -29,6 +30,10 @@ import { PhoneTag, SettingsHeader, sectionIcon, useSettingsAttention } from '../
  * carry a Phone tag; the sections left to the host are named once at the foot. The search stays in view. It opens over
  * the tabs from the Threads header.
  */
+/** The menu group a page sits in, named under a search result for the page itself. */
+const groupOf = (section: SettingsSection) =>
+  SETTINGS_GROUPS.find((group) => group.id === sectionById(section)?.group)?.label ?? 'Settings'
+
 export default function SettingsMenu() {
   const edge = useScrolledUnderBar()
   const { c } = useTheme()
@@ -42,21 +47,18 @@ export default function SettingsMenu() {
   const q = query.trim()
   const results = q ? searchSettings(q, settings, (text) => say(text)) : []
   // Usage and limits is its own screen, shared with plan usage.
-  const open = (section: SettingsSection, target?: string) =>
-    section === 'usage'
-      ? router.push('/usage')
-      : router.push({ pathname: '/settings/[section]', params: target ? { section, target } : { section } })
+  const open = (section: SettingsSection, target?: string) => router.push(settingsHref(section, target))
   const choose = (hit: SearchHit) =>
     'view' in hit
       ? router.navigate({ pathname: '/work', params: { filter: 'archived' } })
-      : open(hit.section, hit.title)
+      : open(hit.section, hit.page ? undefined : hit.title)
   const summary = (section: SettingsSection) => {
     const parts = settings && sectionSummary(section, settings)
     return parts ? parts.map((part) => say(part)).join(' · ') : undefined
   }
   return (
     <Screen bg="window">
-      <SettingsHeader host align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
+      <SettingsHeader align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
       {Platform.OS !== 'web' ? (
         <Stack.SearchBar
           headerIconColor={c.text}
@@ -94,10 +96,14 @@ export default function SettingsMenu() {
               <InsetGroup>
                 {results.map((hit) => (
                   <GroupRow
-                    key={'view' in hit ? `view:${hit.view}` : `${hit.section}:${hit.title}`}
+                    key={
+                      'view' in hit ? `view:${hit.view}` : `${hit.page ? 'page' : 'row'}:${hit.section}:${hit.title}`
+                    }
                     icon={'view' in hit ? Archive : sectionIcon(hit.section)}
                     title={say(hit.title)}
-                    detail={say('view' in hit ? 'Threads' : sectionLabel(hit.section))}
+                    detail={say(
+                      'view' in hit ? 'Threads' : hit.page ? groupOf(hit.section) : sectionLabel(hit.section),
+                    )}
                     onPress={() => choose(hit)}
                   />
                 ))}

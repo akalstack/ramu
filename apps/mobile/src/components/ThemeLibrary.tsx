@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Share, TextInput, View } from 'react-native'
+import { Alert, Share, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Ellipsis, Pencil, Share2, Sparkles, Trash2 } from '../icons'
@@ -22,8 +22,8 @@ import { THEME_PRESETS } from '@ramu/shared/themePresets'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { keepCarriedPictures, themePictureData, withPhoneTones } from '../theme/pictures'
-import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T } from './ui'
-import { SheetGroup, SheetOption, useSheetInputStyle } from './SheetOptions'
+import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T, TextField } from './ui'
+import { SheetGroup, SheetOption } from './SheetOptions'
 import { Hint } from './SettingRows'
 
 const SWATCHES = ['window', 'canvas', 'raised', 'primary', 'accent', 'ok', 'warn', 'bad'] as const
@@ -66,7 +66,6 @@ export function ThemeLibrary() {
   const [acting, setActing] = useState<RamuTheme | null>(null)
   const [renaming, setRenaming] = useState<RamuTheme | null>(null)
   const [name, setName] = useState('')
-  const field = useSheetInputStyle()
   const [asking, setAsking] = useState(false)
   const [wish, setWish] = useState('')
   const [starting, setStarting] = useState(false)
@@ -287,7 +286,7 @@ export function ThemeLibrary() {
               'A thread opens where an agent designs it with you: colors, wallpapers, fonts and icons. Each draft previews on the whole app; reply to change it and keep the one you like.',
             )}
           </T>
-          <TextInput
+          <TextField
             value={wish}
             onChangeText={setWish}
             autoFocus
@@ -295,8 +294,7 @@ export function ThemeLibrary() {
             maxLength={2000}
             accessibilityLabel={t('Describe the theme')}
             placeholder={t('e.g. cozy pastel with rounded icons, or a sharp neon terminal look')}
-            placeholderTextColor={c.text3}
-            style={[field, { minHeight: 88, textAlignVertical: 'top' }]}
+            style={{ minHeight: 88, textAlignVertical: 'top' }}
           />
           {notice ? <T tone="bad">{notice}</T> : null}
           <Button
@@ -372,7 +370,7 @@ export function ThemeLibrary() {
       </Sheet>
       <Sheet open={!!renaming} onClose={() => setRenaming(null)} title={t('Rename theme')}>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <TextInput
+          <TextField
             value={name}
             onChangeText={setName}
             autoFocus
@@ -382,7 +380,6 @@ export function ThemeLibrary() {
             onSubmitEditing={() => {
               if (renaming && renameTheme(renaming.id, name)) setRenaming(null)
             }}
-            style={field}
           />
           <Button
             title={t('Rename')}

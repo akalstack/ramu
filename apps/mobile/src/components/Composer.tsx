@@ -41,7 +41,7 @@ import { editShown, shownDraft, type ShownAtom } from '../runtime/inlineQuotes'
 import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
 import { SecretGuardNotice, SecretSheet } from './SecretSheet'
 import { fileContextKey } from '@ramu/shared/chat/fileContext'
-import { contextTokensShort } from '@ramu/shared/chat/compaction'
+import { typedPullRequest } from '@ramu/shared/chat/linkChips'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
   ArrowUp,
@@ -72,8 +72,6 @@ import {
   LockOpen,
   Shuffle,
   Zap,
-  History,
-  Minimize2,
 } from '../icons'
 import {
   DEFAULT_AGENT_SETTINGS,
@@ -126,7 +124,7 @@ const ACCESS_MODES = [
   {
     key: 'full',
     label: 'Full access',
-    help: 'Commands and edits run without asking, except commands that can destroy work.',
+    help: 'Commands and edits run without asking.',
     icon: LockOpen,
   },
 ] as const
@@ -907,7 +905,6 @@ export function Composer({
   extraContent,
   onClearing,
   onFindQuote,
-  compaction,
   nextMessages,
   textOnly,
 }: {
@@ -915,11 +912,6 @@ export function Composer({
   textOnly?: boolean
   /** The predicted next message for an empty box: its placeholder, which Send sends as it is. */
   nextMessages?: string[]
-  /**
-   * An idle Claude thread past its prompt cache: Send can compact the history first. The screen decides what sending
-   * does; the composer shows the choice beside Send.
-   */
-  compaction?: { tokens: number; compact: boolean; onChange: (compact: boolean) => void }
   /** Leads a quote back to the message it came from in this thread. */
   onFindQuote?: (quote: string) => void
   draftKey?: string
@@ -1170,6 +1162,14 @@ export function Composer({
   }
   const pick = (choice: Parameters<typeof suggest.choose>[0]) => {
     const next = suggest.choose(choice)
+    // A thread or pull request shows as its title, shorter than the link it stands for; the edit puts the caret after it.
+    if (choice.kind === 'Thread' || choice.kind === 'Pull request') {
+      if (!edit(next.text)) {
+        setCaret(next.caret)
+        setForced({ start: next.caret, end: next.caret })
+      }
+      return
+    }
     // Inline like the desktop: the mention stays in the sentence, as a short @name (coloured like a badge). A text field can't
     // swap its text for a view, so the full @"repo/path" is only filled in when the message is sent.
     if (next.file) {
@@ -1200,6 +1200,21 @@ export function Composer({
     setCaret(next.caret)
     setForced({ start: next.caret, end: next.caret })
     secretAt.current = next.caret
+  }
+  /**
+   * A space typed after `#12` names that pull request as a chip, as choosing it from the list does. True when it did, with
+   * the box redrawn.
+   */
+  const typedPullRequestChip = (value: string) => {
+    const shown = fieldNow.current.text
+    if (value.length !== shown.length + 1) return false
+    let at = 0
+    while (at < shown.length && shown[at] === value[at]) at++
+    if (value[at] !== ' ' || value.slice(at + 1) !== shown.slice(at)) return false
+    const typed = typedPullRequest(shown, at, suggest.pullRequests)
+    if (!typed) return false
+    edit(shown.slice(0, typed.start) + typed.insertion + shown.slice(typed.end))
+    return true
   }
   // A tap in the field only moves the caret: with the caret on a quote or a tagged file, its chip above can open it.
   const atCaret = (atom: ShownAtom) => caret > atom.start && caret <= atom.end
@@ -1645,6 +1660,7 @@ export function Composer({
             <ContextChip
               icon={<FileIcon path={fileAtCaret} size={13} />}
               label={fileAtCaret.split('/').at(-1) ?? fileAtCaret}
+              ellipsize="middle"
               detail={fileAtCaret}
               open={() => void files.openLink(fileAtCaret)}
             />
@@ -1665,6 +1681,7 @@ export function Composer({
                   key={a.id}
                   icon={<FileIcon path={a.name} size={13} />}
                   label={a.name}
+                  ellipsize="middle"
                   // Read before sending, as on the desktop.
                   open={() => setReading(a)}
                   detail={
@@ -1685,6 +1702,7 @@ export function Composer({
               key={`${file.repoId}:${file.path}`}
               icon={<FileIcon path={file.path} size={13} />}
               label={file.path.split('/').at(-1) ?? file.path}
+              ellipsize="middle"
               detail={file.path}
               open={chatId && taskId ? () => files.open(file.repoId, file.path) : undefined}
               remove={() => setContext((old) => old.filter((f) => f !== file))}
@@ -1760,6 +1778,7 @@ export function Composer({
                 setForced({ start: predicted.length, end: predicted.length })
                 return
               }
+              if (typedPullRequestChip(value)) return
               if (!edit(value) && forced) setForced(undefined)
             }}
             onSelectionChange={(event) => {
@@ -1802,8 +1821,9 @@ export function Composer({
               ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : null),
             }}
           >
-            {/* Quotes and finished references (@file, $skill, /command) are chips in the text: a quote shows as its first
-            words and stands for all of it in the draft, a reference keeps its own text, so the agent still receives it. */}
+            {/* Quotes and finished references (@file, $skill, /command, a thread, #pull request) are chips in the text: a
+            quote shows as its first words and a thread or pull request as its title, each standing for all of it in the
+            draft; a reference keeps its own text, so the agent still receives it. */}
             <Text style={{ color: c.text }}>
               {fieldParts(field.text, field.atoms).map((part, index) =>
                 typeof part === 'string' ? (
@@ -1816,7 +1836,7 @@ export function Composer({
                   // A reference reads as the transcript draws it, a link in the accent with no fill. A text field can't
                   // hold an icon, so its @, $ or / is drawn quieter in its place.
                   <Text key={index} style={{ color: c.accent, fontWeight: REFERENCE_APPEARANCE.fontWeight }}>
-                    {/^[@$/]/.test(field.text[part.start] ?? '')
+                    {/^[@$/#]/.test(field.text[part.start] ?? '')
                       ? [
                           <Text key="sigil" style={{ color: c.text3 }}>
                             {field.text[part.start]}
@@ -1849,7 +1869,7 @@ export function Composer({
                 label={say('Attach')}
                 size={COMPOSER_CHIP}
                 tone="text2"
-                style={{ borderRadius: radius.full }}
+                round
                 onPress={() => setMenu('actions')}
               />
               <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} access />
@@ -1865,7 +1885,7 @@ export function Composer({
               hint={say('Puts it in the message box to change before sending.')}
               size={COMPOSER_CHIP}
               tone="text2"
-              style={{ borderRadius: radius.full }}
+              round
               onPress={() => {
                 edit(predicted)
                 textInput.current?.focus()
@@ -1880,31 +1900,6 @@ export function Composer({
               onPress={() =>
                 dictation.snapshot.state.phase === 'recording' ? dictation.session.stop() : startDictation()
               }
-            />
-          ) : null}
-          {/* An icon beside the microphone: lit while the history will be compacted first. Words here crowded the
-              model's name out of the row; the label and hint still say what it does and how much it covers. */}
-          {compaction && !running && !offline ? (
-            <IconButton
-              native
-              icon={compaction.compact ? Minimize2 : History}
-              size={COMPOSER_CHIP}
-              tone={compaction.compact ? 'accent' : 'text2'}
-              filled={compaction.compact}
-              style={{ borderRadius: radius.full }}
-              label={translate(
-                store.language,
-                compaction.compact ? 'Compact {0} tokens of history before sending' : 'Keep all {0} tokens of history',
-                { 0: contextTokensShort(compaction.tokens) },
-              )}
-              hint={
-                compaction.compact
-                  ? say(
-                      'Its cache has expired, so the next message re-reads the whole thread. Double-tap to keep the full history instead.',
-                    )
-                  : say('The next message re-reads the whole thread. Double-tap to compact it first.')
-              }
-              onPress={() => compaction.onChange(!compaction.compact)}
             />
           ) : null}
           {/* Stop and Resume take Send's place and are tapped while a thread streams, so they share its native tap. */}
@@ -1964,11 +1959,9 @@ export function Composer({
                       ? mode === 'queue'
                         ? t.queue
                         : t.steer
-                      : compaction?.compact
-                        ? say('Compact and send')
-                        : has
-                          ? say('Send')
-                          : say('Send suggested message')
+                      : has
+                        ? say('Send')
+                        : say('Send suggested message')
               }
               disabled={!ready || viewOnly || busy || uploading || dictating}
               // A 32-point button beside the keyboard is easy to miss; the touch area reaches past it.
@@ -2353,7 +2346,7 @@ function AttachmentThumb({ uri, name, remove }: { uri: string; name: string; rem
           right: -6,
           width: 20,
           height: 20,
-          borderRadius: 10,
+          borderRadius: radius.full,
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: c.raised,
@@ -2430,6 +2423,7 @@ function ContextChip({
   detail,
   open,
   remove,
+  ellipsize = 'tail',
 }: {
   icon: typeof FileText | ReactNode
   label: string
@@ -2438,6 +2432,8 @@ function ContextChip({
   open?: () => void
   /** Absent for a chip that only points at something in the text, such as the tagged file under the cursor. */
   remove?: () => void
+  /** Where a long label gives way: a file name keeps its end, where versions and extensions differ. */
+  ellipsize?: 'tail' | 'middle'
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -2445,7 +2441,7 @@ function ContextChip({
     <>
       {/* Lucide icons are forwardRef objects, not functions: anything that is not already an element is a component. */}
       {isValidElement(I) ? I : I ? <IconOf icon={I as typeof FileText} color={c.accent} /> : null}
-      <T size={font.control} weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <T size={font.control} weight="500" numberOfLines={1} ellipsizeMode={ellipsize} style={{ flexShrink: 1 }}>
         {label}
       </T>
     </>
@@ -2484,7 +2480,8 @@ function ContextChip({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={say('Remove {0}', { '0': label })}
-          hitSlop={8}
+          // 22pt drawn, 44pt to touch.
+          hitSlop={11}
           onPress={() => {
             tap()
             remove()

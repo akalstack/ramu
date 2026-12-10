@@ -3,12 +3,13 @@ import { copyText } from '../runtime/feedback'
 import { BottomSearch } from '../components/BottomSearch'
 import { ExplorerContentSearch } from '../components/ExplorerContentSearch'
 import { FileIcon } from '../components/FileIcon'
+import { FolderCrumbs } from '../components/FolderCrumbs'
 import { translate } from '@ramu/shared/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Pressable, TextInput, View } from 'react-native'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Alert, BackHandler, View } from 'react-native'
+import { useFocusEffect, useLocalSearchParams, useNavigation, usePreventRemove, useRouter } from 'expo-router'
 import {
-  ChevronDown,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -18,42 +19,65 @@ import {
   FolderInput,
   FolderOpen,
   FolderGit2,
+  FolderPlus,
   RefreshCw,
   GitBranch,
-  ListCollapse,
   Pencil,
+  Plus,
   Search,
   Share2,
   Trash2,
 } from '../icons'
 import { Nothing } from '../components/NeedsYouParts'
-import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
+import type { DirEntry, RepositoryBinding, WorktreeWorkspace } from '@ramu/shared/types'
 import {
   explorerKey,
   EXPLORER_SEARCH_LIMIT,
-  flattenExplorer,
   searchExplorerFiles,
   projectExplorerContext,
   projectWorkspaces,
   explorerAncestors,
+  parentFolder,
+  sortEntries,
 } from '@ramu/shared/workspace/explorer'
+import { GIT_STATE_LETTER, gitMarkOf, gitMarks, type GitMark, type GitMarks } from '@ramu/shared/workspace/gitMarks'
 import { useStore } from '../runtime/store'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { fill, useSay, useT } from '../i18n'
-import { duplicateName, explorerActions, parentFolder, planMove, planRename } from '../runtime/explorerActions'
+import { duplicateName, explorerActions, planMove, planNewEntry, planRename } from '../runtime/explorerActions'
 import { shareDownloadedFile } from '../runtime/explorerShare'
 import { HostError } from '../runtime/transport'
-import { readExplorerNavigation } from '../runtime/explorerNavigation'
-import { font, radius, space, useTheme } from '../theme'
+import {
+  explorerCrumbs,
+  explorerFolderKey,
+  explorerFolderOf,
+  explorerParent,
+  readExplorerNavigation,
+  restoreExplorerFolder,
+  withOffset,
+  type ExplorerFolder,
+} from '../runtime/explorerNavigation'
+import { control, font, space, useTheme } from '../theme'
 import { Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
-import { Button, Row, Segmented, Sheet, T } from '../components/ui'
+import { Button, Divider, IconButton, ROW_INSET, Row, Segmented, Sheet, T, TextField } from '../components/ui'
+import { worktreeRemoval } from '../runtime/worktreeRemoval'
+import { showError } from '../runtime/toast'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 
 type ExplorerScope = { host: string; context: string; label?: string }
-/** A tree row. With several repositories each one gets a `root` row (path '') and its files sit one level below. */
-type ExplorerRow = { repoId: string; entry: DirEntry; depth: number; root?: boolean }
+/**
+ * A row of the open folder: the step up to its parent, a repository (the top level of a checkout with several), or a
+ * file or folder. Search results are entry rows from anywhere in the checkout.
+ */
+type ExplorerRow =
+  | { kind: 'parent'; folder: ExplorerFolder | null; name: string }
+  | { kind: 'repo'; binding: RepositoryBinding }
+  | { kind: 'entry'; repoId: string; entry: DirEntry }
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const MARK_TONE = { added: 'ok', modified: 'text2', deleted: 'bad' } as const
+const MARK_LABEL = { added: 'Added', modified: 'Modified', deleted: 'Deleted' } as const
+const NO_MARKS: GitMarks = { files: new Map(), dirs: new Set(), deleted: [] }
 
 export default function Explorer() {
   const params = useLocalSearchParams<{
@@ -67,6 +91,7 @@ export default function Explorer() {
   }>()
   const store = useStore()
   const router = useRouter()
+  const navigator = useNavigation()
   const t = useT()
   const say = useSay()
   const { c } = useTheme()
@@ -88,30 +113,55 @@ export default function Explorer() {
   const revealKey = selected
     ? JSON.stringify([scope?.host, scope?.context, selected.repoId, selected.path, params.revealId])
     : ''
+  // A search result shown in its folder, marked there as a link's file is.
+  const [picked, setPicked] = useState<{ repoId: string; path: string } | null>(null)
+  const marked = picked ?? selected
   useEffect(() => {
     if (!selected) return
     setQuery('')
-    // A reveal opens the repository it points into, even if that root was folded.
-    setClosedRoots((current) => {
-      if (!current.has(selected.repoId)) return current
-      const next = new Set(current)
-      next.delete(selected.repoId)
-      return next
-    })
+    setPicked(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [revealKey] by design; the values it reads beyond these are current as of that run
   }, [revealKey])
   const [project, setProject] = useState<(typeof store.projects)[number] | null>(null)
   const catalog = useWorkspaces(project?.computerId ?? '', !!project && !scope)
+  // Worktrees removed here, hidden at once; one the host refuses comes back with its reason.
+  const [removedWorktrees, setRemovedWorktrees] = useState<ReadonlySet<string>>(new Set())
+  const removeWorktree = (host: string, workspace: WorktreeWorkspace) => {
+    const threads = store.chats.filter((chat) => chat.computerId === host && chat.workspaceId === workspace.id).length
+    const plan = worktreeRemoval(workspace, threads)
+    if (!plan.allowed) return Alert.alert(workspace.name, say(...plan.reason))
+    Alert.alert(say(...plan.title), say(...plan.body), [
+      { text: say('Cancel'), style: 'cancel' },
+      {
+        text: say('Remove'),
+        style: 'destructive',
+        onPress: () => {
+          setRemovedWorktrees((current) => new Set(current).add(workspace.id))
+          void store.invoke(host, 'workspaces.remove', workspace.id).then(catalog.refresh, (reason: unknown) => {
+            setRemovedWorktrees((current) => {
+              const next = new Set(current)
+              next.delete(workspace.id)
+              return next
+            })
+            showError(reason instanceof Error ? reason.message : String(reason), { again: true })
+          })
+        },
+      },
+    ])
+  }
   const workspaces = project ? projectWorkspaces(project.computerId, project.id, catalog.rows) : []
   const [bindings, setBindings] = useState<RepositoryBinding[]>([])
   const [directories, setDirectories] = useState<Record<string, Record<string, DirEntry[]>>>({})
   const [continuations, setContinuations] = useState<
     Record<string, { repoId: string; path: string; cursor: string; loading?: boolean }>
   >({})
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  // Repository roots start open; this holds the folded ones, apart from `expanded` so saved folder keys keep their shape.
-  const [closedRoots, setClosedRoots] = useState<ReadonlySet<string>>(new Set())
+  // The one folder shown; null is the top, which lists the repositories when the checkout has several.
+  const [folder, setFolder] = useState<ExplorerFolder | null>(null)
+  const [marks, setMarks] = useState<Record<string, GitMarks>>({})
   const [query, setQuery] = useState('')
+  const searching = !!query.trim()
+  const searchingRef = useRef(searching)
+  searchingRef.current = searching
   // What a search looks in: file names and paths (from the file list), or the files' text (searched on the host).
   const [searchIn, setSearchIn] = useState<'names' | 'contents'>('names')
   const searchingContents = searchIn === 'contents' && !!query.trim()
@@ -136,12 +186,15 @@ export default function Explorer() {
   const [moving, setMoving] = useState<{ mode: 'move' | 'copy'; folder: string } | null>(null)
   // Whether an agent is writing in the checkout of the row whose actions are open; asked while the sheet is open.
   const [writerActive, setWriterActive] = useState(false)
-  // The folder browsed for a move or copy loads when it opens, like a folder expanded in the tree.
+  // A new file or folder for the open folder: its kind once chosen, and the name being typed.
+  const [creating, setCreating] = useState<{ kind: 'file' | 'dir' | null; name: string } | null>(null)
+  const [createError, setCreateError] = useState('')
+  // The folder browsed for a move or copy loads when it opens, so it lists what is there now.
   const browsing = moving && acting ? `${acting.repoId}:${moving.folder}` : null
   useEffect(() => {
     if (!moving || !acting) return
     const binding = bindingsRef.current.find((entry) => entry.repoId === acting.repoId)
-    if (binding && !directories[acting.repoId]?.[moving.folder]) void loadDirectory(binding, moving.folder)
+    if (binding) void loadDirectory(binding, moving.folder)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the browsed folder; loading refreshes `directories`
   }, [browsing])
   const closeActions = () => {
@@ -206,24 +259,49 @@ export default function Explorer() {
     identity: '',
     host: '',
     context: '',
-    expanded: [] as string[],
-    offset: 0,
+    folder: null as ExplorerFolder | null,
+    offsets: {} as Record<string, number>,
+    // Whether the open folder's remembered scroll position has been applied since it opened.
     restored: false,
   })
+  // Where the list is scrolled now; folded into the open folder's remembered offset when it closes or settles.
+  const scrollY = useRef(0)
+  const keepOffset = () => {
+    const value = navigation.current
+    if (value.identity !== activeScope.current || !value.restored) return
+    value.offsets = withOffset(value.offsets, explorerFolderKey(value.folder), scrollY.current)
+  }
   const saveNavigation = () => {
     const value = navigation.current
     if (value.identity)
-      store.rememberExplorer(value.host, value.context, { expanded: value.expanded, offset: value.offset })
+      store.rememberExplorer(value.host, value.context, { folder: value.folder, offsets: value.offsets })
   }
-  if (navigation.current.identity === scopeIdentity && !loading && !query) navigation.current.expanded = [...expanded]
+  const settleScroll = () => {
+    keepOffset()
+    saveNavigation()
+  }
   useEffect(() => {
-    if (loading || query || navigation.current.identity !== scopeIdentity) return
+    if (loading || navigation.current.identity !== scopeIdentity) return
     const timer = setTimeout(saveNavigation, 350)
     return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [expanded, loading, query, scopeIdentity] by design; the values it reads beyond these are current as of that run
-  }, [expanded, loading, query, scopeIdentity])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
-  useFocusEffect(useCallback(() => () => saveNavigation(), []))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [folder, loading, scopeIdentity] by design; the values it reads beyond these are current as of that run
+  }, [folder, loading, scopeIdentity])
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (!searchingRef.current) keepOffset()
+        saveNavigation()
+      },
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- saves on blur; the values it reads are current as of that run
+      [],
+    ),
+  )
+  // Search results take the list over; the folder keeps its place and gets it back when the search is cleared.
+  useEffect(() => {
+    if (!searching) return
+    keepOffset()
+    navigation.current.restored = false
+  }, [searching])
   const loadDirectory = async (binding: RepositoryBinding, path: string, version = epoch.current, cursor?: string) => {
     if (!scope || binding.setupState !== 'ready' || activeScope.current !== scopeIdentity || version !== epoch.current)
       return
@@ -270,6 +348,19 @@ export default function Explorer() {
       })
     }
   }
+  /** Shows `next` and lists it again; the folder being left keeps where it was scrolled to. */
+  const openFolder = (next: ExplorerFolder | null, version = epoch.current) => {
+    if (activeScope.current !== scopeIdentity) return Promise.resolve(undefined)
+    // Listing the open folder again (a refresh, a change on the host) keeps the list where it is.
+    if (explorerFolderKey(next) !== explorerFolderKey(navigation.current.folder)) {
+      keepOffset()
+      navigation.current.folder = next
+      navigation.current.restored = false
+    }
+    setFolder(next)
+    const binding = next && bindingsRef.current.find((entry) => entry.repoId === next.repoId)
+    return binding ? loadDirectory(binding, next.path, version) : Promise.resolve(undefined)
+  }
   useEffect(() => {
     const version = ++epoch.current
     const identity = JSON.stringify([scope?.host, scope?.context])
@@ -278,20 +369,20 @@ export default function Explorer() {
         saveNavigation()
         const saved = scope
           ? readExplorerNavigation(store.drafts, scope.host, scope.context)
-          : { expanded: [], offset: 0 }
+          : { folder: null, offsets: {} }
         navigation.current = {
           identity: scopeIdentity,
           host: scope?.host ?? '',
           context: scope?.context ?? '',
-          expanded: saved.expanded,
-          offset: saved.offset,
+          folder: saved.folder,
+          offsets: saved.offsets,
           restored: false,
         }
       }
       setBindings([])
       setDirectories({})
-      setClosedRoots(new Set())
-      setExpanded(new Set(navigation.current.expanded))
+      setMarks({})
+      setFolder(null)
       setMatches([])
       setQuery('')
     }
@@ -309,50 +400,44 @@ export default function Explorer() {
         async (next) => {
           if (version !== epoch.current) return
           setBindings(next)
-          if (selected && !next.some((binding) => binding.repoId === selected.repoId)) setError(t.explorerRevealMissing)
-          for (const binding of next) {
-            const rootEntries = await loadDirectory(binding, '', version)
-            const refreshed = new Map<string, DirEntry[] | undefined>([['', rootEntries]])
-            for (const path of Object.keys(directories[binding.repoId] ?? {}).filter(Boolean))
-              refreshed.set(path, await loadDirectory(binding, path, version))
-            const savedPaths = navigation.current.expanded
-              .filter((key) => key.startsWith(`${binding.repoId}:`))
-              .map((key) => key.slice(binding.repoId.length + 1))
-              .sort((a, b) => a.split('/').length - b.split('/').length)
-            for (const path of savedPaths) {
-              if (version !== epoch.current) return
-              if (!refreshed.has(path)) refreshed.set(path, await loadDirectory(binding, path, version))
+          bindingsRef.current = next
+          // Each repository's changes mark its rows, as Source Control lists them; a plain folder or a viewer has none.
+          for (const binding of next)
+            if (!viewOnly && !binding.folderOnly && binding.setupState === 'ready')
+              store.invoke(scope.host, 'git.status', scope.context, binding.repoId).then(
+                (status) => {
+                  if (version === epoch.current)
+                    setMarks((all) => ({ ...all, [binding.repoId]: gitMarks(status.entries) }))
+                },
+                () => {},
+              )
+          const reveal = selected && revealed.current !== revealKey ? selected : undefined
+          const revealBinding = reveal && next.find((binding) => binding.repoId === reveal.repoId)
+          if (reveal && !revealBinding) setError(t.explorerRevealMissing)
+          if (reveal && revealBinding) {
+            if (!explorerAncestors(reveal.path).length) {
+              setError(t.explorerRevealMissing)
+              return
             }
-            if (selected?.repoId === binding.repoId && revealed.current !== revealKey) {
-              const ancestors = explorerAncestors(selected.path)
-              if (!ancestors.length) {
-                if (version === epoch.current) setError(t.explorerRevealMissing)
-                continue
-              }
-              let parent: DirEntry[] | undefined = rootEntries
-              for (const path of ancestors.filter(Boolean)) {
-                if (version !== epoch.current) return
-                parent = refreshed.has(path) ? refreshed.get(path) : await loadDirectory(binding, path, version)
-                refreshed.set(path, parent)
-              }
-              if (version === epoch.current && revealed.current !== revealKey) {
-                // A link can name a folder as well as a file: a folder is opened too, so its contents show under it.
-                const target = parent?.find((entry) => entry.path === selected.path)
-                if (target && target.kind === 'dir' && !refreshed.has(target.path))
-                  refreshed.set(target.path, await loadDirectory(binding, target.path, version))
-                if (version !== epoch.current) return
-                if (target) revealed.current = revealKey
-                setExpanded(
-                  (current) =>
-                    new Set([
-                      ...current,
-                      ...ancestors.filter(Boolean).map((path) => `${binding.repoId}:${path}`),
-                      ...(target?.kind === 'dir' ? [`${binding.repoId}:${target.path}`] : []),
-                    ]),
-                )
-                if (!target) setError(t.explorerRevealMissing)
-              }
-            }
+            // A link can name a folder as well as a file: a folder opens itself, a file the folder holding it.
+            const listed = await loadDirectory(revealBinding, parentFolder(reveal.path), version)
+            if (version !== epoch.current) return
+            const target = listed?.find((entry) => entry.path === reveal.path)
+            revealed.current = revealKey
+            if (!target) setError(t.explorerRevealMissing)
+            await openFolder(explorerFolderOf(reveal.repoId, reveal.path, target?.kind ?? 'file'), version)
+            return
+          }
+          const target = restoreExplorerFolder(
+            navigation.current.folder,
+            next.map((binding) => binding.repoId),
+          )
+          const entries = await openFolder(target, version)
+          // A remembered folder that is gone (deleted, or renamed by an agent) falls back to its repository's root.
+          const binding = target && next.find((entry) => entry.repoId === target.repoId)
+          if (!entries && target?.path && binding?.setupState === 'ready' && version === epoch.current) {
+            setError('')
+            await openFolder({ repoId: target.repoId, path: '' }, version)
           }
         },
         (cause) => {
@@ -409,52 +494,104 @@ export default function Explorer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [scope?.host, scope?.context, online, query, searchIn, revision] by design; the values it reads beyond these are current as of that run
   }, [scope?.host, scope?.context, online, query, searchIn, revision])
   const multiRoot = bindings.length > 1
+  const openBinding = folder ? bindings.find((binding) => binding.repoId === folder.repoId) : undefined
+  const listed = folder ? directories[folder.repoId]?.[folder.path] : undefined
+  const folderLoading = !!folder && loadingDirs.has(`${folder.repoId}:${folder.path}`)
+  const crumbs = explorerCrumbs(folder, {
+    repoName: openBinding?.repoName ?? '',
+    topName: say('Repositories'),
+    multiRoot,
+  })
+  // Going up is for browsing: while searching, Back leaves the screen as it would any other.
+  const parent = searching ? undefined : explorerParent(folder, multiRoot)
+  const parentRow: ExplorerRow[] =
+    parent === undefined
+      ? []
+      : [{ kind: 'parent', folder: parent, name: crumbs[crumbs.length - 2]?.name ?? say('Repositories') }]
   const rows = useMemo<ExplorerRow[]>(
     () =>
-      query.trim()
+      searching
         ? matches.slice(0, EXPLORER_SEARCH_LIMIT).map((entry) => ({
+            kind: 'entry' as const,
             repoId: entry.repoId,
             entry: { name: baseName(entry.path), path: entry.path, kind: 'file' as const },
-            depth: 0,
           }))
-        : bindings.flatMap((binding) =>
-            multiRoot
-              ? [
-                  {
-                    repoId: binding.repoId,
-                    entry: { name: binding.repoName, path: '', kind: 'dir' as const },
-                    depth: 0,
-                    root: true,
-                  },
-                  ...(closedRoots.has(binding.repoId)
-                    ? []
-                    : flattenExplorer(binding.repoId, directories[binding.repoId] ?? {}, expanded, '', 1)),
-                ]
-              : flattenExplorer(binding.repoId, directories[binding.repoId] ?? {}, expanded),
-          ),
-    [bindings, directories, expanded, closedRoots, multiRoot, query, matches],
+        : !folder
+          ? multiRoot
+            ? bindings.map((binding) => ({ kind: 'repo' as const, binding }))
+            : []
+          : [
+              ...parentRow,
+              ...sortEntries(listed ?? []).map((entry) => ({ kind: 'entry' as const, repoId: folder.repoId, entry })),
+            ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `parentRow` follows `folder`, `multiRoot`, `searching` and the repository names in `bindings`
+    [bindings, listed, folder, multiRoot, searching, matches],
   )
+  const folderKey = explorerFolderKey(folder)
+  /** Steps up one folder; false at the top, where Back leaves the screen. */
+  const goUp = () => {
+    if (!scope || parent === undefined) return false
+    void openFolder(parent)
+    return true
+  }
+  const goUpRef = useRef(goUp)
+  goUpRef.current = goUp
+  // Back steps up one folder before it leaves: Android's back button, and on iOS the back button and swipe.
+  const [leaving, setLeaving] = useState(false)
+  const allowLeave = usePreventRemove(!!scope && parent !== undefined && !leaving, ({ data }) => {
+    const { type, payload } = data.action
+    const steps = payload && typeof payload === 'object' && 'count' in payload ? payload.count : 1
+    if ((type === 'GO_BACK' || (type === 'POP' && steps === 1)) && goUpRef.current()) return
+    // Anything else (going back several screens, closing the stack, a link elsewhere) leaves as asked.
+    setLeaving(true)
+    allowLeave()
+    navigator.dispatch(data.action)
+  })
+  useFocusEffect(
+    useCallback(() => {
+      // Back to this screen after something else was let through: Back steps up folders again.
+      setLeaving(false)
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => goUpRef.current())
+      return () => subscription.remove()
+    }, []),
+  )
+  // The marked file is scrolled to once per folder it shows in, so a refresh after that leaves the list alone.
+  const markShown = useRef('')
   useEffect(() => {
-    if (!selected || query || loading) return
-    const index = rows.findIndex((row) => row.repoId === selected.repoId && row.entry.path === selected.path)
-    if (index < 0) return
-    const frame = requestAnimationFrame(() =>
-      list.current?.scrollToIndex({ index, viewPosition: 0.4, animated: false }),
+    if (!marked || searching || loading) return
+    const index = rows.findIndex(
+      (row) => row.kind === 'entry' && row.repoId === marked.repoId && row.entry.path === marked.path,
     )
+    const shownKey = JSON.stringify([revealKey, picked?.repoId, picked?.path, folderKey])
+    if (index < 0 || markShown.current === shownKey) return
+    const frame = requestAnimationFrame(() => {
+      list.current?.scrollToIndex({ index, viewPosition: 0.4, animated: false })
+      markShown.current = shownKey
+      navigation.current.restored = true
+    })
     return () => cancelAnimationFrame(frame)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [selected?.repoId, selected?.path, rows, query, loading] by design; the values it reads beyond these are current as of that run
-  }, [selected?.repoId, selected?.path, rows, query, loading])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [marked?.repoId, marked?.path, rows, searching, loading] by design; the values it reads beyond these are current as of that run
+  }, [marked?.repoId, marked?.path, rows, searching, loading])
   useEffect(() => {
     const value = navigation.current
-    if (selected || query || loading || !rows.length || value.identity !== scopeIdentity || value.restored) return
+    const ready = folder ? listed !== undefined : !loading
+    if (searching || loading || !ready || value.identity !== scopeIdentity || value.restored) return
+    if (
+      marked &&
+      markShown.current !== JSON.stringify([revealKey, picked?.repoId, picked?.path, folderKey]) &&
+      rows.some((row) => row.kind === 'entry' && row.repoId === marked.repoId && row.entry.path === marked.path)
+    )
+      return
     const frame = requestAnimationFrame(() => {
-      if (navigation.current !== value) return
-      list.current?.scrollToOffset({ offset: value.offset, animated: false })
+      if (navigation.current !== value || explorerFolderKey(value.folder) !== folderKey) return
+      const offset = value.offsets[folderKey] ?? 0
+      list.current?.scrollToOffset({ offset, animated: false })
+      scrollY.current = offset
       value.restored = true
     })
     return () => cancelAnimationFrame(frame)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [rows, loading, query, selected?.repoId, selected?.path, scopeIdentity] by design; the values it reads beyond these are current as of that run
-  }, [rows, loading, query, selected?.repoId, selected?.path, scopeIdentity])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [rows, loading, searching, folderKey, scopeIdentity] by design; the values it reads beyond these are current as of that run
+  }, [rows, loading, searching, folderKey, scopeIdentity])
   const open = (repoId: string, path: string, line?: number) =>
     scope &&
     activeScope.current === scopeIdentity &&
@@ -474,6 +611,54 @@ export default function Explorer() {
           : {}),
       },
     })
+  /** Leaves the search for the folder holding a result, with the result marked there. */
+  const showInFolder = (repoId: string, path: string) => {
+    setQuery('')
+    setPicked({ repoId, path })
+    void openFolder(explorerFolderOf(repoId, path, 'file'))
+  }
+  const canCreate = !!scope && online && !viewOnly && !!folder && openBinding?.setupState === 'ready'
+  const createEntry = async () => {
+    if (!scope || !folder || !creating?.kind || acted) return
+    const plan = planNewEntry(
+      folder.path,
+      creating.name,
+      (listed ?? []).map((entry) => entry.name),
+    )
+    if (!plan.ok) {
+      if (plan.reason === 'invalid') setCreateError(t.explorerNameInvalid)
+      else if (plan.reason === 'taken')
+        setCreateError(say('{0} already exists in this folder.', { 0: creating.name.trim() }))
+      return
+    }
+    const kind = creating.kind
+    const binding = bindingsRef.current.find((entry) => entry.repoId === folder.repoId)
+    setActed(true)
+    setCreateError('')
+    try {
+      await store.invoke(scope.host, 'files.create', scope.context, folder.repoId, plan.path, kind)
+      setCreating(null)
+      // As on the desktop, a new file opens to be written and a new folder opens to be filled.
+      if (kind === 'dir') void openFolder({ repoId: folder.repoId, path: plan.path })
+      else {
+        if (binding) void loadDirectory(binding, folder.path)
+        open(folder.repoId, plan.path)
+      }
+    } catch (cause) {
+      if (binding) void loadDirectory(binding, folder.path)
+      setCreateError(
+        cause instanceof HostError && cause.ambiguous
+          ? t.explorerAmbiguous
+          : `${t.explorerActionFailed} ${String(cause instanceof Error ? cause.message : cause)}`,
+      )
+    } finally {
+      setActed(false)
+    }
+  }
+  const markOf = (repoId: string, entry: DirEntry): GitMark | undefined => gitMarkOf(marks[repoId] ?? NO_MARKS, entry)
+  const continuation = folder
+    ? continuations[explorerKey(scope?.host ?? '', scope?.context ?? '', folder.repoId, folder.path)]
+    : undefined
   const searchChoice = query.trim() ? (
     <Segmented
       value={searchIn}
@@ -512,17 +697,17 @@ export default function Explorer() {
                   setProject(null)
                 }}
               />
-              <HeaderButton
-                icon={ListCollapse}
-                label={t.collapseFolders}
-                systemIcon="rectangle.compress.vertical"
-                onPress={() => {
-                  revealed.current = revealKey
-                  setExpanded(new Set())
-                  // With several repositories, collapsing all leaves just the repository list.
-                  if (multiRoot) setClosedRoots(new Set(bindings.map((binding) => binding.repoId)))
-                }}
-              />
+              {canCreate ? (
+                <HeaderButton
+                  icon={Plus}
+                  label={say('New')}
+                  systemIcon="plus"
+                  onPress={() => {
+                    setCreateError('')
+                    setCreating({ kind: null, name: '' })
+                  }}
+                />
+              ) : null}
               <HeaderButton
                 icon={RefreshCw}
                 label={t.refreshFiles}
@@ -595,26 +780,41 @@ export default function Explorer() {
                     <T tone="text2">{t.workspacesLoadFailed}</T>
                   </Row>
                 ) : null}
-                {workspaces.map((workspace) => (
-                  <Row
-                    key={workspace.id}
-                    onPress={() =>
-                      setScope({
-                        host: project.computerId,
-                        context: `worktree:${workspace.id}`,
-                        label: `${project.name} · ${workspace.name}`,
-                      })
-                    }
-                  >
-                    <GitBranch size={18} color={c.text2} />
-                    <View style={{ flex: 1 }}>
-                      <T>{workspace.name}</T>
-                      <T tone="text2" size={font.caption}>
-                        {workspace.branch ?? t.existingWorkspace}
-                      </T>
+                {workspaces
+                  .filter((workspace) => !removedWorktrees.has(workspace.id))
+                  .map((workspace) => (
+                    <View key={`${workspace.id}:row`} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Row
+                        key={workspace.id}
+                        style={{ flex: 1 }}
+                        onPress={() =>
+                          setScope({
+                            host: project.computerId,
+                            context: `worktree:${workspace.id}`,
+                            label: `${project.name} · ${workspace.name}`,
+                          })
+                        }
+                      >
+                        <GitBranch size={18} color={c.text2} />
+                        <View style={{ flex: 1 }}>
+                          <T>{workspace.name}</T>
+                          <T tone="text2" size={font.caption}>
+                            {workspace.branch ?? t.existingWorkspace}
+                          </T>
+                        </View>
+                      </Row>
+                      {store.isOnline(project.computerId) &&
+                      store.computers.find((computer) => computer.id === project.computerId)?.access !== 'viewer' ? (
+                        <IconButton
+                          icon={Trash2}
+                          label={say('Remove {0}', { 0: workspace.name })}
+                          size={control.height.default}
+                          style={{ marginRight: space.s }}
+                          onPress={() => removeWorktree(project.computerId, workspace)}
+                        />
+                      ) : null}
                     </View>
-                  </Row>
-                ))}
+                  ))}
               </>
             ) : (
               <T style={{ padding: space.l }}>{t.explorerNoProjects}</T>
@@ -644,21 +844,38 @@ export default function Explorer() {
         />
       ) : (
         <>
+          {/* Where the open folder is, one tap to any folder above it, as in the folder picker. */}
+          {!searching && crumbs.length > 1 ? (
+            <FolderCrumbs
+              crumbs={crumbs.map((crumb) => ({ key: explorerFolderKey(crumb.folder) || 'top', name: crumb.name }))}
+              onOpen={(index) => {
+                const crumb = crumbs[index]
+                if (crumb) void openFolder(crumb.folder)
+              }}
+              busy={folderLoading}
+            />
+          ) : null}
           <PageLegendList
             ref={list}
             onScroll={(event) => {
-              if (!query && navigation.current.identity === scopeIdentity)
-                navigation.current.offset = event.nativeEvent.contentOffset.y
+              if (!searching && navigation.current.identity === scopeIdentity)
+                scrollY.current = event.nativeEvent.contentOffset.y
             }}
             scrollEventThrottle={100}
-            onMomentumScrollEnd={saveNavigation}
-            onScrollEndDrag={saveNavigation}
+            onMomentumScrollEnd={() => !searching && settleScroll()}
+            onScrollEndDrag={() => !searching && settleScroll()}
             data={rows}
-            keyExtractor={(row) => explorerKey(scope.host, scope.context, row.repoId, row.entry.path)}
-            getItemType={(row) => (row.root ? 'root' : 'entry')}
-            estimatedItemSize={44}
-            // The open file and the folders still loading mark rows, which the rows' own data does not carry.
-            extraData={[selected?.repoId, selected?.path, loadingDirs]}
+            keyExtractor={(row) =>
+              row.kind === 'parent'
+                ? 'parent'
+                : row.kind === 'repo'
+                  ? `repo:${row.binding.repoId}`
+                  : explorerKey(scope.host, scope.context, row.repoId, row.entry.path)
+            }
+            getItemType={(row) => row.kind}
+            estimatedItemSize={48}
+            // The marked file and the Git marks change rows that their own data does not carry.
+            extraData={[marked?.repoId, marked?.path, marks]}
             contentInsetAdjustmentBehavior="automatic"
             ListHeaderComponent={
               <View style={{ paddingHorizontal: space.m, gap: space.s }}>
@@ -680,197 +897,184 @@ export default function Explorer() {
                 ) : null}
                 {loading ? <Spinner /> : null}
 
-                {/* One repository is named once up here; several get their own root rows in the tree instead. */}
-                {(multiRoot ? [] : bindings).map((binding) => (
-                  // The tree's own inset, with room above and below, so the repository reads as the tree's heading.
-                  <View
-                    key={binding.repoId}
-                    style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.s, gap: 2 }}
-                  >
+                {/* One repository is named once up here, at its root; several are the top level's rows instead. */}
+                {!searching && !multiRoot && openBinding && folder?.path === '' ? (
+                  <View style={{ paddingHorizontal: space.s, paddingTop: space.m, paddingBottom: space.s, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                       <FolderGit2 size={14} color={c.text2} />
                       <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
-                        {binding.repoName}
+                        {openBinding.repoName}
                       </T>
-                      {binding.taskBranch ? (
+                      {openBinding.taskBranch ? (
                         <>
                           <GitBranch size={12} color={c.text2} />
                           <T mono size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                            {binding.taskBranch}
+                            {openBinding.taskBranch}
                           </T>
                         </>
                       ) : null}
                     </View>
                     <T tone="text2" size={font.caption} numberOfLines={1} ellipsizeMode="head">
-                      {binding.cwd}
+                      {openBinding.cwd}
                     </T>
-                    {binding.setupState !== 'ready' ? (
+                    {openBinding.setupState !== 'ready' ? (
                       <T tone="bad" size={font.caption}>
-                        {binding.setupError ?? t.workspaceUnavailable}
+                        {openBinding.setupError ?? t.workspaceUnavailable}
                       </T>
                     ) : null}
                   </View>
-                ))}
+                ) : null}
               </View>
             }
             ListFooterComponent={
-              !query.trim() ? (
+              !searching && folder ? (
                 <View>
-                  {Object.entries(continuations)
-                    .filter(([, page]) =>
-                      explorerAncestors(`${page.path ? `${page.path}/` : ''}entry`)
-                        .filter(Boolean)
-                        .every((path) => expanded.has(`${page.repoId}:${path}`)),
-                    )
-                    .map(([key, page]) => {
-                      const binding = bindings.find((binding) => binding.repoId === page.repoId)
-                      return binding ? (
-                        <Row
-                          key={key}
-                          disabled={!online || loading || page.loading}
-                          onPress={() => void loadDirectory(binding, page.path, epoch.current, page.cursor)}
-                        >
-                          {page.loading ? <Spinner /> : null}
-                          <T>{`${t.loadMoreFiles} · ${binding.repoName}${page.path ? `/${page.path}` : ''}`}</T>
-                        </Row>
-                      ) : null
-                    })}
+                  {listed === undefined && folderLoading ? <Spinner style={{ padding: space.m }} /> : null}
+                  {listed?.length === 0 && rows.length > 0 ? (
+                    <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
+                      {t.explorerEmptyFolder}
+                    </T>
+                  ) : null}
+                  {continuation && openBinding ? (
+                    <Row
+                      disabled={!online || loading || continuation.loading}
+                      onPress={() =>
+                        void loadDirectory(openBinding, continuation.path, epoch.current, continuation.cursor)
+                      }
+                    >
+                      {continuation.loading ? <Spinner /> : null}
+                      <T tone="accent">{t.loadMoreFiles}</T>
+                    </Row>
+                  ) : null}
                 </View>
               ) : undefined
             }
-            renderItem={({ item: row }) => {
-              const binding = bindings.find((b) => b.repoId === row.repoId)!
-              const key = `${row.repoId}:${row.entry.path}`
-              if (row.root) {
-                const rootOpen = !closedRoots.has(row.repoId)
+            renderItem={({ item: row, index }) => {
+              const divider = index ? <Divider inset={ROW_INSET} /> : null
+              if (row.kind === 'parent')
                 return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={row.entry.name}
-                    accessibilityState={{ expanded: rootOpen }}
-                    onPress={() =>
-                      setClosedRoots((current) => {
-                        const next = new Set(current)
-                        if (!next.delete(row.repoId)) next.add(row.repoId)
-                        return next
-                      })
-                    }
-                    style={({ pressed }) => ({
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: space.s,
-                      minHeight: 48,
-                      marginTop: rows[0] === row ? 0 : space.s,
-                      paddingVertical: space.s,
-                      paddingHorizontal: space.m,
-                      backgroundColor: pressed ? c.pressed : undefined,
-                    })}
+                  <Row
+                    onPress={() => void openFolder(row.folder)}
+                    accessibilityLabel={`${say('Parent folder')}, ${row.name}`}
                   >
-                    {rootOpen ? <ChevronDown size={15} color={c.text2} /> : <ChevronRight size={15} color={c.text2} />}
-                    <FolderGit2 size={16} color={c.text2} />
+                    <ArrowUp size={16} color={c.text2} />
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <T weight="600" numberOfLines={1}>
-                        {row.entry.name}
+                      <T numberOfLines={1}>{row.name}</T>
+                      <T size={font.caption} tone="text2" numberOfLines={1}>
+                        {say('Parent folder')}
                       </T>
-                      {binding?.setupState !== 'ready' ? (
-                        <T tone="bad" size={font.caption} numberOfLines={2}>
-                          {binding?.setupError ?? t.workspaceUnavailable}
+                    </View>
+                  </Row>
+                )
+              if (row.kind === 'repo') {
+                const { binding } = row
+                const changed = (marks[binding.repoId]?.files.size ?? 0) > 0
+                return (
+                  <View>
+                    {divider}
+                    <Row
+                      onPress={() => void openFolder({ repoId: binding.repoId, path: '' })}
+                      accessibilityLabel={changed ? `${binding.repoName}, ${say('Modified')}` : binding.repoName}
+                    >
+                      <FolderGit2 size={16} color={c.text2} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <T weight="600" numberOfLines={1}>
+                          {binding.repoName}
                         </T>
-                      ) : binding.taskBranch ? (
-                        <T mono size={font.caption} tone="text2" numberOfLines={1}>
-                          {binding.taskBranch}
+                        {binding.setupState !== 'ready' ? (
+                          <T tone="bad" size={font.caption} numberOfLines={2}>
+                            {binding.setupError ?? t.workspaceUnavailable}
+                          </T>
+                        ) : binding.taskBranch ? (
+                          <T mono size={font.caption} tone="text2" numberOfLines={1}>
+                            {binding.taskBranch}
+                          </T>
+                        ) : null}
+                      </View>
+                      {changed ? (
+                        <T mono size={font.caption} weight="500" tone="text2">
+                          {GIT_STATE_LETTER.modified}
                         </T>
                       ) : null}
-                    </View>
-                    {loadingDirs.has(key) ? <Spinner /> : null}
-                  </Pressable>
+                      <ChevronRight size={15} color={c.text2} />
+                    </Row>
+                  </View>
                 )
               }
-              const isOpen = expanded.has(key)
+              const binding = bindings.find((b) => b.repoId === row.repoId)
+              const mark = markOf(row.repoId, row.entry)
+              const isMarked = marked?.repoId === row.repoId && marked.path === row.entry.path
               // Search results name the file, then where it lives (and in which repository when there are several).
-              const where = query.trim()
+              const where = searching
                 ? [multiRoot ? binding?.repoName : undefined, parentFolder(row.entry.path) || undefined]
                     .filter(Boolean)
                     .join(' / ')
                 : ''
               return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${binding?.repoName ?? row.repoId}/${row.entry.path}`}
-                  accessibilityState={
-                    row.entry.kind === 'dir'
-                      ? { expanded: isOpen }
-                      : { selected: selected?.repoId === row.repoId && selected.path === row.entry.path }
-                  }
-                  accessibilityHint={t.explorerCopyHint}
-                  onLongPress={() => setActing({ repoId: row.repoId, entry: row.entry })}
-                  onPress={() => {
-                    if (activeScope.current !== scopeIdentity) return
-                    if (row.entry.kind === 'file') {
-                      open(row.repoId, row.entry.path)
-                      return
-                    }
-                    setExpanded((current) => {
-                      const next = new Set(current)
-                      if (next.has(key)) next.delete(key)
-                      else next.add(key)
-                      return next
-                    })
-                    if (!directories[row.repoId]?.[row.entry.path]) void loadDirectory(binding, row.entry.path)
-                  }}
-                  android_ripple={{ color: c.pressed }}
-                  style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    backgroundColor: pressed
-                      ? c.pressed
-                      : selected?.repoId === row.repoId && selected.path === row.entry.path
-                        ? c.accentWash
-                        : undefined,
-                    alignItems: 'center',
-                    gap: space.s,
-                    minHeight: 44,
-                    paddingVertical: space.s,
-                    paddingRight: space.m,
-                    paddingLeft: space.m + Math.min(row.depth, 8) * 14,
-                  })}
-                >
-                  {/* Folder and file names line up: folders lead with a chevron, files with the same width of space. */}
-                  {row.entry.kind === 'dir' ? (
-                    isOpen ? (
-                      <ChevronDown size={15} color={c.text2} />
-                    ) : (
-                      <ChevronRight size={15} color={c.text2} />
-                    )
-                  ) : query.trim() ? null : (
-                    <View style={{ width: 15 }} />
-                  )}
-                  {row.entry.kind === 'dir' ? (
-                    <Folder size={15} color={c.text2} />
-                  ) : (
-                    <FileIcon path={row.entry.name} size={15} />
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <T numberOfLines={2}>{row.entry.name}</T>
-                    {where ? (
-                      <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head">
-                        {where}
-                      </T>
-                    ) : null}
-                    {row.entry.kind === 'dir' && isOpen && directories[row.repoId]?.[row.entry.path]?.length === 0 ? (
-                      <T size={font.caption} tone="text2">
-                        {t.explorerEmptyFolder}
-                      </T>
+                <View>
+                  {divider}
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Row
+                      accessibilityLabel={[
+                        searching ? `${binding?.repoName ?? row.repoId}/${row.entry.path}` : row.entry.name,
+                        mark ? say(MARK_LABEL[mark.tone]) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                      accessibilityState={row.entry.kind === 'file' ? { selected: isMarked } : undefined}
+                      accessibilityHint={t.explorerCopyHint}
+                      onLongPress={() => setActing({ repoId: row.repoId, entry: row.entry })}
+                      onPress={() => {
+                        if (activeScope.current !== scopeIdentity) return
+                        if (row.entry.kind === 'file') open(row.repoId, row.entry.path)
+                        else void openFolder({ repoId: row.repoId, path: row.entry.path })
+                      }}
+                      style={[{ flex: 1 }, isMarked ? { backgroundColor: c.accentWash } : null]}
+                    >
+                      {row.entry.kind === 'dir' ? (
+                        <Folder size={16} color={c.text2} />
+                      ) : (
+                        <FileIcon path={row.entry.name} size={16} />
+                      )}
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <T
+                          numberOfLines={1}
+                          ellipsizeMode="middle"
+                          tone={mark && mark.tone !== 'modified' ? MARK_TONE[mark.tone] : undefined}
+                        >
+                          {row.entry.name}
+                        </T>
+                        {where ? (
+                          <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head">
+                            {where}
+                          </T>
+                        ) : null}
+                      </View>
+                      {mark ? (
+                        <T mono size={font.caption} weight="500" tone={MARK_TONE[mark.tone]}>
+                          {mark.letter}
+                        </T>
+                      ) : null}
+                      {row.entry.kind === 'dir' ? <ChevronRight size={15} color={c.text2} /> : null}
+                    </Row>
+                    {searching ? (
+                      <IconButton
+                        icon={FolderOpen}
+                        label={say('Show in folder')}
+                        size={control.height.default}
+                        style={{ marginRight: space.s }}
+                        onPress={() => showInFolder(row.repoId, row.entry.path)}
+                      />
                     ) : null}
                   </View>
-                  {row.entry.kind === 'dir' && loadingDirs.has(key) ? <Spinner /> : null}
-                </Pressable>
+                </View>
               )
             }}
             ListEmptyComponent={
-              !loading && online ? (
+              !loading && online && !(folder && listed === undefined) ? (
                 <Nothing
-                  icon={query ? Search : FolderOpen}
-                  title={query ? t.explorerNoMatches : t.explorerNoFiles}
+                  icon={searching ? Search : FolderOpen}
+                  title={searching ? t.explorerNoMatches : t.explorerNoFiles}
                   detail=""
                 />
               ) : undefined
@@ -1093,21 +1297,13 @@ export default function Explorer() {
             ) : (
               <>
                 <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-                  <TextInput
+                  <TextField
                     autoFocus
                     accessibilityLabel={t.explorerRenameTitle}
                     value={renameDraft}
                     onChangeText={setRenameDraft}
                     autoCapitalize="none"
                     autoCorrect={false}
-                    style={{
-                      color: c.text,
-                      fontSize: font.body,
-                      minHeight: 48,
-                      paddingHorizontal: space.m,
-                      borderRadius: radius.m,
-                      backgroundColor: c.raised2,
-                    }}
                   />
                   <Button
                     title={t.explorerRename}
@@ -1139,6 +1335,54 @@ export default function Explorer() {
             )}
           </>
         )}
+      </Sheet>
+      <Sheet
+        open={!!creating}
+        onClose={() => setCreating(null)}
+        title={creating?.kind === 'file' ? say('New file') : creating?.kind === 'dir' ? say('New folder') : say('New')}
+      >
+        {creating && folder ? (
+          creating.kind === null ? (
+            <SheetGroup>
+              <SheetOption
+                icon={FileText}
+                title={say('New file')}
+                onPress={() => setCreating({ kind: 'file', name: '' })}
+              />
+              <SheetOption
+                icon={FolderPlus}
+                title={say('New folder')}
+                onPress={() => setCreating({ kind: 'dir', name: '' })}
+              />
+            </SheetGroup>
+          ) : (
+            <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+              {/* New items go in the open folder, named here so the person knows where. */}
+              <TextField
+                autoFocus
+                value={creating.name}
+                onChangeText={(name) => {
+                  setCreating({ ...creating, name })
+                  setCreateError('')
+                }}
+                placeholder={creating.kind === 'file' ? say('File name') : say('Folder name')}
+                accessibilityLabel={creating.kind === 'file' ? say('File name') : say('Folder name')}
+                help={crumbs.map((crumb) => crumb.name).join(' / ')}
+                error={createError || null}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={() => void createEntry()}
+              />
+              <Button
+                title={say('Create')}
+                busy={acted}
+                disabled={acted || !creating.name.trim()}
+                onPress={() => void createEntry()}
+              />
+            </View>
+          )
+        ) : null}
       </Sheet>
       {scope ? (
         <BottomSearch

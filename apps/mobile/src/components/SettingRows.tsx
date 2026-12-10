@@ -20,14 +20,16 @@ import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import type { AgentProvider, ModelPreferences, ReasoningEffort } from '@ramu/shared/types'
-import { Alert, Pressable, TextInput, View } from 'react-native'
+import { Alert, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { AgentSettingMark } from '@ramu/shared/settingsCompatibility'
-import { ChevronDown, ChevronsUpDown, RotateCcw } from '../icons'
+import { ChevronDown, ChevronRight, RotateCcw } from '../icons'
 import type { LimitChoice } from '@ramu/shared/chat/limitPolicy'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, space, useTheme } from '../theme'
 import {
   allowedOptions,
+  rowPaths,
+  toggleOn,
   limitChoiceEdits,
   limitChoiceState,
   rowDefaultEdits,
@@ -42,15 +44,24 @@ import {
   type Option,
 } from '../runtime/settingsModel'
 import type { useHostSettings } from '../runtime/useHostSettings'
-import { useLinkedSettings, type DifferentHost } from '../runtime/useLinkedSettings'
-import { Button, Card, Divider, Row, SectionLabel, Sheet, T, Toggle } from './ui'
+import { rowNamesScope, rowScopeLabel } from '../runtime/settingScopeWrites'
+import {
+  SECTION_SCOPES,
+  differsText,
+  overrideChoices,
+  settingScope,
+  writeOutcome,
+  writeStatus,
+} from '@ramu/shared/settingScopes'
+import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
+import { HostSheet } from './HostChip'
+import { Button, Card, Divider, Row, SectionLabel, SelectValue, Sheet, T, TextField, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SettingHighlight, useSettingTargetTitle } from './SettingHighlight'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 
 type Host = ReturnType<typeof useHostSettings>
-type Linked = ReturnType<typeof useLinkedSettings>
 
 export function ToggleRow({
   title,
@@ -71,7 +82,7 @@ export function ToggleRow({
         accessibilityRole="switch"
         accessibilityState={{ checked: value, disabled }}
         disabled={disabled}
-        style={{ paddingVertical: space.m, opacity: disabled ? 0.5 : 1 }}
+        style={{ paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
         onPress={() => onChange(!value)}
       >
         <RowLabel title={title} help={help} />
@@ -89,6 +100,7 @@ export function ChoiceRow({
   help,
   value,
   options,
+  custom,
   onChange,
   disabled,
 }: {
@@ -96,72 +108,192 @@ export function ChoiceRow({
   help?: string
   value: unknown
   options: Option[]
+  /** A last choice that takes a whole number in this range on the same sheet, as the desktop's Custom field does. */
+  custom?: { min: number; max: number; label: string; save: (value: number) => void }
   onChange: (value: Option['value']) => void
   disabled?: boolean
 }) {
-  const { c } = useTheme()
+  const say = useSay()
   const [open, setOpen] = useState(false)
+  const [typing, setTyping] = useState<string | null>(null)
   const current = options.find((option) => option.value === value)
+  const close = () => {
+    setOpen(false)
+    setTyping(null)
+  }
+  const number = typing === null || !/^\d+$/.test(typing.trim()) ? null : Number(typing.trim())
+  const valid = !!custom && number !== null && number >= custom.min && number <= custom.max
+  const saveCustom = () => {
+    if (!custom || !valid || number === null) return
+    close()
+    if (number !== value) custom.save(number)
+  }
   return (
     <>
       <SettingHighlight title={title}>
         <Row
           accessibilityRole="button"
-          accessibilityLabel={`${title}, ${current?.label ?? String(value)}`}
+          accessibilityLabel={`${title}, ${current?.label ?? String(value ?? '')}`}
           disabled={disabled}
-          style={{ paddingVertical: space.m, opacity: disabled ? 0.5 : 1 }}
+          style={{ paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
           onPress={() => setOpen(true)}
         >
           {/* The value sits under the explanation, not beside it, so neither is squeezed into a narrow column and cut off. */}
           <View style={{ flex: 1, gap: space.s }}>
             <RowLabel title={title} help={help} />
-            <View
-              style={{
-                alignSelf: 'flex-start',
-                maxWidth: '100%',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.xs,
-                backgroundColor: c.fill,
-                borderRadius: radius.s + 2,
-                paddingHorizontal: space.m,
-                paddingVertical: space.xs + 2,
-              }}
-            >
-              <T size={font.control} weight="500" numberOfLines={2} style={{ flexShrink: 1 }}>
-                {current?.label ?? String(value ?? '')}
-              </T>
-              <ChevronsUpDown size={14} color={c.text2} />
-            </View>
+            <SelectValue label={current?.label ?? String(value ?? '')} />
           </View>
         </Row>
       </SettingHighlight>
-      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
-        <SheetGroup footer={help}>
-          {options.map((option) => (
-            <SheetOption
-              key={String(option.value)}
-              title={option.label}
-              selected={option.value === value}
-              onPress={() => {
-                setOpen(false)
-                if (option.value !== value) onChange(option.value)
-              }}
+      <Sheet
+        open={open}
+        onClose={close}
+        title={typing === null ? title : custom?.label}
+        onBack={typing === null ? undefined : () => setTyping(null)}
+      >
+        {typing === null || !custom ? (
+          <SheetGroup footer={help}>
+            {options.map((option) => (
+              <SheetOption
+                key={String(option.value)}
+                title={option.label}
+                selected={option.value === value}
+                onPress={() => {
+                  close()
+                  if (option.value !== value) onChange(option.value)
+                }}
+              />
+            ))}
+            {custom ? (
+              <SheetOption
+                title={custom.label}
+                selected={!current && typeof value === 'number'}
+                onPress={() => setTyping(typeof value === 'number' ? String(value) : '')}
+              />
+            ) : null}
+          </SheetGroup>
+        ) : (
+          <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+            <TextField
+              value={typing}
+              onChangeText={setTyping}
+              keyboardType="number-pad"
+              autoFocus
+              accessibilityLabel={title}
+              help={say('A whole number from {0} to {1}.', { 0: custom.min, 1: custom.max })}
+              error={
+                typing.trim() && !valid
+                  ? say('A whole number from {0} to {1}.', { 0: custom.min, 1: custom.max })
+                  : null
+              }
+              returnKeyType="done"
+              onSubmitEditing={saveCustom}
             />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
+              <Button title={say('Cancel')} kind="secondary" onPress={close} />
+              <Button title={say('Save')} disabled={!valid} onPress={saveCustom} />
+            </View>
+          </View>
+        )}
+      </Sheet>
+    </>
+  )
+}
+
+/**
+ * A switch with the time range it turns on, as one row: while on, From and To sit under it, each opening its own
+ * picker sheet.
+ */
+function RangeRow({
+  title,
+  help,
+  on,
+  start,
+  end,
+  options,
+  disabled,
+  onToggle,
+  onStart,
+  onEnd,
+}: {
+  title: string
+  help?: string
+  on: boolean
+  start: unknown
+  end: unknown
+  options: Option[]
+  disabled?: boolean
+  onToggle: (on: boolean) => void
+  onStart: (value: Option['value']) => void
+  onEnd: (value: Option['value']) => void
+}) {
+  const say = useSay()
+  const [picking, setPicking] = useState<'start' | 'end' | null>(null)
+  const label = (value: unknown) => options.find((option) => option.value === value)?.label ?? String(value ?? '')
+  // A time set to the minute elsewhere stays choosable as it is.
+  const choices = (current: unknown) =>
+    typeof current === 'string' && !options.some((option) => option.value === current)
+      ? [{ value: current, label: current }, ...options]
+      : options
+  const ends = [
+    { key: 'start' as const, title: say('From'), value: start, save: onStart },
+    { key: 'end' as const, title: say('To'), value: end, save: onEnd },
+  ]
+  const open = ends.find((entry) => entry.key === picking)
+  return (
+    <>
+      <ToggleRow title={title} help={help} value={on} disabled={disabled} onChange={onToggle} />
+      {on ? (
+        <View style={{ flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingBottom: space.m }}>
+          {ends.map((entry) => (
+            <Pressable
+              key={entry.key}
+              accessibilityRole="button"
+              accessibilityLabel={`${title}, ${entry.title} ${label(entry.value)}`}
+              disabled={disabled}
+              onPress={() => setPicking(entry.key)}
+              style={{ flex: 1, gap: space.xs, opacity: disabled ? control.disabledOpacity : 1 }}
+            >
+              <T size={font.caption} tone="text2">
+                {entry.title}
+              </T>
+              <SelectValue label={label(entry.value)} />
+            </Pressable>
           ))}
+        </View>
+      ) : null}
+      <Sheet open={!!open} onClose={() => setPicking(null)} title={open ? `${title} · ${open.title}` : title}>
+        <SheetGroup>
+          {open
+            ? choices(open.value).map((option) => (
+                <SheetOption
+                  key={String(option.value)}
+                  title={option.label}
+                  selected={option.value === open.value}
+                  onPress={() => {
+                    setPicking(null)
+                    if (option.value !== open.value) open.save(option.value)
+                  }}
+                />
+              ))
+            : null}
         </SheetGroup>
       </Sheet>
     </>
   )
 }
 
-/** Free text, saved when you leave the field rather than on every keystroke. */
+/**
+ * Free text: the row shows the current value, and tapping it opens the field on a sheet of its own, saved with Save
+ * rather than on every keystroke. `multiline` gives instructions and lists room for several lines.
+ */
 export function TextRow({
   title,
   help,
   value,
   placeholder,
   maxLength,
+  multiline,
   onCommit,
   disabled,
 }: {
@@ -170,40 +302,59 @@ export function TextRow({
   value: string
   placeholder?: string
   maxLength?: number
+  multiline?: boolean
   onCommit: (value: string) => void
   disabled?: boolean
 }) {
+  const say = useSay()
   const { c } = useTheme()
   const [draft, setDraft] = useState<string | null>(null)
+  const shown = value || placeholder || say('Not set')
+  const close = () => setDraft(null)
+  const save = () => {
+    if (draft !== null && draft !== value) onCommit(draft)
+    close()
+  }
   return (
-    <SettingHighlight title={title}>
-      <View style={{ padding: space.l, gap: space.s, opacity: disabled ? 0.5 : 1 }}>
-        <RowLabel title={title} help={help} />
-        <TextInput
-          editable={!disabled}
-          multiline
-          maxLength={maxLength}
-          value={draft ?? value}
-          placeholder={placeholder}
-          placeholderTextColor={c.text3}
-          accessibilityLabel={title}
-          onChangeText={setDraft}
-          onBlur={() => {
-            if (draft !== null && draft !== value) onCommit(draft)
-            setDraft(null)
-          }}
-          style={{
-            minHeight: 88,
-            textAlignVertical: 'top',
-            color: c.text,
-            fontSize: font.body,
-            backgroundColor: c.fill,
-            borderRadius: radius.s + 2,
-            padding: space.m,
-          }}
-        />
-      </View>
-    </SettingHighlight>
+    <>
+      <SettingHighlight title={title}>
+        <Row
+          accessibilityLabel={`${title}, ${shown}`}
+          accessibilityHint={help}
+          disabled={disabled}
+          style={{ paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
+          onPress={() => setDraft(value)}
+        >
+          <View style={{ flex: 1, gap: space.xs }}>
+            <RowLabel title={title} help={help} />
+            <T size={font.control} tone={value ? 'text' : 'text3'} numberOfLines={2}>
+              {shown}
+            </T>
+          </View>
+          <ChevronRight size={16} color={c.text2} />
+        </Row>
+      </SettingHighlight>
+      <Sheet open={draft !== null} onClose={close} title={title}>
+        <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+          <TextField
+            value={draft ?? value}
+            onChangeText={setDraft}
+            multiline={multiline}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            help={help}
+            autoFocus
+            accessibilityLabel={title}
+            returnKeyType={multiline ? 'default' : 'done'}
+            onSubmitEditing={multiline ? undefined : save}
+          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
+            <Button title={say('Cancel')} kind="secondary" onPress={close} />
+            <Button title={say('Save')} disabled={draft === null || draft === value} onPress={save} />
+          </View>
+        </View>
+      </Sheet>
+    </>
   )
 }
 
@@ -225,6 +376,7 @@ function ModelStepRow({
   disabled?: boolean
 }) {
   const store = useStore()
+  const say = useSay()
   const sets = (host.read('$models') as ModelPreferences | undefined)?.sets ?? []
   const steps = sets.flatMap((set) => set.steps)
   const catalogs = store.catalogs[host.computerId] ?? []
@@ -235,11 +387,11 @@ function ModelStepRow({
     )?.id ?? ''
   return (
     <ChoiceRow
-      title={row.title}
-      help={row.help}
+      title={say(row.title)}
+      help={row.help && say(row.help)}
       value={chosen}
       options={[
-        { value: '', label: row.emptyLabel },
+        { value: '', label: say(row.emptyLabel) },
         ...steps.map((step) => ({ value: step.id, label: modelStepLabel(step, catalogs) })),
       ]}
       disabled={disabled}
@@ -307,8 +459,8 @@ function WorkModelRow({
   return (
     <>
       <ChoiceRow
-        title={row.title}
-        help={row.help}
+        title={say(row.title)}
+        help={row.help && say(row.help)}
         value={
           explicit
             ? key(explicit.provider, explicit.model)
@@ -457,42 +609,61 @@ function ProvidersRow({
 }
 
 /** One computer-side row, drawn from its definition and the live value. */
-function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disabled?: boolean }) {
+function HostRow({ row: source, host, disabled }: { row: SettingRow; host: Host; disabled?: boolean }) {
   const say = useSay()
   const resources = useBackgroundWork().of(host.computerId).resources
   const automaticAgents = resources?.automaticAgents
   const automaticHeavy = resources?.automaticHeavyCommands
+  // Rows are written as English copy keys; they are drawn in the phone's language.
+  const title = say(source.title)
+  const help = source.help === undefined ? undefined : say(source.help)
+  const row = source
   if (row.path === '$models.defaultBarMode' && row.kind === 'choice')
     return (
       <ModelFlowRow
-        title={row.title}
-        help={row.help}
-        options={row.options}
+        title={title}
+        help={help}
+        options={row.options.map((option) => ({ ...option, label: say(option.label) }))}
         disabled={disabled}
         save={(next) => host.set(row.path, next)}
       />
     )
   const value = host.read(row.path)
   if (row.path === 'notifications.reachMeOn' && row.kind === 'choice')
-    return <ReachMeOnRow title={row.title} help={row.help} host={host} value={value} disabled={disabled} />
+    return <ReachMeOnRow title={title} help={help} host={host} value={value} disabled={disabled} />
   if (row.kind === 'toggle')
     return (
       <ToggleRow
-        title={row.title}
-        help={row.help}
-        value={value === true}
+        title={title}
+        help={help}
+        value={toggleOn(row, value)}
         disabled={disabled}
-        onChange={(next) => host.set(row.path, next)}
+        onChange={(next) => host.set(row.path, row.values ? (next ? row.values.on : row.values.off) : next)}
+      />
+    )
+  if (row.kind === 'range')
+    return (
+      <RangeRow
+        title={title}
+        help={help}
+        on={value === true}
+        start={host.read(row.startPath)}
+        end={host.read(row.endPath)}
+        options={row.options}
+        disabled={disabled}
+        onToggle={(next) => host.set(row.path, next)}
+        onStart={(next) => host.set(row.startPath, next)}
+        onEnd={(next) => host.set(row.endPath, next)}
       />
     )
   if (row.kind === 'limit') {
     const { current, options } = limitChoiceState(host.read, row)
     return (
       <ChoiceRow
-        title={row.title}
-        help={row.help}
+        title={title}
+        help={help}
         value={current}
-        options={options}
+        options={options.map((option) => ({ ...option, label: say(option.label) }))}
         disabled={disabled}
         onChange={(next) => {
           for (const [path, edit] of limitChoiceEdits(next as LimitChoice, host.read, row)) host.set(path, edit)
@@ -507,10 +678,11 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
   if (row.kind === 'text')
     return (
       <TextRow
-        title={row.title}
-        help={row.help}
-        placeholder={row.placeholder}
+        title={title}
+        help={help}
+        placeholder={row.placeholder === undefined ? undefined : say(row.placeholder)}
         maxLength={row.maxLength}
+        multiline={row.multiline}
         value={typeof value === 'string' ? value : ''}
         disabled={disabled}
         onCommit={(next) => host.set(row.path, next)}
@@ -521,23 +693,37 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
   // Automatic says how many it lets run on this host, as on the desktop.
   const automatic =
     row.path === 'agentsAtOnce' ? automaticAgents : row.path === 'heavyCommandsAtOnce' ? automaticHeavy : undefined
-  const options = automatic
-    ? row.options.map((option) =>
-        option.value === null ? { ...option, label: say('Automatic ({0} on this host)', { 0: automatic }) } : option,
-      )
-    : row.options
+  const options = row.options.map((option) =>
+    automatic && option.value === null
+      ? { ...option, label: say('Automatic ({0} on this host)', { 0: automatic }) }
+      : { ...option, label: say(option.label) },
+  )
   // An unset setting shows as its unset choice; choosing it removes the setting rather than storing null.
   const unset = row.unsetLabel !== undefined
-  const shown = unset && (value === undefined || value === null) ? null : value
+  const shown =
+    value === undefined && row.whenUnset !== undefined
+      ? row.whenUnset
+      : unset && (value === undefined || value === null)
+        ? null
+        : value
   return (
     <ChoiceRow
-      title={row.title}
-      help={row.help}
+      title={title}
+      help={help}
       value={shown}
       options={[
-        ...(unset ? [{ value: null, label: row.unsetLabel! }] : []),
+        ...(unset ? [{ value: null, label: say(row.unsetLabel!) }] : []),
         ...allowedOptions(options, schema, shown === null ? undefined : shown),
       ]}
+      custom={
+        row.custom
+          ? {
+              ...row.custom,
+              label: say('Custom…'),
+              save: (next: number) => host.set(row.path, next),
+            }
+          : undefined
+      }
       disabled={disabled}
       onChange={(next) => host.set(row.path, unset && next === null ? undefined : next)}
     />
@@ -650,27 +836,115 @@ function ChangeLine({ mark, computerId }: { mark?: AgentSettingMark; computerId:
 }
 
 /** The settings one row stores: the usage-limit choice is two. */
-const rowPaths = (row: SettingRow) => (row.kind === 'limit' ? [row.path, row.resumePath] : [row.path])
+
+/** A stored value in a row's own words: its choice's label, On or Off for a switch. */
+function valueLabel(row: SettingRow, value: unknown, say: (text: string) => string) {
+  if (row.kind === 'toggle' || typeof value === 'boolean')
+    return say(toggleOn(row, value) || value === true ? 'On' : 'Off')
+  if (row.kind === 'choice') {
+    const option = row.options.find((entry) => entry.value === value)
+    if (option) return say(option.label)
+    if ((value === null || value === undefined) && row.unsetLabel) return say(row.unsetLabel)
+  }
+  return value === null || value === undefined ? say('Not set') : String(value)
+}
 
 /**
- * Under a row whose value differs on a linked host: where, and **Match**, which gives those hosts this host's value.
- * A host this phone may only view is named but not matched.
+ * Where a row's setting lives, said only when that differs from its page: a host-only row on an every-host page names
+ * its host, with a switcher when more than one host is connected.
  */
-function DifferentLine({ row, host, linked, name }: { row: SettingRow; host: Host; linked: Linked; name: string }) {
+function ScopeLine({
+  row,
+  section,
+  name,
+}: {
+  row: SettingRow
+  section: SettingsSection
+  name: string
+}) {
   const say = useSay()
-  if (host.state.status !== 'ready') return null
-  const { settings } = host.state
-  const values = rowPaths(row)
-    .filter((path) => settings.some((setting) => setting.path === path))
-    .map((path) => [path, host.read(path)] as const)
-  const hosts = [
+  const { c } = useTheme()
+  const store = useStore()
+  const [open, setOpen] = useState(false)
+  const page = SECTION_SCOPES[section as SettingsMenuId] ?? 'everywhere'
+  if (!rowNamesScope(row.path, page)) return null
+  const label = rowScopeLabel(row.path, name, say)
+  const switchable =
+    settingScope(row.path) === 'host' && store.computers.filter((computer) => computer.status === 'online').length > 1
+  const text = (
+    <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1 }}>
+      {label}
+    </T>
+  )
+  return (
+    <View style={{ paddingHorizontal: space.l, paddingBottom: space.s, marginTop: -space.xs, flexDirection: 'row' }}>
+      {switchable ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={say('On {0}. Choose another host', { 0: label })}
+            onPress={() => setOpen(true)}
+            // A caption line, reaching the touch target; a long host name shortens and keeps the chevron in view.
+            hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 }}
+          >
+            {text}
+            <ChevronDown size={12} color={c.text3} />
+          </Pressable>
+          <HostSheet open={open} onClose={() => setOpen(false)} />
+        </>
+      ) : (
+        text
+      )}
+    </View>
+  )
+}
+
+/** How a row's last change went across hosts ("Saved on 2 of 3 · Mini offline, will apply when it's back"), with Retry. */
+function WriteLine({ row, host }: { row: SettingRow; host: Host }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const last = host.write?.(row.path)
+  if (!last) return null
+  const status = writeStatus(writeOutcome(last.plan, last.hosts, last.failed), say)
+  const dot = status.tone === 'ok' ? c.ok : status.tone === 'bad' ? c.bad : c.need
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: space.s,
+        paddingHorizontal: space.l,
+        paddingBottom: space.m,
+        marginTop: -space.xs,
+      }}
+    >
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dot }} />
+      <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
+        {status.text}
+      </T>
+      {status.retry ? <Button kind="link" size="sm" title={say('Retry')} onPress={() => host.retry(row.path)} /> : null}
+    </View>
+  )
+}
+
+/**
+ * Under an every-host row whose value differs on some hosts: how many, and **Make all match**, which gives them this
+ * host's value. A host this phone may only view is counted but left alone.
+ */
+function DifferentLine({ row, host }: { row: SettingRow; host: Host }) {
+  const say = useSay()
+  if (host.state.status !== 'ready' || settingScope(row.path) !== 'everywhere') return null
+  const paths = rowPaths(row).filter((path) => host.read(path) !== undefined)
+  const differing = [
     ...new Map(
-      values
-        .flatMap(([path, value]) => linked.differing(path, value))
-        .map((entry): [string, DifferentHost] => [entry.id, entry]),
+      paths.flatMap((path) => host.spread(path).differing).map((entry): [string, typeof entry] => [entry.id, entry]),
     ).values(),
   ]
-  if (!hosts.length) return null
+  if (!differing.length) return null
+  const values = paths.map((path) => [path, host.read(path)] as const)
   return (
     <View
       style={{
@@ -683,27 +957,120 @@ function DifferentLine({ row, host, linked, name }: { row: SettingRow; host: Hos
         marginTop: -space.xs,
       }}
     >
-      <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
-        {say('Different on {0}', { 0: hosts.map((entry) => entry.name).join(', ') })}
+      <T
+        size={font.caption}
+        tone="text2"
+        style={{ flexShrink: 1 }}
+        accessibilityLabel={`${differsText(differing.length, say)}: ${differing.map((entry) => entry.name).join(', ')}`}
+      >
+        {differsText(differing.length, say)}
       </T>
-      {hosts.some((entry) => !entry.locked) ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={say('Use {0}’s value on every host', { 0: name })}
-          hitSlop={8}
-          onPress={() => linked.match(values, name)}
-        >
-          <T size={font.caption} tone="accent" weight="500">
-            {say('Match')}
-          </T>
-        </Pressable>
+      {differing.some((entry) => !entry.locked) ? (
+        <Button
+          kind="link"
+          size="sm"
+          title={say('Make all match')}
+          onPress={() => {
+            for (const entry of differing) if (!entry.locked) host.setOn(entry.id, values)
+          }}
+        />
       ) : null}
     </View>
   )
 }
 
-/** A page's groups of computer-side rows, each row with its change line and where a linked host differs. */
-function rowGroups(groups: RowGroup[], host: Host, linked: Linked, name: string, locked: boolean, language: Language) {
+/**
+ * A hybrid row's per-host overrides: each host holding its own value, with **Use shared value**, and **Override on a
+ * host**, which picks a host and then its value from the setting's short list of choices.
+ */
+function OverrideLines({ row, host, locked }: { row: SettingRow; host: Host; locked: boolean }) {
+  const say = useSay()
+  const [picking, setPicking] = useState<{ id: string; name: string } | null>(null)
+  const [choosingHost, setChoosingHost] = useState(false)
+  if (host.state.status !== 'ready' || settingScope(row.path) !== 'hybrid') return null
+  const spread = host.spread(row.path)
+  const schema = host.state.settings.find((setting) => setting.path === row.path)?.schema
+  const choices = overrideChoices(schema)
+  const others = host
+    .hosts()
+    .filter((entry) => entry.id !== host.computerId && entry.online && !entry.locked && entry.settings)
+  if (!spread.differing.length && (!others.length || !choices.length)) return null
+  return (
+    <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, marginTop: -space.xs, gap: space.xs }}>
+      {spread.differing.map((entry) => (
+        <View key={entry.id} style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.m }}>
+          <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
+            {say('Override on {0}: {1}', { 0: entry.name, 1: valueLabel(row, entry.value, say) })}
+          </T>
+          {!entry.locked && !locked ? (
+            <Button
+              kind="link"
+              size="sm"
+              title={say('Use shared value')}
+              accessibilityLabel={say('Use the shared value on {0}', { 0: entry.name })}
+              onPress={() => host.setOn(entry.id, [[row.path, spread.value]])}
+            />
+          ) : null}
+        </View>
+      ))}
+      {others.length && choices.length && !locked ? (
+        <View style={{ alignItems: 'flex-start' }}>
+          <Button kind="link" size="sm" title={say('Override on a host')} onPress={() => setChoosingHost(true)} />
+        </View>
+      ) : null}
+      <Sheet
+        open={choosingHost || !!picking}
+        onClose={() => {
+          setChoosingHost(false)
+          setPicking(null)
+        }}
+        title={picking ? say('Override on {0}', { 0: picking.name }) : say('Override on a host')}
+        onBack={picking ? () => setPicking(null) : undefined}
+      >
+        <SheetGroup>
+          {picking
+            ? choices.map((value) => (
+                <SheetOption
+                  key={String(value)}
+                  title={valueLabel(row, value, say)}
+                  selected={
+                    host
+                      .hosts()
+                      .find((entry) => entry.id === picking.id)
+                      ?.settings?.find((s) => s.path === row.path)?.value === value
+                  }
+                  onPress={() => {
+                    host.setOn(picking.id, [[row.path, value]])
+                    setPicking(null)
+                    setChoosingHost(false)
+                  }}
+                />
+              ))
+            : others.map((entry) => (
+                <SheetOption
+                  key={entry.id}
+                  title={entry.name}
+                  onPress={() => setPicking({ id: entry.id, name: entry.name })}
+                />
+              ))}
+        </SheetGroup>
+      </Sheet>
+    </View>
+  )
+}
+
+/**
+ * A page's groups of computer-side rows, each row with where it lives when that differs from its page, how its last
+ * change went across hosts, its change line, and where other hosts differ or override it.
+ */
+function rowGroups(
+  groups: RowGroup[],
+  section: SettingsSection,
+  host: Host,
+  name: string,
+  locked: boolean,
+  language: Language,
+) {
   if (host.state.status !== 'ready') return null
   const { marks } = host.state
   return groups.map((group) => (
@@ -714,8 +1081,11 @@ function rowGroups(groups: RowGroup[], host: Host, linked: Linked, name: string,
           <View key={row.path}>
             {index ? <Divider inset={space.l} /> : null}
             <HostRow row={row} host={host} disabled={locked} />
+            <ScopeLine row={row} section={section} name={name} />
+            <WriteLine row={row} host={host} />
             <ChangeLine mark={marks.find((entry) => entry.path === row.path)} computerId={host.computerId} />
-            <DifferentLine row={row} host={host} linked={linked} name={name} />
+            <DifferentLine row={row} host={host} />
+            <OverrideLines row={row} host={host} locked={locked} />
           </View>
         ))}
       </Card>
@@ -726,14 +1096,14 @@ function rowGroups(groups: RowGroup[], host: Host, linked: Linked, name: string,
 /** Rows few people change, under a fold that starts closed unless a search opened the page for one of them. */
 function AdvancedGroups({
   groups,
+  section,
   host,
-  linked,
   name,
   locked,
 }: {
   groups: RowGroup[]
+  section: SettingsSection
   host: Host
-  linked: Linked
   name: string
   locked: boolean
 }) {
@@ -763,7 +1133,7 @@ function AdvancedGroups({
         </T>
         <ChevronDown size={14} color={c.text2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
       </Pressable>
-      {open ? rowGroups(groups, host, linked, name, locked, language) : null}
+      {open ? rowGroups(groups, section, host, name, locked, language) : null}
     </>
   )
 }
@@ -786,14 +1156,13 @@ export function HostGroups({
 }) {
   const say = useSay()
   const { language } = useStore()
-  const linked = useLinkedSettings(host.computerId)
   if (host.state.status !== 'ready') return <HostNotice host={host} name={name} />
   const groups = visibleGroups(section, host.state.settings, host.read)
   if (!groups.length && withPanels) return null
   if (!groups.length)
     return (
       <T tone="text2" style={{ padding: space.xl, textAlign: 'center' }}>
-        {name ? say('{0} offers no settings here.', { 0: name }) : say('This host offers no settings here.')}
+        {name ? say('{0} offers no settings here.', { 0: name }) : say('This computer offers no settings here.')}
       </T>
     )
   const { main, advanced } = splitAdvanced(groups)
@@ -805,7 +1174,7 @@ export function HostGroups({
   const resetPage = () =>
     Alert.alert(
       say('Reset {0} to defaults?', { '0': translate(language, sectionLabel(section)) }),
-      say('Every setting on this page goes back to its default on {0}.', { '0': name ?? say('This host') }),
+      say('Every setting on this page goes back to its default at once. Undo puts them back for a few seconds.'),
       [
         { text: say('Cancel'), style: 'cancel' },
         { text: say('Reset'), style: 'destructive', onPress: () => host.setAll(reset) },
@@ -813,13 +1182,19 @@ export function HostGroups({
     )
   return (
     <>
-      {rowGroups(main, host, linked, name ?? say('This host'), locked, language)}
-      <AdvancedGroups groups={advanced} host={host} linked={linked} name={name ?? say('This host')} locked={locked} />
+      {rowGroups(main, section, host, name ?? say('This computer'), locked, language)}
+      <AdvancedGroups
+        groups={advanced}
+        section={section}
+        host={host}
+        name={name ?? say('This computer')}
+        locked={locked}
+      />
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m, alignItems: 'flex-start' }}>
         <Button
           kind="ghost"
           icon={RotateCcw}
-          title={say('Reset defaults')}
+          title={say('Reset this page')}
           disabled={locked || !reset.length}
           onPress={resetPage}
         />

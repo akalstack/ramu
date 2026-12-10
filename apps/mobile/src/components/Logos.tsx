@@ -45,30 +45,6 @@ export function providerMarkIcon(provider: AgentProvider): Icon {
   return Mark
 }
 
-/**
- * A mark as the desktop's agent stack draws it: an earlier agent greyed, and every mark but the leading one with a round
- * gap cut where the next mark overlaps it (centred just past its right edge), so marks stay apart without a ring.
- */
-export function stackedMarkXml(xml: string, { cut, grey }: { cut: boolean; grey: boolean }): string {
-  const open = /<svg\b[^>]*>/.exec(xml)
-  const close = xml.lastIndexOf('</svg>')
-  const box = open && /viewBox="([-\d.\s]+)"/.exec(open[0])?.[1]?.trim().split(/\s+/).map(Number)
-  if (!open || close < 0 || !box || box.length !== 4 || box.some((value) => !Number.isFinite(value))) return xml
-  const [x, y, width, height] = box as [number, number, number, number]
-  const unit = width / 12
-  const defs = [
-    grey ? '<filter id="ramu-grey"><feColorMatrix type="saturate" values="0"/></filter>' : '',
-    cut
-      ? `<mask id="ramu-cut" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${width}" height="${height}">` +
-        `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="#fff"/>` +
-        `<circle cx="${x + 13 * unit}" cy="${y + height / 2}" r="${7.25 * unit}" fill="#000"/></mask>`
-      : '',
-  ].join('')
-  const attributes = `${cut ? ' mask="url(#ramu-cut)"' : ''}${grey ? ' filter="url(#ramu-grey)"' : ''}`
-  const start = open.index + open[0].length
-  return `${xml.slice(0, start)}<defs>${defs}</defs><g${attributes}>${xml.slice(start, close)}</g>${xml.slice(close)}`
-}
-
 /** A forge, hosting platform or service's own mark in its own colors, beside its name. */
 export function BrandIcon({ brand, size = 14 }: { brand: BrandId | undefined; size?: number }) {
   const { scheme } = useTheme()

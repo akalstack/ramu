@@ -8,6 +8,7 @@ import {
   helperActive,
   helperCounts,
   helperElapsed,
+  helperGlyph,
   helperGroupStartsOpen,
   helperModelLabel,
   helperResult,
@@ -25,8 +26,9 @@ import type { Chat, TranscriptItem } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { formatDuration } from '../runtime/turns'
 import { ProviderIcon } from './Logos'
+import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
-import { Card, Divider, T, tap } from './ui'
+import { Button, Card, Divider, T, tap } from './ui'
 import { ActivityText, Collapse, Disclosure } from './Motion'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
@@ -36,7 +38,16 @@ export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentTyp
   const { language } = useStore()
   const { label, detail } = helperRole(task)
   return (
-    <View style={{ backgroundColor: c.fill, borderRadius: radius.s, paddingHorizontal: 6, paddingVertical: 1 }}>
+    <View
+      style={{
+        maxWidth: '100%',
+        flexShrink: 1,
+        backgroundColor: c.fill,
+        borderRadius: radius.s,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+      }}
+    >
       <T size={font.caption} tone="text2" numberOfLines={1}>
         {translate(language, label)}
         {detail ? ` · ${translate(language, detail)}` : ''}
@@ -82,11 +93,10 @@ export function HelperTime({ task, online }: { task: AgentTask; online: boolean 
 }
 
 /**
- * One helper as a compact row: its model's icon, its name and how it stands on the first line; the model and effort it
- * runs on when known, what it is doing or the first line of its report, and how long it has run, on one muted line
- * under the name. A sub-agent's role is left
- * to the group, which already says these are agents; only its type (Explore) or another kind of helper is named.
- * Tapping it opens the agent.
+ * One helper as a two-line row, laid out as the desktop's agents panel: its status glyph, its name and how long it has
+ * run on the first line; what it is doing or came back with, then what it runs on (its provider's mark, a type such as
+ * Explore, the model and effort), on the second. A sub-agent's role is left to the group, which already says these are
+ * agents. Tapping it opens the agent.
  */
 /** `threadProvider` is the thread's own agent: the logo for a helper recorded without a provider of its own. */
 function HelperRow({
@@ -105,20 +115,26 @@ function HelperRow({
   const { language } = useStore()
   const time = useHelperTime(helper, online)
   const { role, label, detail } = helperRole(helper)
-  const facts = [
+  const working = online && helperActive(helper)
+  const waiting = working && !!helper.waitingFor
+  const tag = [
     role === 'subagent' ? detail && translate(language, detail) : translate(language, label),
     helperModelLabel(helper, (text, values) => translate(language, text, values)),
-    helper.status === 'running'
-      ? reportPreview(helper.summary ?? '')
-      : helperResult(helper) || (helper.status === 'completed' ? say('Finished') : undefined),
-    time,
   ]
     .filter(Boolean)
     .join(' · ')
+  // While it works: what it is doing, unless it waits on someone; once ended, what it came back with, else how it ended.
+  const doing =
+    helper.status === 'running'
+      ? waiting
+        ? say(helperStatusLabel(helper))
+        : reportPreview(helper.summary ?? '') || (online ? '' : say(helperStatusLabel(helper)))
+      : helperResult(helper) || say(helper.status === 'completed' ? 'Finished' : helperStatusLabel(helper))
+  const lastKnown = !online && helper.status === 'running' ? `${say('Last known')} · ` : ''
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${helper.name}, ${say(helperStatusLabel(helper))}, ${facts}`}
+      accessibilityLabel={[helper.name, say(helperStatusLabel(helper)), doing, tag, time].filter(Boolean).join(', ')}
       onPress={() => {
         tap()
         onOpen()
@@ -126,29 +142,50 @@ function HelperRow({
       style={({ pressed }) => ({
         paddingHorizontal: space.m,
         paddingVertical: space.s,
-        minHeight: 44,
-        gap: 2,
+        minHeight: 52,
+        gap: 3,
         backgroundColor: pressed ? c.pressed : undefined,
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <ProviderIcon provider={helper.provider ?? threadProvider} size={16} />
+        <View style={{ width: 16, alignItems: 'center' }}>
+          <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={12} label={null} />
+        </View>
         <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
           {helper.name}
         </T>
-        {online && helperActive(helper) ? (
-          <ActivityText active size={font.caption}>
-            {say(helperStatusLabel(helper))}
-          </ActivityText>
-        ) : (
-          <T size={font.caption} tone={helper.status === 'failed' ? 'bad' : 'text2'}>
-            {say(helperStatusLabel(helper))}
+        {time ? (
+          <T size={font.caption} tone="text3" style={{ fontVariant: ['tabular-nums'] }}>
+            {time}
           </T>
-        )}
+        ) : null}
       </View>
-      <T size={font.caption} tone="text2" numberOfLines={1} style={{ paddingLeft: 24 }}>
-        {facts}
-      </T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: 16 + space.s }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {working && !waiting && doing ? (
+            <ActivityText active size={font.caption}>
+              {doing}
+            </ActivityText>
+          ) : (
+            <T
+              size={font.caption}
+              tone={helper.status === 'failed' ? 'bad' : waiting ? 'need' : 'text2'}
+              numberOfLines={1}
+            >
+              {lastKnown}
+              {doing}
+            </T>
+          )}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '45%', flexShrink: 0 }}>
+          <ProviderIcon provider={helper.provider ?? threadProvider} size={12} />
+          {tag ? (
+            <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {tag}
+            </T>
+          ) : null}
+        </View>
+      </View>
     </Pressable>
   )
 }
@@ -290,20 +327,17 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
           />
         </View>
         {helperActions(task, online).canStop && !viewOnly ? (
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            kind="ghost"
+            size="sm"
+            title={say('Stop')}
             accessibilityLabel={say('Stop {0}', { 0: task.name })}
-            hitSlop={8}
             onPress={() => {
               tap()
               stop(task)
             }}
-            style={{ paddingHorizontal: space.m, minHeight: 44, justifyContent: 'center' }}
-          >
-            <T size={font.caption} weight="600" tone="text2">
-              {say('Stop')}
-            </T>
-          </Pressable>
+            style={{ marginRight: space.s }}
+          />
         ) : null}
       </View>
     </View>

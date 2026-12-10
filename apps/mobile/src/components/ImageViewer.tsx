@@ -5,9 +5,11 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Reanimated, {
   cancelAnimation,
   Easing,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withDecay,
+  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
@@ -33,7 +35,8 @@ import {
   zoomAt,
   type GalleryImage,
 } from '../runtime/imageGallery'
-import { font, space } from '../theme'
+import { RELEASE_SPRING, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
+import { font, radius, space } from '../theme'
 import { copyImage, saveImage, shareImage } from './imageActions'
 import { failed } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
@@ -42,7 +45,8 @@ import { UndoToast } from './UndoToast'
 
 /** Eases to a stop without going past it. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
-const PAGE_TURN = { duration: 260, easing: Easing.out(Easing.cubic) }
+/** A page turn and a dismissal carry on at the speed the finger let go, and stop without passing their edge. */
+const PAGE_TURN = { ...SETTLE_SPRING, reduceMotion: ReduceMotion.System }
 
 const TOP_BAR = 52
 const BOTTOM_BAR = 64
@@ -359,10 +363,10 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
   const from = useSharedValue({ x: 0, y: 0 })
   return useMemo(() => {
     const { scale, x, y, pager, page, count, drag, frame } = view
-    const turnTo = (next: number) => {
+    const turnTo = (next: number, velocity = 0) => {
       'worklet'
       const target = -next * frame.value.width
-      pager.value = withTiming(target, PAGE_TURN, (finished) => {
+      pager.value = withSpring(target, { ...PAGE_TURN, velocity }, (finished) => {
         if (!finished || next === page.value) return
         // The page left is off screen by now, so its zoom goes back to fit unseen, as Photos does.
         page.value = next
@@ -475,8 +479,9 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
           const limit = panLimit(f.fitWidth, f.width, scale.value)
           const { offset, past } = splitPastEdge(wanted, limit)
           if ((past > 0 && first) || (past < 0 && last)) {
+            // Nothing further that way: the picture resists instead of stopping dead, and springs back on release.
             x.value = offset
-            pager.value = base
+            pager.value = base + rubberband(past, f.width)
           } else {
             x.value = offset
             pager.value = base + past
@@ -484,8 +489,11 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
           y.value = clamp(from.value.y + event.translationY, panLimit(f.fitHeight, f.height, scale.value))
         } else if (mode.value === PAGE) {
           const moved = from.value.x + event.translationX
-          pager.value = base + ((moved > 0 && first) || (moved < 0 && last) ? 0 : moved)
-        } else if (mode.value === CLOSE) drag.value = from.value.y + event.translationY
+          pager.value = base + ((moved > 0 && first) || (moved < 0 && last) ? rubberband(moved, f.width) : moved)
+        } else if (mode.value === CLOSE) {
+          const down = from.value.y + event.translationY
+          drag.value = down >= 0 ? down : rubberband(down, f.height)
+        }
       })
       .onEnd((event) => {
         const f = frame.value
@@ -493,7 +501,7 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
         if (mode.value === LOOK || mode.value === PAGE) {
           const swiped = pager.value - base
           if (Math.abs(swiped) > 0.5 || mode.value === PAGE) {
-            turnTo(pageAfterSwipe(page.value, count.value, swiped, event.velocityX, f.width))
+            turnTo(pageAfterSwipe(page.value, count.value, swiped, event.velocityX, f.width), event.velocityX)
             if (mode.value === PAGE) return
           }
           // Let go, the image glides on and stops at its edges.
@@ -505,9 +513,9 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
           glide(y, event.velocityY, panLimit(f.fitHeight, f.height, scale.value))
         } else if (mode.value === CLOSE) {
           if (dismisses(drag.value, event.velocityY, f.height)) {
-            drag.value = withTiming(f.height, { duration: 180 })
+            drag.value = withSpring(f.height, { ...PAGE_TURN, velocity: event.velocityY })
             scheduleOnRN(onDismiss)
-          } else drag.value = withTiming(0, SETTLE)
+          } else drag.value = withSpring(0, { ...RELEASE_SPRING, velocity: event.velocityY })
         }
       })
       .onFinalize(() => {
@@ -567,7 +575,7 @@ function StepButton({ icon: I, label, onPress }: { icon: LucideIcon; label: stri
       style={({ pressed }) => ({
         width: 44,
         height: 44,
-        borderRadius: 22,
+        borderRadius: radius.full,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: BAR_COLOR,

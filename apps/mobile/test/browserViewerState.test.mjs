@@ -112,8 +112,7 @@ test('the overflow menu lists only actions that work for this tab and browser', 
     'closeTab',
   ])
   assert.deepEqual(browserMenu({ hasTab: true, own: true, hostManaged: true, phonePage: true }), [
-    'keys',
-    'paste',
+    'forward',
     'hardReload',
     'display',
     'newTab',
@@ -142,4 +141,52 @@ test('zoom steps through the browser ladder and stops at its ends', async () => 
   assert.equal(zoomStep(3, 1), 3)
   assert.equal(zoomStep(0.5, -1), 0.5)
   assert.equal(zoomStep(1.3, 1), 1.5)
+})
+
+test('the address field shows the site, not the whole address, until it is edited', async () => {
+  const { addressLabel } = await import('../src/runtime/browserViewerState.ts')
+  assert.equal(addressLabel('https://www.linkedin.com/signup/cold-join?session_redirect=%2Ffeed'), 'linkedin.com')
+  assert.equal(addressLabel('http://localhost:5173/app'), 'localhost:5173')
+  assert.equal(addressLabel('about:blank'), '')
+  assert.equal(addressLabel(undefined), '')
+  assert.equal(addressLabel('data:text/html,hi'), 'data:text/html,hi')
+  assert.equal(addressLabel('not a url'), 'not a url')
+})
+
+test('a page laid out for the phone fills the width; a fixed-size page fits whole and centred', async () => {
+  const { frameLayout } = await import('../src/runtime/browserViewerState.ts')
+  // Fitted to the phone: full width from the top, even while the keyboard has shrunk the area.
+  assert.deepEqual(frameLayout({ width: 390, height: 300 }, { width: 780, height: 1200 }, true), {
+    width: 390,
+    height: 600,
+    top: 0,
+  })
+  // The desktop's own 1280×800 page on a tall area: whole width, centred instead of a strip above empty space.
+  assert.deepEqual(frameLayout({ width: 390, height: 600 }, { width: 1280, height: 800 }, false), {
+    width: 390,
+    height: 243.75,
+    top: 178,
+  })
+  // A tall page in a short area (keyboard up): scaled down to show it whole.
+  const short = frameLayout({ width: 390, height: 300 }, { width: 390, height: 600 }, false)
+  assert.equal(short.height, 300)
+  assert.equal(short.width, 195)
+  assert.equal(short.top, 0)
+  assert.equal(frameLayout({ width: 0, height: 600 }, { width: 4, height: 3 }, false), null)
+})
+
+test('the toggle alone says who is in control unless the page will not take taps', async () => {
+  const { quietControlState } = await import('../src/runtime/browserViewerState.ts')
+  assert.equal(quietControlState('yours'), true)
+  assert.equal(quietControlState('viewing'), true)
+  for (const state of ['agent', 'elsewhere', 'disconnected', 'offline', 'backgrounded', 'settling'])
+    assert.equal(quietControlState(state), false)
+})
+
+test('a browser failure shows the phone’s wording or a short message with one next step', async () => {
+  const { viewerProblem } = await import('../src/runtime/browserViewerState.ts')
+  assert.deepEqual(viewerProblem('Wait before requesting another browser frame.'), { text: 'Refreshing…', next: null })
+  assert.equal(viewerProblem('That browser tab is closed.').next, 'reopen')
+  assert.equal(viewerProblem('The browser viewer disconnected.').next, 'reconnect')
+  assert.doesNotMatch(viewerProblem('TypeError: x is undefined').text, /TypeError/)
 })

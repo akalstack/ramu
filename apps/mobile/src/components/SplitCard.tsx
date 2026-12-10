@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Linking, TextInput, View } from 'react-native'
+import { Linking, View } from 'react-native'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { CircleAlert, CircleCheck, GitPullRequest } from '../icons'
@@ -9,7 +9,7 @@ import { showError } from '../runtime/toast'
 import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
-import { Button, Card, Sheet, T } from './ui'
+import { Button, Card, Sheet, T, TextField } from './ui'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
@@ -311,18 +311,10 @@ function EditSheet({
   onSave: (action: WorkSplitAction) => void
 }) {
   const say = useSay()
-  const { c } = useTheme()
   const store = useStore()
   const [job, setJob] = useState('')
   useEffect(() => setJob(part?.job ?? ''), [part])
   const projects = store.projects.filter((project) => project.computerId === computerId)
-  const input = {
-    color: c.text,
-    backgroundColor: c.raised2,
-    borderRadius: radius.m,
-    padding: space.m,
-    fontSize: font.body,
-  }
   return (
     <Sheet open={!!part} onClose={onClose} title={say('Edit')}>
       {part ? (
@@ -341,21 +333,14 @@ function EditSheet({
             ))}
           </SheetGroup>
           <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-            <TextInput
-              value={job}
-              accessibilityLabel={say('Job')}
-              placeholder={say('Job')}
-              placeholderTextColor={c.text3}
-              onChangeText={setJob}
-              style={input}
-            />
+            <TextField value={job} accessibilityLabel={say('Job')} placeholder={say('Job')} onChangeText={setJob} />
             <Button
               title={say('Save')}
               disabled={busy || !job.trim() || job.trim() === part.job}
               onPress={() => onSave({ kind: 'edit', partId: part.id, job: job.trim() })}
             />
             <Button
-              kind="danger"
+              kind="destructive"
               title={say('Remove')}
               disabled={busy}
               onPress={() => onSave({ kind: 'remove', partId: part.id })}

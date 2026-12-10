@@ -1,14 +1,16 @@
 import { copyText, failed } from '../runtime/feedback'
 import { shownDone } from '@ramu/shared/chat/threadDone'
+import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
+import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { runsBy } from '../runtime/groupRuns'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, TextInput, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import {
   Archive,
   ArchiveRestore,
@@ -32,11 +34,13 @@ import {
   ChevronsUp,
   CircleSlash,
   Image,
+  MessageSquareOff,
+  MessageSquareShare,
 } from '../icons'
 import { useRouter } from 'expo-router'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { MobileProject } from '../runtime/types'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space } from '../theme'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { showToast } from '../runtime/toast'
@@ -45,12 +49,14 @@ import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
-import { Button, Sheet, T, type Icon } from './ui'
+import { Button, Sheet, T, TextField, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { ProjectFinishLine } from './ProjectFinishLine'
 import { ProjectIconSheet } from './ProjectIconSheet'
 import { useBulkThreadActions } from './BulkThreadActions'
+import { clearChatItems } from './clearChatAction'
+import { FollowThreadSheet } from './FollowThreadSheet'
 
 /**
  * Whether the thread's host is away, saying so when it is. A change to a thread is made on its host, so a tap on
@@ -284,7 +290,6 @@ export function ChatActionsSheet({
   /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
   onGone?: () => void
 }) {
-  const { c } = useTheme()
   const store = useStore()
   const latestStore = useRef(store)
   latestStore.current = store
@@ -329,6 +334,8 @@ export function ChatActionsSheet({
     return runChatAction(() => latestStore.current, chat.id, patch, call, `${chat.id}:${kind}`)
   }
   const confirmDelete = () => commands.confirmDelete(onGone, onClose)
+  const [following, setFollowing] = useState(false)
+  const reportsTo = reportsBackTo(chat)
   const items: {
     icon: Icon
     label: string
@@ -387,6 +394,30 @@ export function ChatActionsSheet({
               ]),
         ]
       : []),
+    // A thread another thread here started or follows reports there until the person takes it over as their own.
+    ...(reportsTo.length
+      ? [
+          {
+            icon: MessageSquareOff,
+            label: say('Stop reporting back'),
+            group: 'reports',
+            heading: say('Reports to {0}', {
+              0: reportsTo.map((entry) => entry.title ?? say('another thread')).join(', '),
+            }),
+            onPress: () => void run(() => store.invoke(chat.computerId, 'threads.stopReporting', chat.taskId)),
+          },
+        ]
+      : []),
+    {
+      icon: MessageSquareShare,
+      label: say('Follow in chat…'),
+      group: 'reports',
+      onPress: () => {
+        if (hostAway(latestStore.current, chat) || !writable()) return
+        onClose()
+        setTimeout(() => setFollowing(true), 300)
+      },
+    },
     {
       icon: pinned ? PinOff : Pin,
       label: say(pinned ? 'Unpin' : 'Pin to top'),
@@ -399,10 +430,11 @@ export function ChatActionsSheet({
     },
     {
       icon: Copy,
-      label: say('Copy thread ID'),
+      label: say('Copy thread'),
       onPress: () => {
         onClose()
-        void copyText(chat.taskId)
+        // Pasted into a message box it is the thread's chip; anywhere else it reads as a Markdown link.
+        void copyText(threadChipSource(chat.title, chat.taskId))
       },
     },
     {
@@ -457,6 +489,12 @@ export function ChatActionsSheet({
           },
         ]
       : []),
+    ...clearChatItems(
+      chat,
+      () => latestStore.current,
+      () => !hostAway(latestStore.current, chat) && writable(),
+      onClose,
+    ),
     // The owner's direct-message thread with a chat app stays while the app is linked; /clear in it starts it over.
     ...(kept
       ? []
@@ -491,45 +529,20 @@ export function ChatActionsSheet({
     .filter(Boolean)
     .join(' · ')
   return (
-    <Sheet open={open} onClose={onClose} title={renaming ? say('Rename thread') : chat.title}>
-      {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
-      {renaming ? (
-        <View style={{ padding: space.l, gap: space.m }}>
-          <TextInput
-            autoFocus
-            editable={!viewOnly}
-            value={title}
-            onChangeText={setTitle}
-            placeholder={say('Thread title')}
-            placeholderTextColor={c.text3}
-            returnKeyType="done"
-            onSubmitEditing={() =>
-              title.trim() &&
-              void change(
-                { title: title.trim() },
-                () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
-                'rename',
-              )
-            }
-            style={{
-              color: c.text,
-              fontSize: font.body,
-              padding: space.m,
-              borderRadius: radius.m,
-              backgroundColor: c.raised2,
-            }}
-          />
-          {titleSourceNote(chat.titleSource) ? (
-            <T size={font.caption} tone="text2">
-              {say(titleSourceNote(chat.titleSource)!)}
-            </T>
-          ) : null}
-          <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
-            <Button kind="ghost" title={say('Cancel')} onPress={() => setRenaming(false)} />
-            <Button
-              title={say('Save')}
-              disabled={viewOnly || !title.trim() || title.trim() === chat.title}
-              onPress={() =>
+    <>
+      <Sheet open={open} onClose={onClose} title={renaming ? say('Rename thread') : chat.title}>
+        {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+        {renaming ? (
+          <View style={{ padding: space.l, gap: space.m }}>
+            <TextField
+              autoFocus
+              editable={!viewOnly}
+              value={title}
+              onChangeText={setTitle}
+              placeholder={say('Thread title')}
+              returnKeyType="done"
+              onSubmitEditing={() =>
+                title.trim() &&
                 void change(
                   { title: title.trim() },
                   () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
@@ -537,35 +550,55 @@ export function ChatActionsSheet({
                 )
               }
             />
+            {titleSourceNote(chat.titleSource) ? (
+              <T size={font.caption} tone="text2">
+                {say(titleSourceNote(chat.titleSource)!)}
+              </T>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
+              <Button kind="ghost" title={say('Cancel')} onPress={() => setRenaming(false)} />
+              <Button
+                title={say('Save')}
+                disabled={viewOnly || !title.trim() || title.trim() === chat.title}
+                onPress={() =>
+                  void change(
+                    { title: title.trim() },
+                    () => store.invoke(chat.computerId, 'tasks.rename', chat.taskId, title.trim()),
+                    'rename',
+                  )
+                }
+              />
+            </View>
           </View>
-        </View>
-      ) : (
-        <>
-          {/* What the desktop's hover card says: where the thread stands, what lets it go on, and who started it. */}
-          {about ? (
-            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
-              {about}
-            </T>
-          ) : null}
-          {runsBy(visible, (item) => item.group ?? 'thread').map((run) => (
-            <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
-              {run.map((item) => (
-                <SheetOption
-                  key={item.label}
-                  icon={item.icon}
-                  title={item.label}
-                  danger={item.danger}
-                  disabled={
-                    !item.onPress || (item.icon === Sparkles && (naming || chat.titleGenerationState === 'pending'))
-                  }
-                  onPress={item.onPress}
-                />
-              ))}
-            </SheetGroup>
-          ))}
-        </>
-      )}
-    </Sheet>
+        ) : (
+          <>
+            {/* What the desktop's hover card says: where the thread stands, what lets it go on, and who started it. */}
+            {about ? (
+              <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
+                {about}
+              </T>
+            ) : null}
+            {runsBy(visible, (item) => item.group ?? 'thread').map((run) => (
+              <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
+                {run.map((item) => (
+                  <SheetOption
+                    key={item.label}
+                    icon={item.icon}
+                    title={item.label}
+                    danger={item.danger}
+                    disabled={
+                      !item.onPress || (item.icon === Sparkles && (naming || chat.titleGenerationState === 'pending'))
+                    }
+                    onPress={item.onPress}
+                  />
+                ))}
+              </SheetGroup>
+            ))}
+          </>
+        )}
+      </Sheet>
+      <FollowThreadSheet chat={chat} open={following} onClose={() => setFollowing(false)} />
+    </>
   )
 }
 
@@ -579,7 +612,6 @@ export function ProjectActionsSheet({
   open: boolean
   onClose: () => void
 }) {
-  const { c } = useTheme()
   const store = useStore()
   const scope = `${project.computerId}:${project.id}`
   const latest = useRef({ store, scope })
@@ -850,24 +882,16 @@ export function ProjectActionsSheet({
       {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
         <View style={{ padding: space.l, gap: space.m }}>
-          <TextInput
+          <TextField
             autoFocus
             editable={!viewOnly}
             value={name}
             onChangeText={setName}
             placeholder={say('Project name')}
-            placeholderTextColor={c.text3}
             returnKeyType="done"
             onSubmitEditing={() =>
               name.trim() && void run(() => store.invoke(project.computerId, 'projects.rename', raw, name.trim()))
             }
-            style={{
-              color: c.text,
-              fontSize: font.body,
-              padding: space.m,
-              borderRadius: radius.m,
-              backgroundColor: c.raised2,
-            }}
           />
           <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
             <Button kind="ghost" title={say('Cancel')} onPress={() => setRenaming(false)} />

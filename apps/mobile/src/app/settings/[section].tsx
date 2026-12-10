@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { openLink } from '../../runtime/feedback'
-import { ConnectorSettings } from '../../components/ConnectorSettings'
 import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
@@ -9,7 +8,7 @@ import { HostNames } from '../../components/HostNames'
 import { HostUpdates } from '../../components/HostUpdates'
 import { PairedDevices } from '../../components/PairedDevices'
 import { AccountHostList, useAccountHosts } from '../../components/AccountHostList'
-import { showToast } from '../../runtime/toast'
+import { showError, showToast } from '../../runtime/toast'
 import { DeviceIcon } from '../../components/DeviceIcon'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
 import { newerVersion } from '@ramu/shared/version'
@@ -19,11 +18,14 @@ import Constants from 'expo-constants'
 import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
 import { font, space, useTheme, type Appearance, type TextSize } from '../../theme'
 import { counts, useStore, type Language } from '../../runtime/store'
-import { sectionById, type SettingsSection } from '../../runtime/settingsModel'
+import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { translate } from '@ramu/shared/i18n'
+import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
-import { OPEN_ON_KEY, openOnOf, type OpenOn } from '../../runtime/openOn'
+import { OPEN_ON_KEY, openOnOf } from '../../runtime/openOn'
+import { TOOL_CALLS_KEY } from '../../runtime/toolCallRows'
+import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import { ago, useT, useSay } from '../../i18n'
@@ -33,41 +35,56 @@ import { Screen, useScrolledUnderBar } from '../../components/Screen'
 import { SettingScroll } from '../../components/SettingHighlight'
 import { PlanUsageReading, PlanUsageSummary } from '../../components/PlanUsage'
 import { useUsageReveal } from '../../runtime/usageReveal'
-import { Card, ConnectionDot, Divider, Row, SectionLabel, Segmented, T } from '../../components/ui'
+import { Card, ConnectionDot, Divider, Row, SectionLabel, T } from '../../components/ui'
 import { SettingsHeader } from '../../components/SettingsChrome'
 import { RulesSettings } from '../../components/RulesSettings'
-import { AgentSetupSettings, MemoryList } from '../../components/AgentSetupSettings'
+import { MemoryList } from '../../components/AgentSetupSettings'
 import { VoiceSettings } from '../../components/VoiceSettings'
 import { ProviderCompatibility } from '../../components/ProviderCompatibility'
 import { HostingStatus } from '../../components/HostingStatus'
+import { ForgeAccounts } from '../../components/ForgeAccounts'
+import { EnvironmentSettings } from '../../components/EnvironmentSettings'
+import { ModelSetSettings } from '../../components/ModelSetSettings'
 import { ComputerUseSettings, TestDeviceSettings } from '../../components/ComputerUseSettings'
 import { ThemeLibrary } from '../../components/ThemeLibrary'
-import { Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
+import { ChoiceRow, Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
 import { PermissionNeeded } from '../../components/DevicePermissions'
 import { SavedApprovals } from '../../components/SavedApprovals'
 import { UsageSharingRows } from '../../components/UsageSharing'
-import { ManagedSkills } from '../../components/ManagedSkills'
 import { BrowserDefaultProfile } from '../../components/BrowserDefaultProfile'
 import { ScopeControl } from '../../components/ScopeControl'
 import { PhonePermissions } from '../../components/DevicePermissions'
 
+/** This phone's look and feel, one row per setting: each choice opens its own sheet and applies at once. */
 function AppearancePage() {
   const say = useSay()
   const { appearance, setAppearance, textSize, setTextSize } = useTheme()
-  const { drafts, setDraft } = useStore()
+  const { drafts, setDraft, language, setLanguage } = useStore()
   const t = useT()
   return (
     <>
-      <SectionLabel>{say('Theme')}</SectionLabel>
+      <SectionLabel>{say('Display')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        <Segmented<Appearance>
-          style={{ margin: space.m }}
+        <ChoiceRow
+          title={say('Theme')}
           value={appearance}
-          onChange={setAppearance}
+          onChange={(value) => setAppearance(value as Appearance)}
           options={[
-            { key: 'system', label: say('System') },
-            { key: 'light', label: say('Light') },
-            { key: 'dark', label: say('Dark') },
+            { value: 'system', label: say('System') },
+            { value: 'light', label: say('Light') },
+            { value: 'dark', label: say('Dark') },
+          ]}
+        />
+        <Divider inset={space.l} />
+        <ChoiceRow
+          title={t.textSizeLabel}
+          help={t.textSizeHint}
+          value={textSize}
+          onChange={(value) => setTextSize(value as TextSize)}
+          options={[
+            { value: 'default', label: t.textSizeDefault },
+            { value: 'large', label: t.textSizeLarge },
+            { value: 'larger', label: t.textSizeLarger },
           ]}
         />
       </Card>
@@ -77,45 +94,47 @@ function AppearancePage() {
         inheritedLabel={say('System')}
         onUseInherited={() => setAppearance('system')}
       />
-      <ThemeLibrary />
-      <SectionLabel>{t.textSizeLabel}</SectionLabel>
-      <Card style={{ marginHorizontal: space.l }}>
-        <Segmented<TextSize>
-          style={{ margin: space.m }}
-          value={textSize}
-          onChange={setTextSize}
-          options={[
-            { key: 'default', label: t.textSizeDefault },
-            { key: 'large', label: t.textSizeLarge },
-            { key: 'larger', label: t.textSizeLarger },
-          ]}
-        />
-      </Card>
-      <Hint>{t.textSizeHint}</Hint>
       <ScopeControl
         field="textSize"
         overridden={textSize !== 'default'}
         inheritedLabel={t.textSizeDefault}
         onUseInherited={() => setTextSize('default')}
       />
-      <SectionLabel>{say('Open Ramu on')}</SectionLabel>
+      <ThemeLibrary />
+      <SectionLabel>{say('General')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        <Segmented<OpenOn>
-          style={{ margin: space.m }}
+        <ChoiceRow
+          title={say('Open Ramu on')}
+          help={say('Choose what Ramu shows when it starts. Saved on this device only.')}
           value={openOnOf(drafts[OPEN_ON_KEY])}
-          onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? value : '')}
+          onChange={(value) => setDraft(OPEN_ON_KEY, value === 'last' ? 'last' : '')}
           options={[
-            { key: 'last', label: say('Where you left off') },
-            { key: 'threads', label: say('Threads') },
+            { value: 'last', label: say('Where you left off') },
+            { value: 'threads', label: say('Threads') },
           ]}
         />
-      </Card>
-      <Hint>{say('Choose what Ramu shows when it starts. Saved on this device only.')}</Hint>
-      <SectionLabel>{say('Language')}</SectionLabel>
-      <LanguageChoice />
-      <Hint>{say('Only changes this phone. Each computer keeps its own language.')}</Hint>
-      <SectionLabel>{say('Feedback')}</SectionLabel>
-      <Card style={{ marginHorizontal: space.l }}>
+        <Divider inset={space.l} />
+        <ToggleRow
+          title={say('Show tool calls')}
+          help={say(
+            'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
+          )}
+          value={toolCallDisplayOf(drafts[TOOL_CALLS_KEY]) === 'shown'}
+          onChange={(on) => setDraft(TOOL_CALLS_KEY, on ? '' : TOOL_CALLS_HIDDEN)}
+        />
+        <Divider inset={space.l} />
+        <ChoiceRow
+          title={say('Language')}
+          help={say('Only changes this phone. Each computer keeps its own language.')}
+          value={language}
+          onChange={(value) => setLanguage(value as Language)}
+          // Each language by its own name.
+          options={[
+            { value: 'en', label: 'English' },
+            { value: 'id', label: 'Bahasa Indonesia' },
+          ]}
+        />
+        <Divider inset={space.l} />
         <ToggleRow
           title={say('Haptic feedback')}
           help={say('A light tap when you switch tabs, pick an option or copy text.')}
@@ -128,24 +147,6 @@ function AppearancePage() {
   )
 }
 
-/** English or Indonesian, each by its own name. */
-function LanguageChoice() {
-  const { language, setLanguage } = useStore()
-  return (
-    <Card style={{ marginHorizontal: space.l }}>
-      <Segmented<Language>
-        style={{ margin: space.m }}
-        value={language}
-        onChange={setLanguage}
-        options={[
-          { key: 'en', label: 'English' },
-          { key: 'id', label: 'Bahasa Indonesia' },
-        ]}
-      />
-    </Card>
-  )
-}
-
 /**
  * How a message sent while the agent works behaves: for all devices (the computer's own setting), all your phones
  * (kept on the computer), or this phone alone.
@@ -153,6 +154,9 @@ function LanguageChoice() {
 function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSettings>; locked: boolean }) {
   const { appPreferences } = useStore()
   const t = useT()
+  const say = useSay()
+  // The shared catalog's words, as the desktop's row has them.
+  const busyEntry = catalogEntryFor('busyMessageAction')
   const computerId = host.computerId
   const ready = host.state.status === 'ready'
   const allBlocked = locked ? ('permission' as const) : ready ? undefined : ('offline' as const)
@@ -175,13 +179,13 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
       <SectionLabel>{t.yourPreferences}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <ScopedChoiceRow<BusyMode>
-          title="Messages while working"
-          help={t.busyHint}
+          title={busyEntry?.title ?? 'Messages while working'}
+          help={busyEntry?.help ? say(busyEntry.help) : t.busyHint}
           control={busy}
-          options={[
-            { key: 'steer', label: t.steer },
-            { key: 'queue', label: t.queue },
-          ]}
+          options={(['steer', 'queue'] as const).map((key) => {
+            const label = busyEntry?.options?.find((option) => option.value === key)?.label
+            return { key, label: label ? say(label) : key === 'steer' ? t.steer : t.queue }
+          })}
         />
       </Card>
     </>
@@ -212,7 +216,9 @@ function Notifications({
           help={say('Get alerts from your paired hosts when a task needs your attention.')}
           value={pushOn}
           onChange={(on) => {
-            void (on ? enablePush() : disablePush()).catch((e) => Alert.alert(say('Notifications'), e.message))
+            void (on ? enablePush() : disablePush()).catch((error) =>
+              showError(error instanceof Error ? error.message : String(error)),
+            )
           }}
         />
         {Platform.OS === 'ios' ? (
@@ -484,48 +490,47 @@ function Usage({ computer }: { computer: string }) {
 /** What the desktop edits that the phone leaves to it, so a missing row is explained rather than puzzling. */
 const desktopOnly: Partial<Record<SettingsSection, string>> = {
   browser: 'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.',
-  providers: 'Executable paths and API keys are set in Ramu on the host.',
-  models: 'Model sets and the fallback order are edited in Ramu on the host.',
+  account: 'Executable paths are set in Ramu on the host.',
   memory: 'Installing and editing skills, and their model choices, are managed in Ramu on the host.',
-  git: 'Access tokens are added in Ramu on the host.',
+  'chat-apps': 'Link Telegram, Discord, Slack or WhatsApp in Settings on the host.',
 }
 
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
 const SECTION_PANELS = new Set<string>([
   'account',
-  'providers',
   'threads',
   'git',
   'agent-setup',
-  'connectors',
-  'skills',
   'identities',
   'models',
   'memory',
   'browser',
+  'workflows',
 ])
 
 export default function SettingsSectionPage() {
   const edge = useScrolledUnderBar()
   const { section: param, target, from } = useLocalSearchParams<{ section: string; target?: string; from?: string }>()
   const router = useRouter()
-  const section = sectionById(String(param))
+  // Links name the desktop's section ids; one the phone keeps elsewhere or under another page goes there instead.
+  const route = settingsRouteFor(param ? String(param) : null, target ? String(target) : undefined)
+  const section = route.kind === 'section' ? sectionById(route.section) : undefined
   const { computers, selected, language, mayUse } = useStore()
   const host = useHostSettings(selected)
   // Without the host's Change settings permission the rows read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
+  const { c } = useTheme()
   const name = computers.find((computer) => computer.id === selected)?.name
-  // Usage and limits is its own screen, shared with plan usage.
-  if (param === 'usage') return <Redirect href="/usage" />
-  if (!section) return null
+  if (!section || section.id !== param)
+    return <Redirect href={settingsHref(param, target ? String(target) : undefined)} />
   const id = section.id
   const note = desktopOnly[id]
   return (
     <Screen bg="window">
       <SettingsHeader
-        host={section.scope === 'host'}
         align="center"
         title={translate(language, section.label)}
+        scope={id}
         scrollEdge
         scrolled={edge.scrolled}
       />
@@ -550,18 +555,19 @@ export default function SettingsSectionPage() {
             onConnected={from === 'onboarding' ? () => router.canGoBack() && router.back() : undefined}
           />
         ) : null}
-        {id === 'providers' ? (
+        {id === 'account' ? (
           <ProviderCompatibility key={`ProviderCompatibility:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {id === 'providers' ? <Usage computer={selected} /> : null}
+        {id === 'account' ? <Usage computer={selected} /> : null}
         {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}
+        {id === 'git' ? <ForgeAccounts key={`ForgeAccounts:${selected}`} hostId={selected} locked={locked} /> : null}
         {id === 'agent-setup' ? <RulesSettings key={`RulesSettings:${selected}`} hostId={selected} /> : null}
-        {id === 'skills' ? <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} /> : null}
-        {id === 'connectors' ? <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} /> : null}
-        {id === 'connectors' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
+        {id === 'agent-setup' ? (
+          <EnvironmentSettings key={`EnvironmentSettings:${selected}`} hostId={selected} locked={locked} />
+        ) : null}
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
@@ -569,7 +575,22 @@ export default function SettingsSectionPage() {
         {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}
-        {id === 'memory' ? <MemoryList key={`MemoryList:${selected}`} hostId={selected} /> : null}
+        {id === 'models' ? <ModelSetSettings key={`ModelSetSettings:${selected}`} host={host} locked={locked} /> : null}
+        {id === 'memory' ? (
+          <>
+            {/* Searching, editing and history live on their own screen; this page keeps the quick review list. */}
+            <Card>
+              <Row
+                accessibilityLabel={translate(language, 'Manage memories')}
+                onPress={() => router.push({ pathname: '/memory', params: { host: selected } })}
+              >
+                <T style={{ flex: 1 }}>{translate(language, 'Manage memories')}</T>
+                <ChevronRight size={16} color={c.text2} />
+              </Row>
+            </Card>
+            <MemoryList key={`MemoryList:${selected}`} hostId={selected} />
+          </>
+        ) : null}
         {id === 'browser' ? (
           <BrowserDefaultProfile key={`BrowserDefaultProfile:${selected}`} host={host} locked={locked} />
         ) : null}

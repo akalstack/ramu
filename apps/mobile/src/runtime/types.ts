@@ -38,7 +38,10 @@ export interface Computer {
    * internet); `manual` keeps the one the person chose, falling back only when it stops answering.
    */
   routeMode?: 'auto' | 'manual'
-  /** The person allowed this host's unencrypted local network, so the phone may leave an encrypted route for it. */
+  /**
+   * The phone's token was issued over plain http beyond the phone and a VPN, so it may travel that way again
+   * (`plainAllowed`). Set at pairing, and when an older save loads (`savedHost`).
+   */
   plainLan?: boolean
 }
 
@@ -79,6 +82,8 @@ export interface TranscriptTool {
   status: ToolStatus
   /** A short text of what the call returned; a failure's keeps its end. */
   detail?: string
+  /** Its input and output were cleared this many days on; only the summary stays. */
+  cleared?: number
   /** What the call was given, as text to read. */
   input?: string
   /**
@@ -164,7 +169,6 @@ export type TranscriptItem = (
   /** A delivery through the repository's line: every step so far, shown as one card where it started. */
   | { kind: 'delivery'; id: string; entries: import('@ramu/shared/ship').DeliveryEntry[] }
   | { kind: 'review-draft'; id: string; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
-  | { kind: 'test-device-wait'; id: string; platform: import('@ramu/shared/testDevices').TestPlatform }
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
   | { kind: 'settings-change'; id: string; cardId: string }
@@ -174,6 +178,8 @@ export type TranscriptItem = (
   | { kind: 'continued'; id: string; event: import('@ramu/shared/continuation').ContinuedEvent }
   /** Another thread edited the same file in this checkout during the turn. */
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
+  /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
+  | { kind: 'turn-diff'; id: string; diff: string }
   | { kind: 'text'; id: string; text: string }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
@@ -303,7 +309,6 @@ export type TranscriptItem = (
       /** The agent picked the work up again by itself after this result and carried this turn on (`resumedTurns`). */
       continues?: true
     }
-  /** Live "Working for 12s" rule above the steps of the running turn. */
   /** A status line between turns, as on the desktop: settings changed, continued after restart, context compacted. */
   | {
       kind: 'note'
@@ -337,13 +342,16 @@ export type TranscriptItem = (
       /** `id`: the command the provider ran, whose output the host can still have. */
       command?: { text: string; state: 'finished' | 'failed' | 'stop'; id?: string }
     }
-  /** A finished turn's routine steps folded under "Worked for 12m 48s". */
+  /** A finished turn's routine steps folded under a row naming what it came to, "Changed 4 files · 12m 48s". */
   | {
       kind: 'summary'
       id: string
       label: string
-      /** The thread is still at work under this turn, so the row counts up from `since` instead of showing `label`. */
-      running?: { since: number; text: 'Working for {0}' | 'Continuing for {0}' }
+      /**
+       * The thread is still at work under this turn, so the row counts up from `since` instead of showing `label`.
+       * `text` is translated already, except its `{0}`, which takes the time.
+       */
+      running?: { since: number; text: string }
       items: TranscriptItem[]
     }
 ) & { at?: number; requestSource?: { sessionId: string; agentId: string; name: string; requestId?: string } }

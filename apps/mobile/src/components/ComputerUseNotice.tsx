@@ -7,7 +7,7 @@ import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { useComputerUse } from '../runtime/computerUse'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { font, radius, space, useTheme } from '../theme'
+import { font, radius, slopFor, space, useTheme } from '../theme'
 import { T } from './ui'
 import { ActivityPill } from './ActivityPill'
 
@@ -51,18 +51,15 @@ function ScreenNotice({
   const active = online && session.controller.kind === 'agent' && !session.paused
   const words = screenWords(session.runtime.id)
   const device = isTestDevice(session.runtime.id)
-  // A test device is named by its model alone; its icon says the rest, and the name keeps its room.
-  const label = device
-    ? active
-      ? say('Using {0}', { 0: session.target.name })
-      : session.target.name
-    : `${active ? say('Using computer') : say('Computer')} · ${session.target.name}`
+  // Named as the desktop's chip names it; the screen's own name is in its spoken label and the screen it opens.
+  const label = say(words.name)
   return (
     <ActivityPill
       icon={device ? Smartphone : Monitor}
       label={label}
       accessibilityLabel={`${say(words.open)}, ${session.target.name}`}
-      tone={!online ? 'off' : active ? 'attention' : 'quiet'}
+      state={active ? 'live' : undefined}
+      tone={!online ? 'off' : 'quiet'}
       emphasis={active}
       onPress={onOpen}
       trailing={
@@ -82,7 +79,7 @@ function ScreenNotice({
               )
               .finally(() => setBusy(false))
           }}
-          hitSlop={8}
+          hitSlop={slopFor(26)}
           style={{
             width: 26,
             height: 26,

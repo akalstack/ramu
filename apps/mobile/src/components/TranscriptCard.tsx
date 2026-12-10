@@ -69,7 +69,12 @@ export function CardHeader({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, flexShrink: 0, marginTop: 2 }}>
             {trailing}
             {at !== undefined ? (
-              <T size={font.caption} tone="text2" accessibilityLabel={new Date(at).toLocaleString()}>
+              <T
+                size={font.caption}
+                tone="text2"
+                accessibilityLabel={new Date(at).toLocaleString()}
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
                 {ago(at)}
               </T>
             ) : null}

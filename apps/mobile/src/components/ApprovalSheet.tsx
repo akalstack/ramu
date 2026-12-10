@@ -122,7 +122,7 @@ export function ApprovalSheet({
                   accessibilityLabel={`${say('Allow once')}. ${say('Applies to this request only.')}`}
                   decision="allow"
                   onPress={() => decide('allow')}
-                  style={{ minHeight: 50 }}
+                  size="lg"
                 />
                 {/* Buttons size to their words, so the longer Indonesian labels wrap inside rather than clip. */}
                 <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -132,15 +132,17 @@ export function ApprovalSheet({
                       title={say('Always in this thread')}
                       decision="allow"
                       onPress={() => decide('allow', 'thread')}
-                      style={{ flex: 1, minHeight: 48 }}
+                      size="lg"
+                      style={{ flex: 1 }}
                     />
                   ) : null}
                   <Button
-                    kind="danger"
+                    kind="destructive"
                     title={say('Deny')}
                     decision="deny"
                     onPress={() => decide('deny')}
-                    style={{ flex: 1, minHeight: 48 }}
+                    size="lg"
+                    style={{ flex: 1 }}
                   />
                 </View>
               </View>

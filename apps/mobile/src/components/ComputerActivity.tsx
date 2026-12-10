@@ -3,15 +3,22 @@ import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Image, PanResponder, ScrollView, View, type GestureResponderEvent } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
+import { useRouter } from 'expo-router'
 import {
+  ChevronLeft,
   ClipboardPaste,
   Ellipsis,
+  Hand,
+  House,
   Keyboard as KeyboardIcon,
+  Layers,
+  Lock,
   Minimize2,
   Monitor as MonitorIcon,
   Smartphone,
   Power,
   Command,
+  X,
 } from '../icons'
 import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/computerGestures'
 import { translate } from '@ramu/shared/i18n'
@@ -22,14 +29,18 @@ import {
   computerShortcuts,
   needsHandoff,
   sendComputerInput,
+  testDeviceShortcuts,
+  TEST_DEVICE_NAVIGATION,
 } from '@ramu/shared/computerControl'
+import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
+import { controlToggle, screenStepAction, showsControlLine } from '../runtime/screenViewer'
+import { ScreenProblem } from './ScreenProblem'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { Button, Sheet, T, tap } from './ui'
 import {
   ControlPill,
-  ControlStrip,
   RemoteKeyboard,
   type RemoteKeyboardHandle,
   ViewerBanner,
@@ -64,6 +75,9 @@ const SCROLL_EVERY_MS = 90
 const TAP_SLOP = 10
 /** A touch held this long right-clicks. */
 const HOLD_MS = 500
+/** The toolbar's and the device keys' controls: a size down from the full pills so one row holds them, still 44pt. */
+const TOOLBAR_PILL = 44
+const DEVICE_KEY_ICONS = { back: ChevronLeft, home: House, appSwitcher: Layers, lock: Lock } as const
 
 /** The phone watches and steers the owning computer's screen. Nothing runs here; the host keeps every grant. */
 function ComputerViewer({
@@ -94,13 +108,19 @@ function ComputerViewer({
       io.current.isOnline(chat.computerId),
     [target, chat.computerId],
   )
+  const router = useRouter()
   const [active, setActive] = useState(AppState.currentState === 'active')
   const [frame, setFrame] = useState<Frame | null>(null)
+  // When this phone last saw the host's picture move on, by its own clock: the host's clock may differ from it.
+  const [freshAt, setFreshAt] = useState(0)
   const [now, setNow] = useState(Date.now())
-  const [error, setError] = useState('')
-  // Why the screen cannot be shown, which the next read clears. An action's error (Take control, a key) stays until it
-  // is closed or the next action: the screen read every 600 ms cleared it before it could be read.
-  const [screenError, setScreenError] = useState('')
+  // An action's failure (Take control, a key) stays until it is closed or the next action: the screen read every
+  // 600 ms would otherwise clear it before it could be read.
+  const [failure, setFailure] = useState<unknown>(null)
+  // Why the screen cannot be shown, which the next read clears.
+  const [screenFailure, setScreenFailure] = useState<unknown>(null)
+  // Retry reads the screen again; its time is how long the first picture has been awaited.
+  const [attempt, setAttempt] = useState({ count: 0, at: Date.now() })
   const [asked, setAsked] = useState(false)
   // Pinch zooms and two fingers move the picture on the phone only; nothing is sent to the computer for them.
   const [view, setView] = useState<{ zoom: number; pan: { x: number; y: number } }>({ zoom: 1, pan: ORIGIN })
@@ -176,6 +196,7 @@ function ComputerViewer({
     let mounted = true
     let hash: string | undefined
     let shown: number | undefined
+    let capturedAt: number | undefined
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       try {
@@ -185,6 +206,10 @@ function ComputerViewer({
         shown = next.generation
         const summary = await io.current.invoke(chat.computerId, 'computer.session', taskId)
         if (!mounted || !follow(summary)) return
+        if (next.capturedAt !== capturedAt) {
+          capturedAt = next.capturedAt
+          setFreshAt(Date.now())
+        }
         setFrame((previous) =>
           next.unchanged
             ? previous && { ...previous, capturedAt: next.capturedAt, generation: next.generation }
@@ -196,7 +221,7 @@ function ComputerViewer({
                 generation: next.generation,
               },
         )
-        setScreenError('')
+        setScreenFailure(null)
       } catch (reason) {
         // A screen that was let go fails to capture, so ask whether it is gone before calling it an error.
         const summary = await io.current.invoke(chat.computerId, 'computer.session', taskId).catch(() => undefined)
@@ -205,8 +230,7 @@ function ComputerViewer({
           (!!summary && shown !== undefined && summary.generation !== shown) || !io.current.isOnline(chat.computerId)
         // The same failure under the new owner is a real one.
         if (summary) shown = summary.generation
-        if (mounted && (summary === undefined || follow(summary)) && !passing)
-          setScreenError(reason instanceof Error ? reason.message : String(reason))
+        if (mounted && (summary === undefined || follow(summary)) && !passing) setScreenFailure(reason)
       } finally {
         if (mounted) {
           setNow(Date.now())
@@ -219,7 +243,13 @@ function ComputerViewer({
       mounted = false
       clearTimeout(timer)
     }
-  }, [active, live, chat.computerId, taskId, writable, follow])
+  }, [active, live, chat.computerId, taskId, writable, follow, attempt])
+  // The clock that says a picture stopped updating, or a first picture is slow, keeps running while a request waits.
+  useEffect(() => {
+    if (!active || live) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [active, live])
   // With video there is no frame to carry the control generation, so read the session once a second.
   useEffect(() => {
     if (!live || !active) return
@@ -236,15 +266,41 @@ function ComputerViewer({
       clearInterval(timer)
     }
   }, [live, active, chat.computerId, taskId, follow])
-  const stale = !live && !!frame && now - frame.capturedAt > COMPUTER_FRAME_STALE_MS
+  const stale = !live && !!frame && now - freshAt > COMPUTER_FRAME_STALE_MS
+  const online = store.isOnline(chat.computerId)
+  const screenState = screenView({
+    online,
+    error: live ? null : screenFailure,
+    video: live,
+    hasFrame: !!frame,
+    stale,
+    waitedMs: now - attempt.at,
+    device,
+  })
+  const retry = () => {
+    setScreenFailure(null)
+    setAttempt((previous) => ({ count: previous.count + 1, at: Date.now() }))
+  }
+  const nextStep = (step: ScreenNextStep) => {
+    const action = screenStepAction(step, device)
+    if (action.kind === 'retry') return retry()
+    if (action.kind === 'reconnect') {
+      store.retry(chat.computerId)
+      return retry()
+    }
+    if (action.kind === 'close') return onStopped()
+    // Settings open under this full-screen viewer, so it closes first.
+    onClose()
+    router.push({ pathname: '/settings/[section]', params: { section: action.section } })
+  }
   const surface = live && video.streamURL && webrtc() ? video : frame
   const act = async (work: () => Promise<unknown>) => {
     if (!writable()) return
     try {
       await work()
-      setError('')
+      setFailure(null)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setFailure(reason)
     }
   }
   // Control changing hands under a touch is no error to show: the control line says who has the screen.
@@ -412,16 +468,8 @@ function ComputerViewer({
     current.sent = { dx: current.moved.dx, dy: current.moved.dy, at: Date.now() }
     if (at && (dx || dy)) void send({ kind: 'scroll', x: at.x, y: at.y, dx, dy })
   }
-  // The banner explains an error; the header and the empty screen only say the screen is not there.
-  const status = live
-    ? t('Live video')
-    : screenError
-      ? t('Not available')
-      : !frame
-        ? t('Connecting…')
-        : stale
-          ? t('Last frame')
-          : t('Live')
+  // The notice explains a problem; the line under the name only says where the picture stands.
+  const status = t(screenState.label)
   const hostName = store.computers.find((computer) => computer.id === chat.computerId)?.name
   const takeControl = () =>
     void act(async () => {
@@ -435,7 +483,9 @@ function ComputerViewer({
       }
     })
   // The computer's own command key: Command on a Mac, Control elsewhere. A remote runtime falls back to its host's.
-  const shortcuts = computerShortcuts(current.os ?? store.computers.find((pc) => pc.id === chat.computerId)?.os)
+  const shortcuts = device
+    ? testDeviceShortcuts()
+    : computerShortcuts(current.os ?? store.computers.find((pc) => pc.id === chat.computerId)?.os)
   const menuItems: ViewerMenuItem[] = [
     {
       key: 'keys',
@@ -476,37 +526,77 @@ function ComputerViewer({
         ]),
   ]
   const rect = surface ? screenRect(area, surface, zoom, pan) : null
+  const allowed = store.mayUse(chat.computerId, 'computer')
+  const toggle = controlToggle({ viewOnly, allowed, free, inControl, asked })
+  const failureText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
+  const actionProblem = failure ? screenViewerProblem(failure, { device }) : null
+  // Device keys need the screen and this phone's control; a free screen is the phone's at the first press.
+  const keysReady = human && !!surface && online
   return (
     <View style={{ flex: 1 }}>
-      <ViewerHeader
-        title={current.target.name}
-        subtitle={`${hostName ? `${hostName} · ` : ''}${status}`}
-        closeLabel={t(words.close)}
-        onClose={onClose}
-        right={
-          <ControlPill pillRef={menu.anchor} icon={Ellipsis} label={t(words.options)} size={44} onPress={menu.open} />
-        }
-      />
-      <ControlStrip
-        text={
-          viewOnly ? t('View only') : asked ? t('Waiting for the device in control to allow it.') : t(label(current))
-        }
-        tone={human ? 'accent' : current.interruption === 'local-input' || current.paused ? 'need' : 'text2'}
-        action={
-          viewOnly
-            ? undefined
-            : free
-              ? undefined
-              : inControl
-                ? {
-                    title: t('Let the agent continue'),
-                    onPress: () => void act(() => io.current.invoke(chat.computerId, 'computer.giveToAgent', taskId)),
-                  }
-                : store.mayUse(chat.computerId, 'computer')
-                  ? { title: t('Take over'), disabled: asked, onPress: takeControl }
-                  : undefined
-        }
-      />
+      {/* One toolbar row, so the screen keeps the height. Every control sits on the window's own surface, never over
+          the picture, so it reads on any screen in either theme. */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.xs,
+          paddingHorizontal: space.s,
+          paddingVertical: space.xs,
+        }}
+      >
+        <ControlPill icon={X} label={t(words.close)} size={TOOLBAR_PILL} onPress={onClose} />
+        <View style={{ flex: 1, minWidth: 0, paddingHorizontal: space.xs }}>
+          <T accessibilityRole="header" weight="600" numberOfLines={1}>
+            {current.target.name}
+          </T>
+          <T tone="text2" size={font.caption} numberOfLines={1}>
+            {`${hostName ? `${hostName} · ` : ''}${status}`}
+          </T>
+        </View>
+        {human ? (
+          <ControlPill
+            icon={KeyboardIcon}
+            label={typing ? t('Hide keyboard') : t('Show keyboard')}
+            selected={typing}
+            disabled={!surface}
+            size={TOOLBAR_PILL}
+            onPress={() => (typing ? keyboard.current?.close() : keyboard.current?.open())}
+          />
+        ) : null}
+        {toggle ? (
+          <ControlPill
+            icon={Hand}
+            label={t(toggle.label)}
+            selected={toggle.selected}
+            disabled={toggle.disabled || !online}
+            size={TOOLBAR_PILL}
+            onPress={() =>
+              toggle.action === 'release'
+                ? void act(() => io.current.invoke(chat.computerId, 'computer.giveToAgent', taskId))
+                : takeControl()
+            }
+          />
+        ) : null}
+        <ControlPill
+          pillRef={menu.anchor}
+          icon={Ellipsis}
+          label={t(words.options)}
+          size={TOOLBAR_PILL}
+          onPress={menu.open}
+        />
+      </View>
+      {showsControlLine({ viewOnly, free, inControl, asked }) ? (
+        <T
+          accessibilityLiveRegion="polite"
+          size={font.caption}
+          tone={current.interruption === 'local-input' || current.paused || asked ? 'need' : 'text2'}
+          numberOfLines={2}
+          style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
+        >
+          {viewOnly ? t('View only') : asked ? t('Waiting for the device in control to allow it.') : t(label(current))}
+        </T>
+      ) : null}
       {viewOnly ? (
         <ViewerBanner>
           <T tone="text2" size={font.control}>
@@ -514,20 +604,27 @@ function ComputerViewer({
           </T>
         </ViewerBanner>
       ) : null}
-      {!viewOnly && !store.mayUse(chat.computerId, 'computer') ? (
+      {!viewOnly && !allowed ? (
         <ViewerBanner>
           <PermissionNeeded computerId={chat.computerId} permission="computer" />
         </ViewerBanner>
       ) : null}
-      {error ? (
-        <ViewerBanner tone="bad" onDismiss={() => setError('')} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(error)}</T>
-          <RequestPermission computerId={chat.computerId} message={error} />
+      {actionProblem ? (
+        <ViewerBanner tone="bad" onDismiss={() => setFailure(null)} dismissLabel={t('Dismiss')}>
+          {/* Retry belongs to the screen; an action is tried again by doing it again. */}
+          <ScreenProblem
+            problem={{ ...actionProblem, next: actionProblem.next === 'retry' ? null : actionProblem.next }}
+            onNext={nextStep}
+            t={t}
+          />
+          <RequestPermission computerId={chat.computerId} message={failureText(failure)} />
         </ViewerBanner>
-      ) : screenError ? (
-        <ViewerBanner tone="bad">
-          <T size={font.control}>{t(screenError)}</T>
-          <RequestPermission computerId={chat.computerId} message={screenError} />
+      ) : screenState.problem ? (
+        <ViewerBanner tone={screenState.state === 'problem' ? 'bad' : 'need'}>
+          <ScreenProblem problem={screenState.problem} onNext={nextStep} t={t} />
+          {screenFailure ? (
+            <RequestPermission computerId={chat.computerId} message={failureText(screenFailure)} />
+          ) : null}
         </ViewerBanner>
       ) : null}
       {!viewOnly && current.handoffRequest ? (
@@ -549,7 +646,7 @@ function ComputerViewer({
       {blockedNotice ? (
         <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
           <T size={font.control}>{t(blockedNotice)}</T>
-          {store.mayUse(chat.computerId, 'computer') && !asked ? (
+          {allowed && !asked ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <Button
                 title={t('Take over')}
@@ -599,7 +696,7 @@ function ComputerViewer({
               <Image
                 source={{ uri: frame.uri }}
                 resizeMode="contain"
-                style={{ width: '100%', height: '100%', opacity: stale ? 0.5 : 1 }}
+                style={{ width: '100%', height: '100%', opacity: screenState.problem ? 0.5 : 1 }}
               />
             ) : null}
           </View>
@@ -614,18 +711,32 @@ function ComputerViewer({
             </T>
           </View>
         )}
-        {human ? (
-          <View style={{ position: 'absolute', right: space.m, bottom: space.m }}>
-            <ControlPill
-              icon={KeyboardIcon}
-              label={typing ? t('Hide keyboard') : t('Show keyboard')}
-              selected={typing}
-              size={48}
-              onPress={() => (typing ? keyboard.current?.close() : keyboard.current?.open())}
-            />
-          </View>
-        ) : null}
       </View>
+      {device && !viewOnly ? (
+        // The device's own buttons: a mirrored iPhone has no edge to swipe from and no Home button to press.
+        <View
+          accessibilityRole="toolbar"
+          accessibilityLabel={t('Device buttons')}
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'center',
+            gap: space.m,
+            paddingHorizontal: space.s,
+            paddingVertical: space.xs,
+          }}
+        >
+          {TEST_DEVICE_NAVIGATION.map((entry) => (
+            <ControlPill
+              key={entry.id}
+              icon={DEVICE_KEY_ICONS[entry.id as keyof typeof DEVICE_KEY_ICONS]}
+              label={t(entry.label)}
+              disabled={!keysReady}
+              size={TOOLBAR_PILL}
+              onPress={() => void (typed.current = typed.current.then(() => send(entry.action)))}
+            />
+          ))}
+        </View>
+      ) : null}
       {human ? (
         <RemoteKeyboard
           handle={keyboard}
@@ -645,7 +756,7 @@ function ComputerViewer({
         {(
           [
             ['Keys', shortcuts.keys],
-            ['Shortcuts', shortcuts.shortcuts],
+            [device ? 'Device' : 'Shortcuts', shortcuts.shortcuts],
           ] as const
         ).map(([heading, entries]) => (
           <View key={heading} style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.s }}>
@@ -842,7 +953,7 @@ export function ComputerActivity({
                 ) : null}
               </>
             )}
-            {status ? <T tone="bad">{t(status)}</T> : null}
+            {status ? <T tone="bad">{t(screenViewerProblem(status, { device }).text)}</T> : null}
             <Button
               kind="ghost"
               title={t('Check again')}

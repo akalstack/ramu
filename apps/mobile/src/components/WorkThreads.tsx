@@ -3,12 +3,12 @@ import { Spinner } from './Spinner'
 import { translate } from '@ramu/shared/i18n'
 import { useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
-import { identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
+import { chatsRows, identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { staysInView } from '@ramu/shared/workGroups'
+import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
-import { NO_PROJECT } from '@ramu/shared/types'
+import type { ConversationGroup } from '@ramu/shared/chat/conversations'
 import {
   BackHandler,
   Platform,
@@ -45,7 +45,10 @@ import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Button, Chip, Row, SectionLabel, T } from './ui'
+import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { inProject, projectChoices } from '../runtime/threadProjects'
+import { rowGoal } from '../runtime/rowGoal'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { HostChip } from './HostChip'
@@ -55,6 +58,14 @@ import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import { SyncLine } from './WorkingLine'
+import {
+  CHATS_FOLDED_KEY,
+  ChatsGroupLabel,
+  ChatsHead,
+  StartChatRow,
+  useChannelKinds,
+  useInAppChat,
+} from './ChatsSection'
 
 type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
@@ -66,6 +77,9 @@ type HomeRow = { key: string } & Position &
     | { kind: 'more'; group?: string; hidden?: number }
     // Finished threads the hosts hold back, read a page at a time.
     | { kind: 'older'; count: number }
+    | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
+    | { kind: 'chats-group'; group: ConversationGroup<Chat> }
+    | { kind: 'chats-start'; host: string }
   )
 
 /** A thread's place among one host's threads; a thread only nests under one on its own host. */
@@ -86,8 +100,8 @@ const DONE_KEY = 'section:done'
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
- * The Threads tab: the hosts' cards, then open threads newest first across projects, each row naming its project and
- * what it needs, then Chat apps and Done. **Hosts** at the top left
+ * The Threads tab: the hosts' cards, then Chats (chats in the app and chat apps' conversations), then open threads
+ * newest first across projects, each row naming its project and what it needs, then Done. **Hosts** at the top left
  * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
  * their menus are in New thread's project picker, as on the desktop.
  */
@@ -175,7 +189,17 @@ export function WorkThreads() {
       return next
     })
   }
-  const scoped = useMemo(() => chats.filter((x) => merged || x.computerId === selected), [chats, selected, merged])
+  // A project by name, as on the desktop, so the same project on several hosts is one choice.
+  const [project, setProject] = useState<string | null>(null)
+  const [pickingProject, setPickingProject] = useState(false)
+  const onHosts = useMemo(() => chats.filter((x) => merged || x.computerId === selected), [chats, selected, merged])
+  const projectList = useMemo(() => projectChoices(onHosts, projects), [onHosts, projects])
+  // A project no longer listed (its threads gone, or another host picked) stops narrowing the list.
+  const shownProject = project !== null && projectList.includes(project) ? project : null
+  const scoped = useMemo(
+    () => onHosts.filter((x) => inProject(x, projects, shownProject)),
+    [onHosts, projects, shownProject],
+  )
   const mine = useMemo(() => {
     return scoped
       .filter((x) =>
@@ -206,10 +230,31 @@ export function WorkThreads() {
   const only = identityView.startsWith('only:') ? identityView.slice(5) : null
   const identityOf = (computerId: string, projectId: string | null | undefined) =>
     identityOfProject(identities, computerId, projectId)
+  // Conversations lead the list under Chats whatever they are doing, so the sections below never list them again.
+  const inAppOn = useInAppChat()
+  const chatsFolded = store.drafts?.[CHATS_FOLDED_KEY] === '1'
+  const chatsPart = useMemo(
+    () =>
+      chatsRows(mine, {
+        hostOf: (chat) => chat.computerId,
+        hosts: shownHosts,
+        inAppOn,
+        preferred: selected,
+        folded: chatsFolded,
+        quiet: filtering || shownProject !== null,
+        needOf: (chat) => workGroup(chat, rowGoal(chat)),
+      }),
+    [mine, shownHosts, inAppOn, selected, chatsFolded, filtering, shownProject],
+  )
+  const channelKind = useChannelKinds(
+    chatsPart.rows.flatMap((row) =>
+      row.kind === 'chats-group' && row.group.kind === 'chat-app' ? [row.group.host] : [],
+    ),
+  )
   // A thread marked done leaves its project (and Pinned) for one Done section at the bottom; archived ones list as they are.
   const { open, done } = useMemo(
-    () => (filter === 'archived' ? { open: mine, done: [] } : splitDone(mine)),
-    [mine, filter],
+    () => (filter === 'archived' ? { open: chatsPart.rest, done: [] } : splitDone(chatsPart.rest)),
+    [chatsPart.rest, filter],
   )
   // Hosts that hold back older finished threads; the Done section counts them and reads them a page at a time.
   const olderDone = useMemo(
@@ -254,6 +299,14 @@ export function WorkThreads() {
           last: i === items.length - 1,
           gap: i === 0 ? gap : 0,
         } as HomeRow),
+      )
+    for (const row of chatsPart.rows)
+      out.push(
+        row.kind === 'conversation'
+          ? { key: `chats:${row.chat.id}`, kind: 'chat', chat: row.chat, depth: row.depth, divider: !row.first }
+          : row.kind === 'chats-group'
+            ? { key: `chats-group:${row.group.key}`, kind: 'chats-group', group: row.group }
+            : { ...row, key: row.kind },
       )
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
@@ -324,20 +377,14 @@ export function WorkThreads() {
     const runs = collapseRoutineRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
     const shownRuns = new Set(runs.visible)
     const all = expanded.has(OPEN_KEY)
-    const goalOf = (chat: Chat) => chat.goal && { ...chat.goal, verifying: !!chat.goal.claim }
     // What needs the person, works or waits for room is never folded behind Show more.
-    const keep = (chat: Chat) => staysInView(chat, goalOf(chat))
+    const keep = (chat: Chat) => staysInView(chat, rowGoal(chat))
     // Narrowed to one identity, threads of another identity's projects leave the list.
     const ofIdentity = (chat: Chat) => {
       const identity = identityOf(chat.computerId, chat.projectId)
       return !only || !identity || identity === only
     }
-    // A chat app's conversation thread idles between messages for as long as the app is linked, so idle ones gather
-    // under Chat apps after the open threads instead of crowding them, as on the desktop.
-    const conversation = (chat: Chat) => chat.projectId === NO_PROJECT && !!chat.channel && !keep(chat)
-    const mine = unpinned.filter(ofIdentity)
-    const conversations = mine.filter((chat) => shownRuns.has(chat) && conversation(chat))
-    const work = mine.filter((chat) => !conversation(chat))
+    const work = unpinned.filter(ofIdentity)
     // A thread sits under the thread that started it, as on the desktop.
     const nested = nestUnderParents(
       work.filter((chat) => all || shownRuns.has(chat)),
@@ -366,17 +413,11 @@ export function WorkThreads() {
           : []),
       ])
     }
-    if (conversations.length) {
-      out.push({ key: 'label:chat-apps', kind: 'label', text: 'Chat apps' })
-      group(
-        'chat-apps',
-        conversations.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
-      )
-    }
-    pushDone(nested.length || conversations.length ? space.m : 0)
+    pushDone(nested.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
+    chatsPart.rows,
     pinned,
     unpinned,
     done,
@@ -408,7 +449,7 @@ export function WorkThreads() {
               <View
                 accessible
                 accessibilityRole="text"
-                accessibilityLabel={say('Syncing threads…')}
+                accessibilityLabel={say('Catching up on threads…')}
                 accessibilityLiveRegion="polite"
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
               >
@@ -460,11 +501,23 @@ export function WorkThreads() {
             </View>
             {row.closed ? (
               <T size={font.caption} tone="text2">
-                {translate(store.language, '{count} threads', { count: row.count })}
+                {row.count === 1
+                  ? translate(store.language, '1 thread')
+                  : translate(store.language, '{count} threads', { count: row.count })}
               </T>
             ) : null}
           </View>
         </Pressable>
+      ) : row.kind === 'chats-head' ? (
+        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} />
+      ) : row.kind === 'chats-group' ? (
+        <ChatsGroupLabel
+          group={row.group}
+          hostName={merged ? computers.find((host) => host.id === row.group.host)?.name : undefined}
+          kind={channelKind(row.group.host, row.group.channelId)}
+        />
+      ) : row.kind === 'chats-start' ? (
+        <StartChatRow host={row.host} />
       ) : row.kind === 'older' ? (
         <Row
           onPress={() => {
@@ -651,7 +704,7 @@ export function WorkThreads() {
             <>
               {/* The row leads with the host once there is one to choose, then identities, then the status filters
                     once a status other than All has threads; with nothing to choose it is not drawn. */}
-              {filterChips.length > 1 || multi || identityList ? (
+              {filterChips.length > 1 || multi || identityList || projectList.length > 1 ? (
                 <HScroll
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -665,6 +718,14 @@ export function WorkThreads() {
                   }}
                 >
                   {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
+                  {projectList.length > 1 ? (
+                    <Chip
+                      label={shownProject ?? say('All projects')}
+                      accessibilityLabel={say('Project: {0}', { 0: shownProject ?? say('All projects') })}
+                      selected={shownProject !== null}
+                      onPress={() => setPickingProject(true)}
+                    />
+                  ) : null}
                   {identityList ? (
                     <>
                       {identityList.map((identity) => (
@@ -700,15 +761,24 @@ export function WorkThreads() {
         ListHeaderComponentStyle={{ zIndex: 2, elevation: 2 }}
         ListFooterComponent={
           <>
-            {filtering && !mine.length ? (
+            {(filtering || shownProject !== null) && !mine.length ? (
               <Nothing
                 icon={Search}
                 title={t.homeNoMatch}
                 detail=""
-                action={<Button kind="ghost" title={t.homeClearFilters} onPress={() => setFilter('all')} />}
+                action={
+                  <Button
+                    kind="ghost"
+                    title={t.homeClearFilters}
+                    onPress={() => {
+                      setFilter('all')
+                      setProject(null)
+                    }}
+                  />
+                }
               />
             ) : null}
-            {filtering || mine.length ? null : sync === 'loading' ? (
+            {filtering || shownProject !== null || mine.length ? null : sync === 'loading' ? (
               <View
                 style={{
                   alignItems: 'center',
@@ -731,6 +801,22 @@ export function WorkThreads() {
       />
 
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
+
+      <Sheet open={pickingProject} onClose={() => setPickingProject(false)} title={say('Project')}>
+        <SheetGroup>
+          {[null, ...projectList].map((name) => (
+            <SheetOption
+              key={name ?? ''}
+              title={name ?? say('All projects')}
+              selected={shownProject === name}
+              onPress={() => {
+                setPickingProject(false)
+                setProject(name)
+              }}
+            />
+          ))}
+        </SheetGroup>
+      </Sheet>
 
       {selection.on ? null : (
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
@@ -756,7 +842,7 @@ function SearchEntry({ label, onPress }: { label: string; onPress: () => void })
         marginBottom: space.s,
         height: SEARCH_HEIGHT,
         paddingHorizontal: space.m,
-        borderRadius: radius.full,
+        borderRadius: radius.s,
         backgroundColor: c.fill,
         opacity: pressed ? 0.6 : 1,
       })}

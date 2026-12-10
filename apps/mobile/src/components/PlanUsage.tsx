@@ -13,7 +13,14 @@ import {
   type AccountLogin,
 } from '@ramu/shared/providers/providers'
 import { hostLine, loginRows, loginsWithRoom, providerLoginRows, type LoginRow } from '@ramu/shared/usageAcrossHosts'
-import { summaryUsage, usagePercent, usageStale, usageTone, usageWindow } from '@ramu/shared/usage/presentation'
+import {
+  summaryUsage,
+  usageLeft,
+  usagePercent,
+  usageStale,
+  usageTone,
+  usageWindow,
+} from '@ramu/shared/usage/presentation'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import { setUsageReveal, useUsageReveal } from '../runtime/usageReveal'
@@ -547,10 +554,11 @@ export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: str
   )
   if (!hostIds.length) return null
   const percent = summary ? usagePercent(summary.reading) : null
+  const left = summary ? usageLeft(summary.reading) : null
   const label = say('Plan usage')
   const value = !summary
     ? say('Not reported')
-    : `${hostIds.length > 1 ? `${store.computers.find((h) => h.id === summary.hostId)?.name ?? summary.hostId} · ` : ''}${providerNames[summary.reading.provider]} · ${percent === null ? (summary.reading.source === 'notice' ? say('Limit reported') : say('Not reported')) : say('{0}% used', { 0: Math.round(percent) })}${summary.lastKnown ? ` · ${say('Last reported')}` : ''}`
+    : `${hostIds.length > 1 ? `${store.computers.find((h) => h.id === summary.hostId)?.name ?? summary.hostId} · ` : ''}${providerNames[summary.reading.provider]} · ${percent === null ? (summary.reading.source === 'notice' ? say('Limit reported') : say('Not reported')) : say('{0}% left', { 0: Math.round(left ?? 0) })}${summary.lastKnown ? ` · ${say('Last reported')}` : ''}`
   return (
     <>
       <Pressable
@@ -571,7 +579,7 @@ export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: str
         }}
       >
         {actionOnly && percent !== null ? (
-          <UsageRing percent={percent} />
+          <UsageRing used={percent} />
         ) : summary && !actionOnly ? (
           <ProviderIcon provider={summary.reading.provider} size={16} />
         ) : (
@@ -587,8 +595,8 @@ export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: str
     </>
   )
 }
-/** The header's plan usage at a glance: the ring fills with the busiest limit and turns amber, then red, near it. */
-function UsageRing({ percent }: { percent: number }) {
+/** The header's plan usage at a glance: the ring shows the room the busiest limit has left, amber, then red, near none. */
+function UsageRing({ used: percent }: { used: number }) {
   const { c } = useTheme()
   const size = 20
   const stroke = 2.4
@@ -607,7 +615,7 @@ function UsageRing({ percent }: { percent: number }) {
         strokeWidth={stroke}
         fill="none"
         strokeLinecap="round"
-        strokeDasharray={`${(around * used) / 100} ${around}`}
+        strokeDasharray={`${(around * (100 - used)) / 100} ${around}`}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
     </Svg>

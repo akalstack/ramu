@@ -97,7 +97,7 @@ test('resolved approvals belonging to a tool call fold into the tool group, whil
   assert.ok(folded.some((item) => item.kind === 'permission' && item.id === 'req-denied'))
 })
 
-test('a tool with a folded denied approval stays visible outside Worked for on mobile', () => {
+test('a tool with a folded denied approval stays visible outside the folded summary on mobile', () => {
   const items = transcript([
     { kind: 'user', text: 'Push it', at: 1 },
     { kind: 'tool-use', toolUseId: 'tu-push', name: 'Bash', summary: 'git push' },

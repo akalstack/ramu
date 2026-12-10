@@ -1,12 +1,21 @@
 import { useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
-import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View, useWindowDimensions } from 'react-native'
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { X } from '../icons'
 import type { BrowserFieldFocus } from '@ramu/shared/browserBridge'
 import { KEYBOARD_SENTINEL, keyboardFor, remoteKeys, type RemoteKey } from '../runtime/remoteKeyboard'
-import { font, radius, space, useTheme } from '../theme'
+import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Glass } from './Glass'
-import { T, tap, type Icon } from './ui'
+import { Button, IconButton, T, tap, type Icon } from './ui'
 
 /** Full-screen viewers (browser, computer) share one chrome: close on the left, the page title centred, one action right. */
 export function ViewerHeader({
@@ -52,6 +61,7 @@ export function ControlPill({
   selected,
   badge,
   pillRef,
+  solid,
 }: {
   icon: Icon
   label: string
@@ -62,8 +72,15 @@ export function ControlPill({
   /** A small count drawn in place of the icon, as a tab switcher shows its tabs. */
   badge?: string
   pillRef?: Ref<ComponentRef<typeof View>>
+  /**
+   * An opaque surface with an edge, and a filled on state: for controls beside a remote page, whose own colours would
+   * otherwise swallow a faint pill.
+   */
+  solid?: boolean
 }) {
   const { c } = useTheme()
+  const on = !!selected && !!solid
+  const ink = on ? c.primaryInk : selected ? c.accent : c.text
   return (
     <Pressable
       ref={pillRef}
@@ -82,8 +99,10 @@ export function ControlPill({
         borderRadius: radius.full,
         alignItems: 'center',
         justifyContent: 'center',
-        opacity: disabled ? 0.4 : 1,
-        backgroundColor: pressed ? c.pressed : selected ? c.accentSoft : c.fill,
+        opacity: disabled ? control.disabledOpacity : 1,
+        backgroundColor: on ? c.primary : pressed ? c.pressed : selected ? c.accentSoft : solid ? c.raised2 : c.fill,
+        ...(solid ? { borderWidth: StyleSheet.hairlineWidth, borderColor: on ? c.primary : c.line2 } : {}),
+        ...(solid && pressed ? { transform: [{ scale: 0.94 }] } : {}),
       })}
     >
       {badge ? (
@@ -92,19 +111,19 @@ export function ControlPill({
             minWidth: 20,
             height: 20,
             paddingHorizontal: 4,
-            borderRadius: 5,
+            borderRadius: radius.xs,
             borderWidth: 1.6,
-            borderColor: c.text,
+            borderColor: ink,
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <T size={font.micro} weight="700">
+          <T size={font.micro} weight="600" style={{ color: ink }}>
             {badge}
           </T>
         </View>
       ) : (
-        <I size={Math.round(size * 0.45)} color={selected ? c.accent : c.text} strokeWidth={1.9} />
+        <I size={Math.round(size * 0.45)} color={ink} strokeWidth={solid ? 2.1 : 1.9} />
       )}
     </Pressable>
   )
@@ -142,29 +161,15 @@ export function ControlStrip({
         {text}
       </T>
       {action ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={action.title}
-          accessibilityState={{ disabled: !!action.disabled }}
+        <Button
+          kind={action.primary ? 'primary' : 'secondary'}
+          title={action.title}
           disabled={action.disabled}
           onPress={() => {
             tap()
             action.onPress()
           }}
-          style={({ pressed }) => ({
-            minHeight: 40,
-            paddingHorizontal: space.l,
-            borderRadius: radius.full,
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: action.disabled ? 0.45 : pressed ? 0.8 : 1,
-            backgroundColor: action.primary ? c.primary : c.fill,
-          })}
-        >
-          <T weight="600" size={font.control} style={{ color: action.primary ? c.primaryInk : c.text }}>
-            {action.title}
-          </T>
-        </Pressable>
+        />
       ) : null}
     </View>
   )
@@ -203,17 +208,16 @@ export function ViewerBanner({
     >
       <View style={{ flex: 1, gap: space.s }}>{children}</View>
       {onDismiss ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={dismissLabel}
-          hitSlop={10}
+        <IconButton
+          icon={X}
+          label={dismissLabel ?? ''}
+          size={28}
+          style={{ marginTop: -space.xs, marginRight: -space.xs }}
           onPress={() => {
             tap()
             onDismiss()
           }}
-        >
-          <X size={16} color={c.text2} />
-        </Pressable>
+        />
       ) : null}
     </View>
   )
@@ -247,11 +251,14 @@ export function ViewerMenu({
   onClose,
   items,
   label,
+  header,
 }: {
   at: { top: number; right: number } | null
   onClose(): void
   items: ViewerMenuItem[]
   label: string
+  /** What is on screen, above the actions: the page's title and where it runs, which the toolbar has no room for. */
+  header?: { title: string; detail?: string }
 }) {
   const { c } = useTheme()
   return (
@@ -270,6 +277,27 @@ export function ViewerMenu({
             style={{ position: 'absolute', top: at.top, right: at.right, minWidth: 236, maxWidth: 300 }}
           >
             <View accessibilityRole="menu" style={{ paddingVertical: space.s }}>
+              {header ? (
+                <View
+                  style={{
+                    paddingHorizontal: space.l,
+                    paddingTop: space.xs,
+                    paddingBottom: space.s,
+                    marginBottom: space.xs,
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: c.line2,
+                  }}
+                >
+                  <T weight="600" numberOfLines={2}>
+                    {header.title}
+                  </T>
+                  {header.detail ? (
+                    <T tone="text2" size={font.caption} numberOfLines={2}>
+                      {header.detail}
+                    </T>
+                  ) : null}
+                </View>
+              ) : null}
               {items.map((item) => {
                 const tint = item.destructive ? c.bad : c.text
                 return (
@@ -289,13 +317,13 @@ export function ViewerMenu({
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: space.m,
-                      minHeight: 48,
+                      minHeight: TOUCH_TARGET,
                       paddingHorizontal: space.l,
-                      opacity: item.disabled ? 0.4 : 1,
+                      opacity: item.disabled ? control.disabledOpacity : 1,
                       backgroundColor: pressed ? c.pressed : 'transparent',
                     })}
                   >
-                    <item.icon size={20} color={tint} strokeWidth={1.8} />
+                    <item.icon size={control.icon.default} color={tint} strokeWidth={1.8} />
                     <T size={font.body} style={{ color: tint, flexShrink: 1 }} numberOfLines={1}>
                       {item.title}
                     </T>

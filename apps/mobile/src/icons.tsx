@@ -11,6 +11,7 @@ import {
   ArrowDown as BaseArrowDown,
   ArrowLeft as BaseArrowLeft,
   ArrowRight as BaseArrowRight,
+  ArrowRightLeft as BaseArrowRightLeft,
   ArrowUp as BaseArrowUp,
   ArrowUpRight as BaseArrowUpRight,
   BedDouble as BaseBedDouble,
@@ -254,6 +255,7 @@ export const ArchiveRestore = themed('ArchiveRestore', BaseArchiveRestore)
 export const ArrowDown = themed('ArrowDown', BaseArrowDown)
 export const ArrowLeft = themed('ArrowLeft', BaseArrowLeft)
 export const ArrowRight = themed('ArrowRight', BaseArrowRight)
+export const ArrowRightLeft = themed('ArrowRightLeft', BaseArrowRightLeft)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
 export const ArrowUpRight = themed('ArrowUpRight', BaseArrowUpRight)
 export const BedDouble = themed('BedDouble', BaseBedDouble)

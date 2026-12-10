@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Alert, Pressable, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { AgentProvider, BackgroundStatus, HostUpdateResult } from '@ramu/shared/types'
 import {
   hostUpdateSummary,
@@ -14,8 +14,8 @@ import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
-import { Card, Divider, SectionLabel, T } from './ui'
+import { font, space } from '../theme'
+import { Button, Card, Divider, SectionLabel, T } from './ui'
 
 /**
  * A host's Ramu version and provider CLIs on its card, with Update for each when something is newer. The phone asks the
@@ -26,7 +26,6 @@ import { Card, Divider, SectionLabel, T } from './ui'
 export function HostUpdates({ hostId, name, running }: { hostId: string; name: string; running: number }) {
   const say = useSay()
   const store = useStore()
-  const { c } = useTheme()
   const [summary, setSummary] = useState<HostUpdateSummary | null>(null)
   // What is updating: Ramu, every provider, or one provider by name.
   const [busy, setBusy] = useState<'ramu' | 'providers' | 'service' | AgentProvider | null>(null)
@@ -149,27 +148,10 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     if (failed.length) showError(failed.join('\n'))
     load()
   }
-  // Accent pills are for something to do now; a choice that can wait (a release in its first day, a restart nothing
-  // asks for) gets a plain text button, so an idle host never looks as if it needs attention.
+  // A filled button is for something to do now; a choice that can wait (a release in its first day, a restart nothing
+  // asks for) gets a quiet one, so an idle host never looks as if it needs attention.
   const action = (label: string, onPress: () => void, urgent = true) => (
-    <Pressable
-      accessibilityRole="button"
-      hitSlop={6}
-      disabled={!!busy}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 30,
-        justifyContent: 'center',
-        paddingHorizontal: space.s + 2,
-        borderRadius: radius.full,
-        backgroundColor: pressed ? c.pressed : urgent ? c.fill : 'transparent',
-        opacity: busy ? 0.6 : 1,
-      })}
-    >
-      <T size={font.control} weight="500" tone={urgent ? 'accent' : 'text2'}>
-        {label}
-      </T>
-    </Pressable>
+    <Button kind={urgent ? 'secondary' : 'ghost'} size="sm" title={label} disabled={!!busy} onPress={onPress} />
   )
   const rows: ReactNode[] = []
   const row = (key: string, label: string, detail: string, button: ReactNode) =>

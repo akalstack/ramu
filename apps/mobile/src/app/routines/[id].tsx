@@ -2,7 +2,7 @@ import { goBackOrHome } from '../../runtime/navigation'
 import { View } from 'react-native'
 import type { Routine } from '@ramu/shared/types'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { CalendarClock, ChevronRight, Pause, Pencil, Play, Trash2, Zap } from '../../icons'
+import { CalendarClock, ChevronRight, Pause, Pencil, Play, Trash2, X, Zap } from '../../icons'
 import { font, space, useTheme } from '../../theme'
 import { scoped, useStore } from '../../runtime/store'
 import { useBackgroundWork } from '../../runtime/backgroundWork'
@@ -23,7 +23,9 @@ import { Nothing } from '../../components/NeedsYouParts'
 import { useRoutineCommands } from '../../components/RoutineRow'
 import { Button, Divider, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
+import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSetup'
 import { runStepText } from '@ramu/shared/routineSteps'
+import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 
 function Fact({ label, children }: { label: string; children: string }) {
   return (
@@ -86,6 +88,7 @@ function Detail({
   const runs = history.loaded ? history.items : recent.slice(0, RUN_PAGE)
   const commands = useRoutineCommands(computer, routine)
   const lang = store.language
+  const wait = isWait(routine)
   const project =
     routine.projectId === NO_PROJECT
       ? t.noProject
@@ -117,7 +120,9 @@ function Detail({
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <Fact label={t.prompt}>{routine.prompt}</Fact>
           <Fact label={t.repeat}>{describeRule(routine.rule, lang, routine.timezone, say)}</Fact>
-          <Fact label={t.upcoming}>{nextRunText(routine, lang)}</Fact>
+          <Fact label={t.upcoming}>
+            {wait ? waitLabel(routine, say, lang === 'id' ? 'id-ID' : 'en-US') : nextRunText(routine, lang)}
+          </Fact>
           <Fact label={t.scope}>{`${project} · ${routine.settings.model || routine.settings.provider}`}</Fact>
           <Fact label={t.timezone}>{routine.timezone}</Fact>
         </View>
@@ -126,23 +131,38 @@ function Detail({
             {VIEW_ONLY_ROUTINE_NOTICE[lang]}
           </T>
         )}
-        <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l }}>
-          <Button
-            title={commands.paused ? t.resume : t.pause}
-            icon={commands.paused ? Play : Pause}
-            kind="secondary"
-            disabled={commands.disabled}
-            style={{ flex: 1 }}
-            onPress={() => void commands.toggle()}
-          />
-          <Button
-            title={t.runNow}
-            icon={Zap}
-            disabled={commands.disabled}
-            style={{ flex: 1 }}
-            onPress={() => void commands.runNow()}
-          />
-        </View>
+        {wait ? (
+          // A wait runs on its event or at its deadline; the only thing to do before then is call it off.
+          <View style={{ paddingHorizontal: space.l }}>
+            <Button
+              title={say('Cancel')}
+              accessibilityLabel={say('Cancel {0}', { 0: routine.name })}
+              icon={X}
+              kind="secondary"
+              disabled={commands.disabled}
+              onPress={() => void commands.cancel(() => goBackOrHome(router))}
+            />
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l }}>
+            <Button
+              title={commands.paused ? t.resume : t.pause}
+              icon={commands.paused ? Play : Pause}
+              kind="secondary"
+              disabled={commands.disabled}
+              style={{ flex: 1 }}
+              onPress={() => void commands.toggle()}
+            />
+            <Button
+              title={t.runNow}
+              icon={Zap}
+              disabled={commands.disabled}
+              style={{ flex: 1 }}
+              onPress={() => void commands.runNow()}
+            />
+          </View>
+        )}
+        <RoutineHosting computer={computer} routine={routine} onMoved={() => goBackOrHome(router)} />
         <View>
           <SectionLabel>{t.recentRuns}</SectionLabel>
           {runs.length ? (
@@ -195,16 +215,19 @@ function Detail({
             </T>
           )}
         </View>
+        <WebhookSetup computer={computer} routine={routine} />
         <WebhookDeliveries computer={computer} routine={routine} />
-        <View style={{ paddingHorizontal: space.l }}>
-          <Button
-            title={t.delete}
-            icon={Trash2}
-            kind="danger"
-            disabled={commands.disabled}
-            onPress={() => commands.remove(() => goBackOrHome(router))}
-          />
-        </View>
+        {wait ? null : (
+          <View style={{ paddingHorizontal: space.l }}>
+            <Button
+              title={t.delete}
+              icon={Trash2}
+              kind="destructive"
+              disabled={commands.disabled}
+              onPress={() => commands.remove(() => goBackOrHome(router))}
+            />
+          </View>
+        )}
       </PageScrollView>
     </Screen>
   )

@@ -24,8 +24,9 @@ import { PageLoader } from './PageLoader'
 type Status = ReturnType<RamuMethods['computer.status']>
 
 /**
- * Settings → Computer for the selected computer: whether agents may use its screen and real-pointer drags. Which
- * paired devices share their screen with it is a permission, so it lives in Hosts and phones. Installing the helper and granting macOS permissions need someone at that Mac, so
+ * Settings → Computer for the selected computer: whether its macOS setup is done, and real-pointer drags. Whether a
+ * thread may use it is the thread's access mode's call. Which paired devices share their screen with it is a permission,
+ * so it lives in Hosts and phones. Installing the helper and granting macOS permissions need someone at that Mac, so
  * this page reports their state and leaves the steps to Ramu on the host.
  */
 export function ComputerUseSettings({ hostId }: { hostId: string }) {
@@ -86,15 +87,13 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
     )
   return (
     <>
-      <SectionLabel>{say('Agent access')}</SectionLabel>
+      <SectionLabel>{say('Computer use')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        <ToggleRow
-          title={say('Let agents use this computer')}
-          help={say(runtimeHelp(status))}
-          value={status.enabled}
-          disabled={busy || readOnly || (!status.enabled && !status.runtime.available)}
-          onChange={(enabled) => void act(() => store.invoke(hostId, 'computer.setEnabled', enabled))}
-        />
+        <View style={{ padding: space.l }}>
+          <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+            {say(runtimeHelp(status))}
+          </T>
+        </View>
         {status.apps ? (
           <>
             <Divider inset={space.l} />
@@ -106,7 +105,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
             </View>
           </>
         ) : null}
-        {status.enabled && status.apps?.available ? (
+        {status.apps?.available ? (
           <>
             <Divider inset={space.l} />
             <ToggleRow
@@ -122,10 +121,16 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
             />
           </>
         ) : null}
+        {status.apps?.available ? (
+          <>
+            <Divider inset={space.l} />
+            <LockedUseRow hostId={hostId} />
+          </>
+        ) : null}
       </Card>
       <Hint>
         {say(
-          'Each thread still needs your approval before the agent can see or control the screen. Install the helper and allow Screen Recording and Accessibility in Ramu on that Mac. Turning this off ends every thread’s access.',
+          'Threads use this computer the way their access mode says: at once in Full access, after your approval in other modes. Install the helper and allow Screen Recording and Accessibility in Ramu on that Mac.',
         )}
       </Hint>
       {error ? (
@@ -134,6 +139,49 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
         </T>
       ) : null}
     </>
+  )
+}
+
+/**
+ * Working through the locked screen, as the desktop shows it. Turning it on or off installs into that Mac's sign-in and
+ * asks for its administrator password, so the phone shows where it stands and leaves the change to that Mac.
+ */
+function LockedUseRow({ hostId }: { hostId: string }) {
+  const say = useSay()
+  const store = useStore()
+  const [state, setState] = useState<ReturnType<RamuMethods['computer.lockedUse']> | null>(null)
+  useEffect(() => {
+    let current = true
+    store.invoke(hostId, 'computer.lockedUse').then(
+      (next) => current && setState(next),
+      () => current && setState(null),
+    )
+    return () => {
+      current = false
+    }
+  }, [hostId, store])
+  if (!state) return null
+  const installer = state.installer
+  const stopped = !state.enabled && installer && !installer.running
+  const help = state.enabled
+    ? state.available
+      ? say('On. The agent can keep working while this Mac is locked.')
+      : say('On, but not ready: {0}', { 0: state.blockers[0] ?? state.stage })
+    : installer?.running
+      ? say('Enter the administrator password in the prompt on this Mac. It can open behind other windows.')
+      : stopped && installer.error
+        ? say('Setup stopped: {0}', { 0: installer.error })
+        : stopped
+          ? say('Almost done: {0}', { 0: state.blockers[0] ?? state.stage })
+          : say('Off. The agent stops at the lock screen.')
+  return (
+    <ToggleRow
+      title={say('Keep working while the screen is locked')}
+      help={`${help} ${say('Change it in Ramu on that Mac. It asks for that Mac’s administrator password.')}`}
+      value={state.enabled}
+      disabled
+      onChange={() => {}}
+    />
   )
 }
 

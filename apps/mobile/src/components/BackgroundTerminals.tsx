@@ -1,4 +1,5 @@
 import { Spinner } from './Spinner'
+import { plainErrorText } from '../runtime/plainError'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
@@ -6,6 +7,7 @@ import {
   backgroundCommands,
   commandAwaited,
   commandState,
+  commandStatus,
   terminalLog,
   type BackgroundCommand,
 } from '@ramu/shared/chat/backgroundCommands'
@@ -17,12 +19,14 @@ import { useOpenTerminalLink } from '../runtime/openFile'
 import { providerCommands } from '../runtime/threadActivity'
 import { CommandSheet } from './CommandSheet'
 import { HelperTime } from './Helpers'
-import { font, space, useTheme } from '../theme'
-import { Button, Card, Divider, Row, Sheet, T } from './ui'
+import { font, space } from '../theme'
+import { Button, Card, Divider, Sheet, T } from './ui'
+import { ActivityItem } from './ActivitySheets'
+import { helperActions } from '@ramu/shared/chat/helperPresentation'
+import { canWriteHost } from '../runtime/viewerAccess'
 import { LogAction, LogBody, type LogTab } from './ToolLog'
 import { ActivityPill } from './ActivityPill'
-import { ChevronRight, SquareTerminal } from '../icons'
-import { formatDuration } from '../runtime/turns'
+import { SquareTerminal } from '../icons'
 import { StatusGlyph } from './StatusGlyph'
 
 type Status = 'loading' | 'ready' | 'offline' | 'error'
@@ -40,56 +44,6 @@ const clipCommand = (command: string) => {
 const live = (command: BackgroundTerminalInfo) => command.state === 'running' || command.state === 'stopping'
 
 /**
- * One command in the list: a dot that breathes while it runs (in the attention colour when the agent is waiting on it),
- * what it is, its state, how long it has run, and a chevron to its output.
- */
-function commandRow(
-  c: ReturnType<typeof useTheme>['c'],
-  {
-    title,
-    mono = false,
-    waiting,
-    detail,
-    since,
-    onPress,
-  }: {
-    title: string
-    /** A command line reads in the terminal's type; a command the agent named reads as its name. */
-    mono?: boolean
-    waiting: boolean
-    /** Its state in words, the agent's wait included. */
-    detail: string
-    since?: number
-    onPress(): void
-  },
-) {
-  const ran = since ? formatDuration(Date.now() - since) : ''
-  return (
-    <Row
-      accessibilityRole="button"
-      accessibilityLabel={`${title} · ${detail}${ran ? ` · ${ran}` : ''}`}
-      onPress={onPress}
-    >
-      <StatusGlyph status={waiting ? 'needs-you' : 'running'} label={null} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T mono={mono} weight={mono ? '400' : '500'} numberOfLines={2}>
-          {title}
-        </T>
-        <T size={font.caption} tone={waiting ? 'need' : 'text2'} numberOfLines={2}>
-          {detail}
-        </T>
-      </View>
-      {ran ? (
-        <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-          {ran}
-        </T>
-      ) : null}
-      <ChevronRight size={16} color={c.text2} />
-    </Row>
-  )
-}
-
-/**
  * The thread's background commands as one list, whoever runs them, and each one's output, command, state and Stop.
  * This surface never opens, writes to or closes a shell.
  */
@@ -105,7 +59,6 @@ export function BackgroundTerminals({
   onClose(): void
 }) {
   const store = useStore()
-  const { c } = useTheme()
   // A command opens in a sheet of its own. It stays open once the command ends and leaves the list, so its last output
   // can still be read there.
   const [command, setCommand] = useState<{ id: string; name: string } | null>(null)
@@ -358,6 +311,33 @@ export function BackgroundTerminals({
     commandState(command)
       .map((part) => t(part))
       .join(' · ')
+  const writable = canWriteHost(store.computers.find((entry) => entry.id === hostId))
+  /** Whether the list's own Stop can end it: a phone has no hover, so Stop sits on the row rather than behind it. */
+  const stoppable = (entry: BackgroundCommand) =>
+    online &&
+    writable &&
+    (entry.kind === 'terminal'
+      ? entry.terminal.state === 'running' && entry.terminal.capabilities.stop
+      : !!chat.sessionId && helperActions(entry.task, online).canStop)
+  // Asks first, as the command's own sheet does; the main thread keeps going.
+  const stopFromList = (entry: BackgroundCommand) =>
+    Alert.alert(t('Stop this command?'), t('The main thread keeps going.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      {
+        text: t('Stop'),
+        style: 'destructive',
+        onPress: () =>
+          void (
+            entry.kind === 'terminal'
+              ? io.current.invoke(hostId, 'term.background.stop', taskId, entry.id, false)
+              : io.current.invoke(hostId, 'agent.stopTask', chat.sessionId!, entry.id)
+          )
+            .catch((error: unknown) => Alert.alert(t('Could not stop'), String(error)))
+            .finally(() => {
+              if (refresh.current?.scope === scope) void refresh.current.run()
+            }),
+      },
+    ])
   const openCommand = (picked: BackgroundCommand) => {
     onClose()
     setTimeout(() => {
@@ -386,15 +366,15 @@ export function BackgroundTerminals({
       {all.length ? (
         <ActivityPill
           icon={SquareTerminal}
-          // A fixed name and a count, as the desktop's chip, so the row above the message box holds still. While the
-          // agent waits on a command the chip takes the attention colour; the working line says which command.
-          label={`${t('Commands')} · ${all.length}`}
+          // A fixed name and a count, as the desktop's chip, so the row above the message box holds still. The agent
+          // waiting on a command is not the person being needed, so it adds no badge; the working line says which.
+          label={t('Commands')}
+          count={all.length}
           accessibilityLabel={
             awaited
               ? `${t('Background commands')}, ${t('Waiting on {0}', { 0: clipCommand(awaited.name) })}`
               : t('Background commands')
           }
-          tone={awaited ? 'attention' : 'quiet'}
           onPress={onOpen}
         />
       ) : null}
@@ -424,15 +404,26 @@ export function BackgroundTerminals({
             <Card>
               {all.map((entry, index) => (
                 <View key={`${entry.kind}:${entry.id}`}>
-                  {index ? <Divider inset={space.l} /> : null}
-                  {commandRow(c, {
-                    title: entry.name,
-                    mono: entry.kind === 'terminal',
-                    waiting: commandAwaited(entry),
-                    detail: stateOf(entry),
-                    since: entry.startedAt,
-                    onPress: () => openCommand(entry),
-                  })}
+                  {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                  <ActivityItem
+                    lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} label={null} />}
+                    title={entry.name}
+                    detail={stateOf(entry)}
+                    detailTone={commandAwaited(entry) ? 'need' : 'text2'}
+                    accessibilityLabel={`${entry.name} · ${stateOf(entry)}`}
+                    onPress={() => openCommand(entry)}
+                    actions={
+                      stoppable(entry) ? (
+                        <Button
+                          kind="ghost"
+                          size="sm"
+                          title={t('Stop')}
+                          accessibilityLabel={t('Stop {0}', { 0: entry.name })}
+                          onPress={() => stopFromList(entry)}
+                        />
+                      ) : null
+                    }
+                  />
                 </View>
               ))}
             </Card>
@@ -496,7 +487,7 @@ export function BackgroundTerminals({
             ) : null
           }
         >
-          {actionError ? <T tone="bad">{t(actionError)}</T> : null}
+          {actionError ? <T tone="bad">{plainErrorText(t(actionError), t)}</T> : null}
           {shown && live(shown) && shown.capabilities.stop ? (
             <Button
               kind="secondary"
@@ -507,7 +498,7 @@ export function BackgroundTerminals({
           ) : null}
           {shown?.state === 'stopping' && shown.capabilities.forceStop ? (
             <Button
-              kind="danger"
+              kind="destructive"
               title={t('Force stop')}
               disabled={!canControl || pending}
               onPress={() => forceStop(shown)}

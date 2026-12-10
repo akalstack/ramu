@@ -72,6 +72,8 @@ import type { PushEvents, RamuMethods, ReviewAddressResult } from '@ramu/shared/
 import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
+import type { ChatGoal } from '@ramu/shared/types'
+import { withQuickCheck } from './goalQuick'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
@@ -127,10 +129,9 @@ import {
   chooseHostRoute,
   rememberRoutes,
   developmentHostRoute,
-  plainAllowed,
   networkIdentityKey,
 } from './hostRoutes'
-import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { plainAllowed, routeSpeed, sendsTokenInClear, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import {
   ACCEPTED_HOLD_MS,
@@ -237,7 +238,7 @@ export interface Store extends State {
   resolveChat(computerId: string, taskId: string): string
   select(id: string): void
   setLanguage(language: Language): void
-  pair(name: string, address: string, code: string, allowHttp: boolean): Promise<string>
+  pair(name: string, address: string, code: string): Promise<string>
   /**
    * Asks a nearby host to pair this phone; `onCode` shows the number the host must match. Rejects with
    * `SecureRandomUnavailable` when this phone cannot ask, so the person types a code instead.
@@ -252,27 +253,16 @@ export interface Store extends State {
   pairByRequest(
     name: string,
     address: string,
-    allowHttp: boolean,
     onCode: (code: string, expiresAt: number) => void,
     signal: AbortSignal,
   ): Promise<string>
-  /** Moves a saved host to a new address only after that address proves it is the host this phone paired with. */
   /**
-   * Moves a host to another address after proving it is the same host. `allowPlain` records whether Automatic may use
-   * this host's unencrypted LAN; a move by hand also keeps the phone on that route (`routeMode: manual`).
+   * Moves a saved host to a new address the person picked, plain http included, only after that address proves it is
+   * the host this phone paired with. The phone then keeps that route (`routeMode: manual`).
    */
-  reviewAddress(
-    id: string,
-    address: string,
-    signal?: AbortSignal,
-    options?: { allowPlain?: boolean },
-  ): Promise<ReviewAddressResult>
-  /**
-   * Back to picking the fastest route on its own, checking now. `allowPlain` records whether this host's unencrypted
-   * LAN is enabled; absent leaves the saved preference as it was.
-   */
-  automaticRoute(id: string, allowPlain?: boolean): void
-  setPlainLan(id: string, enabled: boolean): void
+  reviewAddress(id: string, address: string, signal?: AbortSignal): Promise<ReviewAddressResult>
+  /** Back to picking the fastest route on its own, checking now. */
+  automaticRoute(id: string): void
   probeHosts: ReachableHostProbe
   /** Turns a host's connection off without forgetting it, or back on. */
   setConnected(id: string, on: boolean): Promise<void>
@@ -370,6 +360,8 @@ export interface Store extends State {
   setGoalVerify(id: string, command: string | null): Promise<void>
   /** This goal's own limit on automatic turns: a number, null for none, or `default` to follow Settings. */
   setGoalLimit(id: string, limit: number | null | 'default'): void
+  /** Turns the goal's quick check after each turn on or off; shown at once and put back if the host refuses. */
+  setGoalQuick(id: string, on: boolean): void
   /** Checks a thread held at a usage limit now instead of at the timer; resolves with whether it continued. */
   retryLimitNow(id: string): Promise<LimitRetryResult | null>
   /** This thread's own auto-resume choice at a limit; null clears it so the thread follows the host's default. */
@@ -1624,18 +1616,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * Moves a connected host to the fastest verified route. An unset LAN preference allows local routing; `false` keeps
-   * the host on encrypted routes. Kept off while the person chose a route by hand.
+   * Moves a connected host to the fastest verified route, plain http only for a host paired that way. Kept off while the
+   * person chose a route by hand.
    */
   async function upgradeRoute(id: string) {
     const computer = ref.current.computers.find((c) => c.id === id)
     if (!computer?.deviceId || computer.routeMode === 'manual' || computer.status !== 'online') return
-    // An unset preference allows the identity-verified LAN route. `false` also moves off LAN to the best encrypted route.
-    const learned = computer.routes ?? []
-    const candidates =
-      computer.plainLan === false && !routeEncrypted(computer.address)
-        ? learned.filter(routeEncrypted).sort((a, b) => routeSpeed(a) - routeSpeed(b))
-        : upgradeRoutes(computer.address, learned, computer.plainLan !== false)
+    const candidates = upgradeRoutes(
+      computer.address,
+      computer.routes ?? [],
+      plainAllowed(computer.address, computer.plainLan),
+    )
     if (!candidates.length) return
     if (!due(`upgrade:${id}`, 60_000)) return
     const token = await readToken(id)
@@ -1644,7 +1635,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const found = await findHostRoute({
       address: computer.address,
       routes: candidates,
-      // The address itself may be http while the faster one is too; only consent decides a move off https.
+      // `upgradeRoutes` already kept plain http to a host paired that way.
       allowDowngrade: true,
       prefer: (address) => routeSpeed(address) === best,
       signal: AbortSignal.timeout(6000),
@@ -1680,29 +1671,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void connect(moved, true).catch(report)
   }
 
-  /** Back to Automatic and optionally update whether its direct unencrypted LAN route is enabled. */
-  function automaticRoute(id: string, allowPlain?: boolean) {
+  function automaticRoute(id: string) {
     change((s) => ({
       ...s,
-      computers: s.computers.map((c) =>
-        c.id === id
-          ? { ...c, routeMode: 'auto' as const, ...(allowPlain !== undefined ? { plainLan: allowPlain } : {}) }
-          : c,
-      ),
+      computers: s.computers.map((c) => (c.id === id ? { ...c, routeMode: 'auto' as const } : c)),
     }))
     routeTimes.current.delete(`upgrade:${id}`)
     void upgradeRoute(id)
-  }
-
-  function setPlainLan(id: string, enabled: boolean) {
-    const computer = ref.current.computers.find((c) => c.id === id)
-    if (!computer || computer.plainLan === enabled) return
-    change((s) => ({
-      ...s,
-      computers: s.computers.map((c) => (c.id === id ? { ...c, plainLan: enabled } : c)),
-    }))
-    routeTimes.current.delete(`upgrade:${id}`)
-    if (computer.routeMode !== 'manual' && computer.status === 'online') void upgradeRoute(id)
   }
 
   /**
@@ -1766,6 +1741,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       lastSeen: 0,
       deviceId: result.deviceId,
       ...(typeof result.hostId === 'string' ? { hostId: result.hostId } : {}),
+      plainLan: sendsTokenInClear(url),
     }
     // Another host joins the lists where it is; the one being looked at stays, so pairing does not swap the screen for
     // a host whose threads are still loading.
@@ -1777,22 +1753,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void connect(computer).catch(report)
     return id
   }
-  async function reviewAddressFor(
-    id: string,
-    address: string,
-    signal?: AbortSignal,
-    options: { allowPlain?: boolean } = {},
-  ): Promise<ReviewAddressResult> {
+  async function reviewAddressFor(id: string, address: string, signal?: AbortSignal): Promise<ReviewAddressResult> {
     const computer = ref.current.computers.find((c) => c.id === id)
     if (!computer) throw new Error('That host is no longer saved')
     if (signal?.aborted) return 'unreachable'
-    const url = normalizeAddress(address, true)
+    const url = normalizeAddress(address)
     if (url === computer.address) return 'unchanged'
     if (!computer.deviceId) return 'unsupported'
-    // Leaving an encrypted route for one others on the network could read needs the person's consent for this host;
-    // a VPN encrypts on its own.
-    if (routeEncrypted(computer.address) && !routeEncrypted(url) && !(computer.plainLan || options.allowPlain))
-      return 'insecure'
     const token = await readToken(id)
     if (!token) return 'unsupported'
     let failure: ReviewAddressResult = 'unreachable'
@@ -1835,7 +1802,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       status: 'connecting',
       error: undefined,
       routeMode: 'manual',
-      ...(options.allowPlain ? { plainLan: true } : {}),
     }
     change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? moved : c)) }))
     void connect(moved).catch(report)
@@ -1879,7 +1845,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const route = await chooseHostRoute({
           address: computer.address,
           routes: [...(hint ? [hint] : []), ...(computer.routes ?? [])],
-          allowPlain: plainAllowed(computer),
+          plain: plainAllowed(computer.address, computer.plainLan),
           signal: connection.controller.signal,
           verify: (address, signal) =>
             verifyHost({
@@ -1905,8 +1871,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           hostId: route.hostId,
           routes: rememberRoutes(saved.address, route.routes, saved.routes),
           error: undefined,
-          // Reached on the local network before, so Automatic comes back to it after Ramu Link outside.
-          ...(plainAllowed(saved) ? { plainLan: true } : {}),
         }
         routeTimes.current.set(`learn:${computer.id}`, Date.now())
         change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === computer.id ? resolved : c)) }))
@@ -2317,8 +2281,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       scoped(computerId, taskId),
     select: (selected) => change((s) => ({ ...s, selected })),
     setLanguage: (language) => change((s) => ({ ...s, language })),
-    pair: async (name, address, code, allowHttp) => {
-      const url = normalizeAddress(address, allowHttp)
+    pair: async (name, address, code) => {
+      const url = normalizeAddress(address)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 15_000)
       try {
@@ -2375,8 +2339,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         )
       return saved
     },
-    pairByRequest: async (name, address, allowHttp, onCode, signal) => {
-      const url = normalizeAddress(address, allowHttp)
+    pairByRequest: async (name, address, onCode, signal) => {
+      const url = normalizeAddress(address)
       const random = await secureRandom()
       if (!random) throw new SecureRandomUnavailable()
       const result = await requestPairing({
@@ -2403,7 +2367,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     reviewAddress: reviewAddressFor,
     automaticRoute,
-    setPlainLan,
     probeHosts: (signal, found) => {
       const computers = ref.current.computers
       return probeReachableHosts({
@@ -2841,6 +2804,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void refresh(chat.computerId).catch(report)
     },
     setGoalLimit: (id, limit) => sessionAction(id, (pc, session) => invoke(pc, 'agent.goal.limit', session, limit)),
+    setGoalQuick: (id, on) => {
+      const chat = ref.current.chats.find((c) => c.id === id)
+      if (!chat?.sessionId || !chat.goal) return
+      const before = chat.goal
+      const goalOf = (goal: ChatGoal | null) =>
+        change((s) => ({ ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, goal } : c)) }))
+      goalOf(withQuickCheck(before, on))
+      void invoke(chat.computerId, 'agent.goal.quick', chat.sessionId, on)
+        .then(() => refresh(chat.computerId))
+        .catch((error) => {
+          goalOf(before)
+          report(error)
+        })
+    },
     retryLimitNow: async (id) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return null

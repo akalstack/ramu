@@ -3,7 +3,8 @@ import { View } from 'react-native'
 import { useSay } from '../i18n'
 import { font, space } from '../theme'
 import { CommentField } from './PullRequestComments'
-import { Button, T } from './ui'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { Button, Sheet, T } from './ui'
 
 /**
  * Answering a review thread on the phone where it is read: Reply opens a box under it, with Reply and resolve beside
@@ -18,12 +19,15 @@ export function ThreadReply({
   onStatus,
   label,
   note,
+  closeAs = [],
 }: {
   resolved: boolean
   resolvable: boolean
   disabled: boolean
   onReply: (body: string) => Promise<boolean>
   onStatus?: (resolve: boolean) => Promise<boolean>
+  /** Closing statuses past Resolve the service has, such as Azure DevOps's Won't fix, already translated. */
+  closeAs?: { key: string; label: string; onPress: () => void }[]
   /** The field's accessible name; a review thread's by default. */
   label?: string
   /** A line under the field, for a reply that does not land where it is written. */
@@ -32,6 +36,7 @@ export function ThreadReply({
   const say = useSay()
   const [open, setOpen] = useState(false)
   const [body, setBody] = useState('')
+  const [choosing, setChoosing] = useState(false)
   const send = async (andResolve: boolean) => {
     const posted = await onReply(body.trim())
     if (posted && andResolve) await onStatus?.(true)
@@ -51,6 +56,25 @@ export function ThreadReply({
             disabled={disabled}
             onPress={() => void onStatus(!resolved)}
           />
+        ) : null}
+        {resolvable && !resolved && closeAs.length ? (
+          <Button kind="ghost" title={say('Close thread as…')} disabled={disabled} onPress={() => setChoosing(true)} />
+        ) : null}
+        {choosing ? (
+          <Sheet open onClose={() => setChoosing(false)} title={say('Close thread as…')}>
+            <SheetGroup>
+              {closeAs.map((choice) => (
+                <SheetOption
+                  key={choice.key}
+                  title={choice.label}
+                  onPress={() => {
+                    setChoosing(false)
+                    choice.onPress()
+                  }}
+                />
+              ))}
+            </SheetGroup>
+          </Sheet>
         ) : null}
       </View>
     )

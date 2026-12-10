@@ -1,38 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Pressable, Switch, TextInput, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Check } from '../icons'
 import { learnedRoutes } from '@ramu/shared/hostProof'
-import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
+import { hostOfUrl, networkName, routeSpeed } from '@ramu/shared/networkLabel'
 import type { ReviewAddressResult } from '@ramu/shared/api'
 import type { Computer } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { useSay, useT, fill } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
-import { Button, Sheet, T } from './ui'
-
-/** Asks before a host paired over an encrypted route moves to the plain local network; resolves with the answer. */
-export function confirmPlainLan(say: ReturnType<typeof useSay>, name: string): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(
-      say('Use the local network for {0}?', { 0: name }),
-      say(
-        'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-      ),
-      [
-        { text: say('Cancel'), style: 'cancel', onPress: () => resolve(false) },
-        { text: say('Use local network'), onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    ),
-  )
-}
+import { Button, Sheet, T, TextField } from './ui'
 
 /** Device-local recovery; the pairing credential and drafts stay bound to the same verified host. */
 export function HostAddressSheet({ computer, onClose }: { computer: Computer; onClose: () => void }) {
   const { c } = useTheme()
   const t = useT()
   const say = useSay()
-  const { reviewAddress, retry, automaticRoute, setPlainLan } = useStore()
+  const { reviewAddress, retry, automaticRoute } = useStore()
   const [address, setAddress] = useState(computer.address)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,34 +33,18 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
     mismatch: fill(t.nearbyMismatch, computer.name),
     unsupported: fill(t.nearbyUnsupported, computer.name),
   }
-  const apply = async (target = address, allowPlain = false): Promise<void> => {
+  const apply = async (target = address): Promise<void> => {
     if (pending.current || !target.trim()) return
-    // Leaving an encrypted route for the plain local network asks first, once for this host; nothing is checked before.
-    const plain = /^http:\/\//i.test(target.trim()) || !/^[a-z]+:\/\//i.test(target.trim())
-    if (
-      !allowPlain &&
-      !computer.plainLan &&
-      routeEncrypted(computer.address) &&
-      plain &&
-      !routeEncrypted(target.trim())
-    )
-      return (await confirmPlainLan(say, computer.name)) && mounted.current ? apply(target, true) : undefined
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
     setError(null)
     try {
-      const result = await reviewAddress(computer.id, target.trim(), controller.signal, { allowPlain })
+      const result = await reviewAddress(computer.id, target.trim(), controller.signal)
       if (!mounted.current || controller.signal.aborted) return
       if (result === 'moved' || result === 'unchanged') {
         if (result === 'unchanged' && computer.status !== 'online') retry(computer.id)
         onClose()
-      } else if (result === 'insecure' && !allowPlain) {
-        // Leaving an encrypted route for the plain local network asks once for this host, then switches.
-        if ((await confirmPlainLan(say, computer.name)) && mounted.current && !controller.signal.aborted) {
-          pending.current = null
-          return await apply(target, true)
-        }
       } else setError(messages[result] ?? t.nearbyUnreachable)
     } catch (failure) {
       if (mounted.current && !controller.signal.aborted)
@@ -130,22 +97,6 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           </View>
           {automatic ? <Check size={18} color={c.accent} /> : null}
         </Pressable>
-        <View style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <View style={{ flex: 1 }}>
-            <T>{say('Use local network')}</T>
-            <T size={font.caption} tone="text2" numberOfLines={2}>
-              {say(
-                'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-              )}
-            </T>
-          </View>
-          <Switch
-            accessibilityLabel={say('Use local network')}
-            value={computer.plainLan !== false}
-            disabled={busy}
-            onValueChange={(enabled) => setPlainLan(computer.id, enabled)}
-          />
-        </View>
         {routes.map((route) => (
           <Pressable
             key={route}
@@ -184,12 +135,10 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
             ) : null}
           </Pressable>
         ))}
-        <T size={font.caption} tone="text2">
-          {say('Or enter another address')}
-        </T>
-        <TextInput
+        <TextField
+          label={say('Or enter another address')}
           value={address}
-          editable={!busy}
+          disabled={busy}
           accessibilityLabel={t.pairAddress}
           onChangeText={(value) => {
             setAddress(value)
@@ -201,14 +150,6 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           keyboardType="url"
           returnKeyType="go"
           onSubmitEditing={() => void apply()}
-          style={{
-            minHeight: 48,
-            color: c.text,
-            backgroundColor: c.fill,
-            borderRadius: radius.m,
-            padding: space.m,
-            fontSize: font.body,
-          }}
         />
         {error ? (
           <T tone="bad" size={font.caption} accessibilityRole="alert">
@@ -216,6 +157,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           </T>
         ) : null}
         <Button
+          size="lg"
           title={busy ? t.nearbyChecking : fill(t.nearbyUseAddress, computer.name)}
           disabled={busy || !address.trim()}
           onPress={() => void apply()}

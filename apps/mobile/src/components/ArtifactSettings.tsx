@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Pressable, Text, TextInput, View } from 'react-native'
+import { Alert, Pressable, Text, View } from 'react-native'
 import {
   artifactLink,
   declaredCapabilities,
@@ -9,11 +9,11 @@ import {
   type PublicArtifactStatus,
 } from '@ramu/shared/artifacts'
 import { shareContent } from '../runtime/feedback'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
-import { Button, Divider, SectionLabel, Sheet, T, tap } from './ui'
+import { Button, Divider, SectionLabel, Sheet, T, TextField, tap } from './ui'
 import { EmojiGrid } from './EmojiGrid'
 
 const RUN_STATUS: Record<ArtifactRun['status'], string> = {
@@ -94,13 +94,6 @@ export function ArtifactSettings({
   // Only a Doc's text can be edited through a link; a Page changes through its thread.
   const editable = page.kind === 'doc'
   const writable = online && !viewer
-  const field = {
-    color: c.text,
-    fontSize: font.body,
-    padding: space.m,
-    borderRadius: radius.m,
-    backgroundColor: c.raised2,
-  }
   return (
     <Sheet open={open} onClose={onClose} title={say('Artifact settings')}>
       <View style={{ padding: space.l, gap: space.s }}>
@@ -117,23 +110,23 @@ export function ArtifactSettings({
               setPicking((was) => !was)
             }}
             style={({ pressed }) => ({
-              width: 48,
-              borderRadius: radius.m,
+              width: control.field,
+              minHeight: control.field,
+              borderRadius: radius.s,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: pressed || picking ? c.pressed : c.raised2,
             })}
           >
-            <Text style={{ fontSize: 22 }}>{page.icon}</Text>
+            <Text style={{ fontSize: font.title }}>{page.icon}</Text>
           </Pressable>
-          <TextInput
-            editable={writable}
+          <TextField
+            disabled={!writable}
             value={title}
             maxLength={120}
             onChangeText={setTitle}
             returnKeyType="done"
-            placeholderTextColor={c.text3}
-            style={[field, { flex: 1 }]}
+            style={{ flex: 1 }}
           />
         </View>
         <Button
@@ -186,7 +179,7 @@ export function ArtifactSettings({
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
           {servable ? (
             <Button
-              kind={publicOpen ? 'danger' : 'secondary'}
+              kind={publicOpen ? 'destructive' : 'secondary'}
               title={publicOpen ? say('Close to everyone') : say('Open to anyone')}
               disabled={!writable || busy}
               onPress={() =>
@@ -229,14 +222,12 @@ export function ArtifactSettings({
         </View>
         {editable ? (
           <View style={{ gap: space.s }}>
-            <TextInput
-              editable={writable}
+            <TextField
+              disabled={!writable}
               value={editor}
               maxLength={60}
               onChangeText={setEditor}
               placeholder={say('Who may edit its text')}
-              placeholderTextColor={c.text3}
-              style={field}
             />
             <Button
               kind="secondary"
@@ -324,7 +315,7 @@ export function ArtifactSettings({
 
       <View style={{ padding: space.l }}>
         <Button
-          kind="danger"
+          kind="destructive"
           title={say('Delete')}
           disabled={!writable || busy}
           onPress={() =>

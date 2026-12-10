@@ -1,0 +1,566 @@
+import { Spinner } from './Spinner'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert, View } from 'react-native'
+import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import type { McpConnectorConnection, McpConnectorInspection, McpConnectorManagement } from '@ramu/shared/mcp'
+import { RECOMMENDED_MCP_SERVERS, recommendedConnection, serverAddress } from '@ramu/shared/mcpCatalog'
+import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
+import { mcpLogins } from '@ramu/shared/toolSync'
+import { Plus } from '../icons'
+import { useSay } from '../i18n'
+import { optimistic, type HostCall, messageOf } from '../runtime/customize'
+import { useStore } from '../runtime/store'
+import { showError } from '../runtime/toast'
+import { font, space } from '../theme'
+import { EXTENSION_ROW_INSET, ExtensionIcon } from './ExtensionIcon'
+import { McpServerForm } from './McpServerForm'
+import { McpSignIn } from './McpSignIn'
+import { useChatApps, WhereItWorks } from './WhereItWorks'
+import { placeOfScope, scopeForPlace, withChatApp, withOthers } from '@ramu/shared/chatAppTools'
+import type { McpScope } from '@ramu/shared/mcp'
+import { Hint, RowLabel } from './SettingRows'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
+
+type Status = McpConnectorManagement & { canAdminister: boolean }
+type Entry = McpConnectorManagement['connections'][number]
+
+const needsSignIn = (entry: Entry) => entry.status === 'sign-in-required' || entry.status === 'insufficient-permission'
+const definitionOf = ({ id: _id, hostId: _host, revision: _revision, ...definition }: McpConnectorConnection) =>
+  definition
+const secretsOf = (connection: McpConnectorConnection) =>
+  Object.keys(
+    connection.transport.type === 'http' ? connection.transport.headerSecretRefs : connection.transport.envSecretRefs,
+  ).sort()
+
+/**
+ * Customize → MCP servers on the phone, as on the desktop: each server is turned on for every agent in one step, signed
+ * in to through the browser, given its keys, checked, switched off or removed. Adding one takes its command or address,
+ * or a pasted JSON config, and the recommended hosted servers add with one tap.
+ */
+export function McpServers({ hostId }: { hostId: string }) {
+  const say = useSay()
+  const store = useStore()
+  const online = store.isOnline(hostId)
+  const [status, setStatus] = useState<Status | null>(null)
+  const [error, setError] = useState('')
+  // Switches moved under the finger, shown until the host's list agrees or the save fails.
+  const [flips, setFlips] = useState<Record<string, boolean>>({})
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const latest = useRef(store)
+  latest.current = store
+  const call: HostCall = (method, ...args) => latest.current.invoke(hostId, method, ...args)
+  const load = useCallback(
+    () =>
+      latest.current.invoke(hostId, 'mcpConnectors.status').then(
+        (next) => {
+          setStatus(next)
+          setError('')
+        },
+        (reason: unknown) => setError(messageOf(reason)),
+      ),
+    [hostId],
+  )
+  useEffect(() => {
+    if (!online) return
+    void load()
+    return latest.current.subscribe(hostId, (...[channel]) => {
+      if (channel === 'mcp:changed') void load()
+    })
+  }, [hostId, online, load])
+  const preferences = store.appPreferences[hostId]
+  const loginsFor = (connection: Pick<McpConnectorConnection, 'providers'>) =>
+    preferences ? mcpLogins(preferences, connection) : []
+  const canAdminister = status?.canAdminister === true
+  const act = async (key: string, work: () => Promise<unknown>) => {
+    setBusy(key)
+    try {
+      await work()
+      return true
+    } catch (reason) {
+      showError(messageOf(reason), { again: true })
+      return false
+    } finally {
+      setBusy(null)
+      void load()
+    }
+  }
+  const setEnabled = (connection: McpConnectorConnection, enabled: boolean) =>
+    void optimistic({
+      apply: () => setFlips((all) => ({ ...all, [connection.id]: enabled })),
+      revert: () => setFlips(({ [connection.id]: _gone, ...rest }) => rest),
+      save: async () => {
+        await call('mcpConnectors.save', { ...definitionOf(connection), enabled }, connection.id)
+        await load()
+        setFlips(({ [connection.id]: _gone, ...rest }) => rest)
+      },
+      failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
+    })
+  const turnOn = (connection: McpConnectorConnection) =>
+    act(connection.id, async () => {
+      const logins = loginsFor(connection)
+      if (!logins.length) throw new Error(say('No agent this server is offered to is signed in here.'))
+      await call('mcpConnectors.turnOn', connection.id, logins)
+    })
+  const addRecommended = (server: (typeof RECOMMENDED_MCP_SERVERS)[number]) =>
+    void act(`recommended:${server.url}`, async () => {
+      const saved = await call('mcpConnectors.save', recommendedConnection(server, null, [...AGENT_PROVIDERS]))
+      const logins = loginsFor(saved)
+      if (logins.length) await call('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
+      // One that asks for a sign-in opens on it next.
+      setOpenId(saved.id)
+    })
+  const describe = (entry: Entry) => {
+    const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
+    const enabled = flips[entry.connection.id] ?? entry.connection.enabled
+    if (!enabled) return say('Off')
+    if (needsSignIn(entry)) return say('Sign in to use it')
+    if (entry.status === 'failed' || entry.status === 'unsupported') return entry.reason ?? say('Could not connect')
+    if (!agents.length) return say('Not on yet')
+    return [
+      agents.length === AGENT_PROVIDERS.length ? say('On for every agent') : agents.map(providerName).join(', '),
+      entry.toolCount ? say('{0} tools', { 0: entry.toolCount }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  const connections = (status?.connections ?? []).filter((entry) => !entry.connection.split)
+  const added = new Set(
+    connections.map((entry) =>
+      entry.connection.transport.type === 'http' ? serverAddress(entry.connection.transport.url) : '',
+    ),
+  )
+  const recommended = RECOMMENDED_MCP_SERVERS.filter((server) => !added.has(serverAddress(server.url)))
+  const open = connections.find((entry) => entry.connection.id === openId) ?? null
+  const folder = store.projects.find((project) => project.computerId === hostId && project.root)?.root ?? ''
+  if (!online)
+    return (
+      <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
+        {say('Reconnect to use these controls.')}
+      </T>
+    )
+  return (
+    <View>
+      <SectionLabel
+        right={
+          <Button
+            kind="secondary"
+            size="sm"
+            icon={Plus}
+            title={say('Add server')}
+            disabled={!canAdminister}
+            onPress={() => setAdding(true)}
+          />
+        }
+      >
+        {say('Your servers')}
+      </SectionLabel>
+      {error ? (
+        <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+          {error}
+        </T>
+      ) : null}
+      <Card style={{ marginHorizontal: space.l }}>
+        {!status && !error ? <Spinner style={{ padding: space.m }} /> : null}
+        {status && !connections.length ? (
+          <Row style={{ paddingVertical: space.m }}>
+            <RowLabel
+              title={say('No MCP servers yet')}
+              help={say('Add one by its command or address, paste its JSON config, or pick one below.')}
+            />
+          </Row>
+        ) : null}
+        {connections.map((entry, index) => {
+          const { connection } = entry
+          const enabled = flips[connection.id] ?? connection.enabled
+          return (
+            <View key={connection.id}>
+              {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>
+                <Row
+                  accessibilityLabel={`${connection.name}, ${describe(entry)}`}
+                  accessibilityHint={say('Opens its sign-in, tools and keys')}
+                  style={{ flex: 1, paddingVertical: space.m }}
+                  onPress={() => setOpenId(connection.id)}
+                >
+                  <ExtensionIcon name={connection.name} />
+                  <RowLabel
+                    title={connection.name}
+                    help={[describe(entry), entry.connector ? say('From {0}', { 0: entry.connector.name }) : '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                </Row>
+                <Toggle
+                  accessibilityLabel={say('Use {name}', { name: connection.name })}
+                  value={enabled}
+                  disabled={!canAdminister}
+                  onValueChange={(value) => setEnabled(connection, value)}
+                />
+              </View>
+            </View>
+          )
+        })}
+      </Card>
+      {status && !canAdminister ? <Hint>{say(ADMINISTER_REFUSAL)}</Hint> : null}
+      {status && recommended.length ? (
+        <>
+          <SectionLabel>{say('Recommended')}</SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>
+            {recommended.map((server, index) => (
+              <View key={server.url}>
+                {index ? <Divider inset={EXTENSION_ROW_INSET} /> : null}
+                <Row style={{ paddingVertical: space.m }}>
+                  <ExtensionIcon name={server.name} />
+                  <RowLabel title={server.title} help={say(server.description)} />
+                  {canAdminister ? (
+                    <RowAction
+                      label={busy === `recommended:${server.url}` ? say('Adding…') : say('Add')}
+                      onPress={() => busy === null && addRecommended(server)}
+                    />
+                  ) : null}
+                </Row>
+              </View>
+            ))}
+          </Card>
+          <Hint>{say('Hosted by each service; you sign in with your own account.')}</Hint>
+        </>
+      ) : null}
+      <McpServerForm
+        open={adding}
+        hostId={hostId}
+        folder={folder}
+        loginsFor={loginsFor}
+        onClose={() => setAdding(false)}
+        onAdded={(id) => {
+          void load()
+          setOpenId(id)
+        }}
+      />
+      <Sheet open={!!open} onClose={() => setOpenId(null)} title={open?.connection.name}>
+        {open ? (
+          <ServerDetail
+            key={open.connection.id}
+            hostId={hostId}
+            entry={open}
+            enabled={flips[open.connection.id] ?? open.connection.enabled}
+            describe={describe(open)}
+            canAdminister={canAdminister}
+            working={busy === open.connection.id}
+            logins={loginsFor(open.connection)}
+            onEnabled={(value) => setEnabled(open.connection, value)}
+            onTurnOn={() => void turnOn(open.connection)}
+            onChanged={() => void load()}
+            onRemove={() =>
+              Alert.alert(
+                say('Remove {name}?', { name: open.connection.name }),
+                say('Agents lose its tools, and its saved sign-in is deleted from this host.'),
+                [
+                  { text: say('Cancel'), style: 'cancel' },
+                  {
+                    text: say('Remove'),
+                    style: 'destructive',
+                    onPress: () =>
+                      void act(open.connection.id, async () => {
+                        await call('mcpConnectors.remove', open.connection.id)
+                        setOpenId(null)
+                      }),
+                  },
+                ],
+              )
+            }
+          />
+        ) : null}
+      </Sheet>
+    </View>
+  )
+}
+
+/** One server in its sheet: on or off, its sign-in, its keys, its tools on a check, and Remove. */
+function ServerDetail({
+  hostId,
+  entry,
+  enabled,
+  describe,
+  canAdminister,
+  working,
+  logins,
+  onEnabled,
+  onTurnOn,
+  onChanged,
+  onRemove,
+}: {
+  hostId: string
+  entry: Entry
+  enabled: boolean
+  describe: string
+  canAdminister: boolean
+  working: boolean
+  logins: { provider: McpConnectorConnection['providers'][number]; accountId: string }[]
+  onEnabled: (enabled: boolean) => void
+  onTurnOn: () => void
+  onChanged: () => void
+  onRemove: () => void
+}) {
+  const say = useSay()
+  const store = useStore()
+  const { connection } = entry
+  const [tools, setTools] = useState<McpConnectorInspection['tools'] | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState('')
+  const [secret, setSecret] = useState<{ name: string; value: string } | null>(null)
+  const [savingSecret, setSavingSecret] = useState(false)
+  const [placing, setPlacing] = useState(false)
+  const chatApps = useChatApps(hostId)
+  const kind = connection.transport.type === 'http' ? 'header' : 'env'
+  // Where it works alone: every login keeps its tool choices, so nothing needs turning on again.
+  const place = (scope: McpScope) => {
+    setPlacing(true)
+    store
+      .invoke(hostId, 'mcpConnectors.setScope', connection.id, scope)
+      .then(onChanged, (reason) => showError(messageOf(reason), { again: true }))
+      .finally(() => setPlacing(false))
+  }
+  const where = placeOfScope(connection.scope)
+  const check = async () => {
+    const first = logins[0]
+    if (!first) return setCheckError(say('No agent this server is offered to is signed in here.'))
+    setChecking(true)
+    setCheckError('')
+    try {
+      const inspection = await store.invoke(hostId, 'mcpConnectors.check', connection.id, {
+        ...first,
+        projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
+      })
+      setTools(inspection.tools)
+    } catch (reason) {
+      setCheckError(messageOf(reason))
+    } finally {
+      setChecking(false)
+    }
+  }
+  const saveSecret = async () => {
+    if (!secret) return
+    setSavingSecret(true)
+    try {
+      await store.invoke(hostId, 'mcpConnectors.setSecret', connection.id, kind, secret.name.trim(), secret.value)
+      setSecret(null)
+      onChanged()
+    } catch (reason) {
+      showError(messageOf(reason), { again: true })
+    } finally {
+      setSavingSecret(false)
+    }
+  }
+  const removeSecret = (name: string) =>
+    void store
+      .invoke(hostId, 'mcpConnectors.removeSecret', connection.id, kind, name)
+      .then(onChanged, (reason) => showError(messageOf(reason), { again: true }))
+  const shown =
+    connection.transport.type === 'http'
+      ? connection.transport.url
+      : [connection.transport.command, ...connection.transport.args].join(' ')
+  const owned = entry.connector
+  const turnedOn = !!entry.granted?.length
+  return (
+    <View style={{ paddingBottom: space.l }}>
+      <T size={font.caption} tone="text2" mono numberOfLines={3} style={{ paddingHorizontal: space.l }}>
+        {shown}
+      </T>
+      <SheetGroup
+        footer={
+          !canAdminister
+            ? say(ADMINISTER_REFUSAL)
+            : say('Offered to {0}', { 0: connection.providers.map(providerName).join(', ') })
+        }
+      >
+        <SheetOption
+          title={describe}
+          trailing={
+            <Toggle
+              accessibilityLabel={say('Use {name}', { name: connection.name })}
+              value={enabled}
+              disabled={!canAdminister}
+              onValueChange={onEnabled}
+            />
+          }
+        />
+      </SheetGroup>
+      {entry.connector ? null : (
+        <WhereItWorks
+          place={where.place}
+          chosen={where.channels}
+          others={(connection.scope.channels ?? []).filter((use) => use.others).map((use) => use.id)}
+          chatApps={chatApps}
+          disabled={!canAdminister || placing}
+          onPlace={(next) =>
+            place(
+              scopeForPlace(
+                connection.scope,
+                next,
+                where.channels.length ? where.channels : chatApps.map((app) => app.id),
+              ),
+            )
+          }
+          onChatApp={(id, on) => place(withChatApp(connection.scope, id, on))}
+          onOthers={(id, on) => place(withOthers(connection.scope, id, on))}
+        />
+      )}
+      {connection.transport.type === 'http' && needsSignIn(entry) ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+          <T size={font.caption} tone="text2">
+            {say('{name} asks you to sign in with your account.', { name: connection.name })}
+          </T>
+          <McpSignIn
+            hostId={hostId}
+            connectionId={connection.id}
+            label={say('Sign in')}
+            disabled={!canAdminister}
+            onDone={() => {
+              onChanged()
+              if (!turnedOn && logins.length) onTurnOn()
+            }}
+          />
+        </View>
+      ) : enabled && !turnedOn ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, flexDirection: 'row' }}>
+          <Button
+            title={working ? say('Turning on…') : say('Turn on')}
+            busy={working}
+            disabled={!canAdminister}
+            onPress={onTurnOn}
+          />
+        </View>
+      ) : null}
+      <SectionLabel
+        right={
+          <Button
+            kind="ghost"
+            size="sm"
+            title={checking ? say('Connecting…') : say('Check connection')}
+            busy={checking}
+            disabled={!enabled || !canAdminister}
+            onPress={() => void check()}
+          />
+        }
+      >
+        {tools ? `${say('Tools')} · ${tools.length}` : say('Tools')}
+      </SectionLabel>
+      {checkError ? (
+        <T size={font.caption} tone="bad" style={{ paddingHorizontal: space.l }} accessibilityLiveRegion="polite">
+          {checkError}
+        </T>
+      ) : tools ? (
+        <Card style={{ marginHorizontal: space.l }}>
+          {tools.slice(0, 100).map((tool, index) => (
+            <View key={tool.name}>
+              {index ? <Divider inset={space.l} /> : null}
+              <Row style={{ paddingVertical: space.s }}>
+                <RowLabel title={tool.name} description={tool.description ?? ''} />
+              </Row>
+            </View>
+          ))}
+        </Card>
+      ) : (
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
+          {say('Check the connection to see its tools.')}
+        </T>
+      )}
+      {owned ? null : (
+        <>
+          <SectionLabel
+            right={
+              secret ? null : (
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  icon={Plus}
+                  title={kind === 'header' ? say('Add header') : say('Add variable')}
+                  disabled={!canAdminister}
+                  onPress={() => setSecret({ name: '', value: '' })}
+                />
+              )
+            }
+          >
+            {kind === 'header' ? say('Headers') : say('Environment')}
+          </SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>
+            {secretsOf(connection).map((name, index) => (
+              <View key={name}>
+                {index ? <Divider inset={space.l} /> : null}
+                <Row style={{ paddingVertical: space.s }}>
+                  <RowLabel title={name} help={say('Saved on the host')} />
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    title={say('Replace')}
+                    accessibilityLabel={say('Replace {0}', { 0: name })}
+                    disabled={!canAdminister}
+                    onPress={() => setSecret({ name, value: '' })}
+                  />
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    title={say('Remove')}
+                    accessibilityLabel={say('Remove {0}', { 0: name })}
+                    disabled={!canAdminister}
+                    onPress={() => removeSecret(name)}
+                  />
+                </Row>
+              </View>
+            ))}
+            {secret ? (
+              <View style={{ padding: space.m, gap: space.s }}>
+                <TextField
+                  label={say('Name')}
+                  value={secret.name}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder={kind === 'header' ? 'Authorization' : 'API_KEY'}
+                  onChangeText={(name) => setSecret({ ...secret, name })}
+                />
+                <TextField
+                  label={say('Value')}
+                  value={secret.value}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  textContentType="password"
+                  help={say('Paste it here. It is stored on the host and never shown again.')}
+                  onChangeText={(value) => setSecret({ ...secret, value })}
+                />
+                <View style={{ flexDirection: 'row', gap: space.s }}>
+                  <Button
+                    title={savingSecret ? say('Saving…') : say('Save')}
+                    busy={savingSecret}
+                    disabled={!/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(secret.name.trim()) || !secret.value}
+                    onPress={() => void saveSecret()}
+                  />
+                  <Button kind="ghost" title={say('Cancel')} onPress={() => setSecret(null)} />
+                </View>
+              </View>
+            ) : !secretsOf(connection).length ? (
+              <Row style={{ paddingVertical: space.m }}>
+                <RowLabel
+                  title={kind === 'header' ? say('No headers') : say('No variables')}
+                  help={say('Add an API key or token the server asks for.')}
+                />
+              </Row>
+            ) : null}
+          </Card>
+        </>
+      )}
+      {owned ? (
+        <Hint>
+          {say('Comes with the {0} connector: it updates, turns off and is removed with it.', { 0: owned.name })}
+        </Hint>
+      ) : (
+        <SheetGroup>
+          <SheetOption title={say('Remove')} danger disabled={!canAdminister || working} onPress={onRemove} />
+        </SheetGroup>
+      )}
+    </View>
+  )
+}

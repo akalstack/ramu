@@ -81,7 +81,7 @@ export function ElsewhereChanges({
                 {label(group)}
               </T>
               {group.taskId ? (
-                <Button kind="ghost" title={say('Open thread')} onPress={() => openThread(group.taskId!)} />
+                <Button kind="ghost" size="sm" title={say('Open thread')} onPress={() => openThread(group.taskId!)} />
               ) : null}
             </Pressable>
             {expanded

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
+import { Platform, ScrollView, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSegments } from 'expo-router'
 import { font, radius, space, useTheme } from '../theme'
 import { useT } from '../i18n'
-import { Chip, SectionLabel, T } from './ui'
+import { Button, Chip, SectionLabel, T } from './ui'
 
 /** A row of filter chips with counts, as at the top of Needs you. */
 export function Chips<K extends string>({
@@ -61,11 +61,7 @@ export function Section({
       <SectionLabel
         right={
           onSeeAll ? (
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={onSeeAll}>
-              <T size={font.caption} weight="600" tone="accent">
-                {`${t.seeAll}${count ? ` · ${count}` : ''}`}
-              </T>
-            </Pressable>
+            <Button kind="link" size="sm" title={`${t.seeAll}${count ? ` · ${count}` : ''}`} onPress={onSeeAll} />
           ) : count ? (
             <T size={font.caption} tone="text2">
               {count}
@@ -105,7 +101,7 @@ const TAB_BAR = Platform.OS === 'android' ? 80 : 56
  * centred in the part of the screen it can be seen in, from where its list leaves it down to the tab bar (or the
  * home indicator on a page pushed over the tabs), whatever its list is (a scroll view, a virtualised list, a pane) and
  * whatever the header, filters and insets above it take. `inline` keeps it where its container puts it, for an empty
- * state that is part of something else, such as the home chat's brief.
+ * state that is part of something else, such as a section inside a card.
  */
 export function Nothing({
   icon: I,

@@ -1,12 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  copiedMarkdown,
-  markdownFileHrefs,
-  nativeMarkdownSource,
-  quoteLink,
-  splitCodeFences,
-} from '../src/runtime/nativeMarkdownSource.ts'
+import { registerHooks } from 'node:module'
+
+// Shared modules import their siblings without an extension, as the app's bundler resolves them; Node needs `.ts`.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && context.parentURL?.includes('/packages/shared/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const { copiedMarkdown, markdownFileHrefs, nativeMarkdownSource, pullRequestChipLink, quoteLink, splitCodeFences } =
+  await import('../src/runtime/nativeMarkdownSource.ts')
 
 test('file and skill references become links the native view can open; code keeps them as written', () => {
   assert.equal(
@@ -100,4 +104,13 @@ test('Copy as Markdown gives back references, file paths and links as written, n
   assert.equal(copiedMarkdown(quoteLink('Use a queue here', 0)), 'Use a queue here')
   assert.equal(copiedMarkdown('A ==match== here', true), 'A match here')
   assert.equal(copiedMarkdown('Keep a == b == c'), 'Keep a == b == c')
+})
+
+test('a pull request in a sent message is drawn as a chip and copies back as its web link', () => {
+  const url = 'https://github.com/acme/app/pull/12'
+  const drawn = pullRequestChipLink(`[#12 Add login](${url})`, url)
+  assert.equal(drawn, `[#12 Add login](ramu-pull-request:${encodeURIComponent(url)})`)
+  assert.equal(copiedMarkdown(`See ${drawn} now`), `See [#12 Add login](${url}) now`)
+  // A thread link reads the same everywhere, so it copies as it is.
+  assert.equal(copiedMarkdown('[Fix login](ramu-thread:task-1)'), '[Fix login](ramu-thread:task-1)')
 })

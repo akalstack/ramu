@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appForeground } from '../src/runtime/chatViewport.ts'
+import { appForeground, endLine } from '../src/runtime/chatViewport.ts'
 import { transcript } from '../src/runtime/transcript.ts'
 
 test('native interruptions retain foreground state; background and resume change it', () => {
@@ -42,4 +42,12 @@ test('helper activity cannot publish a partial main-agent answer', () => {
     true,
   )
   assert.ok(!rows.some((row) => row.kind === 'text' && row.text === 'Partial'))
+})
+
+test('the end of a running chat keeps its status slot while the newest row says what the agent is doing', () => {
+  // Quiet, not gone: the slot came and went as the agent turned from a step to a reply, moving the whole chat.
+  for (const kind of ['thinking', 'tool', 'tools']) assert.equal(endLine(true, kind), 'quiet')
+  assert.equal(endLine(true, 'text'), 'status')
+  assert.equal(endLine(true, undefined), 'status')
+  assert.equal(endLine(false, 'tools'), 'status')
 })

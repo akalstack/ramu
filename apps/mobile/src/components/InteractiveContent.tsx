@@ -11,7 +11,7 @@ import { artifactKind } from '@ramu/shared/artifacts'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import { translate } from '@ramu/shared/i18n'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Image, Platform, Pressable, ScrollView, View } from 'react-native'
 import { Expand, MoreHorizontal } from '../icons'
@@ -638,7 +638,7 @@ export function InteractiveOlderVersion({
     }
   }, [open, preview, invoke, language, chat.computerId, reference.sessionId, reference.id, reference.version])
   return (
-    <View style={{ marginVertical: 6, padding: space.m, gap: 6, borderRadius: 10, backgroundColor: c.fill }}>
+    <View style={{ marginVertical: 6, padding: space.m, gap: 6, borderRadius: radius.row, backgroundColor: c.fill }}>
       <T weight="600" numberOfLines={1}>
         {reference.title}
       </T>

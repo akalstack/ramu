@@ -1,5 +1,6 @@
 // Artifacts on the phone: a saved copy for when the host is away, and record changes made offline.
 // No React Native in here, so it is unit tested.
+import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import type { InteractiveDocument } from '@ramu/shared/interactive'
 
 export interface Storage {
@@ -89,4 +90,16 @@ export async function syncCalls(
   }
   storage.setItem(queueKey(computerId, artifactId), '[]')
   return { sent, conflicts, results }
+}
+
+/**
+ * What Publish to the web does for an artifact. One that keeps records or uses a model needs a server of its own, so
+ * it becomes a project instead; otherwise it publishes, or updates the site it already has.
+ */
+export function publishChoice(
+  page: Pick<ArtifactInfo, 'capabilities' | 'published' | 'version'>,
+): { kind: 'project' } | { kind: 'publish'; update: boolean; outdated: boolean } {
+  if (page.capabilities.records || page.capabilities.ai) return { kind: 'project' }
+  const update = page.published?.target === 'github-pages'
+  return { kind: 'publish', update, outdated: update && (page.published?.version ?? 0) < page.version }
 }

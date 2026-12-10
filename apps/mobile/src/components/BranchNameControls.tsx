@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import type { RamuMethods } from '@ramu/shared/api'
 import type { WorktreePlanEntry } from '@ramu/shared/types'
 import { validBranchName, type BranchChoice, type BranchNamingIntent } from '@ramu/shared/workspaceDefaults'
 import { useStore } from '../runtime/store'
 import { useT } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
-import { Button, T } from './ui'
+import { space } from '../theme'
+import { Button, T, TextField } from './ui'
 import { correlationId } from '../runtime/correlationId'
 
 /** Optional details in the existing workspace picker. Neither action allocates a thread or worktree. */
@@ -31,7 +31,6 @@ export function BranchNameControls({
   onChange: (choice?: BranchChoice) => void
   onReview: (plan: WorktreePlanEntry[]) => void
 }) {
-  const { c } = useTheme()
   const t = useT()
   const store = useStore()
   const latest = useRef(store)
@@ -111,28 +110,19 @@ export function BranchNameControls({
   return (
     <View style={{ paddingHorizontal: space.l, gap: space.m }}>
       <T weight="500">{t.branchName}</T>
-      <TextInput
+      <TextField
         value={choice?.name ?? ''}
         maxLength={160}
         accessibilityLabel={t.branchName}
         autoCapitalize="none"
         autoCorrect={false}
         placeholder={t.branchNameAutomatic}
-        placeholderTextColor={c.text3}
         onChangeText={(name) => {
           cancel()
           setBusy(null)
           setPreview(null)
           setError('')
           onChange(name ? { name, source: 'manual' } : undefined)
-        }}
-        style={{
-          color: c.text,
-          backgroundColor: c.raised2,
-          borderRadius: radius.m,
-          padding: space.m,
-          fontSize: font.body,
-          minHeight: 46,
         }}
       />
       {invalid ? (

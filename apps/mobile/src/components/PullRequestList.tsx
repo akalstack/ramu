@@ -620,8 +620,9 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             </SheetGroup>
             <Button
               title={say('Open pull request')}
+              size="lg"
               onPress={() => later(() => open(menu))}
-              style={{ marginHorizontal: space.l, marginTop: space.m, minHeight: 50, borderRadius: 14 }}
+              style={{ marginHorizontal: space.l, marginTop: space.m }}
             />
           </>
         ) : null}

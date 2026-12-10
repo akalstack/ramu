@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { identityChoices, identityOfProject, splitDone } from '../src/runtime/threadGroups.ts'
+import { appModule } from './tsModule.mjs'
+
+const { identityChoices, identityOfProject, splitDone } = appModule('runtime/threadGroups')
 
 test('threads marked done leave their states for one Done list, most recently finished first', () => {
   const { open, done } = splitDone([
@@ -61,5 +63,33 @@ test('a thread still delivering stays with the open threads, even when it was ma
   assert.deepEqual(
     done.map((thread) => thread.id),
     ['landed'],
+  )
+})
+
+test('a finished thread whose work landed lists under Done, as the desktop’s “done” row counts it', () => {
+  const thread = (id, extra) => ({
+    id,
+    status: 'idle',
+    executionState: 'idle',
+    lastActiveAt: 5,
+    doneAt: null,
+    ...extra,
+  })
+  const pushed = { state: 'delivered', delivered: { via: 'pushed', branch: 'main', commit: 'abc' } }
+  const { open, done } = splitDone([
+    thread('landed-main', { lifecycle: pushed, lastActiveAt: 40 }),
+    thread('merged', { pullRequest: { number: 7, state: 'merged', url: 'https://x/7' }, lastActiveAt: 30 }),
+    thread('own-branch', { lifecycle: { ...pushed, delivered: { ...pushed.delivered, branch: 'ramu/x' } } }),
+    thread('asking', { lifecycle: pushed, status: 'needs-input' }),
+    thread('running', { lifecycle: pushed, status: 'running', executionState: 'running' }),
+    thread('marked', { doneAt: 20 }),
+  ])
+  assert.deepEqual(
+    done.map((entry) => entry.id),
+    ['landed-main', 'merged', 'marked'],
+  )
+  assert.deepEqual(
+    open.map((entry) => entry.id),
+    ['own-branch', 'asking', 'running'],
   )
 })

@@ -13,7 +13,7 @@ import {
   type AccessGroup,
   type AccessRepo,
 } from '@ramu/shared/pullRequestAccess'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { BrandIcon } from './Logos'
@@ -69,7 +69,7 @@ function NoticeLine({
           style={{
             width: 32,
             height: 32,
-            borderRadius: 9,
+            borderRadius: radius.s,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: wash,

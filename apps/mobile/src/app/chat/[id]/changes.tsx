@@ -1,11 +1,11 @@
 import { Spinner } from '../../../components/Spinner'
 import { translate } from '@ramu/shared/i18n'
 import { useEffect, useState } from 'react'
-import { Alert, Platform, Pressable, TextInput, View } from 'react-native'
+import { Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { ChevronDown, ChevronRight, MessageSquarePlus, Undo2, X } from '../../../icons'
-import { font, radius, space, useTheme } from '../../../theme'
+import { control, font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { type ChangedFile } from '../../../runtime/types'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
@@ -16,8 +16,8 @@ import { changedFile } from '../../../runtime/diff'
 import { GlassButton, Header, Screen, PageLegendList } from '../../../components/Screen'
 import { ReadableColumn } from '../../../components/ReadableColumn'
 import { BottomFade, floatingChrome } from '../../../components/Glass'
-import { Button, Card, Divider, Pill, Segmented, Sheet, T, tap } from '../../../components/ui'
-import { SheetGroup, SheetOption, useSheetInputStyle } from '../../../components/SheetOptions'
+import { Button, Card, Divider, IconButton, Pill, Segmented, Sheet, T, tap, TextField } from '../../../components/ui'
+import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { useOpenFile } from '../../../runtime/openFile'
 import { DiffLines } from '../../../components/DiffLines'
 import { ElsewhereChanges } from '../../../components/ElsewhereChanges'
@@ -108,18 +108,16 @@ function FileDiff({
         <>
           <Divider />
           {onOpenFile ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              kind="link"
+              size="sm"
+              title={say('Open file')}
               onPress={() => {
                 tap()
                 onOpenFile()
               }}
               style={{ paddingHorizontal: space.m, paddingVertical: space.s }}
-            >
-              <T size={font.caption} weight="600" tone="accent">
-                {say('Open file')}
-              </T>
-            </Pressable>
+            />
           ) : null}
           {rich && !binary ? (
             <Segmented
@@ -168,9 +166,7 @@ function FileDiff({
                 <T size={font.control}>{x.text}</T>
               </View>
               {x.state === 'draft' && onRemove ? (
-                <Pressable accessibilityLabel={say('Remove comment')} hitSlop={8} onPress={() => onRemove(x.id)}>
-                  <X size={15} color={c.text2} />
-                </Pressable>
+                <IconButton icon={X} label={say('Remove comment')} size={28} onPress={() => onRemove(x.id)} />
               ) : null}
             </View>
           ))}
@@ -182,7 +178,6 @@ function FileDiff({
 
 export default function Changes() {
   const say = useSay()
-  const commentStyle = useSheetInputStyle(true)
   const { c } = useTheme()
   // A transcript Changes card names its review, and a file row in it the file to open first.
   const {
@@ -429,9 +424,9 @@ export default function Changes() {
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: space.s,
-                  minHeight: 44,
+                  minHeight: control.field,
                   paddingHorizontal: space.m,
-                  borderRadius: radius.m,
+                  borderRadius: radius.s,
                   backgroundColor: pressed ? c.pressed : c.fill,
                 })}
               >
@@ -443,16 +438,15 @@ export default function Changes() {
                     ),
                   )}
                 </T>
-                <ChevronDown size={16} color={c.text2} />
+                <ChevronDown size={control.icon.default} color={c.text2} />
               </Pressable>
             ) : null}
-            <TextInput
+            <TextField
               value={note}
               onChangeText={setNote}
               multiline
               placeholder={say('Review comment for the agent…')}
-              placeholderTextColor={c.text2}
-              style={{ padding: space.m, color: c.text, backgroundColor: c.fill, borderRadius: radius.m }}
+              style={{ minHeight: control.field }}
             />
             <View
               style={{
@@ -585,14 +579,12 @@ export default function Changes() {
               {commenting.line.text}
             </T>
           ) : null}
-          <TextInput
+          <TextField
             autoFocus
             value={draft}
             onChangeText={setDraft}
             multiline
             placeholder={say('Comment for the agent…')}
-            placeholderTextColor={c.text2}
-            style={commentStyle}
           />
           <Button title={say('Add comment')} disabled={!draft.trim() || busy} onPress={saveComment} />
         </View>

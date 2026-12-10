@@ -1,11 +1,12 @@
 import { HOST_PUSH_CHANNELS, STREAMING_KINDS } from '@ramu/shared/pushChannels'
 
 /**
- * Channels the phone takes from a host only while a screen needs them, because they are frequent (file changes, terminal
+ * Channels the phone takes from a host only while a screen needs them, because they are frequent (file and Git changes, terminal
  * output, a turn's context size) and only one screen reads each. Everything else the phone uses is always subscribed.
  */
 export const ON_DEMAND_CHANNELS: readonly string[] = [
   'fs:changed',
+  'git:state',
   'aside:changed',
   'context:changed',
   'term:data',

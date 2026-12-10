@@ -3,36 +3,32 @@ import assert from 'node:assert/strict'
 import { encodePairLink, encodePairWebLink } from '../../../packages/contracts/src/index.ts'
 import { pairCodeIn, pairProblem, pairedName, readPaste, readScan, showWelcome } from '../src/runtime/pairingModel.ts'
 
-const http = (url) => url.startsWith('http:')
 const soon = () => Date.now() + 60_000
 
-test('a scanned code with an encrypted address pairs at once, as a getramu.dev or ramu:// link', () => {
-  const offer = { url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: soon() }
-  for (const data of [encodePairWebLink(offer), encodePairLink(offer)])
-    assert.deepEqual(readScan(data, http), { kind: 'pair', offer })
+test('a scanned code pairs at once, as a getramu.dev or ramu:// link, over https or plain http alike', () => {
+  for (const url of ['https://studio.local:7788', 'http://192.168.1.4:7788']) {
+    const offer = { url, code: 'ABCDE-FGHJK', expiresAt: soon() }
+    for (const data of [encodePairWebLink(offer), encodePairLink(offer)])
+      assert.deepEqual(readScan(data), { kind: 'pair', offer })
+  }
 })
 
-test('plain HTTP or a missing code goes to review, and an old or foreign code says why', () => {
-  assert.equal(
-    readScan(encodePairWebLink({ url: 'http://192.168.1.4:7788', code: 'ABCDE-FGHJK' }), http).kind,
-    'review',
-  )
-  assert.equal(readScan('https://studio.local:7788', http).kind, 'review')
+test('a missing code goes to review, and an old or foreign code says why', () => {
+  assert.equal(readScan('https://studio.local:7788').kind, 'review')
   const old = encodePairWebLink({ url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: Date.now() - 1 })
-  assert.deepEqual(readScan(old, http), { kind: 'expired' })
-  assert.deepEqual(readScan('WIFI:S:home;T:WPA;P:secret;;', http), { kind: 'invalid' })
+  assert.deepEqual(readScan(old), { kind: 'expired' })
+  assert.deepEqual(readScan('WIFI:S:home;T:WPA;P:secret;;'), { kind: 'invalid' })
 })
 
 test('a link pasted into the address or code field reads as a scan; anything else stays as typed', () => {
   const offer = { url: 'https://studio.local:7788', code: 'ABCDE-FGHJK', expiresAt: soon() }
-  assert.deepEqual(readPaste(encodePairWebLink(offer), http), { kind: 'pair', offer })
-  assert.deepEqual(readPaste(`AB${encodePairLink(offer)}`, http), { kind: 'pair', offer })
+  assert.deepEqual(readPaste(encodePairWebLink(offer)), { kind: 'pair', offer })
+  assert.deepEqual(readPaste(`AB${encodePairLink(offer)}`), { kind: 'pair', offer })
   const plain = encodePairWebLink({ url: 'http://192.168.1.4:7788', code: 'ABCDE-FGHJK' })
-  assert.equal(readPaste(plain, http)?.kind, 'review')
+  assert.equal(readPaste(plain)?.kind, 'pair')
   const old = encodePairLink({ ...offer, expiresAt: Date.now() - 1 })
-  assert.deepEqual(readPaste(old, http), { kind: 'expired' })
-  for (const typed of ['https://studio.local:7788', 'ABCDE-FGHJK', 'studio.local'])
-    assert.equal(readPaste(typed, http), null)
+  assert.deepEqual(readPaste(old), { kind: 'expired' })
+  for (const typed of ['https://studio.local:7788', 'ABCDE-FGHJK', 'studio.local']) assert.equal(readPaste(typed), null)
 })
 
 test('a pasted code is read however it is spaced or cased, and other text is not a code', () => {

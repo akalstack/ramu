@@ -14,6 +14,7 @@ import {
   providerEnabledEdits,
   providerSwitches,
   rowDefaultEdits,
+  rowPaths,
   searchSettings,
   sectionById,
   sectionSummary,
@@ -32,8 +33,8 @@ test('model selection offers the host-supported flow and patches only that choic
   const groups = visibleGroups('models', [field])
   const row = groups.flatMap((group) => group.rows).find((row) => row.path === field.path)
   assert.deepEqual(row.options, [
-    { value: 'model', label: 'Steps' },
-    { value: 'effort', label: 'Model then effort' },
+    { value: 'model', label: 'Presets' },
+    { value: 'effort', label: 'Model, then effort' },
   ])
   const calls = []
   await patchSetting(
@@ -173,10 +174,10 @@ test('search opens test devices by the words people use, and archived threads as
 
 test('search leaves out rows the host does not have, but keeps phone settings', () => {
   const settings = [setting('autoPull', true)]
-  const titles = searchSettings('a', settings).map((entry) => entry.title)
-  assert.ok(titles.includes('Automatic pull'))
-  assert.ok(!titles.includes('Pull behavior'))
-  assert.ok(titles.includes('Haptic feedback'))
+  const titles = (query) => searchSettings(query, settings).map((entry) => entry.title)
+  assert.ok(titles('pull').includes('Automatic pull'))
+  assert.ok(!titles('pull').includes('Pull behavior'))
+  assert.ok(titles('haptic').includes('Haptic feedback'))
 })
 
 const limitRow = () => SETTINGS_ROWS.models.flatMap((group) => group.rows).find((row) => row.kind === 'limit')
@@ -296,50 +297,37 @@ test('the phone menu has every desktop section a phone can use, in the desktop�
   const byGroup = (group) => SETTINGS_SECTIONS.filter((section) => section.group === group).map((section) => section.id)
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => group.id),
-    ['You', 'Work and tools', 'Hosts and devices', 'App'],
+    ['You', 'Agents', 'Tools', 'Hosts and devices', 'App'],
   )
-  assert.deepEqual(byGroup('You'), ['identities', 'account', 'memory', 'notifications'])
-  assert.deepEqual(byGroup('Work and tools'), [
-    'workflows',
-    'review',
-    'providers',
-    'models',
-    'connectors',
-    'skills',
-    'threads',
-    'routines',
-    'browser',
-    'computer',
-    'devices',
-    'git',
-    'agent-setup',
-    'usage',
-  ])
-  assert.deepEqual(byGroup('Hosts and devices'), ['remote', 'system'])
+  assert.deepEqual(byGroup('You'), ['account', 'identities', 'memory', 'notifications'])
+  assert.deepEqual(byGroup('Agents'), ['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
+  assert.deepEqual(byGroup('Tools'), ['workflows', 'browser', 'computer', 'devices', 'git'])
+  assert.deepEqual(byGroup('Hosts and devices'), ['remote', 'system', 'chat-apps'])
   assert.deepEqual(byGroup('App'), ['appearance', 'about'])
   const phonePages = SETTINGS_SECTIONS.filter((section) => section.scope === 'phone').map((section) => section.id)
-  assert.deepEqual(phonePages, ['account', 'remote', 'appearance', 'about'])
+  assert.deepEqual(phonePages, ['remote', 'appearance', 'about'])
   // Notifications holds the host's notification settings, so it names the host it edits.
   assert.equal(sectionById('notifications').scope, 'host')
   // Host pages keep the desktop's names, so a section reads the same on both.
   for (const section of SETTINGS_SECTIONS.filter((entry) => entry.scope === 'host'))
-    assert.equal(section.label, SETTINGS_MENU.find((entry) => entry.id === section.id).label)
+    assert.equal(
+      section.label,
+      SETTINGS_MENU.find((entry) => entry.id === (section.id === 'account' ? 'accounts' : section.id)).label,
+    )
   assert.equal(sectionById('remote').label, 'Hosts and phones')
   assert.equal(sectionById('appearance').label, 'Appearance')
-  // The connectors page reads Customize, as the desktop's place does, and keeps its `connectors` route.
-  assert.equal(sectionById('connectors').label, 'Customize')
-  assert.ok(
-    searchSettings('aturan', null, (text) => (text === 'Rules and environment' ? 'Aturan dan lingkungan' : text))
-      .length > 0,
-  )
-  // Default access is part of Rules and environment, and the holiday country of Routines.
+  // Customize and Skills live on the More tab's Customize, not in Settings.
+  assert.equal(sectionById('connectors'), undefined)
+  assert.equal(sectionById('skills'), undefined)
+  assert.ok(searchSettings('izin', null, (text) => (text === 'Permissions' ? 'Izin' : text)).length > 0)
+  // Default access is part of Permissions, and the holiday country of Routines.
   assert.ok(searchSettings('default access', null, (text) => text).some((hit) => hit.section === 'agent-setup'))
   assert.ok(searchSettings('holiday', null, (text) => text).some((hit) => hit.section === 'routines'))
 })
 
 test('the advisor and the early switch show their details only while they apply', () => {
   const rows = (settings) =>
-    visibleGroups('workflows', settings)
+    visibleGroups('goals', settings)
       .concat(visibleGroups('models', settings))
       .flatMap((group) => group.rows)
       .map((row) => row.path)
@@ -363,7 +351,7 @@ test('the advisor and the early switch show their details only while they apply'
   )
   // The advisor's model is a whole step, kept with its id as the host stores it.
   assert.equal(
-    SETTINGS_ROWS.workflows.flatMap((group) => group.rows).find((row) => row.path === 'advisor.step').withId,
+    SETTINGS_ROWS.goals.flatMap((group) => group.rows).find((row) => row.path === 'advisor.step').withId,
     true,
   )
 })
@@ -488,7 +476,7 @@ test('the models Ramu’s own work runs on use the shared choice of thread, defa
 test('the phone offers what the desktop does for provider updates', () => {
   const rows = (section) => SETTINGS_ROWS[section].flatMap((group) => group.rows)
   // Each provider's CLI updates itself when its switch is on, as on the desktop's provider cards.
-  const updates = rows('providers').filter((row) => row.path.endsWith('.autoUpdate'))
+  const updates = rows('account').filter((row) => row.path.endsWith('.autoUpdate'))
   assert.ok(updates.length >= 3)
   assert.ok(updates.every((row) => row.kind === 'toggle' && row.path.startsWith('providerBinaries.')))
 })
@@ -504,25 +492,26 @@ test('Notifications has the desktop’s rows: reach me on, quiet hours, second t
   ]
   const rows = (list) => visibleGroups('notifications', list).flatMap((group) => group.rows)
   const paths = (list) => rows(list).map((row) => row.path)
-  // The start and end show only while quiet hours are on.
+  // Quiet hours are one row: its switch with the range it turns on.
   assert.deepEqual(paths(settings), [
     'notifications.reachMeOn',
     'notifications.quietHours.enabled',
     'notifications.secondTry',
     'notifications.muted',
   ])
-  const quiet = settings.map((entry) =>
-    entry.path === 'notifications.quietHours.enabled' ? { ...entry, value: true } : entry,
-  )
-  assert.deepEqual(paths(quiet).slice(1, 4), [
+  const quiet = rows(settings).find((row) => row.path === 'notifications.quietHours.enabled')
+  assert.equal(quiet.kind, 'range')
+  assert.equal(quiet.startPath, 'notifications.quietHours.start')
+  assert.equal(quiet.endPath, 'notifications.quietHours.end')
+  // Each hour is offered, and a time set to the minute on the desktop stays as it is.
+  assert.equal(quiet.options.length, 24)
+  assert.equal(allowedOptions(quiet.options, undefined, '22:30')[0].value, '22:30')
+  // Resetting the page puts all three back.
+  assert.deepEqual(rowPaths(quiet), [
     'notifications.quietHours.enabled',
     'notifications.quietHours.start',
     'notifications.quietHours.end',
   ])
-  // Quiet hours offer each hour, and keep a time set to the minute on the desktop.
-  const start = rows(quiet).find((row) => row.path === 'notifications.quietHours.start')
-  assert.equal(start.options.length, 24)
-  assert.equal(allowedOptions(start.options, undefined, '22:30')[0].value, '22:30')
   // Each is found by search, on the Notifications page.
   for (const query of ['quiet hours', 'reach me on', 'second try', 'muted'])
     assert.ok(

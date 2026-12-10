@@ -1,4 +1,5 @@
 import { PhoneBackup } from '../components/PhoneBackup'
+import { SettingQueue } from '../components/SettingQueue'
 import { PhoneThemeSync } from '../components/PhoneThemeSync'
 import { AccountHosts } from '../components/AccountHosts'
 import { ComputerUseProvider } from '../runtime/computerUse'
@@ -118,6 +119,7 @@ function Navigator() {
       <PushRouting />
       <LiveActivityMonitor />
       <PhoneBackup />
+      <SettingQueue />
       <PhoneThemeSync />
       <AccountHosts />
       <WelcomeGate />
@@ -156,7 +158,9 @@ function Navigator() {
           <Stack.Screen name="chat/[id]/pull-request" />
           <Stack.Screen name="chat/[id]/pull-requests" />
           <Stack.Screen name="usage" />
+          <Stack.Screen name="memory" />
           <Stack.Screen name="resources" />
+          <Stack.Screen name="customize" />
           <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />
           <Stack.Screen name="chat/[id]/conflict" />

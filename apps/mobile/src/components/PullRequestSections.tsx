@@ -10,7 +10,7 @@ import type {
   PullRequestWatchStatus,
 } from '@ramu/shared/types'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -301,7 +301,8 @@ export function CurrentPullRequest({
               kind="secondary"
               icon={Wrench}
               title={starting === 'checks' ? say('Starting…') : say('Fix failing checks')}
-              disabled={!!starting}
+              disabled={!!starting && starting !== 'checks'}
+              busy={starting === 'checks'}
               onPress={() => void handOff('checks')}
               style={{ flex: 1 }}
             />
@@ -310,7 +311,8 @@ export function CurrentPullRequest({
             kind="secondary"
             icon={MessageSquare}
             title={starting === 'reviews' ? say('Starting…') : say('Address review comments')}
-            disabled={!!starting}
+            disabled={!!starting && starting !== 'reviews'}
+            busy={starting === 'reviews'}
             onPress={() => void handOff('reviews')}
             style={{ flex: 1 }}
           />
@@ -330,11 +332,11 @@ export function CurrentPullRequest({
               flexDirection: 'row',
               alignItems: 'center',
               gap: space.s,
-              minHeight: 44,
+              minHeight: control.field,
               paddingHorizontal: space.m,
-              borderRadius: radius.m,
-              backgroundColor: pressed ? c.raised : c.raised2,
-              opacity: canPick ? 1 : 0.6,
+              borderRadius: radius.s,
+              backgroundColor: pressed ? c.pressed : c.fill,
+              opacity: canPick ? 1 : control.disabledOpacity,
             })}
           >
             <Eye size={15} color={watchedThread ? c.accent : c.text2} />
