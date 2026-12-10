@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeKeyedConflicts, ownLines, parseConflicts, resolveConflicts } from '../src/conflicts'
+import { conflictGroup, mergeKeyedConflicts, ownLines, parseConflicts, resolveConflicts } from '../src/conflicts'
 
 const file = [
   'keep 1',
@@ -85,5 +85,16 @@ describe('mergeKeyedConflicts', () => {
   it('leaves anything that is not one entry per line', () => {
     expect(mergeKeyedConflicts(catalog(['  call(),'], ["  'B': 'b',"]))).toBeNull()
     expect(mergeKeyedConflicts('no conflicts')).toBeNull()
+  })
+})
+
+describe('conflictGroup', () => {
+  it('needs the person and offers every file a side while markers are left', () => {
+    expect(conflictGroup(3, 1)).toEqual({ left: 2, needsYou: true, resolveAll: true, stageResolved: true })
+    expect(conflictGroup(2, 0)).toEqual({ left: 2, needsYou: true, resolveAll: true, stageResolved: false })
+  })
+
+  it('offers only staging once no file has markers, so a side cannot overwrite the resolution', () => {
+    expect(conflictGroup(6, 6)).toEqual({ left: 0, needsYou: false, resolveAll: false, stageResolved: true })
   })
 })

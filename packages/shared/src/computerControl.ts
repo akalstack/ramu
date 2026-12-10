@@ -203,3 +203,38 @@ export function computerShortcuts(os: ComputerOs | undefined): {
     ],
   }
 }
+
+/**
+ * A test device's keys: the few a phone keyboard lacks, then the device's own buttons (Home, Back, the app switcher and
+ * hiding the keyboard), which a computer's shortcuts would only confuse.
+ */
+export function testDeviceShortcuts(): { keys: ComputerShortcut[]; shortcuts: ComputerShortcut[] } {
+  const key = (id: string, label: string, name: string): ComputerShortcut => ({
+    id,
+    label,
+    action: { kind: 'key', key: name },
+  })
+  return {
+    keys: [
+      key('enter', 'Enter', 'Enter'),
+      key('backspace', 'Backspace', 'Backspace'),
+      key('tab', 'Tab', 'Tab'),
+      key('up', '↑', 'ArrowUp'),
+      key('down', '↓', 'ArrowDown'),
+      key('left', '←', 'ArrowLeft'),
+      key('right', '→', 'ArrowRight'),
+    ],
+    shortcuts: [...TEST_DEVICE_NAVIGATION, key('hideKeyboard', 'Hide keyboard', 'DismissKeyboard')],
+  }
+}
+
+/**
+ * The device's own controls, always in reach beside its screen: a mirrored iPhone has no edge to swipe from and no
+ * buttons, so these stand in for the gestures and the hardware keys. The host turns Back into an iPhone's edge swipe.
+ */
+export const TEST_DEVICE_NAVIGATION: readonly ComputerShortcut[] = [
+  { id: 'back', label: 'Back', action: { kind: 'key', key: 'Back' } },
+  { id: 'home', label: 'Home screen', action: { kind: 'key', key: 'Home' } },
+  { id: 'appSwitcher', label: 'App switcher', action: { kind: 'key', key: 'AppSwitcher' } },
+  { id: 'lock', label: 'Lock screen', action: { kind: 'key', key: 'Lock' } },
+]

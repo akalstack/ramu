@@ -21,7 +21,7 @@ describe('workingThreadTitles', () => {
 
 describe('restartAndWait', () => {
   it('asks once, then resolves with the first answer from a new process', async () => {
-    const answers = [{ pid: 1 }, Promise.reject(new Error('away')), { pid: 1 }, { pid: 2, version: '2.0.0-alpha.8' }]
+    const answers = [{ pid: 1 }, Promise.reject(new Error('away')), { pid: 1 }, { pid: 2, version: '1.1.0-beta.8' }]
     let restarts = 0
     const next = await restartAndWait(
       {
@@ -31,7 +31,7 @@ describe('restartAndWait', () => {
       },
       'gone',
     )
-    expect(next).toEqual({ pid: 2, version: '2.0.0-alpha.8' })
+    expect(next).toEqual({ pid: 2, version: '1.1.0-beta.8' })
     expect(restarts).toBe(1)
   })
 
@@ -60,10 +60,10 @@ describe('restartAndWait', () => {
 
 describe('serviceBehindInstalledApp', () => {
   it('is true only when the installed app is newer than what the service runs', () => {
-    expect(serviceBehindInstalledApp({ version: '2.0.0-alpha.7', installedVersion: '2.0.0-alpha.8' })).toBe(true)
-    expect(serviceBehindInstalledApp({ version: '2.0.0-alpha.8', installedVersion: '2.0.0-alpha.8' })).toBe(false)
-    expect(serviceBehindInstalledApp({ version: '2.0.0-alpha.8', installedVersion: '2.0.0-alpha.7' })).toBe(false)
-    expect(serviceBehindInstalledApp({ version: '2.0.0-alpha.7' })).toBe(false)
+    expect(serviceBehindInstalledApp({ version: '1.1.0-beta.7', installedVersion: '1.1.0-beta.8' })).toBe(true)
+    expect(serviceBehindInstalledApp({ version: '1.1.0-beta.8', installedVersion: '1.1.0-beta.8' })).toBe(false)
+    expect(serviceBehindInstalledApp({ version: '1.1.0-beta.8', installedVersion: '1.1.0-beta.7' })).toBe(false)
+    expect(serviceBehindInstalledApp({ version: '1.1.0-beta.7' })).toBe(false)
     expect(serviceBehindInstalledApp(null)).toBe(false)
   })
 })

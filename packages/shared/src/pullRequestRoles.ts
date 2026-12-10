@@ -52,18 +52,10 @@ export function awaitsAnswer(
   return !!last && commentSource(last, viewer, ramuIds) === 'other'
 }
 
-/**
- * Writes that reach other people as words: comments, replies, line comments, reviews and edits to them. On someone
- * else's pull request these always wait for the person, whatever the access mode.
- */
-export function isMessage(write: PullRequestWrite): boolean {
-  return ['comment', 'reply', 'replies', 'line-comment', 'review', 'edit-comment'].includes(write.kind)
-}
-
 /** The role's refusal for a write that makes no sense from that side, in words the agent repeats; null when it can. */
 export function roleRefusal(role: PullRequestRole, write: PullRequestWrite): string | null {
   if (role === 'author' && write.kind === 'review' && write.verdict !== 'comment')
-    return write.verdict === 'approve'
+    return write.verdict === 'approve' || write.verdict === 'approve-with-suggestions'
       ? 'You cannot approve your own pull request. Ask a reviewer instead, with pull_request_reviewers.'
       : 'You cannot request changes on your own pull request. Reply in its threads or push the fix instead.'
   if (role === 'author' && write.kind === 'withdraw-review')

@@ -2,11 +2,13 @@ import type { DraftChip } from './composerDraft'
 import { localFileLink } from '../workspace/fileLinks'
 
 /**
- * The chip a reference in chat becomes (an `@file`, a folder, a `$skill`, a `/command`, a quote, a saved secret). Desktop and phone
+ * The chip a reference in chat becomes (an `@file`, a folder, a `$skill`, a `/command`, a quote, a saved secret, a thread,
+ * a pull request). Desktop and phone
  * draw it with their own inline widgets, using chat/presentation as the shared visual reference. What the chip says, which kind it is and
  * what it opens come from here, so the two cannot drift apart.
  */
-export type ReferenceChipKind = 'file' | 'folder' | 'skill' | 'command' | 'quote' | 'secret'
+export type ReferenceChipKind =
+  'file' | 'folder' | 'skill' | 'model' | 'command' | 'quote' | 'secret' | 'thread' | 'pull-request'
 
 export interface ReferenceChip {
   kind: ReferenceChipKind
@@ -14,7 +16,10 @@ export interface ReferenceChip {
   label: string
   /** The full path or name, for a tooltip and for accessibility. */
   title: string
-  /** For file and folder chips: the path as written, which the app resolves against the chat's folders. */
+  /**
+   * For file and folder chips: the path as written, which the app resolves against the chat's folders. For a thread its
+   * id, and for a pull request its URL.
+   */
   target?: string
   line?: number
   column?: number
@@ -59,9 +64,14 @@ export const skillChip = (name: string): ReferenceChip => ({ kind: 'skill', labe
 /** The chip for a reference found in a message or the composer draft. */
 export function draftChip(part: Pick<DraftChip, 'kind' | 'label' | 'target'>): ReferenceChip {
   if (part.kind === 'skill') return skillChip(part.target ?? part.label)
+  if (part.kind === 'model')
+    return { kind: 'model', label: `@${part.target ?? part.label}`, title: part.target ?? part.label }
   if (part.kind === 'file')
     return fileChip(part.target ?? part.label) ?? { kind: 'file', label: part.label, title: part.label }
   // Its tooltip says where the value is; the value itself was never in the message.
   if (part.kind === 'secret') return { kind: 'secret', label: part.label, title: part.target ?? part.label }
+  // The link stays out of sight: a thread reads as its title and a pull request as its number and title.
+  if (part.kind === 'thread' || part.kind === 'pull-request')
+    return { kind: part.kind, label: part.label, title: part.label, ...(part.target ? { target: part.target } : {}) }
   return { kind: part.kind, label: part.label.replace(/\s*\n\s*/g, ' '), title: part.label }
 }

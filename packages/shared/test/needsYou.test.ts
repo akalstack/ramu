@@ -502,3 +502,35 @@ it('leads Learned with reviews waiting for Apply on the hosts in scope, and coun
   expect(scoped.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
   expect(buildNeedsYou({ chats: [], now }).learnedCount).toBe(0)
 })
+
+it('counts a waiting thread once when its pull request has also gone quiet, folding the quiet item into its row', () => {
+  const waiting = { ...chat('mac', 'billing'), pullRequest: { ...openPr('ready'), url: 'https://x/pull/9' } }
+  const prQuiet = {
+    computerId: 'mac',
+    item: {
+      id: 'pr:https://x/pull/9',
+      kind: 'pull-request' as const,
+      reason: 'review' as const,
+      title: 'Billing',
+      since: 1,
+      url: 'https://x/pull/9',
+    },
+  }
+  const otherQuiet = {
+    computerId: 'mac',
+    item: {
+      id: 'pr:https://x/pull/10',
+      kind: 'pull-request' as const,
+      reason: 'review' as const,
+      title: 'Docs',
+      since: 1,
+      url: 'https://x/pull/10',
+    },
+  }
+  const model = buildNeedsYou({ chats: [waiting], quiet: [prQuiet, otherQuiet], now })
+  expect(model.needsYou).toBe(2)
+  expect(model.quiet.map((entry) => entry.item.id)).toEqual(['pr:https://x/pull/10'])
+  expect(model.quietOnRows.get('mac:billing')?.id).toBe('pr:https://x/pull/9')
+  // The same address on another host is another pull request.
+  expect(buildNeedsYou({ chats: [waiting], quiet: [{ ...prQuiet, computerId: 'server' }], now }).needsYou).toBe(2)
+})

@@ -9,6 +9,8 @@ import {
   modelTitle,
   planMonthlyPrice,
   tokenCost,
+  usageWords,
+  workUsage,
   type CostReport,
   type CostRow,
 } from '../src/usageCost'
@@ -77,7 +79,7 @@ it('sums days, models and tokens, keeps billed apart from plan work, and values 
   expect(summary.billedUsd).toBe(4)
   expect(summary.unpriced).toBe(1)
   expect(summary.untokened).toBe(1)
-  expect(summary.tokens).toEqual({ input: 900, output: 300, cacheRead: 600, cacheWrite: 0 })
+  expect(summary.tokens).toEqual({ input: 900, output: 300, cacheRead: 600, cacheWrite: 0, unsplit: 0 })
   // Ultra costs $200 a month: first used on the period's second day, it counts for those 2 days, $13.33. A plan
   // without a known price is left out.
   expect(summary.plans).toEqual([
@@ -100,6 +102,51 @@ it('sums days, models and tokens, keeps billed apart from plan work, and values 
     { billed: false, plan: 'max_20x' },
     { billed: true, plan: null },
   ])
+})
+
+it('keeps input whose cache share was never recorded apart from new input', () => {
+  const summary = costSummary([
+    {
+      since: new Date(2026, 11, 1).getTime(),
+      days: 1,
+      logins: [],
+      rows: [
+        row({ input: 1000, output: 10, cacheRead: 900, cacheWrite: 50 }),
+        row({ input: 2e6, output: 20, unsplit: true }),
+      ],
+    },
+  ])
+  // Only the 50 tokens of the recorded turn are new input; the older turn's 2M stays apart, never counted twice.
+  expect(summary.tokens).toEqual({ input: 50, output: 30, cacheRead: 900, cacheWrite: 50, unsplit: 2e6 })
+})
+
+it('lists subscription work no priced plan covers, so the value adds up to plans, keys and the rest', () => {
+  const summary = costSummary([
+    {
+      since: new Date(2026, 11, 1).getTime(),
+      days: 1,
+      logins: [
+        { provider: 'claude-code', accountId: 'ultra', billed: false, plan: 'ultra' },
+        { provider: 'claude-code', accountId: 'default', billed: false, plan: 'team', name: 'me@example.com' },
+        { provider: 'codex', accountId: 'default', billed: false, plan: null },
+        { provider: 'claude-code', accountId: 'key', billed: true, plan: null },
+      ],
+      rows: [
+        row({ accountId: 'ultra', estimatedUsd: 30 }),
+        row({ accountId: 'default', estimatedUsd: 400 }),
+        row({ provider: 'codex', estimatedUsd: 2 }),
+        row({ accountId: 'key', billed: true, estimatedUsd: 5, reportedUsd: 5 }),
+        row({ provider: 'cursor', accountId: 'idle', estimatedUsd: 0 }),
+      ],
+    },
+  ])
+  expect(summary.plans.map((plan) => plan.accountId)).toEqual(['ultra'])
+  expect(summary.unpricedPlans).toEqual([
+    { provider: 'claude-code', accountId: '@me@example.com', plan: 'team', name: 'me@example.com', valueUsd: 400 },
+    { provider: 'codex', accountId: 'default', plan: null, valueUsd: 2 },
+  ])
+  const unpriced = summary.unpricedPlans.reduce((sum, plan) => sum + plan.valueUsd, 0)
+  expect(summary.plans[0]!.valueUsd + unpriced + summary.billedUsd).toBe(summary.estimatedUsd)
 })
 
 it('reads a model id as a name when no catalog names it', () => {
@@ -215,4 +262,27 @@ it('counts one login signed in on two hosts once, with one plan price, however e
 it('names a plan’s days as a short range', () => {
   expect(dayRange('2026-11-28', '2026-12-04', 'en-US')).toBe('Nov 28 – Dec 4')
   expect(dayRange('2026-12-04', '2026-12-04', 'en-US')).toBe('Dec 4')
+})
+
+it('adds up a thread’s turns by kind and values each at its model’s price or its reported cost', () => {
+  const usage = workUsage(
+    [
+      { model: 'priced', input: 1_000_000, output: 100_000, cacheRead: 900_000, cacheWrite: 50_000, reportedUsd: null },
+      { model: 'unpriced', input: 1000, output: 1000, cacheRead: 0, cacheWrite: 0, reportedUsd: 0.5 },
+    ],
+    (model) => (model === 'priced' ? { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } : null),
+  )
+  expect(usage).toMatchObject({ fresh: 51_000, cacheRead: 900_000, cacheWrite: 50_000, output: 101_000 })
+  expect(usage.tokens).toBe(1_102_000)
+  expect(usage.usd).toBeCloseTo(0.15 + 0.27 + 0.1875 + 1.5 + 0.5)
+  expect(usageWords(usage)).toBe('1.1M tokens, 90% cached, $2.61')
+})
+
+it('leaves the cost out once any turn has neither a price nor a reported cost', () => {
+  const usage = workUsage(
+    [{ model: '', input: 2000, output: 500, cacheRead: 0, cacheWrite: 0, reportedUsd: null }],
+    () => null,
+  )
+  expect(usage.usd).toBeNull()
+  expect(usageWords(usage)).toBe('3k tokens')
 })

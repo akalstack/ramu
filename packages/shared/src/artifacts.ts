@@ -134,10 +134,6 @@ export interface ArtifactPublication {
   siteId?: string
 }
 
-/** What **Make an artifact from this thread** sends, on the desktop and the phone alike. */
-export const MAKE_PAGE_PROMPT =
-  'Make an artifact I can keep from what this thread found or built (results, comparisons, checklists, numbers): use the real data from this conversation, preview it with artifact_preview, and show it with artifact_show and a short title.'
-
 /** What an artifact is: a Page is HTML (a chart, report layout, mockup, deck, dashboard or app), a Doc is Markdown. */
 export const ARTIFACT_KINDS = ['page', 'doc'] as const
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number]

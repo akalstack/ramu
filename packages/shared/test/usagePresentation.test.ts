@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { UsageReading } from '../src/types'
 import {
   headlineWindows,
+  usageLeft,
   usageOnlyAtLimit,
   relevantUsage,
   summaryUsage,
@@ -114,4 +115,11 @@ it('picks a login’s headline windows: five-hour then weekly, without model sco
   ])
   expect(shown.map((reading) => reading.window)).toEqual(['five_hour', 'weekly'])
   expect(headlineWindows([at('quota')]).map((reading) => reading.window)).toEqual(['quota'])
+})
+
+it('shows the room a window has left, empty once the plan is at its limit', () => {
+  expect(usageLeft(reading({ usedPercent: 50 }))).toBe(50)
+  expect(usageLeft(reading({ usedPercent: 100, status: 'limited' }))).toBe(0)
+  expect(usageLeft(reading({ usedPercent: 40, status: 'limited' }))).toBe(0)
+  expect(usageLeft(reading({ source: 'notice' }))).toBeNull()
 })

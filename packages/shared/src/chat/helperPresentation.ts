@@ -10,6 +10,7 @@ import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { effortName } from '@ramu/shared/providers/providers'
 import { modelDisplayName, shortModelName } from '@ramu/shared/providers/modelLabel'
 import { modelTitle } from '@ramu/shared/usageCost'
+import type { StatusKind } from '@ramu/shared/tokens'
 
 export const helperIdentity = (host: string, session: string, helper: string): string =>
   JSON.stringify([host, session, helper])
@@ -197,13 +198,12 @@ export const RECENT_HELPERS = 5
 /**
  * A thread's sub-agents as its agents chip and card list them, the same on desktop and phone, however long the history:
  * those at work first (one waiting on the person leading), then the most recently finished up to `recent`, and every
- * older one under "Earlier agents". Background commands have a chip of their own and are left out. The
- * chip counts the agents at work, or all of them when none is.
+ * older one under "Earlier agents". Background commands have a chip of their own and are left out.
  */
 export function helperRoster(
   tasks: readonly AgentTask[],
   recent = RECENT_HELPERS,
-): { running: AgentTask[]; recent: AgentTask[]; earlier: AgentTask[]; chip: { text: string; count: number } } {
+): { running: AgentTask[]; recent: AgentTask[]; earlier: AgentTask[] } {
   const helpers = tasks.filter((task) => task.taskType !== 'local_bash')
   const running = sortHelpers(helpers.filter(helperActive))
   const finished = helpers
@@ -216,9 +216,6 @@ export function helperRoster(
     running,
     recent: finished.slice(0, recent),
     earlier: finished.slice(recent),
-    chip: running.length
-      ? { text: '{0} running', count: running.length }
-      : { text: '{0} agents', count: helpers.length },
   }
 }
 export const isUserTurn = (event: AgentEvent): boolean =>
@@ -315,3 +312,12 @@ export function helperResult(task: Pick<AgentTask, 'status' | 'summary' | 'error
  * says how they stand, so a burst of agents does not push the conversation out of view.
  */
 export const helperGroupStartsOpen = (tasks: readonly unknown[]): boolean => tasks.length < 2
+
+/**
+ * Where a helper stands, in the status language every Ramu row uses: the breathing dot while it works, amber while it
+ * waits on the person, then how it ended. Without the host its work is only last known, so it shows nothing alive.
+ */
+export function helperGlyph(task: AgentTask, status: AgentTask['status'], offline: boolean): StatusKind {
+  if (status === 'running') return offline ? 'idle' : task.waitingFor ? 'needs-you' : 'running'
+  return status === 'completed' ? 'done' : status === 'failed' ? 'failed' : 'idle'
+}

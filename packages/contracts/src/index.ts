@@ -183,7 +183,8 @@ export type SocketServerFrame =
    */
   | { t: 'ready'; epoch: string; protocol?: number; resume?: string; resumed?: boolean }
   | { t: 'result'; id: number; value: unknown }
-  | { t: 'error'; id: number; error: string; status?: number }
+  /** `code` is the system error code (ENOENT, EACCES) behind `error`, when there is one, so clients can word it plainly. */
+  | { t: 'error'; id: number; error: string; status?: number; code?: string }
   /** `n` numbers the events a client may ask to have replayed after a short loss of its connection. */
   | { t: 'event'; channel: string; payload: unknown; n?: number }
   | { t: 'pong' }

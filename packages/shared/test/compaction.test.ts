@@ -1,8 +1,6 @@
 import { expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '../src/types'
 import {
-  compactBeforeSend,
-  compactBeforeSendFrom,
   compactionCounts,
   compactionLabel,
   compactionSizes,
@@ -85,36 +83,8 @@ it('ends compaction activity for cancellation and future provider statuses', () 
 })
 
 const hour = 60 * 60_000
-const context = (used: number, extra: { lastRequestAt?: number; cacheTtlMs?: number } = {}) => ({
-  used,
-  max: 1_000_000,
-  percent: Math.round(used / 10_000),
-  at: 10_000,
-  ...extra,
-})
 
-it('offers to compact an idle Claude thread of 200K tokens or more once its prompt cache has expired', () => {
-  const large = context(240_000, { lastRequestAt: 0, cacheTtlMs: hour })
-  expect(compactBeforeSend({ provider: 'claude-code', idle: true, context: large, now: hour - 1 })).toBeNull()
-  expect(compactBeforeSend({ provider: 'claude-code', idle: true, context: large, now: hour })).toBe(240_000)
-  expect(compactBeforeSend({ provider: 'claude-code', idle: false, context: large, now: 2 * hour })).toBeNull()
-  expect(compactBeforeSend({ provider: 'codex', idle: true, context: large, now: 2 * hour })).toBeNull()
-  expect(
-    compactBeforeSend({
-      provider: 'claude-code',
-      idle: true,
-      context: context(199_999, { lastRequestAt: 0 }),
-      now: 2 * hour,
-    }),
-  ).toBeNull()
-  expect(compactBeforeSend({ provider: 'claude-code', idle: true, context: null, now: 2 * hour })).toBeNull()
-})
-
-it('uses the cache lifetime Claude reported, falling back to an hour from the context reading', () => {
-  expect(compactBeforeSendFrom('claude-code', context(300_000, { lastRequestAt: 1_000, cacheTtlMs: 5 * 60_000 }))).toBe(
-    301_000,
-  )
-  expect(compactBeforeSendFrom('claude-code', context(300_000))).toBe(10_000 + hour)
+it('reads the prompt cache lifetime a Claude reply wrote', () => {
   expect(promptCacheTtlMs({ ephemeral_1h_input_tokens: 10, ephemeral_5m_input_tokens: 0 })).toBe(hour)
   expect(promptCacheTtlMs({ ephemeral_5m_input_tokens: 10 })).toBe(5 * 60_000)
   expect(promptCacheTtlMs({ ephemeral_1h_input_tokens: 0 })).toBeUndefined()

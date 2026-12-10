@@ -7,6 +7,8 @@ import {
   computerInputRefusal,
   computerKeyAction,
   computerShortcuts,
+  testDeviceShortcuts,
+  TEST_DEVICE_NAVIGATION,
   frameOffset,
   needsHandoff,
   sendComputerInput,
@@ -263,5 +265,21 @@ describe('a person’s input refused while control changes hands', () => {
       sendComputerInput({ generation: 5, send: unknown.send, session: async () => human(), wait }),
     ).rejects.toThrow(/may or may not/)
     expect(unknown.sent).toEqual([5])
+  })
+})
+
+describe('test device keys', () => {
+  it('offers the device’s own Back, Home, app switcher and Lock instead of a computer’s shortcuts', () => {
+    const { keys, shortcuts } = testDeviceShortcuts()
+    expect(TEST_DEVICE_NAVIGATION.map((entry) => entry.action)).toEqual([
+      { kind: 'key', key: 'Back' },
+      { kind: 'key', key: 'Home' },
+      { kind: 'key', key: 'AppSwitcher' },
+      { kind: 'key', key: 'Lock' },
+    ])
+    expect(shortcuts.map((entry) => entry.id)).toEqual(['back', 'home', 'appSwitcher', 'lock', 'hideKeyboard'])
+    // No Command or Control chords: a phone has no windows to close or apps to tab between.
+    expect([...keys, ...shortcuts].some((entry) => entry.action.kind === 'key' && entry.action.modifiers)).toBe(false)
+    for (const entry of shortcuts) expect(indonesian[entry.label], entry.label).toBeTruthy()
   })
 })

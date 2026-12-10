@@ -1,0 +1,129 @@
+import { NO_PROJECT, type Task } from '../types/workspace'
+
+/**
+ * The channel id the host gives its chats inside the app (Chat in Ramu), beside linked chat apps' ids. Servers and
+ * skills kept to chat apps name it in their list to reach those chats too.
+ */
+export const IN_APP_CHAT_ID = 'ramu-chat'
+
+type ConversationTask = Pick<Task, 'projectId' | 'channel'>
+type ListedTask = ConversationTask & Pick<Task, 'id' | 'reportsTo'>
+
+/** A chat with Ramu inside the app, as the host marks it; never read from a title. */
+export const isInAppChat = (task: ConversationTask) => task.projectId === NO_PROJECT && task.channel?.inApp === true
+
+/** A conversation's own long-lived thread: a chat inside the app, or a chat app's conversation, with no project. */
+export const isConversation = (task: ConversationTask) => task.projectId === NO_PROJECT && !!task.channel
+
+/** One group under Chats: a host's chats inside the app, or one chat app's conversations on a host. */
+export interface ConversationGroup<T> {
+  /** `<host>:<channel id>`, unique across hosts. */
+  key: string
+  host: string
+  kind: 'in-app' | 'chat-app'
+  /** The chat app's channel id, or `IN_APP_CHAT_ID`. */
+  channelId: string
+  /** The chat app's name as the host saved it; the in-app group is named where it is drawn. */
+  name: string
+  tasks: T[]
+  /** The threads reporting to each chat (by its task id), started from it or following it, listed under it. */
+  work: Record<string, T[]>
+}
+
+/** A group's rows: each chat with the threads that report to it right under it. */
+export const groupRows = <T extends Pick<Task, 'id'>>(group: ConversationGroup<T>): { task: T; depth: number }[] =>
+  group.tasks.flatMap((task) => [
+    { task, depth: 0 },
+    ...(group.work[task.id] ?? []).map((thread) => ({ task: thread, depth: 1 })),
+  ])
+
+/**
+ * The Chats section that leads the thread list, and the threads below it: each host's chats inside the app first, then
+ * each chat app's conversations under that app, in the order the list meets them. A conversation stays in its group
+ * whatever it is doing, so it is never listed twice, and a thread reporting back to a chat on its host (`reportsTo`,
+ * from the task list) is listed under that chat instead of below.
+ */
+export function chatsSection<T extends ListedTask>(
+  tasks: readonly T[],
+  hostOf: (task: T) => string,
+): { groups: ConversationGroup<T>[]; rest: T[] } {
+  const inApp = new Map<string, ConversationGroup<T>>()
+  const apps = new Map<string, ConversationGroup<T>>()
+  /** Each chat's group, by `<host>:<task id>`. */
+  const chats = new Map<string, ConversationGroup<T>>()
+  const others: T[] = []
+  for (const task of tasks) {
+    if (!isConversation(task) || !task.channel) {
+      others.push(task)
+      continue
+    }
+    const host = hostOf(task)
+    const inside = isInAppChat(task)
+    const groups = inside ? inApp : apps
+    const key = `${host}:${task.channel.id}`
+    const group = groups.get(key) ?? {
+      key,
+      host,
+      kind: inside ? ('in-app' as const) : ('chat-app' as const),
+      channelId: task.channel.id,
+      name: task.channel.name,
+      tasks: [],
+      work: {},
+    }
+    group.tasks.push(task)
+    groups.set(key, group)
+    chats.set(`${host}:${task.id}`, group)
+  }
+  const rest: T[] = []
+  for (const task of others) {
+    const group = task.reportsTo ? chats.get(`${hostOf(task)}:${task.reportsTo}`) : undefined
+    if (group && task.reportsTo) (group.work[task.reportsTo] ??= []).push(task)
+    else rest.push(task)
+  }
+  return { groups: [...inApp.values(), ...apps.values()], rest }
+}
+
+/** What a thread needs, as `workGroup` (`@ramu/shared/workGroups`) reads it. */
+type Need = 'needs-you' | 'running' | 'waiting' | 'landing' | 'idle'
+
+/**
+ * The mark the folded Chats heading carries, so a conversation that needs the person is not hidden by the fold: amber
+ * when any needs them, otherwise working while any runs.
+ */
+export function chatsAttention<T>(tasks: readonly T[], needOf: (task: T) => Need): 'needs-you' | 'running' | null {
+  const needs = tasks.map(needOf)
+  if (needs.includes('needs-you')) return 'needs-you'
+  return needs.includes('running') ? 'running' : null
+}
+
+/** How the Chats section draws, from its groups and which shown hosts keep chats in the app. */
+export interface ChatsLayout<T> {
+  /** False with chats off everywhere shown and no chat app conversation: the section is not drawn at all. */
+  shown: boolean
+  /** The "Chats" heading, with its fold, "+" and menu, while a shown host keeps chats in the app. */
+  heading: boolean
+  /** Where "+", New chat and Start a chat start a chat and Turn off turns chats off: the preferred host when it can. */
+  chatHost: string | null
+  /** The quiet "Start a chat" row: chats are on and there is none yet. */
+  startRow: boolean
+  /** A host's chats in the app show only while it keeps them on; a host that cannot say (too old) has none. */
+  groups: ConversationGroup<T>[]
+}
+
+/**
+ * The Chats section's layout. `inAppOn` says whether a host keeps chats in the app: undefined while unknown, when a
+ * host's own chats still show as the host listed them.
+ */
+export function chatsLayout<T>(
+  groups: readonly ConversationGroup<T>[],
+  hosts: readonly string[],
+  inAppOn: (host: string) => boolean | undefined,
+  preferred: string | null,
+): ChatsLayout<T> {
+  const shownGroups = groups.filter((group) => group.kind !== 'in-app' || inAppOn(group.host) !== false)
+  const on = hosts.filter((host) => inAppOn(host) === true)
+  const chatHost = preferred && on.includes(preferred) ? preferred : (on[0] ?? null)
+  const heading = chatHost !== null
+  const startRow = heading && !shownGroups.some((group) => group.kind === 'in-app')
+  return { shown: heading || shownGroups.length > 0, heading, chatHost, startRow, groups: shownGroups }
+}

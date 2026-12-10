@@ -31,13 +31,11 @@ export function sectionSidebar(section: Section): Sidebar {
 }
 
 /**
- * Whether the center shows a thread: Threads' open thread or New thread (not its overview), or the thread Needs you
- * opened for a request. Every other section draws its own center.
+ * Whether the center shows a thread: Threads' open thread or New thread (not its overview). Every other section draws
+ * its own center; a thread opened from one of them opens in Threads.
  */
 export function showsThread(ui: Pick<WorkspaceUiState, 'sidebar' | 'activeTaskId'>, composing: boolean): boolean {
-  const section = sectionOf(ui.sidebar)
-  if (section === 'needs-you') return !!ui.activeTaskId
-  return section === 'threads' && ui.sidebar !== 'work' && (!!ui.activeTaskId || composing)
+  return sectionOf(ui.sidebar) === 'threads' && ui.sidebar !== 'work' && (!!ui.activeTaskId || composing)
 }
 
 /** ⌘1…⌘8 follow the rail from the top: the six work sections, then Customize and Usage. */

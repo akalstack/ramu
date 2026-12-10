@@ -138,9 +138,6 @@ it('lists a long agent history as the agents at work, the five newest finished, 
   expect(roster.running.map((t) => t.agentId)).toEqual(['asking', 'busy'])
   expect(roster.recent.map((t) => t.agentId)).toEqual(['done7', 'done6', 'done5', 'done4', 'done3'])
   expect(roster.earlier.map((t) => t.agentId)).toEqual(['done2', 'done1', 'done0'])
-  // The chip counts the agents at work, and every agent once none is.
-  expect(roster.chip).toEqual({ text: '{0} running', count: 2 })
-  expect(helperRoster(finished).chip).toEqual({ text: '{0} agents', count: 8 })
   // Without times, the later in the thread the newer.
   expect(helperRoster([task('a', 'stopped'), task('b', 'failed')], 1).recent.map((t) => t.agentId)).toEqual(['b'])
 })

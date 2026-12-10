@@ -25,4 +25,10 @@ describe('tool progress labels', () => {
     expect(toolVerb('Searched', true)).toBe('Searching')
     expect(toolVerb('Edited', false)).toBe('Edited')
   })
+  it('words a failed call as what it could not do, and keeps the running tense while it still runs', () => {
+    expect(toolVerb('Ran', false, true)).toBe('Couldn’t run')
+    expect(toolVerb('Read', false, true)).toBe('Couldn’t read')
+    expect(toolVerb('Ran', true, true)).toBe('Running')
+    expect(toolVerb('Thought', false, true)).toBe('Thought')
+  })
 })

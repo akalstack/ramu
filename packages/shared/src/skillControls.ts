@@ -18,3 +18,7 @@ export function skillActions(skill: Pick<ManagedSkill, 'pinned' | 'status'>): Sk
     ...(skill.status === 'active' ? (['disable', 'archive'] as const) : (['restore'] as const)),
   ]
 }
+
+/** A skill Ramu wrote from a finished thread, as opposed to one the person wrote or installed. */
+export const learnedByRamu = (skill: Pick<ManagedSkill, 'installation' | 'changedBy' | 'sourceSessionId'>) =>
+  !skill.installation && !(skill.changedBy === 'user' && !skill.sourceSessionId)

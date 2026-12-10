@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeHostSockets, forgetHostSocket, isNamedPipe, runtimeInvoke, runtimeSocket, subscribeRuntime } from '../src'
@@ -50,6 +50,21 @@ it('fails at once with the connection error when nothing listens, so the app can
   })
   expect(Date.now() - started).toBeLessThan(2000)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'refuses a socket path that is not a socket of this account instead of talking to it',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu-rt-'))
+    dirs.push(dir)
+    const path = runtimeSocket(join(dir, 'squatted'))
+    writeFileSync(path, '')
+    try {
+      await expect(runtimeInvoke(path, 'background.status')).rejects.toMatchObject({ code: 'EACCES' })
+    } finally {
+      rmSync(path, { force: true })
+    }
+  },
+)
 
 const host = async (options?: Parameters<typeof socketHost>[0]) => {
   const running = await socketHost(options)

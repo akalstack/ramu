@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { briefRows, buildNeedsYou, briefRowLook } from '../src/needsYou'
 import {
   buildCacheDirs,
+  checkedItems,
   freeCandidates,
   groupByUndo,
   isCriticalDisk,
@@ -213,4 +214,18 @@ it('reclaims finished threads’ caches after an hour and saved worktrees after 
   ])
   // Within the hour nothing of a finished thread goes, and a thread gone from the list keeps everything.
   expect(reclaimable(items, new Map([['done', at(0.5)]]), true, now)).toEqual(['cache:/w/left/dist'])
+})
+
+it('keeps the checked items in step with a fresh measurement, on top of what the person changed', () => {
+  const choice = { unchecked: ['b'], checked: ['risky'] }
+  const before = [
+    worktree({ id: 'a', taskId: 'a' }),
+    worktree({ id: 'b', taskId: 'b' }),
+    worktree({ id: 'risky', taskId: 'risky', work: 'unpushed' }),
+  ]
+  expect(checkedItems(before, choice)).toEqual(['a', 'risky'])
+  // A thread finished and its worktree became safe; another worktree is gone.
+  const after = [worktree({ id: 'b', taskId: 'b' }), worktree({ id: 'new', taskId: 'new' })]
+  expect(checkedItems(after, choice)).toEqual(['new'])
+  expect(checkedItems(after, { unchecked: [], checked: [] })).toEqual(['b', 'new'])
 })

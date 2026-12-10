@@ -82,6 +82,11 @@ export interface CostRow {
   estimatedUsd: number | null
   /** Set when the calls were Ramu's own work rather than agents' turns; hosts that do not count it never set it. */
   purpose?: OwnWorkPurpose
+  /**
+   * The turns were saved before Ramu recorded cache reads and writes, so their input counts what was read from and
+   * written to the cache in a share no one knows. Hosts that do not tell never set it.
+   */
+  unsplit?: boolean
 }
 
 /** A login that did work in the period, with the plan it is on. */
@@ -121,6 +126,66 @@ export function tokenCost(
       tokens.output * price.output) /
     1e6
   )
+}
+
+/** A thread's work in tokens and money, for an agent to read in one line. */
+export interface WorkUsage {
+  /** Every token read or written: new input, cache writes, cache reads and output. */
+  tokens: number
+  /** New input, neither read from nor written to the cache. */
+  fresh: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+  /** At API prices, or what the provider reported; null when some turn had neither. */
+  usd: number | null
+}
+
+/** Adds up stored turns, each valued at its model's price or else at the cost its provider reported. */
+export function workUsage(
+  rows: readonly {
+    model: string
+    input: number
+    output: number
+    cacheRead: number
+    cacheWrite: number
+    reportedUsd: number | null
+  }[],
+  price: (model: string) => TokenPrice | null,
+): WorkUsage {
+  const usage: WorkUsage = { tokens: 0, fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0, usd: 0 }
+  for (const row of rows) {
+    usage.cacheRead += row.cacheRead
+    usage.cacheWrite += row.cacheWrite
+    usage.fresh += Math.max(0, row.input - row.cacheRead - row.cacheWrite)
+    usage.output += row.output
+    const known = row.model ? price(row.model) : null
+    const usd = known ? tokenCost(row, known) : row.reportedUsd
+    usage.usd = usage.usd === null || usd === null ? null : usage.usd + usd
+  }
+  usage.tokens = usage.fresh + usage.cacheRead + usage.cacheWrite + usage.output
+  return usage
+}
+
+/** Tokens in a short form an agent reads at a glance: 840k, 1.2M. */
+export function compactTokens(tokens: number): string {
+  return tokens >= 1_000_000
+    ? `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+    : tokens >= 1000
+      ? `${Math.round(tokens / 1000)}k`
+      : String(tokens)
+}
+
+/**
+ * "312k tokens, 92% cached, $0.39": the share read from the cache is what makes a large count cheap, so it stands
+ * beside the count. The cost is left out when it is unknown.
+ */
+export function usageWords(usage: WorkUsage): string {
+  const input = usage.fresh + usage.cacheRead + usage.cacheWrite
+  const parts = [`${compactTokens(usage.tokens)} tokens`]
+  if (input > 0 && usage.cacheRead > 0) parts.push(`${Math.round((usage.cacheRead / input) * 100)}% cached`)
+  if (usage.usd !== null) parts.push(usage.usd > 0 && usage.usd < 0.01 ? '<$0.01' : `$${usage.usd.toFixed(2)}`)
+  return parts.join(', ')
 }
 
 const planKey = (plan: string) =>
@@ -170,6 +235,17 @@ export interface PlanValue {
   savedUsd: number
 }
 
+/** A subscription login whose plan has no known price, so its work counts in the value but in no plan's saving. */
+export interface UnpricedPlan {
+  provider: AgentProvider
+  accountId: string
+  /** The plan as the provider reports it (`team`, `free`); null when it did not say. */
+  plan: string | null
+  name?: string
+  /** The login's work at API prices in the period. */
+  valueUsd: number
+}
+
 export interface ModelCost {
   provider: AgentProvider
   model: string
@@ -201,8 +277,14 @@ export interface CostSummary {
   /** Subscription work at API prices minus what those plans cost, for plans with a known price. */
   savedUsd: number
   plans: PlanValue[]
+  /** Subscription work that no plan with a known price covers, the most valuable first. */
+  unpricedPlans: UnpricedPlan[]
   models: ModelCost[]
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  /**
+   * `input` is new input, neither read from nor written to the cache; `unsplit` is the whole input of turns saved before
+   * their cache share was recorded, which is mostly cache reads but cannot be told apart.
+   */
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; unsplit: number }
   turns: number
   /** Turns no price or reported cost could value. */
   unpriced: number
@@ -259,9 +341,9 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       { day, billedUsd: 0, estimatedUsd: 0, turns: 0 },
     ]),
   )
-  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, unsplit: 0 }
   const models = new Map<string, ModelCost>()
-  const loginValue = new Map<string, number>()
+  const loginValue = new Map<string, { provider: AgentProvider; accountId: string; usd: number }>()
   /** Each plan login's first day of work in the period. */
   const loginStart = new Map<string, string>()
   const logins = new Map<string, CostLogin>()
@@ -304,13 +386,15 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       turns += row.turns
       untokened += row.untokened
       if (row.estimatedUsd === null) unpriced += row.turns
-      tokens.input += row.input - row.cacheRead - row.cacheWrite
+      if (row.unsplit) tokens.unsplit += row.input
+      else tokens.input += Math.max(0, row.input - row.cacheRead - row.cacheWrite)
       tokens.output += row.output
       tokens.cacheRead += row.cacheRead
       tokens.cacheWrite += row.cacheWrite
       if (!row.billed) {
         const key = loginKey(row.provider, accountId)
-        loginValue.set(key, (loginValue.get(key) ?? 0) + estimate)
+        const value = loginValue.get(key) ?? { provider: row.provider, accountId, usd: 0 }
+        loginValue.set(key, { ...value, usd: value.usd + estimate })
         const start = loginStart.get(key)
         if (!start || row.day < start) loginStart.set(key, row.day)
       }
@@ -351,11 +435,23 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   const periodDays = first ? dayList(first.since, first.days) : []
   const periodEnd = periodDays.at(-1) ?? ''
   const plans: PlanValue[] = []
-  for (const [key, valueUsd] of loginValue) {
+  const unpricedPlans: UnpricedPlan[] = []
+  for (const [key, { provider, accountId, usd: valueUsd }] of loginValue) {
     const login = logins.get(key)
-    if (!login?.plan || login.billed) continue
-    const monthlyUsd = planMonthlyPrice(login.provider, login.plan)
-    if (monthlyUsd === null) continue
+    if (login?.billed) continue
+    const monthlyUsd = planMonthlyPrice(provider, login?.plan)
+    if (!login?.plan || monthlyUsd === null) {
+      // Without a price the work cannot be weighed against its plan, but it is still part of the value shown.
+      if (valueUsd > 0)
+        unpricedPlans.push({
+          provider,
+          accountId,
+          plan: login?.plan ?? null,
+          ...(login?.name ? { name: login.name } : {}),
+          valueUsd,
+        })
+      continue
+    }
     // A plan first used partway through the period is counted from that day, not for days before it was in use.
     const from = loginStart.get(key) ?? periodDays[0] ?? ''
     const days = Math.max(1, periodDays.filter((day) => day >= from).length)
@@ -374,6 +470,7 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
     })
   }
   plans.sort((a, b) => b.valueUsd - a.valueUsd)
+  unpricedPlans.sort((a, b) => b.valueUsd - a.valueUsd)
   const plansUsd = plans.reduce((sum, plan) => sum + plan.planUsd, 0)
   return {
     days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
@@ -382,6 +479,7 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
     plansUsd,
     savedUsd: plans.reduce((sum, plan) => sum + plan.valueUsd, 0) - plansUsd,
     plans,
+    unpricedPlans,
     models: [...models.values()].sort((a, b) => b.estimatedUsd - a.estimatedUsd || b.tokens - a.tokens),
     tokens,
     turns,

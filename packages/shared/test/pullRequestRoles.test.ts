@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   awaitsAnswer,
   commentSource,
-  isMessage,
   mapOutdatedLine,
   outcomeRefusal,
   pullRequestRole,
@@ -71,14 +70,6 @@ describe('what each side may do', () => {
     expect(outcomeRefusal('author', 'resolved')).toMatch(/your own pull request/)
     expect(outcomeRefusal('author', 'fixed')).toBeNull()
     expect(outcomeRefusal('author', 'skipped')).toBeNull()
-  })
-
-  it('counts words to people as messages, and settling threads or reactions not', () => {
-    expect(isMessage({ kind: 'reply', threadId: 't', body: 'x' })).toBe(true)
-    expect(isMessage({ kind: 'replies', replies: [] })).toBe(true)
-    expect(isMessage({ kind: 'line-comment', comment: { path: 'a', line: 1, body: 'x' } })).toBe(true)
-    expect(isMessage({ kind: 'thread-status', threadId: 't', status: 'resolved' })).toBe(false)
-    expect(isMessage({ kind: 'react', commentId: 'c', reaction: 'heart', remove: false })).toBe(false)
   })
 })
 

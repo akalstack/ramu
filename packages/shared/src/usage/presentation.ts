@@ -11,6 +11,11 @@ export const usagePercent = (reading: UsageReading): number | null =>
   reading.source === 'notice' || !Number.isFinite(reading.usedPercent)
     ? null
     : Math.max(0, Math.min(100, reading.usedPercent))
+/** Room left in a window, what a meter shows filled: a full bar is a plan with plenty to spare, an empty one is spent. */
+export const usageLeft = (reading: UsageReading): number | null => {
+  const used = usagePercent(reading)
+  return reading.status === 'limited' ? 0 : used === null ? null : 100 - used
+}
 export const usageTone = (reading: Pick<UsageReading, 'usedPercent' | 'status'>): 'ok' | 'warn' | 'bad' =>
   reading.status === 'limited' || reading.usedPercent >= 90 ? 'bad' : reading.usedPercent >= 70 ? 'warn' : 'ok'
 export const usageStale = (reading: UsageReading, now: number): boolean =>

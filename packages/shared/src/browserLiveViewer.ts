@@ -21,6 +21,9 @@ export function browserControlNotice(error: unknown): boolean {
   )
 }
 
+/** How long a viewer shows screenshots before it asks for live frames again. */
+const LIVE_RETRY_MS = 10_000
+
 /** One outstanding frame request: the host keeps the newest frame and slow connections skip older ones. */
 export function watchBrowserFrames(options: {
   next(after: number): Promise<BrowserLiveFrame | null>
@@ -28,15 +31,22 @@ export function watchBrowserFrames(options: {
   show(frame: BrowserScreenshot): void
   ready(value: boolean): void
   error(message: string): void
+  /** The page is shown from slower screenshots because live frames were too heavy, or live again. */
+  reduced?(value: boolean): void
 }) {
   let stopped = false
   let after = 0
   let fallback = false
+  let fallbackSince = 0
   let hasFrame = false
+  // Said once when screenshots take over, and once when a live frame comes back, so a retry that fails does not blink.
+  let reduced = false
   let watchdog: ReturnType<typeof setTimeout>
   let timer: ReturnType<typeof setTimeout>
   const run = async () => {
     const start = Date.now()
+    // A page that was too heavy to stream may have changed, and the host may have lowered its capture quality.
+    if (fallback && start - fallbackSince >= LIVE_RETRY_MS) fallback = false
     let delay = fallback ? 750 : 33
     watchdog = setTimeout(() => {
       if (!stopped) {
@@ -51,6 +61,7 @@ export function watchBrowserFrames(options: {
         if ('sequence' in frame && typeof frame.sequence === 'number') after = frame.sequence
         options.show(frame)
         hasFrame = true
+        if (reduced && !fallback) options.reduced?.((reduced = false))
       }
       options.ready(hasFrame)
       options.error('')
@@ -63,6 +74,8 @@ export function watchBrowserFrames(options: {
           message,
         )
       ) {
+        if (!fallback) fallbackSince = Date.now()
+        if (!reduced) options.reduced?.((reduced = true))
         fallback = true
         delay = 750
       } else if (/Browser control changed|Wait for the current browser (action|operation)/i.test(message)) {

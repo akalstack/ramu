@@ -1,6 +1,7 @@
 // The one order Needs you lists what waits on the person in, most urgent first, and the one count of it, so the rail
-// badge, the list beside the page and the page itself always agree, on the desktop and the phone.
+// badge, the page and a thread's Next waiting always agree, on the desktop and the phone.
 import type { BriefRow } from './needsYou'
+import { adjacentItem } from './navigation'
 
 /** A group of Needs you, in the order the list and the page draw them. */
 export type NeedsYouPlace =
@@ -122,4 +123,48 @@ export function rowsByPlace(rows: readonly BriefRow[]): Record<NeedsYouPlace, Br
   >
   for (const row of rows) groups[placeOfRow(row)].push(row)
   return groups
+}
+
+/** A thread that waits on the person, on the host it lives on. */
+export interface WaitingThread {
+  host: string
+  taskId: string
+}
+
+const threadKey = (thread: WaitingThread) => `${thread.host}:${thread.taskId}`
+
+/**
+ * The threads Needs you's items are about, in the order Waiting draws them (Decide, Failed, Ready for review, Gone
+ * quiet, each in Needs you's one order) and each once under its most urgent item. `items` are in their order within a
+ * place; an item no thread can be opened for (a host's memory, a page) is left out by the caller.
+ */
+export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYouPlace })[]): WaitingThread[] {
+  const rank = (place: NeedsYouPlace) =>
+    TRIAGE_ORDER.indexOf(TRIAGE_OF_PLACE[place]) * NEEDS_YOU_ORDER.length + NEEDS_YOU_ORDER.indexOf(place)
+  const seen = new Set<string>()
+  return [...items]
+    .sort((a, b) => rank(a.place) - rank(b.place))
+    .flatMap(({ host, taskId }) => {
+      const key = threadKey({ host, taskId })
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [{ host, taskId }]
+    })
+}
+
+/**
+ * The step from the thread on screen to the next one that waits on the person: whether the one on screen still waits,
+ * how many others do, and which of them comes next. Next is the one after it in Waiting's order, or, once it was dealt
+ * with, the one that moved up into its place (`lastIndex`, where it was last seen in `order`).
+ */
+export function nextWaiting(
+  order: readonly WaitingThread[],
+  current: WaitingThread | null,
+  lastIndex: number | null = null,
+): { waits: boolean; others: number; next: WaitingThread | null } {
+  const key = current ? threadKey(current) : null
+  const at = key === null ? -1 : order.findIndex((thread) => threadKey(thread) === key)
+  const others = order.filter((_, index) => index !== at)
+  const id = adjacentItem(others.map(threadKey), key, 1, at >= 0 ? at : lastIndex)
+  return { waits: at >= 0, others: others.length, next: others.find((thread) => threadKey(thread) === id) ?? null }
 }

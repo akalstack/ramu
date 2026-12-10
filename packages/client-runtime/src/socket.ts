@@ -235,7 +235,13 @@ export class RuntimeSocket {
           this.release(frame.id)
         } else if (frame.t === 'error') {
           this.settle(frame.id, (call) =>
-            call.reject(Object.assign(new Error(frame.error), frame.status ? { status: frame.status } : {})),
+            call.reject(
+              Object.assign(
+                new Error(frame.error),
+                frame.status ? { status: frame.status } : {},
+                typeof frame.code === 'string' ? { code: frame.code } : {},
+              ),
+            ),
           )
           this.release(frame.id)
         }

@@ -602,7 +602,10 @@ type AgentEventBody =
   | { kind: 'work-split'; splitId: string }
   /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
   | { kind: 'live'; card: import('./deploy').LiveCard }
-  /** The thread is waiting for a test device while the host is full; the card reads its place from the host. */
+  /**
+   * Older threads waited for a test device with a card in the transcript; a device now opens like the browser and the
+   * computer, through its tool row, so clients show nothing for this.
+   */
   | { kind: 'test-device-wait'; platform: import('../testDevices').TestPlatform }
   /** Pull request writes the agent asked for in one turn; the card itself is read from the host by id. */
   | { kind: 'pull-request-writes'; cardId: string }
@@ -668,13 +671,22 @@ type AgentEventBody =
         priority: 'low' | 'medium' | 'high'
       }[]
     }
-  | ({ kind: 'tool-use'; toolUseId: string; name: string; summary: string } & AgentToolDetails)
+  | ({
+      kind: 'tool-use'
+      toolUseId: string
+      name: string
+      summary: string
+      /** Its input was cleared this many days on (Settings → Threads); the summary stays. */
+      cleared?: number
+    } & AgentToolDetails)
   | ({
       kind: 'tool-result'
       toolUseId: string
       isError: boolean
       summary: string
       running?: boolean
+      /** Its output was cleared this many days on (Settings → Threads); the summary stays. */
+      cleared?: number
     } & AgentToolDetails)
   | { kind: 'turn-diff'; turnId: string; diff: string }
   | {
@@ -786,6 +798,8 @@ type AgentEventBody =
       turnCost?: true
       /** A failure of a retry Ramu made by itself (a thread waiting at a usage limit), not of something the person sent. */
       ownRetry?: boolean
+      /** A chat's report turn that needed nothing from the person: its `(quiet)` message was dropped and nothing is sent. */
+      quiet?: true
       /** Tokens the turn used, where the provider reports them; input includes cached reads. */
       tokens?: TurnTokens
       /** The model and login the turn ran on, for counting cost by model and by plan. */
@@ -902,6 +916,8 @@ export interface StartedThread {
   host?: string
   /** Waiting for that host to come back before it starts. */
   pending?: boolean
+  /** Already running: the chat that shows the card follows it (Follow in chat) rather than started it. */
+  followed?: true
   /** Set when the thread exists but its agent did not start; the thread stays for a retry. */
   error?: string
   /** How its start differed from what was asked, such as a model the host did not have and the one it runs instead. */
@@ -913,6 +929,8 @@ export interface StartedThread {
   effort?: ReasoningEffort | null
   /** Tokens a thread an agent started here typically used over the last 30 days, when enough such threads finished. */
   estimate?: number
+  /** What such a thread typically cost in US dollars, when enough of them had a known cost. */
+  estimateUsd?: number
 }
 
 /**

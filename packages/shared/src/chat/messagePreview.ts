@@ -1,5 +1,6 @@
-// A long message you sent (a pasted log, a file, a long brief) shows its beginning until you expand it. Drawn whole, it
-// pushed the reply off screen and, past a few thousand points tall, iOS left the bubble blank. No React Native imports.
+// A long message you sent (a pasted log, a file, a long brief) shows its beginning until you expand it, on the desktop and
+// the phone alike. Drawn whole, it pushed the reply off screen and, past a few thousand points tall, iOS left the bubble
+// blank.
 
 const MAX_LINES = 12
 const MAX_CHARS = 900

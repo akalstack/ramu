@@ -276,20 +276,21 @@ function fallbackWords(
 
 /**
  * One tool call's row, the same on the desktop and the phone, for a call that is neither a file tool nor one of Ramu's
- * own: the provider's title alone when it gave one, otherwise a verb (in the present while it runs) and what it acted
- * on, as "Searched renew(" or "Running pnpm test".
+ * own: the provider's title alone when it gave one, otherwise a verb (in the present while it runs, as what it could
+ * not do once it failed) and what it acted on, as "Searched renew(", "Running pnpm test" or "Couldn’t run pnpm test".
  */
 export function toolRowWords(
   tool: { name: string; title?: string; summary: string },
   kind: AgentToolKind,
   running: boolean,
   say: Say,
+  failed = false,
 ): { verb: string; subject: string } {
   const title = tool.title?.trim()
   if (title) return { verb: '', subject: title }
   return (
     fallbackWords(tool, running, say) ?? {
-      verb: say(toolVerb(toolRowVerb(tool.name, kind), running)),
+      verb: say(toolVerb(toolRowVerb(tool.name, kind), running, failed)),
       subject: tool.summary,
     }
   )

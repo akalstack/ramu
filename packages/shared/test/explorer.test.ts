@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   explorerKey,
-  flattenExplorer,
+  sortEntries,
   searchExplorerFiles,
   projectExplorerContext,
   projectWorkspaces,
@@ -12,21 +12,14 @@ it('qualifies identity by host, checkout, repository and path without delimiter 
   expect(() => projectExplorerContext('a', 'b:p')).toThrow(/another host/)
   expect(projectExplorerContext('a', 'a:p')).toBe('project:p')
 })
-it('shows only expanded directories, sorts folders first and keeps identical names in different repos distinct', () => {
-  const dirs = {
-    '': [
-      { name: 'z', path: 'z', kind: 'file' as const },
-      { name: 'a', path: 'a', kind: 'dir' as const },
-    ],
-    a: [{ name: 'x', path: 'a/x', kind: 'file' as const }],
-  }
-  expect(flattenExplorer('r', dirs, new Set()).map((x) => x.entry.path)).toEqual(['a', 'z'])
-  expect(flattenExplorer('r', dirs, new Set(['r:a'])).map((x) => [x.entry.path, x.depth])).toEqual([
-    ['a', 0],
-    ['a/x', 1],
-    ['z', 0],
-  ])
-  expect(flattenExplorer('other', dirs, new Set(['r:a'])).map((x) => x.entry.path)).toEqual(['a', 'z'])
+it('sorts folders first, then by path', () => {
+  expect(
+    sortEntries([
+      { name: 'z', path: 'z', kind: 'file' },
+      { name: 'b', path: 'b', kind: 'dir' },
+      { name: 'a', path: 'a', kind: 'file' },
+    ]).map((entry) => entry.path),
+  ).toEqual(['b', 'a', 'z'])
 })
 
 it('selects existing workspaces only from the owning host and exact project catalog', () => {

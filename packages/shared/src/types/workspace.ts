@@ -177,7 +177,11 @@ export interface Task {
   pinnedAt: number | null
   /** When the user marked this thread done, or null while it is active. */
   doneAt?: number | null
-  /** Latest of creation and the newest agent session start. */
+  /**
+   * When the thread last moved: its newest message or the end of its newest turn, whichever is later, or its creation.
+   * A thread that just finished a long turn reads as recent rather than as old as the message that started it. A
+   * message steered into running work joins that work, so the thread keeps its place in the list while it runs.
+   */
   lastActiveAt: number
   /** Set while every provider is at its usage limit: when Ramu next tries to continue the chat on its own. */
   waitingUntil?: number | null
@@ -221,7 +225,7 @@ export interface Task {
   snapshotAt?: number
   /** Latest root execution outcome. */
   executionState?: AgentSessionState
-  /** When the turn the main agent is working on began, while it works; the list's "Working for" reads from it. */
+  /** When the turn the main agent is working on began, while it works; the list's timer reads from it. */
   turnStartedAt?: number | null
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
@@ -275,6 +279,8 @@ export interface TaskChannel {
    * deleted, and `/clear` starts it over. A group's, Slack thread's or forum topic's thread is an ordinary one.
    */
   kept?: true
+  /** A chat with Ramu inside the app rather than in a chat app (`IN_APP_CHAT_ID`); nothing is sent anywhere. */
+  inApp?: true
 }
 
 export interface ThreadOrigin {

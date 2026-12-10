@@ -1,14 +1,15 @@
 import { KIND_VERB, toolKind } from './agentTools'
 import { toolVerb } from './toolStatus'
 import type { AgentEvent, AgentSessionState } from '../types'
+import type { TurnCall } from './turnHeadline'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from './turnResult'
 
 export { TURN_OUTPUT_KINDS }
 
 /**
- * The thread's one live status, as T3 Code keeps it: starting, or working. What the agent is doing within the turn is
- * the transcript's own business (a thinking row, a tool group), so the line never flips between "Thinking" and
- * "Writing" as output streams in; it counts the time instead ("Working for 12s").
+ * The thread's one live status: starting, or working. What the agent is doing within the turn is the transcript's own
+ * business (a thinking row, a tool group), so the line never flips between "Thinking" and "Writing" as output streams
+ * in; with the turn's time it names the call running instead (`workingHeadline`).
  */
 export function agentActivityLabel(state: AgentSessionState | undefined): 'Starting…' | 'Working' | null {
   if (state === 'starting') return 'Starting…'
@@ -175,4 +176,34 @@ export function currentStep(state: AgentSessionState | undefined, events: readon
     } else if (event.kind === 'user' || event.kind === 'result') break
   }
   return { label: agentActivityLabel(state) ?? 'Working' }
+}
+
+/**
+ * The line under a steer waiting for the running turn: the call it waits on by name (the command or file), so the
+ * person can tell whether **Send now** is worth stopping it for.
+ */
+export function steerWaitLine(step: AgentStep | null | undefined): { text: string; values?: Record<string, string> } {
+  return step?.detail
+    ? { text: 'Steering · sends after {0}', values: { 0: step.detail } }
+    : { text: 'Steering · sends after the current tool call' }
+}
+
+/** A provider's tool call as a turn call: the file it touched, or the command or query it ran. */
+export function turnCall(event: Extract<AgentEvent, { kind: 'tool-use' }>, running: boolean): TurnCall {
+  const subject = event.locations?.[0]?.path ?? toolStepDetail(event)
+  return { kind: toolKind(event), running, ...(subject ? { subject } : {}) }
+}
+
+/** The main agent's calls since the person's last message, oldest first, each marked running until its result. */
+export function turnCalls(events: readonly AgentEvent[]): TurnCall[] {
+  const finished = new Set<string>()
+  const calls: TurnCall[] = []
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.agentId) continue
+    if (event.kind === 'user' && !event.steered) break
+    if (event.kind === 'tool-result' && !event.running) finished.add(event.toolUseId)
+    else if (event.kind === 'tool-use') calls.push(turnCall(event, !finished.has(event.toolUseId)))
+  }
+  return calls.reverse()
 }

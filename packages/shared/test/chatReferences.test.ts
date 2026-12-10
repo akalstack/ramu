@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import {
   chatReferences,
   parseThreadReference,
+  threadLink,
+  threadLinkTaskId,
   threadReference,
   remarkChatReferences,
   SKILL_REFERENCE_PREFIX,
@@ -36,6 +38,13 @@ describe('inline thread references', () => {
       'https://example.com',
     ])
       expect(parseThreadReference(invalid)).toBeNull()
+  })
+  it('names a whole thread with a link that reads back to its id, as an event link does', () => {
+    expect(threadLink('task / test')).toBe('ramu-thread:task%20%2F%20test')
+    expect(threadLinkTaskId(threadLink('task / test'))).toBe('task / test')
+    expect(threadLinkTaskId(threadReference('task', 'session', 3))).toBe('task')
+    for (const invalid of ['ramu-thread:', 'ramu-thread:%ZZ', 'ramu-thread:a/b', 'task', 'https://example.com'])
+      expect(threadLinkTaskId(invalid)).toBeNull()
   })
   it('recognizes skill calls and repository-qualified file mentions without changing the message', () => {
     const text = 'Use $artifact-template-operating-review with @"ramu/src/App.tsx".'

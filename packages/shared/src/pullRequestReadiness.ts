@@ -1,5 +1,5 @@
 import type { ForgeService, PullRequestSummary, ReviewVerdict } from './types'
-import { supportsPullRequest } from './pullRequestSupport'
+import { supportsPullRequest, VERDICT_CAPABILITY } from './pullRequestSupport'
 import type { PullRequestNextStep } from './pullRequests'
 
 export type ReadinessTone = 'ok' | 'warn' | 'bad' | 'muted'
@@ -16,7 +16,9 @@ export interface ReadinessRow {
 export const YOU_REVIEWED: Record<ReviewVerdict, string> = {
   comment: 'You reviewed with comments · still needs an approval',
   approve: 'You approved · still needs another approval',
+  'approve-with-suggestions': 'You approved with suggestions · still needs another approval',
   'request-changes': 'You requested changes',
+  reject: 'You voted to reject',
 }
 
 /**
@@ -106,11 +108,13 @@ export function readinessStep(suggested: PullRequestNextStep, outside: boolean):
 
 /** The verdicts the person's review can give: only a comment on their own pull request, and what the service has. */
 export function reviewVerdicts(service: ForgeService, own: boolean): ReviewVerdict[] {
-  const verdicts: ReviewVerdict[] = ['comment']
-  if (own) return verdicts
-  if (supportsPullRequest(service, 'approve')) verdicts.push('approve')
-  if (supportsPullRequest(service, 'request-changes')) verdicts.push('request-changes')
-  return verdicts
+  if (own) return ['comment']
+  return [
+    'comment',
+    ...(['approve', 'approve-with-suggestions', 'request-changes', 'reject'] as const).filter((verdict) =>
+      supportsPullRequest(service, VERDICT_CAPABILITY[verdict]),
+    ),
+  ]
 }
 
 /**

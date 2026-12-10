@@ -32,12 +32,12 @@ describe('sections', () => {
     for (const section of SECTIONS) expect(['projects', ...GLOBAL_PAGES]).toContain(sectionSidebar(section))
   })
 
-  it('shows a thread in the center in Threads, for Needs you’s request and when opened from Ramu', () => {
+  it('shows a thread in the center only in Threads; Needs you keeps its inbox', () => {
     expect(showsThread({ sidebar: 'projects', activeTaskId: 't' }, false)).toBe(true)
     expect(showsThread({ sidebar: 'projects', activeTaskId: null }, true)).toBe(true)
     expect(showsThread({ sidebar: 'projects', activeTaskId: null }, false)).toBe(false)
     expect(showsThread({ sidebar: 'work', activeTaskId: 't' }, false)).toBe(false)
-    expect(showsThread({ sidebar: 'needs-you', activeTaskId: 't' }, false)).toBe(true)
+    expect(showsThread({ sidebar: 'needs-you', activeTaskId: 't' }, false)).toBe(false)
     expect(showsThread({ sidebar: 'needs-you', activeTaskId: null }, false)).toBe(false)
     expect(showsThread({ sidebar: 'pulls', activeTaskId: 't' }, false)).toBe(false)
   })

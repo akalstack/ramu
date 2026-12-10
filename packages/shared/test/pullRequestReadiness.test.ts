@@ -67,7 +67,17 @@ describe('pull request readiness', () => {
   it('lets a review approve or request changes only on someone else’s pull request, where the service can', () => {
     expect(reviewVerdicts('github', false)).toEqual(['comment', 'approve', 'request-changes'])
     expect(reviewVerdicts('github', true)).toEqual(['comment'])
-    expect(reviewVerdicts('gitlab', false)).toEqual(['comment', 'approve'])
+    expect(reviewVerdicts('gitlab', false)).toEqual(['comment', 'approve', 'request-changes'])
+    expect(reviewVerdicts('bitbucket', false)).toEqual(['comment', 'approve', 'request-changes'])
+    // Azure DevOps votes: approve, approve with suggestions, wait for author and reject.
+    expect(reviewVerdicts('azure', false)).toEqual([
+      'comment',
+      'approve',
+      'approve-with-suggestions',
+      'request-changes',
+      'reject',
+    ])
+    expect(reviewVerdicts('azure', true)).toEqual(['comment'])
   })
 })
 

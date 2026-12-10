@@ -1,4 +1,4 @@
-import { newerVersion } from './version'
+import { newerVersion } from '@ramu/shared/version'
 
 /** Off: no background downloads and no auto-update setting; releases are installed manually from GitHub. */
 export const APP_AUTO_UPDATE = true

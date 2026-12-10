@@ -373,7 +373,9 @@ export type PullRequestCapability =
   | 'line-comment'
   | 'suggestion'
   | 'approve'
+  | 'approve-with-suggestions'
   | 'request-changes'
+  | 'reject'
   | 'withdraw-review'
   | 'resolve'
   | 'unresolve'
@@ -460,7 +462,11 @@ export interface PullRequestConversationComment extends PullRequestComment {
   threadId?: string
 }
 
-export type ReviewVerdict = 'comment' | 'approve' | 'request-changes'
+/**
+ * A review's outcome. `request-changes` is Azure DevOps's "Wait for author"; `approve-with-suggestions` and `reject`
+ * are Azure DevOps votes no other service has.
+ */
+export type ReviewVerdict = 'comment' | 'approve' | 'approve-with-suggestions' | 'request-changes' | 'reject'
 
 /**
  * Replies to open review threads, waiting to be checked and sent: answers to reviewers on the person's own pull

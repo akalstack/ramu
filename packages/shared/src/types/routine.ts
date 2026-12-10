@@ -126,6 +126,13 @@ export interface RoutineInput {
    * unreachable. Unset picks a linked host that keeps working while away; null has no standby.
    */
   standbyHostId?: string | null
+  /**
+   * A one-shot wait on an event rule: the first matching event or `by`, whichever comes first, runs it once, and then
+   * it deletes itself.
+   */
+  once?: boolean
+  /** A wait's deadline, an ISO time with an offset; a span such as "in 3 days" is read into one when it is saved. */
+  by?: string
 }
 export interface Routine extends RoutineInput {
   id: string

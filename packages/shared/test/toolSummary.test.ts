@@ -177,6 +177,16 @@ describe('toolRowWords', () => {
     })
   })
 
+  it('words a failed untitled call as what it could not do, and leaves a provider title as sent', () => {
+    expect(toolRowWords({ name: 'Bash', summary: 'pnpm test' }, 'execute', false, say, true)).toEqual({
+      verb: 'Couldn’t run',
+      subject: 'pnpm test',
+    })
+    expect(
+      toolRowWords({ name: 'Bash', title: 'Run checks', summary: 'pnpm test' }, 'execute', false, say, true),
+    ).toEqual({ verb: '', subject: 'Run checks' })
+  })
+
   it('says what a tool search looked for, and names a tool whose summary is only its input', () => {
     expect(words({ name: 'ToolSearch', summary: 'query: "select:mcp__jira__addWorklog,Read"' })).toEqual({
       verb: 'Loaded',

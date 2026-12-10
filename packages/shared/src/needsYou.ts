@@ -312,16 +312,26 @@ export function buildNeedsYou(input: {
       { label: 'earlier', items: completed.filter((chat) => chat.lastActiveAt < today - DAY) },
     ] as CompletedDay[]
   ).filter((day) => day.items.length)
-  // A gone quiet item about a thread Needs you already lists adds its reason to that row instead of a row of its own.
-  const rowThreads = new Set(
-    [...waiting, ...failed, ...pullRequests].map((chat) => `${chat.computerId}:${chat.taskId}`),
+  // A gone quiet item about a thread Needs you already lists adds its reason to that row instead of a row of its own:
+  // one naming the thread, or its pull request, which the host lists by address without the thread.
+  const rowChats = [...waiting, ...failed, ...pullRequests]
+  const rowThreads = new Set(rowChats.map((chat) => `${chat.computerId}:${chat.taskId}`))
+  const rowPullRequests = new Map(
+    rowChats.flatMap((chat) =>
+      chat.pullRequest?.url ? [[`${chat.computerId}:${chat.pullRequest.url}`, chat.taskId] as const] : [],
+    ),
   )
   const quietAll = (input.quiet ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
-  const onRow = (entry: { computerId: string; item: GoneQuietItem }) =>
-    !!entry.item.taskId && rowThreads.has(`${entry.computerId}:${entry.item.taskId}`)
-  const quiet = quietAll.filter((entry) => !onRow(entry))
+  const rowOf = (entry: { computerId: string; item: GoneQuietItem }): string | undefined => {
+    if (entry.item.taskId && rowThreads.has(`${entry.computerId}:${entry.item.taskId}`)) return entry.item.taskId
+    return entry.item.url ? rowPullRequests.get(`${entry.computerId}:${entry.item.url}`) : undefined
+  }
+  const quiet = quietAll.filter((entry) => !rowOf(entry))
   const quietOnRows = new Map(
-    quietAll.filter(onRow).map((entry) => [`${entry.computerId}:${entry.item.taskId}`, entry.item] as const),
+    quietAll.flatMap((entry) => {
+      const taskId = rowOf(entry)
+      return taskId ? [[`${entry.computerId}:${taskId}`, entry.item] as const] : []
+    }),
   )
   const offline = {
     waiting: waitingOf(lastSeen),

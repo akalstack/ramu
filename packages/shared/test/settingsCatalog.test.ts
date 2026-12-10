@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { AGENT_SETTINGS, SETTINGS_CATALOG, catalogEntryFor, findSettingsEntries } from '../src/settingsCatalog'
+import {
+  AGENT_SETTINGS,
+  SETTINGS_CATALOG,
+  catalogEntryFor,
+  findRetiredSettings,
+  findSettingsEntries,
+  retiredSetting,
+  settingsLinkSection,
+} from '../src/settingsCatalog'
 import { SETTINGS_MENU } from '../src/settingsMenu'
 
 const label = (section: string) => SETTINGS_MENU.find((entry) => entry.id === section)!.label
@@ -29,4 +37,64 @@ it('finds the default commit action and terminal tab position on the pages that 
 it('keeps credential-like and per-device layout settings away from agents', () => {
   for (const path of ['providerBinaries.codex.binary', 'providerBinaries.codex.accountId', 'sidebarWidth'])
     expect([path, catalogEntryFor(path)]).toEqual([path, undefined])
+})
+
+it('opens a link at the section that now holds its row, keeping old ids and rows working', () => {
+  // Goals and the advisor moved off What Ramu can do; old links still name it with the row.
+  expect(settingsLinkSection('workflows', 'Automatic goals')).toBe('goals')
+  expect(settingsLinkSection('workflows', 'Advisor')).toBe('goals')
+  // Retired switches open the page they belonged with.
+  expect(settingsLinkSection('workflows', 'Browser control')).toBe('browser')
+  expect(settingsLinkSection('computer', 'Let agents use this computer')).toBe('computer')
+  // Providers folded into Accounts; Autonomy moved to Permissions.
+  expect(settingsLinkSection('providers')).toBe('accounts')
+  expect(settingsLinkSection('providers', 'Provider binaries')).toBe('accounts')
+  expect(settingsLinkSection('threads', 'Autonomy')).toBe('agent-setup')
+  // A row the catalog does not know leaves the section as named.
+  expect(settingsLinkSection('threads', 'Something else')).toBe('threads')
+  expect(settingsLinkSection('nowhere', 'Autonomy')).toBeUndefined()
+})
+
+it('finds renamed rows by their new titles and their old words', () => {
+  expect(findSettingsEntries('model picker style', label)[0]).toMatchObject({ path: '$models.defaultBarMode' })
+  expect(findSettingsEntries('default bar mode', label)[0]).toMatchObject({ title: 'Model picker style' })
+  expect(findSettingsEntries('continuation turns', label)[0]).toMatchObject({ path: 'goals.maxTurns' })
+  expect(findSettingsEntries('built-in goal', label)[0]).toMatchObject({ path: 'goals.native' })
+  expect(findSettingsEntries('parent threads', label)[0]).toMatchObject({ path: 'threadsAnswerQuestions' })
+  // Quiet hours are one row, and searching for the morning no longer turns them up.
+  expect(findSettingsEntries('quiet hours', label)[0]).toMatchObject({ path: 'notifications.quietHours.enabled' })
+  expect(findSettingsEntries('morning', label)).toEqual([])
+})
+
+it('keeps removed rows out of Settings while their stored values still work for agents', () => {
+  const rows = SETTINGS_CATALOG.flatMap((entry) => (entry.path ? [entry.path] : []))
+  for (const path of ['modelCatalogLookups', 'warmHelpers', 'commitModel', 'titleModel', 'asideModel'])
+    expect(rows).not.toContain(path)
+  for (const path of ['commitModel', 'titleModel', 'asideModel', 'notifications.quietHours.start'])
+    expect(catalogEntryFor(path)).toBeDefined()
+  expect(SETTINGS_CATALOG.some((entry) => entry.title === 'Keep this computer awake')).toBe(false)
+})
+
+it('gives the phone each fixed choice, marked Advanced and New threads as Settings draws them', () => {
+  const entry = (path: string) => catalogEntryFor(path)!
+  expect(entry('busyMessageAction').options).toEqual([
+    { value: 'steer', label: 'Send now' },
+    { value: 'queue', label: 'Send when done' },
+  ])
+  expect(entry('defaultAccess').options?.map((option) => option.value)).toEqual(['edits', 'auto', 'full'])
+  expect(entry('goals.maxTurns').options?.at(-1)).toEqual({ value: null, label: 'Unlimited' })
+  expect(entry('cleanupArchivedDays')).toMatchObject({ advanced: true })
+  expect(entry('goals.providerOverrides.cursor')).toMatchObject({ advanced: true })
+  expect(entry('memory.enabled')).toMatchObject({ newThreads: true })
+  for (const item of [...SETTINGS_CATALOG, ...AGENT_SETTINGS])
+    for (const option of item.options ?? []) expect(typeof option.label).toBe('string')
+})
+
+it('no longer offers the browser and computer switches, and says so to an agent looking for them', () => {
+  expect(catalogEntryFor('browserControl')).toBeUndefined()
+  expect(findSettingsEntries('browser control', label).map((entry) => entry.path)).not.toContain('browserControl')
+  expect(retiredSetting('browserControl')?.note).toMatch(/no longer a setting.*access mode/)
+  expect(findRetiredSettings('browser control').map((entry) => entry.title)).toEqual(['Browser control'])
+  expect(findRetiredSettings('agents use this computer').map((entry) => entry.section)).toEqual(['computer'])
+  expect(findRetiredSettings('commit message')).toEqual([])
 })

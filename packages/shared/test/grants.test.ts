@@ -4,7 +4,7 @@ import { DEFAULT_APP_PREFERENCES } from '../src/types'
 
 const input = (change: Partial<GrantInput> = {}): GrantInput => ({
   preferences: DEFAULT_APP_PREFERENCES,
-  computer: { enabled: false, available: true, permissionsMissing: false },
+  computer: { permissionsMissing: false },
   testDevices: { enabled: false, installed: true },
   connectors: [],
   channels: [],
@@ -16,8 +16,6 @@ describe('What Ramu can do', () => {
   it('lists every grant with its state and a switch, or Set up where it is not set up', () => {
     const grants = ramuGrants(input())
     expect(grants.map((grant) => grant.id)).toEqual([
-      'computer',
-      'browser',
       'test-devices',
       'threads-start-threads',
       'access',
@@ -26,29 +24,31 @@ describe('What Ramu can do', () => {
       'connectors',
       'channels',
     ])
-    expect(byId(grants, 'computer').state).toBe('off')
-    expect(grantHasSwitch(byId(grants, 'computer'))).toBe(true)
+    expect(byId(grants, 'test-devices').state).toBe('off')
+    expect(grantHasSwitch(byId(grants, 'test-devices'))).toBe(true)
     expect(byId(grants, 'connectors').state).toBe('setup')
     expect(grantHasSwitch(byId(grants, 'connectors'))).toBe(false)
     expect(byId(grants, 'access').detail).toBe('Full access')
   })
 
-  it('turns browser control on in one edit of its own setting', () => {
-    const off = ramuGrants(input({ preferences: { ...DEFAULT_APP_PREFERENCES, browserControl: false } }))
-    const browser = byId(off, 'browser')
-    expect(browser.state).toBe('off')
-    expect(grantHasSwitch(browser)).toBe(true)
-    expect(grantSettingEdit(browser, true)).toEqual(['browserControl', true])
+  it('has no switch for the browser or the computer, which follow the thread’s access mode', () => {
+    const ids = ramuGrants(input()).map((grant) => grant.id)
+    expect(ids).not.toContain('browser')
+    expect(ids).not.toContain('computer')
   })
 
-  it('offers Set up for a computer or test devices this host has not set up', () => {
-    const grants = ramuGrants(
-      input({
-        computer: { enabled: false, available: false, permissionsMissing: false },
-        testDevices: { enabled: false, installed: false },
-      }),
-    )
-    expect(byId(grants, 'computer')).toMatchObject({ state: 'setup', section: 'computer' })
+  it('lists computer use only to finish its macOS permissions, and flags it in Tools', () => {
+    const grants = ramuGrants(input({ computer: { permissionsMissing: true } }))
+    const computer = byId(grants, 'computer')
+    expect(computer).toMatchObject({ state: 'setup', section: 'computer', target: 'App control' })
+    expect(grantHasSwitch(computer)).toBe(false)
+    expect(settingsAttention({ grants })).toEqual([
+      expect.objectContaining({ group: 'Tools', text: 'Computer use needs macOS permissions', section: 'computer' }),
+    ])
+  })
+
+  it('offers Set up for test devices this host has not set up', () => {
+    const grants = ramuGrants(input({ testDevices: { enabled: false, installed: false } }))
     expect(byId(grants, 'test-devices')).toMatchObject({ state: 'setup', section: 'devices' })
   })
 
@@ -83,7 +83,7 @@ describe('What Ramu can do', () => {
     expect(byId(grants, 'channel:c').state).toBe('setup')
     const attention = settingsAttention({ grants })
     expect(attention).toEqual([
-      expect.objectContaining({ group: 'Work and tools', values: { 0: 'Sentry' }, section: 'connectors' }),
+      expect.objectContaining({ group: 'Tools', values: { 0: 'Sentry' }, section: 'connectors' }),
     ])
   })
 })

@@ -3,43 +3,47 @@
 // Labels are English copy keys, translated where they are drawn.
 
 /**
- * Each group is named for what the person is doing there: their own accounts and memory, the work and its tools, the
- * hosts and phones it runs on, and this app.
+ * Each group is named for what the person is doing there: their own accounts and memory, how agents work, the tools they
+ * use, the hosts and phones it runs on, and this app.
  */
-export const SETTINGS_MENU_GROUPS = ['You', 'Work and tools', 'Hosts and devices', 'App'] as const
+export const SETTINGS_MENU_GROUPS = ['You', 'Agents', 'Tools', 'Hosts and devices', 'App'] as const
 export type SettingsMenuGroup = (typeof SETTINGS_MENU_GROUPS)[number]
 
 /**
  * `phone: false` marks a section whose settings only matter at the host's own keyboard and screen (its editor, its
- * shortcuts); the phone leaves it out of its menu and says so once, rather than showing a page it cannot use.
+ * shortcuts), or that the phone keeps in a place of its own (`PHONE_ELSEWHERE`); the phone leaves it out of its menu and
+ * names the host's ones once, rather than showing a page it cannot use.
  */
 export const SETTINGS_MENU = [
-  { id: 'identities', label: 'Identities', group: 'You', phone: true },
+  // Ramu account, provider logins and the provider CLIs themselves.
   { id: 'accounts', label: 'Accounts', group: 'You', phone: true },
+  { id: 'identities', label: 'Identities', group: 'You', phone: true },
   { id: 'memory', label: 'Memory and learning', group: 'You', phone: true },
   { id: 'notifications', label: 'Notifications', group: 'You', phone: true },
-  { id: 'workflows', label: 'What Ramu can do', group: 'Work and tools', phone: true },
-  { id: 'review', label: 'Review before pull requests', group: 'Work and tools', phone: true },
-  { id: 'providers', label: 'Providers', group: 'Work and tools', phone: true },
-  { id: 'models', label: 'Models', group: 'Work and tools', phone: true },
-  // The desktop's Customize place (Connectors, MCP servers, Skills) under its old id, which links still name. The
-  // desktop leaves it and Skills out of its menu and opens them on the sidebar; the phone keeps them here.
-  { id: 'connectors', label: 'Customize', group: 'Work and tools', phone: true },
-  { id: 'skills', label: 'Skills', group: 'Work and tools', phone: true },
+  { id: 'models', label: 'Models', group: 'Agents', phone: true },
+  { id: 'usage', label: 'Usage and limits', group: 'Agents', phone: true },
+  { id: 'threads', label: 'Threads', group: 'Agents', phone: true },
+  // Default access, autonomy, permission rules and the environment agents run with.
+  { id: 'agent-setup', label: 'Permissions', group: 'Agents', phone: true },
+  { id: 'goals', label: 'Goals and advisor', group: 'Agents', phone: true },
+  { id: 'review', label: 'Review before pull requests', group: 'Agents', phone: true },
+  { id: 'routines', label: 'Routines', group: 'Agents', phone: true },
+  { id: 'workflows', label: 'What Ramu can do', group: 'Tools', phone: true },
+  { id: 'browser', label: 'Browser', group: 'Tools', phone: true },
+  { id: 'computer', label: 'Computer', group: 'Tools', phone: true },
+  { id: 'devices', label: 'Test devices', group: 'Tools', phone: true },
+  { id: 'git', label: 'Git', group: 'Tools', phone: true },
+  // The Customize place (Connectors, MCP servers, Skills) under its old id, which links still name. Both apps leave it
+  // and Skills out of their menus: the desktop opens them on the sidebar, the phone on its More tab's Customize.
+  { id: 'connectors', label: 'Customize', group: 'Tools', phone: false },
+  { id: 'skills', label: 'Skills', group: 'Tools', phone: false },
   // Every host's projects in one list, with their menus' actions. The phone manages a project from its own menu.
-  { id: 'projects', label: 'Projects', group: 'Work and tools', phone: false },
-  { id: 'threads', label: 'Threads', group: 'Work and tools', phone: true },
-  { id: 'routines', label: 'Routines', group: 'Work and tools', phone: true },
-  { id: 'browser', label: 'Browser', group: 'Work and tools', phone: true },
-  { id: 'computer', label: 'Computer', group: 'Work and tools', phone: true },
-  { id: 'devices', label: 'Test devices', group: 'Work and tools', phone: true },
-  { id: 'git', label: 'Git', group: 'Work and tools', phone: true },
-  { id: 'agent-setup', label: 'Rules and environment', group: 'Work and tools', phone: true },
-  { id: 'usage', label: 'Usage and limits', group: 'Work and tools', phone: true },
+  { id: 'projects', label: 'Projects', group: 'Tools', phone: false },
   { id: 'remote', label: 'Hosts and phones', group: 'Hosts and devices', phone: true },
-  // Linking a chat app pastes a bot token and copies an app manifest: work for the host's own keyboard.
-  { id: 'chat-apps', label: 'Chat apps', group: 'Hosts and devices', phone: false },
-  { id: 'system', label: 'Keep working while away', group: 'Hosts and devices', phone: true },
+  { id: 'system', label: 'Running in background', group: 'Hosts and devices', phone: true },
+  // Chat in Ramu, then the linked chat apps. Linking one pastes a token and copies an app manifest, work for the host's
+  // own keyboard, so the phone's page holds only Chat in Ramu. Named Chats; links still name its old id.
+  { id: 'chat-apps', label: 'Chats', group: 'Hosts and devices', phone: true },
   { id: 'appearance', label: 'Appearance', group: 'App', phone: true },
   { id: 'editor', label: 'Editor and terminal', group: 'App', phone: false },
   { id: 'shortcuts', label: 'Keyboard shortcuts', group: 'App', phone: false },
@@ -50,10 +54,24 @@ export const SETTINGS_MENU = [
 export type SettingsMenuId = (typeof SETTINGS_MENU)[number]['id']
 export type PhoneSettingsMenuId = Extract<(typeof SETTINGS_MENU)[number], { phone: true }>['id']
 
-/** The section an id names; undefined for an unknown id. */
+/**
+ * Ids of sections folded into another, which links (`ramu://settings/<id>`), notices and saved commands still name.
+ * Providers is part of Accounts.
+ */
+export const SECTION_ALIASES: Readonly<Record<string, SettingsMenuId>> = { providers: 'accounts' }
+
+/** The section an id names, or the one it was folded into (`SECTION_ALIASES`); undefined for an unknown id. */
 export function settingsSectionOf(id: string): SettingsMenuId | undefined {
-  return SETTINGS_MENU.find((entry) => entry.id === id)?.id
+  return (
+    SETTINGS_MENU.find((entry) => entry.id === id)?.id ??
+    (Object.hasOwn(SECTION_ALIASES, id) ? SECTION_ALIASES[id] : undefined)
+  )
 }
 
+/** Sections the phone keeps in a place of its own outside Settings (its Customize), so they are not left to the host. */
+export const PHONE_ELSEWHERE: readonly SettingsMenuId[] = ['connectors', 'skills']
+
 /** The sections the phone leaves to the host, in menu order, for the one line that says where they are. */
-export const HOST_ONLY_SECTIONS = SETTINGS_MENU.filter((entry) => !entry.phone).map((entry) => entry.label)
+export const HOST_ONLY_SECTIONS = SETTINGS_MENU.filter(
+  (entry) => !entry.phone && !PHONE_ELSEWHERE.includes(entry.id),
+).map((entry) => entry.label)

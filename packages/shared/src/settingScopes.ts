@@ -1,0 +1,468 @@
+// Where each setting lives across the hosts a person uses, and the pure logic both apps use to write it there: which
+// hosts a change goes to, where hosts disagree, what waits for an offline host, and how the outcome reads.
+import { sameValue, type SettingEdit, type SettingSchema, type SharedSetting } from '@ramu/shared/settingsCompatibility'
+import type { SettingsMenuId } from './settingsMenu'
+import type { TranslationValues } from './i18n'
+
+/**
+ * - `everywhere`: one value on every connected host, written to all of them in one action.
+ * - `host`: only means something on one machine (its paths, screen, test devices, browser, service), so it always names
+ *   the host it belongs to.
+ * - `device`: kept on this desktop or phone (appearance, language, haptics); never sent to another host.
+ * - `hybrid`: one value everywhere, with optional per-host overrides (a busier host runs more agents at once).
+ */
+export type SettingScope = 'everywhere' | 'host' | 'device' | 'hybrid'
+
+/** Every setting a Settings row or an agent's settings tool edits (`SETTINGS_CATALOG` paths), with where it lives. */
+export const SETTING_SCOPES = {
+  // Models, autonomy and the work agents do follow the person to every host.
+  $models: 'everywhere',
+  '$models.defaultBarMode': 'everywhere',
+  modelPerTask: 'everywhere',
+  'startedThreads.providers': 'everywhere',
+  'startedThreads.strong': 'everywhere',
+  'startedThreads.mid': 'everywhere',
+  'startedThreads.small': 'everywhere',
+  'startedThreads.switchProviders': 'everywhere',
+  neverPaidOverage: 'everywhere',
+  projectProviders: 'everywhere',
+  'intelligence.maintenanceModel': 'everywhere',
+  'intelligence.upkeepModel': 'everywhere',
+  'intelligence.toolSearch': 'everywhere',
+  'intelligence.learning': 'everywhere',
+  'intelligence.dailyReviews': 'everywhere',
+  'intelligence.archiveSkillDays': 'everywhere',
+  'intelligence.crossThreadRecall': 'everywhere',
+  modelCatalogLookups: 'everywhere',
+  newModelNotices: 'everywhere',
+  defaultAutoFallback: 'everywhere',
+  'fallback.switchAt': 'everywhere',
+  'fallback.order': 'everywhere',
+  commitModel: 'everywhere',
+  asideModel: 'everywhere',
+  titleModel: 'everywhere',
+  defaultAccess: 'everywhere',
+  autonomy: 'everywhere',
+  'goals.mode': 'everywhere',
+  'goals.maxTurns': 'everywhere',
+  'goals.native': 'everywhere',
+  'goals.providerOverrides.codex': 'everywhere',
+  'goals.providerOverrides.claude-code': 'everywhere',
+  'goals.providerOverrides.opencode': 'everywhere',
+  'goals.providerOverrides.cursor': 'everywhere',
+  'advisor.enabled': 'everywhere',
+  'advisor.step': 'everywhere',
+  'pullRequestReview.enabled': 'everywhere',
+  'pullRequestReview.step': 'everywhere',
+  'memory.enabled': 'everywhere',
+  'memory.dream': 'everywhere',
+  'memory.staleAfterDays': 'everywhere',
+  'notifications.reachMeOn': 'everywhere',
+  'notifications.quietHours.enabled': 'everywhere',
+  'notifications.quietHours.start': 'everywhere',
+  'notifications.quietHours.end': 'everywhere',
+  'notifications.secondTry': 'everywhere',
+  'notifications.quietUntilNeeded.onlyUrgent': 'everywhere',
+  'notifications.quietUntilNeeded.checkEveryHours': 'everywhere',
+  'notifications.quietUntilNeeded.afterDays': 'everywhere',
+  'notifications.muted': 'everywhere',
+  resumeChatsOnRestart: 'everywhere',
+  asyncQuestions: 'everywhere',
+  suggestNextMessage: 'everywhere',
+  suggestTools: 'everywhere',
+  busyMessageAction: 'everywhere',
+  includeTabContext: 'everywhere',
+  cleanupArchivedDays: 'everywhere',
+  autoTitles: 'everywhere',
+  threadsStartThreads: 'everywhere',
+  threadsAnswerQuestions: 'everywhere',
+  threadsPerRequest: 'everywhere',
+  liveViewDesktop: 'everywhere',
+  holidayCountry: 'everywhere',
+  defaultCheckoutMode: 'everywhere',
+  worktreeBranchNaming: 'everywhere',
+  worktreeBranchInstructions: 'everywhere',
+  worktreeBranchPrefix: 'everywhere',
+  autoPull: 'everywhere',
+  removeAgentCredits: 'everywhere',
+  commitStyle: 'everywhere',
+  commitInstructions: 'everywhere',
+  defaultCommitBranch: 'everywhere',
+  pullMode: 'everywhere',
+  localCrashReports: 'everywhere',
+  shareUsage: 'everywhere',
+  // One machine's own hardware, browser, test devices and service.
+  'testDevices.iosModel': 'host',
+  'testDevices.androidModel': 'host',
+  'testDevices.keepWarm': 'host',
+  'testDevices.maxRunning': 'host',
+  'testDevices.slim': 'host',
+  'agentBrowser.agentBrowser': 'host',
+  'agentBrowser.defaultProfileId': 'host',
+  keepAwake: 'host',
+  // Each host keeps its own chats, as it keeps its own linked chat apps.
+  inAppChat: 'host',
+  chatHistoryDays: 'host',
+  toolDetailsDays: 'everywhere',
+  // The same everywhere unless one host needs its own: a bigger machine runs more at once, a shared server updates on
+  // its own schedule.
+  agentsAtOnce: 'hybrid',
+  heavyCommandsAtOnce: 'hybrid',
+  warmHelpers: 'hybrid',
+  appAutoUpdate: 'hybrid',
+  appUpdateChecks: 'hybrid',
+  updateWait: 'hybrid',
+  providerUpdateChecks: 'hybrid',
+  // This desktop or phone only.
+  language: 'device',
+  accent: 'device',
+  fontFamily: 'device',
+  fontSize: 'device',
+  reduceMotion: 'device',
+  fontSmoothing: 'device',
+  previewTabs: 'device',
+  defaultMarkdownView: 'device',
+  editorFontSize: 'device',
+  terminalFontSize: 'device',
+  defaultTerminalDock: 'device',
+  terminalTabPosition: 'device',
+} as const satisfies Record<string, SettingScope>
+
+/** Settings outside the catalog that Settings still writes, by the group they belong to. */
+const GROUP_SCOPES: Readonly<Record<string, SettingScope>> = {
+  providerBinaries: 'host',
+  agentBrowser: 'host',
+  testDevices: 'host',
+  sidebarWidth: 'device',
+  haptics: 'device',
+  appearance: 'device',
+  textSize: 'device',
+}
+
+/** Where a setting lives: its own entry, else its group's, else `everywhere`. */
+export function settingScope(path: string): SettingScope {
+  const own = (SETTING_SCOPES as Readonly<Record<string, SettingScope>>)[path]
+  if (own) return own
+  const parts = path.split('.')
+  for (let length = parts.length - 1; length > 0; length--) {
+    const group = (SETTING_SCOPES as Readonly<Record<string, SettingScope>>)[parts.slice(0, length).join('.')]
+    if (group) return group
+  }
+  return GROUP_SCOPES[parts[0]!] ?? 'everywhere'
+}
+
+/**
+ * What a page of Settings is mostly about, for the line under its title: a `host` page edits one machine and offers a
+ * host switcher, a `device` page is this device's own. Rows whose own scope differs from their page say so themselves.
+ */
+export const SECTION_SCOPES: Readonly<Record<SettingsMenuId, SettingScope>> = {
+  identities: 'host',
+  accounts: 'host',
+  memory: 'everywhere',
+  notifications: 'everywhere',
+  workflows: 'everywhere',
+  review: 'everywhere',
+  goals: 'everywhere',
+  models: 'everywhere',
+  connectors: 'host',
+  skills: 'host',
+  projects: 'host',
+  threads: 'everywhere',
+  routines: 'everywhere',
+  browser: 'host',
+  computer: 'host',
+  devices: 'host',
+  git: 'everywhere',
+  'agent-setup': 'host',
+  usage: 'everywhere',
+  remote: 'host',
+  'chat-apps': 'host',
+  system: 'host',
+  appearance: 'device',
+  editor: 'device',
+  shortcuts: 'device',
+  about: 'host',
+}
+
+/** A host as the write planner sees it. `settings` is what it last reported, also for an offline host read earlier. */
+export interface ScopeHost {
+  id: string
+  name: string
+  online: boolean
+  /** This device may not change settings there (view-only pairing or no Change settings permission). */
+  locked?: boolean
+  settings?: readonly SharedSetting[]
+}
+
+/** The value every host shares, and the hosts holding a value of their own. */
+export interface SettingSpread {
+  /** The shared value: the one most hosts hold, ties going to `preferred`'s. Undefined when no host knows the setting. */
+  value: unknown
+  /** Hosts that know the setting and hold another value: "Differs" for `everywhere`, overrides for `hybrid`. */
+  differing: { id: string; name: string; value: unknown; locked: boolean }[]
+  /** Hosts that answered but run a Ramu that does not know the setting. */
+  unknown: { id: string; name: string }[]
+}
+
+const valueOn = (host: ScopeHost, path: string) => host.settings?.find((field) => field.path === path)
+
+/** Where hosts stand on one setting. Offline hosts are left out: what they last said may be out of date. */
+export function settingSpread(path: string, hosts: readonly ScopeHost[], preferred?: string): SettingSpread {
+  const known = hosts.filter((host) => host.online && host.settings)
+  const holding = known.flatMap((host) => {
+    const field = valueOn(host, path)
+    return field ? [{ host, value: field.value }] : []
+  })
+  const counts: { value: unknown; count: number; preferred: boolean }[] = []
+  for (const { host, value } of holding) {
+    const entry = counts.find((item) => sameValue(item.value, value))
+    if (entry) {
+      entry.count++
+      entry.preferred ||= host.id === preferred
+    } else counts.push({ value, count: 1, preferred: host.id === preferred })
+  }
+  const best = counts.reduce<(typeof counts)[number] | undefined>(
+    (top, item) =>
+      !top || item.count > top.count || (item.count === top.count && item.preferred && !top.preferred) ? item : top,
+    undefined,
+  )
+  return {
+    value: best?.value,
+    differing: best
+      ? holding
+          .filter(({ value }) => !sameValue(value, best.value))
+          .map(({ host, value }) => ({ id: host.id, name: host.name, value, locked: !!host.locked }))
+      : [],
+    unknown: known.filter((host) => !valueOn(host, path)).map(({ id, name }) => ({ id, name })),
+  }
+}
+
+/** A change waiting for an offline host, applied when it connects again. The newest change to a setting wins. */
+export interface QueuedSettingWrite {
+  host: string
+  path: string
+  value: unknown
+  at: number
+}
+
+/** What saving a set of changes does on each host. */
+export interface SettingWritePlan {
+  /** Every host some change is meant for, whether it takes an edit, already holds the value, or waits offline. */
+  hosts: string[]
+  /** Connected hosts and the edits each takes now. */
+  writes: { host: string; edits: SettingEdit[] }[]
+  /** Changes held for hosts that are offline. */
+  queued: QueuedSettingWrite[]
+  /** Hosts that cannot take a change from here: an older Ramu without the setting, or a read-only pairing. */
+  skipped: { host: string; path: string; reason: 'unknown' | 'locked' }[]
+}
+
+/**
+ * Plans where each change goes. `editing` is the host a `host` setting belongs to and `device` is this device's own
+ * host. An `everywhere` change goes to every host and a `hybrid` one to every host without an override (`overrides`,
+ * the hosts that held their own value before the change). Hosts that already hold the value take no edit.
+ */
+export function planSettingWrites({
+  changes,
+  hosts,
+  editing,
+  device,
+  overrides = {},
+  at,
+  scopeOf = settingScope,
+}: {
+  changes: readonly { path: string; value: unknown }[]
+  hosts: readonly ScopeHost[]
+  editing: string
+  device: string
+  overrides?: Readonly<Record<string, readonly string[]>>
+  at: number
+  scopeOf?: (path: string) => SettingScope
+}): SettingWritePlan {
+  const writes = new Map<string, SettingEdit[]>()
+  const plan: SettingWritePlan = { hosts: [], writes: [], queued: [], skipped: [] }
+  for (const { path, value } of changes) {
+    const scope = scopeOf(path)
+    const targets = hosts.filter((host) =>
+      scope === 'host'
+        ? host.id === editing
+        : scope === 'device'
+          ? host.id === device
+          : scope === 'hybrid'
+            ? !overrides[path]?.includes(host.id)
+            : true,
+    )
+    for (const host of targets) {
+      if (!plan.hosts.includes(host.id)) plan.hosts.push(host.id)
+      const field = valueOn(host, path)
+      if (!host.online) {
+        // An offline host read before that does not know the setting would refuse it when back; nothing to hold.
+        if (host.settings && !field) continue
+        if (field && sameValue(field.value, value)) continue
+        plan.queued.push({ host: host.id, path, value, at })
+        continue
+      }
+      if (host.locked) {
+        plan.skipped.push({ host: host.id, path, reason: 'locked' })
+        continue
+      }
+      if (!field) {
+        plan.skipped.push({ host: host.id, path, reason: 'unknown' })
+        continue
+      }
+      if (sameValue(field.value, value)) continue
+      const edits = writes.get(host.id) ?? []
+      edits.push({ path, schema: field.schema, before: field.value, value })
+      writes.set(host.id, edits)
+    }
+  }
+  plan.writes = [...writes].map(([host, edits]) => ({ host, edits }))
+  return plan
+}
+
+/** The most changes a device holds for offline hosts; the oldest go first past it. */
+const QUEUE_LIMIT = 500
+
+/** Adds changes for offline hosts; a newer change to the same setting on the same host replaces the older one. */
+export function queueSettingWrites(
+  queue: readonly QueuedSettingWrite[],
+  writes: readonly QueuedSettingWrite[],
+): QueuedSettingWrite[] {
+  const next = queue.filter((held) => !writes.some((write) => write.host === held.host && write.path === held.path))
+  return [...next, ...writes].slice(-QUEUE_LIMIT)
+}
+
+/** The changes held for one host, and the queue without them. */
+export function takeSettingWrites(
+  queue: readonly QueuedSettingWrite[],
+  host: string,
+): { writes: QueuedSettingWrite[]; rest: QueuedSettingWrite[] } {
+  return { writes: queue.filter((held) => held.host === host), rest: queue.filter((held) => held.host !== host) }
+}
+
+/** A stored queue, keeping only well-formed entries; anything unreadable reads as empty. */
+export function parseSettingQueue(raw: string | null): QueuedSettingWrite[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(
+        (entry): entry is QueuedSettingWrite =>
+          !!entry &&
+          typeof entry === 'object' &&
+          typeof (entry as QueuedSettingWrite).host === 'string' &&
+          typeof (entry as QueuedSettingWrite).path === 'string' &&
+          typeof (entry as QueuedSettingWrite).at === 'number' &&
+          'value' in entry,
+      )
+      .slice(-QUEUE_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The edits a host that just came back takes from what was held for it, against what it reports now. A setting it
+ * already holds, or no longer knows, is dropped.
+ */
+export function queuedEdits(writes: readonly QueuedSettingWrite[], settings: readonly SharedSetting[]): SettingEdit[] {
+  return writes.flatMap((write) => {
+    const field = settings.find((entry) => entry.path === write.path)
+    return field && !sameValue(field.value, write.value)
+      ? [{ path: write.path, schema: field.schema, before: field.value, value: write.value }]
+      : []
+  })
+}
+
+/** How a save across hosts went, for the line that reports it. */
+export interface SettingWriteOutcome {
+  saved: string[]
+  queued: string[]
+  failed: string[]
+}
+
+/**
+ * How a planned save went, by host name: a connected host the change was for is saved unless its write `failed` or it
+ * could not be changed from here; an offline one with something held is queued.
+ */
+export function writeOutcome(
+  plan: SettingWritePlan,
+  hosts: readonly ScopeHost[],
+  failed: readonly string[],
+): SettingWriteOutcome {
+  const name = (id: string) => hosts.find((host) => host.id === id)?.name ?? id
+  const queued = new Set(plan.queued.map((write) => write.host))
+  const refused = new Set([
+    ...failed,
+    ...plan.skipped.filter((skip) => skip.reason === 'locked').map((skip) => skip.host),
+  ])
+  const online = (id: string) => hosts.find((host) => host.id === id)?.online ?? false
+  // A host on an older Ramu that knows none of the changed settings took no part in the save.
+  const apart = (id: string) =>
+    plan.skipped.some((skip) => skip.host === id && skip.reason === 'unknown') &&
+    !plan.writes.some((write) => write.host === id)
+  return {
+    saved: plan.hosts.filter((id) => online(id) && !refused.has(id) && !apart(id)).map(name),
+    queued: plan.hosts.filter((id) => queued.has(id)).map(name),
+    failed: plan.hosts.filter((id) => refused.has(id)).map(name),
+  }
+}
+
+export type Translate = (text: string, values?: TranslationValues) => string
+
+const names = (list: readonly string[]) => list.join(', ')
+
+/**
+ * The short line a save leaves: "Saved on 3 hosts", or "Saved on 2 of 3 · Mini offline, will apply when it's back".
+ * `tone` colours its dot and `retry` offers trying the held or failed hosts again.
+ */
+export function writeStatus(
+  outcome: SettingWriteOutcome,
+  t: Translate,
+): { text: string; tone: 'ok' | 'pending' | 'bad'; retry: boolean } {
+  const total = outcome.saved.length + outcome.queued.length + outcome.failed.length
+  const done = outcome.saved.length
+  if (!outcome.queued.length && !outcome.failed.length)
+    return {
+      text: total === 1 ? t('Saved on {0}', { 0: outcome.saved[0] }) : t('Saved on {0} hosts', { 0: total }),
+      tone: 'ok',
+      retry: false,
+    }
+  const parts = [t('Saved on {0} of {1}', { 0: done, 1: total })]
+  if (outcome.queued.length) parts.push(t('{0} offline, will apply when it’s back', { 0: names(outcome.queued) }))
+  if (outcome.failed.length) parts.push(t('{0} didn’t save', { 0: names(outcome.failed) }))
+  return { text: parts.join(' · '), tone: outcome.failed.length ? 'bad' : 'pending', retry: true }
+}
+
+/** "Differs on 1 host", or the hosts' count. */
+export const differsText = (count: number, t: Translate) =>
+  count === 1 ? t('Differs on 1 host') : t('Differs on {0} hosts', { 0: count })
+
+/** What a row or page says about where its setting lives. */
+export function scopeLabel(scope: SettingScope, host: string, t: Translate): string {
+  if (scope === 'device') return t('This device')
+  if (scope === 'host') return host
+  return t('Every host')
+}
+
+/** The values an override can take, for a setting simple enough to pick from a short list; empty otherwise. */
+export function overrideChoices(schema: SettingSchema | undefined): unknown[] {
+  if (!schema) return []
+  const types = Array.isArray(schema.type) ? (schema.type as unknown[]) : [schema.type]
+  const anyOf = (schema.anyOf as SettingSchema[] | undefined) ?? []
+  const nullable = types.includes('null') || anyOf.some((entry) => entry.type === 'null')
+  const base = anyOf.find((entry) => entry.type !== 'null') ?? schema
+  const baseTypes = Array.isArray(base.type) ? (base.type as unknown[]) : [base.type]
+  const choices: unknown[] = nullable ? [null] : []
+  if (base.enum) return [...choices, ...base.enum]
+  if (baseTypes.includes('boolean')) return [...choices, true, false]
+  if (baseTypes.includes('integer') || baseTypes.includes('number')) {
+    const low = typeof base.minimum === 'number' ? base.minimum : undefined
+    const high = typeof base.maximum === 'number' ? base.maximum : undefined
+    if (low === undefined || high === undefined || high - low > 40) return []
+    for (let value = low; value <= high; value++) choices.push(value)
+    return choices
+  }
+  return []
+}

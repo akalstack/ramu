@@ -44,6 +44,7 @@ import type {
   McpConnectorAccountReadiness,
   McpConnectorProviderAccount,
   McpConnectorSelection,
+  McpScope,
   ProjectSetup,
 } from './mcp'
 // The renderer-facing contract. Each method maps 1:1 to a validated handler in src/main/ipc.ts.
@@ -261,7 +262,7 @@ type ComputerFrameMeta = import('./computerBridge').ComputerFrameMeta
 type ComputerAction = import('./computerBridge').ComputerAction
 
 /** Why a changed address was or was not adopted: only `moved` changes anything. */
-export type ReviewAddressResult = 'moved' | 'unchanged' | 'mismatch' | 'unsupported' | 'unreachable' | 'insecure'
+export type ReviewAddressResult = 'moved' | 'unchanged' | 'mismatch' | 'unsupported' | 'unreachable'
 
 /**
  * Where Make it a project puts an artifact's sources. `new`: a new folder `name` under `parent` (the usual place for
@@ -744,6 +745,8 @@ export interface RamuMethods extends ArtifactMethods {
   'skills.move'(id: string, projectId: string | null): void
   /** Which providers' exports carry a managed skill. Applies to new threads. */
   'skills.setProviders'(id: string, providers: import('./types').AgentProvider[]): void
+  /** The chat apps a skill is used in, and only there; null uses it where its project says, as before. New threads. */
+  'skills.setChannels'(id: string, channelIds: string[] | null): void
   /** How a managed skill runs as a helper when named with `@name`; each field left out follows the asking thread. */
   'skills.setHelper'(id: string, helper: import('./types').SkillHelper): void
   'skills.remove'(id: string): void
@@ -979,7 +982,7 @@ export interface RamuMethods extends ArtifactMethods {
   'activity.cancel'(id: string): void
   'updates.status'(): Promise<AppUpdateStatus>
   'updates.check'(): Promise<AppUpdateStatus>
-  /** Whether the copy of this host's 1.x data, kept when Ramu 2 converted it, is still there. */
+  /** Whether the copy of this host's data from an earlier beta, kept when Ramu converted it, is still there. */
   'updates.v1Copy'(): boolean
   /** Deletes that copy; the converted data is not touched. Owner devices only. */
   'updates.removeV1Copy'(): void
@@ -1183,9 +1186,9 @@ export interface RamuMethods extends ArtifactMethods {
   'computers.retry'(id: string): Computers
   /**
    * Moves a saved host to a new address after that address proves it is the host paired with; otherwise changes nothing.
-   * The person's choice keeps that route; `allowPlain` records their consent to the host's unencrypted local network.
+   * The person's choice keeps that route, plain http included.
    */
-  'computers.reviewAddress'(id: string, url: string, allowPlain?: boolean): ReviewAddressResult
+  'computers.reviewAddress'(id: string, url: string): ReviewAddressResult
   'computers.update'(
     id: string,
     /** `name: null` goes back to the host's own name, which then follows the host and its Ramu account listing. */
@@ -1194,7 +1197,6 @@ export interface RamuMethods extends ArtifactMethods {
       enabled?: boolean
       retryMode?: 'events' | 'periodic'
       routeMode?: 'auto' | 'manual'
-      plainLan?: boolean
     },
   ): Computers
   /** Renderer acknowledgement after its workspace has been safely persisted. */
@@ -1295,6 +1297,13 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.continueFromCheckpoint'(taskId: string): StartedThread
   /** Stops a thread (or every thread, when none is named) following a thread it messaged; its reports no longer go there. */
   'threads.unfollow'(threadId: string, followerTaskId?: string): void
+  /**
+   * The person takes over a thread another thread here started or follows: it stops reporting there and becomes their
+   * own. False when it reports to no thread here.
+   */
+  'threads.stopReporting'(threadId: string): { stopped: boolean }
+  /** A chat or another thread takes this thread's reports from now on. False when they already go there. */
+  'threads.follow'(threadId: string, followerTaskId: string): { following: boolean }
   /** Cancels a follow-up a thread waits on. */
   'threads.cancelFollowUp'(followUpId: string): { cancelled: boolean }
   /** Labels the original thread once its continuation has started. */
@@ -1488,6 +1497,8 @@ export interface RamuMethods extends ArtifactMethods {
     input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>,
     connectionId?: string,
   ): McpConnectorConnection
+  /** Where a server is used (every thread, projects, chat apps and who may use it there); its tool choices stay. */
+  'mcpConnectors.setScope'(connectionId: string, scope: McpScope): McpConnectorConnection
   'mcpConnectors.account'(account: McpConnectorProviderAccount): void
   /** Drops a provider account from shared approvals; its provider login is untouched. */
   'mcpConnectors.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
@@ -1708,6 +1719,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): string
   'git.history'(taskId: string, repoId: string): GitCommit[]
   'git.branches'(taskId: string, repoId: string): GitBranchInfo[]
+  /** Reads the checkout's cached Git state again now (an explicit refresh), announcing what changed with `git:state`. */
+  'git.refreshState'(taskId: string, repoId: string): void
   /** `whenIdle`: wait for the threads working in the checkout to finish (holding new turns back) instead of refusing. */
   'git.checkout'(taskId: string, repoId: string, branch: string, options?: { whenIdle?: boolean }): void
   /** Changed files in the checkout that another thread wrote last, so a commit from this thread leaves them out. */
@@ -1865,6 +1878,19 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.person.remove'(id: string): ChannelPeople
   /** Takes back what an introduction changed in an entry. */
   'channels.learned.undo'(id: string): ChannelPeople
+  /**
+   * A chat with Ramu inside the app to open, a long-lived thread with no project listed under Chats: one opened and never
+   * written in, or a new one. Turns Chat in Ramu on when it is off.
+   */
+  'chats.start'(): { taskId: string }
+  /** Turns Chat in Ramu on or off on this host; off archives its open chats. */
+  'chats.enable'(on: boolean): { inAppChat: boolean }
+  /**
+   * Clear chat: deletes a chat's conversation so far (in the app or a chat app's conversation), which starts fresh in
+   * the same thread, as `/clear` does in it. Clients offer Undo for a few seconds before they call it. False when there
+   * was nothing to clear.
+   */
+  'chats.clear'(taskId: string): { cleared: boolean }
   /** What Ship did without being asked in the last week, newest first. */
   'ship.activity'(): import('./types/ship').ShipActivity[]
   /** Reverts one fix Ship pushed with a revert commit, while nothing came after it on the branch. */
@@ -2446,6 +2472,8 @@ export type PushEvents = {
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
+  /** A `ramu://new` link was opened, already bounded and cleaned; it fills New thread and never sends. */
+  'prompt:link': import('./promptLink').PromptLink
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
@@ -2561,6 +2589,8 @@ export type PushEvents = {
   'recording:changed': { taskId: string }
   'notices:changed': import('./chat/notices').NeedsYouNotice[]
   'fs:changed': { cwd: string; path: string }
+  /** Git state the host caches for a watched checkout changed: read the named parts again (they are served cached). */
+  'git:state': import('./types/git').GitStateChange
   /** A pull request of the checkout at `cwd` may have changed (the agent pushed or ran a `gh pr` command): read it again. */
   'forge:changed': { cwd: string }
   /** Another window changed a device-wide UI value (`value` null means removed). */

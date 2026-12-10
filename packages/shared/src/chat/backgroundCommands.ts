@@ -3,6 +3,7 @@
 import { terminalPlainLines } from '@ramu/shared/workspace/terminalText'
 import type { BackgroundTerminalInfo } from '../api'
 import type { AgentTask } from '../types'
+import type { StatusKind } from '../tokens'
 
 export type BackgroundCommand =
   | { kind: 'terminal'; id: string; name: string; startedAt?: number; terminal: BackgroundTerminalInfo }
@@ -60,6 +61,18 @@ export function commandState(command: BackgroundCommand): string[] {
     ...(startedBy ? ['Started by a sub-agent'] : []),
     ...(stoppedBy ? [stoppedBy === 'user' ? 'Stop requested by you' : 'Stop requested by agent'] : []),
   ]
+}
+
+/**
+ * A command's state in the one status language, for the glyph that leads its row on desktop and phone: at work, how it
+ * ended, or nothing alive while the host is away and its state is only last known.
+ */
+export function commandStatus(command: BackgroundCommand, stale: boolean): StatusKind {
+  const state = command.kind === 'terminal' ? command.terminal.state : command.task.status
+  if (state === 'running' || state === 'stopping') return stale ? 'idle' : 'running'
+  if (state === 'failed') return 'failed'
+  const stopped = command.kind === 'terminal' ? !!command.terminal.stoppedBy : state === 'stopped'
+  return state === 'completed' || (state === 'exited' && !stopped) ? 'done' : 'idle'
 }
 
 /** A terminal's output as plain text, as the provider's own commands have it: what a person would have seen. */

@@ -52,6 +52,8 @@ export interface ManagedSkill extends SkillHelper {
   status: 'active' | 'disabled' | 'archived'
   /** Providers whose exports carry it. Absent means every provider. */
   providers?: AgentProvider[]
+  /** The linked chat apps whose threads use it, and only them. Absent means it is used where `projectId` says. */
+  channels?: string[]
   pinned: boolean
   revision: number
   createdAt: number

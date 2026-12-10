@@ -762,18 +762,3 @@ function describeWait(args: Record<string, unknown>, data: Record<string, unknow
       return reply('Waited for a background command', running, 'terminal', undefined, facts.slice(0, 1))
   }
 }
-
-type AgentStatus = 'running' | 'completed' | 'failed' | 'stopped'
-
-/** Counts of agent states as a line: "2 running · 1 done". */
-export function summarizeAgentStatuses(
-  statuses: readonly AgentStatus[],
-  label: (status: AgentStatus) => string = (status) => (status === 'completed' ? 'done' : status),
-): string {
-  return (['running', 'failed', 'stopped', 'completed'] as const)
-    .flatMap((status) => {
-      const n = statuses.filter((value) => value === status).length
-      return n ? [`${n} ${label(status)}`] : []
-    })
-    .join(' · ')
-}

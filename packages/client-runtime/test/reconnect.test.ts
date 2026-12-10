@@ -135,7 +135,7 @@ it('stopping releases the network observer and ends the subscription', async () 
 })
 
 it('reports a host on an older protocol as needing its update, and still sends it that update', async () => {
-  const installing = { outcome: 'restarting', version: '2.0.0', message: 'Restarting' }
+  const installing = { outcome: 'restarting', version: '1.1.0', message: 'Restarting' }
   const host = await socketHost({ protocol: null, answer: () => installing })
   hosts.push(host)
   const receive = vi.fn()

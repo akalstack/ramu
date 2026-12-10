@@ -1,9 +1,34 @@
-export type ChatReference = { kind: 'text'; text: string } | { kind: 'skill' | 'file'; text: string; target: string }
+import { modelMentionProvider } from './modelMention'
+
+export type ChatReference =
+  { kind: 'text'; text: string } | { kind: 'skill' | 'file' | 'model'; text: string; target: string }
 export const SKILL_REFERENCE_PREFIX = 'ramu-skill:'
 const THREAD_REFERENCE_PREFIX = 'ramu-thread:'
 
 export function threadReference(taskId: string, sessionId: string, seq: number): string {
   return `${THREAD_REFERENCE_PREFIX}${encodeURIComponent(taskId)}/${encodeURIComponent(sessionId)}/${seq}`
+}
+
+/**
+ * A link to a whole thread, as **Copy thread** and the composer's thread chip write it. Agents pass it to thread_status
+ * or session_recall as the thread, and a click opens the thread.
+ */
+export function threadLink(taskId: string): string {
+  return `${THREAD_REFERENCE_PREFIX}${encodeURIComponent(taskId)}`
+}
+
+/** The thread a `ramu-thread:` link names, whether it names the whole thread or one event in it. */
+export function threadLinkTaskId(url: string): string | null {
+  const event = parseThreadReference(url)
+  if (event) return event.taskId
+  if (!url.startsWith(THREAD_REFERENCE_PREFIX)) return null
+  const rest = url.slice(THREAD_REFERENCE_PREFIX.length)
+  if (!rest || rest.includes('/')) return null
+  try {
+    return decodeURIComponent(rest) || null
+  } catch {
+    return null
+  }
 }
 
 export function parseThreadReference(url: string) {
@@ -32,7 +57,8 @@ export function chatReferences(text: string): ChatReference[] {
       start = match.index! + (match[2]?.length ?? 0)
     const quoted = raw.startsWith('@"')
     const token = raw.startsWith('$') || quoted ? raw : raw.replace(/[.,]+$/, '')
-    const kind = token.startsWith('$') ? 'skill' : 'file'
+    const bare = token.startsWith('$') || quoted ? null : token.slice(1)
+    const kind = token.startsWith('$') ? 'skill' : bare !== null && modelMentionProvider(bare) ? 'model' : 'file'
     if (kind === 'skill' && /^[A-Z\d_]+$/.test(token.slice(1))) continue
     const target = kind === 'skill' ? token.slice(1) : quoted ? token.slice(2, -1) : token.slice(1)
     if (kind === 'file' && !/[/.]/.test(target) && !/^(README|LICENSE|Makefile|Dockerfile)$/i.test(target)) continue

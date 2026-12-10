@@ -40,7 +40,7 @@ export function ruleDelivery(provider: AgentProvider): RuleDelivery {
 export function ruleDeliveryBlock(provider: AgentProvider, characters: number): string | null {
   const { limit } = ruleDelivery(provider)
   return characters > limit
-    ? `Your enabled rules use ${characters} of the ${limit} characters this runtime can receive. Turn one off or shorten it in Settings → Rules and environment; Ramu never trims rules silently.`
+    ? `Your enabled rules use ${characters} of the ${limit} characters this runtime can receive. Turn one off or shorten it in Settings → Permissions; Ramu never trims rules silently.`
     : null
 }
 

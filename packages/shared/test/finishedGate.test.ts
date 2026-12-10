@@ -30,3 +30,14 @@ it('forgets a held notice when the thread works again', () => {
   gate.settle('s', 'running', { turnEnded: false, helpers: 1 })
   expect(gate.settle('s', 'idle', { turnEnded: false, helpers: 0 })).toBe(false)
 })
+
+it('finishes once per message the person sends, not again when the agent carries the work on by itself', () => {
+  const gate = createFinishedGate()
+  expect(gate.settle('s', 'idle', ended)).toBe(true)
+  expect(gate.announced('s')).toBe(true)
+  gate.settle('s', 'running', { turnEnded: false, helpers: 0 })
+  expect(gate.settle('s', 'idle', ended)).toBe(false)
+  gate.wrote('s')
+  expect(gate.announced('s')).toBe(false)
+  expect(gate.settle('s', 'idle', ended)).toBe(true)
+})

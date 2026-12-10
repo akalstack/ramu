@@ -7,6 +7,9 @@ import {
   routeName,
   routeSpeed,
   upgradeRoutes,
+  sendsTokenInClear,
+  plainAllowed,
+  fallbackRoutes,
 } from '../src/networkLabel'
 import { linkHostname } from '../src/ramuLink'
 
@@ -69,17 +72,43 @@ describe('route speed', () => {
   })
 })
 
-describe('upgradeRoutes', () => {
+describe('routes a device takes on its own', () => {
   const link = 'https://ramu-abc.akalstack.com'
   const vpn = 'http://100.99.1.2:7788'
   const lan = 'http://192.168.1.20:7788'
-  it('moves from an encrypted route only to another encrypted one unless plain LAN is allowed', () => {
-    expect(upgradeRoutes(link, [link, vpn, lan])).toEqual([vpn])
-    expect(upgradeRoutes(link, [link, vpn, lan], true)).toEqual([lan, vpn])
-    expect(upgradeRoutes(vpn, [link, vpn, lan])).toEqual([])
-    expect(upgradeRoutes(vpn, [lan], true)).toEqual([lan])
+  const internet = 'http://203.0.113.9:7788'
+  it('sends a token in clear only over plain http beyond this device and a VPN', () => {
+    expect(sendsTokenInClear(lan)).toBe(true)
+    expect(sendsTokenInClear(internet)).toBe(true)
+    expect(sendsTokenInClear('http://studio.local:7788')).toBe(true)
+    expect(sendsTokenInClear(link)).toBe(false)
+    expect(sendsTokenInClear(vpn)).toBe(false)
+    expect(sendsTokenInClear('http://127.0.0.1:7788')).toBe(false)
   })
-  it('moves a plain internet address to the local network freely, since nothing is lost', () => {
-    expect(upgradeRoutes('http://203.0.113.9:7788', [lan, vpn])).toEqual([lan, vpn])
+  it('lets a token travel over plain http only when it was paired that way', () => {
+    expect(plainAllowed(link, true)).toBe(true)
+    expect(plainAllowed(lan, false)).toBe(false)
+    // Saved before pairing recorded it: what the host uses now decides, so a host working over plain http keeps working.
+    expect(plainAllowed(lan, undefined)).toBe(true)
+    expect(plainAllowed(link, undefined)).toBe(false)
+    expect(plainAllowed(vpn, undefined)).toBe(false)
+  })
+  it('moves a host paired over plain http to the faster local network', () => {
+    expect(upgradeRoutes(link, [link, vpn, lan], true)).toEqual([lan, vpn])
+    expect(upgradeRoutes(vpn, [lan], true)).toEqual([lan])
+    expect(upgradeRoutes(internet, [lan, vpn], true)).toEqual([lan, vpn])
+  })
+  it('never moves a host paired over https or a VPN to plain http on its own', () => {
+    expect(upgradeRoutes(link, [link, vpn, lan], false)).toEqual([vpn])
+    expect(upgradeRoutes(vpn, [link, vpn, lan], false)).toEqual([])
+    expect(upgradeRoutes(vpn, [lan, 'http://studio.local:7788'], false)).toEqual([])
+  })
+  it('leaves a plain route picked by hand for the fastest encrypted one once routing is automatic', () => {
+    expect(upgradeRoutes(lan, [lan, link, vpn], false)).toEqual([vpn, link])
+    expect(upgradeRoutes(lan, [lan], false)).toEqual([])
+  })
+  it('falls back to the plain local network only for a host paired over plain http', () => {
+    expect(fallbackRoutes([lan, internet, vpn, link], true)).toEqual([lan, vpn, link])
+    expect(fallbackRoutes([lan, internet, vpn, link], false)).toEqual([vpn, link])
   })
 })

@@ -1,4 +1,4 @@
-// What Ramu can do on a host, as one list the desktop and the phone both draw at the top of Settings → Work and tools,
+// What Ramu can do on a host, as one list the desktop and the phone both draw at the top of Settings → Tools,
 // and what needs the person in each settings group. Text is English copy keys with `{0}` values, translated where drawn.
 import { ACCESS_LABELS } from './accessLabels'
 import { threadNoticesOn, withThreadNotices } from './chat/noticeRouting'
@@ -7,13 +7,14 @@ import type { AppPreferences } from './types'
 
 export type GrantPreferences = Pick<
   AppPreferences,
-  'browserControl' | 'threadsStartThreads' | 'keepAwake' | 'defaultAccess' | 'notifications'
+  'threadsStartThreads' | 'keepAwake' | 'defaultAccess' | 'notifications'
 >
 
 /** What the host said about the grants that are not preferences; null while it has not said, or cannot. */
 export interface GrantInput {
   preferences: GrantPreferences
-  computer?: { enabled: boolean; available: boolean; permissionsMissing: boolean } | null
+  /** Computer use has no switch: the thread's access mode decides. It is listed only while macOS permissions are missing. */
+  computer?: { permissionsMissing: boolean } | null
   testDevices?: { enabled: boolean; installed: boolean } | null
   connectors?: { id: string; name: string; enabled: boolean; needsSignIn: boolean }[] | null
   channels?: { id: string; kind: string; account: string; linked: boolean }[] | null
@@ -26,7 +27,7 @@ export interface GrantInput {
  */
 export type GrantControl =
   | { kind: 'setting'; path: string; on: unknown; off: unknown }
-  | { kind: 'call'; method: 'computer.setEnabled' | 'testDevices.setEnabled' }
+  | { kind: 'call'; method: 'testDevices.setEnabled' }
   | { kind: 'connector'; id: string }
   | { kind: 'open' }
 
@@ -51,40 +52,19 @@ export interface Grant {
 export function ramuGrants(input: GrantInput): Grant[] {
   const { preferences } = input
   const grants: Grant[] = []
-  const computer = input.computer
-  grants.push(
-    !computer || (!computer.available && !computer.enabled)
-      ? {
-          id: 'computer',
-          title: 'Computer use',
-          detail: computer ? 'Not set up on this host' : 'Not available on this host',
-          state: 'setup',
-          control: { kind: 'open' },
-          section: 'computer',
-          target: 'Computer use',
-        }
-      : {
-          id: 'computer',
-          title: 'Computer use',
-          detail: computer.enabled ? 'Threads can see and use this computer’s apps' : 'Off',
-          state: computer.enabled ? 'on' : 'off',
-          control: { kind: 'call', method: 'computer.setEnabled' },
-          section: 'computer',
-          target: 'Computer use',
-          ...(computer.enabled && computer.permissionsMissing
-            ? { attention: 'Computer use needs macOS permissions' }
-            : {}),
-        },
-  )
-  grants.push({
-    id: 'browser',
-    title: 'Browser control',
-    detail: preferences.browserControl ? 'Threads can open and use websites' : 'Off',
-    state: preferences.browserControl ? 'on' : 'off',
-    control: { kind: 'setting', path: 'browserControl', on: true, off: false },
-    section: 'browser',
-    target: 'Agent browser',
-  })
+  // The browser and the computer follow the thread's access mode, so only the macOS permissions computer use still
+  // needs are listed.
+  if (input.computer?.permissionsMissing)
+    grants.push({
+      id: 'computer',
+      title: 'Computer use',
+      detail: 'Needs macOS permissions',
+      state: 'setup',
+      control: { kind: 'open' },
+      section: 'computer',
+      target: 'App control',
+      attention: 'Computer use needs macOS permissions',
+    })
   const devices = input.testDevices
   if (devices)
     grants.push(
@@ -123,7 +103,7 @@ export function ramuGrants(input: GrantInput): Grant[] {
     detail: ACCESS_LABELS[preferences.defaultAccess],
     state: 'on',
     control: { kind: 'open' },
-    section: 'models',
+    section: 'agent-setup',
     target: 'Default access',
   })
   grants.push({
@@ -242,7 +222,7 @@ export function settingsAttention(input: AttentionInput): SettingsAttention[] {
   for (const grant of input.grants ?? [])
     if (grant.attention)
       items.push({
-        group: 'Work and tools',
+        group: 'Tools',
         text: grant.attention,
         ...(grant.values ? { values: grant.values } : {}),
         action: 'Set up',

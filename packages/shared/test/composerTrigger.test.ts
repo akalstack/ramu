@@ -10,6 +10,15 @@ it('finds the trigger token ending at the caret', () => {
   expect(composerTrigger('use $review now', 8)).toEqual({ mode: '$', query: 'rev', start: 4 })
 })
 
+it('opens pull requests after # and a number or word, but not for Markdown headings', () => {
+  expect(composerTrigger('see #', 5)).toEqual({ mode: '#', query: '', start: 4 })
+  expect(composerTrigger('see #12', 7)).toEqual({ mode: '#', query: '12', start: 4 })
+  expect(composerTrigger('#login', 6)).toEqual({ mode: '#', query: 'login', start: 0 })
+  expect(composerTrigger('##', 2)).toBeNull()
+  expect(composerTrigger('# Heading', 9)).toBeNull()
+  expect(composerTrigger('C#', 2)).toBeNull()
+})
+
 it('ignores triggers inside words and dollar text that is not a skill name', () => {
   expect(composerTrigger('a/b', 3)).toBeNull()
   expect(composerTrigger('mail me@host', 12)).toBeNull()

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { BriefRow, NeedsYouChat } from '../src/needsYou'
 import { briefRows, isHostRow } from '../src/needsYou'
-import { NEEDS_YOU_ORDER, needsYouCount, placeOfRow, rowsByPlace } from '../src/needsYouOrder'
+import {
+  NEEDS_YOU_ORDER,
+  needsYouCount,
+  nextWaiting,
+  placeOfRow,
+  rowsByPlace,
+  waitingThreads,
+} from '../src/needsYouOrder'
 
 const chat = (taskId: string, fields: Partial<NeedsYouChat> = {}): NeedsYouChat => ({
   id: taskId,
@@ -50,5 +57,43 @@ describe('Needs you order', () => {
       needsYouCount({ questions: 1, approvals: 2, held: 1, stranded: 1, incidents: 1, reminders: 2, quiet: 1 }),
     ).toBe(9)
     expect(needsYouCount({})).toBe(0)
+  })
+})
+
+describe('Next waiting', () => {
+  const at = (host: string, taskId: string) => ({ host, taskId })
+  // Waiting draws Decide (questions, held), then Failed, then Ready for review, whatever order the items arrive in.
+  const order = waitingThreads([
+    { ...at('mac', 'review'), place: 'reviews' },
+    { ...at('mac', 'broke'), place: 'failed' },
+    { ...at('mac', 'ask'), place: 'questions' },
+    { ...at('studio', 'held'), place: 'held' },
+    // A thread listed twice counts once, under its most urgent item.
+    { ...at('mac', 'ask'), place: 'quiet' },
+  ])
+
+  it("lists each waiting thread once, in Waiting's order across hosts", () => {
+    expect(order).toEqual([at('mac', 'ask'), at('studio', 'held'), at('mac', 'broke'), at('mac', 'review')])
+  })
+
+  it('counts the other waiting threads and picks the one after the thread on screen', () => {
+    expect(nextWaiting(order, at('studio', 'held'))).toEqual({ waits: true, others: 3, next: at('mac', 'broke') })
+    // A thread that never waited starts at the most urgent.
+    expect(nextWaiting(order, at('mac', 'idle'))).toEqual({ waits: false, others: 4, next: at('mac', 'ask') })
+    expect(nextWaiting(order, null).next).toEqual(at('mac', 'ask'))
+  })
+
+  it('moves on to the thread that took the place of the one just answered', () => {
+    const answered = order.filter((thread) => thread.taskId !== 'held')
+    expect(nextWaiting(answered, at('studio', 'held'), 1)).toEqual({
+      waits: false,
+      others: 3,
+      next: at('mac', 'broke'),
+    })
+  })
+
+  it('has nowhere to go when nothing else waits', () => {
+    expect(nextWaiting([at('mac', 'ask')], at('mac', 'ask'))).toEqual({ waits: true, others: 0, next: null })
+    expect(nextWaiting([], at('mac', 'ask'))).toEqual({ waits: false, others: 0, next: null })
   })
 })

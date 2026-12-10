@@ -49,6 +49,10 @@ export const goalChecksPassed = (goal: Pick<ChatGoal, 'verify' | 'check' | 'quic
 export const goalContinues = (goal: Pick<ChatGoal, 'status' | 'pausedBy'> | null | undefined) =>
   goal?.status === 'active' || isLimitHold(goal)
 
+/** Active, but waiting for new input after a continuation that made no tool calls: no turn starts by itself. */
+export const goalIdle = (goal: Pick<ChatGoal, 'status' | 'stall'> | null | undefined) =>
+  goal?.status === 'active' && !!goal.stall?.idle
+
 /** What the goal is doing, as one value: a limit hold and a user pause are different states with the same status. */
 export type GoalState = ChatGoal['status'] | 'limit'
 
@@ -62,10 +66,11 @@ export interface GoalRowView {
 }
 
 /**
- * A goal's chip on desktop and phone: running, paused, done or waiting on the person. A goal stopped at its turn limit
+ * A goal's chip on desktop and phone: running, waiting for new input, paused, done or waiting on the person. A goal stopped at its turn limit
  * waits on the person like a blocked one, since Resume or a higher limit is theirs to choose.
  */
-export function goalRowStatus(goal: Pick<ChatGoal, 'status' | 'pausedBy'>): GoalRowView {
+export function goalRowStatus(goal: Pick<ChatGoal, 'status' | 'pausedBy' | 'stall'>): GoalRowView {
+  if (goalIdle(goal)) return { tone: 'idle', label: 'Waiting' }
   switch (goalState(goal)) {
     case 'completed':
       return { tone: 'ok', label: 'Done' }

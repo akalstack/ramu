@@ -1,5 +1,14 @@
-import type { SettingsMenuId } from './settingsMenu'
-import { APP_AUTO_UPDATE } from './updates'
+import { settingsSectionOf, type SettingsMenuId } from '@ramu/shared/settingsMenu'
+import { APP_AUTO_UPDATE } from '@ramu/shared/updates'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
+import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
+import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
+
+/** One choice of a row with a fixed list. `label` is an English copy key, translated where it is drawn. */
+export interface SettingsCatalogOption {
+  value: string | number | boolean | null
+  label: string
+}
 
 /**
  * One row of Settings as search finds it. `path` names the portable setting the row edits (see `portableSettings`),
@@ -13,7 +22,23 @@ export interface SettingsCatalogEntry {
   words?: string
   path?: string
   help?: string
+  /** The row's choices, in the order both apps list them. Rows whose choices come from the host (models) have none. */
+  options?: readonly SettingsCatalogOption[]
+  /** Few people change it, so it sits under the page's closed Advanced fold; search opens the fold. */
+  advanced?: true
+  /** A change reaches only threads that start (or restart) after it; the row shows a short "New threads" tag. */
+  newThreads?: true
 }
+
+const counts = (values: readonly number[]) => values.map((value) => ({ value, label: String(value) }))
+const dayChoices = (values: readonly number[]) =>
+  values.map((value) => ({ value, label: value === 0 ? 'Never' : value === 365 ? '1 year' : `${value} days` }))
+
+const GOAL_OVERRIDE_OPTIONS = [
+  { value: 'default', label: 'Default' },
+  { value: 'on', label: 'On' },
+  { value: 'off', label: 'Off' },
+]
 
 /** Every individual setting, so search finds "Primary color" and jumps to it, not just the page it lives on. */
 export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
@@ -36,14 +61,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'computer',
-    title: 'Computer use',
+    title: 'App control',
     words:
-      'computer screen display desktop control agent native app accessibility screen recording permission lock awake share phone',
-  },
-  {
-    section: 'computer',
-    title: 'Limit access to one app',
-    words: 'computer use open computer use app scoped install calculator accessibility',
+      'computer use screen display desktop native app open computer use install setup accessibility screen recording macos permission',
   },
   {
     section: 'computer',
@@ -52,8 +72,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'computer',
-    title: 'Keep this computer awake',
-    words: 'computer use sleep awake caffeinate screen lock',
+    title: 'Keep working while the screen is locked',
+    words: 'computer use lock screen locked sign in administrator password away',
   },
   {
     section: 'devices',
@@ -111,14 +131,39 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'browser',
     title: 'Agent browser',
     path: 'agentBrowser.agentBrowser',
-    help: 'Applies on the selected execution host. Keep Ramu desktop open there. Helpers and other access modes need browser-only approval. Changes apply the next time the provider starts.',
-    words: 'browser provider override profile temporary default sessions control',
+    help: 'Which browser agents use on this computer. Ramu must stay open there.',
+    words: 'browser provider override profile temporary default sessions control integrated own',
+    options: [
+      { value: 'integrated', label: 'Ramu’s browser' },
+      { value: 'provider', label: 'Agent’s own browser' },
+    ],
+    newThreads: true,
   },
   { section: 'connectors', title: 'MCP servers', words: 'shared tools external service connection authentication' },
   {
     section: 'connectors',
     title: 'Services',
     words: 'connectors jira linear google microsoft gmail outlook calendar drive teams sign in service integration',
+  },
+  {
+    section: 'chat-apps',
+    title: 'Chat in Ramu',
+    path: 'inAppChat',
+    help: 'Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them.',
+    words: 'chat in app conversation orchestrate assistant talk ask ramu chats chat apps channels',
+  },
+  {
+    section: 'chat-apps',
+    title: 'Keep chat history for',
+    path: 'chatHistoryDays',
+    help: 'Older messages in your chats and chat app conversations are deleted, and tool details after 7 days. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.',
+    words: 'chat history clear delete trim keep days retention cleanup chats chat apps',
+    options: [
+      { value: 30, label: '30 days' },
+      { value: 7, label: '7 days' },
+      { value: 90, label: '90 days' },
+      { value: 0, label: 'Forever' },
+    ],
   },
   {
     section: 'chat-apps',
@@ -152,9 +197,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'about',
-    title: 'Remove the 1.x copy',
-    help: 'Kept when Ramu 2 converted this host’s threads and settings. Remove it once everything looks right.',
-    words: 'ramu 1 v1 old version backup copy data migration convert delete disk space',
+    title: 'Data from an earlier Ramu beta',
+    help: 'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.',
+    words: 'earlier beta 1.x v1 old version backup copy data migration convert delete remove disk space',
   },
   {
     section: 'git',
@@ -162,6 +207,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'defaultCheckoutMode',
     help: 'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
     words: 'checkout workspace worktree isolation default branch naming prefix',
+    options: [
+      { value: 'current', label: 'Current checkout' },
+      { value: 'worktree', label: 'New worktree' },
+    ],
   },
   {
     section: 'git',
@@ -169,6 +218,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'worktreeBranchNaming',
     help: 'Generated names use the opening message. If generation fails, Ramu uses a default name.',
     words: 'semantic custom fixed naming generation',
+    options: [
+      { value: 'fixed', label: 'Fixed prefix' },
+      { value: 'semantic', label: 'Semantic name' },
+      { value: 'custom', label: 'Custom instructions' },
+    ],
   },
   {
     section: 'git',
@@ -183,7 +237,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'delivery finish line ship auto ship automatically merge main push archive worktree queue project',
     help: 'Each project sets how its threads end: where shipping stops, whether a finished thread ships by itself, pushing and archiving. Set it from the project’s Delivery… menu.',
   },
-  { section: 'git', title: 'Branch prefix', path: 'worktreeBranchPrefix', words: 'worktree branch namespace naming' },
+  {
+    section: 'git',
+    title: 'Branch prefix',
+    path: 'worktreeBranchPrefix',
+    help: 'Git namespace for new worktree branches, such as ramu/ or feature/. Empty means no prefix.',
+    words: 'worktree branch namespace naming',
+    advanced: true,
+  },
   { section: 'git', title: 'Hosting accounts', words: 'github accounts tokens sign in gh connection credentials' },
   { section: 'git', title: 'GitHub', words: 'github gh account pull requests issues hosting' },
   { section: 'git', title: 'GitLab', words: 'gitlab merge requests pipelines glab hosting' },
@@ -205,6 +266,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Live pull request updates',
     help: 'Reviews, finished checks and merges show at once instead of at the next check. Uses the Ramu GitHub App where it is installed, and otherwise adds a webhook to the repository, which needs admin rights there and a public address for this computer (Ramu Link).',
     words: 'pr webhook github app realtime instant events checks reviews',
+    advanced: true,
   },
   {
     section: 'git',
@@ -225,61 +287,72 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       ]
     : []),
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'Automatic goals',
     path: 'goals.mode',
-    help: 'Let the agent set a goal for longer tasks. When off, start one with /goal. Applies when a thread starts or restarts.',
+    help: 'Let the agent set a goal for longer tasks. When off, start one with /goal.',
     words: 'goal auto manual off automatic completion continue unfinished',
+    newThreads: true,
   },
   {
-    section: 'workflows',
-    title: 'Maximum continuation turns',
+    section: 'goals',
+    title: 'Steps a goal can take on its own',
     path: 'goals.maxTurns',
-    help: "How many follow-up turns a goal may take on its own. Your messages and the first turn don't count.",
-    words: 'goal max limit budget unlimited retry available quota reset',
+    help: 'How many times the agent keeps going without you.',
+    words: 'goal maximum continuation turns max limit budget unlimited retry available quota reset custom number',
+    options: [...counts([3, 5, 10, 25, 50, 100]), { value: null, label: 'Unlimited' }],
   },
-  { section: 'workflows', title: 'Custom turn limit', words: 'goal max number turns' },
   {
-    section: 'workflows',
-    title: 'Goals use each provider’s own /goal when it has one',
+    section: 'goals',
+    title: 'Use the agent’s built-in goal mode',
     path: 'goals.native',
     help: 'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
-    words: 'goal native provider own loop codex claude opencode continue driver',
+    words: 'goal native provider own /goal loop codex claude opencode continue driver',
   },
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'Codex’s own /goal',
     path: 'goals.providerOverrides.codex',
-    help: 'Default follows the setting above; On or Off decides for this provider alone.',
+    help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
     words: 'goal native provider own loop override codex',
+    options: GOAL_OVERRIDE_OPTIONS,
+    advanced: true,
   },
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'Claude Code’s own /goal',
     path: 'goals.providerOverrides.claude-code',
-    help: 'Default follows the setting above; On or Off decides for this provider alone.',
+    help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
     words: 'goal native provider own loop override claude code',
+    options: GOAL_OVERRIDE_OPTIONS,
+    advanced: true,
   },
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'OpenCode’s own /goal',
     path: 'goals.providerOverrides.opencode',
-    help: 'Default follows the setting above; On or Off decides for this provider alone.',
+    help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
     words: 'goal native provider own loop override opencode',
+    options: GOAL_OVERRIDE_OPTIONS,
+    advanced: true,
   },
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'Cursor’s own /goal',
     path: 'goals.providerOverrides.cursor',
     help: 'Off unless you turn it on here: its own goal loop is still unreliable.',
     words: 'goal native provider own loop override cursor',
+    options: GOAL_OVERRIDE_OPTIONS,
+    advanced: true,
   },
   {
     section: 'threads',
     title: 'Load tools on demand',
     path: 'intelligence.toolSearch',
-    help: 'For providers without their own tool search (Antigravity and Cursor), keep optional Ramu tools out of the prompt until the agent needs them. Claude, Codex and OpenCode always do this themselves. Applies to new provider sessions.',
+    help: 'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.',
     words: 'tool search tokens deferred optional ramu',
+    advanced: true,
+    newThreads: true,
   },
   {
     section: 'memory',
@@ -287,6 +360,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'intelligence.learning',
     help: 'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.',
     words: 'self improve skills consolidate review maintenance ask first',
+    options: [
+      { value: 'off', label: 'Off' },
+      { value: 'review', label: 'Ask me first' },
+      { value: 'auto', label: 'Save automatically' },
+    ],
   },
   {
     section: 'models',
@@ -299,9 +377,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Providers for started threads',
     path: 'startedThreads.providers',
-    help: 'Threads agents start run only on the providers switched on here. A model an agent names from another provider is refused.',
+    help: 'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.',
     words:
       'models for started threads allowed providers only block restrict claude codex opencode cursor antigravity thread_start',
+    advanced: true,
   },
   {
     section: 'models',
@@ -328,37 +407,41 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Switch providers',
     path: 'startedThreads.switchProviders',
-    help: 'Whether a started thread may go to another allowed provider than the thread that starts it: when another has clearly more room before its reset, only when one is at its limit, or never.',
+    help: 'Whether a started thread may move to another allowed provider: when another has more room left before its reset, only when one is at its limit, or never.',
     words:
       'models for started threads balance providers usage tokens plan headroom limit reset spread switch move room never',
+    options: (['room', 'limit', 'never'] as const).map((value) => ({ value, label: PROVIDER_SWITCH_LABELS[value] })),
   },
   {
     section: 'models',
     title: 'Never move threads onto a paid login',
     path: 'neverPaidOverage',
-    help: 'Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there.',
+    help: 'Threads won’t move to an API-key login that bills per token.',
     words: 'paid overage api key money cost billing balance never',
+    advanced: true,
   },
   {
     section: 'models',
     title: "Provider for a project's threads",
     path: 'projectProviders',
-    help: 'Threads agents start in this project run only on this provider, whatever the others have left. Any provider lets Ramu pick by size and room.',
+    help: 'When an agent starts a thread in this project, it runs only on this provider, even when others have more room. Any provider lets Ramu pick by task size and room.',
     words: 'models for started threads project provider only allowed preferred claude codex gemini',
   },
   {
     section: 'models',
     title: 'Background model',
     path: 'intelligence.maintenanceModel',
-    help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
-    words: 'maintenance model cheaper background helper title commit aside same as thread account',
+    help: 'Names threads and writes commits, pull requests and branch names. Same as thread uses that thread’s model.',
+    words:
+      'maintenance model cheaper background helper title writing commit aside side question same as thread account',
   },
   {
     section: 'models',
     title: 'Upkeep model',
     path: 'intelligence.upkeepModel',
-    help: 'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+    help: 'Tidies memory and reviews skills between threads. Default: your default model.',
     words: 'memory cleanup summary maintenance theme tool review model account login default',
+    advanced: true,
   },
   {
     section: 'memory',
@@ -366,6 +449,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'intelligence.dailyReviews',
     help: 'Caps background reviews to limit token use.',
     words: 'maximum daily limit tokens learning',
+    options: counts([1, 3, 5, 10, 20]),
+    advanced: true,
   },
   {
     section: 'memory',
@@ -373,13 +458,16 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'intelligence.archiveSkillDays',
     help: 'Only skills Ramu created are archived. Pinned skills are kept.',
     words: 'skill stale expire days',
+    options: dayChoices([30, 60, 90, 180, 365]),
+    advanced: true,
   },
   {
     section: 'memory',
     title: 'Shared memory',
     path: 'memory.enabled',
-    help: 'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads. Applies when a thread starts or restarts.',
+    help: 'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.',
     words: 'memory remember recall learn preferences claude codex opencode providers',
+    newThreads: true,
   },
   {
     section: 'memory',
@@ -394,6 +482,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'memory.staleAfterDays',
     help: 'Applies to project notes that were never used. Notes you wrote and essential memories are kept.',
     words: 'memory stale decay archive expire days',
+    options: dayChoices([30, 60, 90, 180, 365]),
+    advanced: true,
   },
 
   {
@@ -407,20 +497,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Quiet hours',
     path: 'notifications.quietHours.enabled',
-    help: 'Hold notifications until quiet hours end. A reminder you set for a time inside them still arrives on time.',
-    words: 'notify notification quiet hours night sleep do not disturb silence hold',
-  },
-  {
-    section: 'notifications',
-    title: 'Quiet hours start',
-    path: 'notifications.quietHours.start',
-    words: 'notify notification quiet hours night start time',
-  },
-  {
-    section: 'notifications',
-    title: 'Quiet hours end',
-    path: 'notifications.quietHours.end',
-    words: 'notify notification quiet hours morning end time',
+    help: 'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.',
+    words: 'notify notification quiet hours night sleep do not disturb silence hold start end time range',
   },
   {
     section: 'notifications',
@@ -428,6 +506,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'notifications.secondTry',
     help: 'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
     words: 'notify notification remind again approval question unanswered repeat',
+    advanced: true,
   },
   {
     section: 'notifications',
@@ -442,6 +521,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'notifications.quietUntilNeeded.checkEveryHours',
     help: 'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
     words: 'gone quiet stalled follow up check how often interval hours pull request mail reply',
+    options: QUIET_CHECK_HOURS.map((hours) => ({
+      value: hours,
+      label: hours === 1 ? 'Every hour' : hours === 24 ? 'Once a day' : `Every ${hours} hours`,
+    })),
+    advanced: true,
   },
   {
     section: 'notifications',
@@ -449,6 +533,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'notifications.quietUntilNeeded.afterDays',
     help: 'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
     words: 'gone quiet stalled days waiting review checks mail no reply follow up',
+    options: [1, 2, 3, 5, 7, 14].map((value) => ({ value, label: value === 1 ? '1 day' : `${value} days` })),
+    advanced: true,
   },
   {
     section: 'notifications',
@@ -456,13 +542,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'notifications.muted',
     help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
     words: 'notify notification mute muted silence dont tell me about this kinds',
-  },
-  {
-    section: 'models',
-    title: 'Look up model dates online',
-    path: 'modelCatalogLookups',
-    help: 'Once a day, this host reads public model lists (models.dev and LiteLLM) to tag new models and ones their provider is retiring or has deprecated. Nothing about you is sent. When off, Ramu tags older versions as legacy itself.',
-    words: 'legacy new retire deprecated models.dev litellm catalog',
   },
   {
     section: 'threads',
@@ -475,14 +554,15 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'threads',
     title: 'Keep working while asking questions',
     path: 'asyncQuestions',
-    help: 'Let the agent continue independent work while it waits for your answer or for an MCP connector call you approve. Applies when a thread starts or restarts.',
+    help: 'The agent keeps working on other parts while it waits for your answer.',
     words: 'async asynchronous optional blocking related grouped answers pending input approval connector',
+    newThreads: true,
   },
   {
     section: 'threads',
     title: 'Suggest next message',
     path: 'suggestNextMessage',
-    help: 'After a turn, show a likely next message in the empty message box: Enter sends it, Tab edits it. Each one is a small extra request on your plan, made only for a thread you have open.',
+    help: 'After a reply, suggests what you might send next. Enter sends, Tab edits.',
     words:
       'predict prediction next prompt autocomplete ghost tab suggestion suggestions recommendation chips follow up',
   },
@@ -504,17 +584,21 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'system',
     title: 'Agents running at once',
     path: 'agentsAtOnce',
-    help: 'Past this, routine runs, goal continuations and threads an agent or a watcher starts on its own wait for room, and start by themselves in order; they also wait while memory is low or the processor stays busy. Threads you start always start; threads an agent starts because you just asked go first and wait only while memory is low. Chat app conversation threads do not count. Automatic follows this host’s memory.',
+    help: 'Limits how many agents run in the background. Threads you start always start. Automatic fits this computer’s memory.',
     words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
+    options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8, 12, 16])],
+    advanced: true,
   },
   {
     section: 'system',
     title: 'Heavy commands at once',
     path: 'heavyCommandsAtOnce',
-    help: 'Installs, full test suites and builds that agents start take turns past this, so the host stays responsive; the rest wait for room and run by themselves in order, and Start now runs them at once. A single test file, a typecheck or a dev server never waits. Commands you run yourself never wait. Automatic is a quarter of this host’s processor cores.',
+    help: 'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.',
     words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
+    options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8])],
+    advanced: true,
   },
-  { section: 'system', title: 'Background service', words: 'daemon login startup' },
+  { section: 'system', title: 'Background service', words: 'daemon login startup running in background' },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },
   { section: 'about', title: 'Documentation', words: 'docs guide help manual' },
@@ -532,6 +616,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Open Ramu on',
     help: 'Choose what Ramu shows when it starts. Saved on this device only.',
     words: 'start startup launch home landing page restore last screen',
+  },
+  {
+    section: 'appearance',
+    title: 'Show tool calls',
+    help: 'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
+    words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
   },
   {
     section: 'appearance',
@@ -593,7 +683,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'claude codex opencode cursor antigravity login sign in account api key subscription switch backup',
   },
   {
-    section: 'providers',
+    section: 'accounts',
     title: 'Provider binaries',
     words: 'claude codex opencode cursor antigravity install setup path executable update',
   },
@@ -603,15 +693,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'env dotenv .env api key token base url proxy secret global per provider export copy paste',
   },
   {
-    section: 'providers',
-    title: 'Provider update notifications',
+    section: 'accounts',
+    title: 'Check provider updates',
     path: 'providerUpdateChecks',
     help: 'Runs in the background, even while Ramu is closed.',
     words: 'latest version check updates automatic',
   },
-  { section: 'models', title: 'Model sets', path: '$models', words: 'steps effort reasoning provider codex claude' },
-  { section: 'models', title: 'Default set', words: 'model' },
-  { section: 'models', title: 'Default step', words: 'model effort' },
+  {
+    section: 'models',
+    title: 'Model presets',
+    path: '$models',
+    words: 'model sets steps effort reasoning provider codex claude',
+  },
+  { section: 'models', title: 'Default preset', words: 'model default set' },
+  { section: 'models', title: 'Default model', words: 'model effort default step' },
   { section: 'models', title: 'Provider fallback', words: 'limit switch provider' },
   {
     section: 'agent-setup',
@@ -619,6 +714,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'defaultAccess',
     help: 'Starting access for new threads. Existing threads keep theirs.',
     words: 'permissions edits auto full',
+    options: (['edits', 'auto', 'full'] as const).map((value) => ({ value, label: ACCESS_LABELS[value] })),
+    newThreads: true,
   },
   {
     section: 'models',
@@ -634,6 +731,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'fallback.switchAt',
     help: 'Switch at a usage limit, or earlier at the selected percentage.',
     words: 'usage threshold percent 5-hour weekly fallback',
+    options: [
+      { value: 80, label: 'At 80%' },
+      { value: 90, label: 'At 90%' },
+      { value: 95, label: 'At 95%' },
+      { value: null, label: 'Only at the limit' },
+    ],
+    advanced: true,
   },
   {
     section: 'models',
@@ -663,14 +767,15 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'review model provider second opinion',
   },
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'Advisor',
     path: 'advisor.enabled',
-    help: 'Sends the thread transcript to the advisor model and uses model tokens. Applies when a thread starts or restarts.',
+    help: 'Sends the thread transcript to the advisor model and uses model tokens.',
     words: 'advisor reviewer review second opinion stronger model consult claude opus gpt cross provider',
+    newThreads: true,
   },
   {
-    section: 'workflows',
+    section: 'goals',
     title: 'Advisor model',
     path: 'advisor.step',
     words: 'advisor reviewer model effort provider',
@@ -680,8 +785,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'threads',
     title: 'Messages while working',
     path: 'busyMessageAction',
-    help: 'Steer adds your message after the current tools finish. Queue waits for the whole turn. Cmd/Ctrl+Enter does the other one.',
+    help: 'Send now adds your message after the current tools finish. Send when done waits for the whole turn. Cmd/Ctrl+Enter does the other one.',
     words: 'queue steer steering enter busy',
+    options: [
+      { value: 'steer', label: 'Send now' },
+      { value: 'queue', label: 'Send when done' },
+    ],
   },
   {
     section: 'threads',
@@ -696,6 +805,21 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'cleanupArchivedDays',
     help: 'Their worktrees go too once everything in them is committed and pushed. Branches are kept.',
     words: 'cleanup retention history delete days',
+    options: dayChoices([0, 7, 30, 90, 365]),
+    advanced: true,
+  },
+  {
+    section: 'threads',
+    title: 'Clear tool details after',
+    path: 'toolDetailsDays',
+    help: 'Tool calls, their output and thinking are deleted from threads after this long; messages, replies, cards, changes and reviews stay until the thread is deleted. Nothing is cleared before the agent has summarized it.',
+    words: 'cleanup tool calls output thinking details trim history delete days',
+    options: [
+      { value: 7, label: '7 days' },
+      { value: 30, label: '30 days' },
+      { value: 0, label: 'Never' },
+    ],
+    advanced: true,
   },
   {
     section: 'git',
@@ -703,27 +827,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'commitStyle',
     help: 'How commit messages and pull request titles are worded.',
     words: 'commit message pull request title conventional repository custom generated',
-  },
-  {
-    section: 'models',
-    title: 'Writing model',
-    path: 'commitModel',
-    help: 'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
-    words: 'ai draft commit message pull request description default model effort same as thread account',
-  },
-  {
-    section: 'models',
-    title: 'Aside model',
-    path: 'asideModel',
-    help: 'Answers side questions about a thread. Same as thread uses the model chosen in that thread.',
-    words: 'aside side question btw model thread follow fixed',
-  },
-  {
-    section: 'models',
-    title: 'Title model',
-    path: 'titleModel',
-    help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
-    words: 'thread title name rename automatic ai model account login',
+    options: [
+      { value: 'conventional', label: 'Conventional commits' },
+      { value: 'repository', label: 'Match this repository' },
+      { value: 'custom', label: 'My own instructions' },
+    ],
   },
   {
     section: 'threads',
@@ -745,6 +853,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'defaultCommitBranch',
     help: 'What to do when you commit and push while on the default branch.',
     words: 'feature branch current main push',
+    options: [
+      { value: 'new-branch', label: 'Create feature branch' },
+      { value: 'current', label: 'Continue on current branch' },
+    ],
+    advanced: true,
   },
   { section: 'system', title: 'Start at login', words: 'startup launch macos linux systemd service' },
 
@@ -762,13 +875,29 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'The background service checks while Ramu is closed.',
     words: 'release version check',
   },
-  { section: 'models', title: 'Default bar mode', path: '$models.defaultBarMode', words: 'model effort selection' },
+  {
+    section: 'models',
+    title: 'Model picker style',
+    path: '$models.defaultBarMode',
+    help: 'Pick from your presets, or pick a model and then its effort.',
+    words: 'default bar mode model selection effort steps presets slider',
+    options: [
+      { value: 'model', label: 'Presets' },
+      { value: 'effort', label: 'Model, then effort' },
+    ],
+  },
   {
     section: 'git',
     title: 'Pull behavior',
     path: 'pullMode',
     help: 'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.',
     words: 'rebase merge fast-forward sync',
+    options: [
+      { value: 'rebase', label: 'Rebase' },
+      { value: 'merge', label: 'Merge' },
+      { value: 'ff-only', label: 'Fast-forward only' },
+    ],
+    advanced: true,
   },
 
   { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys commands bindings' },
@@ -804,15 +933,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'workflows',
-    title: 'Browser control',
-    words: 'browser website web control grant allow agent open page sign in permission what ramu can do',
-    path: 'browserControl',
-    help: 'Threads can open and use websites in Ramu’s browser. Turn off so no thread uses the browser until you turn it back on.',
-  },
-  {
-    section: 'workflows',
     title: 'What Ramu can do',
-    words: 'grants permissions access computer browser connectors channels notifications allow turn on off set up',
+    words: 'grants permissions access computer test devices connectors channels notifications allow turn on off set up',
   },
   {
     section: 'threads',
@@ -823,10 +945,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
-    title: "Let agents answer their threads' questions",
-    words: 'answer question orchestrator chat starter thread decide',
+    title: 'Let parent threads answer their helpers',
+    words: 'answer question orchestrator chat starter thread decide agents',
     path: 'threadsAnswerQuestions',
     help: "A thread's question goes first to the thread that started it, which answers what it can decide and leaves the rest for you. Approvals and what always asks still come to you.",
+    advanced: true,
   },
   {
     section: 'threads',
@@ -834,16 +957,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'budget request limit threads start ask many',
     path: 'threadsPerRequest',
     help: 'Agents start threads for one message of yours by themselves up to this many, then ask before starting more.',
+    options: [...counts([4, 8, 12, 20]), { value: 0, label: 'No limit' }],
+    advanced: true,
   },
   {
-    section: 'threads',
-    title: 'Keep a helper ready',
-    words: 'helper warm model @ start faster memory idle second opinion review',
-    path: 'warmHelpers',
-    help: 'Keeps one idle helper agent per provider started, so the next @model helper answers sooner. It uses a few hundred MB, and goes after 5 minutes unused or when this host runs low on memory.',
-  },
-  {
-    section: 'threads',
+    section: 'agent-setup',
     title: 'Autonomy',
     words:
       'autonomy policy automatic undo ask approve approval cards by itself human in the loop project override activity undo routines settings installs',
@@ -856,6 +974,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'live view float tray corner window browser computer test device',
     path: 'liveViewDesktop',
     help: 'Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach.',
+    advanced: true,
   },
   {
     section: 'models',
@@ -876,7 +995,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Recall past conversations',
     words: 'search history cross thread previous conversations remember',
     path: 'intelligence.crossThreadRecall',
-    help: 'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall. Applies when a thread starts or restarts.',
+    help: 'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.',
+    newThreads: true,
   },
 ]
 
@@ -896,6 +1016,43 @@ export const SETTINGS_VIEWS: { view: 'archived'; title: string; words: string; l
  * Agents find them here, each on its own.
  */
 export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
+  // Background model sets these three with it; each keeps its own stored value for agents and older hosts.
+  {
+    section: 'models',
+    title: 'Writing model',
+    path: 'commitModel',
+    help: 'Part of "Background model". Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
+    words: 'ai draft commit message pull request description default model effort same as thread account',
+  },
+  {
+    section: 'models',
+    title: 'Aside model',
+    path: 'asideModel',
+    help: 'Part of "Background model". Answers side questions about a thread. Same as thread uses the model chosen in that thread.',
+    words: 'aside side question btw model thread follow fixed',
+  },
+  {
+    section: 'models',
+    title: 'Title model',
+    path: 'titleModel',
+    help: 'Part of "Background model". Names threads. Same as thread uses the thread’s model and account.',
+    words: 'thread title name rename automatic ai model account login',
+  },
+  // The Quiet hours row edits both ends of its time range.
+  {
+    section: 'notifications',
+    title: 'Quiet hours start',
+    path: 'notifications.quietHours.start',
+    help: 'Part of "Quiet hours": the time they start, as HH:MM.',
+    words: 'notify notification quiet hours night start time',
+  },
+  {
+    section: 'notifications',
+    title: 'Quiet hours end',
+    path: 'notifications.quietHours.end',
+    help: 'Part of "Quiet hours": the time they end, as HH:MM.',
+    words: 'notify notification quiet hours end time',
+  },
   {
     section: 'models',
     title: 'Continue after a usage limit resets',
@@ -911,7 +1068,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     help: 'A list of "provider:model" entries, shown first in the model picker. Send the whole new list.',
   },
   {
-    section: 'providers',
+    section: 'accounts',
     title: 'Models in the picker',
     path: 'visibleModels',
     words: 'show hide list models visible provider',
@@ -923,8 +1080,48 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     path: 'defaultCommitAction',
     help: 'What the commit dialog does first: commit only, commit and push, or commit and sync.',
     words: 'commit push sync dialog button default action',
+    options: [
+      { value: 'commit', label: 'Commit' },
+      { value: 'push', label: 'Commit & Push' },
+      { value: 'sync', label: 'Commit & Sync' },
+    ],
   },
 ]
+
+/**
+ * Settings that are gone because the thread's access mode decides what they did. A host ignores a value still stored
+ * or sent for one, agents' settings tools say it is no longer a setting, and a link naming its row opens the page it
+ * belonged with.
+ */
+const RETIRED_SETTINGS: readonly { path?: string; title: string; section: SettingsMenuId; note: string }[] = [
+  {
+    path: 'browserControl',
+    title: 'Browser control',
+    section: 'browser',
+    note: 'Browser control is no longer a setting. Threads use Ramu’s browser the way their access mode says: at once in Full access, after the person approves a card in other modes.',
+  },
+  {
+    title: 'Let agents use this computer',
+    section: 'computer',
+    note: 'Computer use is no longer turned on in Settings. Threads use the computer the way their access mode says: at once in Full access, after the person approves a card in other modes.',
+  },
+]
+
+/** The retired setting stored at `path`, if it is one. */
+export const retiredSetting = (path: string) => RETIRED_SETTINGS.find((entry) => entry.path === path)
+
+/** Retired settings whose title or path has every word of `query`, so an agent looking for one learns it is gone. */
+export function findRetiredSettings(query: string) {
+  const words = query
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+  return words.length
+    ? RETIRED_SETTINGS.filter((entry) =>
+        words.every((word) => `${entry.title} ${entry.path ?? ''}`.toLowerCase().includes(word)),
+      )
+    : []
+}
 
 const FINDABLE = [...SETTINGS_CATALOG, ...AGENT_SETTINGS]
 /** The row an agent may name by its setting. */
@@ -950,4 +1147,15 @@ export function findSettingsEntries(query: string, pageLabel: (section: Settings
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((hit) => hit.entry)
+}
+
+/**
+ * The section a Settings link opens: the one its id names (or was folded into), unless `target` names a row that moved
+ * to another section, such as a goal row a link still files under What Ramu can do.
+ */
+export function settingsLinkSection(id: string, target?: string): SettingsMenuId | undefined {
+  const section = settingsSectionOf(id)
+  if (!section || !target) return section
+  const rows = [...FINDABLE, ...RETIRED_SETTINGS].filter((entry) => entry.title === target)
+  return rows.length && !rows.some((entry) => entry.section === section) ? rows[0]!.section : section
 }

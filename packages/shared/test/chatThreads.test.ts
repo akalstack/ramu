@@ -28,6 +28,18 @@ const pushed = {
 }
 
 describe('chatThreadGroups', () => {
+  it('keeps running threads in the order their work began, whatever they said last', () => {
+    const groups = grouped([
+      // Started first, but a goal turn or a steered message made it the latest to move.
+      task('older work', { status: 'running', turnStartedAt: NOW - 3 * HOUR, lastActiveAt: NOW - 60_000 }),
+      task('newer work', { status: 'running', turnStartedAt: NOW - HOUR, lastActiveAt: NOW - HOUR }),
+      task('quiet', { lastActiveAt: NOW - 2 * HOUR }),
+      task('recent', { lastActiveAt: NOW - 60_000 }),
+    ])
+    expect(groups.running).toEqual(['newer work', 'older work'])
+    expect(groups.finished).toEqual(['recent', 'quiet'])
+  })
+
   it('lists Needs you, then Running (waiting for room included), then Finished', () => {
     const groups = chatThreadGroups([
       task('finished'),

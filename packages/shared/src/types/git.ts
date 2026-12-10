@@ -29,6 +29,21 @@ export interface GitStatus {
 }
 
 export type GitOperation = 'rebase' | 'merge'
+
+/**
+ * One cached read of a checkout's Git state on the host. `status` and `lineStats` follow the working tree and the index;
+ * the others follow HEAD and the refs, which also move the first two.
+ */
+export type GitStatePart = 'status' | 'lineStats' | 'branches' | 'history' | 'stashes'
+
+/** The `git:state` event: parts of the checkout at `cwd` that may have changed, once per settled change. */
+export interface GitStateChange {
+  cwd: string
+  /** Counts this checkout's announced changes since the host started watching it. */
+  revision: number
+  parts: GitStatePart[]
+}
+
 export type PullMode = 'rebase' | 'merge' | 'ff-only'
 /** How drafted commit messages are worded: Conventional Commits, the repository's own recent style, or the user's instructions. */
 export type CommitStyle = 'conventional' | 'repository' | 'custom'

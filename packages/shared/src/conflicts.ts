@@ -18,6 +18,17 @@ export interface ConflictHunk {
   incomingLabel: string
 }
 
+/**
+ * What the Conflicts group's heading offers, the same on the desktop and the phone. While any file still has markers
+ * the group needs the person (its count is the amber badge) and offers a side or an agent for every file. Files with no
+ * markers left are one action from staged. Once none has markers only staging is left, because a side or an agent
+ * would overwrite the person's own resolution.
+ */
+export function conflictGroup(total: number, resolved: number) {
+  const left = Math.max(0, total - resolved)
+  return { left, needsYou: left > 0, resolveAll: left > 0, stageResolved: resolved > 0 }
+}
+
 const START = /^<{7}(?: (.*))?$/
 const BASE = /^\|{7}(?: .*)?$/
 const MIDDLE = /^={7}$/

@@ -17,6 +17,7 @@ export const HOST_PUSH_CHANNELS = [
   'workspace:changed',
   'background:changed',
   'fs:changed',
+  'git:state',
   'forge:changed',
   'notices:changed',
   'aside:changed',
@@ -58,13 +59,14 @@ export type HostPushChannel = (typeof HOST_PUSH_CHANNELS)[number]
 export const STREAMING_KINDS: readonly string[] = ['text', 'thinking', 'tool-use', 'tool-result', 'turn-diff']
 
 /**
- * Push channels about this window or this machine: visibility and checkpoints, menus, pairing links, app updates (one
+ * Push channels about this window or this machine: visibility and checkpoints, menus, pairing and prompt links, app updates (one
  * per machine), notifications the main process raises for a window, the host list, and device-wide UI state.
  */
 export const WINDOW_PUSH_CHANNELS = [
   'menu:action',
   'navigate:history',
   'pair:link',
+  'prompt:link',
   'updates:changed',
   'notify:inapp',
   'notify:open',
@@ -126,6 +128,7 @@ const REQUIRED: Partial<Record<keyof PushEvents, Record<string, 'string' | 'numb
   'recording:changed': { taskId: 'string' },
   'artifacts:changed': { artifactId: 'string' },
   'fs:changed': { cwd: 'string', path: 'string' },
+  'git:state': { cwd: 'string', revision: 'number', parts: 'object' },
   'forge:changed': { cwd: 'string' },
   'notify:inapp': { sessionId: 'string', taskId: 'string', title: 'string', body: 'string' },
   'notify:open': { sessionId: 'string', taskId: 'string' },

@@ -1,43 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  adjacentItem,
-  originOfSection,
-  placeThread,
-  type NavOrigin,
-  type NavPlacement,
-  type NavThread,
-} from '../src/navigation'
-
-const thread: NavThread = { taskId: 't1' }
-
-const origins: Record<string, NavOrigin> = {
-  'needs-you': { kind: 'needs-you' },
-  threads: { kind: 'threads' },
-  none: { kind: 'none' },
-}
-
-const inThreads: NavPlacement = { center: 'thread', section: 'threads', header: { kind: 'thread' } }
-
-const table: [origin: keyof typeof origins, target: NavThread, expected: NavPlacement][] = [
-  // Needs you keeps its list beside whatever it opens, with a link to the thread's home.
-  ['needs-you', thread, { center: 'thread', section: 'needs-you', header: { kind: 'show-in', home: 'threads' } }],
-  // Threads, and entry points with no place of their own, open the thread in its home list.
-  ['threads', thread, inThreads],
-  ['none', thread, inThreads],
-]
-
-describe('placeThread', () => {
-  it.each(table)('from %s opens %o', (origin, target, expected) => {
-    expect(placeThread({ thread: target, origin: origins[origin]! })).toEqual(expected)
-  })
-})
-
-describe('originOfSection', () => {
-  it('names the section a list belongs to', () => {
-    expect(originOfSection('needs-you')).toEqual({ kind: 'needs-you' })
-    expect(originOfSection('pulls')).toEqual({ kind: 'threads' })
-  })
-})
+import { adjacentItem } from '../src/navigation'
 
 describe('adjacentItem', () => {
   const ids = ['a', 'b', 'c']

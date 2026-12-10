@@ -151,7 +151,7 @@ it('keeps an older host connected for its update alone, and leaves its events ou
     host(0, {
       t: 'result',
       id: calls(0)[0]!.id,
-      value: { outcome: 'restarting', version: '2.0.0', message: 'Restarting' },
+      value: { outcome: 'restarting', version: '1.1.0', message: 'Restarting' },
     })
     await expect(update).resolves.toMatchObject({ outcome: 'restarting' })
     // Its own subscription and events would be in shapes this client does not read.

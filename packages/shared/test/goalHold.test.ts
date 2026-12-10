@@ -57,6 +57,10 @@ it('names one state per goal, so the two paused kinds are labelled apart', () =>
 
 it('shows a goal chip by its state alone, with a turn-limit stop waiting on the person', () => {
   expect(goalRowStatus({ status: 'active' })).toEqual({ tone: 'run', label: 'Running' })
+  expect(goalRowStatus({ status: 'active', stall: { fingerprint: 'f', unchanged: 0, seq: 3, idle: true } })).toEqual({
+    tone: 'idle',
+    label: 'Waiting',
+  })
   expect(goalRowStatus({ status: 'paused' })).toEqual({ tone: 'idle', label: 'Paused' })
   expect(goalRowStatus({ status: 'paused', pausedBy: 'provider-limit' })).toEqual({
     tone: 'need',

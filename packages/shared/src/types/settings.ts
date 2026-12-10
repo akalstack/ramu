@@ -124,6 +124,12 @@ export interface AppPreferences extends WorkspaceDefaults {
   includeTabContext: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   threadsStartThreads: boolean
+  /** Chats with Ramu inside the app, listed first under Chats, to orchestrate threads as a chat app does; on by default. */
+  inAppChat: boolean
+  /** Days a chat's history is kept (in the app or a chat app's conversation); older rows are deleted. 0 keeps it. */
+  chatHistoryDays: number
+  /** Days a thread's tool calls, tool output and thinking are kept before they are deleted; 0 keeps them. */
+  toolDetailsDays: number
   /** The thread or chat that started a thread may answer its questions; approvals still go to the person. */
   threadsAnswerQuestions: boolean
   /** How many threads agents start for one message of the person's before asking; 0 never asks. */
@@ -151,8 +157,6 @@ export interface AppPreferences extends WorkspaceDefaults {
    * never loosen what always asks. Only the person changes it.
    */
   autonomy: Record<string, import('../autonomy').AutonomyOverrides>
-  /** Threads may open and use websites in Ramu's browser; off, its browser tools refuse until the person turns it on. */
-  browserControl: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
   modelCatalogLookups: boolean
   /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
@@ -287,6 +291,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
   threadsStartThreads: true,
+  inAppChat: true,
+  chatHistoryDays: 30,
+  toolDetailsDays: 7,
   threadsAnswerQuestions: true,
   threadsPerRequest: 12,
   warmHelpers: true,
@@ -296,7 +303,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   neverPaidOverage: true,
   projectProviders: {},
   autonomy: {},
-  browserControl: true,
   modelCatalogLookups: true,
   newModelNotices: true,
   holidayCountry: null,

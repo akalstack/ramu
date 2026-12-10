@@ -54,6 +54,23 @@ export interface ResourceSnapshot {
   ramuCpu?: number
   /** Room for agents and the line waiting for it. */
   room?: HostRoom
+  /** How promptly the service has answered lately; absent until it has measured. */
+  responsiveness?: ServiceResponsiveness
+}
+
+/** A pause of the service at least this long, in milliseconds, is one a person waiting on a window notices. */
+export const NOTICEABLE_PAUSE_MS = 200
+
+/**
+ * How late the service's main loop ran over the last minute, in milliseconds, and the share of that time it was busy
+ * (0 to 1). A late loop is every window and phone of this host waiting.
+ */
+export interface ServiceResponsiveness {
+  p50Ms: number
+  p99Ms: number
+  /** The longest single pause. */
+  maxMs: number
+  utilization: number
 }
 
 /** What the Brief needs from a host that is low on memory; the idle figures are read only while it is low. */
@@ -238,6 +255,7 @@ export interface HostResources {
   automaticHeavyCommands?: number
   /** Set while the host's disk is low, for Needs you. */
   lowDisk?: import('./storage').LowDisk | null
+  responsiveness?: ServiceResponsiveness
 }
 
 export interface ProcessRow {

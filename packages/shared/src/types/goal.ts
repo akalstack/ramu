@@ -128,8 +128,12 @@ export interface ChatGoal {
   quickCheck?: boolean
   /** The latest quick check after a turn that changed files. A failure is sent to the agent with the next continuation. */
   quick?: GoalCheck
-  /** Stall detection: what the last continuation left behind, and how many continuations in a row left the same. */
-  stall?: { fingerprint: string; unchanged: number; seq: number }
+  /**
+   * Stall detection: what the last continuation left behind, and how many continuations in a row left the same.
+   * `idle`: the last continuation made no tool calls, so the goal stays active but starts no turn by itself until new
+   * input arrives (a message, a thread's report, a finished command, an answer).
+   */
+  stall?: { fingerprint: string; unchanged: number; seq: number; idle?: true }
   /**
    * Ramu closed the goal because its thread was marked done. `verified`: its last check passed, so it is `completed`;
    * otherwise it is closed without verification and kept `paused` by the user, so it never claims unchecked work and

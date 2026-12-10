@@ -16,7 +16,9 @@ export const CHAT_THREAD_GROUP_LABELS: Record<ChatThreadGroupKey, string> = {
 const GROUP_ORDER: ChatThreadGroupKey[] = ['needs-you', 'running', 'finished']
 
 /** The parts of a thread the grouping reads; a desktop task and a phone chat both fit. */
-export type ChatThreadTask = LifecycleTask & Pick<Task, 'id' | 'lastActiveAt' | 'doneAt' | 'goalState' | 'lifecycle'>
+export type ChatThreadTask = LifecycleTask &
+  Pick<Task, 'id' | 'lastActiveAt' | 'doneAt' | 'goalState' | 'lifecycle'> &
+  Partial<Pick<Task, 'turnStartedAt'>>
 
 /** The group a thread lists under: the same reading as its row's status mark, its unfinished goal included. */
 function groupOf(task: ChatThreadTask): ChatThreadGroupKey {
@@ -34,7 +36,7 @@ const LANDING_BRANCHES = new Set(['main', 'master'])
  * onto main. It has nothing more to say in the chat's list, so it settles out of it at once. An open pull request still
  * waits on review, and a push to the thread's own branch still waits to land, so both stay.
  */
-function landed(task: ChatThreadTask): boolean {
+export function landed(task: ChatThreadTask): boolean {
   if (groupOf(task) !== 'finished') return false
   const lifecycle = lifecycleOf(task)
   if (lifecycle.state !== 'delivered') return false
@@ -50,8 +52,15 @@ export interface ChatThreadGroup<T> {
 }
 
 /**
+ * Where a thread sorts in its group. Running threads keep the order their current work began in, so a goal's next turn
+ * or a message sent into the work doesn't move one to the top while the person reads the list.
+ */
+const listedAt = (key: ChatThreadGroupKey, task: ChatThreadTask) =>
+  (key === 'running' ? task.turnStartedAt : null) ?? task.lastActiveAt
+
+/**
  * The threads a chat looks after, as its list shows them: Needs you (a question, an approval, a limit or a failure),
- * then Running (at work, or waiting for room or on another thread), then Finished, newest activity first in each. A
+ * then Running (at work, or waiting for room or on another thread), then Finished, newest first in each (running ones by when their work began). A
  * thread archived or marked done leaves, and so does one whose work landed (merged, or pushed onto main); Threads still
  * lists them.
  * A group with no threads is left out.
@@ -67,7 +76,11 @@ export function chatThreadGroups<T extends ChatThreadTask>(tasks: readonly T[]):
     const threads = buckets.get(key)
     if (!threads) return []
     return [
-      { key, label: CHAT_THREAD_GROUP_LABELS[key], threads: threads.sort((a, b) => b.lastActiveAt - a.lastActiveAt) },
+      {
+        key,
+        label: CHAT_THREAD_GROUP_LABELS[key],
+        threads: threads.sort((a, b) => listedAt(key, b) - listedAt(key, a)),
+      },
     ]
   })
 }

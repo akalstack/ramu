@@ -127,7 +127,7 @@ const STATUS_WORD = /^(?:done|completed|failed|stopped)\.?$/i
 
 /**
  * A helper's conversation as a thread reads: what it was asked opens it as the person's message does, and once it has
- * ended its report closes it as an answer and its turn ends there, so its work folds into "Worked for" (or "Stopped
+ * ended its report closes it as an answer and its turn ends there, so its work folds into its summary row (or "Stopped
  * after") as a thread's turn does. `status` is how it stands now; anything but running ends the turn.
  */
 export function helperThread(

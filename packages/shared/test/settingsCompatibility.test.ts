@@ -166,12 +166,18 @@ it('names the linked hosts whose value differs, leaving out hosts that agree or 
     },
   })
   const others = [
-    host('agrees', [{ path: 'browserControl', value: true }]),
-    host('differs', [{ path: 'browserControl', value: false }]),
+    host('agrees', [{ path: 'threadsStartThreads', value: true }]),
+    host('differs', [{ path: 'threadsStartThreads', value: false }]),
     host('older', []),
-    host('unset', [{ path: 'browserControl', value: undefined }]),
+    host('unset', [{ path: 'threadsStartThreads', value: undefined }]),
   ]
-  expect(hostsWhereDifferent('browserControl', true, others).map((entry) => entry.id)).toEqual(['differs', 'unset'])
-  expect(hostsWhereDifferent('browserControl', false, others).map((entry) => entry.id)).toEqual(['agrees', 'unset'])
-  expect(hostsWhereDifferent('browserControl', true, [])).toEqual([])
+  expect(hostsWhereDifferent('threadsStartThreads', true, others).map((entry) => entry.id)).toEqual([
+    'differs',
+    'unset',
+  ])
+  expect(hostsWhereDifferent('threadsStartThreads', false, others).map((entry) => entry.id)).toEqual([
+    'agrees',
+    'unset',
+  ])
+  expect(hostsWhereDifferent('threadsStartThreads', true, [])).toEqual([])
 })

@@ -193,6 +193,22 @@ export function reclaimable(
 export const preselected = (items: readonly StorageItem[]): string[] =>
   items.filter((item) => isSafeToFree(item) && !hasUnsavedWork(item)).map((item) => item.id)
 
+/** What the person changed in Free up space: safe items they unchecked and others they checked. */
+export interface FreeChoice {
+  unchecked: readonly string[]
+  checked: readonly string[]
+}
+
+/**
+ * The checked items for the current measurement. The list changes while it is open (a thread finishes, a worktree goes),
+ * so whatever is safe now is checked unless the person unchecked it, and an item no longer listed drops out.
+ */
+export function checkedItems(items: readonly StorageItem[], choice: FreeChoice): string[] {
+  const listed = new Set(items.map((item) => item.id))
+  const safe = preselected(items).filter((id) => !choice.unchecked.includes(id))
+  return [...new Set([...safe, ...choice.checked.filter((id) => listed.has(id))])]
+}
+
 /** The removable items, those safe first, each kind biggest first. */
 export const freeCandidates = (items: readonly StorageItem[]) =>
   items

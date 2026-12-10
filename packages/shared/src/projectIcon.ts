@@ -60,6 +60,16 @@ export function projectMonogram(name: string): string {
   return letters ? letters.toLocaleUpperCase() : '#'
 }
 
+/**
+ * The monogram's font size in a tile `size` wide: in proportion to the tile and at least 7 where the tile has room,
+ * yet always small enough that two letters fit whole (a row's 11–14pt project mark) rather than being cut at its edge.
+ */
+export function monogramFontSize(size: number, letters: string): number {
+  const two = Array.from(letters).length > 1
+  const wanted = Math.max(7, Math.round(size * (two ? 0.4 : 0.5)))
+  return Math.min(wanted, Math.floor(size * (two ? 0.55 : 0.7)))
+}
+
 /** A tile's background and letter colors in one theme. */
 export interface TileColors {
   background: string

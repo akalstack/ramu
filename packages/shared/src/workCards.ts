@@ -1095,7 +1095,7 @@ export function sharedFiles(changed: readonly string[], named: readonly string[]
 }
 
 /**
- * The live strip's status glyph (DIRECTION.md change #5): needs you while the thread waits on the person, failed,
+ * The live strip's status glyph: needs you while the thread waits on the person, failed,
  * running while it works, done once it finished with a result or reached its goal, and idle otherwise.
  */
 export function cardGlyph(

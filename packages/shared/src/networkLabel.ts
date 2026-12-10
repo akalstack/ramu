@@ -75,30 +75,54 @@ export function routeSpeed(url: string): 0 | 1 | 2 {
   return route === 'LAN' ? 0 : route === 'VPN' ? 1 : 2
 }
 
-/** The routes faster than `current`, fastest first; the order among equals is kept. */
-export function fasterRoutes(current: string, routes: string[]): string[] {
-  const speed = routeSpeed(current)
-  return routes
-    .filter((route) => route !== current && routeSpeed(route) < speed)
+/** Fastest first; the order among equals is kept. */
+const bySpeed = (routes: string[]): string[] =>
+  routes
     .map((route, index) => ({ route, index }))
     .sort((a, b) => routeSpeed(a.route) - routeSpeed(b.route) || a.index - b.index)
     .map(({ route }) => route)
+
+/** The routes faster than `current`, fastest first; the order among equals is kept. */
+export function fasterRoutes(current: string, routes: string[]): string[] {
+  const speed = routeSpeed(current)
+  return bySpeed(routes.filter((route) => route !== current && routeSpeed(route) < speed))
 }
 
 /**
  * Whether what travels over an address is encrypted on the way: https, or a VPN, which encrypts everything it carries.
- * A plain-http address on the local network is the one case where others on that network could read it.
  */
 export function routeEncrypted(url: string): boolean {
   return url.startsWith('https:') || routeName(url) === 'VPN'
 }
 
+/** Whether a device token sent to `url` crosses a network in clear: plain http to anything but this device or a VPN. */
+export function sendsTokenInClear(url: string): boolean {
+  return !routeEncrypted(url) && routeName(url) !== null
+}
+
 /**
- * The faster routes a device may move to on its own, fastest first. From an encrypted address it moves only to another
- * encrypted one (a VPN), unless the person allowed this host's unencrypted local network (`allowPlain`).
+ * Whether a host's token may travel over plain http: only when it was paired that way, so a token paired over https,
+ * this device or a VPN keeps to encrypted routes. `pairedPlain` is what pairing recorded; a host saved before that was
+ * recorded counts as paired over the address it uses.
  */
-export function upgradeRoutes(current: string, routes: string[], allowPlain = false): string[] {
-  return fasterRoutes(current, routes).filter(
-    (route) => allowPlain || !routeEncrypted(current) || routeEncrypted(route),
-  )
+export function plainAllowed(url: string, pairedPlain: boolean | undefined): boolean {
+  return pairedPlain ?? sendsTokenInClear(url)
+}
+
+/**
+ * The faster routes a device may move to on its own, fastest first, with plain http only when `plain` (`plainAllowed`).
+ * Without it, a plain route the person picked by hand gives way to the fastest encrypted one.
+ */
+export function upgradeRoutes(current: string, routes: string[], plain: boolean): string[] {
+  if (!plain && sendsTokenInClear(current))
+    return bySpeed(routes.filter((route) => route !== current && !sendsTokenInClear(route)))
+  return fasterRoutes(current, routes).filter((route) => plain || !sendsTokenInClear(route))
+}
+
+/**
+ * The routes a device falls back to on its own when the one it uses stops answering, in the order given: encrypted
+ * ones, and the plain local network only when `plain` (`plainAllowed`).
+ */
+export function fallbackRoutes(routes: string[], plain: boolean): string[] {
+  return routes.filter((route) => routeEncrypted(route) || (plain && routeName(route) === 'LAN'))
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeRamuTool, ramuTool, ramuToolHasOwnUi, summarizeAgentStatuses } from '../src/chat/ramuTools'
+import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '../src/chat/ramuTools'
 
 const use = (name: string, input?: unknown, summary = '') => ({
   name,
@@ -160,13 +160,6 @@ describe('Ramu tool calls', () => {
     expect(update({ fix: true, reason: 'r' }, { status: 'applied', revision: 3 })).toBe('Fixed skill')
     expect(update({ content: 'x' }, { copiedFrom: 'a' })).toBe('Saved skill as your copy')
     expect(describeRamuTool({ name: 'skill_remove', args: { id: 's', disable: true } }).done).toBe('Disabled skill')
-  })
-
-  it('summarises agent states', () => {
-    expect(summarizeAgentStatuses(['running', 'completed', 'completed', 'failed'])).toBe(
-      '1 running · 1 failed · 2 done',
-    )
-    expect(summarizeAgentStatuses([])).toBe('')
   })
 })
 

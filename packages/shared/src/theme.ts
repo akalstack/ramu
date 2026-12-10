@@ -108,7 +108,7 @@ export const DEFAULT_LIGHT: ThemeVariant = {
     textBody: '#111118',
     soft: '#50505a',
     muted: '#50505a',
-    placeholder: '#6e6e78',
+    placeholder: '#66666f',
     primary: '#5b47e6',
     primaryHover: '#4f3bd9',
     primaryInk: '#ffffff',

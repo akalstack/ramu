@@ -172,7 +172,7 @@ export const PULL_REQUEST_STAGE_LABEL: Record<PullRequestStage, string> = {
 }
 
 /**
- * A stage as the one coloured word a list row or header ends on (DIRECTION.md): amber, red or green only while the next
+ * A stage as the one coloured word a list row or header ends on (docs/contributing/ui.md): amber, red or green only while the next
  * step is the person's, quiet while it waits on others, with the running ring while checks run or an agent works. A
  * review asked of the person and still owed reads "Review requested"; one they gave as it stands, "You reviewed".
  */

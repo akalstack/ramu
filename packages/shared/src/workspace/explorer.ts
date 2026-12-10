@@ -24,20 +24,10 @@ export function projectWorkspaces(
   const rawProject = projectId.slice(prefix.length)
   return workspaces.filter((workspace) => workspace.projectId === rawProject)
 }
-export function flattenExplorer(
-  repoId: string,
-  directories: Record<string, DirEntry[]>,
-  expanded: Set<string>,
-  parent = '',
-  depth = 0,
-): { repoId: string; entry: DirEntry; depth: number }[] {
-  if (depth > 80) return []
-  return sortEntries(directories[parent] ?? []).flatMap((entry) => [
-    { repoId, entry, depth },
-    ...(entry.kind === 'dir' && expanded.has(`${repoId}:${entry.path}`)
-      ? flattenExplorer(repoId, directories, expanded, entry.path, depth + 1)
-      : []),
-  ])
+/** The folder holding a relative path, '' for one at the root: the folder a change reloads, or the one up from it. */
+export const parentFolder = (path: string): string => {
+  const slash = path.lastIndexOf('/')
+  return slash === -1 ? '' : path.slice(0, slash)
 }
 
 /** The root and strict ancestors needed to reveal a relative file path. Invalid deep links cannot widen scope. */

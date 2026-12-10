@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import { AGENT_SETTINGS, SETTINGS_CATALOG } from '../src/settingsCatalog'
+import { SETTINGS_MENU } from '../src/settingsMenu'
+import {
+  SECTION_SCOPES,
+  SETTING_SCOPES,
+  differsText,
+  overrideChoices,
+  parseSettingQueue,
+  planSettingWrites,
+  queueSettingWrites,
+  queuedEdits,
+  settingScope,
+  settingSpread,
+  takeSettingWrites,
+  writeStatus,
+  type ScopeHost,
+} from '../src/settingScopes'
+import type { SharedSetting } from '../src/settingsCompatibility'
+
+const fields = (values: Record<string, unknown>): SharedSetting[] =>
+  Object.entries(values).map(([path, value]) => ({ path, value, schema: { type: 'boolean' }, agentMayChange: true }))
+const host = (id: string, values: Record<string, unknown> | undefined, extra: Partial<ScopeHost> = {}): ScopeHost => ({
+  id,
+  name: id,
+  online: true,
+  ...(values ? { settings: fields(values) } : {}),
+  ...extra,
+})
+const t = (text: string, values: Record<string, unknown> = {}) =>
+  text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]))
+
+describe('scope table', () => {
+  it('gives every setting in the catalog exactly one scope, and names no setting the catalog lacks', () => {
+    const rows = SETTINGS_CATALOG.flatMap((entry) => (entry.path ? [entry.path] : []))
+    expect(rows.filter((path) => !(path in SETTING_SCOPES))).toEqual([])
+    const paths = [...rows, ...AGENT_SETTINGS.flatMap((entry) => (entry.path ? [entry.path] : []))]
+    // Settings without a row any more keep their scope, so a stored value still saves where it lives.
+    const rowless = ['modelCatalogLookups', 'warmHelpers']
+    expect(Object.keys(SETTING_SCOPES).filter((path) => !paths.includes(path))).toEqual(rowless)
+  })
+  it('gives every Settings page a scope', () => {
+    expect(SETTINGS_MENU.filter((entry) => !(entry.id in SECTION_SCOPES))).toEqual([])
+  })
+  it('keeps preferences everywhere, machines per host and appearance on the device', () => {
+    expect(settingScope('defaultAccess')).toBe('everywhere')
+    expect(settingScope('notifications.muted')).toBe('everywhere')
+    expect(settingScope('testDevices.slim')).toBe('host')
+    expect(settingScope('keepAwake')).toBe('host')
+    expect(settingScope('language')).toBe('device')
+    expect(settingScope('agentsAtOnce')).toBe('hybrid')
+    // Outside the catalog, a setting follows its group.
+    expect(settingScope('providerBinaries.codex.binary')).toBe('host')
+    expect(settingScope('agentBrowser.providerOverrides.codex')).toBe('host')
+    expect(settingScope('sidebarWidth')).toBe('device')
+    expect(settingScope('somethingNew')).toBe('everywhere')
+  })
+})
+
+describe('write planner', () => {
+  const hosts = [
+    host('laptop', { memory: true, keepAwake: false, language: 'en', agentsAtOnce: 4 }),
+    host('server', { memory: false, keepAwake: false, language: 'en', agentsAtOnce: 16 }),
+    host('mini', { memory: true, agentsAtOnce: 4 }, { online: false }),
+  ]
+  const plan = (changes: { path: string; value: unknown }[], overrides = {}) =>
+    planSettingWrites({ changes, hosts, editing: 'server', device: 'laptop', overrides, at: 1 })
+
+  it('fans an everywhere change out to every connected host and holds it for an offline one', () => {
+    const result = plan([{ path: 'memory', value: false }])
+    expect(result.writes).toEqual([
+      { host: 'laptop', edits: [expect.objectContaining({ path: 'memory', before: true, value: false })] },
+    ])
+    expect(result.queued).toEqual([{ host: 'mini', path: 'memory', value: false, at: 1 }])
+  })
+  it('writes a host setting only to the host it belongs to, and a device setting only here', () => {
+    expect(plan([{ path: 'keepAwake', value: true }]).writes.map((write) => write.host)).toEqual(['server'])
+    expect(plan([{ path: 'language', value: 'id' }]).writes.map((write) => write.host)).toEqual(['laptop'])
+    expect(plan([{ path: 'language', value: 'id' }]).queued).toEqual([])
+  })
+  it('leaves a hybrid setting’s overrides alone', () => {
+    const result = plan([{ path: 'agentsAtOnce', value: 6 }], { agentsAtOnce: ['server'] })
+    expect(result.writes.map((write) => write.host)).toEqual(['laptop'])
+    expect(result.queued.map((write) => write.host)).toEqual(['mini'])
+  })
+  it('skips hosts that cannot take the change from here', () => {
+    const result = planSettingWrites({
+      changes: [{ path: 'memory', value: false }],
+      hosts: [host('a', { memory: true }, { locked: true }), host('b', {})],
+      editing: 'a',
+      device: 'a',
+      at: 1,
+    })
+    expect(result.writes).toEqual([])
+    expect(result.skipped).toEqual([
+      { host: 'a', path: 'memory', reason: 'locked' },
+      { host: 'b', path: 'memory', reason: 'unknown' },
+    ])
+  })
+})
+
+describe('differs', () => {
+  it('takes the value most hosts hold and lists the others', () => {
+    const spread = settingSpread('memory', [
+      host('a', { memory: true }),
+      host('b', { memory: true }),
+      host('c', { memory: false }),
+    ])
+    expect(spread.value).toBe(true)
+    expect(spread.differing).toEqual([{ id: 'c', name: 'c', value: false, locked: false }])
+    expect(differsText(spread.differing.length, t)).toBe('Differs on 1 host')
+    expect(differsText(2, t)).toBe('Differs on 2 hosts')
+  })
+  it('breaks a tie toward the preferred host and ignores offline or older hosts', () => {
+    const spread = settingSpread(
+      'memory',
+      [
+        host('a', { memory: true }),
+        host('b', { memory: false }),
+        host('c', { memory: true }, { online: false }),
+        host('d', {}),
+      ],
+      'b',
+    )
+    expect(spread.value).toBe(false)
+    expect(spread.differing.map((entry) => entry.id)).toEqual(['a'])
+    expect(spread.unknown).toEqual([{ id: 'd', name: 'd' }])
+  })
+})
+
+describe('offline queue', () => {
+  it('keeps the newest change per host and setting, and hands a host back only its own', () => {
+    let queue = queueSettingWrites([], [{ host: 'mini', path: 'memory', value: true, at: 1 }])
+    queue = queueSettingWrites(queue, [
+      { host: 'mini', path: 'memory', value: false, at: 2 },
+      { host: 'other', path: 'memory', value: true, at: 2 },
+    ])
+    expect(queue).toHaveLength(2)
+    const { writes, rest } = takeSettingWrites(queue, 'mini')
+    expect(writes).toEqual([{ host: 'mini', path: 'memory', value: false, at: 2 }])
+    expect(rest.map((entry) => entry.host)).toEqual(['other'])
+  })
+  it('turns held changes into edits against what the host reports when back', () => {
+    const edits = queuedEdits(
+      [
+        { host: 'mini', path: 'memory', value: false, at: 1 },
+        { host: 'mini', path: 'keepAwake', value: true, at: 1 },
+        { host: 'mini', path: 'gone', value: 1, at: 1 },
+      ],
+      fields({ memory: true, keepAwake: true }),
+    )
+    expect(edits).toEqual([expect.objectContaining({ path: 'memory', before: true, value: false })])
+  })
+  it('reads a stored queue and drops anything unreadable', () => {
+    expect(parseSettingQueue('nope')).toEqual([])
+    expect(parseSettingQueue(JSON.stringify([{ host: 'a', path: 'b', value: 1, at: 2 }, { host: 1 }]))).toEqual([
+      { host: 'a', path: 'b', value: 1, at: 2 },
+    ])
+  })
+})
+
+describe('status wording', () => {
+  it('says where a save landed', () => {
+    expect(writeStatus({ saved: ['a', 'b', 'c'], queued: [], failed: [] }, t)).toEqual({
+      text: 'Saved on 3 hosts',
+      tone: 'ok',
+      retry: false,
+    })
+    expect(writeStatus({ saved: ['a', 'b'], queued: ['Ahmads-mini'], failed: [] }, t)).toEqual({
+      text: 'Saved on 2 of 3 · Ahmads-mini offline, will apply when it’s back',
+      tone: 'pending',
+      retry: true,
+    })
+    expect(writeStatus({ saved: ['a'], queued: [], failed: ['b'] }, t).tone).toBe('bad')
+  })
+})
+
+it('offers short value lists for overrides', () => {
+  expect(overrideChoices({ type: 'boolean' })).toEqual([true, false])
+  expect(overrideChoices({ anyOf: [{ type: 'integer', minimum: 1, maximum: 3 }, { type: 'null' }] })).toEqual([
+    null,
+    1,
+    2,
+    3,
+  ])
+  expect(overrideChoices({ type: 'string' })).toEqual([])
+})

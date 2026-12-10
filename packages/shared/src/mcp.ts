@@ -1,5 +1,37 @@
 import type { AgentProvider } from './types/agent'
 
+/** A chat app a server is used in, and whether people other than the app's owner may use it there. */
+export interface McpChatAppUse {
+  /** The linked chat app's id on this host. */
+  id: string
+  /** Off: only the owner's own messages reach it; a Can ask sender's thread does not get it. */
+  others: boolean
+}
+
+/** Where a server is used: every thread, chosen projects, and chosen chat apps. */
+export interface McpScope {
+  projectIds: string[]
+  hostWide: boolean
+  /** Absent for a server used in no chat app of its own; a host-wide server is used in every chat app anyway. */
+  channels?: McpChatAppUse[]
+}
+
+/** Where a thread runs: its project, and the chat app it answers with whether its messages are the owner's. */
+export interface ToolPlace {
+  projectId: string | null
+  chatApp?: { id: string; owner: boolean }
+}
+
+/**
+ * Whether a scope reaches a thread. A thread answering someone other than a chat app's owner gets only what that app
+ * lets others use, whatever else the scope says: acting tools run for the owner's own messages unless they chose so.
+ */
+export function scopeReaches(scope: McpScope, place: ToolPlace): boolean {
+  const entry = place.chatApp ? scope.channels?.find((use) => use.id === place.chatApp!.id) : undefined
+  if (place.chatApp && !place.chatApp.owner) return entry?.others === true
+  return scope.hostWide || (place.projectId !== null && scope.projectIds.includes(place.projectId)) || !!entry
+}
+
 /** IDs refer to one execution host. These records never contain credential values. */
 export interface McpConnectorConnection {
   id: string
@@ -8,7 +40,7 @@ export interface McpConnectorConnection {
   serviceAccountId: string
   revision: string
   enabled: boolean
-  scope: { projectIds: string[]; hostWide: boolean }
+  scope: McpScope
   providers: AgentProvider[]
   /**
    * One identity's own account on another connection's server: the same server and tools, signed in separately. A
@@ -42,7 +74,7 @@ export interface McpConnectorGrant {
   accountIds: string[]
   shared: boolean
   /** A grant can narrow, but never broaden, the connection's scope. */
-  scope: { projectIds: string[]; hostWide: boolean }
+  scope: McpScope
   tools: { name: string; action: 'read' | 'write'; approval: 'always' | 'connection' }[]
 }
 

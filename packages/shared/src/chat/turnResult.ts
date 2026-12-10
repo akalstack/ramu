@@ -76,7 +76,7 @@ export const CONTINUE_GAP_MS = 10 * 60_000
 
 /**
  * The results after which the agent picked the work up again by itself and carried on the same turn, so its clock and
- * its "Worked for" keep running and the new work reads as "Continued for": a goal still active, a message from Ramu
+ * its summary row keep running and the new work reads as "Continued for": a goal still active, a message from Ramu
  * marked as continuing (the commands it waited on ended), or work resumed within `CONTINUE_GAP_MS` of the turn's last
  * work, counting the sub-agents and background commands that ended after its result (a helper reporting back). A
  * person's own message always starts a new turn, as does one steered in too late for the answer and a goal resumed
@@ -129,7 +129,7 @@ export function resumedTurns(events: readonly AgentEvent[]): Set<AgentEvent> {
 
 /** A finished part of a turn as the person reads it: the work that folds or stays beside it, then what stays visible. */
 export interface TurnShown<T> {
-  /** Work before the answer, and the folding steps after it (tools, thinking): it goes into "Worked for". */
+  /** Work before the answer, and the folding steps after it (tools, thinking): it goes into the summary row. */
   work: T[]
   /** The turn's final answer: the agent's last run of replies. */
   answer: T[]

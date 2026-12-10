@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { lstatSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -22,3 +23,18 @@ export function runtimeSocket(userData: string, platform: NodeJS.Platform = proc
  * are not allowed where a URL keeps a host name.
  */
 export const localSocketUrl = (path: string): string => (isNamedPipe(path) ? `ws+unix:${path}` : `ws+unix://${path}`)
+
+/**
+ * Whether a unix socket path is held by something other than this account's service. On Linux the temp directory is
+ * shared, so another user could create the predictable path first and pose as the service to the app and CLI.
+ */
+export function foreignSocket(path: string): boolean {
+  const uid = process.getuid?.()
+  if (uid === undefined || isNamedPipe(path)) return false
+  try {
+    const info = lstatSync(path)
+    return !info.isSocket() || info.uid !== uid
+  } catch {
+    return false
+  }
+}

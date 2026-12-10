@@ -57,6 +57,24 @@ it('falls back without a compositor feed but never changes transport to evade an
   stop2()
 })
 
+it('returns to live frames after a while on screenshots, once the host can stream the page again', async () => {
+  const fallback = vi.fn().mockResolvedValue(image)
+  const next = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('The live browser frame is unavailable.'))
+    .mockResolvedValue(image)
+  const stop = watchBrowserFrames({ next, fallback, show: vi.fn(), ready: vi.fn(), error: vi.fn() })
+  await vi.advanceTimersByTimeAsync(9000)
+  expect(next).toHaveBeenCalledTimes(1)
+  expect(fallback.mock.calls.length).toBeGreaterThan(5)
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(next).toHaveBeenCalledTimes(2)
+  const screenshots = fallback.mock.calls.length
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(fallback).toHaveBeenCalledTimes(screenshots)
+  stop()
+})
+
 it('disables input on a stalled frame request and recovers when the connection answers', async () => {
   let finish!: (value: BrowserLiveFrame) => void
   const next = () =>

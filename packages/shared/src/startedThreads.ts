@@ -2,7 +2,7 @@
 // may run on, a model for each task size, and when to switch providers. Free of runtime imports, so the phone loads it.
 import type { AgentProvider, AppPreferences, ProviderSwitch, StartedThreadRules, TaskSize } from './types'
 
-/** No rules yet: any provider, Automatic for every size, and switching for clearly more room. */
+/** No rules yet: any provider, Automatic for every size, and switching when another has more room left. */
 export const DEFAULT_STARTED_THREAD_RULES: StartedThreadRules = {
   providers: [],
   strong: null,
@@ -20,7 +20,7 @@ export const TASK_SIZE_LABELS: Readonly<Record<TaskSize, string>> = {
 
 /** Each switch rule as that setting offers it. */
 export const PROVIDER_SWITCH_LABELS: Readonly<Record<ProviderSwitch, string>> = {
-  room: 'When another has clearly more room',
+  room: 'When another has more room left',
   limit: 'Only when one is at its limit',
   never: 'Never',
 }

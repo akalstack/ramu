@@ -138,6 +138,8 @@ export interface ChannelsSummary {
   channels: ChannelInfo[]
   /** False on a paired device that is not the host: channels and their tokens change only on the host itself. */
   canAdminister: boolean
+  /** Whether the host keeps chats inside the app (Chat in Ramu); absent on a host too old to have them. */
+  inAppChat?: boolean
 }
 
 /** What a person can change on a linked channel. A null `owner` unlinks it and makes a new link code. */

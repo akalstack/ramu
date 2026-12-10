@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentActivityLabel, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
+import { agentActivityLabel, steerWaitLine, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
 import { awaitedCommands, holdsTurn, turnWorkEnd } from '../src/chat/helperPresentation'
 import type { AgentEvent } from '../src/types'
 
@@ -213,5 +213,16 @@ describe('the running turn clock', () => {
       { kind: 'agent', ...command, agentId: 'done', awaited: true, status: 'completed' },
     ]
     expect(awaitedCommands(events).map((task) => task.agentId)).toEqual(['c', 'done'])
+  })
+})
+
+describe('steerWaitLine', () => {
+  it('names the running call a steer waits on, and falls back to the call in general', () => {
+    expect(steerWaitLine({ label: 'Running tests', detail: 'vitest' })).toEqual({
+      text: 'Steering · sends after {0}',
+      values: { 0: 'vitest' },
+    })
+    expect(steerWaitLine({ label: 'Working' })).toEqual({ text: 'Steering · sends after the current tool call' })
+    expect(steerWaitLine(null)).toEqual({ text: 'Steering · sends after the current tool call' })
   })
 })

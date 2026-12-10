@@ -1,6 +1,7 @@
 import type { AgentEvent } from '../types'
 import { approvalOutcome, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from './turnResult'
+import { routineWake } from './turnContinuations'
 export type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 export type ToolResult = Extract<AgentEvent, { kind: 'tool-result' }>
 /** `repeats` counts an event shown once for a run of the same notice back to back (see `foldRepeats`). */
@@ -18,7 +19,7 @@ const commandFinished = (event: AgentEvent) => event.kind === 'background-comman
 const reply = (block: ChatBlock) => block.kind === 'event' && ['text', 'content'].includes(block.event.kind)
 
 /**
- * Each finished part of a turn (see `turnShown`): its routine work folds into "Worked for", failures, open prompts and
+ * Each finished part of a turn (see `turnShown`): its routine work folds into the summary row, failures, open prompts and
  * cards stay beside it, and the answer stays visible with what arrived after it for the person.
  */
 export function foldChatParts(
@@ -56,6 +57,7 @@ export function foldChatParts(
       event.kind === 'thinking' ||
       event.kind === 'earlier-work' ||
       commandFinished(event) ||
+      (event.kind === 'user' && !event.steered && routineWake(event.from)) ||
       (event.kind === 'plan' && event.entries.every((entry) => entry.status === 'completed')) ||
       (event.kind === 'agent' && event.status === 'completed' && !openGroup.has(block)) ||
       ((event.kind === 'permission-request' || event.kind === 'elicitation' || event.kind === 'secret-request') &&
