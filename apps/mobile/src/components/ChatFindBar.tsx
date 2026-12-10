@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TextInput, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronDown, ChevronUp, Search, X } from '../icons'
 import { findInRows } from '../runtime/chatFind'
 import type { TranscriptItem } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Glass } from './Glass'
-import { belowHeader } from './UndoToast'
 import { IconButton, T } from './ui'
 
 /** The bar's height, so a match the list scrolls to lands just under it. */
@@ -19,16 +17,21 @@ export const FIND_BAR_HEIGHT = 44
  */
 export function ChatFindBar({
   rows,
+  top,
   onJump,
   onClose,
 }: {
+  /**
+   * Where the bar sits in the transcript it searches, measured from the transcript's own top, which starts below the
+   * thread's header: never from the screen's edge, which counted the header twice.
+   */
+  top: number
   rows: readonly (TranscriptItem | { kind: string; id: string })[]
   onJump: (match: { id: string; index: number; folds: readonly string[] }, query: string) => void
   onClose: () => void
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
   const matches = useMemo(() => findInRows(rows, query), [rows, query])
@@ -44,7 +47,7 @@ export function ChatFindBar({
     if (matches.length) setCurrent((shown + delta + matches.length) % matches.length)
   }
   return (
-    <View style={{ position: 'absolute', left: space.m, right: space.m, top: belowHeader(insets.top), zIndex: 5 }}>
+    <View style={{ position: 'absolute', left: space.m, right: space.m, top, zIndex: 5 }}>
       <Glass radius={radius.full} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.m, gap: 2 }}>
         <Search size={15} color={c.text2} />
         <TextInput

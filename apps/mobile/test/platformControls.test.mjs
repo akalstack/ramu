@@ -1921,6 +1921,16 @@ test('a new-thread form keeps its chosen host when the global selection changes'
   assert.equal(submitted.branchNaming.prompt, 'Run tests')
 })
 
+test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
+  const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
+    react: { useState: (value) => [value, () => {}], useEffect: () => {}, useMemo: (make) => make() },
+    '../runtime/chatFind': { findInRows: () => [] },
+    './Glass': { Glass: 'Glass' },
+  })
+  const bar = ChatFindBar({ rows: [], top: 8, onJump: () => {}, onClose: () => {} })
+  assert.equal(bar.props.style.top, 8)
+})
+
 test('the approval sheet shows the full card of an approval the thread screen leaves out of its transcript', async () => {
   const { pendingApproval, approvalCommand } = await import('../src/runtime/approvals.ts')
   const { ApprovalSheet } = load('components/ApprovalSheet.tsx', 'ios', {

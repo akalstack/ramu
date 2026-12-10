@@ -69,14 +69,7 @@ import { forkedFrom, forkHasOwnCheckout } from '@ramu/shared/chat/threadFork'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
-import {
-  Header,
-  HeaderButton,
-  HeaderMenu,
-  Screen,
-  PageKeyboardLegendList,
-  liquidGlass,
-} from '../../../components/Screen'
+import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -398,12 +391,9 @@ function ChatView({
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
   const keyboard = useKeyboardHeight()
-  // Native scroll-edge chrome overlays the list; UIKit supplies its top inset. Beside the thread list the page draws its
-  // own header above the list instead, as on Android.
   const inPane = useInDetailPane()
   // A thread left mid-scroll must not leave updates held for the next one.
   useEffect(() => () => scrollBusy.set(false), [])
-  const topInset = ios && !inPane ? insets.top + (liquidGlass ? 54 : 44) : 0
   const toEnd = (animated: boolean) => scroll.current?.scrollToEnd({ animated: animated && !reducedMotion })
   /**
    * Where the reader stopped scrolling away from the end, the row at the top of the view stays where it is as rows
@@ -835,7 +825,7 @@ function ChatView({
         index,
         animated: !reducedMotion,
         viewPosition: 0,
-        viewOffset: topInset + space.s + (underFind ? FIND_BAR_HEIGHT + space.s : 0),
+        viewOffset: space.s + (underFind ? FIND_BAR_HEIGHT + space.s : 0),
       })
     } catch {}
   }
@@ -1886,12 +1876,12 @@ function ChatView({
                   <PageKeyboardLegendList
                     key={chat.id}
                     ref={scroll}
-                    // As T3 Code's feed: the list owns its insets. The bar above it is the top inset; the message box, the
-                    // gap over it and the keyboard are its end, which it keeps in view itself.
+                    // The list owns its insets: the thread's header keeps its own height above it, so the list starts
+                    // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
+                    // in view itself.
                     contentInsetAdjustmentBehavior="never"
                     automaticallyAdjustsScrollIndicatorInsets={false}
-                    contentInset={topInset ? { top: topInset } : undefined}
-                    scrollIndicatorInsets={{ top: topInset, bottom: 0 }}
+                    scrollIndicatorInsets={{ top: 0, bottom: 0 }}
                     contentInsetEndAdjustment={endInset}
                     keyboardOffset={keyboardSlack}
                     keyboardLiftBehavior="whenAtEnd"
@@ -1991,7 +1981,7 @@ function ChatView({
                         contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
                       setAway(gap > AWAY_GAP)
                       endGap.current = gap
-                      setScrolled(contentOffset.y > 8 - topInset)
+                      setScrolled(contentOffset.y > 8)
                     }}
                     scrollEventThrottle={16}
                     onScrollBeginDrag={() => scrollBusy.set(true)}
@@ -2035,12 +2025,13 @@ function ChatView({
                   />
                 </ImageGalleryProvider>
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
-                <OpeningCover visible={!revealed} color={c.window} top={topInset} bottom={composerHeight} />
+                <OpeningCover visible={!revealed} color={c.window} top={0} bottom={composerHeight} />
                 {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
                 {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
                 {finding ? (
                   <ChatFindBar
                     rows={pageRows}
+                    top={space.s}
                     onJump={jumpToMatch}
                     onClose={() => {
                       setFinding(false)
