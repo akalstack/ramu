@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import {
   agentSafeName,
   roomNeeded,
+  roomBreakdown,
+  ROOM_WAIT_REASONS,
   heaviestThreads,
   nextCpuLoad,
   cpuTimes,
@@ -395,4 +397,36 @@ it('says how much room a waiting start needs, by why it waits', () => {
   expect(roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, {})).toMatch(
     /^the processor to calm down; a start held only by it goes after waiting 20 minutes$/,
   )
+})
+
+it('scales room usage for a meter and maps every wait reason to copy', () => {
+  expect(
+    roomBreakdown({
+      used: 3.54,
+      limit: 4,
+      agents: 2,
+      devices: 1,
+      heavyCommands: 1,
+      servers: 1,
+    }),
+  ).toEqual({
+    used: 3.5,
+    total: 4,
+    agents: 2,
+    devices: 1,
+    heavy: 0.5,
+    servers: 0.5,
+  })
+  // When used exceeds the limit (for example after Start now), the bar's whole expands to fit it.
+  expect(
+    roomBreakdown({
+      used: 5,
+      limit: 4,
+      agents: 5,
+      devices: 0,
+      heavyCommands: 0,
+      servers: 0,
+    }).total,
+  ).toBe(5)
+  expect(Object.keys(ROOM_WAIT_REASONS).sort()).toEqual(['agents', 'disk', 'memory', 'processor'])
 })

@@ -36,7 +36,7 @@ function draw({ computers, chats = [], snapshots = {}, servers = {}, open = fals
     chats,
     invoke: async (...args) => {
       calls.push(args)
-      if (args[1] === 'agent.sessions') return [{ id: `session-of-${args[2]}`, createdAt: 1 }]
+      if (args[1] === 'agent.list') return [{ id: `session-of-${args[2]}`, createdAt: 1 }]
     },
   }
   runInNewContext(
@@ -60,6 +60,10 @@ function draw({ computers, chats = [], snapshots = {}, servers = {}, open = fals
           return { Alert: { alert: (...args) => alerts.push(args) }, Pressable: 'Pressable', View: 'View' }
         if (id.startsWith('@ramu/shared/')) return sharedModule(new URL(id.slice('@ramu/shared/'.length), shared))
         if (id === '../runtime/store') return { useStore: () => store }
+        if (id === '../runtime/viewerAccess')
+          return {
+            canWriteHost: (computer) => computer?.status === 'online' && computer.access !== 'viewer',
+          }
         if (id === '../runtime/feedback') return { failed: (error) => assert.fail(String(error)) }
         if (id === '../theme')
           return {
@@ -146,7 +150,7 @@ test('one host: its name as other screens show it, the bars, a compact idle acti
   assert.ok(!texts.includes('Open thread'))
 })
 
-test('Stop asks first while a turn is in progress, and stops an idle thread at once', async () => {
+test('Stop confirms before stopping a working or idle thread, and Stop idle agents confirms too', async () => {
   const calls = []
   const alerts = []
   const { flat } = draw({ computers: [host], chats, snapshots: { h1: snapshot }, calls, alerts })
@@ -157,16 +161,31 @@ test('Stop asks first while a turn is in progress, and stops an idle thread at o
   assert.equal(calls.length, 0)
   alerts[0][2].find((button) => button.style === 'destructive').onPress()
   idle.props.onPress()
+  assert.equal(alerts.length, 2)
+  assert.equal(alerts[1][0], 'Stop Tidy styles?')
+  alerts[1][2].find((button) => button.style === 'destructive').onPress()
+  const stopIdle = flat.find(
+    (node) =>
+      node.type === 'Pressable' &&
+      node.props?.accessibilityHint?.includes('Each starts again with its thread’s next message'),
+  )
+  stopIdle.props.onPress()
+  assert.equal(alerts.length, 3)
+  assert.equal(alerts[2][0], 'Stop 1 idle agents?')
+  alerts[2][2].find((button) => button.style === 'destructive').onPress()
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(calls, [
     ['h1', 'agent.stop', 's-working'],
     ['h1', 'agent.stop', 's-idle'],
+    ['h1', 'agent.list', 't-idle'],
     ['h1', 'term.background.stop', 't-idle', 'c1'],
+    ['h1', 'agent.stop', 'session-of-t-idle'],
   ])
 })
 
-test('an opened thread lists what it runs, with its servers and daemons, and opens its thread after closing the sheet', () => {
+test('an opened thread lists what it runs, confirms before stopping a server or daemon, and opens its thread after closing the sheet', async () => {
   const calls = []
+  const alerts = []
   const server = (pid, port, daemon) => ({
     taskId: 't-idle',
     pid,
@@ -185,18 +204,64 @@ test('an opened thread lists what it runs, with its servers and daemons, and ope
     servers: { h1: [server(10, 5173), server(11, 4000, 'Gradle daemon'), server(11, 4001, 'Gradle daemon')] },
     open: true,
     calls,
+    alerts,
   })
   assert.ok(texts.includes('localhost:5173'))
   assert.ok(texts.includes('Gradle daemon'))
   assert.ok(texts.some((text) => text.includes('1 server · 1 build daemons')))
-  const labels = flat.filter((node) => node.type === 'IconButton').map((node) => node.props.label)
+  const stopButtons = flat.filter((node) => node.type === 'IconButton')
+  const labels = stopButtons.map((node) => node.props.label)
   assert.ok(labels.includes('Stop vite'))
   assert.ok(labels.includes('Stop localhost:5173'))
   assert.ok(labels.includes('Stop build daemons'))
+  stopButtons.find((node) => node.props.label === 'Stop localhost:5173').props.onPress()
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0][0], 'Stop localhost:5173?')
+  assert.equal(calls.length, 0)
+  alerts[0][2].find((button) => button.style === 'destructive').onPress()
+  stopButtons.find((node) => node.props.label === 'Stop build daemons').props.onPress()
+  assert.equal(alerts.length, 2)
+  assert.equal(alerts[1][0], 'Stop build daemons?')
+  alerts[1][2].find((button) => button.style === 'destructive').onPress()
   const open = flat.filter((node) => node.props?.accessibilityLabel === 'Open thread')
   assert.equal(open.length, 2)
   open[1].props.onPress()
-  assert.deepEqual(calls, [['close'], ['open', 'chat-idle']])
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, [
+    ['h1', 'servers.stop', 't-idle', 10, 5173],
+    ['h1', 'servers.stop', 't-idle', 11, 4001],
+    ['close'],
+    ['open', 'chat-idle'],
+  ])
+})
+
+test('Room for agents shows slots in use, who is waiting and why, and Start now runs threads.startNow', async () => {
+  const calls = []
+  const withRoom = {
+    ...snapshot,
+    room: {
+      used: 3.5,
+      limit: 4,
+      automatic: true,
+      agents: 2,
+      devices: 1,
+      heavyCommands: 1,
+      servers: 0,
+      waiting: [{ taskId: 't-wait', title: 'Write docs', position: 1, why: 'memory' }],
+    },
+  }
+  const { flat, texts } = draw({ computers: [host], chats, snapshots: { h1: withRoom }, calls })
+  assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Room for agents 3.5 of 4, 1 waiting')))
+  assert.ok(texts.includes('limit set by the host’s memory, cores and load'))
+  assert.ok(texts.includes('Write docs'))
+  assert.ok(texts.includes('The host is low on memory'))
+  const startNow = flat.find(
+    (node) => node.type === 'Pressable' && node.props?.accessibilityLabel === 'Start now, Write docs',
+  )
+  assert.ok(startNow)
+  startNow.props.onPress()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, [['h1', 'threads.startNow', 't-wait']])
 })
 
 test('several hosts switch with the segmented control, by short name and thread count', () => {
@@ -224,7 +289,12 @@ test('a thread without a title is named by what it runs, and an empty host says 
   assert.ok(leftover.texts.includes('vite'))
 })
 
-test('with no connected host the sheet says the host is offline instead of reading forever', () => {
+test('with no connected host the sheet says the host is offline, and a viewer-only host explains full access is needed', () => {
   assert.ok(draw({ computers: [{ ...host, status: 'offline' }] }).texts.includes('Host is offline'))
+  assert.ok(
+    draw({ computers: [{ ...host, access: 'viewer' }] }).texts.includes(
+      'This device is view-only. Host resources require full access.',
+    ),
+  )
   assert.ok(draw({ computers: [host] }).texts.includes('Reading resources…'))
 })

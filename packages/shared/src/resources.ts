@@ -112,6 +112,28 @@ export interface HostRoom extends RoomCounts {
   waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
 }
 
+/** Copy keys naming why a thread waits for room on a host, shared by desktop and phone. */
+export const ROOM_WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
+  agents: 'Every agent slot is in use',
+  memory: 'The host is low on memory',
+  processor: 'The processor is busy, so waiting threads start one at a time',
+  disk: 'The disk is nearly full',
+}
+
+/** Room figures scaled for a meter: agents and devices count one each, heavy commands and dev servers half. */
+export function roomBreakdown(
+  room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'devices' | 'heavyCommands' | 'servers'>,
+) {
+  return {
+    used: Math.round(room.used * 10) / 10,
+    total: Math.max(room.limit, room.used),
+    agents: room.agents,
+    devices: room.devices,
+    heavy: room.heavyCommands / 2,
+    servers: room.servers / 2,
+  }
+}
+
 /** CPU in use across all cores above this share, twice in a row, counts as a saturated processor. */
 export const CPU_SATURATED = 0.9
 /** Once saturated, the processor counts as free again only below this share, twice in a row, so use near the line does not flicker. */

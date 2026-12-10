@@ -41,7 +41,15 @@ function Track({ parts }: { parts: { share: number; color: string }[] }) {
  * The host's disk and what Ramu holds on it, as the desktop's Storage shows it: free space with a low-disk warning,
  * Ramu's use by kind, and Free up space, which removes only what is safe to remove: never work that is not pushed.
  */
-export function HostStorage({ hostId }: { hostId: string }) {
+export function HostStorage({
+  hostId,
+  canAct = true,
+  refreshKey = 0,
+}: {
+  hostId: string
+  canAct?: boolean
+  refreshKey?: number
+}) {
   const say = useSay()
   const store = useStore()
   const { c } = useTheme()
@@ -61,7 +69,7 @@ export function HostStorage({ hostId }: { hostId: string }) {
       live = false
       clearInterval(timer)
     }
-  }, [hostId, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
+  }, [hostId, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   const disk = data?.disk
   if (!data || !disk) return null
   const used = disk.totalBytes - disk.freeBytes
@@ -118,13 +126,13 @@ export function HostStorage({ hostId }: { hostId: string }) {
           </T>
         </View>
       ))}
-      {data.low || safeBytes > 0 ? (
+      {data.low || (canAct && safeBytes > 0) ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           {data.low ? <StatusGlyph status="needs-you" label={null} /> : null}
           <T size={font.caption} tone={data.low ? 'need' : 'text2'} style={{ flex: 1 }}>
             {data.low ? (data.critical ? say('Disk nearly full') : say('Low disk')) : ''}
           </T>
-          {safeBytes > 0 ? (
+          {canAct && safeBytes > 0 ? (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: freeing }}

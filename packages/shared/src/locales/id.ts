@@ -10692,4 +10692,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No pull requests match these filters': 'Tidak ada pull request yang cocok dengan filter ini',
   'Clear repository filter': 'Hapus filter repository',
   'Open pull request actions': 'Buka aksi pull request',
+  'Stop {0} idle agents?': 'Hentikan {0} agen menganggur?',
+  'Stop build daemons?': 'Hentikan daemon build?',
+  'This device is view-only. Host resources require full access.':
+    'Perangkat ini hanya dapat melihat. Sumber daya host memerlukan akses penuh.',
 }

@@ -15,6 +15,7 @@ export const MORE_PAGES = [
   { key: 'routines', label: 'Routines', pathname: '/more/routines' },
   { key: 'docs', label: 'Artifacts', pathname: '/more/docs' },
   { key: 'usage', label: 'Usage and limits', pathname: '/usage' },
+  { key: 'resources', label: 'Resources', pathname: '/resources' },
 ] as const
 
 /** More's last row, apart from its places. */
