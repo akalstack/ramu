@@ -111,3 +111,20 @@ it('merges through the service without following a deployment, and sends conflic
     'Clone this repository as a project',
   )
 })
+
+it('updates a branch from the list the view read moments ago, and reads it again only when that copy says it is not open', async () => {
+  const methods = setup()
+  list.mockResolvedValue({ availability: 'ready', viewer: 'me', pullRequests: [pr({ mergeable: 'conflicts' })] })
+  await expect(methods['forge.updateBranch']!.run('project:', 'outside:friend/site', URL_HERE)).rejects.toThrow(
+    'Clone this repository',
+  )
+  expect(list).toHaveBeenCalledTimes(1)
+  expect(list).toHaveBeenCalledWith(ROOT, 'outside:friend/site', { includeClosed: false, force: false, maxAge: 30_000 })
+  list.mockClear()
+  list.mockResolvedValueOnce({ availability: 'ready', viewer: 'me', pullRequests: [pr({ state: 'merged' })] })
+  list.mockResolvedValueOnce({ availability: 'ready', viewer: 'me', pullRequests: [pr({ mergeable: 'conflicts' })] })
+  await expect(methods['forge.updateBranch']!.run('project:', 'outside:friend/site', URL_HERE)).rejects.toThrow(
+    'Clone this repository',
+  )
+  expect(list.mock.calls.map((call) => (call[2] as { force: boolean }).force)).toEqual([false, true])
+})

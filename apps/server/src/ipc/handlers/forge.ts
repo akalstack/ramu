@@ -664,10 +664,15 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
-        const list = ctx.pullRequestIndex
-          ? await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed: false, force: true })
-          : await forge.listPullRequests(cwd, { includeClosed: false })
-        const pr = list.pullRequests.find((entry) => entry.url === url)
+        // The list the open view read moments ago says how the pull request stands; the whole list is read from the
+        // service again only when that copy is older, or no longer shows it open.
+        const read = async (force: boolean) =>
+          (ctx.pullRequestIndex
+            ? await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed: false, force, maxAge: 30_000 })
+            : await forge.listPullRequests(cwd, { includeClosed: false })
+          ).pullRequests.find((entry) => entry.url === url)
+        let pr = await read(false)
+        if (!pr || pr.state !== 'open') pr = await read(true)
         if (!pr || pr.state !== 'open') throw new Error('This pull request is not open.')
         const service = await forge.serviceOf(cwd)
         // The service merges the base in for us when it can; conflicts it cannot merge come back here.
