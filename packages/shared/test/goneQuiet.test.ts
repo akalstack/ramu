@@ -145,14 +145,13 @@ it('counts gone quiet items once, folds one about a listed thread into its row, 
   expect(model.quietOnRows.get('host:ask')?.id).toBe('thread:ask')
   expect(model.needsYou).toBe(2)
 
-  // Questions in the project marked not urgent: the row and its gone quiet reason both go.
+  // A rule for questions, learned before Later left them, no longer hides one: the agent is stopped on it.
   const target = chatTarget(asking, 'blocker')!
   expect(target).toEqual({ class: 'question', scope: { projectId: 'p' }, since: asking.lastActiveAt })
   const ruled = { ...snapshot, rules: [rule({ class: 'question', scope: { projectId: 'p' }, days: 5 })] }
   const quiet = buildNeedsYou({ chats: [asking], ...quietInput([{ computerId: 'host', snapshot: ruled }], now), now })
-  expect(quiet.waiting).toEqual([])
-  expect(quiet.quiet.map((entry) => entry.item.id)).toEqual(['mail:g:1'])
-  expect(quiet.needsYou).toBe(1)
+  expect(quiet.waiting.map((chat) => chat.taskId)).toEqual(['ask'])
+  expect(quiet.needsYou).toBe(2)
 
   // The mail put in Later until it changes: gone until its wait starts over.
   const later = {
@@ -178,4 +177,14 @@ it('leaves out an unreachable host’s gone quiet items', () => {
   })
   expect(model.quiet).toEqual([])
   expect(model.needsYou).toBe(0)
+})
+
+it('never hides an approval, question or sign-in, even with a rule learned for it earlier', () => {
+  const rules = [rule({ class: 'approval', scope: {} }), rule({ id: 'r2', class: 'thread', scope: {} })]
+  const asks = [
+    { class: 'thread' as const, scope: {}, since: now - DAY },
+    { class: 'approval' as const, scope: {}, since: now - DAY },
+  ]
+  expect(hiddenByRule(rules, asks, now)).toBe(false)
+  expect(hiddenByRule(rules, [asks[0]!], now)).toBe(true)
 })

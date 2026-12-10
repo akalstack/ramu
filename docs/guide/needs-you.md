@@ -123,7 +123,7 @@ A live address that stops answering opens a **Down:** thread, notifies you and s
 - Mail you sent with no reply for that long, when a Gmail or Outlook connector is signed in. Only headers are read.
 - A thread that has waited on you for more than a day.
 
-**Later** puts an item away until tomorrow (09:00), until it changes, or until a day you pick. It leaves **Waiting** and the badge on every device and comes back by itself.
+**Later** puts an item away until tomorrow (09:00), until it changes, or until a day you pick. An approval, a question or a sign-in has no **Later**: the agent is stopped until you answer, so you allow, deny, answer or stop the thread instead. It leaves **Waiting** and the badge on every device and comes back by itself.
 
 Putting the same kind of item in **Later** twice within a month teaches Ramu a rule, such as "Pull requests in acme/app waiting on review wait 7 days before they show". A toast offers **Undo**. Each rule is also saved as a memory note, so agents know it. **Learned** lists every rule with **Undo**. Each host keeps its own **Later** list and rules.
 

@@ -4,6 +4,7 @@ import {
   blockerTallyLine,
   briefRowLook,
   briefRows,
+  canPutAway,
   buildNeedsYou,
   finishedSince,
   needsYouBlocker,
@@ -533,4 +534,15 @@ it('counts a waiting thread once when its pull request has also gone quiet, fold
   expect(model.quietOnRows.get('mac:billing')?.id).toBe('pr:https://x/pull/9')
   // The same address on another host is another pull request.
   expect(buildNeedsYou({ chats: [waiting], quiet: [{ ...prQuiet, computerId: 'server' }], now }).needsYou).toBe(2)
+})
+
+it('offers Later for everything except what an agent is stopped on until the person answers', () => {
+  const row = (kind: 'approval' | 'question' | 'connector' | 'goal-blocked' | 'turn-limit') =>
+    ({ kind: 'blocker', chat: chat('host'), blocker: { kind } }) as const
+  expect(canPutAway(row('approval'))).toBe(false)
+  expect(canPutAway(row('question'))).toBe(false)
+  expect(canPutAway(row('connector'))).toBe(false)
+  expect(canPutAway(row('goal-blocked'))).toBe(true)
+  expect(canPutAway(row('turn-limit'))).toBe(true)
+  expect(canPutAway({ kind: 'failure', chat: chat('host') })).toBe(true)
 })

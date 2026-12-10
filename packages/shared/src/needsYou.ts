@@ -45,6 +45,16 @@ export const chatFingerprint = (chat: Pick<NeedsYouChat, 'lastActiveAt'>) => Str
 /** `owner/name` of a pull request's repository, from its address. */
 export const repoOfUrl = (url: string) => /^[^/]+:\/\/[^/]+\/([^/]+\/[^/]+)/.exec(url)?.[1]
 
+/**
+ * Whether the thread stands still until the person answers: an approval, a question or a sign-in. Such a thing is
+ * answered, denied or the thread stopped; putting it in Later would only leave the agent stuck out of sight.
+ */
+export const waitsOnAnswer = (kind: NeedsYouBlockerKind | null | undefined) =>
+  kind === 'approval' || kind === 'question' || kind === 'connector'
+
+/** Whether a row can go in Later: everything except what an agent is stopped on until the person answers. */
+export const canPutAway = (row: BriefRow) => !(row.kind === 'blocker' && waitsOnAnswer(row.blocker.kind))
+
 /** The rule class of what a waiting thread asks. */
 export const blockerClass = (kind: NeedsYouBlockerKind): NotUrgentClass =>
   kind === 'approval' || kind === 'question' || kind === 'connector' ? kind : 'goal'

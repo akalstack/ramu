@@ -135,8 +135,12 @@ export const ruleFor = (rules: readonly NotUrgentRule[], target: Pick<NotUrgentT
  */
 export const notUrgentDays = (since: number, now: number) => Math.floor(Math.max(0, now - since) / DAY) + 3
 
+/** What an agent stops on until the person answers; no rule hides it, even one learned before Later left it. */
+const ANSWER_CLASSES: readonly NotUrgentClass[] = ['approval', 'question', 'connector']
+
 /** Whether a rule hides this target now. A target whose wait outlasts the rule is shown again. */
 export function hiddenByRule(rules: readonly NotUrgentRule[], targets: NotUrgentTarget[], now: number): boolean {
+  if (targets.some((target) => ANSWER_CLASSES.includes(target.class))) return false
   return targets.some((target) =>
     rules.some(
       (rule) => rule.class === target.class && covers(rule.scope, target.scope) && now - target.since < rule.days * DAY,

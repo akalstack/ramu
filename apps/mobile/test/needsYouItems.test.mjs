@@ -166,3 +166,26 @@ test('An approval sheet shows the exact command in full, the host and folder it 
   // An older host does not send the folder; the sheet still says which host.
   assert.equal(approvalSheetText({ view: approvalView(event), command: event.detail }, 'MacBook').where, 'MacBook')
 })
+
+test('What an agent is stopped on until the person answers has no Later; a failure and a gone quiet mail do', () => {
+  const asking = chat({ status: 'needs-input', inputSummary: { count: 1, approvals: 1, requests: [] } })
+  const model = buildNeedsYou({
+    now: NOW,
+    chats: [asking, chat({ status: 'failed' })],
+    quiet: [
+      { computerId: 'mac', item: quietItem() },
+      { computerId: 'mac', item: quietItem({ kind: 'thread', blocker: 'approval' }) },
+    ],
+  })
+  const items = triageItems({ model, notices: {}, host: null, held: [], stranded: [] })
+  const laterOf = (match) => items.filter(match).map((item) => item.later !== null)
+  assert.deepEqual(
+    laterOf((item) => item.kind === 'row' && item.row.chat?.taskId === asking.taskId),
+    [false],
+  )
+  assert.deepEqual(
+    laterOf((item) => item.kind === 'row' && item.row.kind === 'failure'),
+    [true],
+  )
+  assert.deepEqual(laterOf((item) => item.kind === 'quiet').sort(), [false, true])
+})

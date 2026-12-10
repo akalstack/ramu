@@ -1,5 +1,13 @@
 import type { ReactNode } from 'react'
-import { briefRowHost, briefRowLater, briefRowLook, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import {
+  briefRowHost,
+  briefRowLater,
+  briefRowLook,
+  canPutAway,
+  isHostRow,
+  waitsOnAnswer,
+  type BriefRow,
+} from '@ramu/shared/needsYou'
 import { openResources } from '../chat/ResourcesStatus'
 import { laterKey, type LaterRequest } from '@ramu/shared/needsYouLater'
 import {
@@ -124,7 +132,7 @@ export function useTriageItems() {
       where: isHostRow(row) ? hostName(host) : brief.where(host, row.chat.taskId),
       online: online(host),
       later:
-        group === 'offline'
+        group === 'offline' || !canPutAway(row)
           ? null
           : {
               ...later,
@@ -249,12 +257,14 @@ export function useTriageItems() {
       at: item.since,
       where: brief.quietWhere(host, item),
       online: online(host),
-      later: {
-        key: laterKey.quiet(item.id),
-        fingerprint: quietFingerprint(item),
-        title: item.title,
-        target: { ...quietTargets(item)[0]!, ...(item.repo ? { label: item.repo } : {}) },
-      },
+      later: waitsOnAnswer(item.blocker)
+        ? null
+        : {
+            key: laterKey.quiet(item.id),
+            fingerprint: quietFingerprint(item),
+            title: item.title,
+            target: { ...quietTargets(item)[0]!, ...(item.repo ? { label: item.repo } : {}) },
+          },
       open: () => openQuiet(host, item),
       detail: <QuietDetail host={host} item={item} />,
     }

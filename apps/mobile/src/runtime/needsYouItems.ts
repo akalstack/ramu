@@ -16,6 +16,8 @@ import {
   briefRowHost,
   buildNeedsYou,
   briefRowLater,
+  canPutAway,
+  waitsOnAnswer,
   briefRows,
   isHostRow,
   type BriefRow,
@@ -112,7 +114,8 @@ export type TriageItem = (
   host: string
   /** When it started waiting, or 0 when unknown. */
   at: number
-  later: LaterHandle
+  /** Null for what an agent is stopped on until the person answers, which is answered rather than put away. */
+  later: LaterHandle | null
 }
 
 const NOTICE_PLACES: Partial<Record<NeedsYouNotice['kind'], NeedsYouPlace>> = {
@@ -149,7 +152,7 @@ export function triageItems(input: {
       place: placeOfRow(row),
       host,
       at: isHostRow(row) ? 0 : row.chat.lastActiveAt,
-      later: { host, ...handle },
+      later: canPutAway(row) ? { host, ...handle } : null,
     })
   }
   for (const { host, held } of input.held) {
@@ -209,12 +212,14 @@ export function triageItems(input: {
       place: 'quiet',
       host,
       at: item.since,
-      later: {
-        host,
-        key: laterKey.quiet(item.id),
-        fingerprint: quietFingerprint(item),
-        target: { ...target, ...(item.repo ? { label: item.repo } : {}) },
-      },
+      later: waitsOnAnswer(item.blocker)
+        ? null
+        : {
+            host,
+            key: laterKey.quiet(item.id),
+            fingerprint: quietFingerprint(item),
+            target: { ...target, ...(item.repo ? { label: item.repo } : {}) },
+          },
     })
   }
   const rank = (item: TriageItem) => NEEDS_YOU_ORDER.indexOf(item.place)

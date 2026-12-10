@@ -488,7 +488,7 @@ function ItemSheet({
         </T>
       ) : null}
       {body}
-      <LaterChoices handle={item.later} title={title} acted={close} />
+      {item.later ? <LaterChoices handle={item.later} title={title} acted={close} /> : null}
     </View>
   )
 }
