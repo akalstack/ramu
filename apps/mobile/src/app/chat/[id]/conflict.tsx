@@ -10,7 +10,7 @@ import { canWriteHost } from '../../../runtime/viewerAccess'
 import { CHOICES, CHOICE_LABEL, startConflictThread } from '../../../runtime/conflicts'
 import { useOpenFile } from '../../../runtime/openFile'
 import { useSay } from '../../../i18n'
-import { Header, Screen, PageScrollView } from '../../../components/Screen'
+import { Header, Screen, PageScrollView, Revealed } from '../../../components/Screen'
 import { Button, Card, Divider, T } from '../../../components/ui'
 
 const FILE_LABEL: Record<ConflictChoice, string> = {
@@ -287,9 +287,11 @@ export default function ConflictScreen() {
               ) : null}
             </View>
             {error ? (
-              <T size={font.control} tone="bad" accessibilityLiveRegion="polite">
-                {error}
-              </T>
+              <Revealed when={error}>
+                <T size={font.control} tone="bad" accessibilityLiveRegion="polite">
+                  {error}
+                </T>
+              </Revealed>
             ) : null}
           </View>
         ) : null}

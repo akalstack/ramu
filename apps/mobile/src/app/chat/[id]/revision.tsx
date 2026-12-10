@@ -15,7 +15,7 @@ import {
   revisionParams,
   stashTitle,
 } from '../../../runtime/gitRevision'
-import { Header, HeaderButton, Screen, PageScrollView as ScrollView } from '../../../components/Screen'
+import { Header, HeaderButton, Screen, PageScrollView as ScrollView, Revealed } from '../../../components/Screen'
 import { Button, Card, Divider, IconButton, Pill, SectionLabel, T, tap } from '../../../components/ui'
 import { FileJumpSheet } from '../../../components/LargeDiff'
 import { PageLoader } from '../../../components/PageLoader'
@@ -161,9 +161,11 @@ export default function Revision() {
           </View>
         ) : null}
         {actionError ? (
-          <T tone="bad" accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.xs }}>
-            {actionError}
-          </T>
+          <Revealed when={actionError}>
+            <T tone="bad" accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.xs }}>
+              {actionError}
+            </T>
+          </Revealed>
         ) : null}
         <View>
           <SectionLabel

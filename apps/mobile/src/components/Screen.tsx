@@ -1,16 +1,20 @@
 import { pastScrollEdge } from '../runtime/scrollSurface'
+import { revealOffset } from '../runtime/revealOffset'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
 import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
 import {
   Children,
+  createContext,
   Fragment,
   isValidElement,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   type ComponentProps,
+  type ComponentRef,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -28,6 +32,7 @@ import {
   View,
   type StyleProp,
   type ViewStyle,
+  type ViewProps,
   type LayoutChangeEvent,
   useWindowDimensions,
 } from 'react-native'
@@ -121,6 +126,9 @@ function useKeyboardRest() {
   }, [])
   return RESTS[rest]
 }
+/** Brings a message at window position `top` (and `height`) into view on the page that holds it. */
+const RevealContext = createContext<((top: number, height: number) => void) | null>(null)
+
 export function PageScrollView({
   ref,
   horizontal,
@@ -129,6 +137,39 @@ export function PageScrollView({
 }: ComponentProps<typeof ScrollView> & Readable & { ref?: Ref<import('react-native').ScrollViewInstance> }) {
   const readable = useReadableProps(props, !horizontal && !fullWidth)
   const keyboardInset = useKeyboardRest()
+  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const own = useRef<ScrollViewInstance | null>(null)
+  const offset = useRef(0)
+  const setRef = useCallback(
+    (instance: ScrollViewInstance | null) => {
+      own.current = instance
+      if (typeof ref === 'function') ref(instance)
+      else if (ref) ref.current = instance
+    },
+    [ref],
+  )
+  // Clear of the header above and of a floating action bar below.
+  const reveal = useCallback(
+    (top: number, size: number) => {
+      const to = revealOffset(
+        { top, height: size },
+        { top: insets.top + 96, bottom: height - insets.bottom - 120 },
+        offset.current,
+      )
+      if (to !== null) own.current?.scrollTo({ y: to, animated: true })
+    },
+    [height, insets.bottom, insets.top],
+  )
+  const { onScroll } = props
+  // A page scrolls when it is laid out and scrolled to a message; between scrolls the position is all that is kept.
+  const tracked = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offset.current = event.nativeEvent.contentOffset.y
+      onScroll?.(event)
+    },
+    [onScroll],
+  )
   // A field inside a page scrolls above the keyboard on iOS (Android resizes the window). Screens that pad their own
   // bottom composer for the keyboard pass `automaticallyAdjustKeyboardInsets={false}`.
   const view = (
@@ -138,13 +179,52 @@ export function PageScrollView({
       contentInset={horizontal ? undefined : keyboardInset}
       // Lets a page go back to its top above 0, where it rests under a transparent bar (see `useScrolledUnderBar`).
       scrollToOverflowEnabled={!horizontal}
+      scrollEventThrottle={100}
       {...props}
       {...readable}
-      ref={ref}
+      onScroll={horizontal ? onScroll : tracked}
+      ref={setRef}
       horizontal={horizontal}
     />
   )
-  return horizontal ? view : <PrimaryScroll>{view}</PrimaryScroll>
+  return horizontal ? (
+    view
+  ) : (
+    <RevealContext.Provider value={reveal}>
+      <PrimaryScroll>{view}</PrimaryScroll>
+    </RevealContext.Provider>
+  )
+}
+
+/**
+ * A message that answers what the person just did, such as an error after a tap. When `when` names a new message and
+ * the page is scrolled away from it, the page scrolls to it, so what happened is never off screen.
+ */
+export function Revealed({ when, onLayout, ...props }: ViewProps & { when: string | null }) {
+  const reveal = useContext(RevealContext)
+  const view = useRef<ComponentRef<typeof View>>(null)
+  const laidOut = useRef(false)
+  const measure = useCallback(
+    () => view.current?.measureInWindow((_x, top, _width, size) => reveal?.(top, size)),
+    [reveal],
+  )
+  useEffect(() => {
+    if (!when || !laidOut.current) return
+    const frame = requestAnimationFrame(measure)
+    return () => cancelAnimationFrame(frame)
+  }, [when, measure])
+  return (
+    <View
+      {...props}
+      ref={view}
+      onLayout={(event) => {
+        onLayout?.(event)
+        if (laidOut.current) return
+        laidOut.current = true
+        if (when) measure()
+      }}
+    />
+  )
 }
 
 /**

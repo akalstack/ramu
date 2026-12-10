@@ -76,6 +76,7 @@ import {
   HeaderMenu,
   Screen,
   PageScrollView as ScrollView,
+  Revealed,
   type HeaderMenuAction,
 } from '../../../components/Screen'
 import {
@@ -991,12 +992,15 @@ export default function PullRequestScreen() {
                 </PullRequestNote>
               ) : null}
               {notice ? (
-                <T size={font.control} tone="text2" accessibilityLiveRegion="polite">
-                  {notice}
-                </T>
+                <Revealed when={notice}>
+                  <T size={font.control} tone="text2" accessibilityLiveRegion="polite">
+                    {notice}
+                  </T>
+                </Revealed>
               ) : null}
               {error ? (
-                <View
+                <Revealed
+                  when={error}
                   accessibilityLiveRegion="polite"
                   style={{
                     flexDirection: 'row',
@@ -1010,7 +1014,7 @@ export default function PullRequestScreen() {
                   <T size={font.control} tone="bad" style={{ flex: 1 }}>
                     {error}
                   </T>
-                </View>
+                </Revealed>
               ) : null}
 
               <Segmented

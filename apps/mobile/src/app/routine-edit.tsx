@@ -28,7 +28,7 @@ import {
   validateInput,
 } from '../runtime/routineModel'
 import { useSay, useT } from '../i18n'
-import { GlassButton, Header, PageScrollView, Screen } from '../components/Screen'
+import { GlassButton, Header, PageScrollView, Revealed, Screen } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
@@ -596,9 +596,11 @@ export default function RoutineEdit() {
           </Field>
         ) : null}
         {error ? (
-          <T tone="bad" size={font.control}>
-            {error}
-          </T>
+          <Revealed when={error}>
+            <T tone="bad" size={font.control}>
+              {error}
+            </T>
+          </Revealed>
         ) : null}
         {!online ? (
           <T tone="need" size={font.control}>
