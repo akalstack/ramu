@@ -403,6 +403,12 @@ kbd,
     opacity: 1;
   }
 }
+/* The label under that copy fades out as the copy fades in, so only one full copy shows and the text never thickens. */
+@keyframes working-fade {
+  50% {
+    opacity: 0;
+  }
+}
 @keyframes shimmer {
   from {
     background-position: 100% 0;

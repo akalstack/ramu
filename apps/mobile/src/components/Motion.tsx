@@ -96,12 +96,16 @@ export function Shimmer({
   glow.useRunning(!reduced && !covered)
   // The clock keeps going for the screen on top, so a covered label does not follow it at all.
   const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : glow.value.value }))
+  // The muted text fades out as the copy fades in: both at full opacity, their edges add up and the label looks bold.
+  const base = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - glow.value.value }))
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
-      <T size={size} tone="text2" numberOfLines={1} style={textStyle}>
-        {children}
-      </T>
+      <Reanimated.View style={reduced ? null : base}>
+        <T size={size} tone="text2" numberOfLines={1} style={textStyle}>
+          {children}
+        </T>
+      </Reanimated.View>
       {reduced ? null : (
         <Reanimated.View
           pointerEvents="none"
