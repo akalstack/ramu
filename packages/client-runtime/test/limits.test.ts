@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { WorkLimiter } from '../src/limits'
+import { remoteRequests, WorkLimiter } from '../src/limits'
 
 it('bounds global work and work per host, without blocking other hosts behind a busy host', () => {
   const limiter = new WorkLimiter(3, 1)
@@ -40,4 +40,14 @@ it('cancels queued work and aborts queued request permits', async () => {
   await expect(waiting).rejects.toThrow('cancelled')
   release()
   expect(calls).toBe(0)
+})
+
+it('a host’s slow calls leave room for its small reads', async () => {
+  const held = await Promise.all(Array.from({ length: 4 }, () => remoteRequests.acquire('https://host.test')))
+  const quick = await Promise.race([
+    remoteRequests.acquire('https://host.test').then((release) => (release(), 'started')),
+    new Promise((resolve) => setTimeout(() => resolve('waiting'), 20)),
+  ])
+  for (const release of held) release()
+  expect(quick).toBe('started')
 })

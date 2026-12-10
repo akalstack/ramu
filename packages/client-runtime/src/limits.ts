@@ -77,4 +77,9 @@ export class WorkLimiter {
     }
   }
 }
-export const remoteRequests = new WorkLimiter(16, 4)
+/**
+ * Calls to other hosts. Each host is one socket that carries many calls at once, so the per-host bound only keeps one
+ * host from taking every slot: four let a couple of slow service reads (a pull request list, a forced refresh) hold up
+ * every small read behind them.
+ */
+export const remoteRequests = new WorkLimiter(32, 12)
