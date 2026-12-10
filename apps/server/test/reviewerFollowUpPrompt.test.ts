@@ -27,8 +27,16 @@ it('says nothing when there is no thread to follow up', () => {
   expect(reviewerFollowUpPrompt(pr, [])).toBeNull()
 })
 
-it('a fresh review reads the threads already posted and never raises the same point twice', () => {
+it('a review settles the threads already posted in place and never raises the same point twice', () => {
   const prompt = reviewRequestPrompt({ number: 9, url: pr.url, title: 'Fix', author: 'ana', body: '' })
-  expect(prompt).toContain('never raise a point that you or someone else already raised there')
-  expect(prompt).toContain('follow up in that thread with review_reply')
+  expect(prompt).toContain('settle each one you or the person started with review_reply')
+  expect(prompt).toContain('resolved when the code now handles it')
+  expect(prompt).toContain('Never raise a point already raised in a thread as a new comment')
+  expect(prompt).toContain('approve once every thread you started is settled')
+})
+
+it('a review reads the issue it is for and the other side of an interface it changes', () => {
+  const prompt = reviewRequestPrompt({ number: 9, url: pr.url, title: 'Fix', author: 'ana', body: '' })
+  expect(prompt).toContain('parent story or epic')
+  expect(prompt).toContain('read the other side too when its project is on this host')
 })

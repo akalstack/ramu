@@ -1,4 +1,5 @@
 import { Spinner } from '../../../components/Spinner'
+import { draftsReady } from '@ramu/shared/pullRequestRoles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { ThreadReply } from '../../../components/ThreadReply'
@@ -479,11 +480,7 @@ export default function PullRequestScreen() {
   // A list without a service is GitHub's.
   const service = list?.service ?? 'github'
   const thread = linked.at(-1)
-  const draftsReady =
-    batch?.kind === 'review'
-      ? !!batch.body || !!batch.comments.length
-      : !!batch?.drafts.some((draft) => draft.outcome !== 'skipped' && !draft.postedId)
-  const stage = pr ? pullRequestStage(pr, { draftsReady }) : null
+  const stage = pr ? pullRequestStage(pr, { draftsReady: draftsReady(batch) }) : null
   const open = pr?.state === 'open'
   const mine = pr?.group === 'mine'
   const openThreads = (threads ?? []).filter((entry) => !entry.resolved)
@@ -1177,7 +1174,7 @@ export default function PullRequestScreen() {
                   />
                   {batch ? (
                     <ReviewDrafts
-                      key={`${batch.id}:${batch.kind === 'review' ? `${batch.body.length}:${batch.comments.length}` : batch.drafts.map((draft) => `${draft.threadId}${draft.reply.length}${draft.postedId ?? ''}`).join()}`}
+                      key={`${batch.id}:${batch.kind === 'review' ? `${batch.body.length}:${batch.comments.length}:${(batch.replies ?? []).map((draft) => `${draft.threadId}${draft.outcome}${draft.reply.length}${draft.error ?? ''}`).join()}` : batch.drafts.map((draft) => `${draft.threadId}${draft.reply.length}${draft.postedId ?? ''}`).join()}`}
                       computerId={computerId}
                       batch={batch}
                       service={service}

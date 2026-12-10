@@ -4739,6 +4739,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Refresh pull requests': 'Muat ulang pull request',
   'Replies ready · open pull request': 'Balasan siap · buka pull request',
   'Resolve fixed threads': 'Selesaikan thread yang sudah diperbaiki',
+  'Answers in earlier threads': 'Jawaban di thread sebelumnya',
+  'Optional: resolves the thread without a reply': 'Opsional: menyelesaikan thread tanpa balasan',
   'Resolve settled threads': 'Selesaikan thread yang sudah beres',
   'Answers to the author': 'Jawaban untuk author',
   'Ramu for you': 'Ramu untuk kamu',

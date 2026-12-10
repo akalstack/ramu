@@ -6,8 +6,11 @@ import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
 import type {
   ForgeService,
   PullRequestDraftBatch,
+  PullRequestRole,
+  PullRequestThread,
   ReviewDraftBatch,
   ReviewReplyBatch,
+  ReviewReplyDraft,
   ReviewReplyOutcome,
   ReviewVerdict,
 } from '@ramu/shared/types'
@@ -16,14 +19,23 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Card, Divider, IconButton, Segmented, T, TextField, Toggle } from './ui'
 import { showError } from '../runtime/toast'
-import { replyDraftChange, reviewDraftChange } from '../runtime/reviewDraftEdits'
+import { answerSends, replyDraftChange, reviewDraftChange } from '../runtime/reviewDraftEdits'
 
-const OUTCOMES: { key: ReviewReplyOutcome; label: string }[] = [
-  { key: 'fixed', label: 'Fixed' },
-  { key: 'no-change', label: 'No change' },
-  { key: 'question', label: 'Question' },
-  { key: 'skipped', label: 'Skip' },
-]
+/** The author answers reviewers; the reviewer settles or follows up on the author's answers. */
+const OUTCOMES: Record<PullRequestRole, { key: ReviewReplyOutcome; label: string }[]> = {
+  author: [
+    { key: 'fixed', label: 'Fixed' },
+    { key: 'no-change', label: 'No change' },
+    { key: 'question', label: 'Question' },
+    { key: 'skipped', label: 'Skip' },
+  ],
+  reviewer: [
+    { key: 'resolved', label: 'Resolved' },
+    { key: 'follow-up', label: 'Follow up' },
+    { key: 'question', label: 'Question' },
+    { key: 'skipped', label: 'Skip' },
+  ],
+}
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -81,10 +93,11 @@ function Replies({
 }) {
   const say = useSay()
   const store = useStore()
-  const { c } = useTheme()
+  const reviewer = batch.role === 'reviewer'
   const [edits, setEdits] = useState<Record<string, { outcome: ReviewReplyOutcome; reply: string }>>({})
-  const [push, setPush] = useState(true)
-  const [resolveFixed, setResolveFixed] = useState(false)
+  // A reviewer never pushes to someone else's branch, and settling a thread is the point of their round.
+  const [push, setPush] = useState(!reviewer)
+  const [resolveFixed, setResolveFixed] = useState(reviewer)
   const [requestReview, setRequestReview] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -94,10 +107,7 @@ function Replies({
     const draft = batch.drafts.find((entry) => entry.threadId === threadId)!
     return edits[threadId] ?? { outcome: draft.outcome, reply: draft.reply }
   }
-  const sending = drafts.filter((draft) => {
-    const current = value(draft.threadId)
-    return current.outcome !== 'skipped' && current.reply.trim()
-  })
+  const sending = drafts.filter((draft) => answerSends(value(draft.threadId)))
   const waiting = batch.threads.filter((thread) => !batch.drafts.some((draft) => draft.threadId === thread.id)).length
   /** Keeps an edit on the host, where the agent reads it; the edit stays here whatever the host answers. */
   const persist = (threadId: string, edit: { outcome: ReviewReplyOutcome; reply: string }) => {
@@ -149,72 +159,44 @@ function Replies({
           </T>
         )}
       </View>
-      {drafts.map((draft) => {
-        const thread = batch.threads.find((entry) => entry.id === draft.threadId)
-        const current = value(draft.threadId)
-        const last = thread?.comments.at(-1)
-        return (
-          <View key={draft.threadId} style={{ gap: space.s }}>
-            <Divider />
-            <T size={font.caption} tone="text2" mono numberOfLines={1}>
-              {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : say('Conversation')}
-            </T>
-            {last ? (
-              <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.s }}>
-                <T size={font.caption} tone="text2" numberOfLines={6}>
-                  <T size={font.caption} tone="text2">{`${last.author ?? say('Reviewer')}: `}</T>
-                  {last.body.slice(0, 600)}
-                </T>
-              </View>
-            ) : null}
-            <Segmented
-              small
-              value={current.outcome}
-              onChange={(outcome) => {
-                if (readOnly) return
-                setEdits({ ...edits, [draft.threadId]: { ...current, outcome } })
-                persist(draft.threadId, { ...current, outcome })
-              }}
-              options={OUTCOMES.map((option) => ({ key: option.key, label: say(option.label) }))}
-            />
-            <TextField
-              value={current.reply}
-              onChangeText={(reply) => setEdits({ ...edits, [draft.threadId]: { ...current, reply } })}
-              onBlur={() => persist(draft.threadId, current)}
-              multiline
-              maxLength={8_000}
-              editable={!readOnly}
-              disabled={current.outcome === 'skipped'}
-              accessibilityLabel={say('Reply')}
-            />
-            {draft.outcome === 'fixed' && draft.commit ? (
-              <T size={font.caption} tone="text2">
-                {say('Fixed in {0}', { 0: draft.commit.slice(0, 7) })}
-              </T>
-            ) : null}
-            {draft.error ? (
-              <T size={font.caption} tone="bad">
-                {draft.error}
-              </T>
-            ) : null}
-          </View>
-        )
-      })}
+      {drafts.map((draft) => (
+        <ReplyItem
+          key={draft.threadId}
+          draft={draft}
+          thread={batch.threads.find((entry) => entry.id === draft.threadId)}
+          role={batch.role ?? 'author'}
+          value={value(draft.threadId)}
+          readOnly={readOnly}
+          onChange={(next, keep) => {
+            setEdits({ ...edits, [draft.threadId]: next })
+            if (keep) persist(draft.threadId, next)
+          }}
+          onBlur={() => persist(draft.threadId, value(draft.threadId))}
+        />
+      ))}
       {readOnly ? null : (
         <>
           <Divider />
           <View>
-            <ToggleRow label={say('Push first')} value={push} onChange={setPush} />
+            {reviewer ? null : (
+              <>
+                <ToggleRow label={say('Push first')} value={push} onChange={setPush} />
+                <ToggleRow
+                  label={
+                    batch.reviewers.length
+                      ? say('Ask {0} to review again', { 0: batch.reviewers.join(', ') })
+                      : say('Ask reviewers to review again')
+                  }
+                  value={requestReview}
+                  onChange={setRequestReview}
+                />
+              </>
+            )}
             <ToggleRow
-              label={
-                batch.reviewers.length
-                  ? say('Ask {0} to review again', { 0: batch.reviewers.join(', ') })
-                  : say('Ask reviewers to review again')
-              }
-              value={requestReview}
-              onChange={setRequestReview}
+              label={reviewer ? say('Resolve settled threads') : say('Resolve fixed threads')}
+              value={resolveFixed}
+              onChange={setResolveFixed}
             />
-            <ToggleRow label={say('Resolve fixed threads')} value={resolveFixed} onChange={setResolveFixed} />
           </View>
         </>
       )}
@@ -252,6 +234,78 @@ function Replies({
   )
 }
 
+/** One drafted answer to a review thread: the comment it answers, its outcome and its words. */
+function ReplyItem({
+  draft,
+  thread,
+  role,
+  value,
+  readOnly,
+  onChange,
+  onBlur,
+}: {
+  draft: ReviewReplyDraft
+  thread: PullRequestThread | undefined
+  role: PullRequestRole
+  value: { outcome: ReviewReplyOutcome; reply: string }
+  readOnly: boolean
+  /** `keep` saves it on the host at once, as choosing an outcome does; typing saves on leaving the field. */
+  onChange: (next: { outcome: ReviewReplyOutcome; reply: string }, keep: boolean) => void
+  onBlur: () => void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const last = thread?.comments.at(-1)
+  return (
+    <View style={{ gap: space.s }}>
+      <Divider />
+      <T size={font.caption} tone="text2" mono numberOfLines={1}>
+        {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : say('Conversation')}
+      </T>
+      {last ? (
+        <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.s }}>
+          <T size={font.caption} tone="text2" numberOfLines={6}>
+            <T
+              size={font.caption}
+              tone="text2"
+            >{`${last.author ?? (role === 'reviewer' ? say('Author') : say('Reviewer'))}: `}</T>
+            {last.body.slice(0, 600)}
+          </T>
+        </View>
+      ) : null}
+      <Segmented
+        small
+        value={value.outcome}
+        onChange={(outcome) => {
+          if (!readOnly) onChange({ ...value, outcome }, true)
+        }}
+        options={OUTCOMES[role].map((option) => ({ key: option.key, label: say(option.label) }))}
+      />
+      <TextField
+        value={value.reply}
+        onChangeText={(reply) => onChange({ ...value, reply }, false)}
+        onBlur={onBlur}
+        multiline
+        maxLength={8_000}
+        editable={!readOnly}
+        disabled={value.outcome === 'skipped'}
+        placeholder={value.outcome === 'resolved' ? say('Optional: resolves the thread without a reply') : undefined}
+        accessibilityLabel={say('Reply')}
+      />
+      {draft.outcome === 'fixed' && draft.commit ? (
+        <T size={font.caption} tone="text2">
+          {say('Fixed in {0}', { 0: draft.commit.slice(0, 7) })}
+        </T>
+      ) : null}
+      {draft.error ? (
+        <T size={font.caption} tone="bad">
+          {draft.error}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
 function Review({
   computerId,
   batch,
@@ -271,18 +325,35 @@ function Review({
   const [verdict, setVerdict] = useState<ReviewVerdict>(batch.verdict)
   const [body, setBody] = useState(batch.body)
   const [comments, setComments] = useState(batch.comments)
+  // Answers to threads already on the pull request, posted in those threads with the review.
+  const [answers, setAnswers] = useState(() =>
+    (batch.replies ?? [])
+      .filter((draft) => draft.postedId == null)
+      .map(({ threadId, outcome, reply }) => ({ threadId, outcome, reply })),
+  )
+  const [resolve, setResolve] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const empty = !batch.body && !batch.comments.length
+  const empty = !batch.body && !batch.comments.length && !answers.length
   /** Keeps the review as the person left it on the host, where the agent reads it. */
-  const save = (change: { verdict?: ReviewVerdict; body?: string; comments?: typeof comments }) => {
+  const save = (change: {
+    verdict?: ReviewVerdict
+    body?: string
+    comments?: typeof comments
+    answers?: typeof answers
+  }) => {
     if (readOnly) return
     void store
       .invoke(
         computerId,
         'forge.editDrafts',
         batch.id,
-        reviewDraftChange(change.verdict ?? verdict, change.body ?? body, change.comments ?? comments),
+        reviewDraftChange(
+          change.verdict ?? verdict,
+          change.body ?? body,
+          change.comments ?? comments,
+          change.answers ?? answers,
+        ),
       )
       .catch((e: unknown) => showError(message(e)))
   }
@@ -295,6 +366,8 @@ function Review({
         verdict,
         body,
         comments: comments.map(({ path, line, body: text }) => ({ path, line, body: text })),
+        replies: answers,
+        resolve,
       })
       onDone()
     } catch (e) {
@@ -381,6 +454,39 @@ function Review({
               />
             </View>
           ))}
+          {answers.length ? (
+            <>
+              <Divider />
+              <T size={font.caption} weight="600">
+                {say('Answers in earlier threads')}
+              </T>
+              {answers.map((answer) => {
+                const draft = batch.replies?.find((entry) => entry.threadId === answer.threadId)
+                if (!draft) return null
+                return (
+                  <ReplyItem
+                    key={answer.threadId}
+                    draft={draft}
+                    thread={batch.threads?.find((entry) => entry.id === answer.threadId)}
+                    role="reviewer"
+                    value={answer}
+                    readOnly={readOnly}
+                    onChange={(next, keep) => {
+                      const updated = answers.map((entry) =>
+                        entry.threadId === answer.threadId ? { ...entry, ...next } : entry,
+                      )
+                      setAnswers(updated)
+                      if (keep) save({ answers: updated })
+                    }}
+                    onBlur={() => save({})}
+                  />
+                )
+              })}
+              {readOnly ? null : (
+                <ToggleRow label={say('Resolve settled threads')} value={resolve} onChange={setResolve} />
+              )}
+            </>
+          ) : null}
         </>
       )}
       {error ? (
@@ -394,7 +500,9 @@ function Review({
             icon={Send}
             title={busy ? say('Posting…') : say('Post review')}
             busy={busy}
-            disabled={empty || (!body.trim() && !comments.length)}
+            disabled={
+              empty || (!body.trim() && !comments.length && !answers.some(answerSends) && verdict === 'comment')
+            }
             onPress={() => void post()}
             style={{ flex: 1 }}
           />

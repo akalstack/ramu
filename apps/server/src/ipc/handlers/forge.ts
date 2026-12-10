@@ -23,7 +23,7 @@ import type {
   SendRepliesInput,
 } from '@ramu/shared/types'
 import { reviewRequestPrompt } from '../../workspace/forge/reviewPrompt'
-import type { DraftEdit } from '../../background/pullRequestDrafts'
+import type { DraftEdit, PullRequestDrafts } from '../../background/pullRequestDrafts'
 import { performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
 import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import * as forge from '../../workspace/forge'
@@ -157,6 +157,11 @@ const reviewInput = z.object({
       }),
     )
     .max(100),
+})
+/** A drafted review as posted, with the person's edits to its answers to threads already on the pull request. */
+const sendReviewInput = reviewInput.extend({
+  replies: sendRepliesInput.shape.edits.optional(),
+  resolve: z.boolean().optional(),
 })
 
 /** The opening message of a thread that works on a pull request: catch up first, then wait for the person's ask. */
@@ -847,11 +852,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'forge.sendReview': {
-      args: z.tuple([id, reviewInput]),
-      run: (
-        batchId: string,
-        review: { verdict: ReviewVerdict; body: string; comments: Omit<ReviewCommentDraft, 'id'>[] },
-      ) => {
+      args: z.tuple([id, sendReviewInput]),
+      run: (batchId: string, review: Parameters<PullRequestDrafts['sendReview']>[1]) => {
         const drafts = ctx.pullRequestDrafts
         if (!drafts) throw new Error('Drafted reviews are unavailable on this host.')
         return redacted(() => drafts.sendReview(batchId, review))
@@ -867,6 +869,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
             verdict: reviewInput.shape.verdict,
             body: reviewInput.shape.body,
             comments: z.array(z.object({ id: z.string().min(1).max(100), body: z.string().max(8_000) })).max(60),
+            replies: sendRepliesInput.shape.edits.optional(),
           }),
         ]),
       ]),

@@ -15,11 +15,32 @@ export function replyDraftChange(
   return { kind: 'replies', edits: [{ threadId, outcome: edit.outcome, reply: edit.reply }] }
 }
 
-/** The whole drafted review as the person left it: its verdict, summary and the line comments still in it. */
+/**
+ * The whole drafted review as the person left it: its verdict, summary, the line comments still in it and its answers
+ * to threads already on the pull request.
+ */
 export function reviewDraftChange(
   verdict: ReviewVerdict,
   body: string,
   comments: readonly { id: string; body: string }[],
-): { kind: 'review'; verdict: ReviewVerdict; body: string; comments: { id: string; body: string }[] } {
-  return { kind: 'review', verdict, body, comments: comments.map(({ id, body: text }) => ({ id, body: text })) }
+  replies: readonly ({ threadId: string } & ReplyEdit)[] = [],
+): {
+  kind: 'review'
+  verdict: ReviewVerdict
+  body: string
+  comments: { id: string; body: string }[]
+  replies: ({ threadId: string } & ReplyEdit)[]
+} {
+  return {
+    kind: 'review',
+    verdict,
+    body,
+    comments: comments.map(({ id, body: text }) => ({ id, body: text })),
+    replies: replies.map(({ threadId, outcome, reply }) => ({ threadId, outcome, reply })),
+  }
+}
+
+/** Whether a drafted answer goes out: a skipped one never does, and resolving needs no words. */
+export function answerSends(edit: ReplyEdit): boolean {
+  return edit.outcome !== 'skipped' && (!!edit.reply.trim() || edit.outcome === 'resolved')
 }

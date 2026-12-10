@@ -2088,6 +2088,10 @@ export interface RamuMethods extends ArtifactMethods {
       verdict: import('./types').ReviewVerdict
       body: string
       comments: { path: string; line: number; body: string }[]
+      /** The person's edits to the review's answers to threads already on the pull request. */
+      replies?: { threadId: string; outcome: import('./types').ReviewReplyOutcome; reply: string }[]
+      /** Resolve the threads the answers settle; on unless turned off. */
+      resolve?: boolean
     },
   ): void
   'forge.discardDrafts'(batchId: string): void
@@ -2147,6 +2151,7 @@ export interface RamuMethods extends ArtifactMethods {
           verdict: import('./types').ReviewVerdict
           body: string
           comments: { id: string; body: string }[]
+          replies?: { threadId: string; outcome: import('./types').ReviewReplyOutcome; reply: string }[]
         },
   ): void
   'forge.issues'(repoId: string, search: string): IssueSummary[]

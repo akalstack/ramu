@@ -2,9 +2,11 @@ import type {
   CommentSource,
   ForgeService,
   PullRequestComment,
+  PullRequestDraftBatch,
   PullRequestRole,
   PullRequestThread,
   PullRequestWrite,
+  ReviewReplyDraft,
   ReviewReplyOutcome,
 } from './types'
 
@@ -50,6 +52,18 @@ export function awaitsAnswer(
 ): boolean {
   const last = thread.comments.at(-1)
   return !!last && commentSource(last, viewer, ramuIds) === 'other'
+}
+
+/** Replies to review threads drafted and not sent yet: a round's, or those a drafted review answers threads with. */
+export function unsentReplies(batch: PullRequestDraftBatch | null | undefined): ReviewReplyDraft[] {
+  const drafts = batch?.kind === 'replies' ? batch.drafts : (batch?.replies ?? [])
+  return drafts.filter((draft) => draft.outcome !== 'skipped' && draft.postedId == null)
+}
+
+/** Something drafted is ready to check and send. */
+export function draftsReady(batch: PullRequestDraftBatch | null | undefined): boolean {
+  if (!batch) return false
+  return (batch.kind === 'review' && (!!batch.body || batch.comments.length > 0)) || unsentReplies(batch).length > 0
 }
 
 /** The role's refusal for a write that makes no sense from that side, in words the agent repeats; null when it can. */

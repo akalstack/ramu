@@ -9,6 +9,7 @@ import type {
   TaskPullRequest,
 } from '@ramu/shared/types'
 import { existsSync } from 'node:fs'
+import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { join } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
@@ -252,11 +253,8 @@ export class PullRequestIndex {
   ): { draftsReady: boolean; agentWorking: boolean; prepared?: TaskPullRequest['prepared'] } {
     const batch = this.drafts().find((entry) => entry.url === url)
     if (!batch) return { draftsReady: false, agentWorking: false }
-    const waiting =
-      batch.kind === 'review'
-        ? 0
-        : batch.drafts.filter((draft) => draft.outcome !== 'skipped' && !draft.postedId).length
-    const drafted = batch.kind === 'review' ? !!batch.body || batch.comments.length > 0 : waiting > 0
+    const waiting = unsentReplies(batch).length
+    const drafted = draftsReady(batch)
     const working = taskIds.some((taskId) =>
       this.agents.list(taskId).some((session) => session.id === batch.sessionId && session.state === 'running'),
     )

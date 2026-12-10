@@ -14628,6 +14628,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   const hooks = hookHarness()
   const pullRequests = await import('../../../packages/shared/src/pullRequests.ts')
   const draftRuntime = await import('../src/runtime/pullRequestReviewDraft.ts')
+  const roles = await import('../../../packages/shared/src/pullRequestRoles.ts')
   const forgeLinks = {
     diffAnchorFile: () => null,
     forgeRepoOf: () => ({ host: 'github.com', repo: 'org/ramu' }),
@@ -14674,6 +14675,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   const PullRequestScreen = load('app/chat/[id]/pull-request.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/pullRequests': pullRequests,
+    '@ramu/shared/pullRequestRoles': roles,
     '@ramu/shared/pullRequestReadiness': readiness,
     '@ramu/shared/pullRequestSupport': support,
     '@ramu/shared/forgeLinks': forgeLinks,

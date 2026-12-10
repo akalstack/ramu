@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -312,10 +313,7 @@ export function PullRequestView({
 
   const batch = drafts.data ?? null
   const stage = pullRequestStage(pr, {
-    draftsReady:
-      batch?.kind === 'review'
-        ? !!batch.body || !!batch.comments.length
-        : !!batch?.drafts.some((draft) => draft.outcome !== 'skipped' && !draft.postedId),
+    draftsReady: draftsReady(batch),
   })
   const open = pr.state === 'open'
   const mine = pr.group === 'mine'
@@ -344,11 +342,7 @@ export function PullRequestView({
   }
   const shownThreads = shownReviewThreads(threads.data ?? [], threadFilter, threadOrder, threadSearch)
   // Threads Ramu drafted a reply to that is not sent yet, marked where the thread is read.
-  const drafted = new Set(
-    batch?.kind === 'replies'
-      ? batch.drafts.filter((draft) => draft.outcome !== 'skipped' && !draft.postedId).map((draft) => draft.threadId)
-      : [],
-  )
+  const drafted = new Set(unsentReplies(batch).map((draft) => draft.threadId))
   const repoName = forgeRepoOf(view.url)?.repo
   const sizeKnown = pr.additions !== undefined && pr.deletions !== undefined
 

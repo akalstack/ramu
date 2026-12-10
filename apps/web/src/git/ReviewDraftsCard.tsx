@@ -9,8 +9,10 @@ import type {
   ForgeService,
   PullRequestDraftBatch,
   PullRequestRole,
+  PullRequestThread,
   ReviewDraftBatch,
   ReviewReplyBatch,
+  ReviewReplyDraft,
   ReviewReplyOutcome,
   ReviewVerdict,
 } from '@ramu/shared/types'
@@ -124,58 +126,20 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
       <p className="m-0 text-caption text-muted-foreground">
         {t('Edit here, or ask in the thread to change a reply. The agent sees your edits.')}
       </p>
-      {drafts.map((draft) => {
-        const thread = batch.threads.find((entry) => entry.id === draft.threadId)
-        const current = value(draft.threadId)
-        const last = thread?.comments.at(-1)
-        return (
-          <div key={draft.threadId} className="flex flex-col gap-1.5 border-t border-line pt-2">
-            <div className="text-caption text-muted-foreground">
-              {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : t('Conversation')}
-            </div>
-            {last && (
-              <blockquote className="m-0 border-l-2 border-line pl-2 text-caption text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
-                <span className="text-muted-foreground">
-                  {last.author ?? (reviewer ? t('Author') : t('Reviewer'))}:{' '}
-                </span>
-                {last.body.slice(0, 600)}
-              </blockquote>
-            )}
-            <div className="flex items-start gap-2">
-              <Dropdown
-                label={t('Outcome')}
-                value={current.outcome}
-                options={OUTCOMES[batch.role ?? 'author'].map((option) => ({
-                  value: option.value,
-                  label: t(option.label),
-                }))}
-                onChange={(outcome) => persist(draft.threadId, { ...current, outcome: outcome as ReviewReplyOutcome })}
-                className="w-32 flex-none"
-              />
-              <Textarea
-                rows={2}
-                value={current.reply}
-                maxLength={8_000}
-                aria-label={t('Reply')}
-                disabled={current.outcome === 'skipped'}
-                onChange={(event) =>
-                  setEdits({ ...edits, [draft.threadId]: { ...current, reply: event.target.value } })
-                }
-                onBlur={() => {
-                  if (edits[draft.threadId]) persist(draft.threadId, edits[draft.threadId]!)
-                }}
-                className="min-h-14 flex-1 resize-y text-control"
-              />
-            </div>
-            {draft.outcome === 'fixed' && draft.commit && (
-              <div className="text-caption text-muted-foreground">
-                {t('Fixed in {0}', { '0': draft.commit.slice(0, 7) })}
-              </div>
-            )}
-            {draft.error && <div className="text-caption text-bad">{draft.error}</div>}
-          </div>
-        )
-      })}
+      {drafts.map((draft) => (
+        <ReplyRow
+          key={draft.threadId}
+          draft={draft}
+          thread={batch.threads.find((entry) => entry.id === draft.threadId)}
+          role={batch.role ?? 'author'}
+          value={value(draft.threadId)}
+          onType={(reply) => setEdits({ ...edits, [draft.threadId]: { ...value(draft.threadId), reply } })}
+          onOutcome={(outcome) => persist(draft.threadId, { ...value(draft.threadId), outcome })}
+          onBlur={() => {
+            if (edits[draft.threadId]) persist(draft.threadId, edits[draft.threadId]!)
+          }}
+        />
+      ))}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2 text-caption">
         {!reviewer && (
           <>
@@ -221,6 +185,65 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
   )
 }
 
+/** One drafted answer to a review thread: the comment it answers, its outcome and its words. */
+function ReplyRow({
+  draft,
+  thread,
+  role,
+  value,
+  onType,
+  onOutcome,
+  onBlur,
+}: {
+  draft: ReviewReplyDraft
+  thread: PullRequestThread | undefined
+  role: PullRequestRole
+  value: { outcome: ReviewReplyOutcome; reply: string }
+  onType: (reply: string) => void
+  onOutcome: (outcome: ReviewReplyOutcome) => void
+  onBlur: () => void
+}) {
+  const reviewer = role === 'reviewer'
+  const last = thread?.comments.at(-1)
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-line pt-2">
+      <div className="text-caption text-muted-foreground">
+        {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : t('Conversation')}
+      </div>
+      {last && (
+        <blockquote className="m-0 border-l-2 border-line pl-2 text-caption text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
+          <span className="text-muted-foreground">{last.author ?? (reviewer ? t('Author') : t('Reviewer'))}: </span>
+          {last.body.slice(0, 600)}
+        </blockquote>
+      )}
+      <div className="flex items-start gap-2">
+        <Dropdown
+          label={t('Outcome')}
+          value={value.outcome}
+          options={OUTCOMES[role].map((option) => ({ value: option.value, label: t(option.label) }))}
+          onChange={(outcome) => onOutcome(outcome as ReviewReplyOutcome)}
+          className="w-32 flex-none"
+        />
+        <Textarea
+          rows={2}
+          value={value.reply}
+          maxLength={8_000}
+          aria-label={t('Reply')}
+          placeholder={value.outcome === 'resolved' ? t('Optional: resolves the thread without a reply') : undefined}
+          disabled={value.outcome === 'skipped'}
+          onChange={(event) => onType(event.target.value)}
+          onBlur={onBlur}
+          className="min-h-14 flex-1 resize-y text-control"
+        />
+      </div>
+      {draft.outcome === 'fixed' && draft.commit && (
+        <div className="text-caption text-muted-foreground">{t('Fixed in {0}', { '0': draft.commit.slice(0, 7) })}</div>
+      )}
+      {draft.error && <div className="text-caption text-bad">{draft.error}</div>}
+    </div>
+  )
+}
+
 function ReviewCard({
   batch,
   service,
@@ -234,25 +257,46 @@ function ReviewCard({
   // Unsaved typing only; everything else is the host's copy, which the agent may revise while the card is open.
   const [typedBody, setTypedBody] = useState<string | null>(null)
   const [typed, setTyped] = useState<Record<string, string>>({})
+  const [typedReplies, setTypedReplies] = useState<Record<string, { outcome: ReviewReplyOutcome; reply: string }>>({})
+  const [resolve, setResolve] = useState(true)
   const verdict = batch.verdict
   const body = typedBody ?? batch.body
   const comments = batch.comments.map((comment) => ({ ...comment, body: typed[comment.id] ?? comment.body }))
-  const save = (change: { verdict?: ReviewVerdict; body?: string; comments?: { id: string; body: string }[] }) =>
+  // Answers to threads already on the pull request, posted in those threads with the review.
+  const answers = (batch.replies ?? []).filter((draft) => draft.postedId == null)
+  const answer = (draft: ReviewReplyDraft) =>
+    typedReplies[draft.threadId] ?? { outcome: draft.outcome, reply: draft.reply }
+  const replyEdits = (change?: { threadId: string; outcome: ReviewReplyOutcome; reply: string }) =>
+    answers.map((draft) =>
+      change?.threadId === draft.threadId ? change : { threadId: draft.threadId, ...answer(draft) },
+    )
+  const save = (change: {
+    verdict?: ReviewVerdict
+    body?: string
+    comments?: { id: string; body: string }[]
+    reply?: { threadId: string; outcome: ReviewReplyOutcome; reply: string }
+  }) =>
     void invoke('forge.editDrafts', batch.id, {
       kind: 'review',
       verdict: change.verdict ?? verdict,
       body: change.body ?? body,
       comments: change.comments ?? comments.map(({ id, body: text }) => ({ id, body: text })),
+      replies: replyEdits(change.reply),
     }).then(
       () => {
         setTypedBody(null)
         setTyped({})
+        setTypedReplies({})
       },
       (e: unknown) => setError(errorText(e)),
     )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const empty = !batch.body && !batch.comments.length
+  const empty = !batch.body && !batch.comments.length && !answers.length
+  const answering = answers.filter((draft) => {
+    const { outcome, reply } = answer(draft)
+    return outcome !== 'skipped' && (!!reply.trim() || outcome === 'resolved')
+  })
 
   const post = async () => {
     setBusy(true)
@@ -262,6 +306,8 @@ function ReviewCard({
         verdict,
         body,
         comments: comments.map(({ path, line, body: text }) => ({ path, line, body: text })),
+        replies: replyEdits(),
+        resolve,
       })
       onDone()
     } catch (e) {
@@ -335,11 +381,42 @@ function ReviewCard({
               />
             </div>
           ))}
+          {answers.length > 0 && (
+            <>
+              <h4 className="m-0 border-t border-line pt-2 text-caption font-semibold">
+                {t('Answers in earlier threads')}
+              </h4>
+              {answers.map((draft) => (
+                <ReplyRow
+                  key={draft.threadId}
+                  draft={draft}
+                  thread={batch.threads?.find((entry) => entry.id === draft.threadId)}
+                  role="reviewer"
+                  value={answer(draft)}
+                  onType={(reply) =>
+                    setTypedReplies({ ...typedReplies, [draft.threadId]: { ...answer(draft), reply } })
+                  }
+                  onOutcome={(outcome) => save({ reply: { threadId: draft.threadId, ...answer(draft), outcome } })}
+                  onBlur={() => {
+                    if (typedReplies[draft.threadId]) save({})
+                  }}
+                />
+              ))}
+              <label className="flex items-center gap-1.5 text-caption">
+                <Checkbox checked={resolve} onCheckedChange={(checked) => setResolve(checked === true)} />
+                {t('Resolve settled threads')}
+              </label>
+            </>
+          )}
         </>
       )}
       {error && <p className="m-0 whitespace-pre-wrap text-caption text-bad">{error}</p>}
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" disabled={busy || empty || (!body.trim() && !comments.length)} onClick={() => void post()}>
+        <Button
+          size="sm"
+          disabled={busy || empty || (!body.trim() && !comments.length && !answering.length && verdict === 'comment')}
+          onClick={() => void post()}
+        >
           <Send size={13} />
           {busy ? t('Posting…') : t('Post review')}
         </Button>

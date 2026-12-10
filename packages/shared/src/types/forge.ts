@@ -503,6 +503,13 @@ export interface ReviewDraftBatch {
   verdict: ReviewVerdict
   body: string
   comments: ReviewCommentDraft[]
+  /**
+   * Review threads already on the pull request that the review answers, as a reviewer settles them: each reply is
+   * posted in its own thread with the review, so a second review follows up on or resolves the first one's threads
+   * instead of repeating them as new comments.
+   */
+  threads?: PullRequestThread[]
+  replies?: ReviewReplyDraft[]
   createdAt: number
   /** The session whose thread shows the card that opens this draft, so revising it adds no second card. */
   cardedIn?: string

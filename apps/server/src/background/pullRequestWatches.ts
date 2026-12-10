@@ -1,4 +1,5 @@
 import { ramuMessage, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import { unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { randomUUID } from 'node:crypto'
 import type {
   ForgeCheck,
@@ -603,11 +604,7 @@ export class PullRequestWatchService {
     }
     if (this.ship?.held(watch.sessionId, 'reviews')) return
     const waiting = this.drafts?.get(watch.url)
-    if (
-      waiting?.kind === 'replies' &&
-      waiting.drafts.some((draft) => draft.postedId == null && draft.outcome !== 'skipped')
-    )
-      return
+    if (unsentReplies(waiting).length) return
     const touched = relevant.filter(
       (thread) => thread.comments.some((comment) => fresh.has(comment.id)) || (pushed && !thread.resolved),
     )
