@@ -2032,10 +2032,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Full access': 'Akses penuh',
   'Access mode': 'Mode akses',
   Ask: 'Tanya dulu',
-  'File edits go through. Commands still ask first.': 'Edit file langsung jalan. Perintah tetap minta izin dulu.',
-  'Approves routine actions where the provider supports it. Everything else still asks.':
-    'Aksi rutin disetujui otomatis jika provider mendukung. Sisanya tetap minta izin.',
-  'Commands and edits run without asking.': 'Perintah dan edit berjalan tanpa bertanya.',
   Auto: 'Otomatis',
   'Default access': 'Akses bawaan',
   'Applied to new threads. Existing threads keep their access mode.':
@@ -11147,4 +11143,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What needs doing?': 'Apa yang perlu dikerjakan?',
   'What needs doing in': 'Apa yang perlu dikerjakan di',
   'What needs doing in {0}?': 'Apa yang perlu dikerjakan di {0}?',
+  'Edits files on its own. Asks before every command.': 'Mengedit file sendiri. Bertanya sebelum setiap perintah.',
+  'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.': 'Menangani langkah rutin sendiri jika provider bisa membedakannya. Bertanya sebelum hal lainnya.',
+  'Edits and runs commands without stopping to ask.': 'Mengedit dan menjalankan perintah tanpa berhenti untuk bertanya.',
 }

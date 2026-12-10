@@ -69,7 +69,6 @@ import {
   Image as ImageIcon,
   SlidersHorizontal,
   Sparkles,
-  LockOpen,
   Shuffle,
   Zap,
 } from '../icons'
@@ -112,20 +111,26 @@ import { modelTags } from '@ramu/shared/providers/modelTags'
 import { modelLabel as pickerLabel, modelSearchText, shortModelName } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { accessLevelIcon } from './AccessLevel'
 
 const ACCESS_MODES = [
-  { key: 'edits', label: 'Allow edits', help: 'File edits go through. Commands still ask first.', icon: Pencil },
+  {
+    key: 'edits',
+    label: 'Allow edits',
+    help: 'Edits files on its own. Asks before every command.',
+    icon: accessLevelIcon(1),
+  },
   {
     key: 'auto',
     label: 'Auto',
-    help: 'Approves routine actions where the provider supports it. Everything else still asks.',
-    icon: Sparkles,
+    help: 'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.',
+    icon: accessLevelIcon(2),
   },
   {
     key: 'full',
     label: 'Full access',
-    help: 'Commands and edits run without asking.',
-    icon: LockOpen,
+    help: 'Edits and runs commands without stopping to ask.',
+    icon: accessLevelIcon(3),
   },
 ] as const
 import { useKeyboardHeight } from './Keyboard'

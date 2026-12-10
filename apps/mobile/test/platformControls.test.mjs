@@ -315,6 +315,9 @@ function load(file, os, given = {}, globals = {}) {
             },
           }),
         }
+      // An access mode's mark is drawn as a stand-in icon named for its level.
+      if (id.endsWith('/AccessLevel'))
+        return { accessLevelIcon: (level) => mocks['lucide-react-native'][`AccessLevel${level}`] }
       // Logins name themselves only when a host answers; tests that need names supply them.
       if (id.endsWith('/useAccountLogins')) return { useAccountLogins: () => ({}) }
       // Login names stay hidden until a test shows them.
@@ -3367,14 +3370,14 @@ for (const os of ['ios', 'android']) {
     // One row by the save button, not a section above the models.
     const row = () => view.render().find((node) => String(node.props?.accessibilityLabel).startsWith('Permissions:'))
     assert.equal(row().props.accessibilityLabel, 'Permissions: Full access')
-    assert.ok(!view.rows().some((entry) => entry.props.accessibilityHint?.startsWith('File edits go through')))
+    assert.ok(!view.rows().some((entry) => entry.props.accessibilityHint?.startsWith('Edits files on its own')))
     row().props.onPress()
     // The system menu lists the three, saying what each allows.
     const menu = view.menus.at(-1)
     if (os === 'ios') {
       // Copied out of the component's realm before comparing.
       assert.deepEqual([...menu.options.options], ['Allow edits', 'Auto', 'Full access', 'Cancel'])
-      assert.match(menu.options.message, /Allow edits: File edits go through/)
+      assert.match(menu.options.message, /Allow edits: Edits files on its own/)
       menu.pick(0)
     } else {
       assert.deepEqual([...menu.buttons.map((button) => button.text)], ['Allow edits', 'Auto', 'Full access'])

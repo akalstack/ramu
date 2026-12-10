@@ -1,5 +1,6 @@
 import { t, useLanguage } from '../i18n'
-import { ChevronDown, LockOpen, Pencil, Sparkles } from '@/icons'
+import { ChevronDown } from '@/icons'
+import { accessLevelIcon } from './AccessLevel'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import { ModelBar } from '../models/ModelBar'
@@ -10,18 +11,23 @@ export const accessName = (access: AgentSettings['access'], provider?: AgentProv
   t(access === 'auto' && asksInAuto(provider) ? 'Auto (rules)' : ACCESS_LABELS[access])
 /** Each access mode with what it lets agents do, as the composer's menu and setup offer them. */
 export const accessModes = [
-  { key: 'edits', label: 'Allow edits', description: 'File edits go through. Commands still ask first.', Icon: Pencil },
+  {
+    key: 'edits',
+    label: 'Allow edits',
+    description: 'Edits files on its own. Asks before every command.',
+    Icon: accessLevelIcon(1),
+  },
   {
     key: 'auto',
     label: 'Auto',
-    description: 'Approves routine actions where the provider supports it. Everything else still asks.',
-    Icon: Sparkles,
+    description: 'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.',
+    Icon: accessLevelIcon(2),
   },
   {
     key: 'full',
     label: 'Full access',
-    description: 'Commands and edits run without asking.',
-    Icon: LockOpen,
+    description: 'Edits and runs commands without stopping to ask.',
+    Icon: accessLevelIcon(3),
   },
 ] as const
 
@@ -72,6 +78,7 @@ export function AccessMenu({
   disabled?: boolean
 }) {
   useLanguage()
+  const CurrentLevel = accessModes.find((mode) => mode.key === settings.access)?.Icon ?? accessModes[2].Icon
   return (
     <Menu
       standard
@@ -81,13 +88,7 @@ export function AccessMenu({
       disabled={disabled}
       icon={
         <>
-          {settings.access === 'full' ? (
-            <LockOpen size={13} />
-          ) : settings.access === 'edits' ? (
-            <Pencil size={13} />
-          ) : (
-            <Sparkles size={13} />
-          )}
+          <CurrentLevel size={13} className="text-brand" />
           {accessName(settings.access, settings.provider)}
           <ChevronDown size={12} />
         </>
