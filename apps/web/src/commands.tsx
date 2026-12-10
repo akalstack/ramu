@@ -23,6 +23,8 @@ import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
+import { listedThreadIds } from './sidebar/projects/ThreadList'
+import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
 
 const isMac = navigator.userAgent.includes('Mac')
@@ -109,9 +111,12 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     ws.activateView(taskId, editorTabs[(i + delta + editorTabs.length) % editorTabs.length]!.id)
   }
   // Next and Previous thread move through the threads the sidebar lists, every project's on this host.
-  const cycleTask = (delta: 1 | -1) => {
+  const byActivity = () => {
     const { active, done } = sidebarThreads(ws.tasks)
-    const ids = [...active, ...done].sort((a, b) => b.lastActiveAt - a.lastActiveAt).map((task) => task.id)
+    return [...active, ...done].sort((a, b) => b.lastActiveAt - a.lastActiveAt).map((task) => task.id)
+  }
+  const cycleTask = (delta: 1 | -1) => {
+    const ids = byActivity()
     if (!ids.length) return
     const i = ids.indexOf(ws.ui.activeTaskId ?? '')
     ws.openTask(ids[(i + delta + ids.length) % ids.length]!)
@@ -521,6 +526,18 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => cycleTab(-1),
       when: hasTask,
     },
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: `task.go${i + 1}`,
+      title: t('Open thread {0}', { '0': i + 1 }),
+      category: t('Thread'),
+      // Ctrl+1–9 already open editor tabs where ⌘ is Ctrl, so threads take Alt there.
+      keys: isMac ? `mod+${i + 1}` : `alt+${i + 1}`,
+      run: () => {
+        const id = threadAtPlace(listedThreadIds(), byActivity, i + 1)
+        if (id) ws.openTask(id)
+      },
+      when: () => !document.activeElement?.closest('.monaco-editor, .xterm'),
+    })),
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `tab.go${i + 1}`,
       title: t('Open editor {0}', { '0': i + 1 }),

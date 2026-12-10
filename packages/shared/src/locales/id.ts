@@ -3411,6 +3411,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pesan berikutnya dikirim ke {0} beserta konteks percakapan',
   'Open agent {0}': 'Buka agent {0}',
   'Open editor {0}': 'Buka editor {0}',
+  'Open thread {0}': 'Buka thread {0}',
   'Open {0}': 'Buka {0}',
   'Open {0} in editor': 'Buka {0} di editor',
   'Pop {0}': 'Terapkan dan hapus {0}',
