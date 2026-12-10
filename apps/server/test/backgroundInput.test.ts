@@ -293,3 +293,26 @@ describe('updates that join the next request', () => {
     expect(messages).toEqual([])
   })
 })
+
+it('replaces a waiting Ramu status message with a newer one about the same thing, and keeps the rest', async () => {
+  paused = true
+  dispatcher.enqueueBackground(
+    'session',
+    'Checks failed before merging',
+    feedback.checkout!,
+    undefined,
+    false,
+    'landing',
+  )
+  dispatcher.enqueueBackground('session', 'Your review comments', feedback.checkout!)
+  dispatcher.enqueueBackground('session', 'Merging main conflicts', feedback.checkout!, undefined, false, 'landing')
+  expect(messages.map((message) => message.text)).toEqual(['Your review comments', 'Merging main conflicts'])
+  // One the person is editing stays theirs.
+  messages = messages.map((message) => (message.about === 'landing' ? { ...message, held: true } : message))
+  dispatcher.enqueueBackground('session', 'Merged into main', feedback.checkout!, undefined, false, 'landing')
+  expect(messages.map((message) => message.text)).toEqual([
+    'Your review comments',
+    'Merging main conflicts',
+    'Merged into main',
+  ])
+})

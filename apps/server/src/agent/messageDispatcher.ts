@@ -262,6 +262,7 @@ export class MessageDispatcher {
     checkout: NonNullable<QueuedMessage['checkout']>,
     from?: MessageOrigin,
     update = false,
+    about?: string,
   ): void {
     this.host.get(id)
     // A Ramu row folds the whole message, so what the agent was told stays one click away.
@@ -273,9 +274,14 @@ export class MessageDispatcher {
       checkout,
       ...(origin ? { from: origin } : {}),
       ...(update ? { joins: true as const } : {}),
+      ...(about ? { about } : {}),
     }
-    if (this.host.threadDone(id)) return this.updateQueue(id, [...this.host.queued(id), message], true)
-    this.updateQueue(id, [...this.host.queued(id), message])
+    // A waiting message about the same thing is out of date: the agent reads only the newest.
+    const queued = this.host
+      .queued(id)
+      .filter((entry) => !about || entry.about !== about || entry.held || entry.sending)
+    if (this.host.threadDone(id)) return this.updateQueue(id, [...queued, message], true)
+    this.updateQueue(id, [...queued, message])
     this.workspaceQueue.add(id)
     this.wakeWorkspaceQueue()
   }

@@ -389,6 +389,8 @@ export class PullRequestWatchService {
         }),
         // Passing checks ask for nothing.
         !failed,
+        // A later push's checks replace an earlier one's that has not been read yet.
+        `checks:${branch}`,
       )
       this.workspace.setAppState(
         PUSHES,
@@ -478,6 +480,9 @@ export class PullRequestWatchService {
         ramuMessage(label ?? (kind === 'checks' ? 'Failing checks on {0}' : 'Review comments on {0}'), {
           '0': watch.url,
         }),
+        false,
+        // Newer failing checks replace older ones still waiting; review rounds each carry their own comments.
+        kind === 'checks' ? `checks:${watch.branch}` : undefined,
       )
       this.workspace.setAppState(
         KEY,

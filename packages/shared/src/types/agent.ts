@@ -462,6 +462,11 @@ export interface QueuedMessage {
   joins?: true
   /** Background feedback must still belong to the checked-out branch when it is sent. */
   checkout?: { cwd: string; branch: string }
+  /**
+   * What a status message from Ramu is about (its landing, the checks after a push). A newer one about the same thing
+   * replaces this one while it waits, so the agent reads only how things stand now.
+   */
+  about?: string
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean
   /** Only on the device that just sent it now, until its host answers. */

@@ -79,6 +79,8 @@ const RECOMMENDATION_TTL = 10 * 60_000
 const HISTORY_DEPTH = 200
 /** A batch's full suite on this host may take this long, well past a goal check's limit. */
 const SUITE_TIMEOUT = 60 * 60_000
+/** What Ramu's messages about landing a thread are about: a newer one replaces one still waiting in its queue. */
+const LANDING = 'landing'
 /** How often a batch on CI is looked at, how long CI may take, and how long a push may show no checks at all. */
 const CI_POLL = 30_000
 const CI_TIMEOUT = 90 * 60_000
@@ -703,6 +705,8 @@ export class ShipService implements ShipRounds {
         `The person chose Deliver for this thread. Deliver it now:\n${instructions}`,
         { cwd: checkouts[0]!.cwd, branch },
         ramuMessage('Ramu is delivering this thread'),
+        false,
+        LANDING,
       )
       return { mode, place: null }
     }
@@ -808,6 +812,8 @@ export class ShipService implements ShipRounds {
       `Your goal is verified, and this project ships every finished thread. Deliver it now:\n${instructions}`,
       { cwd: checkouts[0]?.cwd ?? session.cwd, branch },
       ramuMessage('Ramu is delivering this thread'),
+      false,
+      LANDING,
     )
   }
 
@@ -1315,6 +1321,8 @@ export class ShipService implements ShipRounds {
         `Ramu delivered this thread’s work: ${summary}. The project’s checks passed${how.batch ? ', run once for the batch it landed with' : ''}. Tell the person in one line, saying it landed on ${landed[0]!.result.defaultBranch} as ${landed[0]!.result.oid.slice(0, 7)}. Do not change anything else.`,
         { cwd: where.cwd, branch: where.branch },
         ramuMessage('Merged into main'),
+        false,
+        LANDING,
       )
       // Landed is delivered: the thread moves to Done once it has told the person.
       this.afterReport(run, entry.deliveryId, options.archive)
@@ -1336,6 +1344,8 @@ export class ShipService implements ShipRounds {
         `Ramu could not land this thread’s work on main in ${failed.repo}: ${result.reason}\nTell the person in one line what is in the way. Do not merge or push main yourself.`,
         { cwd: failed.cwd, branch: failed.branch },
         ramuMessage('Could not merge into main'),
+        false,
+        LANDING,
       )
       return
     }
@@ -1352,6 +1362,8 @@ export class ShipService implements ShipRounds {
         `Ramu has handed this thread ${entry.returns} fix${entry.returns === 1 ? '' : 'es'} to land it on main and it still does not land in ${failed.repo}. Do not change anything now. Tell the person in one line what keeps failing; they can ship again when it is sorted.`,
         { cwd: failed.cwd, branch: failed.branch },
         ramuMessage('Could not merge into main'),
+        false,
+        LANDING,
       )
       return
     }
@@ -1397,6 +1409,8 @@ export class ShipService implements ShipRounds {
           ),
       { cwd: failed.cwd, branch: failed.branch },
       ramuMessage(result.kind === 'conflict' ? 'Merging main conflicts' : 'Checks failed before merging into main'),
+      false,
+      LANDING,
     )
   }
 
