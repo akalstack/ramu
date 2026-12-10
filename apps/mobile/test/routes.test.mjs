@@ -31,7 +31,7 @@ test('Ramu’s chat and topics have no tab, screen or tab mark of their own', ()
 test('the places 2.0 folds away and Ramu have no tabs or routes of their own', () => {
   for (const gone of ['(threads)', 'artifacts', 'compose']) assert.ok(!has(`(tabs)/${gone}`), gone)
   assert.ok(!has('routines/index.tsx'), 'routines are More → Routines')
-  assert.ok(!has('computers.tsx'), 'hosts are Settings → Paired computers')
+  assert.ok(!has('computers.tsx'), 'hosts are Settings → Hosts and phones')
 })
 
 test('More holds Routines, Artifacts, Usage and limits and Settings, which open over the tabs; older links still land', () => {

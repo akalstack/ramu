@@ -422,10 +422,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'notifications',
-    title: 'Muted notifications',
+    title: 'Notify me about',
     path: 'notifications.muted',
-    help: 'Kinds you asked not to be told about. They still show in Ramu.',
-    words: 'notify notification mute silence dont tell me about this kinds',
+    help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
+    words: 'notify notification mute muted silence dont tell me about this kinds',
   },
   {
     section: 'models',

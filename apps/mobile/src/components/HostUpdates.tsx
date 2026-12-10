@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 import type { AgentProvider, BackgroundStatus, HostUpdateResult } from '@ramu/shared/types'
 import {
@@ -15,7 +15,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
-import { T } from './ui'
+import { Card, Divider, SectionLabel, T } from './ui'
 
 /**
  * A host's Ramu version and provider CLIs on its card, with Update for each when something is newer. The phone asks the
@@ -149,11 +149,9 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     if (failed.length) showError(failed.join('\n'))
     load()
   }
-  const line = [
-    summary.currentVersion ? say('Ramu {0}', { 0: summary.currentVersion }) : null,
-    summary.nextVersion ? say('{0} available', { 0: summary.nextVersion }) : null,
-  ].filter(Boolean)
-  const action = (label: string, onPress: () => void) => (
+  // Accent pills are for something to do now; a choice that can wait (a release in its first day, a restart nothing
+  // asks for) gets a plain text button, so an idle host never looks as if it needs attention.
+  const action = (label: string, onPress: () => void, urgent = true) => (
     <Pressable
       accessibilityRole="button"
       hitSlop={6}
@@ -164,35 +162,33 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
         justifyContent: 'center',
         paddingHorizontal: space.s + 2,
         borderRadius: radius.full,
-        backgroundColor: pressed ? c.pressed : c.fill,
+        backgroundColor: pressed ? c.pressed : urgent ? c.fill : 'transparent',
         opacity: busy ? 0.6 : 1,
       })}
     >
-      <T size={font.control} weight="500" tone="accent">
+      <T size={font.control} weight="500" tone={urgent ? 'accent' : 'text2'}>
         {label}
       </T>
     </Pressable>
   )
-  const row = (
-    key: string,
-    label: string,
-    detail: string,
-    updating: boolean,
-    onPress: () => void,
-    labels: [string, string] = [say('Update'), say('Updating…')],
-  ) => (
-    <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 34 }}>
-      <View style={{ flex: 1 }}>
-        <T size={font.control} numberOfLines={1}>
-          {label}
-        </T>
-        <T size={font.caption} tone="text2" numberOfLines={2}>
-          {detail}
-        </T>
-      </View>
-      {action(updating ? labels[1] : labels[0], onPress)}
-    </View>
-  )
+  const rows: ReactNode[] = []
+  const row = (key: string, label: string, detail: string, button: ReactNode) =>
+    rows.push(
+      <View key={key}>
+        {rows.length ? <Divider inset={space.l} /> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.l }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T numberOfLines={1}>{label}</T>
+            {detail ? (
+              <T size={font.caption} tone="text2" numberOfLines={2}>
+                {detail}
+              </T>
+            ) : null}
+          </View>
+          {button}
+        </View>
+      </View>,
+    )
   // A release out less than a day: installing it now is a choice, asked once.
   const installNow = (entry: WaitingUpdate) => {
     const label = `${entry.provider === 'ramu' ? 'Ramu' : providerName(entry.provider)} ${entry.version}`
@@ -225,90 +221,76 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       ],
     )
   }
-  const count = summary.providers.length + (summary.nextVersion ? 1 : 0)
+  if (nextVersion || outdated)
+    row(
+      'ramu',
+      nextVersion ? say('Ramu {0}', { 0: nextVersion }) : say('Update this host'),
+      [
+        summary.currentVersion ? say('Now Ramu {0}', { 0: summary.currentVersion }) : '',
+        say('Restarts {0}', { 0: name }),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      action(busy === 'ramu' ? say('Updating…') : say('Update'), updateRamu),
+    )
+  else
+    row(
+      'ramu',
+      summary.currentVersion ? say('Ramu {0}', { 0: summary.currentVersion }) : 'Ramu',
+      summary.waiting.some((entry) => entry.provider === 'ramu') ? '' : say('Up to date'),
+      null,
+    )
+  // The service runs the Ramu it started with; only a newer installed app makes restarting it worth asking for.
+  const behind = !!service && serviceBehindInstalledApp(service)
+  if (behind)
+    row(
+      'service',
+      say('Restart to finish updating'),
+      say('Its service still runs Ramu {0}; Ramu {1} is installed.', {
+        0: service.version ?? '',
+        1: service.installedVersion ?? '',
+      }),
+      action(busy === 'service' ? say('Restarting…') : say('Restart'), () => void restartService()),
+    )
+  for (const entry of summary.providers)
+    row(
+      entry.provider,
+      providerName(entry.provider),
+      entry.version && entry.latest ? `${entry.version} → ${entry.latest}` : (entry.latest ?? ''),
+      action(
+        busy === entry.provider || busy === 'providers' ? say('Updating…') : say('Update'),
+        () => void updateProviders(entry.provider),
+      ),
+    )
+  for (const entry of summary.waiting)
+    row(
+      `waiting:${entry.provider}`,
+      `${entry.provider === 'ramu' ? 'Ramu' : providerName(entry.provider)} ${entry.version}`,
+      entry.until
+        ? say('Out less than a day; offered in {0}h', { 0: hoursUntil(entry.until) })
+        : say('Out less than a day'),
+      action(busy === entry.provider ? say('Updating…') : say('Update now'), () => installNow(entry), false),
+    )
+  if (summary.providers.length > 1)
+    row(
+      'providers',
+      say('Update all providers ({0})', { 0: summary.providers.length }),
+      '',
+      action(busy === 'providers' ? say('Updating…') : say('Update'), () => void updateProviders()),
+    )
+  if (service?.restartable && !behind)
+    row(
+      'service',
+      say('Restart background service'),
+      say(
+        'Only needed when something is stuck. Stops running agents; unfinished threads resume if restart recovery is enabled.',
+      ),
+      action(busy === 'service' ? say('Restarting…') : say('Restart'), () => void restartService(), false),
+    )
   return (
-    <View style={{ gap: space.xs }}>
-      <T size={font.caption} tone="text2">
-        {line.join(' · ') || (count || summary.waiting.length ? '' : say('Up to date'))}
-      </T>
-      {nextVersion || outdated
-        ? row(
-            'ramu',
-            nextVersion ? say('Ramu {0}', { 0: nextVersion }) : say('Update this host'),
-            say('Restarts {0}', { 0: name }),
-            busy === 'ramu',
-            updateRamu,
-          )
-        : null}
-      {service?.restartable
-        ? row(
-            'service',
-            say('Background service'),
-            serviceBehindInstalledApp(service)
-              ? say('Its service still runs Ramu {0}; Ramu {1} is installed.', {
-                  0: service.version ?? '',
-                  1: service.installedVersion ?? '',
-                })
-              : say('Stops running agents. Unfinished threads resume if restart recovery is enabled.'),
-            busy === 'service',
-            () => void restartService(),
-            [say('Restart'), say('Restarting…')],
-          )
-        : null}
-      {summary.providers.map((entry) =>
-        row(
-          entry.provider,
-          providerName(entry.provider),
-          entry.version && entry.latest ? `${entry.version} → ${entry.latest}` : (entry.latest ?? ''),
-          busy === entry.provider || busy === 'providers',
-          () => void updateProviders(entry.provider),
-        ),
-      )}
-      {summary.waiting.map((entry) => (
-        <View
-          key={`waiting:${entry.provider}`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 34 }}
-        >
-          <View style={{ flex: 1 }}>
-            <T size={font.control} numberOfLines={1}>
-              {`${entry.provider === 'ramu' ? 'Ramu' : providerName(entry.provider)} ${entry.version}`}
-            </T>
-            <T size={font.caption} tone="text2" numberOfLines={1}>
-              {entry.until
-                ? say('Out less than a day; offered in {0}h', { 0: hoursUntil(entry.until) })
-                : say('Out less than a day')}
-            </T>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={6}
-            disabled={!!busy}
-            onPress={() => installNow(entry)}
-            style={({ pressed }) => ({
-              minHeight: 30,
-              justifyContent: 'center',
-              paddingHorizontal: space.s + 2,
-              borderRadius: radius.full,
-              backgroundColor: pressed ? c.pressed : 'transparent',
-              opacity: busy ? 0.6 : 1,
-            })}
-          >
-            <T size={font.control} weight="500" tone="text2">
-              {busy === entry.provider ? say('Updating…') : say('Update now')}
-            </T>
-          </Pressable>
-        </View>
-      ))}
-      {summary.providers.length > 1 ? (
-        <View style={{ flexDirection: 'row' }}>
-          {action(
-            busy === 'providers'
-              ? say('Updating…')
-              : say('Update all providers ({0})', { 0: summary.providers.length }),
-            () => void updateProviders(),
-          )}
-        </View>
-      ) : null}
-    </View>
+    <>
+      <SectionLabel>{say('Updates')}</SectionLabel>
+      <Card style={{ marginHorizontal: space.l }}>{rows}</Card>
+    </>
   )
 }

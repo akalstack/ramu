@@ -49,7 +49,7 @@ export const SETTINGS_GROUPS: { id: SettingsGroup; label: Text }[] = SETTINGS_ME
  * holds on the phone; `null` keeps the desktop's name.
  */
 const PHONE_PAGES: Partial<Record<SettingsSection, Text | null>> = {
-  remote: text('Paired computers'),
+  remote: null,
   account: text('Ramu account'),
   appearance: null,
   about: null,
@@ -776,9 +776,9 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'muted',
           path: 'notifications.muted',
-          title: 'Muted notifications',
-          help: 'Kinds you asked not to be told about. They still show in Ramu.',
-          words: 'notify notification mute silence dont tell me about this kinds',
+          title: 'Notify me about',
+          help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
+          words: 'notify notification mute muted silence dont tell me about this kinds',
           options: NOTICE_KINDS.map((kind) => ({ value: kind, label: NOTICE_KIND_LABELS[kind] })),
         },
       ],
