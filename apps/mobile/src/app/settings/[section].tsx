@@ -7,6 +7,7 @@ import { IdentitySettings } from '../../components/IdentitySettings'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
 import { HostNames } from '../../components/HostNames'
 import { HostUpdates } from '../../components/HostUpdates'
+import { PairedDevices } from '../../components/PairedDevices'
 import { AccountHostList, useAccountHosts } from '../../components/AccountHostList'
 import { showToast } from '../../runtime/toast'
 import { DeviceIcon } from '../../components/DeviceIcon'
@@ -188,7 +189,7 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
 }
 
 /** The host's notification settings in the desktop's order, then whether alerts reach this phone. Which kinds reach it is
- * the host's Muted notifications, the same list the desktop shows. */
+ * the host's Notify me about list, the same list the desktop shows. */
 function Notifications({
   host,
   name,
@@ -253,7 +254,7 @@ function Computers() {
       : say('Ramu {0}', { 0: version })
   return (
     <>
-      <SectionLabel>{say('Paired computers')}</SectionLabel>
+      <SectionLabel>{say('Hosts')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {computers.map((computer, index) => (
           <View key={computer.id}>
@@ -307,6 +308,7 @@ function Computers() {
       ) : null}
       {pc ? (
         <>
+          <PairedDevices key={`PairedDevices:${pc.id}`} computerId={pc.id} name={pc.name} />
           <PhonePermissions computerId={pc.id} />
           <SectionLabel>{say('Names')}</SectionLabel>
           <HostNames key={`HostNames:${pc.id}`} computer={pc} />
@@ -347,23 +349,9 @@ function Computers() {
                 </Row>
               </>
             ) : null}
-            {pc.access !== 'viewer' ? (
-              <>
-                <Divider inset={space.l} />
-                <Row onPress={() => router.push('/devices')}>
-                  <RowLabel
-                    title={say('Devices')}
-                    help={say('See, rename and remove the phones and computers paired with it, or connect a new one.')}
-                  />
-                  <ChevronRight size={16} color={c.text2} />
-                </Row>
-              </>
-            ) : null}
           </Card>
           {pc.status === 'online' || pc.status === 'hostOutdated' ? (
-            <View style={{ marginHorizontal: space.l, marginTop: space.m }}>
-              <HostUpdates hostId={pc.id} name={pc.name} running={running} />
-            </View>
+            <HostUpdates hostId={pc.id} name={pc.name} running={running} />
           ) : null}
           <Card style={{ marginHorizontal: space.l, marginTop: space.l }}>
             {pc.status === 'revoked' || (pc.error && pc.status !== 'hostOutdated' && pc.status !== 'appOutdated') ? (

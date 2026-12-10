@@ -73,6 +73,12 @@ const SHORT = {
   finished: ['threadFinished', 'threadFinishedFull'],
 } as const satisfies Record<string, readonly [keyof Strings, keyof Strings]>
 
+/** A thread started by another sits this much further in per level, as on the desktop, up to `MAX_DEPTH` levels. */
+const INDENT = 16
+const MAX_DEPTH = 3
+/** An average character's width at the detail line's size, for telling when its facts no longer fit on one line. */
+const CHAR_WIDTH = 7.4
+
 type ChatRowProps = {
   chat: Chat
   divider?: boolean
@@ -82,6 +88,8 @@ type ChatRowProps = {
   selectable?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
+  /** How deep it sits under the threads that started it, as the desktop indents it. */
+  depth?: number
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -89,6 +97,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.divider === b.divider &&
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
+  a.depth === b.depth &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -99,11 +108,20 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
  * under it its project and host, then its branch or a wait for the host, with its small marks and agents at the end.
  * What the agent is on and what it said are read in the thread. `divider` draws the inset hairline above it.
  */
-export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlierRuns, queued }: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({
+  chat,
+  divider,
+  selectable,
+  earlierRuns,
+  queued,
+  depth = 0,
+}: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
-  const stacked = useWindowDimensions().fontScale * TEXT_SCALE[textSize] >= 1.3
+  const window = useWindowDimensions()
+  const stacked = window.fontScale * TEXT_SCALE[textSize] >= 1.3
+  const indent = Math.min(depth, MAX_DEPTH) * INDENT
   const openThread = useOpenThread()
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
@@ -182,7 +200,12 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
     ) ?? chat.channel?.name
   const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
   const where = [projectName ?? say('No project'), hostPart].filter(Boolean).join(' · ')
-  const thirdLine = !!detail && !!hostPart
+  // Roughly how many characters the line under the title holds, leaving room for the marks at its end: a project and
+  // branch that won't fit both go on two lines instead of cutting the project short.
+  const lineChars =
+    ((window.width - 2 * space.l - indent) * 0.75) / (CHAR_WIDTH * window.fontScale * TEXT_SCALE[textSize])
+  const crowded = !!detail && (projectName ?? say('No project')).length + detail.length + 3 > lineChars
+  const thirdLine = !!detail && (!!hostPart || crowded)
   // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
   // leading now, with a count for those past the three shown.
   const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
@@ -284,7 +307,10 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
             threadSelection.toggle(chat.id)
           }}
           accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : undefined}
-          style={[{ minHeight: 60, paddingVertical: 8 }, open ? { backgroundColor: c.accentSoft } : null]}
+          style={[
+            { minHeight: 60, paddingVertical: 8, ...(indent ? { paddingLeft: space.l + indent } : null) },
+            open ? { backgroundColor: c.accentSoft } : null,
+          ]}
           accessibilityLabel={[
             chat.title,
             fullText ?? (chat.pending ? word : null),
@@ -389,7 +415,7 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
                   >
                     {projectName ?? say('No project')}
                   </Fact>,
-                  detail ? (
+                  detail && !crowded ? (
                     <Fact
                       key="detail"
                       size={font.control}
@@ -424,13 +450,29 @@ export const ChatRow = memo(function ChatRow({ chat, divider, selectable, earlie
               </View>
               {thirdLine ? null : badges}
             </View>
-            {/* A row with a branch and a host gets a third line, so neither is cut short to fit the other. */}
+            {/* A third line when the project, branch and host don't fit on one, so none is cut short for the others. */}
             {thirdLine ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
                 <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Fact size={font.control} icon={!online ? <CloudOff size={11} color={c.text2} /> : undefined} grow>
-                    {hostPart}
-                  </Fact>
+                  {crowded ? (
+                    <Fact
+                      size={font.control}
+                      icon={detail === branch ? <GitBranch size={11} color={c.text2} /> : undefined}
+                      grow
+                    >
+                      {detail}
+                    </Fact>
+                  ) : null}
+                  {crowded && hostPart ? (
+                    <T size={font.control} tone="text2">
+                      ·
+                    </T>
+                  ) : null}
+                  {hostPart ? (
+                    <Fact size={font.control} icon={!online ? <CloudOff size={11} color={c.text2} /> : undefined} grow>
+                      {hostPart}
+                    </Fact>
+                  ) : null}
                 </View>
                 {badges}
               </View>

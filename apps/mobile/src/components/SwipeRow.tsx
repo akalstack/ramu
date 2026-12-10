@@ -178,7 +178,12 @@ export function SwipeRow({
     () => ({ opacity: interpolate(x.value, [-(width + 48), -width, 0], [0, 1, 1], Extrapolation.CLAMP) }),
     [width],
   )
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }), [])
+  // At rest the row is see-through, so a list that overlaps rows by a pixel never paints over the next one's hairline;
+  // it fills in only while it slides over its actions.
+  const rowStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateX: x.value }], backgroundColor: x.value === 0 ? 'transparent' : background }),
+    [background],
+  )
   const leavingStyle = useAnimatedStyle(() => (leaving ? { height: height.value } : {}), [leaving])
 
   return (
@@ -236,7 +241,7 @@ export function SwipeRow({
             state.current.rowWidth = event.nativeEvent.layout.width
             rowWidth.value = event.nativeEvent.layout.width
           }}
-          style={[{ backgroundColor: background, borderRadius: open || leaving ? radius.l : 0 }, rowStyle]}
+          style={[{ borderRadius: open || leaving ? radius.l : 0 }, rowStyle]}
         >
           {children}
           {open ? (

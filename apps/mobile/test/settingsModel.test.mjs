@@ -323,7 +323,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   // Host pages keep the desktop's names, so a section reads the same on both.
   for (const section of SETTINGS_SECTIONS.filter((entry) => entry.scope === 'host'))
     assert.equal(section.label, SETTINGS_MENU.find((entry) => entry.id === section.id).label)
-  assert.equal(sectionById('remote').label, 'Paired computers')
+  assert.equal(sectionById('remote').label, 'Hosts and phones')
   assert.equal(sectionById('appearance').label, 'Appearance')
   // The connectors page reads Customize, as the desktop's place does, and keeps its `connectors` route.
   assert.equal(sectionById('connectors').label, 'Customize')

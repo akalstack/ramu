@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable } from 'react-native'
 import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { T, type Icon } from './ui'
 
@@ -42,51 +42,44 @@ export function ActivityPill({
   const { c } = useTheme()
   const color = tone === 'attention' ? c.need : tone === 'off' ? c.text2 : c.text2
   return (
-    <View
-      style={{
+    // One pressable for the whole pill, trailing Stop included, so a press lights the chip edge to edge; Stop is its own
+    // pressable inside and takes its own taps.
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      disabled={!onPress}
+      // 28pt drawn, 44pt to touch.
+      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+      onPress={onPress}
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         flexShrink: 0,
+        gap: 6,
         height: CHIP_HEIGHT,
+        minWidth: CHIP_HEIGHT,
+        justifyContent: 'center',
+        paddingLeft: iconOnly ? 7 : space.s + 2,
+        paddingRight: trailing ? 0 : iconOnly ? 7 : space.s + 2,
         borderRadius: radius.chip,
-        backgroundColor: c.fill,
+        backgroundColor: pressed && onPress ? c.pressed : c.fill,
         overflow: 'hidden',
-      }}
+      })}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? label}
-        disabled={!onPress}
-        // 28pt drawn, 44pt to touch.
-        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-        onPress={onPress}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          height: CHIP_HEIGHT,
-          minWidth: CHIP_HEIGHT,
-          justifyContent: 'center',
-          paddingLeft: iconOnly ? 7 : space.s + 2,
-          paddingRight: trailing ? 0 : iconOnly ? 7 : space.s + 2,
-          backgroundColor: pressed ? c.pressed : 'transparent',
-        })}
-      >
-        {lead ?? <I size={13} color={color} />}
-        {iconOnly ? null : (
-          <T
-            maxFontSizeMultiplier={ROW_FONT_LIMIT}
-            size={font.caption}
-            weight={emphasis ? '600' : '500'}
-            tone={tone === 'off' ? 'text2' : 'text'}
-            numberOfLines={1}
-            style={{ maxWidth: 180 }}
-          >
-            {label}
-          </T>
-        )}
-      </Pressable>
+      {lead ?? <I size={13} color={color} />}
+      {iconOnly ? null : (
+        <T
+          maxFontSizeMultiplier={ROW_FONT_LIMIT}
+          size={font.caption}
+          weight={emphasis ? '600' : '500'}
+          tone={tone === 'off' ? 'text2' : 'text'}
+          numberOfLines={1}
+          style={{ maxWidth: 180 }}
+        >
+          {label}
+        </T>
+      )}
       {trailing}
-    </View>
+    </Pressable>
   )
 }
