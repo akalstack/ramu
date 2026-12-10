@@ -263,6 +263,32 @@ it('Auto lets a read-only command run in the thread folder or a project, and ask
   expect(events).toEqual([expect.objectContaining({ kind: 'permission-request' })])
 })
 
+it('Allow edits lets a read-only command in the workspace run without a card too, as every provider does', async () => {
+  const events: AgentEvent[] = []
+  const canUseTool = createCanUseTool({
+    settings: { ...DEFAULT_AGENT_SETTINGS, access: 'edits' },
+    pending: new Map(),
+    record: (event) => events.push(event),
+    setState: () => {},
+    cwd: '/work/ramu',
+    projectRoots: () => [],
+  })
+  const options = { signal: new AbortController().signal, toolUseID: 'bash', requestId: 'bash' }
+  for (const command of [
+    'rg -n TODO src',
+    'ls -la',
+    'cat README.md',
+    'git status',
+    'git diff HEAD',
+    'git log --oneline -5',
+  ]) {
+    expect(await canUseTool('Bash', { command }, options)).toEqual({ behavior: 'allow', updatedInput: { command } })
+  }
+  expect(events).toEqual([])
+  void canUseTool('Bash', { command: 'git commit -am x' }, options)
+  expect(events).toEqual([expect.objectContaining({ kind: 'permission-request' })])
+})
+
 it("Auto counts a project's own Git worktrees as the project when reading", () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-worktree-')))
   const project = join(base, 'ramu')

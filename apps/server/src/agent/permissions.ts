@@ -162,8 +162,8 @@ export function createCanUseTool({
       const server = ramuName ? 'ramu' : /^mcp__shared_mcp__/.test(toolName) ? 'shared_mcp' : 'other'
       if (mcpCallSkipsCard(settings.access, server, ramuName ?? toolName, toolInput))
         return resolve({ behavior: 'allow', updatedInput: toolInput })
+      // A command that only reads inside the workspace needs no card in any mode, as on every other provider.
       if (
-        settings.access === 'auto' &&
         toolName === 'Bash' &&
         cwd &&
         typeof toolInput.command === 'string' &&
