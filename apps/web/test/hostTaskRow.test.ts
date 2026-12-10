@@ -39,7 +39,11 @@ vi.mock('../src/workspace/HostProvider', () => ({
 vi.mock('../src/workspace/HostSelection', () => ({
   useHostSelection: () => ({ activeHost: 'local', select: state.select }),
 }))
-vi.mock('../src/workspace/workspace', () => ({ useRowStore: () => state.store }))
+vi.mock('../src/workspace/workspace', () => ({
+  useRowStore: () => state.store,
+  useRowSelect: (select: (store: unknown) => unknown) => select(state.store),
+  useRowStoreReader: () => () => state.store,
+}))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
 vi.mock('../src/Menu', () => ({

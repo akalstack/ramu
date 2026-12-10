@@ -40,7 +40,7 @@ import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
 import { errorText } from '../../workspace/TaskPane'
 import { notifyError } from '../../chat/Notifications'
-import { useRowStore } from '../../workspace/workspace'
+import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { deliveryLabel } from '../../live/DeliveryDialogs'
 import { ThreadPullRequestsDialog } from '../../git/ThreadPullRequestsDialog'
 import { useWaitingMessages } from '../../composer/outbox'
@@ -120,13 +120,15 @@ export function TaskRow({
   chat?: { selected: boolean; open: () => void }
 }) {
   useLanguage()
-  const ws = useRowStore()
+  // The row reads only its own facts from its store, so another thread changing there leaves it alone.
+  const store = useRowStoreReader()
+  const loaded = useRowSelect((ws) => !!ws)
   const host = useHost()
   const { activeHost, select } = useHostSelection()
   // The host on screen: its store opens the thread directly. Another host's opens through the selection.
   const onScreen = host.id === activeHost
   // Another host's rows act once its store has loaded and while it is connected; until then they show what is known.
-  const unavailable = !ws || (!onScreen && host.status !== 'connected')
+  const unavailable = !loaded || (!onScreen && host.status !== 'connected')
   // An unreachable host still opens from this device's copy, so its thread can be read and answered through the outbox.
   const openable = !unavailable || (!onScreen && canOpenOffline(host.status) && hasOfflineCopy(host.id))
   const computers = useComputers()
@@ -147,12 +149,12 @@ export function TaskRow({
   const picked = useThreadSelection()
   const selectable = !!bulk && onScreen && !unavailable
   const selected = selectable && picked.has(task.id)
-  const refresh = () => ws?.refresh() ?? Promise.resolve()
-  const forget = () => ws?.forgetTask(task.id)
+  const refresh = () => store()?.refresh() ?? Promise.resolve()
+  const forget = () => store()?.forgetTask(task.id)
   const open = () => {
     if (chat && openable) chat.open()
     else if (chat) return
-    else if (onScreen) ws?.openTask(task.id)
+    else if (onScreen) store()?.openTask(task.id)
     else if (openable) select(host.id, { kind: 'task', taskId: task.id })
     else return
     onOpen?.()
@@ -165,23 +167,34 @@ export function TaskRow({
     openedOn: string
     workspace: { id: string; name: string }
   } | null>(null)
+  // Cleared only when there is something to clear: an update that changes nothing still costs a memoized row one more
+  // drawing on its next change.
+  const renameLeftBehind =
+    !!renamingWorkspace && (renamingWorkspace.host !== host.id || renamingWorkspace.openedOn !== activeHost)
   useEffect(() => {
-    setRenamingWorkspace((current) =>
-      current && (current.host !== host.id || current.openedOn !== activeHost) ? null : current,
-    )
-  }, [host.id, activeHost])
-  const workspace = task.workspaceId ? ws?.workspaces?.find((entry) => entry.id === task.workspaceId) : undefined
+    if (renameLeftBehind) setRenamingWorkspace(null)
+  }, [renameLeftBehind])
+  const workspaceOf = (ws: WorkspaceApi | null) =>
+    task.workspaceId ? ws?.workspaces?.find((entry) => entry.id === task.workspaceId) : undefined
+  const workspaceName = useRowSelect((ws) => workspaceOf(ws)?.name)
   // The list names every thread's branch; an open thread's bindings cover a host whose list does not yet.
-  const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
-  const branch = line !== undefined ? null : (task.branch ?? binding?.taskBranch ?? binding?.checkedOut ?? null)
+  const boundBranch = useRowSelect((ws) => {
+    const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
+    return binding?.taskBranch ?? binding?.checkedOut ?? null
+  })
+  const branch = line !== undefined ? null : (task.branch ?? boundBranch)
   // A thread waiting on the person says what for on its second line, in place of where its work lands.
   const request = rowRequest(task)
   const context = !!place || !!branch || !!request || !!line
   const [deleting, setDeleting] = useState(false)
-  const sharedWorktree =
-    !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId)
+  const sharedWorktree = useRowSelect(
+    (ws) => !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId),
+  )
   const [error, setError] = useState<string | null>(null)
-  const active = chat ? chat.selected : onScreen && ws?.ui.activeTaskId === task.id && !ws.composing
+  const shownActive = useRowSelect((ws) => onScreen && ws?.ui.activeTaskId === task.id && !ws.composing)
+  const active = chat ? chat.selected : shownActive
+  const tabOpen = useRowSelect((ws) => onScreen && !!ws?.ui.openTaskIds.includes(task.id))
+  const unread = useRowSelect((ws) => !!ws?.unread.has(task.id))
   const archived = task.status === 'archived'
   // A thread still delivering reads as delivering, not done, and offers Mark done rather than Reopen.
   const done = shownDone(task)
@@ -281,6 +294,7 @@ export function TaskRow({
   }
   /** A quick action: the row changes at once and the host confirms after; a refusal puts it back with a toast. */
   const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string): Promise<boolean> => {
+    const ws = store()
     if (!canWrite() || !ws) return Promise.resolve(false)
     setError(null)
     return animateThreadListChange(() => runThreadAction(ws, task.id, patch, call, `${task.id}:${kind}`))
@@ -430,14 +444,15 @@ export function TaskRow({
       disabled: unavailable || host.status !== 'connected',
       onSelect: () => setManagingPullRequests(true),
     },
-    ...(workspace
+    ...(workspaceName !== undefined
       ? [
           {
             key: 'rename-workspace',
             label: t('Rename workspace…'),
             disabled: unavailable || host.status !== 'connected',
             onSelect: () => {
-              if (canWrite()) setRenamingWorkspace({ host: host.id, openedOn: activeHost, workspace })
+              const workspace = workspaceOf(store())
+              if (canWrite() && workspace) setRenamingWorkspace({ host: host.id, openedOn: activeHost, workspace })
             },
           },
         ]
@@ -511,7 +526,7 @@ export function TaskRow({
               onSelect: () => void archive(),
             },
           ]),
-    ...(onScreen && ws?.ui.openTaskIds.includes(task.id)
+    ...(tabOpen
       ? [
           {
             key: 'close',
@@ -521,7 +536,7 @@ export function TaskRow({
               </>
             ),
             title: t('Closes the tab. Threads keep running and nothing is deleted.'),
-            onSelect: () => ws?.closeTask(task.id),
+            onSelect: () => store()?.closeTask(task.id),
           },
         ]
       : []),
@@ -551,7 +566,7 @@ export function TaskRow({
     : items
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : shownItems)
 
-  const status = threadStatus(task, !!ws?.unread.has(task.id), task.goalState)
+  const status = threadStatus(task, unread, task.goalState)
   const actionButtons = (
     <>
       {roomAction(task) && (
@@ -644,7 +659,7 @@ export function TaskRow({
   const chip = task.projectId === NO_PROJECT ? task.channel?.name : projectName
   const fact = threadRowFact({ pullRequest: task.pullRequest, branch })
   const wideContent = (
-    <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done} timeOnly>
+    <TaskEnd task={task} unread={unread} done={done} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end. Nothing leads
@@ -741,7 +756,11 @@ export function TaskRow({
             if (renaming) return
             if (selectable && (e.metaKey || e.ctrlKey)) return threadSelection.toggle(task.id)
             if (selectable && e.shiftKey) {
-              return threadSelection.range(task.id, listedThreadIds(), onScreen ? (ws?.ui.activeTaskId ?? null) : null)
+              return threadSelection.range(
+                task.id,
+                listedThreadIds(),
+                onScreen ? (store()?.ui.activeTaskId ?? null) : null,
+              )
             }
             // A plain click leaves selection mode and opens the thread, as in a file list.
             if (picked.size) threadSelection.clear()
@@ -764,12 +783,7 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd
-                    task={task}
-                    unread={!!ws?.unread.has(task.id)}
-                    done={done}
-                    timeOnly={line !== undefined || !!chat}
-                  >
+                  <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
                     <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                       {actionButtons}
                     </span>
@@ -828,7 +842,7 @@ export function TaskRow({
           task={task}
           status={status}
           hostName={hostName || undefined}
-          workspaceName={workspace?.name}
+          workspaceName={workspaceName}
           sharedWorkspace={sharedWorktree}
           offline={!onScreen && host.status !== 'connected'}
         />
@@ -858,7 +872,7 @@ export function TaskRow({
             open()
             // Another host's thread opens in its own window state; its pull request opens from there.
             if (onScreen)
-              ws?.openView(task.id, {
+              store()?.openView(task.id, {
                 kind: 'pull-request',
                 repoId: pr.repoId,
                 url: pr.url,

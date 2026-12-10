@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { cn } from 'cn'
 import type { Computer, Project, Task } from '@ramu/shared/types'
 import { chatsLayout, chatsSection, groupRows } from '@ramu/shared/chat/conversations'
@@ -12,6 +12,7 @@ import { Menu, type MenuEntry } from '../Menu'
 import { openThread } from './openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { TaskRow } from '../sidebar/projects/TaskRow'
+import { useHandler } from '../lib/steadyProps'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useComputers } from '../workspace/computers'
 import { SidebarChats, useInAppChatHosts } from './SidebarChats'
@@ -25,6 +26,9 @@ import { chatThreadList } from './threadFold'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { WorkLive } from '../live/WorkLive'
+
+/** The app's thread row, drawn again only when its own props or the facts it reads from its store change. */
+const SteadyTaskRow = memo(TaskRow)
 
 const SHOW_LABELS: Record<ThreadShow, string> = {
   all: 'All threads',
@@ -202,10 +206,11 @@ function ThreadList({
     if (owner === host.id) openThread(ws, taskId)
     else select(owner, { kind: 'task', taskId })
   }
-  const open = (task: Task) => {
+  // One function for the life of the list, so the memoized rows below are not drawn again for a new one.
+  const open = useHandler((task: Task) => {
     const owner = sourceOf.get(task.id)?.host
     if (owner) openOn(owner, task.id)
-  }
+  })
   const props = {
     sourceOf,
     many,
@@ -251,19 +256,30 @@ function ThreadRow({
   open: (task: Task) => void
 }) {
   const source = sourceOf.get(task.id)
+  // The row is drawn again only when what it shows changes: a refresh that leaves this thread as it was gives it the
+  // same thread, icon and chat as before.
+  const icon = source && threadProjectIcon(source.projects, task.projectId)
+  const iconId = icon?.id
+  const iconName = icon?.name
+  const projectIcon = useMemo(
+    () => (iconId === undefined || iconName === undefined ? undefined : { id: iconId, name: iconName }),
+    [iconId, iconName],
+  )
+  const chosen = selected === task.id
+  const chat = useMemo(() => ({ selected: chosen, open: () => open(task) }), [chosen, open, task])
   if (!source) return null
   return (
     <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
-      <TaskRow
+      <SteadyTaskRow
         task={task}
         depth={depth}
         // Every row reads in up to three lines, as on the phone: title, project and state, then what it is on.
         wide
         projectName={threadProjectName(source.projects, task.projectId)}
-        projectIcon={threadProjectIcon(source.projects, task.projectId)}
+        projectIcon={projectIcon}
         // With several hosts each row says which one it is on, since the list no longer groups them.
         hideHost={!many}
-        chat={{ selected: selected === task.id, open: () => open(task) }}
+        chat={chat}
       />
     </HostScope>
   )
