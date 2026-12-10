@@ -30,7 +30,7 @@ import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
 import { SECTION_SCOPES, scopeLabel } from '@ramu/shared/settingScopes'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { Header } from './Screen'
-import { HostChipButton, HostSheet } from './HostChip'
+import { HostSheet } from './HostChip'
 import { grantPreferences, useHostGrants } from './GrantSettings'
 import { T } from './ui'
 import { useSay } from '../i18n'
@@ -113,11 +113,14 @@ export function PhoneTag() {
  * page edits, which switches from there when more than one host is connected. It stands in for a phone-wide host
  * picker, and sits in the bar so it never lines up under the back button.
  */
-function PageScope({ section, onChoose }: { section: SettingsSection; onChoose: () => void }) {
+/** The page's scope under its title; without a section the page edits the selected host. */
+function PageScope({ section, onChoose }: { section?: SettingsSection; onChoose: () => void }) {
   const say = useSay()
   const { c } = useTheme()
   const { computers, selected } = useStore()
-  const scope = SECTION_SCOPES[(section === 'account' ? 'accounts' : section) as SettingsMenuId] ?? 'everywhere'
+  const scope = section
+    ? (SECTION_SCOPES[(section === 'account' ? 'accounts' : section) as SettingsMenuId] ?? 'everywhere')
+    : 'host'
   const name = computers.find((computer) => computer.id === selected)?.name ?? say('This host')
   const label = scope === 'device' ? say('This phone') : scopeLabel(scope, name, say)
   const switchable = scope === 'host' && computers.filter((computer) => computer.status === 'online').length > 1
@@ -142,8 +145,8 @@ function PageScope({ section, onChoose }: { section: SettingsSection; onChoose: 
 }
 
 /**
- * A settings screen's bar. With `host`, the host its pages edit stays named at the trailing edge, wherever the page is
- * scrolled, and switches from there. With `scope`, the page's scope is the title's second line.
+ * A settings screen's bar. With `scope`, the page's scope is the title's second line; with `host`, that line names the
+ * host the page edits. Nothing sits at the trailing edge, where iOS slides the title on a swipe back.
  */
 export function SettingsHeader({
   host,
@@ -155,8 +158,7 @@ export function SettingsHeader({
     <>
       <Header
         {...props}
-        subtitle={scope ? <PageScope section={scope} onChoose={() => setOpen(true)} /> : undefined}
-        right={host ? <HostChipButton compact onOpen={() => setOpen(true)} /> : undefined}
+        subtitle={scope || host ? <PageScope section={scope} onChoose={() => setOpen(true)} /> : undefined}
       />
       {host || scope ? <HostSheet open={open} onClose={() => setOpen(false)} /> : null}
     </>

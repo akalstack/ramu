@@ -10,7 +10,14 @@ test('a settings page names its scope in the bar under the title, not as a line 
   const page = read('../src/app/settings/[section].tsx')
   assert.match(page, /<SettingsHeader[^>]*\bscope=\{id\}/s)
   assert.doesNotMatch(page, /<PageScope\b/)
-  assert.match(read('../src/components/SettingsChrome.tsx'), /subtitle=\{scope \? <PageScope\b/)
+  assert.match(read('../src/components/SettingsChrome.tsx'), /subtitle=\{scope \|\| host \? <PageScope\b/)
+})
+
+test('no settings bar puts the host at the trailing edge, where iOS slides the title on a swipe back', () => {
+  const chrome = read('../src/components/SettingsChrome.tsx')
+  const header = chrome.slice(chrome.indexOf('export function SettingsHeader'))
+  assert.doesNotMatch(header, /\bright=\{/)
+  assert.doesNotMatch(chrome, /HostChipButton/)
 })
 
 test('the Apply to choices fit three across a phone in both languages', () => {
