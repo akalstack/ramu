@@ -28,6 +28,14 @@ export function threadHolds({
   agents,
   commandQueue,
 }: Pick<HandlerContext, 'computer' | 'admission' | 'agents' | 'commandQueue'>) {
+  return threadHoldsWith({ computer, admission, commandQueue }, (taskId) => agents.list(taskId))
+}
+
+/** `threadHolds` for a list that already read every thread's sessions, so a waiting thread costs no read of its own. */
+function threadHoldsWith(
+  { computer, admission, commandQueue }: Pick<HandlerContext, 'computer' | 'admission' | 'commandQueue'>,
+  sessionsOf: (taskId: string) => AgentSessionInfo[],
+) {
   const turns = computer?.holds() ?? new Map<string, ThreadHold>()
   const host = process.platform === 'darwin' ? 'mac' : 'computer'
   return (taskId: string): ThreadHold | null => {
@@ -37,7 +45,7 @@ export function threadHolds({
     if (command) return command
     const wait = admission?.waitOf(taskId)
     if (!wait) return null
-    const mains = agents.list(taskId).filter((session) => !session.parentId)
+    const mains = sessionsOf(taskId).filter((session) => !session.parentId)
     if (mains.some((session) => WORKING_STATES.has(session.state))) return null
     return { kind: 'room', host, ...(mains.length ? { next: true } : {}), ...wait }
   }
@@ -168,8 +176,9 @@ export function threadOps({
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
-    const holdOf = threadHolds({ computer, admission, agents, commandQueue })
-    lifecycleFacts?.refresh(tasks)
+    const sessionsOf = (taskId: string) => sessionsByTask.get(taskId) ?? []
+    const holdOf = threadHoldsWith({ computer, admission, commandQueue }, sessionsOf)
+    lifecycleFacts?.refresh(tasks, sessionsOf)
     return tasks.map((task) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)

@@ -117,6 +117,26 @@ export class SessionStore {
     return byTask
   }
 
+  /** Whether a thread has an agent of its own yet, read from the sessions alone. */
+  hasMain(taskId: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM agent_sessions WHERE task_id = ? AND parent_session_id IS NULL LIMIT 1')
+      .get(taskId)
+  }
+
+  /**
+   * Each thread's own agent that is starting or working on a turn, read from the sessions alone: what the line for
+   * room counts, which it does for every waiting thread each time a list is drawn.
+   */
+  atWork(): Pick<AgentSessionInfo, 'taskId' | 'state' | 'parentId'>[] {
+    const rows = this.db
+      .prepare(
+        "SELECT task_id AS taskId, state FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting','running')",
+      )
+      .all() as { taskId: string; state: AgentSessionInfo['state'] }[]
+    return rows.map((row) => ({ ...row, parentId: null }))
+  }
+
   all(): AgentSessionInfo[] {
     const rows = this.db
       .prepare(
@@ -358,13 +378,57 @@ export class SessionStore {
    * and parse whole, in which the host answers nobody, so anything done often reads only what it uses.
    */
   eventsOfKinds(id: string, kinds: readonly AgentEvent['kind'][]): AgentEvent[] {
+    return this.rowsOfKinds(id, kinds).map((row) => row.event)
+  }
+
+  /** `eventsOfKinds` with each event's place in the transcript, for a reader that names a turn by it. */
+  rowsOfKinds(id: string, kinds: readonly AgentEvent['kind'][]): { seq: number; event: AgentEvent }[] {
     const query = this.db.prepare(
       "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ?",
     )
     return kinds
       .flatMap((kind) => query.all(id, kind) as { seq: number; event: string }[])
       .sort((a, b) => a.seq - b.seq)
-      .map((row) => JSON.parse(row.event) as AgentEvent)
+      .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
+  }
+
+  /**
+   * What `observedChecks` reads of a transcript, in order: every tool call, the results of the calls `ranCheck` picks,
+   * and the newest result that carries a diff. Tool results are nearly all of a long transcript's bytes and the other
+   * ones change nothing there, so they are left unread.
+   */
+  checkTrail(id: string, ranCheck: (call: Extract<AgentEvent, { kind: 'tool-use' }>) => boolean): AgentEvent[] {
+    const rows = this.db
+      .prepare(
+        "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-use' ORDER BY seq",
+      )
+      .all(id) as { seq: number; event: string }[]
+    const trail = new Map<number, AgentEvent>(rows.map((row) => [row.seq, JSON.parse(row.event) as AgentEvent]))
+    const result = this.db.prepare(
+      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.toolUseId') = ? AND json_extract(event, '$.kind') = 'tool-result'",
+    )
+    for (const call of [...trail.values()])
+      if (call.kind === 'tool-use' && ranCheck(call))
+        for (const row of result.all(id, call.toolUseId) as { seq: number; event: string }[])
+          trail.set(row.seq, JSON.parse(row.event) as AgentEvent)
+    // Newest first, so a thread that edits files stops at its latest edit; the text test spares parsing the rest.
+    const edited = this.db
+      .prepare(
+        `SELECT seq, json_extract(event, '$.toolUseId') AS toolUseId FROM agent_events
+         WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND instr(event, '"diff"') > 0
+           AND EXISTS (SELECT 1 FROM json_each(event, '$.content') item WHERE json_extract(item.value, '$.type') = 'diff')
+         ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(id) as { seq: number; toolUseId: string } | undefined
+    if (edited && !trail.has(edited.seq))
+      trail.set(edited.seq, {
+        kind: 'tool-result',
+        toolUseId: edited.toolUseId,
+        isError: false,
+        summary: '',
+        content: [{ type: 'diff', path: '', oldText: null, newText: '' }],
+      })
+    return [...trail].sort((a, b) => a[0] - b[0]).map(([, event]) => event)
   }
 
   /** The seq of each message the person sent in this session, oldest first, read by the kind index without parsing. */

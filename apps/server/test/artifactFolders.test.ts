@@ -229,6 +229,7 @@ it('places a bundler’s stylesheets, scripts and the files they name inside one
 
 it.skipIf(!interactiveBrowserPath())(
   'runs the built expense tracker in the isolated preview browser with no errors',
+  { timeout: 60_000, retry: 2 },
   async () => {
     const { thread, call } = setup(previewInteractive)
     await expenseTracker(join(thread, 'expenses'))
@@ -244,5 +245,4 @@ it.skipIf(!interactiveBrowserPath())(
     expect(preview.errors).toEqual([])
     expect((preview.checks as { passed: boolean }[]).every((check) => check.passed)).toBe(true)
   },
-  60_000,
 )

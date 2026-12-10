@@ -22,6 +22,8 @@ import { ToolRegistry } from '../src/agent/toolRegistry'
 
 let db: Db, root: string, workspace: Workspace, memory: MemoryService, service: LearningService
 let trace: AgentEvent[], analyze: ReturnType<typeof vi.fn<AgentService['analyze']>>
+const rowsOfKinds = (_id: string, kinds: readonly AgentEvent['kind'][]) =>
+  trace.map((event, index) => ({ seq: index + 1, event })).filter((row) => kinds.includes(row.event.kind))
 const session = {
   id: 's',
   taskId: 't',
@@ -74,7 +76,7 @@ beforeEach(() => {
   workspace.setAppState('app-preferences', {
     intelligence: { ...DEFAULT_INTELLIGENCE_PREFERENCES, learning: 'review' },
   })
-  const agents = { get: () => session, events: () => trace, analyze }
+  const agents = { get: () => session, events: () => trace, rowsOfKinds, analyze }
   memory = new MemoryService(db, workspace, { analyze, list: () => [] }, () => {})
   service = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
 })
@@ -86,11 +88,13 @@ afterEach(async () => {
 
 it('reads an idle thread with nothing to learn from only once until something new happens in it', () => {
   const failed: AgentEvent[] = [...trace.slice(0, 4), { kind: 'result', isError: true, text: 'failed', costUsd: null }]
-  const events = vi.fn((_id: string) => failed)
+  const events = vi.fn((_id: string, kinds: readonly AgentEvent['kind'][]) =>
+    failed.map((event, index) => ({ seq: index + 1, event })).filter((row) => kinds.includes(row.event.kind)),
+  )
   const checking = new LearningService(
     db,
     workspace,
-    { get: () => session, events, analyze },
+    { get: () => session, events: () => failed, rowsOfKinds: events, analyze },
     memory,
     join(root, 'skills'),
     () => {},
@@ -163,7 +167,7 @@ it('stages durable learning, deduplicates a completed turn across restart and ap
   const restarted = new LearningService(
     db,
     workspace,
-    { get: () => session, events: () => trace, analyze },
+    { get: () => session, events: () => trace, rowsOfKinds, analyze },
     memory,
     join(root, 'skills'),
     () => {},
@@ -210,7 +214,7 @@ it('cleans up a queued backlog after restart while preserving pending proposals'
   const restarted = new LearningService(
     db,
     workspace,
-    { get: () => session, events: () => trace, analyze },
+    { get: () => session, events: () => trace, rowsOfKinds, analyze },
     memory,
     join(root, 'skills'),
     () => {},
@@ -685,7 +689,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     new LearningService(
       db,
       workspace,
-      { get: () => session, events: () => trace, analyze },
+      { get: () => session, events: () => trace, rowsOfKinds, analyze },
       memory,
       join(root, 'skills2'),
       () => {},
@@ -732,7 +736,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     const bare = new LearningService(
       db,
       workspace,
-      { get: () => session, events: () => trace, analyze },
+      { get: () => session, events: () => trace, rowsOfKinds, analyze },
       memory,
       join(root, 'skills3'),
       () => {},
@@ -748,7 +752,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     const waits = new LearningService(
       db,
       workspace,
-      { get: () => stays, events: () => trace, analyze },
+      { get: () => stays, events: () => trace, rowsOfKinds, analyze },
       memory,
       join(root, 'skills4'),
       () => {},

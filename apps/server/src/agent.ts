@@ -888,11 +888,27 @@ export class AgentService {
     return this.parts.store.list(...args)
   }
 
+  checkTrail(...args: Parameters<SessionStore['checkTrail']>) {
+    return this.parts.store.checkTrail(...args)
+  }
+
+  hasMain(...args: Parameters<SessionStore['hasMain']>) {
+    return this.parts.store.hasMain(...args)
+  }
+
+  atWork(...args: Parameters<SessionStore['atWork']>) {
+    return this.parts.store.atWork(...args)
+  }
+
   all() {
     const sessions = this.parts.store.all()
     const byId = new Map(sessions.map((session) => [session.id, session]))
+    // CROSS JOIN keeps sessions first, so each one seeks its helpers by kind instead of scanning every transcript.
     const native = this.db
-      .prepare("SELECT session_id, event FROM agent_events WHERE json_extract(event,'$.kind')='agent' ORDER BY seq")
+      .prepare(
+        `SELECT e.session_id, e.event FROM agent_sessions s CROSS JOIN agent_events e ON e.session_id = s.id
+         WHERE json_extract(e.event,'$.kind')='agent' ORDER BY e.seq`,
+      )
       .all() as { session_id: string; event: string }[]
     const byParent = new Map<string, AgentEvent[]>()
     for (const row of native) {
@@ -1014,6 +1030,10 @@ export class AgentService {
   /** What a background command of this thread has printed. */
   commandOutput(sessionId: string, commandId: string) {
     return commandOutput(this.db, sessionId, commandId)
+  }
+
+  rowsOfKinds(...args: Parameters<SessionStore['rowsOfKinds']>) {
+    return this.parts.store.rowsOfKinds(...args)
   }
 
   eventsOfKinds(...args: Parameters<SessionStore['eventsOfKinds']>) {

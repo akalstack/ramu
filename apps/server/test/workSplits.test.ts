@@ -159,6 +159,9 @@ beforeEach(async () => {
     },
     list: (taskId: string) => [...sessions.values()].filter((entry) => entry.taskId === taskId),
     events: (id: string) => events.get(id) ?? [],
+    hasMain: (taskId: string) => [...sessions.values()].some((entry) => entry.taskId === taskId && !entry.parentId),
+    eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
+      (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
     personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
     isRecoveryPending: () => false,

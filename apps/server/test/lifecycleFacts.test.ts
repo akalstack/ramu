@@ -37,7 +37,7 @@ function service(cwd: string, events: AgentEvent[], check?: { command: string; o
     workspace: { listBindings: () => [{ cwd, taskBranch: 'ramu/fix', baseRef } as RepositoryBinding] },
     agents: {
       list: () => [session],
-      eventsOfKinds: () => events,
+      checkTrail: () => events,
       eventCount: () => events.length,
       goalOf: () => (check ? ({ check } as never) : null),
     },
