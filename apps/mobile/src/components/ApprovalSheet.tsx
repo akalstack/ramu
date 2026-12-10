@@ -7,7 +7,7 @@ import type { Chat } from '../runtime/types'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
-import { InlineRequests, TranscriptItemView } from './Transcript'
+import { ApprovalsAboveComposer, InlineRequests, TranscriptItemView } from './Transcript'
 import { Button, Sheet, T } from './ui'
 
 /**
@@ -78,9 +78,13 @@ export function ApprovalSheet({
             <Button kind="secondary" title={say('Open thread to answer')} onPress={openThread} />
           </View>
         ) : full ? (
-          <InlineRequests.Provider value>
-            <TranscriptItemView item={item} chat={chat} />
-          </InlineRequests.Provider>
+          // The thread screen leaves waiting approvals out of its transcript, as this sheet answers them; its card
+          // here must not be left out with them.
+          <ApprovalsAboveComposer.Provider value={false}>
+            <InlineRequests.Provider value>
+              <TranscriptItemView item={item} chat={chat} />
+            </InlineRequests.Provider>
+          </ApprovalsAboveComposer.Provider>
         ) : (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>

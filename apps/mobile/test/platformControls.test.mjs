@@ -1921,6 +1921,37 @@ test('a new-thread form keeps its chosen host when the global selection changes'
   assert.equal(submitted.branchNaming.prompt, 'Run tests')
 })
 
+test('the approval sheet shows the full card of an approval the thread screen leaves out of its transcript', async () => {
+  const { pendingApproval, approvalCommand } = await import('../src/runtime/approvals.ts')
+  const { ApprovalSheet } = load('components/ApprovalSheet.tsx', 'ios', {
+    react: { useRef: (current) => ({ current }), useEffect: () => {} },
+    '../runtime/store': {
+      useStore: () => ({ language: 'en', isOnline: () => true, computers: [{ id: 'a', name: 'Laptop' }] }),
+    },
+    '../runtime/approvals': { pendingApproval, approvalCommand },
+    './Transcript': {
+      ApprovalsAboveComposer: { Provider: 'ApprovalsAboveComposer' },
+      InlineRequests: { Provider: 'InlineRequests' },
+      TranscriptItemView: 'TranscriptItemView',
+    },
+  })
+  const item = {
+    kind: 'permission',
+    id: 'outward',
+    command: 'curl',
+    outward: { destination: 'example.com' },
+    view: { question: { text: 'Send this?' } },
+  }
+  const sheet = ApprovalSheet({
+    chat: { id: 'a:c', computerId: 'a', title: 'Upload', items: [item] },
+    open: true,
+    onClose: () => {},
+  })
+  const scope = find(sheet, 'ApprovalsAboveComposer')
+  assert.equal(scope.props.value, false)
+  assert.equal(find(scope, 'TranscriptItemView').props.item.id, 'outward')
+})
+
 test('Needs you request cards retain their host and request identity and become read-only offline', async () => {
   const { pendingRequest } = await import('../src/runtime/threadActivity.ts')
   let online = true
