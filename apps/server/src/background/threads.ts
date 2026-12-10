@@ -5817,8 +5817,11 @@ With continue (the default), a thread with no project moves into this project wh
     return row?.seq ?? 0
   }
 
-  tick(): Promise<void> {
-    // Another host that is slow or offline never holds up reports of threads on this host: each loop has its own guard.
+  /**
+   * Threads on other hosts: nothing there tells this host when they change, so the host's timer asks. Another host that
+   * is slow or offline never holds up reports of threads on this host: each loop has its own guard.
+   */
+  tickRemote(): void {
     if (this.remote && !this.stopping && !this.remoteRunning)
       this.remoteRunning = this.remote
         .tick()
@@ -5826,6 +5829,10 @@ With continue (the default), a thread with no project moves into this project wh
         .finally(() => {
           this.remoteRunning = null
         })
+  }
+
+  tick(): Promise<void> {
+    this.tickRemote()
     if (this.stopping || this.running) return this.running ?? Promise.resolve()
     this.running = this.moveThreads()
       .then(() => this.startAfterOthers())

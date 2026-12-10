@@ -672,8 +672,14 @@ const nativeRequests = new Map<
 const TOOL_CHANNELS = new Set(['toolSync:changed', 'connectors:changed', 'mcp:changed', 'memory:changed'])
 const toolDelivery: { changed?: () => void } = {}
 const deviceMaySee = terminalEventGate((id) => devices.allows(id, 'terminal'))
+/**
+ * Background work changed (a held start or report saved, a delivery): the threads pass looks. Workspace changes come
+ * too often to follow; the pass's sweep catches a thread marked done.
+ */
+const threadWake: { changed?: () => void } = {}
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
+  if (channel === 'background:changed') threadWake.changed?.()
   const { message, later, streamed } = eventMessages(channel, payload)
   for (const client of clients) {
     if (!deviceMaySee(streamDevices.get(client), channel)) continue
@@ -937,6 +943,7 @@ const agents = new AgentService(
         // Events during boot come before the session work exists.
         try {
           sessionWork.wake()
+          threadWork.wake()
         } catch {}
       })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
@@ -2910,6 +2917,7 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   agents.beginShutdown()
   clearInterval(tick)
   sessionWork.stop()
+  threadWork.stop()
   clearInterval(failoverTick)
   clearInterval(checkpointTick)
   githubAppEvents.stop()
@@ -4452,7 +4460,7 @@ const tick = setInterval(() => {
   void ship.tick().catch(console.error)
   void uptime.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
-  void threads.tick().catch(console.error)
+  threads.tickRemote()
   void channels.tick().catch(console.error)
   try {
     planLimits.observe(agents.usage?.all?.() ?? [])
@@ -4464,6 +4472,13 @@ const tick = setInterval(() => {
  * Work that follows sessions rather than the clock: work splits' parts, memory upkeep and learning, which waits for
  * every session to be idle. It runs when a session changes state, and once a minute for anything time alone settles.
  */
+/**
+ * The threads pass (held starts and messages, reports to linked and following threads, moves, archive and deliver
+ * after a turn) follows sessions and background work, so it runs when one of them changes, at most once a second; the
+ * sweep covers anything that changes without saying so.
+ */
+const threadWork = new WakeSweep(() => threads.tick(), 1_000, 15_000)
+threadWake.changed = () => threadWork.wake()
 const sessionWork = new WakeSweep(async () => {
   await Promise.all([
     workSplits.tick().catch(console.error),

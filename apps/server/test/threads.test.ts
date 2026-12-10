@@ -2757,6 +2757,19 @@ describe('threads this host’s agents start on another host', () => {
     expect(submitted.some((entry) => entry.id === 'caller' && entry.text.includes('it finished'))).toBe(true)
   })
 
+  it('asks other hosts about their threads on the remote poll alone, without a pass over this host', async () => {
+    let asked = 0
+    remote.tick = async () => {
+      asked++
+    }
+    const pass = vi.spyOn(service as unknown as { report: () => Promise<void> }, 'report')
+    service.tickRemote()
+    service.tickRemote()
+    await Promise.resolve()
+    expect(asked).toBe(1)
+    expect(pass).not.toHaveBeenCalled()
+  })
+
   it('asks the person to link a host it does not know, and keeps uncommitted changes here', async () => {
     await callerIn(api)
     await expect(
