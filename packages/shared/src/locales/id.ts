@@ -11149,4 +11149,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What the agent reads': 'Yang dibaca agen',
   'Working it out': 'Lagi menimbang',
   'Reasoned for {0}': 'Menimbang selama {0}',
+  'Don’t pair': 'Jangan pasangkan',
 }

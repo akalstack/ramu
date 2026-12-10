@@ -129,10 +129,8 @@ export function PairingRequestDialog() {
             {t('Allow it only if it shows this number. From {0}.', { 0: request.address })}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col items-center gap-1 rounded-(--radius-m) bg-fill py-4">
-          <div className="font-mono text-[32px] font-semibold tracking-[0.18em]" aria-live="polite">
-            {request.code}
-          </div>
+        <div className="flex flex-col items-center gap-2 py-2">
+          <PairingCode code={request.code} />
           <div className="muted text-muted-foreground small text-caption">
             {t('Expires in {0}', { 0: countdown(request.expiresAt, now) })}
           </div>
@@ -153,13 +151,34 @@ export function PairingRequestDialog() {
         )}
         <DialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => answer(false)}>
-            {t('Deny')}
+            {t('Don’t pair')}
           </Button>
           <Button disabled={busy} onClick={() => answer(true)}>
-            {t('Allow')}
+            {t('Pair')}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** One cell per character, so the code is compared a character at a time against the other screen. */
+export function PairingCode({ code }: { code: string }) {
+  return (
+    <div className="flex flex-wrap justify-center gap-3" aria-live="polite">
+      <span className="sr-only">{code}</span>
+      {code.split(/[\s-]+/).map((group, index) => (
+        <span key={index} className="flex gap-1" aria-hidden="true">
+          {[...group].map((character, at) => (
+            <span
+              key={at}
+              className="grid h-11 w-9 place-items-center rounded-(--radius-s) border border-border bg-raised font-mono text-[22px] font-semibold"
+            >
+              {character}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
   )
 }
