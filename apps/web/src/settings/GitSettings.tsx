@@ -39,16 +39,16 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
       </SettingsRow>
       <SettingsRow setting="worktreeBranchNaming">
         <SettingsLabel
-          title={t('Worktree branch naming')}
+          title={t('How new branches are named')}
           help={t('Generated names use the opening message. If generation fails, Ramu uses a default name.')}
         />
         <Dropdown
-          label={t('Worktree branch naming')}
+          label={t('How new branches are named')}
           value={draft.worktreeBranchNaming}
           options={[
             { value: 'fixed', label: t('Fixed prefix') },
-            { value: 'semantic', label: t('Semantic name') },
-            { value: 'custom', label: t('Custom instructions') },
+            { value: 'semantic', label: t('From the opening message') },
+            { value: 'custom', label: t('Your own rule') },
           ]}
           onChange={(value) =>
             onChange({ ...draft, worktreeBranchNaming: value === 'semantic' || value === 'custom' ? value : 'fixed' })
@@ -58,13 +58,13 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
       {draft.worktreeBranchNaming === 'custom' && (
         <SettingsRow setting="worktreeBranchInstructions" className="settings-stack">
           <SettingsLabel
-            title={t('Branch naming instructions')}
+            title={t('Your naming rule')}
             help={t('Describe the complete branch name, including any ticket or team prefix.')}
           />
           <Textarea
             rows={3}
             maxLength={2000}
-            aria-label={t('Branch naming instructions')}
+            aria-label={t('Your naming rule')}
             value={draft.worktreeBranchInstructions}
             onChange={(event) => onChange({ ...draft, worktreeBranchInstructions: event.target.value })}
           />

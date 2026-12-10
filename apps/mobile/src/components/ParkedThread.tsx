@@ -164,7 +164,7 @@ export function ParkedBrief({
                 : say('Queued · sent when its agent starts')}
             </T>
             {!readOnly ? (
-              <IconButton icon={X} size={14} label={say('Remove queued message')} onPress={() => onRemove(index)} />
+              <IconButton icon={X} size={14} label={say('Drop this waiting message')} onPress={() => onRemove(index)} />
             ) : null}
           </View>
         </View>

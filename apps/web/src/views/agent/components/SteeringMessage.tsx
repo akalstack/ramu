@@ -64,7 +64,7 @@ export function SteeringMessage({
       <MessageActions latest className="mt-0.5 mr-1 gap-1 text-caption">
         <span className={`min-w-0 truncate ${editing ? 'text-primary' : ''}`}>
           {editing
-            ? translate('Editing in the message box')
+            ? translate('Open in the message box')
             : message.held
               ? translate('Held while editing')
               : message.sending

@@ -252,19 +252,19 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'choice',
           path: 'worktreeBranchNaming',
-          title: 'Worktree branch naming',
+          title: 'How new branches are named',
           help: 'Generated names use the opening message. If generation fails, Ramu uses a default name.',
           words: 'branch semantic custom naming',
           options: [
             { value: 'fixed', label: 'Fixed prefix' },
-            { value: 'semantic', label: 'Semantic name' },
-            { value: 'custom', label: 'Custom instructions' },
+            { value: 'semantic', label: 'From the opening message' },
+            { value: 'custom', label: 'Your own rule' },
           ],
         },
         {
           kind: 'text',
           path: 'worktreeBranchInstructions',
-          title: 'Branch naming instructions',
+          title: 'Your naming rule',
           help: 'Describe the complete branch name, including any ticket or team prefix.',
           words: 'branch naming instructions',
           maxLength: 2000,

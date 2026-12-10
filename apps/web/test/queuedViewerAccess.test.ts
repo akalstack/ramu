@@ -70,7 +70,7 @@ it('preserves the host queue while disabling send, edit, remove, resume and drag
   const html = render(true)
   expect(html).toContain('First message')
   expect(html).toContain('Second message')
-  for (const label of ['Send now', 'Remove queued message']) {
+  for (const label of ['Send now', 'Drop this waiting message']) {
     const buttons = [...html.matchAll(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`, 'g'))]
     expect(buttons).toHaveLength(2)
     expect(buttons.every(([button]) => button.includes('disabled=""'))).toBe(true)
@@ -91,7 +91,7 @@ it('restores the host queue controls for an owner', () => {
 
 it('marks the message open in the message box and keeps it from being sent or edited twice', () => {
   const html = render(false, 'a')
-  expect(html.match(/Editing in the message box/g)).toHaveLength(1)
+  expect(html.match(/Open in the message box/g)).toHaveLength(1)
   const send = [...html.matchAll(/<button[^>]*aria-label="Send now"[^>]*>/g)].map(([button]) => button)
   expect(send.map((button) => button.includes('disabled=""'))).toEqual([true, false])
   expect(state.menus.map((menu) => !!menu.items[0]?.disabled)).toEqual([true, false])

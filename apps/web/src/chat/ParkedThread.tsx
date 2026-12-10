@@ -93,7 +93,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
                     size="icon-xs"
                     variant="ghost"
                     disabled={busy}
-                    aria-label={t('Remove queued message')}
+                    aria-label={t('Drop this waiting message')}
                     title={t('Remove')}
                     onClick={() => void act(t('Remove'), () => invoke('threads.unqueueParked', task.id, index))}
                   >

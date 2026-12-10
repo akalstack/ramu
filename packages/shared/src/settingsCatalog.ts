@@ -214,19 +214,19 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'git',
-    title: 'Worktree branch naming',
+    title: 'How new branches are named',
     path: 'worktreeBranchNaming',
     help: 'Generated names use the opening message. If generation fails, Ramu uses a default name.',
     words: 'semantic custom fixed naming generation',
     options: [
       { value: 'fixed', label: 'Fixed prefix' },
-      { value: 'semantic', label: 'Semantic name' },
-      { value: 'custom', label: 'Custom instructions' },
+      { value: 'semantic', label: 'From the opening message' },
+      { value: 'custom', label: 'Your own rule' },
     ],
   },
   {
     section: 'git',
-    title: 'Branch naming instructions',
+    title: 'Your naming rule',
     path: 'worktreeBranchInstructions',
     help: 'Describe the complete branch name, including any ticket or team prefix.',
     words: 'ticket team custom branch',

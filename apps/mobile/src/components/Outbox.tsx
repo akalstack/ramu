@@ -157,7 +157,7 @@ export function OutboxFooter({
   const why = viewOnly
     ? VIEW_ONLY_WRITE_NOTICE[store.language]
     : item.held
-      ? say('Editing in the message box')
+      ? say('Open in the message box')
       : doubt
         ? item.error && (plain ? say(plain.text, plain.values) : say(item.error))
         : say('sends when {0} is back', { 0: computer })

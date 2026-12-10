@@ -1911,7 +1911,7 @@ export function TurnStarting({ since, computerId }: { since?: number; computerId
   )
 }
 
-/** "Worked for 12m 48s": a finished turn's routine steps, collapsed until tapped. */
+/** "Changed 4 files · 12m 48s": a finished turn's routine steps, collapsed until tapped. */
 function TurnSummary({
   label,
   memoryKey,

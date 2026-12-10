@@ -829,7 +829,7 @@ export function GoalQueueTray({
                     numberOfLines={1}
                   >
                     {editing
-                      ? say('Editing in the message box')
+                      ? say('Open in the message box')
                       : q.held
                         ? say('Held')
                         : q.mode === 'steer'

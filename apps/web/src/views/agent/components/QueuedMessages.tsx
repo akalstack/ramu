@@ -69,7 +69,7 @@ function QueuedRowActions({
         size="icon-xs"
         className={ICON_BUTTON_CLASS}
         disabled={removeDisabled}
-        aria-label={translate('Remove queued message')}
+        aria-label={translate('Drop this waiting message')}
         title={translate('Remove')}
         onClick={onRemove}
       >
@@ -182,7 +182,7 @@ function HostQueuedRow({
       )}
       <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       <span className="queued-text" title={text}>
-        {editing ? <span className="text-primary">{translate('Editing in the message box')} · </span> : null}
+        {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
         {message.joins && busyAgent ? (
           <span className="text-muted-foreground">{translate('Goes with the next message')} · </span>
         ) : null}
@@ -252,7 +252,7 @@ function OutboxRow({
         <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       )}
       <span className="queued-text" title={`${text}\n\n${status}`}>
-        {editing ? <span className="text-primary">{translate('Editing in the message box')} · </span> : null}
+        {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
         {text}
         {item.attachments.length ? <Attachments files={item.attachments} size="small" /> : null}
         <span className="sr-only">{status}</span>

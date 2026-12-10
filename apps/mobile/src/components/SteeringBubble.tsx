@@ -73,7 +73,7 @@ export function SteeringFooter({
             accessibilityLabel={`${say('Steer')}: ${visibleText(message.text)}`}
           >
             {editing
-              ? say('Editing in the message box')
+              ? say('Open in the message box')
               : message.held
                 ? say('Held while editing')
                 : message.sending

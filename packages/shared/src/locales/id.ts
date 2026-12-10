@@ -2277,7 +2277,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop turn and send now': 'Hentikan giliran dan kirim sekarang',
   'Queued messages': 'Pesan dalam antrean',
   'Queued message actions': 'Aksi pesan dalam antrean',
-  'Remove queued message': 'Hapus pesan dari antrean',
+  'Drop this waiting message': 'Buang pesan yang menunggu ini',
   'Steering · sends after the current tool call': 'Arahan · terkirim setelah panggilan alat ini',
   'Steering · sends after {0}': 'Arahan · terkirim setelah {0}',
   'Open in the browser pane. ⌘-click for your browser.': 'Buka di panel browser. ⌘-klik untuk browser kamu.',
@@ -2289,7 +2289,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'CPU {0}%': 'CPU {0}%',
   'CPU, where a full bar is one core': 'CPU, bilah penuh berarti satu inti',
   'Held while editing': 'Ditahan selama diedit',
-  'Editing in the message box': 'Sedang diedit di kotak pesan',
+  'Open in the message box': 'Terbuka di kotak pesan',
   'Editing a queued message · held until you save': 'Mengedit pesan antrean · ditahan sampai kamu simpan',
   'Editing a steering message · held until you save': 'Mengedit arahan · ditahan sampai kamu simpan',
   'Editing a queued message': 'Mengedit pesan antrean',
@@ -3253,7 +3253,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This saved stash will be permanently removed.': 'Stash ini akan dihapus permanen.',
   'Fast-forward only': 'Fast-forward saja',
   'Conventional commits': 'Conventional Commits',
-  'Custom instructions': 'Instruksi sendiri',
   'Choose Conventional Commits, the repository’s recent style, or your own instructions for generated messages.':
     'Pilih Conventional Commits, gaya commit terbaru repository, atau instruksimu untuk pesan otomatis.',
   'How Pull and Sync bring in remote commits. Rebase replays your local commits on top for a linear history. If a rebase or merge stops on a conflict, Source Control offers Continue and Abort.':
@@ -5006,12 +5005,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Recovered activity': 'Aktivitas dipulihkan',
   'Reconnect to message this agent.': 'Hubungkan lagi untuk mengirim pesan ke agent ini.',
   'Reconnect to use these controls.': 'Hubungkan kembali untuk menggunakan kontrol ini.',
-  'Worktree branch naming': 'Penamaan branch worktree',
+  'How new branches are named': 'Cara branch baru dinamai',
   'Generated names use the opening message. If generation fails, Ramu uses a default name.':
     'Nama dibuat dari pesan pembuka. Jika gagal, Ramu menggunakan nama bawaan.',
   'Fixed prefix': 'Awalan tetap',
-  'Semantic name': 'Nama semantik',
-  'Branch naming instructions': 'Instruksi penamaan branch',
+  'From the opening message': 'Dari pesan pembuka',
+  'Your naming rule': 'Aturan penamaan Anda',
+  'Your own rule': 'Aturan Anda sendiri',
   'Describe the complete branch name, including any ticket or team prefix.':
     'Jelaskan nama branch lengkap, termasuk awalan tiket atau tim.',
   'Automatic branch name': 'Nama branch otomatis',

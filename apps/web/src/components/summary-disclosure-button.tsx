@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { Button } from './desktop-button'
 
 /**
- * A transcript summary ("Worked for 35s ›") stays quiet: a muted label over a hairline the width of the turn, the same
+ * A transcript summary ("Changed 4 files · 35s ›") stays quiet: a muted label over a hairline the width of the turn, the same
  * section heading the phone draws, so the answer under it reads apart from the steps. It shares the app button's focus,
  * keyboard and disabled behavior.
  */
