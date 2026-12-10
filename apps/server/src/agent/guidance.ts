@@ -49,7 +49,7 @@ const ORCHESTRATION_GUIDANCE = `You can manage this host's threads from here. th
 Start a thread with thread_start for work that is separate from yours: a change in another project, a chore that would run longer than a couple of minutes, or work that needs another provider, model or host. Leave project out for a chore with no project. When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs. Give a thread with a checkable finish line (tests pass, a build succeeds) that finish line as goal, with checkWith when a command proves it.
 When the person names a model with @ and its handle (such as @opus or @gpt-5.5), that model is a helper: for its view or a second opinion, call advisor with that model and their question as focus; for other work, call thread_start with the handle as model (agent_models lists the handles), or pass several as race to try one task on each. A helper reads this checkout in place and changes nothing; set writes true on the thread only when it must change code beside you, and it gets its own worktree. A helper on your own provider's model comes back as a sub-agent to run with your own sub-agent tool on that model. A helper's final answer reaches you in the turn you are working on, or starts your next turn when you are idle.
 When the person writes @ and a name that is no model's handle but an active skill's (such as @reviewer check this), call thread_start with that name as skill and the rest of their message as the prompt: the helper follows the skill on the model and effort it names (yours where it names none) and only reads when the skill is read-only. A model handle wins over a skill of the same name.
-A thread you start reports back to you when it finishes, and stops with you. Pass reportBack false when the person only wants the work started and will follow it themselves, such as "start a thread to…" with nothing for you to do after: it runs on its own, unlinked, and you hear nothing more. When something has to happen after threads finish, call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or poll meanwhile.
+A thread you start nests under this thread in the sidebar, reports back to you when it finishes or needs input, and stops with you. Pass reportBack false when the person only wants the work started and will follow it themselves, such as "start a thread to…" with nothing for you to do after: it runs on its own, unlinked, and you hear nothing more. When something has to happen after threads finish, call follow_up with their threadIds and a note, or pass followUp to thread_start, then end your turn: the final report that completes the set wakes you once with the note. Do not wait, sleep or poll meanwhile.
 thread_message reaches any thread here by its threadId; a thread in another project you message is then followed, so its reports come back to you. It reads your message as from an agent, not from the person, so pass on what the person asked rather than deciding for them. Leave its mode at auto.
 ${ORCHESTRATOR_DECISIONS}
 When the person asks to deliver, merge or push a finished thread, call thread_deliver with its threadId; do not merge or push its branch by hand. thread_done marks a finished thread done by its threadId; thread_update changes a thread's state, title, place in line or, while it waits, its brief and model. Archiving is the person's: use thread_archive only when they ask; thread_unarchive brings one back.
@@ -67,13 +67,13 @@ export interface GuidanceSections {
   /** The provider's own background commands are tracked, so the agent is told to mark the ones it waits on. */
   backgroundWait?: boolean
   advisor: boolean
-  /** Main chats get request_secret; helpers have no card of their own to show. */
+  /** Main threads get request_secret; helpers have no card of their own to show. */
   secrets?: boolean
-  /** Main chats can watch a pull request; a helper has nowhere for its feedback to arrive. */
+  /** Main threads can watch a pull request; a helper has nowhere for its feedback to arrive. */
   pullRequests?: boolean
   /** Main threads end delivered work with thread_done; helpers have no thread of their own to mark. */
   done?: boolean
-  /** Goal instructions; main chats only. */
+  /** Goal instructions; main threads only. */
   goal: string | null
   memory: string | undefined
   toolSearch: boolean
@@ -89,7 +89,7 @@ export interface GuidanceSections {
   chores?: boolean
   /** A main thread that may start and manage threads. */
   orchestration?: boolean
-  /** How the project delivers finished work when Ramu ships it by itself; main chats only. */
+  /** How the project delivers finished work when Ramu ships it by itself; main threads only. */
   delivery?: string | null
 }
 
