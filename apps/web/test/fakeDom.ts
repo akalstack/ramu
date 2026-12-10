@@ -90,9 +90,14 @@ export function mountFake() {
   doc.createElementNS = (_namespace: string, name: string) => new FakeNode(1, name, doc)
   doc.createTextNode = (text: string) => Object.assign(new FakeNode(3, '#text', doc), { nodeValue: text })
   doc.documentElement = new FakeNode(1, 'html', doc)
+  // Every node is one class, so a check that a node is an element or a button's element holds for each.
+  const classes = { Node: FakeNode, Element: FakeNode, HTMLElement: FakeNode, HTMLIFrameElement: class {} }
+  const win = Object.assign(new EventTarget(), { document: doc, ...classes })
+  doc.defaultView = win
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal('window', Object.assign(new EventTarget(), { document: doc, HTMLIFrameElement: class {} }))
+  vi.stubGlobal('window', win)
   vi.stubGlobal('document', doc)
+  for (const [name, value] of Object.entries(classes)) vi.stubGlobal(name, value)
   const container = new FakeNode(1, 'div', doc)
   const root = createRoot(container as unknown as Element)
   return {

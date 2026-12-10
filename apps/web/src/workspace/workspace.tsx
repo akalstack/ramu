@@ -59,7 +59,7 @@ import { onWorkspaceVisibility, workspaceVisible } from './workspaceLifetime'
 import { registerWorkspaceCheckpoint } from './workspaceCheckpoint'
 import { hostStorageFor } from '../hostStorage'
 import { ownHostId } from '../hosts'
-import { HostProvider } from './HostProvider'
+import { HostProvider, useHost } from './HostProvider'
 import { useComputers } from './computers'
 import { createEventPump, createHostEventRouter, type HostEventRouter } from './hostEvents'
 import {
@@ -297,6 +297,14 @@ export function useWorkspaceOf(host: string): WorkspaceApi | null {
  */
 export function useWorkspaceTask(host: string, taskId: string): Task | undefined {
   return useSyncExternalStore(subscribePublished, () => (taskId ? published.get(host)?.task(taskId) : undefined))
+}
+
+/**
+ * `useWorkspaceTask` for the host of the nearest `HostProvider`: a part of a thread's view that reads only that
+ * thread. Undefined where the host's store has not loaded, or in a window with none, such as a live view window.
+ */
+export function useHostTask(taskId: string | undefined): Task | undefined {
+  return useWorkspaceTask(useHost().id, taskId ?? '')
 }
 
 /** `useWorkspaceOf` for a list of hosts (the merged recent list), in the same order. */
