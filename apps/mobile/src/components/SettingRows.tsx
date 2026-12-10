@@ -853,15 +853,7 @@ function valueLabel(row: SettingRow, value: unknown, say: (text: string) => stri
  * Where a row's setting lives, said only when that differs from its page: a host-only row on an every-host page names
  * its host, with a switcher when more than one host is connected.
  */
-function ScopeLine({
-  row,
-  section,
-  name,
-}: {
-  row: SettingRow
-  section: SettingsSection
-  name: string
-}) {
+function ScopeLine({ row, section, name }: { row: SettingRow; section: SettingsSection; name: string }) {
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()

@@ -178,7 +178,7 @@ it('a transcript stamp changes when a row is added, edited in place or removed, 
   db.prepare("INSERT INTO agent_events (session_id, seq, rev, event) VALUES ('s', 2, 2, ?)").run('{"kind":"text"}')
   const added = svc.eventsStamp('s')
   expect(added).not.toBe(first)
-  db.prepare("UPDATE agent_events SET event = '{\"kind\":\"user\"}', rev = 3 WHERE session_id = 's' AND seq = 1").run()
+  db.prepare('UPDATE agent_events SET event = \'{"kind":"user"}\', rev = 3 WHERE session_id = \'s\' AND seq = 1').run()
   const edited = svc.eventsStamp('s')
   expect(edited).not.toBe(added)
   db.prepare("DELETE FROM agent_events WHERE session_id = 's' AND seq = 1").run()
