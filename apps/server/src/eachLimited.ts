@@ -13,3 +13,24 @@ export async function eachLimited<T>(
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
 }
+
+/**
+ * A gate that lets `limit` pieces of work run at once: each call starts its work when a place is free and resolves with
+ * its result, so callers start everything up front and await each result where they need it.
+ */
+export function limiter(limit: number): <R>(work: () => Promise<R>) => Promise<R> {
+  let running = 0
+  const waiting: (() => void)[] = []
+  return async (work) => {
+    // A finished piece hands its place straight to the next waiting one, so a newcomer never slips in between.
+    if (running < limit) running++
+    else await new Promise<void>((resolve) => waiting.push(resolve))
+    try {
+      return await work()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else running--
+    }
+  }
+}

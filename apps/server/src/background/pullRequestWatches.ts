@@ -28,6 +28,7 @@ import type { PullRequestIndex } from './pullRequestIndex'
 import { fingerprint } from './inputGate'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { coversPath } from '../agent/covers'
+import { limiter } from '../eachLimited'
 
 const KEY = 'pull-request-watches'
 const INTERVAL = 60_000
@@ -46,6 +47,8 @@ export const REVIEW_PUSH_QUIET_MS = 15 * 60_000
 const SEEN_LIMIT = 2_000
 /** A watch on a repository whose changes arrive as live updates is read on these only as a safety net. */
 const LIVE_SAFETY_MS = 10 * 60_000
+/** Watched pull requests read at once; each read is a service call. */
+const WATCH_READS = 4
 interface Watch {
   id: string
   cwd: string
@@ -706,16 +709,27 @@ export class PullRequestWatchService {
     this.urgent.clear()
     const now = Date.now()
     const rests = new Map<string, boolean>()
+    const statusKey = (watch: Watch) => `${watch.url}|${watch.connectionId ?? ''}`
+    // Every pull request due a look is read up front, a few at a time, so one slow service does not hold the rest.
+    const read = limiter(WATCH_READS)
+    for (const watch of this.list()) {
+      if (!this.valid(watch)) continue
+      // Decided once per pull request, so every watch of it reads or rests together.
+      let rest = rests.get(watch.url)
+      if (rest === undefined) rests.set(watch.url, (rest = this.resting(watch, urgent, now)))
+      if (rest || statuses.has(statusKey(watch))) continue
+      const pending = read(() => pullRequestStatus(watch.cwd, watch.url))
+      // A watch that ends before its result is used must not leave the read's failure unhandled.
+      pending.catch(() => {})
+      statuses.set(statusKey(watch), pending)
+    }
     for (const watch of this.list()) {
       if (this.stopping) return
       if (!this.valid(watch)) {
         this.remove((entry) => entry.id === watch.id)
         continue
       }
-      // Decided once per pull request, so every watch of it reads or rests together.
-      let rest = rests.get(watch.url)
-      if (rest === undefined) rests.set(watch.url, (rest = this.resting(watch, urgent, now)))
-      if (rest) continue
+      if (rests.get(watch.url)) continue
       try {
         // A watch never moves to another identity on its own: when the account it read with is no longer the one
         // this checkout resolves to, it ends and the person chooses to watch again.
@@ -728,9 +742,8 @@ export class PullRequestWatchService {
             continue
           }
         }
-        const statusKey = `${watch.url}|${watch.connectionId ?? ''}`
-        let pending = statuses.get(statusKey)
-        if (!pending) statuses.set(statusKey, (pending = pullRequestStatus(watch.cwd, watch.url)))
+        let pending = statuses.get(statusKey(watch))
+        if (!pending) statuses.set(statusKey(watch), (pending = pullRequestStatus(watch.cwd, watch.url)))
         const { pullRequest: pr, availability } = await pending
         if (availability !== 'ready') continue
         if (!pr || pr.state !== 'open') {

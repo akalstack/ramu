@@ -156,6 +156,28 @@ describe('persistent PR watches', () => {
     }
   })
 
+  it('reads every watched pull request up front instead of one after another', async () => {
+    await watch()
+    // The branch has the second pull request while it is watched.
+    const first = pr.url
+    pr.url = 'https://github.com/o/r/pull/8'
+    await service.watch('/repo', 'repo', pr.url, 'session')
+    pr.url = first
+    const started: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    vi.mocked(pullRequestStatus).mockImplementation(async (_cwd, url) => {
+      started.push(url ?? '')
+      await gate
+      return { availability: 'ready', pullRequest: { ...structuredClone(pr), url: url ?? pr.url } }
+    })
+    const polling = service.tick(0)
+    for (let turn = 0; turn < 5 && started.length < 2; turn++) await new Promise((resolve) => setImmediate(resolve))
+    expect(started).toEqual([pr.url, 'https://github.com/o/r/pull/8'])
+    release()
+    await polling
+  })
+
   it('wakes on new review comments of any kind, once each, and ignores settled threads', async () => {
     pr.checks = []
     threads = [thread('old', [comment('c0', 'ana')], true), thread('t1', [comment('c1', 'ana')])]
