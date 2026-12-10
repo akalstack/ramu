@@ -69,7 +69,6 @@ export function useOpenQuiet() {
       select(host, {
         kind: 'task',
         taskId: item.taskId,
-        section: 'needs-you',
         ...(item.sessionId ? { sessionId: item.sessionId } : {}),
       })
   }

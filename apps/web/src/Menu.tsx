@@ -18,7 +18,6 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/desktop-button'
-import { DANGER_ACTION_CLASS, PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Button as NativeButton } from '@/components/ui/button'
 import { ChevronRight } from '@/icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -507,7 +506,7 @@ export function Dialog({
             {error}
           </div>
         )}
-        <div className="dialog-actions [&_button]:p-[5px_14px] flex flex-wrap items-center justify-end gap-2 mt-3.5">
+        <div className="dialog-actions flex flex-wrap items-center justify-end gap-2 mt-3.5">
           {footerLeading}
           {cancellable && (
             <Button variant="outline" className="whitespace-nowrap" onClick={onCancel} disabled={busy}>
@@ -517,9 +516,7 @@ export function Dialog({
           {extraActions}
           <Button
             variant={danger ? 'destructive' : 'default'}
-            className={
-              danger ? `${DANGER_ACTION_CLASS} whitespace-nowrap` : `${PRIMARY_ACTION_CLASS} whitespace-nowrap`
-            }
+            className="whitespace-nowrap"
             onClick={onConfirm}
             disabled={busy || confirmDisabled}
           >
@@ -604,6 +601,11 @@ export function Dropdown({
     selectValue(value)
   }
   disabled = disabled || !!field?.disabled
+  // In Settings, the choice the host falls back to reads "(default)" in the list, so a changed row shows what Reset gives.
+  const fallback = scalar ? field.schema?.default : undefined
+  const isDefault = (option: { value: string }) =>
+    (typeof fallback === 'string' || typeof fallback === 'number' || typeof fallback === 'boolean') &&
+    option.value === String(fallback)
   // Base UI Select treats null as unselected, so an empty option needs a sentinel value.
   const emptyValue = '__ramu_empty_option__'
   return (
@@ -641,7 +643,7 @@ export function Dropdown({
         <SelectGroup className="p-0">
           {options.map((option) => (
             <SelectItem key={option.value || emptyValue} value={option.value || emptyValue} disabled={option.disabled}>
-              {option.label}
+              {isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label}
               {option.tag && <OptionTag>{option.tag}</OptionTag>}
             </SelectItem>
           ))}

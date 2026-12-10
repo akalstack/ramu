@@ -118,7 +118,7 @@ export function ListEmpty({
         <Button
           variant="ghost"
           size="sm"
-          className="text-muted-foreground small text-caption underline"
+          className="small underline"
           onClick={() => {
             view.setQuery('')
             onReset?.()

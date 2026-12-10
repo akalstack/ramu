@@ -29,7 +29,7 @@ const send = (id: string, state: PendingSubmission['state']): PendingSubmission 
   sentAt: 1,
   state,
   ...(state === 'failed' ? { error: 'Connection lost' } : {}),
-  payload: { outgoing: `message ${id}`, mode: 'queue', context: [], compactFirst: false, reviews: [] },
+  payload: { outgoing: `message ${id}`, mode: 'queue', context: [], reviews: [] },
 })
 
 it('keeps failed sends and ones cut off by closing the app, but never one the host took', () => {

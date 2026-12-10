@@ -1,5 +1,4 @@
 import type { ComponentType, ReactNode } from 'react'
-import { MARK, MARK_VIEW_BOX } from '@ramu/shared/brandMark'
 import { RAIL_SECTIONS, SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
@@ -15,22 +14,13 @@ import {
   Search,
   SquarePen,
 } from '@/icons'
+import { RamuLogo, RamuMark } from '../Brand'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 
 /** Customize sits at the rail's foot, above Usage and the hosts, since it sets up the work rather than holding it. */
 const FOOT_PLACES = ['customize'] as const
 type Place = (typeof RAIL_SECTIONS)[number] | (typeof FOOT_PLACES)[number]
-
-/** Ramu's mark: the stem in the text colour, the dot in Ramu's violet. */
-function RamuMark({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox={MARK_VIEW_BOX} fill="none" aria-hidden="true">
-      <path d={MARK.stem} stroke="currentColor" strokeWidth="120" strokeLinecap="round" />
-      <circle {...MARK.dot} fill={MARK.dotColor} />
-    </svg>
-  )
-}
 
 /** The places the rail shows; a section without an entry here is not one of them. */
 const PLACES: Partial<Record<Place, { label: string; Icon: ComponentType<{ size?: number; strokeWidth?: number }> }>> =
@@ -52,10 +42,10 @@ export interface PlaceCounts {
 }
 
 /**
- * The sidebar: a rail of icons down the window's left edge (Ramu's places and the hosts footer), and beside it Ramu's
- * mark with Search and New thread over the person's threads, one list across every host. Nothing in it changes with the
- * place on screen; each place's own lists and filters are in its page. Folded, only the rail stays, and it takes the
- * mark, Search and New thread at its top.
+ * The sidebar: a rail of icons down the window's left edge (Ramu's places and the hosts footer), and beside it the
+ * person's threads, one list across every host, under the title bar's logo, Search and New thread (`SidebarTitle`).
+ * Nothing in it changes with the place on screen; each place's own lists and filters are in its page. Folded, only the
+ * rail stays, and it takes the mark, Search and New thread at its top.
  */
 export function AppSidebar({
   collapsed,
@@ -92,40 +82,38 @@ export function AppSidebar({
       </div>
       {!collapsed && (
         <OverlayScrollArea className="min-h-0 min-w-0 flex-1">
-          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">
-            <ListTop onNewThread={onNewThread} onSearch={onSearch} />
-            {threads}
-          </div>
+          <div className="flex flex-col gap-0.5 pt-0.5 pr-2.5 pb-4">{threads}</div>
         </OverlayScrollArea>
       )}
     </nav>
   )
 }
 
-/** The thread list's top: Ramu's mark and name, then Search and New thread, with their shortcuts in their tooltips. */
-function ListTop({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {
+/**
+ * The open sidebar's part of the title bar, beside the window's controls: Ramu's logo, then Search and New thread with
+ * their shortcuts in their tooltips. The logo leaves the bar draggable; the buttons opt out. A narrow sidebar keeps the
+ * mark and drops the name.
+ */
+export function SidebarTitle({ onNewThread, onSearch }: { onNewThread: () => void; onSearch: () => void }) {
   useLanguage()
   const search = `${t('Search')} (${formatKeys('mod+k')})`
   const create = `${t('New thread')} (${formatKeys('mod+n')})`
   return (
-    <div className="flex h-9 flex-none items-center gap-1 pb-1">
-      <span className="flex min-w-0 flex-1 items-center gap-2 px-1.5" role="img" aria-label="Ramu">
-        <RamuMark size={16} />
-        <span className="truncate text-control font-semibold text-foreground" aria-hidden="true">
-          Ramu
-        </span>
+    <div className="sidebar-title flex min-w-0 flex-1 items-center gap-1">
+      <span className="flex min-w-0 flex-1 items-center pl-0.5">
+        <RamuLogo size={16} nameClassName="@max-[180px]:hidden" />
       </span>
-      <ListTopButton label={search} onClick={onSearch}>
+      <TitleButton label={search} onClick={onSearch}>
         <Search size={15} strokeWidth={1.6} />
-      </ListTopButton>
-      <ListTopButton label={create} onClick={onNewThread} className="sidebar-new-thread">
+      </TitleButton>
+      <TitleButton label={create} onClick={onNewThread} className="sidebar-new-thread">
         <SquarePen size={15} strokeWidth={1.6} />
-      </ListTopButton>
+      </TitleButton>
     </div>
   )
 }
 
-function ListTopButton({
+function TitleButton({
   label,
   onClick,
   className,
@@ -141,11 +129,10 @@ function ListTopButton({
       variant="ghost"
       size="icon-sm"
       className={cn(
-        'size-[30px] flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
+        'size-(--action-size) flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground [-webkit-app-region:no-drag] hover:bg-hover hover:text-foreground',
         className,
       )}
       aria-label={label}
-      title={label}
       onClick={onClick}
     >
       {children}
@@ -271,7 +258,6 @@ function RailButton({
         pressed && 'bg-(--selected) text-foreground hover:bg-(--selected)',
       )}
       aria-label={label}
-      title={label}
       aria-pressed={pressed}
       aria-description={description}
       data-place={place}

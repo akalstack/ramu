@@ -9,12 +9,18 @@ import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
 import { ramu, bridge } from '../ipc'
 import { errorText } from '../lib/errors'
+import {
+  BROWSER_NEXT_STEP_LABEL,
+  browserViewerProblem,
+  type BrowserViewerProblem,
+} from '@ramu/shared/browserViewerProblem'
 import { addressFrom } from '@ramu/shared/browserLinks'
 import { openOverlays, paneCovered } from './browserOverlay'
 import { NEW_TAB, onWantedTab, seenPresented, takeWantedTab, usePresentedTab } from './browserPane'
 import { onBrowserNavigation, takeBrowserNavigation } from './browserNavigation'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { BrowserDownloads } from './BrowserDownloads'
+import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { HostBrowserView } from './HostBrowserView'
 import { useSearchEngine } from './searchEngine'
 import { useAppSettings } from '../settings/AppSettings'
@@ -116,9 +122,18 @@ export function LocalBrowserView({
   const editingAddress = useRef(false)
   const startingNew = useRef(false)
   const [threadTabs, setThreadTabs] = useState<BrowserTabInfo[]>([])
-  const [listError, setListError] = useState<string | null>(null)
+  const [listError, setListError] = useState<BrowserViewerProblem | null>(null)
+  // Retry starts reading the thread's tabs over.
+  const [attempt, setAttempt] = useState(0)
   const [address, setAddress] = useState(view.url ?? '')
-  const [error, setError] = useState<string | null>(null)
+  // A failure keeps its next step (Retry, Open again, Take over); a plain notice has none.
+  const [problem, setProblem] = useState<BrowserViewerProblem | null>(null)
+  const error = problem?.text ?? null
+  const setError = useCallback((text: string | null) => setProblem(text === null ? null : { text, next: null }), [])
+  const fail = useCallback((reason: unknown) => {
+    const found = browserViewerProblem(errorText(reason))
+    setProblem({ text: t(found.text), next: found.next })
+  }, [])
   const [busy, setBusy] = useState(false)
   const [confirmClose, setConfirmClose] = useState<{ doomed: BrowserTabInfo[]; keep?: BrowserTabInfo } | null>(null)
   const area = useRef<HTMLDivElement>(null)
@@ -149,13 +164,13 @@ export function LocalBrowserView({
         const result = await work()
         return latestScope.current === scope && viewEpoch.current === epoch ? result : undefined
       } catch (reason) {
-        if (latestScope.current === scope && viewEpoch.current === epoch) setError(t(errorText(reason)))
+        if (latestScope.current === scope && viewEpoch.current === epoch) fail(reason)
         return undefined
       } finally {
         if (latestScope.current === scope && viewEpoch.current === epoch) setBusy(false)
       }
     },
-    [scope],
+    [scope, setError, fail],
   )
 
   const open = useCallback(
@@ -179,7 +194,7 @@ export function LocalBrowserView({
           setError(t('The selected profile is no longer available. This tab opened in Default.'))
       }
     },
-    [host, taskId, tabId, run, profile, search.template, setTab],
+    [host, taskId, tabId, run, profile, search.template, setTab, setError],
   )
 
   // A new tab opens the search engine's own page, ready to search from, rather than an empty pane.
@@ -244,7 +259,10 @@ export function LocalBrowserView({
           if (!editingAddress.current) setAddress(current.url)
         }
       } catch (reason) {
-        if (active && mine === revision) setListError(t(errorText(reason)))
+        if (active && mine === revision) {
+          const found = browserViewerProblem(errorText(reason))
+          setListError({ text: t(found.text), next: found.next })
+        }
       }
     }
     const off = ramu.on('browser:changed', () => {
@@ -259,7 +277,7 @@ export function LocalBrowserView({
       offWanted()
       offNavigation()
     }
-  }, [host, taskId, tabId, visible, view.id, view.tabId, view.url, profile, run, setTab])
+  }, [host, taskId, tabId, visible, view.id, view.tabId, view.url, profile, run, setTab, attempt])
 
   // Restored panes retain their address without loading a website.
   useEffect(() => {
@@ -332,7 +350,13 @@ export function LocalBrowserView({
     tabId && void run(() => ramu.invoke(method, host, taskId, tabId))
   // Closing a tab keeps the pane while the thread has other tabs; the last one closes the pane too.
   const performCloseOther = async (entry: BrowserTabInfo) => {
-    await run(() => ramu.invoke('browser.close', host, taskId, entry.id))
+    // A close the host refused leaves the tab open, so the pane stays on it.
+    const closed = await run(async () => {
+      await ramu.invoke('browser.close', host, taskId, entry.id)
+      return true
+    })
+    if (!closed) return
+    rememberClosedTabs(host, taskId, [entry])
     const rest = threadTabs.filter((candidate) => candidate.id !== entry.id)
     if (entry.id !== tabId) return
     if (!rest.length) return ws.closeView(taskId, view.id)
@@ -349,10 +373,15 @@ export function LocalBrowserView({
     setError(null)
   }
   const performCloseMany = async (doomed: BrowserTabInfo[], keep: BrowserTabInfo) => {
+    const gone: BrowserTabInfo[] = []
     await run(async () => {
-      for (const entry of doomed) await ramu.invoke('browser.close', host, taskId, entry.id)
+      for (const entry of doomed) {
+        await ramu.invoke('browser.close', host, taskId, entry.id)
+        gone.push(entry)
+      }
     })
-    if (doomed.some((entry) => entry.id === tabId)) select(keep)
+    rememberClosedTabs(host, taskId, gone)
+    if (gone.some((entry) => entry.id === tabId)) select(keep)
   }
   const requestClose = (doomed: BrowserTabInfo[], keep?: BrowserTabInfo) => {
     if (!doomed.length) return
@@ -383,7 +412,32 @@ export function LocalBrowserView({
     },
     openExternal: (entry) => void run(() => ramu.invoke('app.openExternal', entry.url)),
     newTab: () => void newTab(),
+    reopenClosed: hasClosedTab(host, taskId)
+      ? () => {
+          const page = takeClosedTab(host, taskId)
+          if (!page) return
+          void run(() => ramu.invoke('browser.open', host, taskId, page.url, page.profileId)).then((opened) => {
+            if (opened) select(opened.tab)
+          })
+        }
+      : undefined,
   }
+  // The one step offered beside a failure: the action's own next step, Retry for a list that would not load, Reload for
+  // a page that stopped working.
+  const failedStep = problem?.next ?? listError?.next ?? null
+  const nextStep: { label: string; run(): void } | null = failedStep
+    ? {
+        label: t(BROWSER_NEXT_STEP_LABEL[failedStep]),
+        run: () => {
+          setError(null)
+          if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? (() => void newTab()))()
+          if (failedStep === 'take') return void take()
+          setAttempt((value) => value + 1)
+        },
+      }
+    : tab?.crashed && !error && !listError
+      ? { label: t('Reload'), run: () => tabActions.reload(tab) }
+      : null
   const take = async () => {
     if (!tabId) return
     const next = await run(() => ramu.invoke('browser.takeControl', host, taskId, tabId))
@@ -413,7 +467,7 @@ export function LocalBrowserView({
       )
       if (latestScope.current === source && viewEpoch.current === epoch) setWebsiteDialog(null)
     } catch (reason) {
-      if (latestScope.current === source && viewEpoch.current === epoch) setError(t(errorText(reason)))
+      if (latestScope.current === source && viewEpoch.current === epoch) fail(reason)
     } finally {
       if (latestScope.current === source && viewEpoch.current === epoch) setDialogBusy(false)
     }
@@ -533,6 +587,7 @@ export function LocalBrowserView({
           <RotateCw size={14} />
         </Button>
         <Input
+          size="sm"
           aria-label={t('Web address')}
           placeholder={t('Search or enter a web address')}
           disabled={!!tab && !usable(tab)}
@@ -555,7 +610,9 @@ export function LocalBrowserView({
           </Button>
         )}
         {mine(tab) && tab?.inputReady && (
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void release()}>
+          // Shown while this person holds the page: the filled hand says so, beside the step that hands it back.
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void release()}>
+            <Hand size={14} className="text-primary" fill="currentColor" aria-hidden />
             {t('Let the agent continue')}
           </Button>
         )}
@@ -599,26 +656,33 @@ export function LocalBrowserView({
         </div>
       ) : (
         (error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
-          <p
-            className="m-0 px-3 py-1 text-caption text-muted-foreground"
+          <div
+            className="flex flex-none items-center gap-2 px-3 py-1 text-caption text-muted-foreground"
             role={error || listError || tab?.crashed ? 'alert' : 'status'}
           >
-            {error ??
-              listError ??
-              (tab?.paused
-                ? t('Control disconnected. Use the page to continue.')
-                : tab?.free
-                  ? t('Free to use. The agent picks it up again when it needs it.')
-                  : tab?.released
-                    ? t('Handed back. The agent takes over on its next run.')
-                    : tab?.crashed
-                      ? t('This page stopped working. Reload it.')
-                      : mine(tab) && !tab?.inputReady
-                        ? t('Waiting for the current browser action to finish')
-                        : tab
-                          ? controllerText(tab)
-                          : '')}
-          </p>
+            <span className="min-w-0 flex-1">
+              {error ??
+                listError?.text ??
+                (tab?.paused
+                  ? t('Control disconnected. Use the page to continue.')
+                  : tab?.free
+                    ? t('Free to use. The agent picks it up again when it needs it.')
+                    : tab?.released
+                      ? t('Handed back. The agent takes over on its next run.')
+                      : tab?.crashed
+                        ? t('This page stopped working. Reload it.')
+                        : mine(tab) && !tab?.inputReady
+                          ? t('Waiting for the current browser action to finish')
+                          : tab
+                            ? controllerText(tab)
+                            : '')}
+            </span>
+            {nextStep && (
+              <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={nextStep.run}>
+                {nextStep.label}
+              </Button>
+            )}
+          </div>
         )
       )}
 

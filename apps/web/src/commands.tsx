@@ -1,4 +1,3 @@
-import { cycleSidebar } from './navigation/sidebarCycle'
 import { openToolSettings } from './connectors/openToolSettings'
 import { openComputer } from './chat/openComputer'
 import { NEW_TAB, openBrowser } from './views/browserPane'
@@ -15,6 +14,8 @@ import type { RamuBridge } from '@ramu/shared/api'
 import type { WorkspaceUiState } from '@ramu/shared/types'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
+import { cachedData } from './dataQueries'
+import { openThread } from './navigation/openThread'
 import { deliverThread, threadDeliverable } from './workspace/deliverThread'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
@@ -22,6 +23,7 @@ import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
+import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -106,10 +108,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     const i = editorTabs.findIndex((v) => v.id === active?.id || v.id === activeGroup?.terminalIds[0])
     ws.activateView(taskId, editorTabs[(i + delta + editorTabs.length) % editorTabs.length]!.id)
   }
-  // Next and Previous thread move through the list beside the open thread: Needs you's while it is shown, else the
-  // threads the sidebar lists, every project's on this host.
+  // Next and Previous thread move through the threads the sidebar lists, every project's on this host.
   const cycleTask = (delta: 1 | -1) => {
-    if (cycleSidebar(delta)) return
     const { active, done } = sidebarThreads(ws.tasks)
     const ids = [...active, ...done].sort((a, b) => b.lastActiveAt - a.lastActiveAt).map((task) => task.id)
     if (!ids.length) return
@@ -186,6 +186,19 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => true,
     },
     {
+      // A chat with Ramu inside the app, under Chats; hidden while this host is known to keep chats off.
+      id: 'chats.new',
+      title: t('New chat'),
+      category: t('Chats'),
+      run: () => {
+        void shell.invoke?.('chats.start').then(
+          ({ taskId }) => openThread(ws, taskId),
+          (error: unknown) => notifyError(errorText(error), t('Could not start a chat')),
+        )
+      },
+      when: () => !!shell.invoke && cachedData('channels.list')?.inAppChat !== false,
+    },
+    {
       id: 'chat.new',
       title: t('New thread in this project'),
       category: t('Thread'),
@@ -255,6 +268,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       // The editor adds the next match to its selection with these keys.
       when: () => !document.activeElement?.closest('.monaco-editor, .xterm') && hasVisibleChat(),
     },
+    ...(['next', 'previous'] as const).map((direction) => ({
+      id: direction === 'next' ? 'diff.nextChange' : 'diff.previousChange',
+      title: direction === 'next' ? t('Next change') : t('Previous change'),
+      category: t('Changes'),
+      keys: DIFF_STEP_KEYS[direction],
+      run: () => stepDiff(direction),
+      when: canStepDiff,
+    })),
     {
       id: 'chat.agents',
       title: t('Show agents'),

@@ -61,7 +61,7 @@ it('draws an outline button as a secondary one: the quiet fill, no hairline, kee
       /class="([^"]*)"/,
     )![1]!
   const list = classes('outline').split(' ')
-  expect(list).toContain('bg-hover')
+  expect(list).toContain('bg-fill')
   expect(list).toContain('hover:bg-fill-hover')
   expect(list).toContain('focus-visible:ring-3')
   expect(list).not.toContain('shadow-[inset_0_0_0_1px_var(--line-2)]')
@@ -125,4 +125,73 @@ it('keeps a disabled button with a reason reachable so its tooltip can say why',
   expect(
     renderToStaticMarkup(createElement(Button, { disabled: true, title: 'Reorder', focusableWhenDisabled: false })),
   ).toMatch(/\sdisabled=""/)
+})
+
+const classesOf = (props: Parameters<typeof Button>[0]) =>
+  renderToStaticMarkup(createElement(Button, props, 'Save'))
+    .match(/class="([^"]*)"/)![1]!
+    .replaceAll('&amp;', '&')
+    .replaceAll('&#x27;', "'")
+    .split(' ')
+
+it('draws each role from theme tokens: one accent primary, a quiet secondary, a muted ghost, a dark error destructive', () => {
+  const primary = classesOf({ variant: 'default' })
+  expect(primary).toEqual(expect.arrayContaining(['bg-primary', 'text-primary-foreground', 'hover:bg-primary-hover']))
+  // A disabled primary drops to the quiet raised fill instead of a faded accent.
+  expect(primary).toEqual(expect.arrayContaining(['disabled:bg-raised', 'disabled:opacity-100']))
+  expect(classesOf({ variant: 'secondary' })).toEqual(expect.arrayContaining(['bg-fill', 'hover:bg-fill-hover']))
+  expect(classesOf({ variant: 'ghost' })).toEqual(
+    expect.arrayContaining(['text-muted-foreground', 'hover:text-foreground', 'hover:bg-fill-hover']),
+  )
+  const destructive = classesOf({ variant: 'destructive' })
+  expect(destructive).toContain('text-(--bad-ink)')
+  expect(destructive).toContain('dark:bg-[color-mix(in_srgb,var(--bad),black_30%)]')
+  expect(destructive).not.toContain('dark:bg-destructive/20')
+  for (const variant of ['default', 'secondary', 'ghost', 'destructive'] as const) {
+    const list = classesOf({ variant })
+    expect(list).toContain('rounded-(--radius-s)')
+    expect(list).toContain('focus-visible:ring-3')
+    expect(list).toContain('font-medium')
+  }
+})
+
+/** The selector every unsized icon inside a button is sized by. */
+const ICON = "[&_svg:not([class*='size-'])]"
+
+it('gives every size a fixed height, sides, label and icon size', () => {
+  const table = {
+    lg: ['min-h-8', 'px-3', 'gap-1.5', `${ICON}:size-(--icon-size)`],
+    default: ['min-h-7', 'px-2.5', 'gap-1.5', `${ICON}:size-(--icon-size)`],
+    sm: ['min-h-6', 'px-2', 'gap-1', 'text-[length:var(--font-caption)]', `${ICON}:size-(--icon-compact)`],
+  } as const
+  for (const [size, expected] of Object.entries(table)) {
+    expect(classesOf({ size: size as keyof typeof table })).toEqual(expect.arrayContaining([...expected]))
+  }
+  // The registry's own icon sizes give way to these.
+  expect(classesOf({ size: 'sm' })).not.toContain(`${ICON}:size-3.5`)
+  expect(classesOf({})).not.toContain(`${ICON}:size-4`)
+  expect(classesOf({})).toContain('text-[length:var(--font-control)]')
+  // `xs` is the registry's name for the small step.
+  expect(classesOf({ size: 'xs' }).sort()).toEqual(classesOf({ size: 'sm' }).sort())
+  const icons = { icon: 'size-8', 'icon-sm': 'size-7', 'icon-xs': 'size-6' } as const
+  for (const [size, box] of Object.entries(icons)) {
+    const list = classesOf({ size: size as keyof typeof icons, 'aria-label': 'Close' })
+    expect(list).toContain(box)
+    expect(list).toContain('p-0')
+    expect(list).toContain('rounded-(--radius-s)')
+  }
+})
+
+it('names an icon-only button, and shows that name as its tooltip unless it has its own', () => {
+  const html = renderToStaticMarkup(createElement(Button, { size: 'icon-xs', 'aria-label': 'Close tab' }))
+  expect(html).toContain('aria-label="Close tab"')
+  expect(html).toContain('title="Close tab"')
+  const own = renderToStaticMarkup(
+    createElement(Button, { size: 'icon-xs', 'aria-label': 'Close tab', title: 'Close tab (⌘W)' }),
+  )
+  expect(own).toContain('title="Close tab (⌘W)"')
+  // A button with words needs no label and gets no tooltip it did not ask for.
+  expect(renderToStaticMarkup(createElement(Button, {}, 'Save'))).not.toContain('title=')
+  // @ts-expect-error -- an icon-only button without a name does not type-check.
+  createElement(Button, { size: 'icon-xs' })
 })

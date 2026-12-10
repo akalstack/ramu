@@ -125,7 +125,7 @@ function Unchanged({ changes }: { changes: NotebookCellChange[] }) {
   const [open, setOpen] = useState(false)
   if (open) return changes.map((change, index) => <Cell key={index} change={change} />)
   return (
-    <Button variant="ghost" size="sm" className="self-start text-muted-foreground" onClick={() => setOpen(true)}>
+    <Button variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
       {changes.length === 1 ? t('Show 1 unchanged cell') : t('Show {0} unchanged cells', { '0': changes.length })}
     </Button>
   )

@@ -6,7 +6,6 @@ import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AppPreferences } from '@ramu/shared/types'
 import { t } from '../i18n'
 import { IdentityDropdown, useAccountIdentities } from './AccountIdentity'
-import { SECONDARY_BUTTON_CLASS } from './constants'
 
 export type ProviderPrefs = NonNullable<AppPreferences['providerBinaries'][AgentProvider]>
 
@@ -37,7 +36,7 @@ export function ProviderAddAccount({
       <Button
         variant="secondary"
         size="sm"
-        className={`${SECONDARY_BUTTON_CLASS} small text-caption`}
+
         disabled={(preferences?.accounts?.length ?? 0) >= 20}
         onClick={() => {
           onAdd(identities ? forIdentity : '')
@@ -52,7 +51,7 @@ export function ProviderAddAccount({
         <Button
           variant="ghost"
           size="sm"
-          className={`${SECONDARY_BUTTON_CLASS} small text-caption`}
+
           onClick={onRestoreDefault}
         >
           <Undo2 size={14} />

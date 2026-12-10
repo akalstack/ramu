@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { clearDraft, draftKey, loadDraft, pruneDrafts, saveDraft } from '../src/composer/drafts'
+import {
+  clearDraft,
+  draftKey,
+  loadDraft,
+  loadSentPrompts,
+  pruneDrafts,
+  saveDraft,
+  saveSentPrompt,
+} from '../src/composer/drafts'
 
 function memory() {
   const data = new Map<string, string>()
@@ -75,4 +83,14 @@ it('caps very large drafts', () => {
   const store = memory()
   saveDraft('chat:a', 'x'.repeat(500_000), store)
   expect(loadDraft('chat:a', store)).toHaveLength(200_000)
+})
+
+it('keeps first messages sent from New thread for ↑, newest first, apart from drafts', () => {
+  const store = memory()
+  expect(loadSentPrompts(store)).toEqual([])
+  saveSentPrompt(store, 'Fix the login bug')
+  expect(saveSentPrompt(store, 'Add dark mode')).toEqual(['Add dark mode', 'Fix the login bug'])
+  pruneDrafts(store, Date.now() + 365 * 24 * 60 * 60 * 1000)
+  expect(loadSentPrompts(store)).toEqual(['Add dark mode', 'Fix the login bug'])
+  expect(loadSentPrompts(null)).toEqual([])
 })

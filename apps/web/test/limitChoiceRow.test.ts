@@ -99,22 +99,22 @@ it('writes both stored values for each pick, and marks both paths for every host
   })
 })
 
-it('says where either stored value differs on a linked host, and offers Match unless that host is read only', () => {
+it('says how many hosts hold another value, and offers Make all match unless that host is read only', () => {
   for (const path of LIMIT_CHOICE_PATHS) {
     const { html } = render(prefs(true, true), {}, vi.fn(), {
       [path]: [{ id: 'server', name: 'home-server', locked: false }],
     })
     // The control keeps showing this host's own choice.
     expect(state.dropdown?.value).toBe('switch')
-    expect(html).toContain('Different on home-server')
-    expect(html).toContain('Match')
+    expect(html).toContain('Differs on 1 host')
+    expect(html).toContain('Make all match')
   }
   const locked = render(prefs(true, true), {}, vi.fn(), {
     'fallback.autoResume': [{ id: 'server', name: 'home-server', locked: true }],
   })
-  expect(locked.html).toContain('Different on home-server')
-  expect(locked.html).not.toContain('Match')
-  expect(render(prefs(true, true)).html).not.toContain('Different on')
+  expect(locked.html).toContain('Differs on 1 host')
+  expect(locked.html).not.toContain('Make all match')
+  expect(render(prefs(true, true)).html).not.toContain('Differs on')
 })
 
 it('is disabled with a notice when this host does not offer the setting', () => {

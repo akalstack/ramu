@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { memorySize } from '@ramu/shared/resources'
 import {
+  checkedItems,
   freeCandidates,
   groupByUndo,
   hasUnsavedWork,
@@ -12,6 +13,7 @@ import {
   STORAGE_CATEGORIES,
   STORAGE_CATEGORY_LABEL,
   STORAGE_UNDO_GROUP,
+  type FreeChoice,
   type StorageFreeResult,
   type StorageItem,
   type StorageSnapshot,
@@ -123,6 +125,10 @@ function ItemLine({ item, lead, dim }: { item: StorageItem; lead?: ReactNode; di
   )
 }
 
+/** Smaller than this shows as 0 MB, so it is not offered or worth opening Free up space for. */
+const WORTH_FREEING = 1024 * 1024
+const NO_CHANGES: FreeChoice = { unchecked: [], checked: [] }
+
 /**
  * Free up space: every removable item, grouped by what removing it does (or biggest first), the safe ones checked. One
  * holding work that is not committed or pushed is never checked for the person, and removing it takes a second,
@@ -139,15 +145,23 @@ export function FreeUpSpace({
   onClose: () => void
   onFreed: (result: StorageFreeResult) => void
 }) {
-  const candidates = freeCandidates(items)
-  const [chosen, setChosen] = useState<string[]>(() => preselected(candidates))
+  // Something too small to show a size frees nothing worth a row, such as an empty trash.
+  const candidates = freeCandidates(items).filter((item) => item.bytes >= WORTH_FREEING || hasUnsavedWork(item))
+  const [choice, setChoice] = useState<FreeChoice>(NO_CHANGES)
+  const chosen = checkedItems(candidates, choice)
+  const safeIds = preselected(candidates)
+  const onlySafe = chosen.length === safeIds.length && safeIds.every((id) => chosen.includes(id))
   const [order, setOrder] = useState<'undo' | 'biggest'>('undo')
   const [confirmed, setConfirmed] = useState(false)
   const [freeing, setFreeing] = useState(false)
   const unsaved = needsConfirmation(candidates, chosen)
   const bytes = selectedBytes(candidates, chosen)
   const toggle = (id: string, on: boolean) => {
-    setChosen((value) => (on ? [...value, id] : value.filter((entry) => entry !== id)))
+    const safe = safeIds.includes(id)
+    setChoice((value) => ({
+      unchecked: safe && !on ? [...value.unchecked, id] : value.unchecked.filter((entry) => entry !== id),
+      checked: !safe && on ? [...value.checked, id] : value.checked.filter((entry) => entry !== id),
+    }))
     setConfirmed(false)
   }
   const free = async () => {
@@ -266,11 +280,24 @@ export function FreeUpSpace({
         )}
       </div>
       <div className="flex h-11 flex-none items-center gap-1.5 border-t border-line pr-2.5 pl-3.5">
-        <span className="flex-1 text-caption tabular-nums text-(--text-2)" role="status">
+        <span className="min-w-0 flex-1 truncate text-caption tabular-nums text-(--text-2)" role="status">
           {chosen.length
             ? t('Frees about {0} · {1} checked', { 0: memorySize(bytes), 1: chosen.length })
             : t('Nothing checked')}
         </span>
+        {safeIds.length > 0 && !onlySafe && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={freeing}
+            onClick={() => {
+              setChoice(NO_CHANGES)
+              setConfirmed(false)
+            }}
+          >
+            {t('Check the safe ones')}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={onClose} disabled={freeing}>
           {t('Cancel')}
         </Button>
@@ -293,7 +320,7 @@ export function FreeUpSpace({
 
 /**
  * The host's disk and what Ramu holds on it: free space with a low-disk warning, Ramu's use by kind, and Free up space,
- * open from the start; closed, the biggest items show instead. The figures come from the host's background measurement,
+ * open from the start when something can be freed safely; closed, the biggest items show instead. The figures come from the host's background measurement,
  * so opening this never waits on it.
  */
 export function StorageSection({ hostId, focus }: { hostId: string; focus?: number }) {
@@ -301,7 +328,8 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
   const client = useQueryClient()
   const options = storageQuery(hostId)
   const query = useQuery(options)
-  const [freeing, setFreeing] = useState(true)
+  // Opens by itself only when something can be freed safely; otherwise the button opens it.
+  const [opened, setOpened] = useState<boolean | null>(null)
   const [result, setResult] = useState<StorageFreeResult | null>(null)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -320,6 +348,8 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
   const totals = STORAGE_CATEGORIES.filter((category) => (data?.totals[category] ?? 0) > 0)
   const biggest = (data?.items ?? []).filter((item) => item.category !== 'build-cache').slice(0, BIGGEST)
   const safe = data ? selectedBytes(data.items, preselected(data.items)) : 0
+  const freeing = opened ?? safe >= WORTH_FREEING
+  const setFreeing = setOpened
   return (
     <section ref={ref} className="flex min-h-0 flex-1 flex-col gap-3" aria-label={t('Storage')}>
       <div className="flex h-7 min-w-0 items-center gap-2">

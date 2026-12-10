@@ -3,7 +3,7 @@ import type { ChatFollowUp } from '@ramu/shared/types'
 import { Hourglass, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../chat/Notifications'
-import { ComposerTraySection, TRAY_LIST_CLASS } from '../composer/ComposerTraySection'
+import { ComposerTraySection, TRAY_LIST_CLASS, TrayRow } from '../composer/ComposerTraySection'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
@@ -35,33 +35,36 @@ function FollowUpRow({ followUp, readOnly }: { followUp: ChatFollowUp; readOnly:
   const waiting = followUp.threadIds.filter((id) => !followUp.reported.includes(id))
   const titles = waiting.map((id) => ws.tasks.find((task) => task.id === id)?.title || t('a thread'))
   return (
-    <li className="group flex min-h-8 items-start gap-2 px-1.5 py-1 text-control">
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="line-clamp-2 text-foreground">{followUp.note}</span>
-        <span className="truncate text-caption text-muted-foreground" title={titles.join(', ')}>
+    <TrayRow
+      lead={<Hourglass size={14} />}
+      title={followUp.note}
+      tooltip={`${followUp.note}\n${t('Waiting for {0}', { '0': titles.join(', ') })}`}
+      detail={
+        <>
           {t('Waiting for {0}', { '0': titles.join(', ') })}
           {followUp.reported.length > 0 &&
             ` · ${t('{0} of {1} reported', { '0': followUp.reported.length, '1': followUp.threadIds.length })}`}
-        </span>
-      </span>
-      {!readOnly && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          disabled={busy}
-          aria-label={t('Cancel follow-up')}
-          title={t('Cancel follow-up')}
-          onClick={() => {
-            setBusy(true)
-            void invoke('threads.cancelFollowUp', followUp.id)
-              .catch((error: unknown) => notifyError(errorText(error), t('Cancel follow-up')))
-              .finally(() => setBusy(false))
-          }}
-        >
-          <X size={12} />
-        </Button>
-      )}
-    </li>
+        </>
+      }
+      actions={
+        !readOnly && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            disabled={busy}
+            aria-label={t('Cancel follow-up')}
+            title={t('Cancel follow-up')}
+            onClick={() => {
+              setBusy(true)
+              void invoke('threads.cancelFollowUp', followUp.id)
+                .catch((error: unknown) => notifyError(errorText(error), t('Cancel follow-up')))
+                .finally(() => setBusy(false))
+            }}
+          >
+            <X size={12} />
+          </Button>
+        )
+      }
+    />
   )
 }

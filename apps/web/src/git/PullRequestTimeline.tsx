@@ -25,7 +25,7 @@ import {
   type TimelineEntry as Entry,
 } from '@ramu/shared/pullRequestTimeline'
 import { cn } from 'cn'
-import { t } from '../i18n'
+import { formatCount, t } from '../i18n'
 import { timeAgo } from '../Menu'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { useHost } from '../workspace/HostProvider'
@@ -83,7 +83,8 @@ function EventRow({ event }: { event: PullRequestTimelineEvent }) {
   return (
     <li className="flex min-w-0 items-start gap-2.5 border-l border-line py-1.5 pr-1 pl-3 text-caption">
       <EventIcon event={event} />
-      <div className="min-w-0 flex-1">
+      {/* A login or a quoted text with no spaces wraps inside the line instead of running past it. */}
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span className="text-foreground">{event.actor ?? t('Someone')}</span>{' '}
         <span className="text-muted-foreground">
           {event.kind === 'review' && event.verdict
@@ -162,9 +163,9 @@ export function PullRequestTimeline({ taskId, repoId, url }: { taskId: string; r
   const hidden = all ? 0 : Math.max(0, rows.length - RECENT)
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="m-0 flex items-baseline gap-1.5 text-control font-semibold">
+      <h3 className="m-0 flex h-6 items-center gap-1.5 text-caption font-semibold text-(--text-3)">
         {t('Timeline')}
-        <span className="font-normal text-muted-foreground">{timeline.data.length}</span>
+        <span className="font-normal tabular-nums">{formatCount(timeline.data.length)}</span>
       </h3>
       <ol className="m-0 flex list-none flex-col p-0">
         {hidden > 0 && (

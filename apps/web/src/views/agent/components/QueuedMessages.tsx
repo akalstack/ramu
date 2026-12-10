@@ -39,7 +39,7 @@ import { Menu } from '../../../Menu'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
-import { unsentReason, visibleText } from '../lib/messages'
+import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
 import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 
 /** Runs an action and shows its failure above the message box. */
@@ -236,7 +236,7 @@ function OutboxRow({
   const status = sending
     ? translate('Sending…')
     : failed
-      ? unsentReason(item.error)
+      ? [unsentReason(item.error), unsentDetail(item.error)].filter(Boolean).join('\n')
       : translate('Sends when {0} is back', { 0: hostName })
   return (
     <div className={QUEUED_MESSAGE_CLASS} aria-current={editing || undefined}>

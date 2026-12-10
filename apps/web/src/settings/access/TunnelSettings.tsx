@@ -1,7 +1,7 @@
 import type { NetworkStatus, TunnelChoice } from '@ramu/shared/types'
+import { Input } from '@/components/desktop-input'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { LocalInlineAction } from '@/components/inline-action'
-import { Input } from '@/components/ui/input'
 import { Dropdown } from '../../Menu'
 import { ramu } from '../../ipc'
 import { t } from '../../i18n'

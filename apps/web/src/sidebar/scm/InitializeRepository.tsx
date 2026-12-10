@@ -5,7 +5,6 @@ import { errorText } from '../../workspace/TaskPane'
 import { useGitBusy, withGitBusy } from '../../git/gitBusy'
 import { notifyError } from '../../chat/Notifications'
 import { useWorkspace } from '../../workspace/workspace'
-import { PRIMARY_BUTTON } from './classes'
 import { useHost } from '../../workspace/HostProvider'
 
 /** A project folder without Git: offers `git init`, like VS Code's Initialize Repository. */
@@ -26,7 +25,7 @@ export function InitializeRepository({ taskId, binding }: { taskId: string; bind
           '0': binding.repoName,
         })}
       </p>
-      <Button variant="default" className={PRIMARY_BUTTON} disabled={busy} onClick={init}>
+      <Button variant="default" disabled={busy} onClick={init}>
         {t('Initialize Repository')}
       </Button>
     </div>

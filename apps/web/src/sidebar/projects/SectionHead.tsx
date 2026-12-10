@@ -1,5 +1,6 @@
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
 import { ChevronDown, type LucideIcon } from '@/icons'
+import { formatCount } from '../../i18n'
 
 /** A compact section landmark with a persistent disclosure cue and optional item count. */
 export function SectionHead({
@@ -28,8 +29,10 @@ export function SectionHead({
         onClick={onToggle}
       >
         {Icon && <Icon size={13} className="flex-none" aria-hidden="true" />}
-        <span className="truncate">{title}</span>
-        {count !== undefined && <span className="tabular-nums font-normal">{count}</span>}
+        <span className="truncate" title={title}>
+          {title}
+        </span>
+        {count !== undefined && <span className="flex-none tabular-nums font-normal">{formatCount(count)}</span>}
         <ChevronDown
           size={12}
           aria-hidden="true"

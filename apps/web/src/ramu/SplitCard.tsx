@@ -3,8 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
-import { Textarea } from '@/components/ui/textarea'
+import { Input, Textarea } from '@/components/desktop-input'
 import { Pill } from '@/components/tone'
 import {
   ChevronRight,
@@ -186,7 +185,7 @@ export function SplitCardView({
           <Button
             variant="ghost"
             size="xs"
-            className="-ml-2 font-normal text-muted-foreground"
+            className="-ml-2 font-normal"
             aria-expanded={unfolded}
             onClick={() => setUnfolded(!unfolded)}
           >

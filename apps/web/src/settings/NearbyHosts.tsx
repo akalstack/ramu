@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Monitor, RefreshCw } from '@/icons'
 import { reviewSelection, type NearbyHost, type NearbyHostsState } from '@ramu/shared/discovery/tracker'
 import { Button } from '@/components/desktop-button'
-import { Dialog as ConfirmDialog, Dropdown } from '../Menu'
+import { Dropdown } from '../Menu'
 import { invoke } from '../ipc'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
@@ -35,8 +35,6 @@ export function NearbyHosts({
   const [selected, setSelected] = useState<{ key: string; url: string } | null>(null)
   const [moved, setMoved] = useState<ReviewAddressResult | null>(null)
   const [moving, setMoving] = useState(false)
-  // A host paired over an encrypted route asks before moving to the plain local network.
-  const [askLan, setAskLan] = useState(false)
   const computers = useComputers()
   const live = useRef(true)
   useEffect(() => setMoved(null), [selected?.key, selected?.url])
@@ -90,14 +88,13 @@ export function NearbyHosts({
     ? computers?.computers.find((computer) => computer.id === current.pairedHostId)
     : undefined
   const newAddress = !!paired && !!selected && !!paired.url && shown(paired.url) !== shown(selected.url)
-  const confirmAddress = async (allowPlain = false) => {
+  const confirmAddress = async () => {
     if (!paired || !selected) return
     setMoving(true)
     try {
-      const result = await invoke('computers.reviewAddress', paired.id, selected.url, allowPlain)
+      const result = await invoke('computers.reviewAddress', paired.id, selected.url)
       if (!live.current) return
-      if (result === 'insecure' && !allowPlain) setAskLan(true)
-      else setMoved(result)
+      setMoved(result)
     } catch (error) {
       if (live.current) setFailed(errorText(error))
     } finally {
@@ -210,11 +207,6 @@ export function NearbyHosts({
               onChange={(url) => setSelected({ key: selected.key, url })}
             />
           )}
-          {current.scheme === 'http' && (
-            <p className="m-0 text-caption text-muted-foreground">
-              {t('This host does not encrypt the connection. Pair only on a network you trust.')}
-            </p>
-          )}
           <div className="flex justify-end gap-2">
             {newAddress && moved !== 'moved' && (
               <Button variant="secondary" disabled={moving} onClick={() => void confirmAddress()}>
@@ -248,23 +240,6 @@ export function NearbyHosts({
           {t('Use SSH')}
         </Button>
       </div>
-      {askLan && paired && (
-        <ConfirmDialog
-          title={t('Use the local network for {0}?', { 0: paired.name })}
-          confirmLabel={t('Use local network')}
-          onConfirm={() => {
-            setAskLan(false)
-            void confirmAddress(true)
-          }}
-          onCancel={() => setAskLan(false)}
-        >
-          <p className="m-0">
-            {t(
-              'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-            )}
-          </p>
-        </ConfirmDialog>
-      )}
     </div>
   )
 }

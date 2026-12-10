@@ -46,8 +46,9 @@ export function useGitActions({
   const fetchRepo = () => void run(() => invoke('git.fetch', taskId, binding.repoId))
   // Several remotes with no clear destination: the person picks one, and nothing is pushed before that.
   const [remoteChoices, setRemoteChoices] = useState<string[] | null>(null)
+  // Push and pull return their run, so a control can show which of them is working until it ends.
   const pushRepo = () =>
-    void run(async () => {
+    run(async () => {
       const choices = await invoke('git.remoteChoices', taskId, binding.repoId)
       if (choices) setRemoteChoices(choices)
       else await invoke('git.push', taskId, binding.repoId)
@@ -62,7 +63,7 @@ export function useGitActions({
       await syncRepositories(invoke, taskId, [binding])
     })
   const pull = (mode?: PullMode) =>
-    void run(async () => {
+    run(async () => {
       requireSaved()
       await invoke('git.pull', taskId, binding.repoId, mode)
     })

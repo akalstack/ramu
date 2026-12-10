@@ -29,3 +29,12 @@ it('shows a zero count and supports sections without a count', () => {
   const uncounted = renderToStaticMarkup(createElement(SectionHead, props))
   expect(uncounted).not.toContain('data-slot="badge"')
 })
+
+it('writes a count in the thousands with a separator and keeps a long title readable when cut', () => {
+  const title = 'Selesai dan menunggu ditinjau sebelum digabungkan ke cabang utama'
+  const html = renderToStaticMarkup(
+    createElement(SectionHead, { title, count: 1284, open: true, controls: 'done-chats', onToggle() {} }),
+  )
+  expect(html).toContain('>1,284</span>')
+  expect(html).toContain(`title="${title}"`)
+})

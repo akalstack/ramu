@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors'
 import { useEffect, useMemo, useState } from 'react'
 import { GitBranch, LoaderCircle, Sparkles } from '@/icons'
 import type { CommitAction, CommitBranchOptions, GitStatus, GitStatusEntry } from '@ramu/shared/types'
@@ -180,7 +181,7 @@ export function useCommitChoices(request: CommitRequest) {
         // Pushing straight to the default branch follows the saved preference; any other branch stays put.
         setNewBranch(!!info.branch && info.branch === info.defaultBranch && defaultNewBranch)
       },
-      (reason: unknown) => !cancelled && setError(String(reason instanceof Error ? reason.message : reason)),
+      (reason: unknown) => !cancelled && setError(errorText(reason)),
     )
     return () => {
       cancelled = true

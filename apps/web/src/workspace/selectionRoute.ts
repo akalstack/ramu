@@ -51,9 +51,9 @@ export type DestinationTarget = Pick<
 >
 
 /**
- * Applies a destination to the store that owns it. Returns false when the thread is not on that host. An alert's thread
- * opens in Threads, whichever section was on screen, so only the thread's own header shows above it; a thread with a
- * `section` opens in that one.
+ * Applies a destination to the store that owns it. Returns false when the thread is not on that host. A thread opens
+ * in Threads, whichever section was on screen (`openTask` moves there); an alert's also leaves a workspace tool for the
+ * thread list, so only the thread's own header shows above it.
  */
 export function applyDestination(ws: DestinationTarget, destination: HostDestination): boolean {
   switch (destination.kind) {
@@ -63,7 +63,6 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
     case 'alert': {
       if (!ws.tasks.some((entry) => entry.id === destination.taskId)) return false
       if (destination.kind === 'alert') ws.setSidebar('projects')
-      else if (destination.section) ws.setSidebar(destination.section)
       ws.openTask(destination.taskId)
       const sourceSeq = destination.kind === 'task' ? destination.sourceSeq : undefined
       // The conversation's own view, scrolled once to the request or the message; it never puts a thread in front.

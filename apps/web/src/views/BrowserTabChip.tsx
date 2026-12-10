@@ -1,5 +1,5 @@
 import { BrowserTabFrame, BrowserTabButton, BrowserTabCloseButton } from '@/components/browser-tab-controls'
-import { Copy, CopyPlus, ExternalLink, Globe, Plus, RotateCw, X, XCircle } from '@/icons'
+import { Copy, CopyPlus, ExternalLink, Globe, History, Plus, RotateCw, X, XCircle } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -16,6 +16,8 @@ export interface BrowserTabActions {
   reload(tab: BrowserTabInfo): void
   openExternal(tab: BrowserTabInfo): void
   newTab(): void
+  /** Opens the tab this thread closed most recently; absent when none was closed. */
+  reopenClosed?: () => void
 }
 
 /** One tab of the thread's browser. Right-click offers what a browser's tab menu does; middle-click closes. */
@@ -65,6 +67,18 @@ export function BrowserTabChip({
       disabled,
       onSelect: () => {
         if (canAct()) latest.current.actions.newTab()
+      },
+    },
+    {
+      key: 'reopen',
+      label: (
+        <>
+          <History size={14} /> {t('Reopen closed tab')}
+        </>
+      ),
+      disabled: disabled || !actions.reopenClosed,
+      onSelect: () => {
+        if (canAct()) latest.current.actions.reopenClosed?.()
       },
     },
     { key: 'sep1', separator: true },

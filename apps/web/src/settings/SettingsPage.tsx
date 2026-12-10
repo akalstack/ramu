@@ -1,4 +1,3 @@
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { toolPageOf } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
@@ -22,7 +21,6 @@ import {
   CalendarClock,
   Code,
   CircleUser,
-  Cpu,
   FolderClosed,
   GitBranch,
   GitPullRequest,
@@ -37,6 +35,7 @@ import {
   Plug,
   Smartphone,
   Sparkles,
+  Target,
   Info,
   UsersRound,
   X,
@@ -54,14 +53,21 @@ import { showThreads } from '../sidebar/threadFilters'
 
 export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
 
+/** A field typed into, which saves when it loses focus or on Enter rather than on each key. */
+export function isTextField(element: EventTarget | null): boolean {
+  if (element instanceof HTMLTextAreaElement) return true
+  if (!(element instanceof HTMLInputElement)) return false
+  return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file'].includes(element.type)
+}
+
 const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   identities: UsersRound,
   accounts: CircleUser,
-  providers: Cpu,
   memory: Brain,
   notifications: Bell,
   workflows: Sparkles,
   review: GitPullRequest,
+  goals: Target,
   models: Layers,
   connectors: Plug,
   skills: BookOpen,
@@ -85,12 +91,13 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 
 /**
  * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits
- * is its own page, opened from the hosts footer. Connectors, MCP servers and Skills are the sidebar's Customize place,
- * so search results naming them open it there.
+ * opens its own window over Settings. Connectors, MCP servers and Skills are the sidebar's Customize place, so search
+ * results naming them open it there.
  */
-export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => entry.id !== 'usage' && !toolPageOf(entry.id)).map(
-  (entry) => ({ ...entry, Icon: SECTION_ICONS[entry.id] }),
-)
+export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => !toolPageOf(entry.id)).map((entry) => ({
+  ...entry,
+  Icon: SECTION_ICONS[entry.id],
+}))
 export type SettingsSection = SettingsMenuId
 
 function ResultIcon({ result }: { result: SettingsSearchResult }) {
@@ -106,7 +113,7 @@ export function SettingsPage({
   busy,
   changes,
   error,
-  onSave,
+  onCommit,
   onClose,
   navigationLocked = false,
   onHost,
@@ -120,10 +127,11 @@ export function SettingsPage({
   onSection: (section: SettingsSection, title?: string) => void
   children: ReactNode
   busy: boolean
-  /** How many settings differ from what is saved; Save waits for at least one. */
+  /** How many changes are not saved yet: a text field being typed in, or a save under way. */
   changes: number
   error: string | null
-  onSave: () => void
+  /** Saves now: a text field saves when it loses focus or on Enter, not on each key. */
+  onCommit: () => void
   onClose: () => void
 }) {
   useLanguage()
@@ -181,15 +189,34 @@ export function SettingsPage({
     onSection(entry.section, entry.title)
     reveal(entry.title)
   }
-  // What the row under the title says. With one host and nothing to report, "Changes apply to this host" says nothing
-  // the person does not know, so the row is left out; a host needing permission still shows it. Projects lists every
-  // host's, each under its own name, so no one host is the one changes apply to.
-  // With several hosts the line names the one changes apply to as a menu, so another is one pick away: the sidebar no
-  // longer switches hosts. Pages that always describe this window's own host keep the plain sentence.
+  // What the line under the title says: where this page's changes go. A page kept on every host says so only when there
+  // is more than one host; a page about one machine names it, as a switcher when several are connected; a page about
+  // this device says so. After a save it says where the save landed. Projects lists every host's, each under its own
+  // name, so no one host is the one changes apply to.
+  const several = !!scope && scope.available.length > 1
   const picking =
-    !!scope && !!onHost && scope.available.length > 1 && !isCurrentEnvironmentSection(section) && section !== 'projects'
+    !!scope &&
+    !!onHost &&
+    scope.pageScope === 'host' &&
+    scope.connectedHosts.length > 1 &&
+    !isCurrentEnvironmentSection(section)
   const targetName =
     scope?.available.find((computer) => computer.id === scope.target)?.name ?? scope?.targets[0]?.name ?? t('This host')
+  const scopeText = !scope
+    ? null
+    : scope.pageScope === 'device'
+      ? t('This device')
+      : scope.pageScope === 'host'
+        ? picking
+          ? null
+          : several
+            ? t('On {0}', { 0: targetName })
+            : scope.permissionHosts.length
+              ? t('Changes apply to this host.')
+              : null
+        : several
+          ? t('Changes apply to every host')
+          : null
   const statusText =
     !scope || section === 'projects'
       ? null
@@ -202,23 +229,18 @@ export function SettingsPage({
               .join(' · ')
           : scope.readOnlyHosts.length
             ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
-            : (scope.message ??
-              (picking
-                ? t('Changes apply to')
-                : scope.available.length > 1
-                  ? t('Changes apply to {0}.', { 0: scope.targets[0]?.name ?? t('This host') })
-                  : scope.permissionHosts.length
-                    ? t('Changes apply to this host.')
-                    : null))
+            : (scope.status?.text ?? scope.message ?? scopeText)
   // The dot beside that line: red when a host failed to load, amber when one may only be viewed, green otherwise.
   const statusTone =
     !scope || scope.loading
       ? 'bg-(--text-3)'
-      : scope.targets.some((entry) => entry.error)
+      : scope.targets.some((entry) => entry.error) || scope.status?.tone === 'bad'
         ? 'bg-bad'
-        : scope.readOnlyHosts.length || scope.permissionHosts.length
+        : scope.status?.tone === 'pending'
           ? 'bg-(--need)'
-          : 'bg-ok'
+          : scope.readOnlyHosts.length || scope.permissionHosts.length
+            ? 'bg-(--need)'
+            : 'bg-ok'
   const title = (text: string, hits: number[]) =>
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (
@@ -260,24 +282,10 @@ export function SettingsPage({
           />
           <span className="min-w-0 flex-1" />
           <SettingsAccountRow disabled={navigationLocked} onOpen={() => onSection('accounts')} />
-          {scope && (
-            <>
-              <span aria-hidden="true" className="mx-1 h-[18px] w-px flex-none bg-(--line-2)" />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="flex-none"
-                disabled={busy || scope.loading}
-                onClick={() => scope.reload()}
-              >
-                {changes ? t('Discard changes and reload') : t('Reload settings')}
-              </Button>
-            </>
-          )}
           <Button
             variant="ghost"
             size="icon-sm"
-            className="size-(--action-size) flex-none justify-center p-0"
+            className="flex-none justify-center"
             aria-label={t('Close settings')}
             disabled={busy}
             onClick={onClose}
@@ -345,14 +353,19 @@ export function SettingsPage({
             )}
           </nav>
           <div className="settings-page-main flex min-w-0 flex-1 flex-col">
-            {scope && statusText && (
+            {scope && (statusText || picking) && (
               <div
                 className="settings-status flex min-h-8 flex-none flex-nowrap items-center gap-2 border-b border-line px-10 py-1 text-caption text-(--text-3)"
                 role="status"
               >
                 <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', statusTone)} />
-                <span className={cn('min-w-0 truncate', !picking && 'grow')}>{statusText}</span>
-                {picking && !scope.message && !scope.loading && (
+                {statusText && <span className={cn('min-w-0 truncate', !picking && 'grow')}>{statusText}</span>}
+                {scope.status?.retry && (
+                  <Button variant="ghost" size="xs" className="flex-none" onClick={() => void scope.retry()}>
+                    {t('Retry')}
+                  </Button>
+                )}
+                {picking && !scope.loading && (
                   <span className="min-w-0 grow">
                     <Menu
                       label={t('Host these settings apply to')}
@@ -364,11 +377,10 @@ export function SettingsPage({
                           <ChevronDown size={12} className="flex-none text-muted-foreground" />
                         </>
                       }
-                      items={scope.available.map((computer) => ({
+                      items={scope.connectedHosts.map((computer) => ({
                         key: computer.id,
                         label: computer.name,
                         selected: computer.id === scope.target,
-                        disabled: computer.status !== 'connected',
                         onSelect: () => onHost?.(computer.id),
                       }))}
                     />
@@ -385,10 +397,17 @@ export function SettingsPage({
                   {t(SETTINGS_SECTIONS.find((entry) => entry.id === section)!.label)}
                 </h3>
                 {/* Saving does not disable the page: every control greying out and back on each save read as the page
-                    reloading. Save itself waits while one is under way, and anything changed meanwhile stays unsaved. */}
+                    reloading. A change made while a save is under way is saved after it. */}
                 <fieldset
                   className="settings-fields p-0 m-0 [border:0] min-w-0"
                   disabled={scope?.loading || (scope && !scope.ready) || undefined}
+                  onBlur={(event) => {
+                    if (isTextField(event.target)) onCommit()
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && isTextField(event.target))
+                      onCommit()
+                  }}
                 >
                   {!scope || scope.ready ? (
                     <div key={scope?.loadKey}>{children}</div>
@@ -402,50 +421,14 @@ export function SettingsPage({
                 </fieldset>
               </div>
             </div>
-            {/* Cancel and Save belong to the page being edited, so they sit under the content, not under the menu. */}
-            <footer className="settings-page-footer flex min-h-[52px] flex-none items-center gap-2 border-t border-line py-2 pr-4 pl-10">
-              {error ? (
-                <span className="error min-w-0 flex-1 text-caption text-bad [overflow-wrap:anywhere]" role="alert">
-                  {error}
-                </span>
-              ) : (
-                <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)" aria-live="polite">
-                  {changes > 0 &&
-                    t(changes === 1 ? '1 change not saved yet' : '{0} changes not saved yet', { 0: changes })}
-                </span>
-              )}
-              <Button variant="outline" disabled={busy} onClick={onClose}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                variant="default"
-                className={PRIMARY_ACTION_CLASS}
-                disabled={
-                  busy ||
-                  !changes ||
-                  (scope && !scope.ready) ||
-                  !!scope?.readOnlyHosts.length ||
-                  !!scope?.permissionHosts.length ||
-                  undefined
-                }
-                title={
-                  busy
-                    ? undefined
-                    : scope && !scope.ready
-                      ? t('Loading settings…')
-                      : scope?.readOnlyHosts.length
-                        ? t(VIEW_ONLY_WRITE_NOTICE)
-                        : scope?.permissionHosts.length
-                          ? t('Allow settings access on the host first.')
-                          : !changes
-                            ? t('No changes to save yet.')
-                            : undefined
-                }
-                onClick={onSave}
+            {error && (
+              <footer
+                className="settings-page-footer flex min-h-10 flex-none items-center border-t border-line py-2 pr-4 pl-10 text-caption text-bad [overflow-wrap:anywhere]"
+                role="alert"
               >
-                {busy ? t('Saving…') : t('Save changes')}
-              </Button>
-            </footer>
+                {error}
+              </footer>
+            )}
           </div>
         </div>
       </DialogContent>

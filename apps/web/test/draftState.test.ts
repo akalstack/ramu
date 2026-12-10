@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, createElement, memo, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { AgentEvent } from '@ramu/shared/types'
-import { createDraftState, useDraftSelector, type DraftState } from '../src/composer/draftState'
+import { createDraftState, type DraftState } from '../src/composer/draftState'
 import { DraftComposer, DraftPersistence, type DrawnDraft } from '../src/composer/DraftComposer'
 import { useDeferredRequests } from '../src/views/agent/hooks/useDeferredRequests'
 
@@ -152,10 +152,10 @@ it('notifies readers of a change, reads the current text and applies updates to 
 })
 
 /**
- * Shaped as the thread view is: the view holds the draft, saves it, defers new request cards and reads whether a
- * command is typed, while a list of turns and the message box sit beneath it.
+ * Shaped as the thread view is: the view holds the draft, saves it and defers new request cards, while a list of turns
+ * and the message box sit beneath it.
  */
-function harness(compactOffered = false) {
+function harness() {
   box.renders = 0
   const renders = {
     thread: 0,
@@ -174,11 +174,10 @@ function harness(compactOffered = false) {
     const [draft] = useState(() => createDraftState(''))
     const drawn = useRef<DrawnDraft>(null)
     const shown = useDeferredRequests(events, draft.subscribe)
-    const command = useDraftSelector(draft, (text) => compactOffered && text.trim().startsWith('/'))
     Object.assign(handles, { draft, drawn, shown })
     return createElement(
       'div',
-      { 'data-command': command },
+      null,
       createElement(DraftPersistence, { draft, storageKey: 'chat:thread', host: 'local', drawn }),
       createElement(List, { events: shown }),
       createElement(DraftComposer, { draft, placeholder: '', submitLabel: 'Send', onSubmit: () => {} }),
@@ -211,19 +210,6 @@ it('redraws only the message box as the person types, and still saves and hands 
   expect(savedText()).toBeNull()
   act(() => handles.draft!.set(''))
   expect(renders.thread).toBe(1)
-})
-
-it('redraws the view only when a typed command changes whether Compact is offered', () => {
-  const { renders, handles, element } = harness(true)
-  act(() => {
-    root = createRoot(container as unknown as Element)
-    root.render(element([]))
-  })
-  act(() => handles.draft!.set('/'))
-  act(() => handles.draft!.set('/comp'))
-  act(() => handles.draft!.set('/compact'))
-  expect(renders.thread).toBe(2)
-  expect(container.childNodes[0]!.attributes['data-command']).toBe('true')
 })
 
 it('holds a new request card back until typing has paused for a second', () => {

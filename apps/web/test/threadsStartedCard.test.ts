@@ -11,7 +11,15 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
-const tasks = [{ id: 'local-1', title: 'Release desktop and mobile, publish iOS', status: 'running' }]
+const tasks = [
+  {
+    id: 'local-1',
+    title: 'Release desktop and mobile, publish iOS',
+    status: 'running',
+    startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan the release' },
+  },
+  { id: 'taken', title: 'Taken over', status: 'running' },
+]
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({
     tasks,
@@ -45,6 +53,16 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
   expect(html).toContain('>Undo<')
+  // Its menu lets the person take it over.
+  expect(html).toContain('aria-label="Actions for Release desktop and mobile, publish iOS"')
+})
+
+it('says a thread no longer reports back, and offers no menu to stop it', () => {
+  const html = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, { threads: [{ taskId: 'taken', title: 'Taken over', projectName: 'ramu' }] }),
+  )
+  expect(html).toMatch(/row-reason[^>]*>Working · Doesn&#x27;t report back</)
+  expect(html).not.toContain('Actions for')
 })
 
 it('lists a thread on another host without an open button, with its host and wait', () => {
@@ -74,4 +92,18 @@ it('says about how many tokens the started threads will use, from what threads h
     }),
   )
   expect(html).toContain('about 800K tokens')
+})
+
+it('adds the typical cost only when every started thread has one', () => {
+  const card = (second: number | undefined) =>
+    renderToStaticMarkup(
+      createElement(ThreadsStartedCard, {
+        threads: [
+          { taskId: 'local-1', title: 'API', projectName: 'ramu', estimate: 400_000, estimateUsd: 0.4 },
+          { taskId: 'local-2', title: 'Web', projectName: 'ramu', estimate: 400_000, estimateUsd: second },
+        ],
+      }),
+    )
+  expect(card(0.35)).toContain('about 800K tokens, $0.75')
+  expect(card(undefined)).toContain('about 800K tokens<')
 })

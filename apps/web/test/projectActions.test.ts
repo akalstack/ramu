@@ -124,7 +124,7 @@ it('keeps colliding project IDs isolated across hosts and ignores responses afte
   expect(RenderActions('p')[0]?.name).toBe('Host B')
 })
 
-it('clears actions on project changes or failed refreshes and reloads on reconnect', async () => {
+it('clears actions on project changes, keeps them through a failed refresh and reloads on reconnect', async () => {
   RenderActions('p')
   state.requests[0]!.resolve(action('Project P'))
   await Promise.resolve()
@@ -137,7 +137,7 @@ it('clears actions on project changes or failed refreshes and reloads on reconne
   RenderActions('q')
   state.requests[2]!.reject(new Error('Offline'))
   await Promise.resolve()
-  expect(RenderActions('q')).toEqual([])
+  expect(RenderActions('q')[0]?.name).toBe('Project Q')
   state.status = 'connected'
   RenderActions('q')
   expect(state.requests[3]!.project).toBe('q')
@@ -188,4 +188,16 @@ it('reports unsupported hosts without exposing management commands and retries a
   state.requests[2]!.resolve({ actions: [], hiddenIds: [], customOrder: false })
   await Promise.resolve()
   expect(RenderSettings('p')).toMatchObject({ supported: true, error: '' })
+})
+
+it('a control mounting again starts from the list last read for its host and project, not an empty bar', async () => {
+  RenderActions('remount')
+  state.requests[0]!.resolve(action('Known'))
+  await Promise.resolve()
+  // The window bar is keyed by host and thread, so switching back mounts a fresh control.
+  state.values = []
+  state.dependencies = undefined
+  expect(RenderActions('remount')[0]?.name).toBe('Known')
+  state.host = 'other'
+  expect(RenderActions('remount')).toEqual([])
 })

@@ -7,6 +7,7 @@ import { GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { notifyError } from '../chat/Notifications'
+import { scrollMotion } from '../workspace/panelMotion'
 
 /** Where the newest card of a document sits, so an older row can scroll to it. */
 export const interactiveAnchor = (id: string) => `interactive-latest-${id}`
@@ -52,7 +53,7 @@ export function InteractiveVersionRow({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="size-6 text-muted-foreground"
+          className="size-6"
           aria-expanded={open}
           aria-label={open ? t('Hide this version') : t('Show this version')}
           onClick={() => setOpen((value) => !value)}
@@ -75,7 +76,7 @@ export function InteractiveVersionRow({
           onClick={() =>
             window.document
               .getElementById(interactiveAnchor(reference.id))
-              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              ?.scrollIntoView({ behavior: scrollMotion(), block: 'start' })
           }
         >
           {t('Go to latest')}

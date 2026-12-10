@@ -47,7 +47,7 @@ export function RequestDetails({ children }: { children: ReactNode }) {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="-ml-1.5 h-6 w-fit gap-1 px-1.5 text-caption text-muted-foreground hover:text-foreground"
+        className="-ml-1.5 w-fit gap-1 px-1.5"
       >
         <ChevronRight size={12} aria-hidden className={cn('transition-transform', open && 'rotate-90')} />
         {open ? t('Hide details') : t('Show details')}

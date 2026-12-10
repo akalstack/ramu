@@ -1,4 +1,5 @@
-import { CircleAlert, Pencil } from '@/icons'
+import { useState } from 'react'
+import { ChevronDown, CircleAlert, Pencil } from '@/icons'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import { t as translate } from '../../../i18n'
@@ -6,7 +7,7 @@ import { Attachments } from '../../../composer/Attachments'
 import { UserBubble, USER_MARKDOWN_CLASS } from './UserMessage'
 import { ReferenceText } from '../../../chat/ChatReferences'
 import type { Attachment } from '@ramu/shared/types'
-import { unsentReason } from '../lib/messages'
+import { unsentDetail, unsentReason } from '../lib/messages'
 import type { PendingSubmission as Submission } from '../lib/pendingSubmission'
 import { useSentRise } from '../../../chat/ChatMotion'
 import { MessageActions } from './MessageActions'
@@ -33,6 +34,8 @@ export function PendingSubmission({
   onRemove: () => void
 }) {
   const failed = submission.state === 'failed'
+  const detail = failed ? unsentDetail(submission.error) : null
+  const [showDetail, setShowDetail] = useState(false)
   return (
     <SentMessage
       text={submission.text}
@@ -42,19 +45,40 @@ export function PendingSubmission({
       failed={failed}
     >
       {failed ? (
-        <div className="flex flex-wrap items-center justify-end gap-1 text-control text-muted-foreground" role="alert">
-          <CircleAlert size={13} className="flex-none text-bad" aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{unsentReason(submission.error)}</span>
-          <Button variant="ghost" size="xs" disabled={editing} onClick={onRetry}>
-            {translate('Retry')}
-          </Button>
-          <Button variant="ghost" size="xs" disabled={editing} onClick={onEdit}>
-            {translate('Edit')}
-          </Button>
-          <Button variant="ghost" size="xs" onClick={onRemove}>
-            {translate('Remove')}
-          </Button>
-        </div>
+        <>
+          <div
+            className="flex flex-wrap items-center justify-end gap-1 text-control text-muted-foreground"
+            role="alert"
+          >
+            <CircleAlert size={13} className="flex-none text-bad" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{unsentReason(submission.error)}</span>
+            <Button variant="ghost" size="xs" disabled={editing} onClick={onRetry}>
+              {translate('Retry')}
+            </Button>
+            <Button variant="ghost" size="xs" disabled={editing} onClick={onEdit}>
+              {translate('Edit')}
+            </Button>
+            <Button variant="ghost" size="xs" onClick={onRemove}>
+              {translate('Remove')}
+            </Button>
+            {detail && (
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-expanded={showDetail}
+                onClick={() => setShowDetail((value) => !value)}
+              >
+                {showDetail ? translate('Hide details') : translate('Details')}
+                <ChevronDown aria-hidden="true" className={showDetail ? 'rotate-180' : undefined} />
+              </Button>
+            )}
+          </div>
+          {showDetail && detail && (
+            <pre className="m-0 max-h-32 overflow-auto rounded-(--radius-s) bg-fill p-2 text-left font-mono text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere] select-text">
+              {detail.slice(0, 2000)}
+            </pre>
+          )}
+        </>
       ) : undefined}
     </SentMessage>
   )

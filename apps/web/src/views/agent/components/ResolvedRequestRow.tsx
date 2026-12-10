@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { ChevronRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
 import { useRememberedOpen } from '../lib/openRows'
 import { TOOL_CARD_CLASS, TOOL_DISCLOSURE_PANEL_CLASS, TOOL_SECTION_LABEL_CLASS } from '../styles'
 
@@ -44,7 +45,7 @@ export function ResolvedRequestRow({
           render={
             <Button
               variant="ghost"
-              className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 py-0.5 text-caption font-normal text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent"
+              className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 py-0.5 text-caption font-normal hover:bg-transparent aria-expanded:bg-transparent"
             />
           }
         >
@@ -62,9 +63,9 @@ export function ResolvedRequestRow({
         </CollapsibleTrigger>
         {actions}
       </div>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS}>
         <div className={TOOL_CARD_CLASS}>{children}</div>
-      </CollapsibleContent>
+      </FoldPanel>
     </Collapsible>
   )
 }

@@ -1,7 +1,6 @@
 import { Button } from '@/components/desktop-button'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
+import { Textarea } from '@/components/desktop-input'
 import { Kbd } from '@/components/ui/kbd'
-import { Textarea } from '@/components/ui/textarea'
 import { t, useLanguage } from '../i18n'
 import { useHostConnection } from '../workspace/HostProvider'
 import { formatKeys } from '../commands'
@@ -95,14 +94,7 @@ export function CommentForm({
           {t('Cancel')}
           <Kbd>{t('Esc')}</Kbd>
         </Button>
-        <Button
-          variant="default"
-          size="sm"
-          className={PRIMARY_ACTION_CLASS}
-          disabled={blocked}
-          title={formatKeys('mod+enter')}
-          onClick={save}
-        >
+        <Button variant="default" size="sm" disabled={blocked} title={formatKeys('mod+enter')} onClick={save}>
           {editing ? t('Save') : (saveLabel ?? t('Comment'))}
           <Kbd>{formatKeys('mod+enter')}</Kbd>
         </Button>

@@ -138,7 +138,7 @@ const WORD_TONE: Record<PullRequestTone, string> = {
 }
 
 /**
- * The stage as one coloured word at a row's end or under a pull request's title (DIRECTION.md): amber, red or green
+ * The stage as one coloured word at a row's end or under a pull request's title (docs/contributing/ui.md): amber, red or green
  * only while the next step is the person's, the third text colour while it waits on others, and the running ring while
  * checks run or an agent works on it.
  */

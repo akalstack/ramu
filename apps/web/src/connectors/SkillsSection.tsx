@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Input, Textarea } from '@/components/desktop-input'
 import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
 import type { AgentModel, DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import type { ToolAudit } from '@ramu/shared/toolAudit'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
@@ -18,7 +17,8 @@ import type { WaitingTool } from '@ramu/shared/toolSync'
 import { Advanced, CatalogDetail, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { SafetyCheck } from './SafetyCheck'
-import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
+import { EVERY_USE, UseFor, useChatApps, type UseChoice } from './UseFor'
+import { CHAT_APPS_PLACE } from '@ramu/shared/chatAppTools'
 import {
   LEARNED_STATUSES,
   LEARNED_STATUS_LABELS,
@@ -29,6 +29,8 @@ import {
 import { learnedByRamu } from './toolCounts'
 import { helperFields, SkillHelperChoice, skillHelperSummary, useHostModels } from './SkillHelperChoice'
 
+/** The project a Where choice puts a skill in: none for every project or for chat apps alone. */
+const projectOfUse = (use: UseChoice) => (use.place && use.place !== CHAT_APPS_PLACE ? use.place : null)
 const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (skill: ManagedSkill, query: string) =>
@@ -356,7 +358,11 @@ export function SkillsSection({
           onCleaned={setPreview}
           onConfirm={(use) =>
             void act('confirm', async () => {
-              await invoke('skills.confirm', preview.id, { projectId: use.place || null, providers: use.providers })
+              const saved = await invoke('skills.confirm', preview.id, {
+                projectId: projectOfUse(use),
+                providers: use.providers,
+              })
+              if (use.place === CHAT_APPS_PLACE) await invoke('skills.setChannels', saved.id, use.channels)
               setPreview(null)
             })
           }
@@ -417,10 +423,11 @@ export function SkillsSection({
                   name: value.name,
                   description: value.description,
                   content: value.content,
-                  projectId: use.place || null,
+                  projectId: projectOfUse(use),
                 })
                 if (use.providers.length < AGENT_PROVIDERS.length)
                   await invoke('skills.setProviders', created.id, use.providers)
+                if (use.place === CHAT_APPS_PLACE) await invoke('skills.setChannels', created.id, use.channels)
               }
               setDraft(null)
             })
@@ -487,6 +494,7 @@ function SkillDetail({
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [showFiles, setShowFiles] = useState(false)
   const elsewhere = useRemoveElsewhere(`skill:${skill.name}`, sync)
+  const chatApps = useChatApps(invoke)
   const read = useCallback((path: string) => invoke('skills.fileText', { skillId: skill.id }, path), [invoke, skill.id])
   const bundle = skill.installation ?? skill.bundle
   const connector = fromConnector(skill)
@@ -563,8 +571,13 @@ function SkillDetail({
           </Button>
         )}
         <UseFor
-          value={{ providers: chosen, place: skill.projectId ?? '' }}
+          value={{
+            providers: chosen,
+            place: skill.channels ? CHAT_APPS_PLACE : (skill.projectId ?? ''),
+            channels: skill.channels ?? [],
+          }}
           projects={projects}
+          chatApps={chatApps}
           disabled={busy !== null}
           placeLocked={
             connector ? t('Used where the {0} connector is.', { '0': skill.installation!.source.slice(7) }) : undefined
@@ -572,6 +585,12 @@ function SkillDetail({
           onChange={(next) =>
             void act('use', async () => {
               if (next.providers.join() !== chosen.join()) await invoke('skills.setProviders', skill.id, next.providers)
+              if (next.place === CHAT_APPS_PLACE) {
+                if (next.channels.join() !== (skill.channels ?? []).join())
+                  await invoke('skills.setChannels', skill.id, next.channels)
+                return
+              }
+              if (skill.channels) await invoke('skills.setChannels', skill.id, null)
               if (next.place !== (skill.projectId ?? '')) await invoke('skills.move', skill.id, next.place || null)
             })
           }
@@ -674,6 +693,7 @@ function SkillReview({
   useLanguage()
   const { invoke } = useHost()
   const [use, setUse] = useState<UseChoice>({ ...EVERY_USE, place: preview.projectId ?? '' })
+  const chatApps = useChatApps(invoke)
   const [audit, setAudit] = useState<ToolAudit | null>(null)
   const [cleaning, setCleaning] = useState(false)
   const [cleanError, setCleanError] = useState<string | null>(null)
@@ -725,7 +745,9 @@ function SkillReview({
               .join(' · ') || t('No file changes')}
           </p>
         )}
-        {!preview.updatingId && <UseFor value={use} onChange={setUse} projects={projects} disabled={busy} />}
+        {!preview.updatingId && (
+          <UseFor value={use} onChange={setUse} projects={projects} chatApps={chatApps} disabled={busy} />
+        )}
         {cleaned && (
           <section
             aria-label={t('Cleaned by AI')}
@@ -813,6 +835,8 @@ function SkillEditor({
   useLanguage()
   const [value, setValue] = useState(draft)
   const [use, setUse] = useState<UseChoice>({ ...EVERY_USE, place: draft.projectId })
+  const { invoke } = useHost()
+  const chatApps = useChatApps(invoke)
   return (
     <Dialog
       title={draft.id ? t('Edit {name}', { name: draft.name }) : t('Write a skill')}
@@ -845,7 +869,7 @@ function SkillEditor({
           value={value.content}
           onChange={(event) => setValue({ ...value, content: event.target.value })}
         />
-        {!draft.id && <UseFor value={use} onChange={setUse} projects={projects} disabled={busy} />}
+        {!draft.id && <UseFor value={use} onChange={setUse} projects={projects} chatApps={chatApps} disabled={busy} />}
       </div>
     </Dialog>
   )

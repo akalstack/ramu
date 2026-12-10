@@ -2,7 +2,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Ellipsis, Keyboard, Monitor, PictureInPicture2, Smartphone } from '@/icons'
+import { ChevronLeft, Ellipsis, House, Keyboard, Layers, Lock, Monitor, PictureInPicture2, Smartphone } from '@/icons'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT, openComputer } from './openComputer'
 import { takeWaitingScreen } from './openActionPlace'
@@ -17,11 +17,15 @@ import {
   frameOffset,
   needsHandoff,
   sendComputerInput,
+  testDeviceShortcuts,
+  TEST_DEVICE_NAVIGATION,
   type ComputerOs,
 } from '@ramu/shared/computerControl'
+import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
 import { t, useLanguage } from '../i18n'
 import { errorText, isOfflineError } from '../lib/errors'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
+import { ScreenProblem } from './ScreenProblem'
 import { Button } from '@/components/desktop-button'
 import { Dropdown, Menu } from '../Menu'
 import { cn } from 'cn'
@@ -30,7 +34,7 @@ import { controllerLabel } from './computerLabels'
 import { useComputerVideo } from './useComputerVideo'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
-import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
+import { refusedPermission } from '@ramu/shared/devicePermissions'
 import {
   blockedInputNotice,
   readThreadScreens,
@@ -44,7 +48,7 @@ import {
 const VIEW_ONLY_COMPUTER_NOTICE =
   'This device can watch screens the host owner has shared with this thread. Control requires full access.'
 const KEEP_AWAKE_NOTICE =
-  'This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → Keep working while away.'
+  'This Mac may sleep when idle and stop the agent. Turn on Keep working while I’m away in Settings → Running in background.'
 const ASKED_NOTICE = 'Waiting for the device in control to allow it.'
 
 type Invoke = ReturnType<typeof useHost>['invoke']
@@ -117,14 +121,17 @@ function Viewer({
   reload: () => Promise<void>
 }) {
   const { invoke } = useHost()
+  const { offline } = useHostConnection()
   const { viewOnly, canWrite } = useHostWriteAccess()
-  const { run: runWork, error: inputError, needed } = useComputerRun(reload)
+  const { run: runWork, failure: actionFailure } = useComputerRun(reload)
   const [asked, setAsked] = useState(false)
   const run = async (work: () => Promise<unknown>) => {
     setAsked(false)
     await runWork(work)
   }
-  const [sendError, setSendError] = useState('')
+  // The last input that failed, until the next one goes through.
+  const [sendFailure, setSendFailure] = useState<unknown>(null)
+  const device = isTestDevice(session.runtime.id)
   // Leaving drops what is still queued, so no click or key reaches the computer after the viewer is gone.
   const open = useRef(true)
   useEffect(
@@ -134,12 +141,17 @@ function Viewer({
     [],
   )
   const [now, setNow] = useState(Date.now())
-  const [error, setError] = useState('')
+  // Why the screen cannot be read, which the next picture clears.
+  const [frameFailure, setFrameFailure] = useState<unknown>(null)
+  // Retry starts reading the screen again; its time is how long the first picture has been awaited.
+  const [attempt, setAttempt] = useState({ count: 0, at: Date.now() })
   const [focused, setFocused] = useState(false)
   // The main display and an app's window both stream from this computer; an app falls back to snapshots when locked.
   const video = useComputerVideo(taskId, streamsVideo(session.runtime.id))
   const live = video.status === 'live'
   const [frame, setFrame] = useState<Frame | null>(null)
+  // When this device last saw the host's picture move on, by its own clock: the host's clock may differ from it.
+  const [freshAt, setFreshAt] = useState(0)
   const [liveSession, setLiveSession] = useState(session)
   const current = live ? liveSession : session
   // Control on another of the person's devices shows that device has it; Take control moves it here.
@@ -196,42 +208,73 @@ function Viewer({
     let active = true
     let hash: string | undefined
     let shown: number | undefined
+    let capturedAt: number | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // One request at a time: the host holds each until the screen changes, so overlapping ones would only pile up while
+    // a first picture is slow, and an older answer could land after a newer one.
     const tick = async () => {
+      let failed = false
       try {
-        // The host holds the request until the screen changes (or briefly times out), so an idle screen sends no image.
         const next = await invoke('computer.frame', taskId, ...(hash ? [hash] : []))
         hash = next.hash
         shown = next.generation
-        if (active) {
-          setFrame((previous) =>
-            next.unchanged
-              ? previous && { ...previous, capturedAt: next.capturedAt, generation: next.generation }
-              : next,
-          )
-          setError('')
+        if (!active) return
+        if (next.capturedAt !== capturedAt) {
+          capturedAt = next.capturedAt
+          setFreshAt(Date.now())
         }
+        setFrame((previous) =>
+          next.unchanged ? previous && { ...previous, capturedAt: next.capturedAt, generation: next.generation } : next,
+        )
+        setFrameFailure(null)
       } catch (reason) {
-        // A host out of reach for a moment, or a capture cut short by control changing hands, ends with the next frame.
-        if (isOfflineError(reason)) return
+        failed = true
+        // A host out of reach says so from its connection state; the next picture follows its return.
+        if (isOfflineError(reason) || !active) return
         const summary = await invoke('computer.session', taskId).catch(() => null)
+        // A capture cut short by control changing hands ends with the next frame; the same failure under the new owner
+        // is a real one.
         const changed = !!summary && shown !== undefined && summary.generation !== shown
-        // The same failure under the new owner is a real one.
         if (summary) shown = summary.generation
-        if (active && !changed) setError(t(errorText(reason)))
+        if (active && !changed) setFrameFailure(reason)
+      } finally {
+        if (active) timer = setTimeout(() => void tick(), failed ? 1500 : 100)
       }
     }
     void tick()
-    const timer = setInterval(() => {
-      setNow(Date.now())
-      void tick()
-    }, 500)
     return () => {
       active = false
-      clearInterval(timer)
+      clearTimeout(timer)
     }
-  }, [invoke, taskId, live, canWrite])
-  const stale = !live && !!frame && now - frame.capturedAt > COMPUTER_FRAME_STALE_MS
-  const surface = live && video.width ? { width: video.width, height: video.height } : frame
+  }, [invoke, taskId, live, canWrite, attempt])
+  // The clock that says a picture stopped updating, or a first picture is slow, keeps running while requests wait.
+  useEffect(() => {
+    if (live) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [live])
+  const stale = !live && !!frame && now - freshAt > COMPUTER_FRAME_STALE_MS
+  const view = screenView({
+    online: !offline,
+    error: live ? null : frameFailure,
+    video: live,
+    hasFrame: !!frame,
+    stale,
+    waitedMs: now - attempt.at,
+    device,
+  })
+  const retry = () => {
+    setFrameFailure(null)
+    setAttempt((previous) => ({ count: previous.count + 1, at: Date.now() }))
+  }
+  const nextStep = useScreenStep(device, retry, reload)
+  // The video's own size, which changes when a test device turns; clicks are placed in it.
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
+  const measureVideo = (event: { currentTarget: HTMLVideoElement }) => {
+    const { videoWidth: width, videoHeight: height } = event.currentTarget
+    if (width > 0 && height > 0) setVideoSize({ width, height })
+  }
+  const surface = live && video.width ? (videoSize ?? { width: video.width, height: video.height }) : frame
   // Input goes out one action at a time, so a typed word or a shortcut never arrives out of order.
   const queue = useRef<Promise<void>>(Promise.resolve())
   // Text typed while earlier input is still on its way joins one action, so a password does not cost a round trip per
@@ -264,9 +307,9 @@ function Viewer({
             return now
           },
         })
-        setSendError('')
+        setSendFailure(null)
       } catch (reason) {
-        setSendError(t(errorText(reason)))
+        setSendFailure(reason)
       }
     }
     if (action.kind === 'type') {
@@ -322,17 +365,9 @@ function Viewer({
     pending.dy = 0
     if (dx || dy) send({ kind: 'scroll', ...pending.at, dx, dy })
   }
-  // The alert below explains an error; the header and the empty screen only say the screen is not there.
-  const status = live
-    ? t('Live video')
-    : error
-      ? t('Not available')
-      : !frame
-        ? t('Connecting…')
-        : stale
-          ? t('Last frame · {0}', { 0: new Date(frame.capturedAt).toLocaleTimeString() })
-          : t('Live')
-  const shortcuts = computerShortcuts(current.os)
+  // The notice on the screen explains a problem; the line under the name only says where the picture stands.
+  const status = t(view.label)
+  const shortcuts = device ? testDeviceShortcuts() : computerShortcuts(current.os)
   const words = screenWords(session.runtime.id)
   const takeControl = () =>
     void run(async () => {
@@ -369,7 +404,7 @@ function Viewer({
                   label: t(entry.label),
                   onSelect: () => send(entry.action),
                 })),
-                { key: 'shortcuts-heading', heading: t('Shortcuts') },
+                { key: 'shortcuts-heading', heading: device ? t('Device') : t('Shortcuts') },
                 ...shortcuts.shortcuts.map((entry) => ({
                   key: entry.id,
                   label: t(entry.label),
@@ -480,18 +515,45 @@ function Viewer({
             muted
             playsInline
             aria-hidden
+            onLoadedMetadata={measureVideo}
+            onResize={measureVideo}
             className="pointer-events-none h-full w-full object-contain"
           />
         ) : frame ? (
           <img
             alt=""
             draggable={false}
-            className={cn('pointer-events-none h-full w-full object-contain', stale && 'opacity-50')}
+            className={cn('pointer-events-none h-full w-full object-contain', view.problem && 'opacity-50')}
             src={`data:${frame.mimeType};base64,${frame.data}`}
           />
         ) : (
-          <div className="flex h-full items-center justify-center p-6 text-center text-control text-muted-foreground">
-            {status}
+          <div className="flex h-full items-center justify-center p-6">
+            {/* A card of its own, so the words read on the dark screen in either theme. */}
+            <div
+              className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-popover px-5 py-4 text-center text-control text-popover-foreground shadow-sm ring-1 ring-border"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {device ? (
+                <Smartphone aria-hidden className="size-6 text-muted-foreground" />
+              ) : (
+                <Monitor aria-hidden className="size-6 text-muted-foreground" />
+              )}
+              {view.problem ? (
+                <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />
+              ) : (
+                <span role="status">{status}</span>
+              )}
+            </div>
+          </div>
+        )}
+        {(frame || live) && view.problem && (
+          <div className="absolute inset-x-3 top-3 flex justify-center">
+            <div
+              className="max-w-md rounded-(--radius-s) bg-popover/95 px-3 py-2 text-popover-foreground shadow-sm ring-1 ring-border"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <ScreenProblem problem={view.problem} onNext={nextStep} />
+            </div>
           </div>
         )}
         {blockedNotice && (
@@ -524,6 +586,14 @@ function Viewer({
           </div>
         )}
       </div>
+      {device && !viewOnly && (
+        <DeviceKeys
+          disabledReason={
+            !surface ? t('The device’s screen is not showing yet.') : !human ? t(words.agentBusy) : undefined
+          }
+          onKey={(action) => send(action)}
+        />
+      )}
       {viewOnly && (
         <p role="status" className="text-caption text-muted-foreground">
           {t(VIEW_ONLY_COMPUTER_NOTICE)}
@@ -533,7 +603,47 @@ function Viewer({
         <span className="text-caption text-muted-foreground">{t(LOCAL_INPUT_LIMIT)}</span>
       )}
       {!keepAwake && <span className="text-caption text-muted-foreground">{t(KEEP_AWAKE_NOTICE)}</span>}
-      <ComputerProblem needed={needed ?? refusedPermission(sendError)} error={inputError || sendError || error} />
+      <ComputerProblem failure={actionFailure ?? sendFailure} device={device} reload={reload} />
+    </div>
+  )
+}
+
+const DEVICE_KEY_ICONS = { back: ChevronLeft, home: House, appSwitcher: Layers, lock: Lock } as const
+
+/**
+ * The device's own Back, Home, app switcher and Lock, always in reach under its screen: a mirrored iPhone has no edge
+ * to swipe from. Disabled, each still says why in its tooltip.
+ */
+function DeviceKeys({
+  disabledReason,
+  onKey,
+}: {
+  disabledReason: string | undefined
+  onKey(action: ComputerAction): void
+}) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={t('Device buttons')}
+      className="flex items-center justify-center gap-1 self-center rounded-lg bg-popover p-1 shadow-sm ring-1 ring-border"
+    >
+      {TEST_DEVICE_NAVIGATION.map((entry) => {
+        const Icon = DEVICE_KEY_ICONS[entry.id as keyof typeof DEVICE_KEY_ICONS]
+        return (
+          <Button
+            key={entry.id}
+            variant="ghost"
+            size="icon-sm"
+            className="text-foreground"
+            aria-label={t(entry.label)}
+            title={disabledReason ?? t(entry.label)}
+            disabled={!!disabledReason}
+            onClick={() => onKey(entry.action)}
+          >
+            <Icon />
+          </Button>
+        )
+      })}
     </div>
   )
 }
@@ -768,36 +878,65 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
   }
 }
 
+/** Runs a control action (take over, hand back, stop, grant) and keeps its failure until the next one. */
 function useComputerRun(reload: () => Promise<void>) {
   const { canWrite } = useHostWriteAccess()
-  const [error, setError] = useState('')
-  const [needed, setNeeded] = useState<DevicePermission | null>(null)
+  const [failure, setFailure] = useState<unknown>(null)
   const run = async (work: () => Promise<unknown>) => {
     if (!canWrite()) return false
-    setError('')
-    setNeeded(null)
+    setFailure(null)
     let done = true
     try {
       await work()
     } catch (reason) {
       done = false
-      setError(t(errorText(reason)))
-      setNeeded(refusedPermission(errorText(reason)))
+      setFailure(reason)
     }
     await reload()
     return done
   }
-  return { run, error, needed }
+  return { run, failure }
 }
 
-function ComputerProblem({ needed, error }: { needed: DevicePermission | null; error: string }) {
+/** What a viewer's next step does on the desktop. A screen that ended is read again, so its tab or row says so. */
+function useScreenStep(device: boolean, retry: () => void, reload: () => Promise<void>) {
+  const { id: hostId, isLocal } = useHost()
+  return (step: ScreenNextStep) => {
+    if (step === 'retry') return retry()
+    if (step === 'reconnect') {
+      // Loaded when asked: the bridge it reaches is the window's, which this module must not need to load.
+      if (!isLocal) void import('../ipc').then(({ invoke }) => invoke('computers.retry', hostId)).catch(() => {})
+      return retry()
+    }
+    if (step === 'settings')
+      return void window.dispatchEvent(
+        new CustomEvent('ramu:settings', { detail: { section: device ? 'devices' : 'computer' } }),
+      )
+    void reload()
+  }
+}
+
+/** A control action's failure: this device's missing permission with its request, or the problem and its next step. */
+function ComputerProblem({
+  failure,
+  device,
+  reload,
+}: {
+  failure: unknown
+  device: boolean
+  reload: () => Promise<void>
+}) {
   const { id: hostId } = useHost()
+  const next = useScreenStep(device, () => void reload(), reload)
+  if (!failure) return null
+  const needed = refusedPermission(errorText(failure))
   if (needed) return <PermissionNeeded host={hostId} permission={needed} />
-  if (!error) return null
   return (
-    <span role="alert" className="text-caption text-destructive">
-      {t(error)}
-    </span>
+    <ScreenProblem
+      problem={screenViewerProblem(failure, { device })}
+      onNext={next}
+      steps={['settings', 'reconnect', 'close']}
+    />
   )
 }
 
@@ -847,7 +986,7 @@ function ScreenActivity({
   const showing = useScreenShowing(hostId, taskId, kind)
   const open = useCallback(() => openScreen({ openView }, taskId, kind), [openView, taskId, kind])
   const [asked, setAsked] = useState(false)
-  const { run: runWork, error, needed } = useComputerRun(reload)
+  const { run: runWork, failure } = useComputerRun(reload)
   const run = async (work: () => Promise<unknown>) => {
     setAsked(false)
     await runWork(work)
@@ -939,7 +1078,7 @@ function ScreenActivity({
         {!viewOnly && <HandoffNotice taskId={screen} session={session} run={run} />}
         {asked && <span className="text-caption text-muted-foreground">{t(ASKED_NOTICE)}</span>}
         {!keepAwake && <span className="text-caption text-muted-foreground">{t(KEEP_AWAKE_NOTICE)}</span>}
-        <ComputerProblem needed={needed} error={error} />
+        <ComputerProblem failure={failure} device={device} reload={reload} />
       </div>
     </ComposerTraySection>
   )
@@ -958,11 +1097,13 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [ready, setReady] = useState(false)
+  // A host from before computer use followed the access mode refuses a grant until it is turned on there.
+  const [turnedOff, setTurnedOff] = useState(false)
   const [locked, setLocked] = useState(false)
   const [apps, setApps] = useState<string[]>([])
   const [appHint, setAppHint] = useState('')
   const [app, setApp] = useState('')
-  const { run, error, needed } = useComputerRun(reload)
+  const { run, failure } = useComputerRun(reload)
   useEffect(() => {
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ taskId: string; device?: boolean }>).detail
@@ -980,9 +1121,10 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
       const status = await invoke('computer.status').catch(() => null)
       if (!active || !canWrite()) return
       const appsReady = !!status?.apps?.available
-      const apps = status?.enabled && appsReady ? await invoke('computer.apps').catch(() => []) : []
+      const apps = appsReady ? await invoke('computer.apps').catch(() => []) : []
       if (!active) return
-      setReady(!!status?.enabled && (status.runtime.available || appsReady))
+      setReady(!!status && (status.runtime.available || appsReady))
+      setTurnedOff(!!status && !status.enabled)
       setLocked(!!status && !status.runtime.available && status.runtime.reason === 'locked')
       setAppHint(status?.apps && !status.apps.available ? (status.apps.detail ?? '') : '')
       setApps(apps)
@@ -995,7 +1137,10 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
   if (!taskId) return null
   // The person asked to see the computer, so once it is shared its tab opens beside the thread.
   const grant = (options: { app?: string }) =>
-    void run(() => invoke('computer.grant', taskId, { observe: true, input: true, ...options })).then((done) => {
+    void run(async () => {
+      if (turnedOff) await invoke('computer.setEnabled', true)
+      return invoke('computer.grant', taskId, { observe: true, input: true, ...options })
+    }).then((done) => {
       if (!done) return
       setOpen(false)
       openScreen({ openView }, taskId, 'computer')
@@ -1059,7 +1204,7 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
               </Button>
             )}
             {appHint && <span className="text-caption text-muted-foreground">{t(appHint)}</span>}
-            <ComputerProblem needed={needed} error={error} />
+            <ComputerProblem failure={failure} device={false} reload={reload} />
           </div>
         )}
       </DialogContent>

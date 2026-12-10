@@ -1,10 +1,12 @@
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import type { ReactNode } from 'react'
-import { Folder, KeyRound, Quote, SquareTerminal, WandSparkles } from '@/icons'
+import { Folder, GitPullRequest, KeyRound, MessagesSquare, Quote, SquareTerminal, WandSparkles } from '@/icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { Badge } from '@/components/ui/badge'
+import { modelMentionProvider } from '@ramu/shared/chat/modelMention'
 import { FileIcon } from '../editor/FileIcon'
+import { ProviderIcon } from '../models/ProviderIcon'
 
 /** The icon of a chip: the file's own icon, a folder, or the glyph of its kind. */
 export function ReferenceChipIcon({ chip }: { chip: ReferenceChip }) {
@@ -15,12 +17,20 @@ export function ReferenceChipIcon({ chip }: { chip: ReferenceChip }) {
       return <Folder aria-hidden="true" />
     case 'skill':
       return <WandSparkles className="text-brand" aria-hidden="true" />
+    case 'model': {
+      const provider = modelMentionProvider(chip.title)
+      return provider ? <ProviderIcon provider={provider} size={14} /> : <WandSparkles aria-hidden="true" />
+    }
     case 'quote':
       return <Quote aria-hidden="true" />
     case 'command':
       return <SquareTerminal aria-hidden="true" />
     case 'secret':
       return <KeyRound aria-hidden="true" />
+    case 'thread':
+      return <MessagesSquare aria-hidden="true" />
+    case 'pull-request':
+      return <GitPullRequest aria-hidden="true" />
   }
 }
 
@@ -39,8 +49,9 @@ export const REFERENCE_CHIP = {
 }
 
 /**
- * A reference in chat (file, folder, skill, command, quote) as a small chip that sits in the line of text without making
- * it taller. `href` and `onOpen` make it a link. What it shows comes from the shared chip
+ * A reference in chat (file, folder, skill, command, quote, thread, pull request) as a small chip that sits in the line of
+ * text without making it taller. `href` and `onOpen` make it a link; `external` opens a web address the way any clicked
+ * web link does, so a pull request opens in Ramu's own view when the host lists it. What it shows comes from the shared chip
  * model, the same one the phone draws. A shadcn Attachment is too tall for running text, so this stays a Badge.
  */
 export function ReferenceChipView({
@@ -49,6 +60,7 @@ export function ReferenceChipView({
   href,
   title,
   onOpen,
+  external,
 }: {
   chip: ReferenceChip
   /** Replaces the chip's own label (a Markdown link keeps its author's words). */
@@ -56,13 +68,19 @@ export function ReferenceChipView({
   href?: string
   title?: string
   onOpen?: (event: React.MouseEvent<HTMLAnchorElement>) => void
+  external?: boolean
 }) {
   return (
     <Badge
       variant="secondary"
       {...REFERENCE_CHIP}
       title={title ?? chip.title}
-      {...(href !== undefined ? { render: <a href={href} />, onClick: onOpen } : {})}
+      {...(href !== undefined
+        ? {
+            render: external ? <a href={href} target="_blank" rel="noreferrer" /> : <a href={href} />,
+            onClick: onOpen,
+          }
+        : {})}
     >
       <ReferenceChipIcon chip={chip} />
       <span className="truncate">{label ?? chip.label}</span>

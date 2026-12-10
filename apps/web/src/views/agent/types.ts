@@ -68,6 +68,8 @@ export interface TranscriptContext {
   busyAgent: boolean
   /** The latest tools row of a running turn; its headline follows the newest call. */
   statusGroup: Block | undefined
+  /** Hidden draws only the conversation, without the agent's work; absent shows everything. */
+  toolCalls?: import('@ramu/shared/chat/toolCallDisplay').ToolCallDisplay
   /** Whether the last turn was stopped by you or reported as interrupted. */
   stopped: boolean
   /** Sub-agents are still at work, which keeps the thread working after the main agent's result. */

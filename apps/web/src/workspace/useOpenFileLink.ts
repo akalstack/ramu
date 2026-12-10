@@ -9,6 +9,7 @@ import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { useHost } from './HostProvider'
 import { errorText } from '../lib/errors'
 import { useWorkspace } from './workspace'
+import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 
 /** Called with every place a path names when it names more than one, so the person picks the one they meant. */
 type ChooseFileMatch = (matches: FileLinkMatch[]) => void
@@ -16,28 +17,29 @@ type ChooseFileMatch = (matches: FileLinkMatch[]) => void
 /** Opens one place a path names: a file in the editor at its line, a folder in the Explorer. */
 export function useOpenFileMatch(taskId: string | undefined) {
   const ws = useWorkspace()
-  const { invoke } = useHost()
+  const { id: hostId, isLocal, invoke } = useHost()
   return useCallback(
     (file: FileLinkMatch) => {
       if (!taskId) return
+      const showInFiles = () =>
+        showInExplorer(ws.setSidebar, {
+          hostId,
+          workspace: ws.workspaceOf(taskId),
+          repoId: file.repoId,
+          path: file.path,
+        })
       // A folder outside this thread's folders, such as a repository the agent just cloned: its project opens when
-      // Ramu has it, and otherwise the host's file manager shows it.
+      // Ramu has it. Otherwise Finder shows one on this computer, and Files one on another host, whose disk Finder
+      // cannot show.
       if (file.kind === 'folder' && file.repoId === HOST_FILES_REPO) {
         const project = ws.projects.find((entry) => entry.root?.replace(/\/+$/, '') === `/${file.path}`)
         if (project) return void ws.newTask(project.id)
+        if (!isLocal) return showInFiles()
         return void invoke('files.reveal', taskId, HOST_FILES_REPO, file.path).catch((error) =>
           notifyError(errorText(error), t('Couldn’t open {0}', { '0': file.path })),
         )
       }
-      if (file.kind === 'folder') {
-        ws.setSidebar('explorer')
-        requestAnimationFrame(() =>
-          window.dispatchEvent(
-            new CustomEvent('ramu:explorer-reveal', { detail: { repoId: file.repoId, path: file.path } }),
-          ),
-        )
-        return
-      }
+      if (file.kind === 'folder') return showInFiles()
       ws.openView(taskId, {
         kind: 'file',
         repoId: file.repoId,
@@ -54,7 +56,7 @@ export function useOpenFileMatch(taskId: string | undefined) {
           : {}),
       })
     },
-    [taskId, ws, invoke],
+    [taskId, ws, hostId, isLocal, invoke],
   )
 }
 

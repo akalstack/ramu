@@ -1,5 +1,4 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
-import { ReferenceText } from '../../../chat/ChatReferences'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import {
@@ -34,6 +33,7 @@ export { UserBubble } from '../../../chat/UserBubble'
 import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { MessageActions } from './MessageActions'
+import { FoldedText } from '../../../chat/FoldedText'
 import { AnsweredNote } from './AnsweredNote'
 import { useSentRise } from '../../../chat/ChatMotion'
 import { CARET_CLASS, ICON_BUTTON_CLASS } from '../styles'
@@ -260,11 +260,11 @@ export function UserMessage({
     >
       {relay ? (
         <UserBubble>
-          <ReferenceText text={relay.body} taskId={taskId} className={USER_MARKDOWN_CLASS} />
+          <FoldedText text={relay.body} taskId={taskId} className={USER_MARKDOWN_CLASS} />
         </UserBubble>
       ) : text ? (
         <UserBubble>
-          <ReferenceText text={text} taskId={taskId} className={USER_MARKDOWN_CLASS} />
+          <FoldedText text={text} taskId={taskId} className={USER_MARKDOWN_CLASS} />
         </UserBubble>
       ) : null}
       {comments.length > 0 && <SentComments comments={comments} />}
@@ -369,7 +369,7 @@ function TaskReport({
           <Button
             variant="ghost"
             size="sm"
-            className="-ml-2 mt-0.5 text-caption text-muted-foreground"
+            className="-ml-2 mt-0.5"
             aria-expanded={expanded}
             onClick={() => setExpanded((value) => !value)}
           >

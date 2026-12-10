@@ -11,7 +11,7 @@ export const GHOST_BUTTON_CLASS =
 export const GHOST_ICON_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)`
 
 /**
- * A chip (DIRECTION.md): 28px, an 8px corner, caption text in the second text colour and a hairline drawn inside. Chosen
+ * A chip (docs/contributing/ui.md): 28px, an 8px corner, caption text in the second text colour and a hairline drawn inside. Chosen
  * or open, it takes the quiet fill instead of the hairline, as the composer's model chip does. Filters, choices and
  * small labels all use it, so they read as one family.
  */
@@ -21,10 +21,10 @@ export const CHIP_CLASS =
 /** The quiet button with caption-size text, for chat toolbars and cards. */
 export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption`
 
-/** The filled destructive action (Delete, Discard): the error color, darkened so white text reads on any theme. */
-export const DANGER_ACTION_CLASS =
-  'bg-[color-mix(in_srgb,var(--bad),black_30%)] hover:bg-[color-mix(in_srgb,var(--bad),black_18%)] text-(--bad-ink) border-transparent font-medium'
-
-/** The filled primary action (Save, Send, Confirm); it dims to a quiet raised fill when disabled. */
+/**
+ * The filled primary action (Save, Send, Confirm); it dims to a quiet raised fill when disabled. `Button` draws its
+ * `default` variant with it; use it directly only on a trigger that is not a `Button`, such as a split button's menu
+ * half, so both halves read as one primary action.
+ */
 export const PRIMARY_ACTION_CLASS =
   'primary bg-primary text-primary-foreground border-transparent font-medium justify-center hover:bg-primary-hover hover:text-primary-foreground aria-expanded:bg-primary-hover aria-expanded:text-primary-foreground disabled:bg-raised disabled:text-muted-foreground disabled:opacity-100'

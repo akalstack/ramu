@@ -3,6 +3,7 @@ import { useQueries } from '@tanstack/react-query'
 import { queryClient } from '../dataQueries'
 import { queryInvokerFor } from './hostQuery'
 import { repositoryQueryKey } from './repositoryQueryKey'
+import { followGitState } from './gitStateEvents'
 import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
@@ -59,9 +60,12 @@ export function useGitChanges(taskId: string | null, bindings: RepositoryBinding
         }
       }, 150)
     }
-    const off = on('fs:changed', ({ cwd }) => {
-      if (repositories.some((repo) => repo.cwd === cwd)) refresh()
-    })
+    const off = followGitState(
+      on,
+      (cwd) => repositories.some((repo) => repo.cwd === cwd),
+      lines ? ['status', 'lineStats'] : ['status'],
+      refresh,
+    )
     window.addEventListener('ramu:git-updated', refresh)
     window.addEventListener('focus', refresh)
     return () => {

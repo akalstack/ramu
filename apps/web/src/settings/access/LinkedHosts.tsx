@@ -202,12 +202,7 @@ function HostLinkCard({
           </span>
         </span>
         {row.outgoing ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="bg-fill hover:bg-fill-hover"
-            onClick={() => onForget(row.outgoing!)}
-          >
+          <Button variant="secondary" size="sm" onClick={() => onForget(row.outgoing!)}>
             {t('Forget')}
           </Button>
         ) : progress === 'waiting' ? (

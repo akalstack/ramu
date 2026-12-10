@@ -11,6 +11,9 @@ import { monaco } from '../editor/monaco'
 import { reviewCommentMenu } from '../editor/monacoMenu'
 import { useNearViewport } from '../lib/useNearViewport'
 import { editorThemeName } from '../editor/editorTheme'
+import { DIFF_STEP_KEYS, useDiffSteps } from './diffSteps'
+import { formatKeys } from '../commands'
+import { scrollMotion } from '../workspace/panelMotion'
 
 // Set when stepping past the last change of a file: the next file's diff takes it and lands on its first (or last) change.
 const reviewEntry: { current: { fileId: string; direction: 'next' | 'previous' } | null } = { current: null }
@@ -98,6 +101,9 @@ export function ReviewDiff({
   const clearZones = useRef<(() => void) | null>(null)
   const activeSide = useRef<'old' | 'new'>('new')
   const navigateRef = useRef<(direction: 'next' | 'previous') => void>(() => {})
+  const wrap = useRef<HTMLDivElement>(null)
+  // A flowing diff is stepped through by the Changes page, which picks the file in view.
+  useDiffSteps(wrap, (direction) => navigateRef.current(direction))
   const handlers = useRef({ onSelect, onComment, inlineBlocks })
   handlers.current = { onSelect, onComment, inlineBlocks }
   const selection = (side: 'old' | 'new') => {
@@ -181,6 +187,8 @@ export function ReviewDiff({
     setComputed(false)
     const viewModel = diff.createViewModel({ original, modified })
     diff.setModel(viewModel)
+    // A diff in its own box shows where its changes are beside the scrollbar; a flowing one only once it is capped.
+    diff.updateOptions({ renderOverviewRuler: !flow })
     editor.current = diff
     if (viewState.current) diff.restoreViewState(viewState.current)
     const updated = diff.onDidUpdateDiff(() => {
@@ -320,6 +328,7 @@ export function ReviewDiff({
     if (flow)
       editor.current?.updateOptions({
         scrollbar: { vertical: capped ? 'auto' : 'hidden', alwaysConsumeMouseWheel: false },
+        renderOverviewRuler: capped,
       })
   }, [capped, flow, mounted])
   const zoneSpec = inlineBlocks.map((block) => `${block.key}:${block.side}:${block.line}`).join('|')
@@ -415,7 +424,7 @@ export function ReviewDiff({
             root.getBoundingClientRect().top +
             pane.getTopForLineNumber(target.line) -
             100,
-          behavior: 'smooth',
+          behavior: scrollMotion(),
         })
     }
   }
@@ -547,7 +556,11 @@ export function ReviewDiff({
   }, [file.id])
   navigateRef.current = navigate
   return (
-    <div className={`review-diff-wrap${flow ? ' flowing-diff' : ''}`}>
+    <div
+      ref={wrap}
+      data-diff-steps={flow ? undefined : true}
+      className={`review-diff-wrap${flow ? ' flowing-diff' : ''}`}
+    >
       <div className="review-diff-controls [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground [.review-diff-wrap.flowing-diff_>_&]:hidden flex items-center gap-[5px] p-[5px_10px] [border-bottom:1px_solid_var(--line)] bg-card">
         {layout === undefined && (
           <div role="group" aria-label={t('Diff layout')}>
@@ -589,7 +602,11 @@ export function ReviewDiff({
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           aria-label={t('Previous change')}
           disabled={!hasChanges}
-          title={hasChanges ? undefined : t('No changes in this file')}
+          title={
+            hasChanges
+              ? `${t('Previous change')} (${formatKeys(DIFF_STEP_KEYS.previous)})`
+              : t('No changes in this file')
+          }
           onClick={() => navigate('previous')}
         >
           <ChevronUp size={14} />
@@ -600,7 +617,7 @@ export function ReviewDiff({
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           aria-label={t('Next change')}
           disabled={!hasChanges}
-          title={hasChanges ? undefined : t('No changes in this file')}
+          title={hasChanges ? `${t('Next change')} (${formatKeys(DIFF_STEP_KEYS.next)})` : t('No changes in this file')}
           onClick={() => navigate('next')}
         >
           <ChevronDown size={14} />

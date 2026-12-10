@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronRight, FileText, Sparkles } from '@/icons'
-import type { PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
+import { ChevronDown, ChevronRight, FileText, Sparkles } from '@/icons'
+import { threadStatusChoices } from '@ramu/shared/pullRequestSupport'
+import type { ForgeService, PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
-import { timeAgo } from '../Menu'
+import { Menu, timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { CommentAvatar } from './CommentAvatar'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
@@ -26,7 +27,9 @@ function CommentHead({ comment, actions }: { comment: PullRequestComment; action
   return (
     <div className="flex min-w-0 items-center gap-2">
       <CommentAvatar name={comment.author} url={comment.avatarUrl} bot={comment.bot} size={18} />
-      <span className="truncate text-caption font-semibold text-foreground">{comment.author ?? t('Someone')}</span>
+      <span className="min-w-0 truncate text-caption font-semibold text-foreground" title={comment.author ?? undefined}>
+        {comment.author ?? t('Someone')}
+      </span>
       {comment.bot && <span className={TAG}>{t('bot')}</span>}
       <CommentSourceTag comment={comment} />
       {!comment.trusted && <span className="flex-none text-caption text-need">{t('From outside the project')}</span>}
@@ -62,12 +65,15 @@ function Comment({ comment, actions }: { comment: PullRequestComment; actions?: 
  */
 export function ReviewThread({
   thread,
+  service,
   location = true,
   onWrite,
   commentActions,
   drafted = false,
 }: {
   thread: PullRequestThread
+  /** The pull request's service, for the closing statuses it has beyond resolved (Azure DevOps's). */
+  service?: ForgeService
   /** Show the file and line; under the line itself only the line is needed. */
   location?: boolean
   /** Posts a reply or the thread's status; absent where the person cannot write here. */
@@ -99,6 +105,11 @@ export function ReviewThread({
     ? (resolve: boolean) =>
         onWrite({ kind: 'thread-status', threadId: thread.id, status: resolve ? 'resolved' : 'active' })
     : undefined
+  // Statuses past plain Resolve, such as Azure DevOps's Won't fix, wait in a menu beside it.
+  const otherStatuses =
+    onWrite && service && !thread.resolved
+      ? threadStatusChoices(service, false).filter((c) => c.status !== 'resolved')
+      : []
   return (
     <article className="overflow-hidden rounded-(--radius-m) shadow-[inset_0_0_0_1px_var(--line)]">
       <div className={cn('flex h-[30px] items-center gap-1 bg-(--sunken) pr-1.5', open && 'border-b border-(--line)')}>
@@ -136,6 +147,24 @@ export function ReviewThread({
           >
             {thread.resolved ? t('Unresolve') : t('Resolve')}
           </Button>
+        )}
+        {onWrite && thread.resolvable && otherStatuses.length > 0 && (
+          <Menu
+            label={t('Close thread as…')}
+            icon={<ChevronDown size={13} aria-hidden="true" />}
+            align="end"
+            disabled={changing}
+            items={otherStatuses.map((choice) => ({
+              key: choice.status,
+              label: t(choice.label),
+              onSelect: () => {
+                setChanging(true)
+                void onWrite({ kind: 'thread-status', threadId: thread.id, status: choice.status }).finally(() =>
+                  setChanging(false),
+                )
+              },
+            }))}
+          />
         )}
       </div>
       {open && first && (

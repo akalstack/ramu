@@ -19,7 +19,7 @@ function useGroupAttention(group: SettingsMenuGroup): SettingsAttention[] {
   const computers = useComputers()
   const [signedOut, setSignedOut] = useRemembered<string[]>('attention:signed-out', [])
   const [appUpdate, setAppUpdate] = useRemembered<string | null>('attention:app-update', null)
-  const [host] = useHostGrants(group === 'Work and tools')
+  const [host] = useHostGrants(group === 'Tools')
   const preferences = scope?.preferences
   useEffect(() => {
     if (group === 'You' && preferences)
@@ -50,7 +50,7 @@ function useGroupAttention(group: SettingsMenuGroup): SettingsAttention[] {
   if (!preferences) return []
   const items = settingsAttention({
     ...(group === 'You' ? { signedOut } : {}),
-    ...(group === 'Work and tools' ? { grants: ramuGrants({ ...host, preferences }) } : {}),
+    ...(group === 'Tools' ? { grants: ramuGrants({ ...host, preferences }) } : {}),
     ...(group === 'Hosts and devices'
       ? {
           outdatedHosts: (computers?.computers ?? [])

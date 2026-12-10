@@ -2,10 +2,9 @@ import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import type { ManagedSkill } from '@ramu/shared/types'
 import type { ToolSettingsSection } from './openToolSettings'
+import { learnedByRamu } from '@ramu/shared/skillControls'
 
-/** A skill Ramu wrote from a finished thread, as opposed to one the person wrote or installed. */
-export const learnedByRamu = (skill: ManagedSkill) =>
-  !skill.installation && !(skill.changedBy === 'user' && !skill.sourceSessionId)
+export { learnedByRamu }
 
 /**
  * How many each section of Customize holds, as its own list counts them: built-in connectors signed in,

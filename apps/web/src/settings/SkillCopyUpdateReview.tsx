@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
+import { Textarea } from '@/components/desktop-input'
 import type { SkillCopyUpdate } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
 import { Dialog, Dropdown } from '../Menu'
 import { t } from '../i18n'
 

@@ -5,6 +5,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { t as translate } from '../../../i18n'
 import { visibleText } from '../lib/messages'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { steerWaitLine, type AgentStep } from '@ramu/shared/chat/agentActivity'
 import { AnsweredNote } from './AnsweredNote'
 import { MessageActions } from './MessageActions'
 import { SentMessage } from './PendingSubmission'
@@ -25,6 +26,7 @@ export function SteeringMessage({
   onEdit,
   onSendNow,
   onRemoved,
+  step,
 }: {
   sessionId: string
   message: QueuedMessage
@@ -37,6 +39,8 @@ export function SteeringMessage({
   onSendNow: () => void
   /** The person removed it: it leaves at once instead of waiting for its message to show in the transcript. */
   onRemoved?: () => void
+  /** What the running turn is doing, so the line can name the call it waits on. */
+  step?: AgentStep | null
 }) {
   const { invoke } = useHost()
   // An answer on its way to the agent reads as it will once sent: one line leading to the question's card, not the
@@ -65,7 +69,10 @@ export function SteeringMessage({
               ? translate('Held while editing')
               : message.sending
                 ? translate('Sending…')
-                : translate('Steering · sends after the current tool call')}
+                : (() => {
+                    const line = steerWaitLine(step)
+                    return translate(line.text, line.values)
+                  })()}
         </span>
         {!readOnly && !editing && !answers && !message.sending && (
           <>

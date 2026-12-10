@@ -41,3 +41,13 @@ describe('ChatCodeBlock Run', () => {
     expect(render('vercel login', 'bash', null)).not.toContain('Run in terminal')
   })
 })
+
+describe('MermaidBlock', () => {
+  it('holds a diagram-sized place while it draws, so the reply below does not jump when it arrives', async () => {
+    const { MermaidBlock } = await import('../src/chat/MermaidBlock')
+    const html = renderToStaticMarkup(createElement(MermaidBlock, { source: 'graph TD; A-->B' }))
+    expect(html).toMatch(/role="img"[^>]*class="[^"]*\bmin-h-48\b/)
+    // The note sits over that place rather than adding a line under it.
+    expect(html).toMatch(/<p class="absolute inset-0[^"]*">Rendering diagram…<\/p>/)
+  })
+})

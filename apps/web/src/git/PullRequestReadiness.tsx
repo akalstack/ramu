@@ -50,7 +50,13 @@ function Line({
   return (
     <li className="flex h-7 min-w-0 items-center gap-2.5 text-control">
       <StatusGlyph status={status} size={14} label={null} />
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{children}</span>
+      {/* A long list of reviewers is cut off; the tip gives the whole line while it is. */}
+      <span
+        className="min-w-0 flex-1 truncate text-muted-foreground"
+        title={typeof children === 'string' ? children : undefined}
+      >
+        {children}
+      </span>
       {meta && <span className="flex-none text-caption text-(--text-3) tabular-nums">{meta}</span>}
       {action && <span className="flex flex-none items-center gap-1">{action}</span>}
     </li>

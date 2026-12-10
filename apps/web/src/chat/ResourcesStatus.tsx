@@ -30,9 +30,11 @@ import {
   stopThreadResources,
   threadActivity,
   threadServerGroups,
+  NOTICEABLE_PAUSE_MS,
   type HostMemory,
   type HostRoom,
   type ResourceItem,
+  type ServiceResponsiveness,
   type ThreadResources,
 } from '@ramu/shared/resources'
 import { roomAction } from '@ramu/shared/chat/threadStatus'
@@ -223,7 +225,9 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
         title={t('Room for agents')}
         total={breakdown.total}
         headline={t('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
-        note={room.automatic ? t('limit set by the host’s memory, cores and load') : t('limit you chose')}
+        note={
+          room.automatic ? t('The host sets this limit from its memory, cores and load.') : t('You chose this limit.')
+        }
         {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
         parts={[
           {
@@ -361,6 +365,18 @@ function HostMeters({
         ]}
       />
     </>
+  )
+}
+
+/** How promptly the host's service has answered over the last minute; a pause there keeps every window waiting. */
+function ServiceLine({ value }: { value: ServiceResponsiveness }) {
+  return (
+    <div className="flex h-7 items-center gap-1.5 text-caption" role="status">
+      <span className="flex-1 font-semibold text-(--text-3)">{t('Service responsiveness')}</span>
+      <span className={cn('tabular-nums', value.maxMs >= NOTICEABLE_PAUSE_MS ? 'text-need' : 'text-(--text-2)')}>
+        {t('p99 {0} ms · busiest pause {1} ms', { 0: Math.round(value.p99Ms), 1: Math.round(value.maxMs) })}
+      </span>
+    </div>
   )
 }
 
@@ -763,6 +779,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
             hostCpu={active.data.hostCpu}
             cores={cores}
           />
+          {active.data.responsiveness && <ServiceLine value={active.data.responsiveness} />}
           {active.data.room && <RoomMeter hostId={active.id} room={active.data.room} tasks={tasks} />}
           <div className="flex flex-col">
             <div className="mb-0.5 flex h-7 items-center gap-1.5">
@@ -822,7 +839,7 @@ export function ResourcesStatus() {
   return (
     <Button
       variant="ghost"
-      className="min-w-7 flex-none h-[22px] min-h-[22px] border-0 rounded-(--radius-s) bg-transparent px-1.5 py-0 text-muted-foreground hover:bg-hover hover:text-foreground aria-pressed:text-foreground aria-pressed:bg-hover [&_svg]:size-3.5"
+      className="min-w-7 flex-none h-[22px] min-h-[22px] border-0 bg-transparent px-1.5 hover:bg-hover aria-pressed:text-foreground aria-pressed:bg-hover [&_svg]:size-3.5"
       aria-label={t('Resources')}
       aria-pressed={open}
       title={t('Resources')}

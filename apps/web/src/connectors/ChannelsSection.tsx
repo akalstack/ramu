@@ -16,6 +16,7 @@ import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import { Badge } from '@/components/ui/badge'
+import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { copyText, invoke as openOnThisComputer } from '../ipc'
@@ -25,6 +26,8 @@ import { useQrImage } from '../settings/usePairingOffer'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
 import { ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { GroupProfile, PeopleSection } from './ChannelPeople'
+import { ChannelTools } from './ChannelTools'
+import { ToggleRow, type DraftProps } from '../settings/ToggleRow'
 
 interface AppCopy {
   name: string
@@ -155,10 +158,10 @@ const SLACK_MANIFEST = JSON.stringify(
 )
 
 /**
- * Settings → Hosts and devices → Chat apps: chat apps linked to this host's Ramu chat, each with who may talk there (the
+ * Settings → Hosts and devices → Chats: Chat in Ramu, then the chat apps linked to this host's Ramu chat, each with who may talk there (the
  * owner, Can ask senders and groups), what it ignored, its reactions and its monthly limit.
  */
-export function ChannelsSection() {
+export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
   useLanguage()
   const invoke = useSettingsInvoke()
   const on = useSettingsEvents()
@@ -172,7 +175,36 @@ export function ChannelsSection() {
   const summary = channels.data
   const put = (next: ChannelsSummary) => queries.setQueryData(key, next)
   return (
-    <section className="@container flex flex-col" aria-label={t('Chat apps')}>
+    <section className="@container flex flex-col" aria-label={t('Chats')}>
+      {draft && (
+        <ToggleRow
+          {...draft}
+          setting="inAppChat"
+          title="Chat in Ramu"
+          description="Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them."
+        />
+      )}
+      {draft && (
+        <SettingsRow setting="chatHistoryDays">
+          <SettingsLabel
+            title={t('Keep chat history for')}
+            help={t(
+              'Older messages in your chats and chat app conversations are deleted, and tool details after 7 days. The newest 50 messages, anything waiting on you and what Ramu has not yet summarized or learned from always stay.',
+            )}
+          />
+          <Dropdown
+            label={t('Keep chat history for')}
+            value={String(draft.draft.chatHistoryDays)}
+            options={[
+              { value: '30', label: t('30 days') },
+              { value: '7', label: t('7 days') },
+              { value: '90', label: t('90 days') },
+              { value: '0', label: t('Forever') },
+            ]}
+            onChange={(value) => draft.onChange({ ...draft.draft, chatHistoryDays: Number(value) || 0 })}
+          />
+        </SettingsRow>
+      )}
       <p className="m-0 pb-4 text-caption text-muted-foreground">
         {t(
           'Talk to Ramu on this host from a chat app; each conversation there gets its own thread. Ramu acts only for people on each channel’s list.',
@@ -195,6 +227,7 @@ export function ChannelsSection() {
                   <ChannelCard
                     key={channel.id}
                     channel={channel}
+                    channels={summary.channels}
                     canAdminister={summary.canAdminister}
                     onChange={(next) =>
                       put({ ...summary, channels: summary.channels.map((c) => (c.id === next.id ? next : c)) })
@@ -225,7 +258,7 @@ export function ChannelsSection() {
             <>
               <SectionTitle
                 title={t('Link a chat app')}
-                help={t('Each one is a bot or number of your own, kept on this host.')}
+                help={t('Each one is an app or number of your own, kept on this host.')}
               />
               <ExtensionGrid label={t('Link a chat app')}>
                 {/* One WhatsApp number waits for its code at a time; its card above has the code to scan. */}
@@ -439,11 +472,14 @@ function PairingQr({ code }: { code: string }) {
 
 function ChannelCard({
   channel,
+  channels,
   canAdminister,
   onChange,
   onRemoved,
 }: {
   channel: ChannelInfo
+  /** Every linked app, so this one is named apart from another of the same kind. */
+  channels: ChannelInfo[]
   canAdminister: boolean
   onChange: (next: ChannelInfo) => void
   onRemoved: (next: ChannelsSummary) => void
@@ -621,6 +657,7 @@ function ChannelCard({
               />
             </div>
             <LimitLine channel={channel} disabled={disabled} onSave={(limitUsd) => change({ limitUsd })} />
+            <ChannelTools channel={channel} channels={channels} canAdminister={canAdminister} />
           </>
         )}
         {error && (

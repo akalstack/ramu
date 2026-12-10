@@ -23,7 +23,7 @@ import {
   type PullRequestPickerKind,
   type PullRequestPickerOption,
 } from '@ramu/shared/pullRequestPickers'
-import { t } from '../i18n'
+import { formatCount, t } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
@@ -108,7 +108,6 @@ function Choice({ option, onRemove }: { option: PullRequestPickerOption; onRemov
           size="icon-xs"
           className="size-4!"
           aria-label={t('Remove {0}', { '0': option.label })}
-          title={t('Remove {0}', { '0': option.label })}
           onClick={onRemove}
         >
           <X size={10} />
@@ -261,7 +260,6 @@ export function PullRequestPickerField({
               variant="ghost"
               size="icon-xs"
               aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
-              title={t('Change {0}', { '0': t(text.title).toLowerCase() })}
               className="size-6 min-h-0 p-0 text-muted-foreground hover:text-foreground"
             >
               <Settings2 size={13} />
@@ -299,10 +297,13 @@ interface ReviewerVerdicts {
   changes: string[]
 }
 
+/** How many reviewers, assignees or labels a chip names before it counts the rest. */
+const SHOWN_PICKS = 3
+
 const has = (list: string[], name: string) => list.some((entry) => entry.toLowerCase() === name.toLowerCase())
 
 /**
- * One field as a chip (DIRECTION.md: reviewers, assignee, labels and milestone are chips): what is chosen, each
+ * One field as a chip (reviewers, assignee, labels and milestone are chips): what is chosen, each
  * reviewer with a glyph for how they answered, opening the same list as the field to change it.
  */
 function PickerChip({
@@ -329,6 +330,14 @@ function PickerChip({
   const text = TEXT[kind]
   const byValue = pickedOption(kind, candidates, chosen)
   const name = (value: string) => <b className="min-w-0 truncate font-medium text-foreground">{byValue(value).label}</b>
+  // A dozen names in one chip would each shrink to an ellipsis: the first few show, the rest are counted and named in
+  // the chip's tooltip. Whoever asked for changes, then whoever approved, comes first so no verdict is hidden.
+  const rank = (value: string) =>
+    verdicts && has(verdicts.changes, value) ? 0 : verdicts && has(verdicts.approved, value) ? 1 : 2
+  const shown = (kind === 'reviewers' ? [...chosen].sort((a, b) => rank(a) - rank(b)) : chosen).slice(0, SHOWN_PICKS)
+  const more = chosen.length - shown.length > 0 && (
+    <span className="flex-none text-(--text-3) tabular-nums">+{formatCount(chosen.length - shown.length)}</span>
+  )
   const body = !chosen.length ? (
     <>
       <Plus size={12} aria-hidden="true" />
@@ -336,8 +345,8 @@ function PickerChip({
     </>
   ) : kind === 'reviewers' ? (
     <>
-      <span className="text-(--text-3)">{t(text.title)}</span>
-      {chosen.map((value) => (
+      <span className="flex-none text-(--text-3)">{t(text.title)}</span>
+      {shown.map((value) => (
         <span key={value} className="inline-flex min-w-0 items-center gap-1">
           <CommentAvatar name={byValue(value).label} url={byValue(value).avatarUrl} size={16} />
           {name(value)}
@@ -347,27 +356,32 @@ function PickerChip({
           )}
         </span>
       ))}
+      {more}
     </>
   ) : kind === 'labels' ? (
-    chosen.map((value) => {
-      const color = labelColor(byValue(value).color)
-      return (
-        <span key={value} className="inline-flex min-w-0 items-center gap-1">
-          {color && (
-            <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
-          )}
-          <span className="min-w-0 truncate">{byValue(value).label}</span>
-        </span>
-      )
-    })
+    <>
+      {shown.map((value) => {
+        const color = labelColor(byValue(value).color)
+        return (
+          <span key={value} className="inline-flex min-w-0 items-center gap-1">
+            {color && (
+              <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
+            )}
+            <span className="min-w-0 truncate">{byValue(value).label}</span>
+          </span>
+        )
+      })}
+      {more}
+    </>
   ) : (
     <>
       {kind === 'assignees' ? <User size={12} aria-hidden="true" /> : <Target size={12} aria-hidden="true" />}
-      {chosen.map((value) => (
+      {shown.map((value) => (
         <span key={value} className="inline-flex min-w-0">
           {name(value)}
         </span>
       ))}
+      {more}
     </>
   )
   return (

@@ -55,15 +55,76 @@
   animation: none;
 }
 
-/* Exits are quicker than entrances: a menu, picker or popover gets out of the way. */
+/* Menus, pickers and popovers grow out of their trigger (Base UI sets --transform-origin on the trigger's side) and
+   dialogs out of the centre. Transitions rather than keyframes, so closing one mid-open turns it around from where it
+   is instead of jumping to fully open first; Base UI waits for them before it unmounts. Exits are quicker than
+   entrances, so a surface gets out of the way. `scale` is its own property, so a dialog's centring translate stays. */
+:is(
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content'],
+  [data-slot='hover-card-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content']
+) {
+  animation: none;
+  transition:
+    opacity var(--enter-duration) var(--ease),
+    scale var(--enter-duration) var(--ease);
+}
+:is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay']) {
+  animation: none;
+  transition: opacity var(--enter-duration) var(--ease);
+}
+:is(
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content'],
+  [data-slot='hover-card-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  [data-slot='dialog-overlay'],
+  [data-slot='alert-dialog-overlay']
+):is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
 :is(
   [data-slot='dropdown-menu-content'],
   [data-slot='dropdown-menu-sub-content'],
   [data-slot='select-content'],
   [data-slot='popover-content'],
   [data-slot='hover-card-content']
-)[data-closed] {
-  animation-duration: 90ms;
+):is([data-starting-style], [data-ending-style]) {
+  scale: 0.96;
+}
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']):is([data-starting-style], [data-ending-style]) {
+  scale: 0.97;
+}
+/* A select laid over its trigger keeps the chosen row on the trigger: it only fades. */
+[data-slot='select-content'][data-align-trigger='true'] {
+  scale: none !important;
+}
+:is(
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content'],
+  [data-slot='hover-card-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  [data-slot='dialog-overlay'],
+  [data-slot='alert-dialog-overlay']
+)[data-ending-style] {
+  transition-duration: var(--exit-duration);
+  /* A click on the page while it leaves goes through. */
+  pointer-events: none;
+}
+/* Base UI marks a menu opened by a key or closed with Escape as instant. */
+[data-slot='dropdown-menu-content'][data-instant],
+[data-slot='dropdown-menu-sub-content'][data-instant] {
+  transition-duration: 0s;
 }
 
 /* Nothing the keyboard opens or closes animates (lib/keyboardIntent.ts): the palette, menus, pickers and dialogs
@@ -71,6 +132,7 @@
 :root[data-keyboard-action]
   :is(
     .palette,
+    .composer-tray-card,
     [data-slot='dialog-overlay'],
     [data-slot='dialog-content'],
     [data-slot='alert-dialog-overlay'],

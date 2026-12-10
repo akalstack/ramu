@@ -292,7 +292,7 @@ export function ModelBar({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center model-bar-mode model-bar-fast"
+                    className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode model-bar-fast"
                     disabled={disabled}
                     aria-label={t('Codex fast mode')}
                     aria-pressed={fast}
@@ -310,7 +310,7 @@ export function ModelBar({
                   <Button
                     variant="secondary"
                     disabled={disabled}
-                    className="bg-fill hover:bg-fill-hover model-bar-model-name shrink max-w-[min(100%,260px)] [&_>_svg]:flex-none [&_>_svg]:text-muted-foreground [&:hover:not(:disabled)]:[border:0] [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:text-foreground min-w-0 [border:0] bg-transparent p-0 gap-1 flex items-center"
+                    className="model-bar-model-name shrink max-w-[min(100%,260px)] [&_>_svg]:flex-none [&_>_svg]:text-muted-foreground [&:hover:not(:disabled)]:[border:0] [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:text-foreground min-w-0 [border:0] bg-transparent p-0 gap-1 flex items-center"
                     aria-label={t('Select model · {0}', { '0': modelName })}
                     onClick={() => setPicker('model')}
                   >
@@ -321,7 +321,7 @@ export function ModelBar({
                     <Button
                       variant="secondary"
                       disabled={disabled}
-                      className="bg-fill hover:bg-fill-hover model-bar-effort-name [&:hover:not(:disabled)]:[border:0] [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:text-foreground min-w-0 [border:0] bg-transparent p-0 gap-1 flex-none text-muted-foreground text-control"
+                      className="model-bar-effort-name [&:hover:not(:disabled)]:[border:0] [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:text-foreground min-w-0 [border:0] bg-transparent p-0 gap-1 flex-none text-muted-foreground"
                       aria-label={t('Reasoning and service tier')}
                       onClick={() => setPicker('effort')}
                     >
@@ -343,7 +343,7 @@ export function ModelBar({
                       variant="ghost"
                       size="icon-sm"
                       disabled={disabled}
-                      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center model-bar-mode"
+                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode"
                       aria-label={t('Effort only')}
                       aria-pressed={mode === 'effort'}
                       title={t('Effort only · Keep the current model')}
@@ -355,7 +355,7 @@ export function ModelBar({
                       variant="ghost"
                       size="icon-sm"
                       disabled={disabled}
-                      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center model-bar-mode"
+                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode"
                       aria-label={t('Model and effort')}
                       aria-pressed={mode === 'model'}
                       title={t('Model + effort · Use the configured steps')}
@@ -368,7 +368,7 @@ export function ModelBar({
                     variant="ghost"
                     size="icon-sm"
                     disabled={disabled}
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center model-bar-mode"
+                    className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode"
                     aria-label={t('Model set settings')}
                     title={t('Model set settings')}
                     onClick={() =>
@@ -432,7 +432,7 @@ export function ModelBar({
           <Button
             variant="secondary"
             size="sm"
-            className="small gap-1.5 rounded-(--radius-s) px-2 text-caption text-muted-foreground"
+            className="small gap-1.5 text-muted-foreground"
             aria-label={t('Apply model change now')}
             onClick={applyPending}
           >
@@ -442,7 +442,7 @@ export function ModelBar({
           <Button
             variant="ghost"
             size="sm"
-            className="ghost small gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-2 text-caption text-muted-foreground hover:bg-hover hover:text-foreground"
+            className="ghost small gap-1.5 border-transparent bg-transparent hover:bg-hover"
             aria-label={t('Cancel model change')}
             onClick={clearPending}
           >

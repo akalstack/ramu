@@ -1,9 +1,9 @@
 import { t as translate } from '../../../i18n'
-import { ArrowRightLeft, RotateCcw, Settings2 } from '@/icons'
+import { ArrowRightLeft, Settings2 } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { AgentSettings } from '@ramu/shared/types'
 import { CONVERSATION_SEPARATOR_CLASS } from '../styles'
-import { SettingsChange, SwitchBackLabel } from './SettingsChange'
+import { SettingsChange, SwitchBackButton } from './SettingsChange'
 
 /**
  * A model change waiting for the next message, drawn at the end of the chat like the separator it becomes once sent.
@@ -30,18 +30,12 @@ export function PendingSettingsChange({
           <Icon size={14} className="flex-none" aria-hidden="true" />
           {handoff ? translate('Context handoff') : <span className="sr-only">{translate('Settings changed')}</span>}
           <SettingsChange next={next} previous={previous} />
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="separator-action size-[22px] min-h-[22px] p-0 text-muted-foreground"
+          <SwitchBackButton
+            previous={previous}
+            next={next}
             title={translate('Cancel the change and keep the current model')}
             onClick={onCancel}
-          >
-            <RotateCcw size={13} aria-hidden="true" />
-            <span className="sr-only">
-              <SwitchBackLabel previous={previous} next={next} />
-            </span>
-          </Button>
+          />
         </span>
         <small>
           {onApplyNow ? (

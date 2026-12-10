@@ -1,5 +1,5 @@
 import { SettingsScopeContext, useSettingsScope } from './SettingsScope'
-import { sameValue, settingValue } from '@ramu/shared/settingsCompatibility'
+import { sameValue, setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
 import { GrantsSettings } from './GrantsSettings'
 import { SettingsAttentionNotice } from './SettingsAttention'
 import { LearningSettings, MaintenanceModelSettings, MemoryAdvancedSettings } from './IntelligenceSettings'
@@ -10,10 +10,14 @@ import { t, useLanguage } from '../i18n'
 import { ProviderSettings } from './ProviderSettings'
 import { Button } from '@/components/desktop-button'
 import { RotateCcw } from '@/icons'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { previewAppearance } from '../appearance'
 import { endTrial } from '../theme/themes'
 import { commitStaged, StagingContext, unsavedCount, withStaged, type StagedChanges } from './stagedChanges'
+import { notify } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
+import { notifyError } from '../chat/Notifications'
+import { showUsage } from '../usage/showUsage'
 import { resetPanelLayouts } from '../workspace/panelLayout'
 import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } from '@ramu/shared/types'
 import { GoalSettings } from './GoalSettings'
@@ -23,10 +27,10 @@ import { DevicesAccessSettings } from './access/DevicesAccess'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
 import { updateCachedModelSets } from '../models/modelSetsCache'
 import { useAppSettings, AppSettingsOverride } from './AppSettings'
-import { SettingsPage, type SettingsSection } from './SettingsPage'
+import { isTextField, SettingsPage, type SettingsSection } from './SettingsPage'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspace } from '../workspace/workspace'
-import { SettingsThreadContext } from './settingsField'
+import { SettingsDraftContext, SettingsThreadContext } from './settingsField'
 import { AccessSettings, ProviderFallbackSettings } from './AccessSettings'
 import { EnvironmentSettings, useProviderEnvironment } from './EnvironmentSettings'
 import { AppearanceSettings } from './AppearanceSettings'
@@ -40,7 +44,8 @@ import { TestDevicesPage } from './TestDeviceSettings'
 import { ProjectSettings } from './ProjectSettings'
 import { GitSettings } from './GitSettings'
 import { ModelSetsEditor } from './ModelSetsEditor'
-import { ResetDialog, type ResetTarget } from './ResetDialog'
+import { ResetDialog, ShorterDeleteDialog, type ResetTarget } from './ResetDialog'
+import { autoSaveStep, restoreBefore, savedBefore, undoTitle, type SavedBefore } from './applyAtOnce'
 import { inResetSection, resetSection } from './resetDefaults'
 import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'
@@ -49,7 +54,7 @@ import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
 import { openToolSettings, toolPageOf } from '../connectors/openToolSettings'
 import { ChannelsSection } from '../connectors/ChannelsSection'
-import { settingsSectionOf } from '@ramu/shared/settingsMenu'
+import { settingsLinkSection } from '@ramu/shared/settingsCatalog'
 import { RoutineSettings } from './RoutineSettings'
 import { IdentitySettings } from './Identities'
 import { AccountSettings } from './AccountSettings'
@@ -68,7 +73,7 @@ export function SettingsPanel({
   shortcuts = [],
 }: {
   onClose: () => void
-  /** A section id, or the id of one folded into another (`settingsSectionOf`). */
+  /** A section id, or the id of one folded into another (`settingsLinkSection`). */
   initialSection?: string
   initialTarget?: string
   /** The host Settings edits, instead of the one the sidebar shows. */
@@ -78,13 +83,20 @@ export function SettingsPanel({
   useLanguage()
 
   const app = useAppSettings()
-  const [page, showPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
-  useEffect(() => showPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
+  const [page, showPage] = useState<SettingsSection>(
+    () => settingsLinkSection(initialSection, initialTarget) ?? 'appearance',
+  )
+  useEffect(
+    () => showPage(settingsLinkSection(initialSection, initialTarget) ?? 'appearance'),
+    [initialSection, initialTarget],
+  )
   // Connectors, MCP servers and Skills are the Customize place: a search result or link naming one closes Settings
   // and opens it there.
   const setPage = (section: SettingsSection, title?: string) => {
     const toolPage = toolPageOf(section, title)
     if (toolPage) return openToolSettings(toolPage)
+    // Usage and limits is its own window, which opens over Settings.
+    if (section === 'usage') return showUsage()
     showPage(section)
   }
   // The row to scroll to; a new object each time, so the same link pressed twice scrolls twice.
@@ -100,7 +112,7 @@ export function SettingsPanel({
   useEffect(() => {
     const show = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: string; target?: string } | undefined>).detail
-      const section = detail?.section && settingsSectionOf(detail.section)
+      const section = detail?.section && settingsLinkSection(detail.section, detail.target)
       // The window sends Connectors, MCP servers and Skills to the Customize place.
       if (!section || toolPageOf(section)) return
       setPage(section)
@@ -159,14 +171,14 @@ export function SettingsPanel({
     },
     [],
   )
-  const changes = unsavedCount({
+  const unsaved = unsavedCount({
     paths,
     marked: scope.edited,
     models: modelsChanged,
     environment: environment.changed,
     staged: staged.size,
   })
-  const hasChanges = changes > 0
+  const hasChanges = unsaved > 0
   scope.dirty.current = !scope.loading && hasChanges
   useEffect(() => {
     if (scope.loading) return
@@ -181,46 +193,160 @@ export function SettingsPanel({
     // unsaved changes and locked the host picker.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [scope.loadKey, scope.loading] by design; the values it reads beyond these are current as of that run
   }, [scope.loadKey, scope.loading])
-  const save = async () => {
-    if (busy || !hasChanges) return
+  /** Set while saving what an Undo put back, which offers no Undo of its own. */
+  const undoing = useRef(false)
+  /** The Undo toast of the last save; it closes with Settings, whose drafts its Undo puts back. */
+  const undoToast = useRef<string | null>(null)
+  useEffect(
+    () => () => {
+      if (undoToast.current) notify.close(undoToast.current)
+    },
+    [],
+  )
+  /** Puts back what a save replaced, which the auto-save below then saves. */
+  const undo = (before: SavedBefore) => {
+    undoToast.current = null
+    if (before.paths.length || before.models) undoing.current = true
+    if (before.paths.length) setAppDraft((current) => restoreBefore(current, before))
+    if (before.models) {
+      setDraft(before.models)
+      setSelected(before.models.defaultSetId)
+    }
+    for (const change of before.staged)
+      void Promise.resolve(change.apply(change.saved as never)).catch((reason: unknown) =>
+        notifyError(errorText(reason)),
+      )
+  }
+  /** Says what a save changed, with Undo for a few seconds, as the phone does. */
+  const offerUndo = (before: SavedBefore) => {
+    const said = undoTitle(before)
+    if (!said) return
+    if (undoToast.current) notify.close(undoToast.current)
+    undoToast.current = notify.add({
+      timeout: TOAST_MS.info,
+      title: 'title' in said ? t('{0} changed', { 0: t(said.title) }) : t('Settings changed'),
+      actionProps: { children: t('Undo'), onClick: () => undo(before) },
+    })
+  }
+  /** Saves every change on the page at once; false when something could not be saved, which the page then shows. */
+  const save = async (): Promise<boolean> => {
+    if (busy || !hasChanges) return true
+    if (!scope.ready || scope.stale || scope.saving) return false
+    const quiet = undoing.current
+    undoing.current = false
     setBusy(true)
     setError(null)
+    const modelsSaved = modelsChanged || scope.edited.has('$models')
+    // What this save replaces, for its Undo.
+    const before = savedBefore(
+      scope.preferences,
+      [...paths, ...scope.edited],
+      modelsSaved ? scope.models : null,
+      staged.values(),
+    )
     try {
       if (modelsChanged && draft.sets.some((entry) => !entry.name.trim()))
-        throw new Error(t('Name each set before saving.'))
-      const models =
-        modelsChanged || scope.edited.has('$models')
-          ? {
-              ...draft,
-              sets: draft.sets.map((entry) => ({
-                ...entry,
-                steps: entry.steps.map((step) => ({ ...step, name: modelStepName(step, scope.catalogs) })),
-              })),
-            }
-          : draft
+        throw new Error(t('Name each preset before saving.'))
+      const models = modelsSaved
+        ? {
+            ...draft,
+            sets: draft.sets.map((entry) => ({
+              ...entry,
+              steps: entry.steps.map((step) => ({ ...step, name: modelStepName(step, scope.catalogs) })),
+            })),
+          }
+        : draft
       if (environment.changed) await environment.save()
       if (staged.size) {
         const { left, error: failed } = await commitStaged(staged)
         setStaged(left)
         if (failed) throw failed
       }
-      if (!settingsChanged) return
-      const saved = await scope.save(appDraft, models, [...paths, ...(modelsChanged ? ['$models'] : [])])
-      if (saved) {
+      if (settingsChanged) {
+        const saved = await scope.save(appDraft, models, [...paths, ...(modelsChanged ? ['$models'] : [])])
+        if (!saved) return false
         setDraft(models)
-        if (modelsChanged || scope.edited.has('$models'))
-          for (const entry of scope.targets) if (entry.id) updateCachedModelSets(entry.id, models)
-        if (scope.targets.some((entry) => entry.id === scope.currentId)) {
-          await app.reload()
-          // Save is done; the lists catch up behind it. The host already drops its catalog when providers change.
-          void store.reload({ rediscover: false }).catch(() => {})
-        }
+        if (modelsSaved)
+          // Model sets are kept on every host, so each host's cached copy takes the saved sets.
+          for (const entry of [...scope.targets, ...scope.peers]) if (entry.id) updateCachedModelSets(entry.id, models)
+        // A save reaches this window's own host for anything kept everywhere or on this device, not only when it is
+        // the page's host.
+        await app.reload()
+        // Save is done; the lists catch up behind it. The host already drops its catalog when providers change.
+        void store.reload({ rediscover: false }).catch(() => {})
       }
+      if (!quiet) offerUndo(before)
+      return true
     } catch (reason) {
       setError(errorText(reason))
+      return false
     } finally {
       setBusy(false)
     }
+  }
+  const saveNow = useRef(save)
+  saveNow.current = save
+  /** A shorter delete window waits for one confirmation; `allowedShorter` is the window confirmed. */
+  const [askShorter, setAskShorter] = useState<number | null>(null)
+  const allowedShorter = useRef<number | null>(null)
+  const [commits, setCommits] = useState(0)
+  const committing = useRef(false)
+  const commit = () => {
+    committing.current = true
+    setCommits((count) => count + 1)
+  }
+  /**
+   * The drafts a save could not write. They are not tried again by themselves, which would repeat a refused write on
+   * every refresh; the next change, or leaving a text field, tries again.
+   */
+  const failedDrafts = useRef<readonly unknown[] | null>(null)
+  /**
+   * Every change applies at once, as on the phone. A field being typed in waits until it loses focus or Enter is
+   * pressed (`commit`), so a half-typed value is never saved; a change made while a save runs is saved after it.
+   */
+  useEffect(() => {
+    if (!hasChanges || busy || scope.saving || scope.loading || scope.stale || !scope.ready || !drafted) return
+    if (askShorter !== null) return
+    const drafts = [appDraft, draft, staged, scope.edited]
+    const step = autoSaveStep({
+      typing: isTextField(document.activeElement) && !!document.activeElement?.closest('.settings-page-content'),
+      committing: committing.current,
+      failed: !!failedDrafts.current?.every((value, index) => value === drafts[index]),
+      savedDays: scope.preferences.cleanupArchivedDays,
+      days: appDraft.cleanupArchivedDays,
+      allowedDays: allowedShorter.current,
+    })
+    if (step === 'wait') return
+    committing.current = false
+    if (step === 'confirm-shorter') return setAskShorter(appDraft.cleanupArchivedDays)
+    void saveNow.current().then((saved) => {
+      failedDrafts.current = saved ? null : drafts
+    })
+  }, [
+    hasChanges,
+    unsaved,
+    appDraft,
+    draft,
+    staged,
+    environment.changed,
+    scope.edited,
+    busy,
+    scope.saving,
+    scope.loading,
+    scope.stale,
+    scope.ready,
+    drafted,
+    commits,
+    askShorter,
+    scope.preferences,
+  ])
+  const close = () => {
+    if (busy) return
+    if (!hasChanges) return onClose()
+    // A field still being typed in saves before Settings closes; a refused save keeps Settings open to say why.
+    void saveNow.current().then((saved) => {
+      if (saved) onClose()
+    })
   }
   const draftProps = { draft: appDraft, onChange: setAppDraft, busy }
   const pageKeys = RESET_KEYS[page]
@@ -249,6 +375,20 @@ export function SettingsPanel({
     }
     setReset(null)
   }
+  /** What a row shows, and the default its Reset puts back (the host's advertised one). */
+  const rowDraft = {
+    value: (path: string) => settingValue(appDraft, path),
+    defaultOf: (path: string) => (scope.field(path).schema as { default?: unknown } | undefined)?.default,
+    reset: (path: string) => {
+      const fallback = (scope.field(path).schema as { default?: unknown } | undefined)?.default
+      if (fallback === undefined) return
+      setAppDraft((current) => {
+        const next = structuredClone(current) as unknown as Record<string, unknown>
+        setSettingValue(next, path, structuredClone(fallback))
+        return next as unknown as AppPreferences
+      })
+    },
+  }
   // Unsaved changes keep Settings open beneath the thread rather than discarding them.
   const threads = {
     open: (taskId: string) => {
@@ -261,158 +401,179 @@ export function SettingsPanel({
     <StagingContext.Provider value={staging}>
       <SettingsScopeContext.Provider value={scope}>
         <SettingsThreadContext.Provider value={threads}>
-          <AppSettingsOverride value={{ ...app, preferences: appDraft }}>
-            <ModelSetsOverride value={{ ...store, catalogs: scope.catalogs, preferences: draft }}>
-              <SettingsPage
-                section={page}
-                target={jump}
-                onSection={setPage}
-                onHost={setHost}
-                busy={busy || scope.saving}
-                changes={changes}
-                error={error ?? scope.error}
-                onSave={() => void save()}
-                onClose={() => {
-                  if (!busy) onClose()
-                }}
-              >
-                <SettingsAttentionNotice
+          <SettingsDraftContext.Provider value={rowDraft}>
+            <AppSettingsOverride value={{ ...app, preferences: appDraft }}>
+              <ModelSetsOverride value={{ ...store, catalogs: scope.catalogs, preferences: draft }}>
+                <SettingsPage
                   section={page}
-                  onOpen={(section, title) => (title ? openAt(section, title) : setPage(section))}
-                />
-                {page === 'accounts' && (
-                  <>
-                    <AccountSettings />
-                    {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
-                    {scope.primaryId === scope.currentId && <SettingsTransfer />}
-                    <SettingsGroupTitle>{t('Provider logins')}</SettingsGroupTitle>
-                    <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} view="accounts" />
-                  </>
-                )}
-                {page === 'providers' && (
-                  <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} view="providers" />
-                )}
-                {page === 'remote' && <DevicesAccessSettings {...draftProps} />}
-                {page === 'agent-setup' && <AccessSettings {...draftProps} />}
-                {page === 'agent-setup' && (
-                  <AgentSetup
-                    show={setupTab}
-                    environment={<EnvironmentSettings environment={environment} preferences={appDraft} busy={busy} />}
+                  target={jump}
+                  onSection={setPage}
+                  onHost={setHost}
+                  busy={busy || scope.saving}
+                  changes={unsaved}
+                  error={error ?? scope.error}
+                  onCommit={commit}
+                  onClose={close}
+                >
+                  <SettingsAttentionNotice
+                    section={page}
+                    onOpen={(section, title) => (title ? openAt(section, title) : setPage(section))}
                   />
-                )}
-                {page === 'chat-apps' && <ChannelsSection />}
-                {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
-                {page === 'notifications' && <NotificationSettings {...draftProps} />}
-                {page === 'identities' && <IdentitySettings />}
-                {page === 'system' && <SystemSettings {...draftProps} />}
-                {page === 'about' && <AboutSettings {...draftProps} />}
-                {page === 'appearance' && (
-                  <AppearanceSettings {...draftProps} sizesReset={sizesReset} onResetSizes={() => setReset('sizes')} />
-                )}
-                {page === 'editor' && <EditorSettings {...draftProps} />}
-                {page === 'browser' && <BrowserSettings {...draftProps} />}
-                {page === 'computer' && <ComputerUseSettings {...draftProps} />}
-                {page === 'devices' && <TestDevicesPage onLeave={hasChanges ? undefined : onClose} />}
-                {page === 'projects' && (
-                  <ProjectSettings onLeave={hasChanges || busy ? undefined : onClose} onOpen={openAt} />
-                )}
-                {page === 'memory' && (
-                  <>
-                    <MemorySettings
-                      value={appDraft.memory}
-                      onChange={(memory) => setAppDraft({ ...appDraft, memory })}
+                  {page === 'accounts' && (
+                    <>
+                      <AccountSettings />
+                      {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
+                      {scope.primaryId === scope.currentId && <SettingsTransfer />}
+                      <SettingsGroupTitle>{t('Provider logins')}</SettingsGroupTitle>
+                      <ProviderSettings
+                        value={appDraft}
+                        onChange={setAppDraft}
+                        onOpenSection={setPage}
+                        view="accounts"
+                      />
+                      <SettingsGroupTitle className="mt-6">{t('Providers')}</SettingsGroupTitle>
+                      <ProviderSettings
+                        value={appDraft}
+                        onChange={setAppDraft}
+                        onOpenSection={setPage}
+                        view="providers"
+                      />
+                    </>
+                  )}
+                  {page === 'remote' && <DevicesAccessSettings {...draftProps} />}
+                  {page === 'agent-setup' && <AccessSettings {...draftProps} />}
+                  {page === 'agent-setup' && (
+                    <AgentSetup
+                      show={setupTab}
+                      environment={<EnvironmentSettings environment={environment} preferences={appDraft} busy={busy} />}
                     />
-                    <LearningSettings
-                      value={appDraft.intelligence}
-                      memory={appDraft.memory.enabled}
-                      onChange={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
+                  )}
+                  {page === 'chat-apps' && <ChannelsSection draft={draftProps} />}
+                  {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
+                  {page === 'notifications' && <NotificationSettings {...draftProps} />}
+                  {page === 'identities' && <IdentitySettings />}
+                  {page === 'system' && <SystemSettings {...draftProps} />}
+                  {page === 'about' && <AboutSettings {...draftProps} />}
+                  {page === 'appearance' && (
+                    <AppearanceSettings
+                      {...draftProps}
+                      sizesReset={sizesReset}
+                      onResetSizes={() => setReset('sizes')}
                     />
-                    <MaintenanceModelSettings
-                      value={appDraft.intelligence}
-                      cleanup={appDraft.memory.enabled && appDraft.memory.dream}
-                      onOpenModels={openWorkModels}
+                  )}
+                  {page === 'editor' && <EditorSettings {...draftProps} />}
+                  {page === 'browser' && <BrowserSettings {...draftProps} />}
+                  {page === 'computer' && <ComputerUseSettings />}
+                  {page === 'devices' && <TestDevicesPage onLeave={hasChanges ? undefined : onClose} />}
+                  {page === 'projects' && (
+                    <ProjectSettings onLeave={hasChanges || busy ? undefined : onClose} onOpen={openAt} />
+                  )}
+                  {page === 'memory' && (
+                    <>
+                      <MemorySettings
+                        value={appDraft.memory}
+                        onChange={(memory) => setAppDraft({ ...appDraft, memory })}
+                      />
+                      <LearningSettings
+                        value={appDraft.intelligence}
+                        memory={appDraft.memory.enabled}
+                        onChange={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
+                      />
+                      <MaintenanceModelSettings
+                        value={appDraft.intelligence}
+                        cleanup={appDraft.memory.enabled && appDraft.memory.dream}
+                        onOpenModels={openWorkModels}
+                      />
+                      <MemoryAdvancedSettings
+                        memory={appDraft.memory}
+                        intelligence={appDraft.intelligence}
+                        onMemory={(memory) => setAppDraft({ ...appDraft, memory })}
+                        onIntelligence={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
+                      />
+                      {appDraft.memory.enabled && <MemoryBrowser />}
+                    </>
+                  )}
+                  {page === 'workflows' && <GrantsSettings {...draftProps} onOpen={openAt} />}
+                  {page === 'goals' && (
+                    <>
+                      <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
+                      <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
+                    </>
+                  )}
+                  {page === 'review' && (
+                    <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />
+                  )}
+                  {page === 'threads' && (
+                    <>
+                      <ThreadsSettings {...draftProps} />
+                      <div className={SETTINGS_FORM_CLASS}>
+                        <VoiceSettings />
+                      </div>
+                    </>
+                  )}
+                  {page === 'git' && <GitSettings {...draftProps} onOpenModels={openWorkModels} />}
+                  {page === 'shortcuts' && <ShortcutsSettings shortcuts={shortcuts} />}
+                  {page === 'models' && (
+                    <ModelSetsEditor
+                      draft={draft}
+                      setDraft={setDraft}
+                      selected={selected}
+                      setSelected={setSelected}
+                      catalogs={scope.catalogs}
+                      busy={busy}
+                      onRestore={() => setReset('models')}
+                      onRefresh={() => {
+                        setBusy(true)
+                        void store
+                          .reload()
+                          .catch((reason) => setError(errorText(reason)))
+                          .finally(() => setBusy(false))
+                      }}
                     />
-                    <MemoryAdvancedSettings
-                      memory={appDraft.memory}
-                      intelligence={appDraft.intelligence}
-                      onMemory={(memory) => setAppDraft({ ...appDraft, memory })}
-                      onIntelligence={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
+                  )}
+                  {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
+                  {page === 'models' && <ThreadModelSettings draft={appDraft} onChange={setAppDraft} />}
+                  {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
+                  {page === 'models' && (
+                    <ToggleRow
+                      {...draftProps}
+                      setting="newModelNotices"
+                      title="Tell me about new models"
+                      description="When a provider adds a model you have not had before, each device shows it once and the model list tags it New."
                     />
-                    {appDraft.memory.enabled && <MemoryBrowser />}
-                  </>
-                )}
-                {page === 'workflows' && (
-                  <>
-                    <GrantsSettings {...draftProps} onOpen={openAt} />
-                    <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
-                    <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
-                  </>
-                )}
-                {page === 'review' && <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />}
-                {page === 'threads' && (
-                  <>
-                    <ThreadsSettings {...draftProps} />
-                    <div className={SETTINGS_FORM_CLASS}>
-                      <VoiceSettings />
+                  )}
+                  {pageKeys && (
+                    <div className="settings-maintenance flex items-center gap-2 pt-3 justify-between">
+                      <Button
+                        variant="ghost"
+                        className={GHOST_BUTTON_CLASS}
+                        disabled={busy}
+                        onClick={() => setReset(page)}
+                      >
+                        <RotateCcw size={13} />
+                        {t('Reset this page')}
+                      </Button>
                     </div>
-                  </>
-                )}
-                {page === 'git' && <GitSettings {...draftProps} onOpenModels={openWorkModels} />}
-                {page === 'shortcuts' && <ShortcutsSettings shortcuts={shortcuts} />}
-                {page === 'models' && (
-                  <ModelSetsEditor
-                    draft={draft}
-                    setDraft={setDraft}
-                    selected={selected}
-                    setSelected={setSelected}
-                    catalogs={scope.catalogs}
-                    busy={busy}
-                    onRestore={() => setReset('models')}
-                    onRefresh={() => {
-                      setBusy(true)
-                      void store
-                        .reload()
-                        .catch((reason) => setError(errorText(reason)))
-                        .finally(() => setBusy(false))
+                  )}
+                  <ResetDialog reset={reset} onCancel={() => setReset(null)} onConfirm={confirmReset} />
+                  <ShorterDeleteDialog
+                    days={askShorter}
+                    onCancel={() => {
+                      setAskShorter(null)
+                      setAppDraft((current) => ({
+                        ...current,
+                        cleanupArchivedDays: scope.preferences.cleanupArchivedDays,
+                      }))
+                    }}
+                    onConfirm={() => {
+                      allowedShorter.current = askShorter
+                      setAskShorter(null)
                     }}
                   />
-                )}
-                {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
-                {page === 'models' && <ThreadModelSettings draft={appDraft} onChange={setAppDraft} />}
-                {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
-                {page === 'models' && (
-                  <ToggleRow
-                    {...draftProps}
-                    setting="modelCatalogLookups"
-                    title="Look up model dates online"
-                    description="Once a day, this host reads public model lists (models.dev and LiteLLM) to tag new models and ones their provider is retiring or has deprecated. Nothing about you is sent. When off, Ramu tags older versions as legacy itself."
-                  />
-                )}
-                {page === 'models' && (
-                  <ToggleRow
-                    {...draftProps}
-                    setting="newModelNotices"
-                    title="Tell me about new models"
-                    description="When a provider adds a model you have not had before, each device shows it once and the model list tags it New."
-                  />
-                )}
-                {pageKeys && (
-                  <div className="settings-maintenance flex items-center gap-2 pt-3 justify-between">
-                    <Button
-                      variant="ghost"
-                      className={GHOST_BUTTON_CLASS}
-                      disabled={busy}
-                      onClick={() => setReset(page)}
-                    >
-                      <RotateCcw size={13} />
-                      {t('Reset to defaults')}
-                    </Button>
-                  </div>
-                )}
-                <ResetDialog reset={reset} onCancel={() => setReset(null)} onConfirm={confirmReset} />
-              </SettingsPage>
-            </ModelSetsOverride>
-          </AppSettingsOverride>
+                </SettingsPage>
+              </ModelSetsOverride>
+            </AppSettingsOverride>
+          </SettingsDraftContext.Provider>
         </SettingsThreadContext.Provider>
       </SettingsScopeContext.Provider>
     </StagingContext.Provider>

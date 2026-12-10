@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Textarea } from '@/components/desktop-input'
 import {
   Bug,
   Globe,
@@ -20,7 +21,6 @@ import { Button } from '../components/desktop-button'
 import { SegmentedControl, SegmentedItem } from '../components/choice-group'
 import { EmojiPicker } from '@/components/emoji-picker'
 import { Input } from '../components/desktop-input'
-import { Textarea } from '@/components/ui/textarea'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -556,6 +556,7 @@ export function PageView({
             {picked.text || picked.selector}
           </span>
           <Input
+            size="sm"
             name="change"
             autoFocus
             placeholder={t('What should change here?')}
@@ -588,6 +589,7 @@ export function PageView({
           }}
         >
           <Input
+            size="sm"
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             placeholder={t('Ask this artifact, such as “how much on food in March?”')}
@@ -947,7 +949,7 @@ function ThreadDialog({
     >
       <p>{t('A new thread starts with this artifact attached. It works with its usual access and approvals.')}</p>
       <Textarea
-        className="min-h-24 bg-field text-body"
+        className="min-h-24 text-body"
         aria-label={t('Request')}
         autoFocus
         value={text}

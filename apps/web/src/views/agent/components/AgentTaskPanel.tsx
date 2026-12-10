@@ -341,7 +341,6 @@ export function AgentTaskPanel({
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
             aria-label={translate('All agents')}
-            title={translate('All agents')}
             onClick={() => onSelect('*')}
           >
             <ArrowLeft size={14} />
@@ -418,7 +417,7 @@ export function AgentTaskPanel({
               <Button
                 variant="ghost"
                 size="sm"
-                className="justify-start px-1.5 text-caption text-muted-foreground"
+                className="justify-start px-1.5"
                 aria-expanded={showHistory}
                 onClick={() => setShowHistory((value) => !value)}
               >

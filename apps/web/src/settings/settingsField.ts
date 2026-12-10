@@ -17,3 +17,14 @@ export const SettingsThreadContext = createContext<{
   open: (taskId: string) => void
   has: (taskId: string) => boolean
 } | null>(null)
+
+/**
+ * The values Settings shows, for a row's own Reset: `value` is what the row shows, `defaultOf` the default the host
+ * advertises (undefined when it names none) and `reset` puts that default back, saved like any other change. Absent
+ * outside the Settings panel.
+ */
+export const SettingsDraftContext = createContext<{
+  value: (path: string) => unknown
+  defaultOf: (path: string) => unknown
+  reset: (path: string) => void
+} | null>(null)

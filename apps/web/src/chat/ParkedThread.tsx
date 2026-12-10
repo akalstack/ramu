@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Textarea } from '@/components/desktop-input'
 import { useQuery } from '@tanstack/react-query'
 import { Clock, Gauge, GitBranch, Pencil, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
 import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, ParkedThread, Task } from '@ramu/shared/types'
 import { Message, MessageContent } from '@/components/ui/message'
-import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -92,7 +92,6 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
                   <Button
                     size="icon-xs"
                     variant="ghost"
-                    className="text-muted-foreground"
                     disabled={busy}
                     aria-label={t('Remove queued message')}
                     title={t('Remove')}

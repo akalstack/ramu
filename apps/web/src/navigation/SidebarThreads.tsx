@@ -1,23 +1,20 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
-import type { ChannelKind } from '@ramu/shared/types/channels'
+import type { Computer, Project, Task } from '@ramu/shared/types'
+import { chatsLayout, chatsSection, groupRows } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
-import { BrandIcon } from '@/components/brand-icon'
 import { Row } from '@/components/list-row'
 import { SearchField } from '@/components/search-field'
-import { ListFilter, MessagesSquare } from '@/icons'
+import { ListFilter } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
 import { openThread } from './openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useComputers } from '../workspace/computers'
+import { SidebarChats, useInAppChatHosts } from './SidebarChats'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { HostScope, useWorkspace } from '../workspace/workspace'
@@ -36,17 +33,6 @@ const SHOW_LABELS: Record<ThreadShow, string> = {
   archived: 'Archived',
 }
 
-/** Each linked channel's app on a host, so the threads of a chat app conversation show that app's mark. */
-function useChannelKinds(hostId: string, enabled: boolean): Map<string, ChannelKind> {
-  const channels = useQuery({
-    queryKey: ipcQueryKeyOn(hostId, 'channels.list'),
-    queryFn: () => queryInvokerFor(hostId)('channels.list'),
-    enabled,
-    staleTime: 5 * 60_000,
-  })
-  return new Map((channels.data?.channels ?? []).map((channel) => [channel.id, channel.kind]))
-}
-
 /** Whether a thread matches the sidebar's filter by its title, project or chat app; everything does while it is empty. */
 const matches = (task: Task, projects: Project[], query: string) => {
   const words = query.trim().toLowerCase()
@@ -56,8 +42,9 @@ const matches = (task: Task, projects: Project[], query: string) => {
 }
 
 /**
- * The sidebar's threads as one list across every paired host, with no group per host: live work first and done ones
- * behind one row, then each linked chat app's conversations under that app's name. With several hosts each row names
+ * The sidebar's threads as one list across every paired host, with no group per host: Chats first (the person's chats
+ * in the app, then each linked chat app's conversations under that app's name), then live work and done ones behind
+ * one row. With several hosts each row names
  * its host. The field filters by title or project, and the button beside it narrows to what needs the person or runs,
  * or to one host.
  */
@@ -169,7 +156,7 @@ function filterName(show: ThreadShow, project: string | null, host: string | nul
 /** A host's name, and that it is offline when it is. */
 const hostTitle = (host: Computer) => (host.status === 'offline' ? t('{0} · offline', { 0: host.name }) : host.name)
 
-/** Every shown host's threads in one list, then each chat app's conversations under that app's name. */
+/** Chats, then every shown host's other threads in one list. */
 function ThreadList({
   sources,
   many,
@@ -201,20 +188,23 @@ function ThreadList({
         sourceOf.set(task.id, source)
         listed.push(task)
       }
-  const apps = new Map<string, { name: string; host: string; tasks: Task[] }>()
-  for (const task of listed)
-    if (task.projectId === NO_PROJECT && task.channel) {
-      const owner = sourceOf.get(task.id)!.host
-      const key = `${owner}:${task.channel.id}`
-      const app = apps.get(key) ?? { name: task.channel.name, host: owner, tasks: [] }
-      app.tasks.push(task)
-      apps.set(key, app)
-    }
-  const rest = listed.filter((task) => !(task.projectId === NO_PROJECT && task.channel))
+  const hosts = sources.map((source) => source.host)
+  const inAppOn = useInAppChatHosts(hosts)
+  const chats = chatsSection(listed, (task) => sourceOf.get(task.id)!.host)
+  // A host with chats in the app off hides its chats there; they and the threads reporting to them list below.
+  const inChats = new Set(
+    chatsLayout(chats.groups, hosts, inAppOn, host.id).groups.flatMap((group) =>
+      groupRows(group).map((row) => row.task.id),
+    ),
+  )
+  const rest = listed.filter((task) => !inChats.has(task.id))
+  const openOn = (owner: string, taskId: string) => {
+    if (owner === host.id) openThread(ws, taskId)
+    else select(owner, { kind: 'task', taskId })
+  }
   const open = (task: Task) => {
     const owner = sourceOf.get(task.id)?.host
-    if (owner === host.id) openThread(ws, task.id, { kind: 'threads' })
-    else if (owner) select(owner, { kind: 'task', taskId: task.id })
+    if (owner) openOn(owner, task.id)
   }
   const props = {
     sourceOf,
@@ -225,29 +215,17 @@ function ThreadList({
   }
   return (
     <>
+      <SidebarChats
+        groups={chats.groups}
+        hosts={hosts}
+        preferred={host.id}
+        many={many}
+        quiet={show !== 'all' || !!query.trim() || !!project}
+        open={openOn}
+        rows={(rows) => rows.map(({ task, depth }) => <ThreadRow key={task.id} task={task} depth={depth} {...props} />)}
+      />
       <ThreadRows tasks={rest} {...props} />
-      {[...apps].map(([key, app]) => (
-        <ChatApp key={key} id={key.slice(app.host.length + 1)} name={app.name} host={app.host}>
-          <ThreadRows tasks={app.tasks} {...props} />
-        </ChatApp>
-      ))}
     </>
-  )
-}
-
-/** A linked chat app's conversations, under the app's name and mark. */
-function ChatApp({ id, name, host, children }: { id: string; name: string; host: string; children: React.ReactNode }) {
-  const computers = useComputers()?.computers ?? []
-  const online = computers.find((entry) => entry.id === host)?.status !== 'offline'
-  const kind = useChannelKinds(host, online).get(id)
-  return (
-    <div>
-      <div className="flex h-7 items-end gap-1.5 px-2 pb-1 text-[length:var(--font-caption)] text-muted-foreground">
-        {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} aria-hidden />}
-        <span className="truncate">{name}</span>
-      </div>
-      {children}
-    </div>
   )
 }
 
@@ -256,6 +234,41 @@ function ChatApp({ id, name, host, children }: { id: string; name: string; host:
  * done. Done threads wait behind one quiet "N done" row. Each row is the app's one thread row, acting through its own
  * host, with its menu, renaming and actions.
  */
+/** The app's one thread row, acting through the thread's own host; `depth` sets it under the chat it reports to. */
+function ThreadRow({
+  task,
+  depth = 0,
+  sourceOf,
+  many,
+  selected,
+  open,
+}: {
+  task: Task
+  depth?: number
+  sourceOf: Map<string, HostThreads>
+  many: boolean
+  selected: string | null
+  open: (task: Task) => void
+}) {
+  const source = sourceOf.get(task.id)
+  if (!source) return null
+  return (
+    <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
+      <TaskRow
+        task={task}
+        depth={depth}
+        // Every row reads in up to three lines, as on the phone: title, project and state, then what it is on.
+        wide
+        projectName={threadProjectName(source.projects, task.projectId)}
+        projectIcon={threadProjectIcon(source.projects, task.projectId)}
+        // With several hosts each row says which one it is on, since the list no longer groups them.
+        hideHost={!many}
+        chat={{ selected: selected === task.id, open: () => open(task) }}
+      />
+    </HostScope>
+  )
+}
+
 function ThreadRows({
   tasks,
   sourceOf,
@@ -277,27 +290,13 @@ function ThreadRows({
   const [moreDone, setMoreDone] = useState(false)
   const list = chatThreadList(tasks, { query, selected, moreLive: more, doneOpen, moreDone })
   const filtering = !!query.trim()
-  const thread = (task: Task) => {
-    const source = sourceOf.get(task.id)
-    if (!source) return null
-    return (
-      <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
-        <TaskRow
-          task={task}
-          // Every row reads in up to three lines, as on the phone: title, project and state, then what it is on.
-          wide
-          projectName={threadProjectName(source.projects, task.projectId)}
-          projectIcon={threadProjectIcon(source.projects, task.projectId)}
-          // With several hosts each row says which one it is on, since the list no longer groups them.
-          hideHost={!many}
-          chat={{ selected: selected === task.id, open: () => open(task) }}
-        />
-      </HostScope>
-    )
-  }
+  const thread = (task: Task) => (
+    <ThreadRow key={task.id} task={task} sourceOf={sourceOf} many={many} selected={selected} open={open} />
+  )
   // A busy list shows its first few threads and the rest wait behind one row.
-  const quiet = (title: string, onClick: () => void, opens?: boolean) => (
+  const quiet = (key: string, title: string, onClick: () => void, opens?: boolean) => (
     <Row
+      key={key}
       height="nav"
       title={title}
       aria-expanded={opens}
@@ -305,20 +304,21 @@ function ThreadRows({
       onClick={onClick}
     />
   )
-  return (
-    <div className="flex flex-col gap-0.5 empty:hidden">
-      {list.live.map(thread)}
-      {list.liveHidden > 0
-        ? quiet(t('Show {0} more', { 0: list.liveHidden }), () => setMore(true))
-        : list.liveFolds && quiet(t('Show less'), () => setMore(false))}
-      {/* While filtering, the done matches list with the rest, so the row that folds them has nothing to do. */}
-      {list.doneCount > 0 &&
-        !filtering &&
-        quiet(t('{0} done', { 0: list.doneCount }), () => setDoneOpen(!list.doneOpen), list.doneOpen)}
-      {list.done.map(thread)}
-      {list.doneHidden > 0
-        ? quiet(t('Show {0} more', { 0: list.doneHidden }), () => setMoreDone(true))
-        : list.doneFolds && quiet(t('Show less'), () => setMoreDone(false))}
-    </div>
-  )
+  // One keyed list rather than one per section: a thread that finishes or starts again moves within it, so its row,
+  // and a rename or delete dialog open from it, stay mounted instead of closing and reopening.
+  const rows = [
+    ...list.live.map(thread),
+    list.liveHidden > 0
+      ? quiet('live-more', t('Show {0} more', { 0: list.liveHidden }), () => setMore(true))
+      : list.liveFolds && quiet('live-less', t('Show less'), () => setMore(false)),
+    // While filtering, the done matches list with the rest, so the row that folds them has nothing to do.
+    list.doneCount > 0 &&
+      !filtering &&
+      quiet('done', t('{0} done', { 0: list.doneCount }), () => setDoneOpen(!list.doneOpen), list.doneOpen),
+    ...list.done.map(thread),
+    list.doneHidden > 0
+      ? quiet('done-more', t('Show {0} more', { 0: list.doneHidden }), () => setMoreDone(true))
+      : list.doneFolds && quiet('done-less', t('Show less'), () => setMoreDone(false)),
+  ].filter(Boolean)
+  return <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>
 }

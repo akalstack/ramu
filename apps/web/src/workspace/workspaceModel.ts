@@ -107,15 +107,11 @@ export const isProjectCtx = (ctx: string) => ctx.startsWith('project:')
 export const isWorkspaceCtx = (ctx: string) => isProjectCtx(ctx) || isWorktreeCtx(ctx)
 
 /**
- * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs. Needs you
- * shows a thread in its own center, so a thread opened from it stays there.
+ * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs, wherever it
+ * was selected from.
  */
 export function activateWorkspaceContext(ui: WorkspaceUiState, context: string): WorkspaceUiState {
-  return {
-    ...ui,
-    activeTaskId: context,
-    sidebar: ui.sidebar === 'needs-you' ? ui.sidebar : isGlobalPage(ui.sidebar) ? 'projects' : ui.sidebar,
-  }
+  return { ...ui, activeTaskId: context, sidebar: isGlobalPage(ui.sidebar) ? 'projects' : ui.sidebar }
 }
 
 /** Threads keeps a workspace tool that was open (Explorer, Search, Source Control); any other section opens its list. */

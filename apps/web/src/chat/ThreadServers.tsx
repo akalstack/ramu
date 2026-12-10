@@ -2,8 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Server, Square, Unplug } from '@/icons'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { Button } from '@/components/desktop-button'
-import { RowButton } from '@/components/row-button'
-import { ComposerTraySection, TRAY_LIST_CLASS } from '../composer/ComposerTraySection'
+import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
@@ -54,7 +53,7 @@ export function useOpenServer(hostId: string) {
 export const serverOrigin = (server: ThreadServer) =>
   [server.owner.kind === 'agent' ? t('Agent') : server.owner.name, server.process].filter(Boolean).join(' · ')
 
-export function ServerRow({
+function ServerRow({
   server,
   local,
   onOpen,
@@ -66,48 +65,41 @@ export function ServerRow({
   onStop: (server: ThreadServer) => void
 }) {
   const address = serverUrl(server).replace('http://', '')
+  const Lead = server.web ? Server : Unplug
   return (
-    <li className="group flex min-h-8 items-center gap-2 text-control">
-      <RowButton
-        size="sm"
-        className="w-auto flex-1 min-w-0 gap-2 px-1.5 py-1"
-        disabled={!server.web}
-        title={
-          server.web
-            ? local
-              ? t('Open in the browser pane. ⌘-click for your browser.')
-              : t('Open in the browser pane.')
-            : t('Not a web page')
-        }
-        onClick={(event) => onOpen(server, event.metaKey || event.ctrlKey)}
-        onAuxClick={(event) => {
-          if (event.button === 1) onOpen(server, true)
-        }}
-      >
-        {server.web ? (
-          <Server size={14} className="flex-none text-muted-foreground" />
-        ) : (
-          <Unplug size={14} className="flex-none text-muted-foreground" />
-        )}
-        <span className="flex min-w-0 flex-1 flex-col items-start">
-          <span className="w-full truncate text-foreground tabular-nums">{address}</span>
-          <span className="w-full truncate text-caption text-muted-foreground">
-            {serverOrigin(server)}
-            {server.orphaned && <span className="text-need"> · {t('Outlived what started it')}</span>}
-          </span>
-        </span>
-      </RowButton>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-bad"
-        aria-label={t('Stop {0}', { 0: address })}
-        title={t('Stop server')}
-        onClick={() => onStop(server)}
-      >
-        <Square size={11} fill="currentColor" />
-      </Button>
-    </li>
+    <TrayRow
+      lead={<Lead size={14} />}
+      title={address}
+      tooltip={
+        server.web
+          ? `${address}\n${local ? t('Open in the browser pane. ⌘-click for your browser.') : t('Open in the browser pane.')}`
+          : `${address}\n${t('Not a web page')}`
+      }
+      detail={
+        <>
+          {serverOrigin(server)}
+          {server.orphaned && <span className="text-need"> · {t('Outlived what started it')}</span>}
+        </>
+      }
+      disabled={!server.web}
+      label={t('Open')}
+      onClick={(event) => onOpen(server, event.metaKey || event.ctrlKey)}
+      onAuxClick={(event) => {
+        if (event.button === 1) onOpen(server, true)
+      }}
+      actions={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-bad"
+          aria-label={t('Stop {0}', { 0: address })}
+          title={t('Stop server')}
+          onClick={() => onStop(server)}
+        >
+          <Square size={11} fill="currentColor" />
+        </Button>
+      }
+    />
   )
 }
 
@@ -117,6 +109,7 @@ export function ThreadServersSection({ state }: { state: ReturnType<typeof useTh
   const { local, open } = useOpenServer(state.hostId)
   return (
     <ComposerTraySection aria-label={t('Servers')} title={t('Servers')} count={state.servers.length} icon={<Server />}>
+      {!state.servers.length && <TrayNote>{t('Nothing in this thread is listening now.')}</TrayNote>}
       <ul className={TRAY_LIST_CLASS}>
         {state.servers.map((server) => (
           <ServerRow

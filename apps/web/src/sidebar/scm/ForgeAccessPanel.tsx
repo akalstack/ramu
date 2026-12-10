@@ -131,7 +131,7 @@ export function ForgeAccessPanel({
         <Button
           variant="secondary"
           size="sm"
-          className="small text-caption"
+          className="small"
           aria-busy={busy}
           disabled={busy}
           onClick={() => void check()}
@@ -139,7 +139,7 @@ export function ForgeAccessPanel({
           {busy ? t('Checking…') : t('Check access')}
         </Button>
         {service === 'github' && (
-          <Button variant="ghost" size="sm" className="small text-caption" onClick={() => openHostingSettings()}>
+          <Button variant="ghost" size="sm" className="small" onClick={() => openHostingSettings()}>
             {t('Open GitHub settings')}
           </Button>
         )}

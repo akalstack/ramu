@@ -15,6 +15,9 @@ import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/them
 import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { DiffBinaryView } from '../git/DiffBinary'
+import { ChevronDown, ChevronUp } from '@/icons'
+import { DIFF_STEP_KEYS, useDiffSteps, type DiffStep } from '../git/diffSteps'
+import { formatKeys } from '../commands'
 
 type DiffViewDesc = Extract<ViewDescriptor, { kind: 'diff' }>
 
@@ -38,6 +41,15 @@ export function DiffView({
   const [error, setError] = useState<string | null>(null)
   const [split, setSplit] = useDiffLayout()
   const [binary, setBinary] = useState<DiffContents['binary']>()
+  const [changeCount, setChangeCount] = useState(0)
+  const root = useRef<HTMLDivElement>(null)
+  const step = (direction: DiffStep) => {
+    const editor = editorRef.current
+    if (!editor || !changeCount) return
+    editor.goToDiff(direction)
+    editor.getModifiedEditor().focus()
+  }
+  useDiffSteps(root, step)
 
   useEffect(() => {
     let disposed = false,
@@ -70,6 +82,9 @@ export function DiffView({
       useInlineViewWhenSpaceIsLimited: false,
     })
     editor.setModel({ original, modified })
+    // The strip beside the scrollbar shows where the changes are in the whole file; a click there scrolls to it.
+    editor.updateOptions({ renderOverviewRuler: true })
+    const updated = editor.onDidUpdateDiff(() => setChangeCount(editor.getLineChanges()?.length ?? 0))
 
     editorRef.current = editor
     let selectionSide: 'original' | 'modified' = 'modified'
@@ -133,6 +148,7 @@ export function DiffView({
       off()
       clearTimeout(timer)
       editorRef.current = null
+      updated.dispose()
       unregisterSelection()
       originalFocus.dispose()
       modifiedFocus.dispose()
@@ -160,7 +176,7 @@ export function DiffView({
   }, [preferences.editorFontSize])
 
   return (
-    <div className="file-view flex flex-col flex-1 min-h-0 min-w-0">
+    <div ref={root} data-diff-steps className="file-view flex flex-col flex-1 min-h-0 min-w-0">
       <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex gap-2.5 items-center h-8 p-[0_12px] flex-none min-w-0 text-control text-muted-foreground">
         <span className="strong font-semibold">{binding.repoName}</span>
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
@@ -175,10 +191,27 @@ export function DiffView({
                 ? t('Staged changes')
                 : t('Unstaged changes')}
         </span>
+        {(['previous', 'next'] as const).map((direction) => (
+          <Button
+            key={direction}
+            variant="ghost"
+            size="icon-xs"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+            aria-label={direction === 'next' ? t('Next change') : t('Previous change')}
+            title={
+              changeCount
+                ? `${direction === 'next' ? t('Next change') : t('Previous change')} (${formatKeys(DIFF_STEP_KEYS[direction])})`
+                : t('No changes in this file')
+            }
+            disabled={!changeCount}
+            onClick={() => step(direction)}
+          >
+            {direction === 'next' ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </Button>
+        ))}
         <DiffLayoutToggle split={split} onChange={setSplit} />
         <Button
           variant="secondary"
-          className="bg-fill hover:bg-fill-hover"
           onClick={() => ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: view.path })}
         >
           {t('Open file')}

@@ -1,3 +1,4 @@
+import { errorText } from '../lib/errors'
 import { useOptionalWorkspace } from '../workspace/workspace'
 import { isWorkspaceCtx } from '../workspace/workspaceModel'
 import { ContentFrame } from './ContentFrame'
@@ -153,7 +154,7 @@ function InteractiveDocumentCard({
         setError('')
       })
       .catch((e) => {
-        if (!cancelled) setError(String(e))
+        if (!cancelled) setError(errorText(e))
       })
     return () => {
       cancelled = true
@@ -315,7 +316,7 @@ function InteractiveDocumentCard({
               onSelect: () =>
                 void invoke('artifacts.keep', reference.sessionId, reference.id)
                   .then((kept) => openPage(kept.id, host.id))
-                  .catch((e) => setError(String(e))),
+                  .catch((e) => setError(errorText(e))),
             },
           ]),
     {
@@ -418,7 +419,6 @@ function InteractiveDocumentCard({
                     size="icon-sm"
                     aria-pressed={viewport === id}
                     aria-label={t(label)}
-                    title={t(label)}
                     className={`${GHOST_ICON_BUTTON_CLASS} size-6 min-h-0 aria-pressed:bg-raised aria-pressed:text-foreground`}
                     onClick={() => setViewport(id)}
                   >
@@ -452,7 +452,6 @@ function InteractiveDocumentCard({
                 size="icon-sm"
                 className={GHOST_ICON_BUTTON_CLASS}
                 aria-label={t('Close')}
-                title={t('Close')}
                 onClick={onClose}
               >
                 <X size={14} />

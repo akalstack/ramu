@@ -48,10 +48,11 @@ it('finds connectors and skills by search, named for the Customize place that ho
   const find = (query: string, title: string) =>
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
   expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Customize' })
-  expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
+  expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chats' })
+  expect(find('chat apps', 'Chat in Ramu')).toMatchObject({ section: 'chat-apps', label: 'Chats' })
   expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Customize' })
   expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
-  expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Rules and environment' })
+  expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Permissions' })
   expect(find('default access', 'Default access')).toMatchObject({ section: 'agent-setup' })
   for (const result of searchSettings('e', (text) => text, pageLabel)) expect(result.label).toBeTruthy()
 })
@@ -59,4 +60,25 @@ it('finds connectors and skills by search, named for the Customize place that ho
 it('finds the holiday country under Routines and the pull request review under its own page', () => {
   expect(first('holiday')).toMatchObject({ kind: 'page', section: 'routines', title: 'Holiday country' })
   expect(first('review before pull')).toMatchObject({ kind: 'page', section: 'review' })
+})
+
+it('finds renamed rows by the names on screen, and old names still lead to them', () => {
+  expect(first('model picker style')).toMatchObject({ section: 'models', title: 'Model picker style' })
+  expect(first('default bar mode')).toMatchObject({ title: 'Model picker style' })
+  expect(first('model presets')).toMatchObject({ section: 'models', title: 'Model presets' })
+  expect(first('steps a goal')).toMatchObject({ section: 'goals', title: 'Steps a goal can take on its own' })
+  expect(first('built-in goal mode')).toMatchObject({ section: 'goals' })
+  expect(first('advisor')).toMatchObject({ section: 'goals', label: 'Goals and advisor' })
+  expect(first('autonomy')).toMatchObject({ section: 'agent-setup', label: 'Permissions' })
+  expect(first('provider binaries')).toMatchObject({ section: 'accounts', label: 'Accounts' })
+  expect(first('heavy commands')).toMatchObject({ section: 'system', label: 'Running in background' })
+  expect(first('old ramu 1 data')).toMatchObject({ section: 'about', title: 'Data from an earlier Ramu beta' })
+})
+
+it('leaves removed rows out of search', () => {
+  const titles = (query: string) => searchSettings(query, (text) => text, label).map((result) => result.title)
+  expect(titles('keep this computer awake')).not.toContain('Keep this computer awake')
+  expect(titles('model dates')).not.toContain('Look up model dates online')
+  expect(titles('helper ready')).not.toContain('Keep a helper ready')
+  expect(titles('writing model')).not.toContain('Writing model')
 })

@@ -1,7 +1,7 @@
 import { DragHandle } from '@/components/drag-handle'
+import { Input } from '@/components/desktop-input'
 import { InlineAction, LocalInlineAction } from '@/components/inline-action'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
   AlertDialog,
@@ -25,7 +25,6 @@ import { t } from '../i18n'
 import { ramu } from '../ipc'
 import { SettingsField } from './SettingsScope'
 import { peakUsage, usageTone, type useAccountUsage } from './Usage'
-import { SECONDARY_BUTTON_CLASS } from './constants'
 import { timeAgo } from '../Menu'
 import { readinessLine, readinessTone } from './mcpReadinessView'
 import { AccountIdentityPicker } from './AccountIdentity'
@@ -145,8 +144,8 @@ export function ProviderLoginRow({
             {row.id !== 'default' && (
               <Button
                 variant="ghost"
-                size="icon-sm"
-                className="size-5 flex-none text-muted-foreground"
+                size="icon-xs"
+                className="size-5 flex-none"
                 aria-label={t('Rename {0}', { '0': row.name })}
                 title={t('Rename')}
                 onClick={() => setRenaming(true)}
@@ -210,7 +209,7 @@ export function ProviderLoginRow({
           </span>
         )}
         <AccountIdentityPicker accountKey={accountKey('provider', provider, row.id)} name={row.name} />
-        <Button variant="secondary" size="sm" className={SECONDARY_BUTTON_CLASS} disabled={signingIn} onClick={onLogin}>
+        <Button variant="secondary" size="sm" disabled={signingIn} onClick={onLogin}>
           <LogIn size={14} />
           {signingIn ? t('Finish sign-in in your browser…') : state?.signedIn ? t('Switch login') : t('Login')}
         </Button>
@@ -243,7 +242,7 @@ export function ProviderLoginRow({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="size-7 flex-none text-muted-foreground"
+              className="flex-none"
               aria-label={t('Remove {0}', { '0': row.name })}
               title={
                 !off && onlyOn
@@ -262,8 +261,8 @@ export function ProviderLoginRow({
                   <AlertDialogDescription>
                     {t(
                       row.id === 'default'
-                        ? 'It is removed from the list and no longer used. Threads on it need another account. The CLI stays signed in on this computer, and you can add it back below the list. Choose Save changes to apply.'
-                        : 'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on this computer. Choose Save changes to apply.',
+                        ? 'It is removed from the list and no longer used. Threads on it need another account. The CLI stays signed in on this computer, and you can add it back below the list.'
+                        : 'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on this computer.',
                     )}
                   </AlertDialogDescription>
                 </AlertDialogHeader>

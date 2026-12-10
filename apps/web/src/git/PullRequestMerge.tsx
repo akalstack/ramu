@@ -143,7 +143,7 @@ export function mergeLabel(form: MergeForm) {
 }
 
 /**
- * The Merge block under a pull request's review threads (DIRECTION.md): the method as a chip, the choices as checkboxes
+ * The Merge block under a pull request's review threads: the method as a chip, the choices as checkboxes
  * and the merge button, so merging needs no dialog. What blocks it is said above the choices.
  */
 export function MergeBlock({ form, draft }: { form: MergeForm; draft: boolean }) {

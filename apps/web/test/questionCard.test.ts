@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { QuestionRequest, QuestionState } from '@ramu/shared/chat/questions'
 import { QuestionDock, QuestionRow } from '../src/chat/QuestionCard'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
 import { OpenRows } from '../src/views/agent/lib/openRows'
 
 vi.mock('../src/i18n', () => ({
@@ -59,7 +60,7 @@ const render = (answer?: string, multiSelect = false, rowOpen = true) => {
   return renderToStaticMarkup(
     createElement(
       OpenRows.Provider,
-      { value: new Map([['question:jira', rowOpen]]) },
+      { value: new OpenMemory([['question:jira', rowOpen]]) },
       createElement(QuestionRow, {
         request: { ...request, questions: request.questions.map((q) => ({ ...q, multiSelect })) },
         status,

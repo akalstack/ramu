@@ -1,18 +1,16 @@
 import { cn } from 'cn'
+import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { errorText } from '../lib/errors'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { Dropdown, Menu, timeAgo } from '../Menu'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Button } from '@/components/desktop-button'
 import { SettingsAdvanced } from '@/components/settings-row'
-import { Textarea } from '@/components/ui/textarea'
-import { Input } from '@/components/ui/input'
 import {
   ArrowRightLeft,
   CalendarClock,
@@ -85,6 +83,7 @@ import {
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, TriggerPresets, useTriggerStates } from './RoutineOptions'
 import { applyPreset, asksWhichTimes, connectorRule, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
+import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
 import { FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
 import type { ConnectorEvent, ForgeEvent } from '@ramu/shared/types'
@@ -248,7 +247,7 @@ export function RoutinesPage({
       return
     }
     if (!shown || !shownRoutine || blocked) return
-    if (event.key === 'r' || event.key === 'R') {
+    if ((event.key === 'r' || event.key === 'R') && !isWait(shownRoutine)) {
       event.preventDefault()
       runNow(shown.host, shownRoutine)
     } else if (event.key === 'e' || event.key === 'E') {
@@ -442,6 +441,8 @@ function RoutineRow({
     ) : (
       t('Last run {status} · {when}', { status: t(lastRun.status), when: timeAgo(lastRun.dueAt) })
     )
+  ) : isWait(s) ? (
+    waitLabel(s, t, formatLocale())
   ) : s.message?.trim() && !s.prompt.trim() ? (
     t('Message for you')
   ) : (
@@ -515,6 +516,7 @@ function RoutineDetail({
   const webhook = s.rule.kind === 'webhook'
   const forge = s.rule.kind === 'forge'
   const timed = !untimedRule(s.rule)
+  const wait = isWait(s)
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
     key: s.id,
@@ -592,19 +594,31 @@ function RoutineDetail({
         </h1>
       </header>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button
-          variant="default"
-          className={PRIMARY_ACTION_CLASS}
-          aria-label={t('Run {0} now', { '0': s.name })}
-          title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
-          disabled={busy}
-          onClick={onRunNow}
-        >
-          <Zap size={14} />
-          {t('Run now')}
-          <kbd>R</kbd>
-        </Button>
-        {s.state !== 'completed' && (
+        {wait ? (
+          // A wait runs on its event or at its deadline; the only thing to do before then is call it off.
+          <Button
+            variant="outline"
+            aria-label={t('Cancel {0}', { 0: s.name })}
+            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
+            disabled={busy}
+            onClick={() => void onAct(() => invoke('routines.delete', s.id))}
+          >
+            {t('Cancel')}
+          </Button>
+        ) : (
+          <Button
+            variant="default"
+            aria-label={t('Run {0} now', { '0': s.name })}
+            title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
+            disabled={busy}
+            onClick={onRunNow}
+          >
+            <Zap size={14} />
+            {t('Run now')}
+            <kbd>R</kbd>
+          </Button>
+        )}
+        {s.state !== 'completed' && !wait && (
           <Button
             variant="outline"
             disabled={busy}
@@ -643,19 +657,21 @@ function RoutineDetail({
             ]}
           />
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('Delete {0}', { '0': s.name })}
-          title={t('Delete')}
-          disabled={busy}
-          onClick={() => {
-            if (confirm(t('Delete “{name}”? Its run threads will remain.', { name: s.name })))
-              void onAct(() => invoke('routines.delete', s.id))
-          }}
-        >
-          <Trash2 size={14} />
-        </Button>
+        {!wait && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('Delete {0}', { '0': s.name })}
+            title={t('Delete')}
+            disabled={busy}
+            onClick={() => {
+              if (confirm(t('Delete “{name}”? Its run threads will remain.', { name: s.name })))
+                void onAct(() => invoke('routines.delete', s.id))
+            }}
+          >
+            <Trash2 size={14} />
+          </Button>
+        )}
       </div>
       {offline && (
         <InlineNote>{t('Offline · last known routines. They run on {0} once it is back.', { 0: hostName })}</InlineNote>
@@ -706,6 +722,7 @@ function RoutineDetail({
         <dl className="m-0 grid grid-cols-[120px_minmax(0,1fr)] gap-y-0.5">
           <Fact label={t('Runs')}>
             {describeRule(s.rule, t, weekdayName)}
+            {wait && <span className="text-(--text-3)"> · {waitLabel(s, t, formatLocale())}</span>}
             {zone && <span className="text-(--text-3)"> · {zone}</span>}
           </Fact>
           {timed && s.state === 'active' && upcoming.length > 0 && (
@@ -934,7 +951,6 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
         </ul>
         <Button
           variant="default"
-          className={PRIMARY_ACTION_CLASS}
           disabled={viewOnly}
           title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
           onClick={onCreate}
@@ -1139,7 +1155,7 @@ function RoutineEditor({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center"
           aria-label={t('Close routine editor')}
           onClick={onClose}
           disabled={busy}
@@ -1466,13 +1482,12 @@ function RoutineEditor({
           </div>
         )}
         <div className="routine-form-actions flex justify-end gap-2">
-          <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={onClose} type="button">
+          <Button variant="secondary" onClick={onClose} type="button">
             {t('Cancel')}
           </Button>
           <Button
             variant="default"
             type="button"
-            className={PRIMARY_ACTION_CLASS}
             disabled={
               !canSaveRoutine({
                 busy,
@@ -1511,12 +1526,16 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
               ? describeRule(routine.rule, t, String)
               : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
         </span>
-        <span className="small text-caption block block">{formatRoutineTime(routine.nextRunAt, routine.timezone)}</span>
+        <span className="small text-caption block block">
+          {isWait(routine)
+            ? waitLabel(routine, t, formatLocale())
+            : formatRoutineTime(routine.nextRunAt, routine.timezone)}
+        </span>
       </div>
       <Button
         variant="ghost"
         size="sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
         onClick={open}
       >
         {t('Open routine')}
@@ -1524,7 +1543,7 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
       <Button
         variant="ghost"
         size="sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
         onClick={open}
       >
         {t('Edit')}

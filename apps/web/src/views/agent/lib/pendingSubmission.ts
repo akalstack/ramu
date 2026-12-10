@@ -6,8 +6,6 @@ export interface SubmissionPayload {
   outgoing: string
   mode: 'queue' | 'steer'
   context: FileContext[]
-  /** Compact the conversation before this message, as the composer offered. */
-  compactFirst: boolean
   /** Review comments that go out with it, by review. */
   reviews: { reviewId: string; ids: string[] }[]
 }

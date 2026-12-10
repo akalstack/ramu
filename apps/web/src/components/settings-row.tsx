@@ -1,4 +1,7 @@
 import { SettingsField, SettingsFieldNotice, SettingTitleHosts } from '../settings/SettingsScope'
+import { SettingsDraftContext, useSettingsField } from '../settings/settingsField'
+import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
+import { sameValue } from '@ramu/shared/settingsCompatibility'
 import { Children, createContext, useContext, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Field } from '@/components/ui/field'
@@ -58,15 +61,48 @@ export function SettingsRow({
   )
 }
 
-/** Title plus optional one-line help; the first cell of a SettingsRow. */
-/** A row's title; in a row with a `setting`, followed on its line by where that setting stands on each host. */
+/**
+ * A row's title; in a row with a `setting`, followed on its line by where that setting stands on each host, a "New
+ * threads" tag when a change reaches only threads that start after it, and Reset while it differs from its default.
+ */
 export function SettingsTitle({ children }: { children: ReactNode }) {
   const setting = useContext(RowSetting)
   return (
     <>
       <strong>{children}</strong>
       {setting && <SettingTitleHosts path={setting} />}
+      {setting && catalogEntryFor(setting)?.newThreads && (
+        <span className="ml-1.5 inline-flex h-[18px] items-center rounded-(--radius-s) bg-hover px-1.5 align-middle text-micro font-normal text-muted-foreground">
+          {t('New threads')}
+        </span>
+      )}
+      {setting && <RowReset path={setting} />}
     </>
+  )
+}
+
+/**
+ * Puts one setting back to the default its host advertises, saved at once with Undo like any change. A switch has no
+ * Reset: flipping it is the same single step.
+ */
+function RowReset({ path }: { path: string }) {
+  const draft = useContext(SettingsDraftContext)
+  const field = useSettingsField()
+  if (!draft || field?.disabled) return null
+  const fallback = draft.defaultOf(path)
+  const value = draft.value(path)
+  if (fallback === undefined || typeof value === 'boolean' || sameValue(value, fallback)) return null
+  const title = catalogEntryFor(path)?.title
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="-my-1 ml-1 align-middle font-normal"
+      aria-label={title ? t('Reset {0} to its default', { 0: t(title) }) : undefined}
+      onClick={() => draft.reset(path)}
+    >
+      {t('Reset')}
+    </Button>
   )
 }
 
@@ -115,7 +151,7 @@ export function SettingsAdvanced({
     <Collapsible className={cn('mt-3', className)} defaultOpen={defaultOpen} data-settings-advanced="">
       <CollapsibleTrigger
         data-settings-advanced-trigger=""
-        render={<Button variant="ghost" size="sm" className="group/options text-caption text-muted-foreground" />}
+        render={<Button variant="ghost" size="sm" className="group/options" />}
       >
         {label ?? t('Advanced')}
         <ChevronDown size={14} className="transition-transform group-data-[panel-open]/options:rotate-180" />

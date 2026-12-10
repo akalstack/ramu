@@ -70,7 +70,7 @@ it('lists each tab with who controls it, qualifies stale activity and hides when
   const stale = renderToStaticMarkup(
     BrowserActivity({ state: { taskId: 'thread', tabs: [tab], stale: true, close: vi.fn() } }),
   )
-  expect(stale).toContain('Last-known activity')
+  expect(stale).toContain('Offline · last-known activity')
   expect(stale).not.toContain('New browser tab')
   expect(BrowserActivity({ state: { taskId: 'thread', tabs: [], stale: false, close: vi.fn() } })).toBeNull()
 })

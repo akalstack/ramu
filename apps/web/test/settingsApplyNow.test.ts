@@ -19,6 +19,13 @@ vi.mock('@/components/app-toaster', () => ({
   notify: { add: (toast: (typeof state.toasts)[number]) => state.toasts.push(toast) },
 }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: (text: string) => state.errors.push(text) }))
+vi.mock('../src/models/ModelSets', async () => {
+  const { recommendedSets } = await import('@ramu/shared/providers/modelDefaults')
+  return {
+    useModelSets: () => ({ preferences: recommendedSets([]), catalogs: [] }),
+    modelStepName: (step: { model: string }) => step.model,
+  }
+})
 
 const { changeWithUndo } = await import('../src/settings/applyNow')
 const { GrantsSettings } = await import('../src/settings/GrantsSettings')
@@ -66,10 +73,10 @@ describe('a change saved at once', () => {
 })
 
 describe('What Ramu can do', () => {
-  it('shows Browser control with its own switch, so turning it on is one step', () => {
+  it('shows each grant with its own switch, and none for the browser, which follows the access mode', () => {
     const html = renderToStaticMarkup(
       createElement(GrantsSettings, {
-        draft: { ...DEFAULT_APP_PREFERENCES, browserControl: false },
+        draft: { ...DEFAULT_APP_PREFERENCES, threadsStartThreads: false },
         onChange: () => {},
         busy: false,
         onOpen: () => {},
@@ -77,9 +84,26 @@ describe('What Ramu can do', () => {
     )
     expect(html).toContain('What Ramu can do')
     expect(html).toMatch(
-      /aria-label="Browser control"[^>]*role="switch"|role="switch"[^>]*aria-label="Browser control"/,
+      /aria-label="Let threads start threads"[^>]*role="switch"|role="switch"[^>]*aria-label="Let threads start threads"/,
     )
-    expect(html).toContain('Let threads start threads')
+    expect(html).not.toContain('Browser control')
+  })
+
+  it('pins what new threads start with above the list, each opening the row that changes it', () => {
+    const opened: [string, string][] = []
+    const html = renderToStaticMarkup(
+      createElement(GrantsSettings, {
+        draft: { ...DEFAULT_APP_PREFERENCES, defaultAccess: 'full' },
+        onChange: () => {},
+        busy: false,
+        onOpen: (section, title) => opened.push([section, title]),
+      }),
+    )
+    expect(html.indexOf('New threads start with')).toBeLessThan(html.indexOf('What Ramu can do'))
+    expect(html).toContain('Default model')
+    expect(html).toContain('Full access')
+    // Default access is pinned, not listed a second time among the grants.
+    expect(html.split('Default access').length - 1).toBe(1)
   })
 })
 
@@ -106,39 +130,42 @@ describe('a setting that differs between linked hosts', () => {
           .map((entry) => ({ id: entry.id, name: entry.name, locked })),
       field: () => ({ schema: { type: 'boolean' }, disabled: false }),
       match: vi.fn(),
+      scopeOf: () => 'everywhere',
+      pageScope: 'everywhere',
+      available: hosts,
+      connectedHosts: hosts,
     }) as unknown as Scope
 
-  it('says Different on ‹host› with a way to match it', () => {
+  it('says on how many hosts it differs, with a way to make them all match', () => {
     const html = renderToStaticMarkup(
       createElement(SettingHosts, {
-        path: 'browserControl',
+        path: 'threadsStartThreads',
         scope: scope([host('local', 'laptop', true), host('remote', 'home-server', false)]),
       }),
     )
-    expect(html).toContain('Different on home-server')
-    expect(html).toContain('Match')
-    expect(html).toContain('Use laptop’s value on every host')
+    expect(html).toContain('Differs on 1 host')
+    expect(html).toContain('Make all match')
   })
 
-  it('still says where a host differs when this device may only read it there, without offering Match', () => {
+  it('still says a host differs when this device may only read it there, without offering to match', () => {
     const html = renderToStaticMarkup(
       createElement(SettingHosts, {
-        path: 'browserControl',
+        path: 'threadsStartThreads',
         scope: scope([host('local', 'laptop', true), host('remote', 'home-server', false)], true),
       }),
     )
-    expect(html).toContain('Different on home-server')
-    expect(html).not.toContain('Match')
+    expect(html).toContain('Differs on 1 host')
+    expect(html).not.toContain('Make all match')
   })
 
   it('says nothing when the hosts agree', () => {
     const html = renderToStaticMarkup(
       createElement(SettingHosts, {
-        path: 'browserControl',
+        path: 'threadsStartThreads',
         scope: scope([host('local', 'laptop', true), host('remote', 'home-server', true)]),
       }),
     )
-    expect(html).not.toContain('Different on')
-    expect(html).not.toContain('Match')
+    expect(html).not.toContain('Differs on')
+    expect(html).not.toContain('Make all match')
   })
 })

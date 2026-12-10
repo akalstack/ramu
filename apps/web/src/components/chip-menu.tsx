@@ -5,7 +5,7 @@ import { Menu, type MenuEntry } from '../Menu'
 import { CHIP_CLASS } from './button-classes'
 
 /**
- * A short fixed choice drawn as a chip (DIRECTION.md filters): the chosen option's name and a chevron, opening a menu
+ * A short fixed choice drawn as a chip: the chosen option's name and a chevron, opening a menu
  * that marks it. `label` names the choice for assistive tech, as in "Sort: Recently updated".
  */
 export function ChipMenu({

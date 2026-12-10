@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { helperGlyph } from '@ramu/shared/chat/helperPresentation'
 import { AgentTaskRow } from '../src/views/agent/components/AgentTaskRow'
 import { AgentGroup } from '../src/views/agent/components/AgentGroup'
 import type { AgentTask } from '@ramu/shared/types'
@@ -75,21 +76,85 @@ it('names the model and effort a helper runs on beside it, and nothing when they
   expect(unknown).not.toContain('Unknown')
 })
 
-it('shows several agents as one closed line that says how they stand', () => {
+it('shows several agents as one closed line that counts how they stand behind status glyphs', () => {
   connection.offline = false
   const tasks: AgentTask[] = [
     { agentId: 'a', name: 'Check the tests', status: 'running', canStop: true },
     { agentId: 'b', name: 'Read the docs', status: 'running', canStop: true },
     { agentId: 'c', name: 'Find the bug', status: 'completed', summary: 'Found it.' },
+    { agentId: 'd', name: 'Ask first', status: 'running', waitingFor: 'input' },
+    { agentId: 'e', name: 'Port it', status: 'failed' },
   ]
   const html = renderToStaticMarkup(
     createElement(AgentGroup, { tasks, live: true, memoryKey: 's:a', onOpen() {}, onStop() {} }),
   )
-  expect(html).toContain('3 agents')
-  expect(html).toContain('2 running · 1 done')
-  // Closed: no line per agent until it is opened.
+  expect(html).toContain('5 agents')
+  // What waits on the person first, then what works, then how the rest ended, each behind its own glyph.
+  const order = ['1 waiting', '2 working', '1 done', '1 failed'].map((label) => html.indexOf(label))
+  expect(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1]!))).toBe(true)
+  expect(html.match(/data-status="(\w|-)+"/g)).toEqual([
+    'data-status="needs-you"',
+    'data-status="running"',
+    'data-status="done"',
+    'data-status="failed"',
+  ])
+  // Closed: no row per agent until it is opened.
   expect(html).not.toContain('Open agent Check the tests')
   expect(html).toContain('aria-expanded="false"')
+})
+
+it('names a shared model once on the group line and leaves provider marks to the rows', () => {
+  connection.offline = false
+  const tasks: AgentTask[] = ['a', 'b', 'c', 'd'].map((agentId) => ({
+    agentId,
+    name: `Agent ${agentId}`,
+    status: 'running',
+    canStop: true,
+    provider: 'claude-code',
+    model: 'claude-opus-5-5',
+  }))
+  const group = (list: AgentTask[], memoryKey: string) =>
+    renderToStaticMarkup(createElement(AgentGroup, { tasks: list, live: true, memoryKey, onOpen() {}, onStop() {} }))
+  const shared = group(tasks, 's:shared')
+  expect(shared).not.toContain('provider-icon')
+  expect(shared).toContain('Opus 5.5')
+  expect(shared).not.toContain('data-slot="spinner"')
+  const mixed = group([...tasks, { agentId: 'e', name: 'Agent e', status: 'running', provider: 'codex' }], 's:mixed')
+  expect(mixed).not.toContain('provider-icon')
+  expect(mixed).not.toContain('Opus 5.5')
+})
+
+it('leads a row with its status glyph and puts its provider mark beside the model', () => {
+  connection.offline = false
+  const row = (task: AgentTask) =>
+    renderToStaticMarkup(createElement(AgentTaskRow, { task, live: true, onOpen() {}, onStop() {} }))
+  const html = row({ agentId: 'a', name: 'A', status: 'running', provider: 'claude-code', model: 'claude-opus-5-5' })
+  expect(html.indexOf('data-status="running"')).toBeLessThan(html.indexOf('>A<'))
+  expect(html.indexOf('>A<')).toBeLessThan(html.indexOf('provider-icon'))
+  expect(row({ agentId: 'a', name: 'A', status: 'running', waitingFor: 'input' })).toContain('data-status="needs-you"')
+  expect(row({ agentId: 'a', name: 'A', status: 'failed' })).toContain('data-status="failed"')
+  // Stop keeps its name and tooltip beside the row's button, not inside it.
+  const stoppable = row({ agentId: 'a', name: 'A', status: 'running', canStop: true, startedAt: Date.now() - 5_000 })
+  expect(stoppable).toContain('aria-label="Stop agent A"')
+  expect(stoppable).toContain('title="Stop this agent"')
+  expect(stoppable).toMatch(/5s/)
+  connection.offline = true
+  expect(row({ agentId: 'a', name: 'A', status: 'running' })).toContain('data-status="idle"')
+})
+
+it('leaves a working agent that has said nothing without a placeholder line', () => {
+  connection.offline = false
+  const row = (task: AgentTask) =>
+    renderToStaticMarkup(createElement(AgentTaskRow, { task, live: true, onOpen() {}, onStop() {} }))
+  const quiet = row({ agentId: 'a', name: 'A', status: 'running', canStop: true })
+  // The tooltip still names its state; the line does not repeat it.
+  expect(quiet).not.toContain('>Working<')
+  expect(row({ agentId: 'a', name: 'A', status: 'running', summary: 'Reading App.tsx' })).toContain('Reading App.tsx')
+  expect(row({ agentId: 'a', name: 'A', status: 'running', waitingFor: 'input' })).toContain('>Waiting for input<')
+  connection.offline = true
+  expect(row({ agentId: 'a', name: 'A', status: 'running' })).toMatch(
+    /Last known · <!-- -->Working|Last known · Working/,
+  )
 })
 
 it('names what a finished agent came back with, or that it finished and how long it took', () => {
@@ -118,4 +183,15 @@ it('names what a finished agent came back with, or that it finished and how long
   expect(handedBack).not.toContain('delivered to you')
   // One line: the sub-agent badge is left to the group.
   expect(handedBack).not.toContain('Sub-agent')
+})
+
+describe('helperGlyph', () => {
+  const task = { agentId: 'a', name: 'Explore', status: 'running' } as unknown as AgentTask
+  it('shows work, waiting and endings in the shared status language, and nothing alive while offline', () => {
+    expect(helperGlyph(task, 'running', false)).toBe('running')
+    expect(helperGlyph({ ...task, waitingFor: 'input' } as AgentTask, 'running', false)).toBe('needs-you')
+    expect(helperGlyph(task, 'running', true)).toBe('idle')
+    expect(helperGlyph(task, 'completed', false)).toBe('done')
+    expect(helperGlyph(task, 'failed', false)).toBe('failed')
+  })
 })

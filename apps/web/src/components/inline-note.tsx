@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from 'cn'
 
 /**
- * A quiet note inside a list or pane (DIRECTION.md `.note`): a sunken strip with a hairline, caption text and its
+ * A quiet note inside a list or pane: a sunken strip with a hairline, caption text and its
  * actions at the end. For facts that change nothing by themselves, such as a host being offline or a routine having
  * moved; something that needs a decision uses `Notice`.
  */

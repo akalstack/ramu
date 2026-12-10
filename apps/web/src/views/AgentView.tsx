@@ -1,11 +1,10 @@
 import { useViewOnly } from '../composer/useViewOnly'
 import { useAsideMark } from './agent/hooks/useAsideMark'
-import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
 import { nextMessagePoint } from '@ramu/shared/chat/nextMessage'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { McpStatusDialog } from './agent/components/McpStatusDialog'
 import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../chat/ComputerActivity'
-import { BrowserActivity, useBrowserActivity } from '../chat/BrowserActivity'
+import { BrowserActivity, OpenAskedBrowser, useBrowserActivity } from '../chat/BrowserActivity'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
@@ -29,7 +28,7 @@ import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
 import { t as translate, useLanguage } from '../i18n'
-import { contextTokensShort, isCompacting } from '@ramu/shared/chat/compaction'
+import { isCompacting } from '@ramu/shared/chat/compaction'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
@@ -39,7 +38,7 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { agentActivityLabel, currentStep, turnCalls, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
@@ -51,25 +50,26 @@ import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
 import { useReviews } from '../git/reviews'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { ChatFind } from '../chat/ChatFind'
+import { FindingText } from '../chat/unfold'
+import { EventSequences } from './agent/lib/openRows'
 import { effectiveStatus, latestTasks, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
 import { ContextMeter, useContextUsage } from '../settings/Usage'
-import { CompactBeforeSendToggle, useCompactOffer } from '../chat/CompactBeforeSend'
 import { CommentsChip, pendingComments } from '../git/ReviewChip'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspaceActions, useWorkspaceTask } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { promptHistory } from '@ramu/shared/chat/promptHistory'
 import { notifyError } from '../chat/Notifications'
 import { draftKey, draftStore, loadDraft, saveDraft } from '../composer/drafts'
-import { createDraftState, useDraftSelector } from '../composer/draftState'
+import { createDraftState } from '../composer/draftState'
 import { DraftComposer, DraftPersistence, type DrawnDraft } from '../composer/DraftComposer'
 import { useHost } from '../workspace/HostProvider'
 import { RunCommandProvider } from '../chat/runCommand'
 import { outbox, useOutbox, type OutboxItem } from '../composer/outbox'
-import { sendToThread } from '../composer/sendToThread'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
@@ -86,6 +86,7 @@ import { useAgentStream } from './agent/hooks/useAgentStream'
 import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
 import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
+import { useTurnFolds } from './agent/hooks/useTurnFolds'
 import { useSidePanels } from './agent/hooks/useSidePanels'
 import { useTurnPaging } from './agent/hooks/useTurnPaging'
 import { useContinueInNewChat } from './agent/hooks/useContinueInNewChat'
@@ -108,7 +109,8 @@ import {
   openingLanded,
   turnDatesOf,
 } from './agent/lib/derive'
-import { outboxFullError, quoteLines, visibleText } from './agent/lib/messages'
+import { outboxFullError, visibleText } from './agent/lib/messages'
+import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { useThreadViewing } from './agent/lib/threadViewing'
 import { withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { interactiveAttachmentBlock, type InteractiveAttachment } from '@ramu/shared/interactive'
@@ -142,6 +144,7 @@ import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
+import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { HostNotes } from '../chat/HostNotes'
 import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
@@ -158,6 +161,7 @@ import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/componen
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { SteeringMessage } from './agent/components/SteeringMessage'
+import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
   splitSteering,
   submissionEchoes,
@@ -320,7 +324,7 @@ export const AgentView = memo(function AgentView({
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
   useChatPresentation({ sessionId: view.sessionId, session, events, draft: draft.get, attachments, stick, anchor })
-  const { finding, findRequest, findQuery, openFind, closeFind } = useChatFind(root)
+  const { finding, findRequest, findQuery, findNeedle, setFindNeedle, openFind, closeFind } = useChatFind(root)
   // Find searches what is drawn, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
   const searchesAll = finding && sourceEvents.some((event) => event.kind === 'earlier-work')
   useEffect(() => {
@@ -559,6 +563,8 @@ export const AgentView = memo(function AgentView({
       : activityLabel && translate(activityLabel)
   const turns = useMemo(() => toTurns(blocks, events), [blocks, events])
   const heldSteers = useHeldSteers(steering, sourceEvents)
+  // Read only while a steer waits, so a turn with none skips the walk back over its calls on every update.
+  const steerStep = heldSteers.steers.length ? currentStep(session?.state, events) : null
   // The answer is in and nothing was sent since: the host reports the thread idle a moment later, and a status line
   // drawn for that moment flashed under the answer. It shows only when the thread really stays busy (work picked up
   // again, sub-agents still running).
@@ -590,8 +596,11 @@ export const AgentView = memo(function AgentView({
   })
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
-  // A live tool group's headline already says what the agent is doing, so it takes the status line's place.
-  const liveGroup = !!statusGroup && isLiveToolGroup(statusGroup, statusGroup, turns.at(-1)!.items)
+  const toolCalls = useToolCallDisplay()
+  // A live tool group's headline already says what the agent is doing, so it takes the status line's place. With tool
+  // calls hidden that group is not drawn, so the status line stays as the one sign the agent is at work.
+  const liveGroup =
+    toolCalls === 'shown' && !!statusGroup && isLiveToolGroup(statusGroup, statusGroup, turns.at(-1)!.items)
   const completedGoals = useMemo(() => completedGoalsByTurn(events, turns), [events, turns])
   const turnReviews = useMemo(
     () =>
@@ -679,6 +688,8 @@ export const AgentView = memo(function AgentView({
   const supportsSteering = !!session
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
+  // ⌘Enter steers or queues against a busy agent; otherwise it sends, then opens the next thread that needs the person.
+  const nextWaiting = useNextWaiting(session && !session.parentId ? session.taskId : null)
   const { pendingSettings, setPendingSettings, changeSettings } = useModelChange({
     sessionId: view.sessionId,
     setSession,
@@ -687,17 +698,6 @@ export const AgentView = memo(function AgentView({
     applyNow: busyAgent || !!providerWait,
   })
   const context = useContextUsage(view.sessionId)
-  const compactTokens = useCompactOffer(
-    session?.provider,
-    !!session && !busyAgent && !providerWait && !pendingSettings && !hostOffline && !viewOnly,
-    context,
-  )
-  // Keep is chosen per thread for one message; the next idle spell offers Compact again.
-  const [keepHistoryFor, setKeepHistoryFor] = useState<string | null>(null)
-  // Commands do not reach the thread's own conversation, so there is nothing to compact for.
-  const commandTyped = useDraftSelector(draft, (text) => compactTokens !== null && text.trim().startsWith('/'))
-  const compactOffer = compactTokens !== null && !commandTyped ? compactTokens : null
-  const compactFirst = compactOffer !== null && keepHistoryFor !== view.sessionId
   const [continueHost, setContinueHost] = useState<string | null>(null)
   const { continuing, confirmContinue, setConfirmContinue, continueInNewChat, canUseWorktree } = useContinueInNewChat({
     session,
@@ -751,8 +751,8 @@ export const AgentView = memo(function AgentView({
   const showSentQuote = useHandler(showQuote)
   /** Adds a Markdown quote to the message box and puts the cursor after it. */
   const quoteIntoDraft = (text: string) => {
-    const quoted = quoteLines(text)
-    draft.set((current) => (current.trim() ? `${current.replace(/\s+$/, '')}\n\n${quoted}\n\n` : `${quoted}\n\n`))
+    // The phone's Quote writes it the same way.
+    draft.set((current) => withQuote(current, text))
     requestAnimationFrame(() => {
       focusComposer(root.current, Number.MAX_SAFE_INTEGER)
     })
@@ -763,7 +763,7 @@ export const AgentView = memo(function AgentView({
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
     ws.newTask(project)
   }
-  const quoteIntoNewChat = (text: string) => draftIntoNewChat(`${quoteLines(text)}\n\n`)
+  const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))
   // Quote, Ask aside and Quote in new chat from a message's action row (MessageQuoteActions).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
   messageAction.current = ({ action, text, from }) => {
@@ -846,22 +846,24 @@ export const AgentView = memo(function AgentView({
     stick.current = true
     requestAnimationFrame(() => focusComposer(root.current, text.length))
   }
-  /** The last plain message you sent, for ↑ in an empty message box. */
-  const editLast = () => {
-    for (const turn of [...turns].reverse()) {
-      const event = turn.user?.kind === 'event' ? turn.user.event : null
-      if (
-        event?.kind !== 'user' ||
-        event.agentId ||
-        parseAnswerMessage(event.text) ||
-        parseTaskStop(event.text) ||
-        parseTaskMessage(event.text)
-      )
-        continue
-      editMessage(visibleText(event.text), event.attachments ?? [], eventSequences.get(event))
-      return
-    }
-  }
+  /** What the person sent in this thread themselves, newest first, for ↑ in an empty message box. */
+  const sentPrompts = useMemo(
+    () =>
+      promptHistory(
+        turns.flatMap((turn) => {
+          const event = turn.user?.kind === 'event' ? turn.user.event : null
+          return event?.kind === 'user' &&
+            !event.agentId &&
+            !event.from &&
+            !parseAnswerMessage(event.text) &&
+            !parseTaskStop(event.text) &&
+            !parseTaskMessage(event.text)
+            ? [event.text]
+            : []
+        }),
+      ),
+    [turns],
+  )
   /** "/aside question" (or Claude Code's "/btw") asks about the whole chat beside it: the agent keeps working and never sees it. */
   const askAside = (question: string) => {
     const { text: submitted, consume } = takeDraft()
@@ -887,7 +889,6 @@ export const AgentView = memo(function AgentView({
   }
   const sendToAgent = (mode: 'queue' | 'steer', context: FileContext[]) =>
     act(async () => {
-      const compacting = compactFirst
       const { text: submitted, consume } = takeDraft()
       const submittedFiles = attachments
       const submittedContent = contentAttachments
@@ -931,7 +932,6 @@ export const AgentView = memo(function AgentView({
           outgoing,
           mode,
           context,
-          compactFirst: compacting,
           reviews: attached.map((group) => ({ reviewId: group.review.id, ids: group.ids })),
         },
       }
@@ -944,7 +944,6 @@ export const AgentView = memo(function AgentView({
       if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
       setAttachments((current) => current.filter((file) => !submittedFiles.some((sent) => sent.id === file.id)))
       clearContent()
-      setKeepHistoryFor(null)
       stick.current = true
       scrollToEnd.current?.()
       setSubmissions(submissionsRef.current)
@@ -997,15 +996,12 @@ export const AgentView = memo(function AgentView({
         return finish({ state: 'failed', error: translate('The message before it was not sent.') })
       const payload: SubmissionPayload = item.payload
       const files = item.attachments.map((file) => file.id)
-      // An edit sends new words, so they go under a new key; the compaction before them stays the one already asked for.
+      // An edit sends new words, so they go under a new key.
       const key = item.key ?? id
       try {
         await applySettingsRef.current()
-        // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
         // Each step has its own operation key: a host that took it before the reply was lost answers Retry with that
         // first result instead of taking it again.
-        if (payload.compactFirst)
-          await bridge.invokeOnce(`${id}-compact`, host.id, 'agent.submit', view.sessionId, '/compact', 'queue', [], [])
         if (payload.reviews.length) {
           // Review comments go out with this message, as one request to the agent.
           for (const [at, group] of payload.reviews.entries())
@@ -1120,6 +1116,7 @@ export const AgentView = memo(function AgentView({
     needsInput: session?.state === 'needs-input',
     busyAgent,
     statusGroup,
+    toolCalls,
     stopped,
     helpersWorking: allTasks.some(holdsTurn),
     latestAssistant,
@@ -1139,6 +1136,7 @@ export const AgentView = memo(function AgentView({
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
   })
+  useTurnFolds(chatKey, turns, transcript, eventSequences)
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const transcriptRows: TranscriptRow[] = [
@@ -1229,6 +1227,7 @@ export const AgentView = memo(function AgentView({
           onEdit={() => queuedEdit.start(message, 'steer')}
           onSendNow={() => sendQueued(message.id, true)}
           onRemoved={() => heldSteers.forget(message.id)}
+          step={steerStep}
         />
       ),
     })),
@@ -1263,12 +1262,14 @@ export const AgentView = memo(function AgentView({
               <ChatStatus
                 label={statusLabel}
                 compacting={compacting}
-                // A running turn counts at its own top; this line then only says the agent is at work.
+                // A running turn counts at its own top; this line then only says the agent is at work. With tool calls
+                // hidden that count is not drawn, so this line counts instead.
                 since={
-                  !turnHold && activityLabel === 'Working' && turns.at(-1)?.ended !== false
+                  !turnHold && activityLabel === 'Working' && (toolCalls === 'hidden' || turns.at(-1)?.ended !== false)
                     ? turnStartedAt(events)
                     : null
                 }
+                calls={turnCalls(events)}
                 goal={liveGoal?.status === 'active'}
                 // The starting thread's view drew this line already; it stays rather than fading in again.
                 enter={!openingShown}
@@ -1349,9 +1350,6 @@ export const AgentView = memo(function AgentView({
             inspectorOpen={inspectorOpen}
             onToggleInspector={() => toggleInspector()}
             goal={liveGoal && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />}
-            onMakePage={() =>
-              void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
-            }
             latestRequest={
               events.findLast(
                 (event): event is Extract<typeof event, { kind: 'user' }> =>
@@ -1380,7 +1378,13 @@ export const AgentView = memo(function AgentView({
                 />
               )}
               {finding && (
-                <ChatFind root={scroller} focusRequest={findRequest} initialQuery={findQuery} onClose={closeFind} />
+                <ChatFind
+                  root={scroller}
+                  focusRequest={findRequest}
+                  initialQuery={findQuery}
+                  onQuery={setFindNeedle}
+                  onClose={closeFind}
+                />
               )}
 
               {confirmContinue && (
@@ -1414,39 +1418,44 @@ export const AgentView = memo(function AgentView({
                       className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                     >
                       {transcriptRows.length > 0 ? (
-                        <TranscriptList
-                          key={chatKey}
-                          rows={transcriptRows}
-                          header={
-                            hiddenTurns > 0 && (
-                              <div className="pb-2">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="mx-auto flex text-muted-foreground"
-                                  onClick={showEarlierTurns}
-                                >
-                                  {hiddenTurns === 1
-                                    ? translate('Show 1 earlier turn')
-                                    : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                </Button>
-                              </div>
-                            )
-                          }
-                          initial={
-                            savedPosition && {
-                              ...savedPosition,
-                              anchor: savedAnchor(transcriptRows, savedPosition.anchor, sentRows),
-                            }
-                          }
-                          stick={stick}
-                          anchor={anchor}
-                          everything={finding || reaching}
-                          pinned={pinned}
-                          working={working}
-                          scrollToEnd={scrollToEnd}
-                          onViewport={attach}
-                        />
+                        <FindingText.Provider value={findNeedle}>
+                          <EventSequences.Provider value={eventSequences}>
+                            <TranscriptList
+                              key={chatKey}
+                              rows={transcriptRows}
+                              header={
+                                hiddenTurns > 0 && (
+                                  <div className="pb-2">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="mx-auto flex text-muted-foreground"
+                                      onClick={showEarlierTurns}
+                                    >
+                                      {hiddenTurns === 1
+                                        ? translate('Show 1 earlier turn')
+                                        : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                    </Button>
+                                  </div>
+                                )
+                              }
+                              initial={
+                                savedPosition && {
+                                  ...savedPosition,
+                                  anchor: savedAnchor(transcriptRows, savedPosition.anchor, sentRows),
+                                }
+                              }
+                              stick={stick}
+                              anchor={anchor}
+                              everything={finding || reaching}
+                              pinned={pinned}
+                              working={working}
+                              scrollToEnd={scrollToEnd}
+                              onViewport={attach}
+                              conversation={chatKey}
+                            />
+                          </EventSequences.Provider>
+                        </FindingText.Provider>
                       ) : (
                         <ConversationState
                           state={loadState}
@@ -1455,7 +1464,7 @@ export const AgentView = memo(function AgentView({
                           onRetry={retryLoad}
                         />
                       )}
-                      {syncShown && <ChatSyncStatus label={translate('Syncing messages…')} />}
+                      {syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />}
                     </div>
                     <SelectionActions
                       scroller={scroller}
@@ -1587,6 +1596,7 @@ export const AgentView = memo(function AgentView({
                           />
                         )}
                         {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
+                        {visible && browserActivity.taskId && <OpenAskedBrowser taskId={browserActivity.taskId} />}
                         <ComputerActivity state={computerActivity} />
                         {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
                         {commands.length > 0 && (
@@ -1743,17 +1753,25 @@ export const AgentView = memo(function AgentView({
                           )
                         }
                         onShowQuote={showQuote}
-                        onArrowUpEmpty={editing || viewOnly ? undefined : editLast}
+                        history={viewOnly ? undefined : sentPrompts}
                         chat
                         helpers={composerHelpers}
                         onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
                         onAlternateSubmit={
-                          busyAgent && supportsSteering && !hostOffline && !queuedEdit.edit
-                            ? (context) => send(opposite, context)
-                            : undefined
+                          queuedEdit.edit
+                            ? undefined
+                            : busyAgent && supportsSteering && !hostOffline
+                              ? (context) => send(opposite, context)
+                              : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
                         }
                         alternateDisabled={!session}
-                        alternateLabel={opposite === 'queue' ? 'Queue' : 'Steer'}
+                        alternateLabel={
+                          busyAgent && supportsSteering && !hostOffline
+                            ? opposite === 'queue'
+                              ? 'Queue'
+                              : 'Steer'
+                            : 'Send and open the next waiting thread'
+                        }
                         placeholder={
                           !session && loadState === 'loading'
                             ? translate('You can write once the conversation loads')
@@ -1765,16 +1783,6 @@ export const AgentView = memo(function AgentView({
                                   ? translate('Reply to the agent')
                                   : translate('Message the agent')
                         }
-                        actions={
-                          compactOffer !== null && (
-                            <CompactBeforeSendToggle
-                              tokens={compactOffer}
-                              compact={compactFirst}
-                              disabled={configuring}
-                              onChange={(compact) => setKeepHistoryFor(compact ? null : view.sessionId)}
-                            />
-                          )
-                        }
                         submitLabel={
                           queuedEdit.edit
                             ? 'Save'
@@ -1784,16 +1792,7 @@ export const AgentView = memo(function AgentView({
                                 ? action === 'queue'
                                   ? 'Queue'
                                   : 'Steer'
-                                : compactFirst
-                                  ? 'Compact and send'
-                                  : 'Send'
-                        }
-                        submitTitle={
-                          compactFirst && compactOffer !== null
-                            ? translate('Summarize {0} tokens of history, then send', {
-                                0: contextTokensShort(compactOffer),
-                              })
-                            : undefined
+                                : 'Send'
                         }
                       />
                     </>

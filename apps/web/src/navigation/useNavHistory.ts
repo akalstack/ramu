@@ -10,12 +10,7 @@ const history = createNavHistory()
 
 /** Where another host's store opens a location; the section is set on it as well once it is there. */
 function destinationOf(location: NavLocation): HostDestination {
-  if (location.taskId)
-    return {
-      kind: 'task',
-      taskId: location.taskId,
-      ...(location.sidebar === 'needs-you' ? { section: 'needs-you' as const } : {}),
-    }
+  if (location.taskId) return { kind: 'task', taskId: location.taskId }
   return location.sidebar === 'needs-you' ? { kind: 'needs-you' } : { kind: 'host' }
 }
 

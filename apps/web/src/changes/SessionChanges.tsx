@@ -33,7 +33,7 @@ export function SessionChangesButton({ sessionId, taskId }: { sessionId?: string
   const label = (
     <>
       <FileDiff size={13} />
-      {t('Changes')}
+      <span className="header-label">{t('Changes')}</span>
       {(checkout.added > 0 || checkout.removed > 0) && (
         <span
           className="ml-0.5 inline-flex gap-1 tabular-nums"
@@ -156,7 +156,7 @@ export const TurnChanges = memo(function TurnChanges({ reviews }: { reviews: Cha
           <Button
             size="sm"
             variant="secondary"
-            className="small text-caption"
+            className="small"
             onClick={() => openReview(ws, { id: latest.id, taskId: latest.taskId })}
           >
             {t('View changes')}

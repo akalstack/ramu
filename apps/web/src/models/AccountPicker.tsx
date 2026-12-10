@@ -52,7 +52,7 @@ export function AccountRow({
     <Button
       variant="ghost"
       disabled={disabled}
-      className="h-auto min-h-9 w-full justify-start gap-2 rounded-(--radius-s) px-2 py-1.5 text-left hover:bg-hover"
+      className="h-auto min-h-9 w-full justify-start gap-2 px-2 py-1.5 text-left hover:bg-hover"
       aria-label={t('Account · {0}', { 0: choices.name(current) })}
       onClick={onOpen}
     >

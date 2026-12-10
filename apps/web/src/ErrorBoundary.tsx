@@ -87,13 +87,7 @@ function CrashScreen({ error, app, onRetry }: { error: Error; app: boolean; onRe
               {copied ? t('Copied') : t('Copy details')}
             </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-caption text-muted-foreground"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-          >
+          <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
             {open ? t('Hide details') : t('Show details')}
             <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : undefined} />
           </Button>

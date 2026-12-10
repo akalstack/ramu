@@ -112,19 +112,12 @@ export function ResolvedApprovalDetail({
         </div>
         {embedded && detail.outcome.savedScope && onForget && (
           <div className="flex flex-none items-center gap-1">
-            <Button
-              variant="ghost"
-              size="xs"
-              className="h-5 px-1.5"
-              disabled={busy || forgetBusy}
-              onClick={() => void runForget()}
-            >
+            <Button variant="ghost" size="xs" disabled={busy || forgetBusy} onClick={() => void runForget()}>
               {translate('Forget')}
             </Button>
             <Button
               variant="ghost"
               size="xs"
-              className="h-5 px-1.5"
               onClick={() =>
                 window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
               }
@@ -142,7 +135,6 @@ export function ResolvedApprovalDetail({
             <Button
               variant="ghost"
               size="xs"
-              className="h-5 gap-1 px-1.5 text-caption text-muted-foreground hover:text-foreground"
               aria-label={copied ? translate('Copied') : translate(copyAriaLabel)}
               onClick={() => copyTarget(detail.target!)}
             >

@@ -99,7 +99,7 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="size-7 flex-none text-muted-foreground"
+                className="flex-none"
                 aria-label={t('Rename {0}', { 0: worktree.name })}
                 title={t('Rename')}
                 disabled={!online}
@@ -110,7 +110,7 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="size-7 flex-none text-muted-foreground"
+                className="flex-none"
                 aria-label={t('Remove {0}', { 0: worktree.name })}
                 // A worktree several threads share goes when the last of them does, so none loses its files unasked.
                 title={

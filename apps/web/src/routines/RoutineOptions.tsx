@@ -2,10 +2,10 @@
 // connected), a connector trigger's own fields, a reminder's heads-ups and "until done", and the routine's scope and
 // monthly limit with its estimate.
 import { useEffect, useState } from 'react'
+import { Input } from '@/components/desktop-input'
 import { DateTime } from 'luxon'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
-import { Input } from '@/components/ui/input'
 import { Dropdown } from '../Menu'
 import { currentLanguage, t } from '../i18n'
 import { openToolSettings } from '../connectors/openToolSettings'

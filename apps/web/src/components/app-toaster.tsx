@@ -80,7 +80,7 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-6 min-h-6 flex-none rounded-(--radius-chip) px-2 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-foreground"
+                  className="flex-none shadow-[inset_0_0_0_1px_var(--line-2)]"
                   onClick={data.open}
                 >
                   {t('Open')}
@@ -123,7 +123,7 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
   })
 }
 
-/** At most this many toasts show at once (DIRECTION.md change #14); newer ones wait their turn rather than pile up. */
+/** At most this many toasts show at once (docs/contributing/ui.md); newer ones wait their turn rather than pile up. */
 const TOAST_LIMIT = 2
 
 /**

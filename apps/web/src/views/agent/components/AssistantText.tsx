@@ -1,7 +1,7 @@
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { chatMarkdownComponents } from '../../../chat/ChatMarkdown'
 import { ChatLink } from '../../../chat/ChatReferences'
-import { parseThreadReference, remarkChatReferences, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
+import { remarkChatReferences, SKILL_REFERENCE_PREFIX, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { useLanguage } from '../../../i18n'
 import { memo, useMemo, useState } from 'react'
 import { defaultUrlTransform, type Components } from 'react-markdown'
@@ -82,7 +82,7 @@ export const AssistantText = memo(function AssistantText({
               remarkPlugins={[remarkGfm, remarkChatReferences]}
               streaming={generating || justArrived}
               urlTransform={(url) =>
-                url.startsWith(SKILL_REFERENCE_PREFIX) || parseThreadReference(url) || localFileLink(url)
+                url.startsWith(SKILL_REFERENCE_PREFIX) || threadLinkTaskId(url) || localFileLink(url)
                   ? url
                   : defaultUrlTransform(url)
               }

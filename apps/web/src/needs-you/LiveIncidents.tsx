@@ -65,14 +65,10 @@ export function LiveIncidents({ only }: { only: string }) {
             title={notice.title}
             meta={[notice.body, hostName(host)].filter(Boolean).join(' · ')}
             at={notice.at}
-            onOpen={() => select(host, { kind: 'task', taskId: notice.taskId, section: 'needs-you' })}
+            onOpen={() => select(host, { kind: 'task', taskId: notice.taskId })}
             actions={
               <>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => select(host, { kind: 'task', taskId: notice.taskId, section: 'needs-you' })}
-                >
+                <Button size="xs" variant="ghost" onClick={() => select(host, { kind: 'task', taskId: notice.taskId })}>
                   {t('Open')}
                 </Button>
                 {notice.projectId && !viewOnly && (

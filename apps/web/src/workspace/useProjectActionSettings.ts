@@ -7,12 +7,17 @@ import { errorText } from '../lib/errors'
 
 const empty: ProjectActionSettings = { actions: [], hiddenIds: [], customOrder: false }
 
+type State = ProjectActionSettings & { key: string; supported: boolean; loading: boolean; error: string }
+// Each host and project's last read settings, so a control mounting again shows them while they are read again.
+const known = new Map<string, State>()
+const initial = (key: string): State => known.get(key) ?? { key, ...empty, supported: false, loading: true, error: '' }
+
 /** Fetch management metadata only while its dialog is mounted; commands use the visible-only list. */
 export function useProjectActionSettings(projectId: string) {
   const { id, invoke, status } = useHost()
   const runtime = useHostRuntime()
   const key = JSON.stringify([id, projectId])
-  const [state, setState] = useState({ key, ...empty, supported: false, loading: true, error: '' })
+  const [state, setState] = useState<State>(() => initial(key))
   useEffect(() => {
     let current = true
     let generation = 0
@@ -20,8 +25,9 @@ export function useProjectActionSettings(projectId: string) {
       const request = ++generation
       try {
         const settings = await invoke('projects.actionSettings', projectId)
-        if (current && generation === request)
-          setState({ key, ...settings, supported: true, loading: false, error: '' })
+        const next = { key, ...settings, supported: true, loading: false, error: '' }
+        known.set(key, next)
+        if (current && generation === request) setState(next)
       } catch (reason) {
         if (!current || generation !== request) return
         setState({ key, ...empty, supported: false, loading: false, error: errorText(reason) })
@@ -37,5 +43,5 @@ export function useProjectActionSettings(projectId: string) {
       window.removeEventListener(PROJECT_ACTIONS_EVENT, changed)
     }
   }, [key, projectId, invoke, runtime, status])
-  return state.key === key ? state : { key, ...empty, supported: false, loading: true, error: '' }
+  return state.key === key ? state : initial(key)
 }

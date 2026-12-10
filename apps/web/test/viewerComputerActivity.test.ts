@@ -39,7 +39,10 @@ vi.mock('react', async () => ({
   },
 }))
 vi.mock('../src/chat/openActionPlace', () => ({ takeWaitingScreen: () => false }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host', invoke: state.invoke }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ id: 'host', invoke: state.invoke }),
+  useHostConnection: () => ({ offline: false, connecting: false, name: 'host' }),
+}))
 vi.mock('../src/workspace/workspace', () => ({
   useHostRuntime: () => ({ on: () => () => {} }),
   useWorkspaceActions: () => ({ openView: state.openView }),
@@ -350,5 +353,6 @@ it('sends a click refused for a stale picture once more while this device contro
   const problem = nodes(RenderViewer()).find(
     (node) => typeof node.type === 'function' && node.type.name === 'ComputerProblem',
   )!
-  expect(problem.props.error).toBe('')
+  // Nothing to show: no failure reaches the problem line.
+  expect(problem.props.failure).toBeNull()
 })

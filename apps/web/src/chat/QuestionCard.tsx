@@ -1,5 +1,5 @@
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { t, useLanguage } from '../i18n'
+import { Textarea } from '@/components/desktop-input'
 import { Kbd } from '@/components/ui/kbd'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
@@ -7,7 +7,6 @@ import { InlineAction } from '@/components/inline-action'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from '@/icons'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
 import {
   ACTION_CANT,
   ACTION_DONE,
@@ -67,7 +66,7 @@ export function QuestionDock({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous question')}
         disabled={index === 0}
         onClick={() => setCurrentId(requests[index - 1]!.requestId)}
@@ -80,7 +79,7 @@ export function QuestionDock({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next question')}
         disabled={index === requests.length - 1}
         onClick={() => setCurrentId(requests[index + 1]!.requestId)}
@@ -365,7 +364,7 @@ function QuestionForm({
         {!answered && (
           <Button
             variant="ghost"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
             disabled={busy}
             onClick={() => void dismiss()}
           >
@@ -374,19 +373,13 @@ function QuestionForm({
         )}
         <span className="grow flex-1 min-w-0 text-left" />
         {page > 0 && (
-          <Button
-            variant="secondary"
-            className="bg-fill hover:bg-fill-hover"
-            disabled={busy}
-            onClick={() => setPage(page - 1)}
-          >
+          <Button variant="secondary" disabled={busy} onClick={() => setPage(page - 1)}>
             {t('Back')}
           </Button>
         )}
         {!together && !answered && (
           <Button
-            variant="secondary"
-            className={last && ready.length < 2 ? PRIMARY_ACTION_CLASS : ''}
+            variant={last && ready.length < 2 ? 'default' : 'secondary'}
             disabled={busy || !value.trim()}
             onClick={() => void send([key])}
           >
@@ -396,7 +389,6 @@ function QuestionForm({
         {last && ready.length > 1 && (
           <Button
             variant="default"
-            className={PRIMARY_ACTION_CLASS}
             disabled={busy}
             title={t('Send every answer filled in so far as one message')}
             onClick={() => void send(ready.map(questionKey))}
@@ -405,19 +397,13 @@ function QuestionForm({
           </Button>
         )}
         {!last && (
-          <Button
-            variant="secondary"
-            className={together ? PRIMARY_ACTION_CLASS : ''}
-            disabled={busy}
-            onClick={() => setPage(page + 1)}
-          >
+          <Button variant={together ? 'default' : 'secondary'} disabled={busy} onClick={() => setPage(page + 1)}>
             {t('Next')}
           </Button>
         )}
         {together && last && (
           <Button
             variant="default"
-            className={PRIMARY_ACTION_CLASS}
             disabled={!canSendAll}
             title={canSendAll ? undefined : t('Answer every question first')}
             onClick={() => void send(unanswered.map(questionKey))}

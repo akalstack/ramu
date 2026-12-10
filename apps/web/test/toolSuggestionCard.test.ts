@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { ToolSuggestionCard } from '../src/views/agent/components/ToolSuggestionCard'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
 import { OpenRows } from '../src/views/agent/lib/openRows'
 
 const state = vi.hoisted(() => ({
@@ -106,7 +107,7 @@ it('settles to one line once on or hidden, which opens to what the tool does and
   const opened = renderToStaticMarkup(
     createElement(
       OpenRows.Provider,
-      { value: new Map([[`tool-suggestion:${view().card.id}`, true]]) },
+      { value: new OpenMemory([[`tool-suggestion:${view().card.id}`, true]]) },
       createElement(ToolSuggestionCard, { cardId: view().card.id }),
     ),
   )

@@ -68,6 +68,9 @@ export const RAMU_EDITOR_COLORS = {
   'editorGutter.addedBackground': '#30d158b3',
   'editorGutter.modifiedBackground': '#f2b149b3',
   'editorGutter.deletedBackground': '#ff6961b3',
+  // The diff's overview strip beside its scrollbar: where the added and removed lines are in the whole file.
+  'diffEditorOverview.insertedForeground': '#30d158b3',
+  'diffEditorOverview.removedForeground': '#ff6961b3',
 }
 
 /** The same workbench roles on the light canvas (`--surface`, `--raised` and friends in styles.css). */
@@ -132,6 +135,8 @@ export const RAMU_EDITOR_COLORS_LIGHT = {
   'editorGutter.addedBackground': '#1a7f37b3',
   'editorGutter.modifiedBackground': '#9a5b00b3',
   'editorGutter.deletedBackground': '#c62828b3',
+  'diffEditorOverview.insertedForeground': '#1a7f37b3',
+  'diffEditorOverview.removedForeground': '#c62828b3',
 }
 
 /** The registered name of the editor theme derived from a custom color theme, while one is in use. */
@@ -190,5 +195,7 @@ export function editorColorsForVariant(variant: ThemeVariant, appearance: Resolv
     'editorSuggestWidget.background': widget,
     'diffEditor.unchangedRegionBackground': c.raised,
     'diffEditor.unchangedRegionForeground': c.muted,
+    'diffEditorOverview.insertedForeground': `${c.ok}b3`,
+    'diffEditorOverview.removedForeground': `${c.bad}b3`,
   }
 }

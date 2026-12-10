@@ -1,5 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
 import { BookOpen, ChevronRight } from '@/icons'
 import { ShadowPre } from './ShadowPre'
@@ -15,11 +16,11 @@ export function TurnDiff({ diff }: { diff: string }) {
         <span className="tool-group-label text-[length:inherit]">{translate('Changes in this turn')}</span>
         <ChevronRight size={13} className={CARET_CLASS} />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={diff}>
         <div className={TOOL_CARD_CLASS}>
           <ShadowPre>{diff}</ShadowPre>
         </div>
-      </CollapsibleContent>
+      </FoldPanel>
     </Collapsible>
   )
 }

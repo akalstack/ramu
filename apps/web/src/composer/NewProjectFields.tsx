@@ -19,7 +19,8 @@ export function NewProjectFields({
   return (
     <div className="flex flex-wrap items-center gap-2 px-3" role="group" aria-label={t('New project')}>
       <Input
-        className="h-7 w-[200px]"
+        size="sm"
+        className="w-[200px]"
         value={value.name}
         maxLength={100}
         spellCheck={false}

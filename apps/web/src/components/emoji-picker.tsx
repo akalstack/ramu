@@ -50,7 +50,6 @@ export function EmojiPicker({
             size="icon-sm"
             type="button"
             aria-label={label}
-            title={label}
             className={cn('size-8 flex-none text-[17px] leading-none', className)}
           />
         }

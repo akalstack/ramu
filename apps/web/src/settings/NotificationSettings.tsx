@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -44,7 +44,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
   const invoke = useSettingsInvoke()
   const hostKey = useContext(SettingsScopeContext)?.primaryId ?? ''
-  // The same read as Settings → Chat apps: a channel whose owner linked their account can carry notices.
+  // The same read as Settings → Chats: a channel whose owner linked their account can carry notices.
   const channels = useQuery({ queryKey: ['channels', hostKey], queryFn: () => invoke('channels.list') })
   const reachOptions = reachMeOnOptions(channels.data?.channels ?? []).map((option) => ({
     value: option.value,
@@ -83,40 +83,42 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Quiet hours')}
           help={t(
-            'Hold notifications until quiet hours end. A reminder you set for a time inside them still arrives on time.',
+            'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.',
           )}
         />
-        <Switch
-          aria-label={t('Quiet hours')}
-          checked={notifications.quietHours.enabled}
-          disabled={busy}
-          onCheckedChange={(enabled) => setQuiet({ enabled })}
-        />
+        {/* One row for the whole range: the times show while quiet hours are on, beside the switch. */}
+        <span className="flex flex-none items-center gap-2">
+          {notifications.quietHours.enabled && (
+            <span role="group" aria-label={t('Quiet hours')} className="flex items-center gap-1.5">
+              <Input
+                type="time"
+                className="w-[112px]!"
+                aria-label={t('Quiet hours start')}
+                value={notifications.quietHours.start}
+                disabled={busy}
+                onChange={(event) => event.target.value && setQuiet({ start: event.target.value })}
+              />
+              <span aria-hidden="true" className="text-muted-foreground">
+                –
+              </span>
+              <Input
+                type="time"
+                className="w-[112px]!"
+                aria-label={t('Quiet hours end')}
+                value={notifications.quietHours.end}
+                disabled={busy}
+                onChange={(event) => event.target.value && setQuiet({ end: event.target.value })}
+              />
+            </span>
+          )}
+          <Switch
+            aria-label={t('Quiet hours')}
+            checked={notifications.quietHours.enabled}
+            disabled={busy}
+            onCheckedChange={(enabled) => setQuiet({ enabled })}
+          />
+        </span>
       </SettingsRow>
-      {notifications.quietHours.enabled && (
-        <>
-          <SettingsRow setting="notifications.quietHours.start">
-            <SettingsLabel title={t('Quiet hours start')} />
-            <Input
-              type="time"
-              aria-label={t('Quiet hours start')}
-              value={notifications.quietHours.start}
-              disabled={busy}
-              onChange={(event) => event.target.value && setQuiet({ start: event.target.value })}
-            />
-          </SettingsRow>
-          <SettingsRow setting="notifications.quietHours.end">
-            <SettingsLabel title={t('Quiet hours end')} />
-            <Input
-              type="time"
-              aria-label={t('Quiet hours end')}
-              value={notifications.quietHours.end}
-              disabled={busy}
-              onChange={(event) => event.target.value && setQuiet({ end: event.target.value })}
-            />
-          </SettingsRow>
-        </>
-      )}
       <SettingsRow setting="notifications.quietUntilNeeded.onlyUrgent">
         <SettingsLabel
           title={t('Quiet until needed')}
@@ -129,53 +131,6 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           checked={quiet.onlyUrgent}
           disabled={busy}
           onCheckedChange={(onlyUrgent) => setQuietUntilNeeded({ onlyUrgent })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="notifications.quietUntilNeeded.checkEveryHours">
-        <SettingsLabel
-          title={t('Look for what went quiet')}
-          help={t(
-            'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
-          )}
-        />
-        <Dropdown
-          label={t('Look for what went quiet')}
-          value={String(quiet.checkEveryHours)}
-          disabled={busy}
-          options={CHECK_EVERY.map((option) => ({ value: option.value, label: t(option.label, { 0: option.hours }) }))}
-          onChange={(value) => setQuietUntilNeeded({ checkEveryHours: Number(value) })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="notifications.quietUntilNeeded.afterDays">
-        <SettingsLabel
-          title={t('Gone quiet after')}
-          help={t(
-            'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
-          )}
-        />
-        <Dropdown
-          label={t('Gone quiet after')}
-          value={String(quiet.afterDays)}
-          disabled={busy}
-          options={AFTER_DAYS.map((days) => ({
-            value: String(days),
-            label: t(days === 1 ? '1 day' : '{0} days', { 0: days }),
-          }))}
-          onChange={(value) => setQuietUntilNeeded({ afterDays: Number(value) })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="notifications.secondTry">
-        <SettingsLabel
-          title={t('Second try for approvals and questions')}
-          help={t(
-            'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
-          )}
-        />
-        <Switch
-          aria-label={t('Second try for approvals and questions')}
-          checked={notifications.secondTry}
-          disabled={busy}
-          onCheckedChange={(secondTry) => set({ secondTry })}
         />
       </SettingsRow>
       <SettingsRow setting="notifications.muted" className="settings-stack">
@@ -213,6 +168,58 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           </label>
         ))}
       </SettingsRow>
+      <SettingsAdvanced>
+        <SettingsRow setting="notifications.quietUntilNeeded.checkEveryHours">
+          <SettingsLabel
+            title={t('Look for what went quiet')}
+            help={t(
+              'How often the host looks for pull requests, sent mail and threads that went quiet, and tells you about new ones.',
+            )}
+          />
+          <Dropdown
+            label={t('Look for what went quiet')}
+            value={String(quiet.checkEveryHours)}
+            disabled={busy}
+            options={CHECK_EVERY.map((option) => ({
+              value: option.value,
+              label: t(option.label, { 0: option.hours }),
+            }))}
+            onChange={(value) => setQuietUntilNeeded({ checkEveryHours: Number(value) })}
+          />
+        </SettingsRow>
+        <SettingsRow setting="notifications.quietUntilNeeded.afterDays">
+          <SettingsLabel
+            title={t('Gone quiet after')}
+            help={t(
+              'A pull request waiting on review or checks, or mail you sent without a reply, shows in Needs you after this many days. A thread waiting on you shows after a day.',
+            )}
+          />
+          <Dropdown
+            label={t('Gone quiet after')}
+            value={String(quiet.afterDays)}
+            disabled={busy}
+            options={AFTER_DAYS.map((days) => ({
+              value: String(days),
+              label: t(days === 1 ? '1 day' : '{0} days', { 0: days }),
+            }))}
+            onChange={(value) => setQuietUntilNeeded({ afterDays: Number(value) })}
+          />
+        </SettingsRow>
+        <SettingsRow setting="notifications.secondTry">
+          <SettingsLabel
+            title={t('Second try for approvals and questions')}
+            help={t(
+              'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
+            )}
+          />
+          <Switch
+            aria-label={t('Second try for approvals and questions')}
+            checked={notifications.secondTry}
+            disabled={busy}
+            onCheckedChange={(secondTry) => set({ secondTry })}
+          />
+        </SettingsRow>
+      </SettingsAdvanced>
     </div>
   )
 }

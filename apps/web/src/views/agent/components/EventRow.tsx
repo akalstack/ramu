@@ -12,7 +12,6 @@ import { CheckoutClashCard } from './CheckoutClashCard'
 import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
-import { TestDeviceWaitCard } from '../../../chat/TestDeviceWaitCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
@@ -23,7 +22,6 @@ import { AgentContentView } from '../../../chat/AgentContentView'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { settingsReason } from '@ramu/shared/chat/settingsChanges'
-import { Button } from '@/components/desktop-button'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
@@ -35,7 +33,7 @@ import { QuestionRow } from '../../../chat/QuestionCard'
 import { questionState, type QuestionState } from '@ramu/shared/chat/questions'
 import type { RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
 import { notifyError } from '../../../chat/Notifications'
-import { SettingsChange, SwitchBackLabel } from './SettingsChange'
+import { SettingsChange, SwitchBackButton } from './SettingsChange'
 import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
 import { EarlierWork } from './EarlierWork'
@@ -43,7 +41,7 @@ import { ThinkingRow } from './ThinkingRow'
 import { UserMessage } from './UserMessage'
 import { PlanCard } from './PlanCard'
 import { PermissionRequestCard } from './PermissionRequestCard'
-import { CONVERSATION_SEPARATOR_CLASS, GHOST_TEXT_BUTTON_CLASS, TURN_END_CLASS } from '../styles'
+import { CONVERSATION_SEPARATOR_CLASS, TURN_END_CLASS } from '../styles'
 import { ErrorNote } from './ErrorNote'
 import { RepeatCount } from './RepeatCount'
 import { handoffLine } from '../handoffLine'
@@ -180,7 +178,7 @@ export function EventRow({
     case 'review-draft':
       return <ReviewDraftCard url={e.url} number={e.number} drafts={e.drafts} />
     case 'test-device-wait':
-      return taskId ? <TestDeviceWaitCard taskId={taskId} platform={e.platform} /> : null
+      return null
     case 'recording':
       return <RecordingCard recording={e.recording} />
     case 'settings-change':
@@ -204,22 +202,16 @@ export function EventRow({
               )}
               <SettingsChange next={e.settings} previous={e.previous} />
               {e.previous && live && !sameAgentSettings(e.previous, e.settings) && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className={`${GHOST_TEXT_BUTTON_CLASS} separator-action size-[22px] min-h-[22px] p-0 text-muted-foreground`}
+                <SwitchBackButton
+                  previous={e.previous}
+                  next={e.settings}
                   title={translate('Go back to the previous model and settings')}
                   onClick={() =>
                     void invoke('agent.configure', sessionId, e.previous!).catch((error) =>
                       notifyError(errorText(error), 'Model'),
                     )
                   }
-                >
-                  <RotateCcw size={13} aria-hidden="true" />
-                  <span className="sr-only">
-                    <SwitchBackLabel previous={e.previous} next={e.settings} />
-                  </span>
-                </Button>
+                />
               )}
             </span>
             {settingsReason(e.reason) && <small>{settingsReason(e.reason)}</small>}
@@ -281,7 +273,7 @@ export function EventRow({
     case 'turn-diff':
       return <TurnDiff diff={e.diff} />
     case 'thinking':
-      return <ThinkingRow text={e.text} active={generating} />
+      return <ThinkingRow text={e.text} event={e} active={generating} />
     case 'earlier-work':
       return <EarlierWork event={e} sessionId={sessionId} taskId={taskId} cwd={cwd} />
     case 'interactive':

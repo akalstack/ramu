@@ -1,6 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
 import { SettingsField, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
-import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
+import { SettingsAdvanced, SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { t, useLanguage } from '../i18n'
@@ -239,12 +239,12 @@ function OrderEditor({
           <Button
             variant="ghost"
             size="sm"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
             disabled={disabled}
             onClick={onCopy}
           >
             <Copy size={12} />
-            {t('Copy from main')}
+            {t('Copy default model list')}
           </Button>
         )}
       </header>
@@ -271,7 +271,7 @@ function OrderEditor({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                   aria-label={t('Move fallback {0} up', { '0': index + 1 })}
                   title={t('Move up')}
                   disabled={disabled || index === 0}
@@ -282,7 +282,7 @@ function OrderEditor({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                   aria-label={t('Move fallback {0} down', { '0': index + 1 })}
                   title={t('Move down')}
                   disabled={disabled || index === chain.length - 1}
@@ -293,7 +293,7 @@ function OrderEditor({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                   aria-label={t('Remove fallback {0}', { '0': index + 1 })}
                   title={t('Remove')}
                   disabled={disabled}
@@ -309,7 +309,7 @@ function OrderEditor({
       <Button
         variant="ghost"
         size="sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption fallback-add mt-1 -ml-2 self-start gap-1.5 text-muted-foreground"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small fallback-add mt-1 -ml-2 self-start gap-1.5"
         disabled={disabled || chain.length >= 10}
         title={chain.length >= 10 ? t('Up to {0} fallbacks. Remove one to add another.', { 0: 10 }) : undefined}
         onClick={add}
@@ -350,21 +350,6 @@ export function FallbackSettings({
   const off = !limitChoiceSwitches(limitChoiceOf(value))
   return (
     <>
-      <SettingsRow setting="fallback.switchAt" className="">
-        <span>
-          <SettingsTitle>{t('When to switch')}</SettingsTitle>
-          <span className="muted text-muted-foreground block block small text-caption">
-            {t('Switch at a usage limit, or earlier at the selected percentage.')}
-          </span>
-        </span>
-        <Dropdown
-          label={t('When to switch')}
-          value={fromThreshold(fallback.switchAt)}
-          options={THRESHOLDS}
-          disabled={busy || off}
-          onChange={(next) => set({ switchAt: toThreshold(next) })}
-        />
-      </SettingsRow>
       <div className="settings-intro mb-3">
         <h4>{t('Fallback order')}</h4>
         <p className="muted text-muted-foreground small text-caption">
@@ -382,6 +367,23 @@ export function FallbackSettings({
           onChange={(order) => set({ order })}
         />
       </SettingsField>
+      <SettingsAdvanced>
+        <SettingsRow setting="fallback.switchAt" className="">
+          <span>
+            <SettingsTitle>{t('When to switch')}</SettingsTitle>
+            <span className="muted text-muted-foreground block block small text-caption">
+              {t('Switch at a usage limit, or earlier at the selected percentage.')}
+            </span>
+          </span>
+          <Dropdown
+            label={t('When to switch')}
+            value={fromThreshold(fallback.switchAt)}
+            options={THRESHOLDS.map((option) => ({ ...option, label: t(option.label) }))}
+            disabled={busy || off}
+            onChange={(next) => set({ switchAt: toThreshold(next) })}
+          />
+        </SettingsRow>
+      </SettingsAdvanced>
     </>
   )
 }
@@ -436,9 +438,7 @@ export function AdvisorSettings({
         <span>
           <SettingsTitle>{t('Advisor')}</SettingsTitle>
           <span className="muted text-muted-foreground block block small text-caption">
-            {t(
-              'Sends the thread transcript to the advisor model and uses model tokens. Applies when a thread starts or restarts.',
-            )}
+            {t('Sends the thread transcript to the advisor model and uses model tokens.')}
           </span>
         </span>
         <Switch aria-label={t('Advisor')} checked={advisor.enabled} disabled={busy} onCheckedChange={toggle} />

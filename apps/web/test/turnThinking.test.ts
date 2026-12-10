@@ -30,3 +30,15 @@ it('keeps tool activity beside reasoning in the group and messages outside', () 
 it('folds the thoughts when a run stops without an answer', () => {
   expect(split([first, next], true).folded).toEqual([first, next])
 })
+
+it('keeps the work before a wake folded and its reply in view while the wake runs', () => {
+  const wake: ChatBlock = { kind: 'event', event: { kind: 'thinking', text: 'The tests finished' } }
+  const tools: ChatBlock = { kind: 'tools', tools: [] }
+  const [part] = turnThinking([[first, message, wake, tools]], false, new Map(), new Map(), undefined, {
+    part: 0,
+    from: 2,
+  })
+  expect(part!.folded).toEqual([first])
+  expect(part!.answer).toEqual([message])
+  expect(part!.after).toEqual([wake, tools])
+})

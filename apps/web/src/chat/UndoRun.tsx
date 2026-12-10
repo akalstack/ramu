@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useRef, useState } from 'react'
 import { RotateCcw, RefreshCw, FileText } from '@/icons'
@@ -98,7 +98,7 @@ function UndoFiles({
       <Button
         variant="ghost"
         size="sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
         disabled={busy || disabled}
         onClick={() => void load()}
       >
@@ -151,7 +151,7 @@ function UndoFiles({
               <Button
                 variant="ghost"
                 size="sm"
-                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+                className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
                 disabled={busy}
                 onClick={() => void load()}
               >
@@ -183,7 +183,7 @@ function UndoFiles({
                     />
                     <Button
                       variant="ghost"
-                      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
                       aria-pressed={fileId === f.fileId}
                       onClick={() => setFileId(f.fileId)}
                     >

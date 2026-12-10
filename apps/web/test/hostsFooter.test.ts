@@ -136,7 +136,7 @@ it('puts a Usage and limits shortcut in the rail, filled while that view is open
   state.computers = [computer('local', 'MacBook', 'connected')]
   expect(render()).not.toContain('hosts-usage')
   const html = renderRail()
-  expect(html).toMatch(/aria-label="Usage and limits" title="Usage and limits" aria-pressed="false"/)
+  expect(html).toMatch(/aria-label="Usage and limits" aria-pressed="false" title="Usage and limits"/)
   expect(html.indexOf('hosts-usage')).toBeLessThan(html.indexOf('hosts-pill'))
   expect(renderRail(true)).toContain('aria-pressed="true"')
 })

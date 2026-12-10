@@ -54,9 +54,8 @@ vi.mock('../src/Menu', () => ({ Dialog: 'Dialog', Dropdown: 'Dropdown' }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text }))
 vi.mock('@/components/settings-row', () => ({ SettingsGroupTitle: 'h4' }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
-vi.mock('@/components/ui/input', () => ({ Input: 'Input' }))
-vi.mock('@/components/ui/textarea', () => ({ Textarea: 'Textarea' }))
-vi.mock('@/components/ui/checkbox', () => ({ Checkbox: 'Checkbox' }))
+vi.mock('@/components/desktop-input', () => ({ Input: 'Input', Textarea: 'Textarea' }))
+vi.mock('@/components/desktop-checkbox', () => ({ Checkbox: 'Checkbox' }))
 vi.mock('@/components/ui/badge', () => ({ Badge: 'Badge' }))
 import { InstalledSkills } from '../src/settings/InstalledSkills'
 import { PermissionRules } from '../src/settings/PermissionRules'

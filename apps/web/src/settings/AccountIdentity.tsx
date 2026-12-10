@@ -37,7 +37,7 @@ export function useAccountIdentities() {
     identity: (id: string | null | undefined) => identities?.find((entry) => entry.id === id) ?? null,
     /** The identity an account is in, as staged or saved; '' is every identity. */
     ownerOf: (accountKey: string) => valueOf(stagingKey(accountKey), savedOwner(accountKey)),
-    /** Puts an account in one identity ('' for every identity) on Save changes, like any other setting. */
+    /** Puts an account in one identity ('' for every identity), saved with the rest of Settings like any other setting. */
     setOwner: (accountKey: string, identityId: string) =>
       stage(stagingKey(accountKey), identityId, savedOwner(accountKey), (value) => assign(accountKey, value)),
     /** Puts an account just connected in its identity at once, as part of connecting it. */
@@ -57,8 +57,7 @@ export function accountToolSettingsSection(accountKey: string): 'mcp' | 'connect
 export function accountSection(accountKey: string): string {
   const kind = accountKey.slice(0, accountKey.indexOf(':'))
   const sections: Record<string, string> = {
-    provider: 'providers',
-    media: 'providers',
+    provider: 'accounts',
     forge: 'git',
     plugin: 'connectors',
     browser: 'browser',

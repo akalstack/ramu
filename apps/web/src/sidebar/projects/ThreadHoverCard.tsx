@@ -14,6 +14,7 @@ import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { providerName } from '@ramu/shared/providers/providers'
 import { t, useLanguage } from '../../i18n'
+import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { formatDuration } from '../../views/agent/lib/format'
 import { useHost } from '../../workspace/HostProvider'
 import { ipcQueryKeyOn, cachedDataOn } from '../../dataQueries'
@@ -279,9 +280,7 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return (
-    <>{t(goal ? 'Working on the goal for {0}' : 'Working for {0}', { 0: formatDuration(Math.max(0, now - since)) })}</>
-  )
+  return <>{workingHeadline([], t, { elapsed: formatDuration(Math.max(0, now - since)), goal })}</>
 }
 
 /** A repository's branch on a line of its own, so it shows whole; `note` says where it works while the folder is unknown. */

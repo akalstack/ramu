@@ -28,13 +28,11 @@ import { withTransferToast } from './transferToast'
 import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useRepoListing } from './useRepoListing'
+import { useExplorerReveal } from './explorerReveal'
 import { useHost } from '../../workspace/HostProvider'
-import type { GitMark } from './gitMarks'
+import { gitMarkOf } from '@ramu/shared/workspace/gitMarks'
 import { useGitMarks } from './useGitMarks'
 import { NewEntryField } from './NewEntryField'
-
-/** A folder holding a change somewhere below it reads as modified, as Source Control's folders do. */
-const FOLDER_MARK: GitMark = { letter: 'M', tone: 'modified' }
 
 export function RepoTree({
   taskId,
@@ -86,13 +84,20 @@ export function RepoTree({
     setPicked(selectedPath ? [selectedPath] : [])
     anchor.current = selectedPath
   }, [selectedPath])
-  const { open, setOpen, children, load, toggle, reloadAll } = useRepoListing(
+  const { open, setOpen, children, load, toggle, reloadAll, revealFolder } = useRepoListing(
     taskId,
     binding,
     selectedPath,
     selectedRow,
     nested,
   )
+  useExplorerReveal(host.id, ws.workspaceOf(taskId), binding.repoId, (path) => {
+    revealFolder(path)
+    if (!path) return
+    setShowFolderSelection(true)
+    setPicked([path])
+    anchor.current = path
+  })
 
   // ---- selection, clipboard, drag and drop ----
   const entryAt = (path: string): DirEntry | undefined =>
@@ -623,8 +628,7 @@ export function RepoTree({
     },
   }
 
-  const markOf = (entry: DirEntry): GitMark | undefined =>
-    marks.files.get(entry.path) ?? (entry.kind === 'dir' && marks.dirs.has(entry.path) ? FOLDER_MARK : undefined)
+  const markOf = (entry: DirEntry) => gitMarkOf(marks, entry)
   /** Files deleted from the working tree keep a row in their folder until committed; it opens their diff. */
   const deletedRows = (dir: string, listed: DirEntry[]) =>
     marks.deleted

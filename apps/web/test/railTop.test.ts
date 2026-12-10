@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { AppSidebar } from '../src/navigation/AppSidebar'
+import { MARK } from '@ramu/shared/brandMark'
+import { AppSidebar, SidebarTitle } from '../src/navigation/AppSidebar'
 
 vi.mock('../src/commands', () => ({ formatKeys: (keys: string) => keys }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
@@ -47,16 +48,33 @@ it('no longer offers Ramu’s chat among the places', () => {
   expect(render()).not.toContain('Ramu’s chat')
 })
 
-it('open, puts Ramu’s mark, Search and New thread over the threads instead of on the rail', () => {
+it('open, starts the thread list at the top, with no logo, Search or New thread of its own', () => {
   const html = render(false)
   const places = html.indexOf('aria-label="Places"')
-  const mark = html.indexOf('aria-label="Ramu"')
+  const threads = html.indexOf('data-threads')
+  expect(threads).toBeGreaterThan(places)
+  expect(html).not.toContain('aria-label="Ramu"')
+  expect(html).not.toMatch(/aria-label="(Search|New thread) \(/)
+})
+
+it('puts the logo, then Search and New thread, in the title bar, the buttons kept out of the window drag', () => {
+  const html = renderToStaticMarkup(createElement(SidebarTitle, { onNewThread() {}, onSearch() {} }))
+  const logo = html.indexOf('aria-label="Ramu"')
   const search = html.search(/aria-label="Search \(mod\+k\)"/)
   const newThread = html.search(/aria-label="New thread \(mod\+n\)"/)
-  const threads = html.indexOf('data-threads')
-  expect(mark).toBeGreaterThan(places)
-  expect(search).toBeGreaterThan(mark)
+  expect(logo).toBeGreaterThan(-1)
+  expect(search).toBeGreaterThan(logo)
   expect(newThread).toBeGreaterThan(search)
-  expect(threads).toBeGreaterThan(newThread)
-  expect(html.match(/aria-label="Ramu"/g)).toHaveLength(1)
+  // The logo: the mark, then the name in the app's font.
+  expect(html).toContain(`d="${MARK.stem}"`)
+  expect(html).toMatch(/aria-hidden="true">Ramu<\/span>/)
+  expect(html.match(/\[-webkit-app-region:no-drag\]/g)).toHaveLength(2)
+  // A narrow sidebar keeps the icon and drops the name.
+  expect(html).toContain('@max-[180px]:hidden')
+})
+
+it('tops the folded rail with the mark alone', () => {
+  const html = render()
+  expect(html).toContain(`d="${MARK.stem}"`)
+  expect(html).not.toMatch(/>Ramu</)
 })

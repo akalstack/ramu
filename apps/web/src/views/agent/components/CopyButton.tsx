@@ -21,7 +21,6 @@ export function CopyButton({ text, markdown = false }: { text: string; markdown?
       size="icon-xs"
       className={`${ICON_BUTTON_CLASS} copy-btn`}
       aria-label={translate('Copy')}
-      title={translate('Copy')}
       onClick={() => {
         void copyText(text, markdown ? markdownHtml(text) : undefined).then(
           () => {

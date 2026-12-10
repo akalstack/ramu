@@ -14,6 +14,20 @@ export const WORKING_CLASS =
 export const CARET_CLASS =
   "caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
 
+/**
+ * A work row's disclosure (a call, a group, a thought): the down chevron every expandable row in the app uses, flipped
+ * to point up while the row is open. It shows on hover, on keyboard focus and while open, so a closed list of calls
+ * reads as words alone.
+ */
+export const TOOL_DISCLOSURE_CLASS =
+  "tool-disclosure flex-none text-muted-foreground opacity-0 [transition:opacity_0.15s_var(--ease),_rotate_0.15s_var(--ease)] motion-reduce:transition-none [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:rotate-180"
+
+/**
+ * A failed call or a group's failure line: the failed tone down its leading edge, so a failure stands out in a column
+ * of quiet rows before anyone reads it.
+ */
+export const TOOL_FAILED_EDGE_CLASS = 'border-l-2 border-l-bad pl-2'
+
 /** Leading icon of a tool row. */
 export const TOOL_ICON_CLASS = 'tool-icon flex-none text-muted-foreground'
 
@@ -87,11 +101,22 @@ export const SELECTION_ACTION_CLASS =
 export const TURN_END_CLASS =
   'turn-end [&_svg]:text-ok [&_svg]:flex-none [&_svg]:w-3.5 [&_svg]:h-3.5 [&_svg]:p-0.5 [&_svg]:rounded-full [&_svg]:[background:var(--ok-wash)] [&.error_svg]:text-bad [&.error_svg]:[background:var(--bad-wash)] [&.chat-note]:m-[8px_0] [&.chat-note_svg]:text-muted-foreground [&_.muted]:ml-auto [&_.muted]:tabular-nums [&.error]:[border-top:none] [&.error]:text-bad flex items-center text-caption text-muted-foreground gap-2 p-[6px_0_2px] [border-top:1px_solid_var(--line)] mt-1'
 
-/** The toolbar row above a chat; it hides itself while it holds nothing but its spacer. */
+/**
+ * The toolbar row above a chat, always one line. It hides itself while it holds nothing but its spacer.
+ */
 export const AGENT_HEADER_CLASS =
-  'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-wrap gap-y-1 pb-1'
+  'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-nowrap overflow-hidden pb-1'
 
-/** The transcript's scrolling area and its reading column. The column is padded 12px above and 28px below, rows 14px apart. */
+/**
+ * The header row while the thread is too narrow for it in full: chips show their icon and counts, with their words kept
+ * for screen readers and the tooltip, and items marked `header-fit` truncate to make room.
+ */
+export const AGENT_HEADER_COMPACT_CLASS = '[&_.header-label]:sr-only [&_>_.header-fit]:min-w-0 [&_>_.header-fit]:shrink'
+
+/**
+ * The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart; below it is
+ * the strip the scroll-to-latest button rests in.
+ */
 export const TRANSCRIPT_VIEWPORT_CLASS =
   'scroll-fade-y px-6 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'

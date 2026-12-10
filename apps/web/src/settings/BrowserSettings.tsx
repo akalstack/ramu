@@ -199,17 +199,15 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
         <SettingsRow setting="agentBrowser.agentBrowser">
           <SettingsLabel
             title={t('Agent browser')}
-            help={t(
-              'Applies on the selected execution host. Keep Ramu desktop open there. Helpers and other access modes need browser-only approval. Changes apply the next time the provider starts.',
-            )}
+            help={t('Which browser agents use on this computer. Ramu must stay open there.')}
           />
           <Dropdown
             label={t('Agent browser')}
             value={browser.agentBrowser}
             disabled={busy}
             options={[
-              { value: 'provider', label: t('Provider browser setup') },
-              { value: 'integrated', label: t('Ramu integrated browser') },
+              { value: 'integrated', label: t('Ramu’s browser') },
+              { value: 'provider', label: t('Agent’s own browser') },
             ]}
             onChange={(value) =>
               changeHost({
@@ -255,13 +253,13 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
               disabled={busy}
               options={[
                 { value: 'default', label: t('Use default') },
-                { value: 'provider', label: t('Provider browser setup') },
                 {
                   value: 'integrated',
-                  label: t('Ramu integrated browser'),
+                  label: t('Ramu’s browser'),
                   disabled:
                     providerStatus.find((entry) => entry.provider === provider)?.browser?.integratedTools === false,
                 },
+                { value: 'provider', label: t('Agent’s own browser') },
               ]}
               onChange={(value) => {
                 const overrides = { ...browser.providerOverrides }

@@ -423,24 +423,29 @@ it('lists a long agent history in the tray as the phone does: at work first, fiv
     return AgentsSection({ agents, onOpen: vi.fn(), onStop })
   }
   const tree = draw()
-  // The chip counts the agents at work.
-  expect(nodes(tree)[0]!.chip).toBe('1 running')
-  const names = (node: ReactNode) =>
-    nodes(node)
-      .filter((props) => typeof props.onClick === 'function' && !props['aria-label'] && !('aria-expanded' in props))
-      .map(
-        (props) =>
-          nodes(props.children as ReactNode).find((child) =>
-            String(child.className).includes('truncate text-foreground'),
-          )?.children,
-      )
-  expect(names(tree)).toEqual(['Working', 'Done 6', 'Done 5', 'Done 4', 'Done 3', 'Done 2'])
+  // Agents at work make it live work: the chip shows the green dot, and the card's header no count.
+  const section = nodes(tree)[0]!
+  expect(section.title).toBe('Agents')
+  expect(section.live).toBe(true)
+  expect(section.needsYou).toBe(false)
+  const rows = (node: ReactNode) => nodes(node).filter((props) => typeof props.title === 'string' && 'lead' in props)
+  expect(rows(tree).map((props) => props.title)).toEqual(['Working', 'Done 6', 'Done 5', 'Done 4', 'Done 3', 'Done 2'])
   const earlier = nodes(tree).find((props) => 'aria-expanded' in props)!
   expect(earlier['aria-expanded']).toBe(false)
   ;(earlier.onClick as () => void)()
-  expect(names(draw()).slice(-2)).toEqual(['Done 1', 'Done 0'])
-  // Only the one at work can be stopped.
-  ;(find(draw(), 'Stop Working').onClick as () => void)()
+  expect(
+    rows(draw())
+      .map((props) => props.title)
+      .slice(-2),
+  ).toEqual(['Done 1', 'Done 0'])
+  // Only the one at work can be stopped, from its row's trailing slot; finished rows keep that slot's width hidden, so
+  // every row's marks line up.
+  const stops = rows(draw()).filter((props) => find(props.actions as ReactNode, 'Stop ' + String(props.title)))
+  expect(stops.map((props) => props.title)).toEqual(['Working'])
+  const spacer = nodes(rows(draw())[1]!.actions as ReactNode)[0]!
+  expect(spacer['aria-hidden']).toBe(true)
+  expect(spacer.className).toBe('invisible')
+  ;(find(stops[0]!.actions as ReactNode, 'Stop Working').onClick as () => void)()
   expect(onStop).toHaveBeenCalledWith(agents.at(-1))
 })
 

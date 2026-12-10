@@ -29,7 +29,3 @@ export function createDraftState(initial: string): DraftState {
 }
 
 export const useDraftText = (draft: DraftState): string => useSyncExternalStore(draft.subscribe, draft.get)
-
-/** Something worked out from the text; the caller redraws only when it changes, so `select` returns a plain value. */
-export const useDraftSelector = <T>(draft: DraftState, select: (text: string) => T): T =>
-  useSyncExternalStore(draft.subscribe, () => select(draft.get()))

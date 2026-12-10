@@ -44,17 +44,15 @@ beforeEach(() => {
     globalPointer: false,
   }
 })
-it('shows computer access as an off switch and offers reset defaults', () => {
+it('has no switch to let agents use the computer, since the thread’s access mode decides', () => {
   const html = renderToStaticMarkup(createElement(ComputerSettings, { hostId: 'local' }))
-  expect(html).toContain('role="switch" aria-label="Let agents use this computer"')
-  expect(html).not.toContain('checked=""')
-  expect(html).toContain('Reset defaults')
-  expect(html).not.toContain('Turn on</button>')
+  expect(html).not.toContain('Let agents use this computer')
+  expect(html).not.toContain('role="switch"')
+  expect(html).toContain('the way their access mode says')
 })
 it('uses a switch for pointer drags and an action button for a tested runtime update', () => {
   state.status = {
     ...state.status,
-    enabled: true,
     apps: { available: true },
     appUpdate: { installedVersion: '1.0.0', supportedVersion: '1.1.2', updateAvailable: true, managed: true },
   }

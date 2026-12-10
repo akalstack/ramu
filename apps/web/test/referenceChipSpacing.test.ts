@@ -15,3 +15,10 @@ it('keeps the icon apart from the text, at full size, in the composer and the tr
     expect(markup).toContain('[&amp;&gt;:first-child]:flex-none')
   }
 })
+
+it('gives a quote chip its own gap after it, the same in the composer and a sent message', () => {
+  const quote = { kind: 'quote', label: 'The passage', source: '> The passage\n\n', start: 0, end: 15 } as never
+  expect(renderToStaticMarkup(createElement(InlineChip, { chip: quote }))).toContain('me-[0.3em]')
+  const file = { kind: 'file', label: 'a.ts', target: 'src/a.ts', source: '@src/a.ts', start: 0, end: 9 } as never
+  expect(renderToStaticMarkup(createElement(InlineChip, { chip: file }))).not.toContain('me-[0.3em]')
+})

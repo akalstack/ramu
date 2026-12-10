@@ -54,7 +54,7 @@ export function ExtensionGrid({ children, label }: { children: ReactNode; label:
 }
 
 /**
- * One connector, skill or server as one 36px row (DIRECTION.md "One row everywhere"): its tile, name and a quiet line
+ * One connector, skill or server as one 36px row (docs/contributing/ui.md "One row everywhere"): its tile, name and a quiet line
  * about it, opening its details; the trailing action (Install, Turn on, a state) sits apart from the row so it can be
  * pressed without opening it.
  */

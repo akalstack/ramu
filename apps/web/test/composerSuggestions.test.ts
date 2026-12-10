@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
   list: null as unknown,
   invoke: vi.fn(),
+  tasks: [] as { id: string; title: string; projectId: string; lastActiveAt: number; status: string }[],
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -29,7 +30,13 @@ vi.mock('react', async (original) => ({
 vi.mock('../src/i18n', () => ({ t: (s: string) => s, useLanguage() {} }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: state.invoke }) }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ ui: {}, repos: { p: [{ id: 'repo', name: 'project' }] } }),
+  useWorkspace: () => ({
+    ui: {},
+    repos: { p: [{ id: 'repo', name: 'project' }] },
+    tasks: state.tasks,
+    workspaces: [],
+    task: (id: string) => state.tasks.find((task) => task.id === id),
+  }),
 }))
 vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: { memory: { enabled: false }, intelligence: { learning: 'off' } } }),
@@ -47,6 +54,7 @@ beforeEach(() => {
   state.index = 0
   state.list = null
   state.invoke.mockReset()
+  state.tasks = [{ id: 'task', title: 'This one', projectId: 'p', lastActiveAt: 9, status: 'idle' }]
 })
 function RenderSuggestions(value: string, helpers?: ComposerHelpers) {
   state.index = 0
@@ -161,4 +169,56 @@ it('offers /goal in a thread but not where there is no goal to set', async () =>
   state.index = 0
   const chat = useComposerSuggestions('/goal', 5, 'task', true, undefined, undefined, false)
   expect(chat.choices.map((choice) => choice.label).filter((label) => label.startsWith('/goal'))).toEqual([])
+})
+
+it('lists the host’s other threads after files, latest first, and inserts the thread as a titled link', async () => {
+  state.tasks.push(
+    { id: 'old', title: 'Fix login', projectId: 'p', lastActiveAt: 1, status: 'idle' },
+    { id: 'new', title: 'Login page', projectId: 'p', lastActiveAt: 5, status: 'done' },
+    { id: 'gone', title: 'Old login', projectId: 'p', lastActiveAt: 7, status: 'archived' },
+  )
+  state.invoke.mockImplementation(async (method) =>
+    method === 'files.all' ? [{ repoId: 'repo', path: 'login.ts' }] : [],
+  )
+  const suggestions = await load('see @login')
+  expect(suggestions.choices.map((choice) => [choice.label, choice.kind])).toEqual([
+    ['project/login.ts', 'File'],
+    ['Login page', 'Thread'],
+    ['Fix login', 'Thread'],
+  ])
+  expect(suggestions.choose(suggestions.choices[1]!).value).toBe('see [Login page](ramu-thread:new) ')
+})
+
+it('lists the project’s pull requests after #, open first, and inserts the pull request as its link', async () => {
+  const pr = (number: number, state: string, title: string) => ({
+    number,
+    title,
+    state,
+    url: `https://github.com/acme/app/pull/${number}`,
+    draft: false,
+    checks: null,
+    reviewDecision: 'review-required',
+    mergeable: 'clean',
+    openThreads: 0,
+  })
+  state.invoke.mockImplementation(async (method) =>
+    method === 'forge.allPullRequests'
+      ? [
+          { projectId: 'p', pullRequests: [pr(4, 'merged', 'Old'), pr(7, 'open', 'Add login')] },
+          { projectId: 'other', pullRequests: [pr(9, 'open', 'Elsewhere')] },
+        ]
+      : [],
+  )
+  const suggestions = await load('about #')
+  expect(state.invoke).toHaveBeenCalledExactlyOnceWith('forge.allPullRequests', true, false)
+  expect(suggestions.choices.map((choice) => [choice.label, choice.kind])).toEqual([
+    ['#7 Add login', 'Pull request'],
+    ['#4 Old', 'Pull request'],
+  ])
+  expect(suggestions.pullRequests.map((entry) => entry.number)).toEqual([7, 4])
+  expect(suggestions.choose(suggestions.choices[0]!).value).toBe(
+    'about [#7 Add login](https://github.com/acme/app/pull/7) ',
+  )
+  // A number no pull request starts with leaves `#` as text, with no empty list.
+  expect((await load('about #8')).visible).toBe(false)
 })

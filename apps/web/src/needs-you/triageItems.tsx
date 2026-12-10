@@ -90,7 +90,7 @@ export function useTriageItems() {
   const many = computers.length > 1
   const hostName = (id: string) => (many ? (computers.find((computer) => computer.id === id)?.name ?? '') : '')
   const online = (id: string) => computers.find((computer) => computer.id === id)?.status === 'connected'
-  const openThread = (host: string, taskId: string) => select(host, { kind: 'task', taskId, section: 'needs-you' })
+  const openThread = (host: string, taskId: string) => select(host, { kind: 'task', taskId })
   const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
 
   const threadItem = (row: BriefRow, group: TriageItem['group']): TriageItem => {

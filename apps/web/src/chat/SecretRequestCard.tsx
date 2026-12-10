@@ -3,7 +3,6 @@ import { ExternalLink, KeyRound, X } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 import { secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
 import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
@@ -82,7 +81,7 @@ export function SecretRequestCard({
             key={url}
             type="button"
             variant="secondary"
-            className="self-start bg-fill hover:bg-fill-hover"
+            className="self-start"
             onClick={() => void openOnThisComputer('app.openExternal', url).catch((e) => setError(errorText(e)))}
           >
             <ExternalLink size={13} aria-hidden />
@@ -140,16 +139,10 @@ export function SecretRequestCard({
             </p>
           )}
           <div className="flex gap-1.5">
-            <Button type="submit" variant="default" className={PRIMARY_ACTION_CLASS} disabled={busy || !filled}>
+            <Button type="submit" variant="default" disabled={busy || !filled}>
               {several ? t('Save all') : t('Save')}
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              className="bg-fill hover:bg-fill-hover"
-              disabled={busy}
-              onClick={() => void answer(false)}
-            >
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void answer(false)}>
               {t('Decline')}
             </Button>
           </div>

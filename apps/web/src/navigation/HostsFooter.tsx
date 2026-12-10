@@ -144,7 +144,7 @@ export function HostsFooter({
       <Button
         variant="ghost"
         size="icon-sm"
-        className="hosts-settings size-8 flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground"
+        className="hosts-settings size-8 flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent hover:bg-(--row-hover)"
         aria-label={t('Settings')}
         title={settingsTitle}
         onClick={onSettings}
@@ -168,7 +168,6 @@ function UsageShortcut({ open, onClick }: { open: boolean; onClick: () => void }
         open && 'bg-(--selected) text-foreground hover:bg-(--selected)',
       )}
       aria-label={label}
-      title={label}
       aria-pressed={open}
       aria-description={nearLimit ? t('A provider is close to or at its limit') : undefined}
       onClick={onClick}
@@ -283,7 +282,7 @@ function MenuButton({
   return (
     <Button
       variant="ghost"
-      className="h-[30px] min-h-[30px] w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) [&_svg]:text-(--text-3)"
+      className="h-[30px] min-h-[30px] w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 font-normal text-foreground hover:bg-(--row-hover) [&_svg]:text-(--text-3)"
       onClick={onClick}
     >
       {icon}
@@ -300,7 +299,7 @@ function SettingsButton({ onClick }: { onClick: () => void }) {
   return (
     <Button
       variant="ghost"
-      className="h-10 min-h-10 w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover)"
+      className="h-10 min-h-10 w-full justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 font-normal text-foreground hover:bg-(--row-hover)"
       onClick={onClick}
     >
       {user ? <AccountAvatar user={user} size={22} /> : <Settings size={15} className="text-(--text-3)" />}

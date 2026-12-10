@@ -293,7 +293,6 @@ export function ImageCanvas({
           size="icon-sm"
           className={TOOL}
           aria-label={t('Rotate clockwise')}
-          title={t('Rotate clockwise')}
           onClick={() => {
             setRotation((current) => (current + 90) % 360)
             fit()

@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
+import { Textarea } from '@/components/desktop-input'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import {
@@ -14,7 +15,6 @@ import { lowMemoryDetail } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -108,7 +108,6 @@ function BriefRowView({
         ? select(hostId, {
             kind: 'task',
             taskId: content.taskId,
-            section: 'needs-you',
             ...(content.sessionId ? { sessionId: content.sessionId } : {}),
             ...(content.sessionId && content.requestId ? { requestId: content.requestId } : {}),
             ...(content.sessionId && content.sourceSeq !== undefined && !content.requestId

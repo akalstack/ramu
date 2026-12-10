@@ -3,7 +3,10 @@ import { Send, Trash2, Upload } from '@/icons'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
+import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
 import type {
+  ForgeService,
   PullRequestDraftBatch,
   PullRequestRole,
   ReviewDraftBatch,
@@ -32,18 +35,21 @@ const OUTCOMES: Record<PullRequestRole, { value: ReviewReplyOutcome; label: stri
   ],
 }
 
-const VERDICTS: { value: ReviewVerdict; label: string }[] = [
-  { value: 'comment', label: 'Comment' },
-  { value: 'approve', label: 'Approve' },
-  { value: 'request-changes', label: 'Request changes' },
-]
-
 /** What the agent drafted for a pull request, to check, edit and send in one action. */
-export function ReviewDraftsCard({ batch, onDone }: { batch: PullRequestDraftBatch; onDone: () => void }) {
+export function ReviewDraftsCard({
+  batch,
+  service,
+  onDone,
+}: {
+  batch: PullRequestDraftBatch
+  /** The pull request's service, whose verdicts the review offers in its own words. */
+  service: ForgeService
+  onDone: () => void
+}) {
   return batch.kind === 'replies' ? (
     <RepliesCard batch={batch} onDone={onDone} />
   ) : (
-    <ReviewCard batch={batch} onDone={onDone} />
+    <ReviewCard batch={batch} service={service} onDone={onDone} />
   )
 }
 
@@ -215,7 +221,15 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
   )
 }
 
-function ReviewCard({ batch, onDone }: { batch: ReviewDraftBatch; onDone: () => void }) {
+function ReviewCard({
+  batch,
+  service,
+  onDone,
+}: {
+  batch: ReviewDraftBatch
+  service: ForgeService
+  onDone: () => void
+}) {
   const { invoke } = useHost()
   // Unsaved typing only; everything else is the host's copy, which the agent may revise while the card is open.
   const [typedBody, setTypedBody] = useState<string | null>(null)
@@ -268,7 +282,10 @@ function ReviewCard({ batch, onDone }: { batch: ReviewDraftBatch; onDone: () => 
           <Dropdown
             label={t('Verdict')}
             value={verdict}
-            options={VERDICTS.map((option) => ({ value: option.value, label: t(option.label) }))}
+            options={reviewVerdicts(service, false).map((value) => ({
+              value,
+              label: t(reviewVerdictCopy(service, value).label),
+            }))}
             onChange={(value) => save({ verdict: value as ReviewVerdict })}
             className="w-44"
           />

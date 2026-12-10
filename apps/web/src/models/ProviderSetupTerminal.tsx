@@ -147,7 +147,7 @@ export function ProviderSetupTerminal() {
               <Button
                 variant="ghost"
                 size="icon-xs"
-                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                 aria-label={t('Close setup terminal')}
                 onClick={close}
               >

@@ -321,7 +321,6 @@ export function AsidePanel({
               size="icon-xs"
               className={`${ICON_BUTTON_CLASS} absolute top-1 right-1`}
               aria-label={translate('Remove quote')}
-              title={translate('Remove quote')}
               onClick={() => setPassage('')}
             >
               <X size={12} />

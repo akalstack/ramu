@@ -35,7 +35,7 @@ export function GoalQuickCheck({ goal, onToggle }: { goal: ChatGoal; onToggle?: 
       </span>
       <code className={`${code} min-w-0 truncate`}>{command}</code>
       {onToggle && (
-        <Button variant="ghost" size="xs" className="h-6 min-h-6 px-1.5 text-caption" onClick={() => onToggle(off)}>
+        <Button variant="ghost" size="xs" className="px-1.5" onClick={() => onToggle(off)}>
           {off ? t('Turn on') : t('Turn off')}
         </Button>
       )}

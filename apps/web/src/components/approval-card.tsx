@@ -2,7 +2,6 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { CornerDownLeft } from '@/icons'
 import { Button } from './desktop-button'
-import { PRIMARY_ACTION_CLASS } from './button-classes'
 import { StatusGlyph } from './status-glyph'
 import { t, useLanguage } from '../i18n'
 
@@ -145,13 +144,7 @@ export function ApprovalCard({
       {why && <p className="m-0 text-control text-muted-foreground [overflow-wrap:anywhere]">{why}</p>}
       {children && <div className="min-w-0">{children}</div>}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <Button
-          variant="default"
-          className={cn(PRIMARY_ACTION_CLASS, 'gap-1.5')}
-          disabled={busy || allowDisabled}
-          title={allowTitle}
-          onClick={onAllow}
-        >
+        <Button variant="default" disabled={busy || allowDisabled} title={allowTitle} onClick={onAllow}>
           {allowLabel ?? t('Allow once')}
           <Key primary>{keyLabel(keys.allow)}</Key>
         </Button>

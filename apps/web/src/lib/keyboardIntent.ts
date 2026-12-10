@@ -8,7 +8,7 @@ export function isKeyboardAction(event: Pick<KeyboardEvent, 'key'>): boolean {
 /**
  * Marks the document from a key press until the next pointer press, so what a key opens or closes (the palette, a
  * menu, a dialog) appears and goes at once: a shortcut used a hundred times a day must not wait on a fade
- * (motion.css, DIRECTION.md "Nothing triggered from the keyboard animates").
+ * (motion.css, docs/contributing/ui.md).
  */
 export function installKeyboardIntent(
   root: Pick<Element, 'setAttribute' | 'removeAttribute'> = document.documentElement,

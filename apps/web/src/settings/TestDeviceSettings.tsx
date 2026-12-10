@@ -436,9 +436,7 @@ function TestDeviceSettings({
       )}
       {status?.installed && (
         <Collapsible className="mt-3">
-          <CollapsibleTrigger
-            render={<Button variant="ghost" size="sm" className="group/options text-caption text-muted-foreground" />}
-          >
+          <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options" />}>
             {t('Advanced')}
             <ChevronDown size={14} className="transition-transform group-data-[panel-open]/options:rotate-180" />
           </CollapsibleTrigger>

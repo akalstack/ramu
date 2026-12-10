@@ -238,7 +238,6 @@ function Body({
               variant="ghost"
               size="icon-xs"
               aria-label={t('Keep on top of other apps')}
-              title={t('Keep on top of other apps')}
               onClick={() => {
                 setLiveWindow(true)
                 void ramu.invoke('live.window', true, pin?.hideFromSharing ?? true).catch((error) => {

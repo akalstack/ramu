@@ -15,8 +15,8 @@ vi.mock('../src/workspace/HostProvider', () => ({
   useHostConnection: () => ({ offline: host.offline }),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: vi.fn(), useWorkspace: vi.fn() }))
-vi.mock('../src/composer/ComposerTraySection', () => ({
-  TRAY_LIST_CLASS: '',
+vi.mock('../src/composer/ComposerTraySection', async (original) => ({
+  ...(await original<typeof import('../src/composer/ComposerTraySection')>()),
   ComposerTraySection: ({ title, count, children }: { title: string; count: number; children: unknown }) =>
     createElement('section', { title: `${title} ${count}` }, children as never),
 }))
@@ -81,6 +81,9 @@ it('lists both kinds together, by when they started and by what matters to a per
   expect(html).toContain('Keeps running')
   expect(html).toContain('aria-label="Stop Run the tests"')
   expect(html).toContain('aria-label="Stop pnpm dev"')
+  // Each is one row: its name in the UI font, never a code block, with Stop in the row's own trailing slot.
+  expect(html).not.toContain('<code')
+  expect(html.match(/<li class="composer-tray-row/g)).toHaveLength(2)
   expect(draw(true)).not.toContain('aria-label="Stop')
   host.offline = true
   expect(draw(false)).not.toContain('aria-label="Stop Run the tests"')

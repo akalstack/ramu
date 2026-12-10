@@ -45,7 +45,7 @@ export function ClampedText({ text, lines = 6, className }: { text: string; line
         <Button
           variant="ghost"
           size="xs"
-          className="-ml-2 gap-1 text-caption font-normal text-muted-foreground"
+          className="-ml-2 gap-1 font-normal"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >

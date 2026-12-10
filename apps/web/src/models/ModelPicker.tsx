@@ -395,7 +395,7 @@ export function ModelPicker({
                   variant="secondary"
                   type="button"
                   key={set.id}
-                  className="bg-fill hover:bg-fill-hover mp-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.selected]:bg-accent flex items-center gap-2 w-full min-h-[44px] p-[6px_8px] [border:0] rounded-(--radius-s) bg-transparent text-left justify-start cursor-default text-foreground"
+                  className="mp-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.selected]:bg-accent flex items-center gap-2 w-full min-h-[44px] p-[6px_8px] [border:0] bg-transparent text-left justify-start cursor-default text-foreground"
                   onClick={() => {
                     onSet(set.id)
                     onDone()
@@ -574,7 +574,7 @@ export function ModelPicker({
                 <Button
                   variant="secondary"
                   type="button"
-                  className="bg-fill hover:bg-fill-hover mp-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.selected]:bg-accent flex items-center gap-2 w-full min-h-[44px] p-[6px_8px] [border:0] rounded-(--radius-s) bg-transparent text-left justify-start cursor-default text-foreground"
+                  className="mp-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.selected]:bg-accent flex items-center gap-2 w-full min-h-[44px] p-[6px_8px] [border:0] bg-transparent text-left justify-start cursor-default text-foreground"
                   onClick={() => {
                     void reload().catch((reason) => setError(errorText(reason)))
                   }}
@@ -606,7 +606,7 @@ export function ModelPicker({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-muted-foreground"
+            className="gap-1.5"
             onClick={() => {
               onDone()
               window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
@@ -616,13 +616,7 @@ export function ModelPicker({
             {t('Choose models')}
           </Button>
           {!q && tab !== 'sets' && all.some((model) => model.isLegacy && (tab === 'all' || model.provider === tab)) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              aria-pressed={showLegacy}
-              onClick={() => setShowLegacy(!showLegacy)}
-            >
+            <Button variant="ghost" size="sm" aria-pressed={showLegacy} onClick={() => setShowLegacy(!showLegacy)}>
               {showLegacy ? t('Hide legacy models') : t('Show legacy models')}
             </Button>
           )}

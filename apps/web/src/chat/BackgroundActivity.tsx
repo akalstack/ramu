@@ -175,7 +175,7 @@ export function BackgroundActivityIndicator({
                 lost its place and jumped to the window's corner when the running task ended while it was open. */}
             <Button
               variant="ghost"
-              className="min-w-0 max-w-[240px] shrink h-[22px] min-h-[22px] rounded-(--radius-s) px-1.5 py-0 gap-1.5 text-caption! leading-[18px] text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
+              className="min-w-0 max-w-[240px] shrink h-[22px] min-h-[22px] px-1.5 gap-1.5 text-caption! leading-[18px] hover:bg-hover aria-expanded:bg-hover [&_svg]:size-3.5"
               aria-label={t('Background activity')}
               aria-description={summary}
               aria-haspopup="dialog"
@@ -197,7 +197,7 @@ export function BackgroundActivityIndicator({
           render={
             <Button
               variant="ghost"
-              className="status-activity min-w-7 flex-none h-[22px] min-h-[22px] border-0 rounded-(--radius-s) bg-transparent px-1.5 py-0 gap-1 text-caption! leading-[18px] text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
+              className="status-activity min-w-7 flex-none h-[22px] min-h-[22px] border-0 bg-transparent px-1.5 gap-1 text-caption! leading-[18px] hover:bg-hover aria-expanded:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
             />
           }
           aria-label={t('Notifications')}
@@ -222,7 +222,7 @@ export function BackgroundActivityIndicator({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none text-muted-foreground hover:text-foreground"
+            className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none"
             aria-label={t('Close notifications and activity')}
             onClick={() => setOpen(false)}
           >
@@ -261,7 +261,6 @@ export function BackgroundActivityIndicator({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="min-h-6 px-2 py-0 text-caption"
                         disabled={stopping.has(item.id)}
                         aria-label={t('Stop {0}', { 0: t(item.label) })}
                         onClick={() => void stop(item.id)}
@@ -284,7 +283,6 @@ export function BackgroundActivityIndicator({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="min-h-6 px-2 py-0 text-caption"
                   onClick={() => {
                     notices.clear()
                     void host.invoke('notices.clear').catch(() => {})
@@ -317,22 +315,12 @@ export function BackgroundActivityIndicator({
                       {(notice.onAction || notice.onSecondary) && (
                         <div className="mt-1.5 -ml-2 flex flex-wrap items-center gap-1">
                           {notice.onAction && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="min-h-6 px-2 py-0 text-caption"
-                              onClick={notice.onAction}
-                            >
+                            <Button variant="ghost" size="sm" onClick={notice.onAction}>
                               {notice.actionLabel}
                             </Button>
                           )}
                           {notice.onSecondary && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="min-h-6 px-2 py-0 text-caption text-muted-foreground"
-                              onClick={notice.onSecondary}
-                            >
+                            <Button variant="ghost" size="sm" onClick={notice.onSecondary}>
                               {notice.secondaryLabel}
                             </Button>
                           )}
@@ -342,7 +330,7 @@ export function BackgroundActivityIndicator({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none text-muted-foreground hover:text-foreground"
+                      className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none"
                       aria-label={t('Dismiss notification')}
                       onClick={() => (notice.onDismiss ?? (() => notices.remove(notice.id)))()}
                     >

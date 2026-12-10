@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../i18n'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/desktop-input'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog, Dropdown } from '../Menu'
 import { useHost } from './HostProvider'

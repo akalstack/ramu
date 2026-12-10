@@ -60,7 +60,7 @@ export function GoalChip({
       variant="ghost"
       className={cn(
         CHIP_CLASS,
-        'goal-chip max-w-[220px] flex-none gap-1.5 aria-pressed:bg-hover aria-pressed:text-foreground',
+        'goal-chip header-fit max-w-[220px] flex-none gap-1.5 aria-pressed:bg-hover aria-pressed:text-foreground',
       )}
       aria-pressed={open}
       aria-label={t('Goal: {0}', { 0: goal.objective })}
@@ -68,7 +68,7 @@ export function GoalChip({
       onClick={onOpen}
     >
       <Target size={13} className={cn('flex-none', GOAL_ROW_TONE[row.tone])} aria-hidden="true" />
-      <span className="text-foreground">{t('Goal')}</span>
+      <span className="header-label text-foreground">{t('Goal')}</span>
       {short && (
         <span
           className={cn('truncate', row.tone === 'need' || row.tone === 'ok' ? GOAL_ROW_TONE[row.tone] : undefined)}

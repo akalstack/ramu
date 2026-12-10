@@ -34,8 +34,12 @@
 .composer-tray.start-chips {
   flex-direction: column;
 }
-/* The box's notes sit above its chips in the same tray, divided from them by its line. */
-.start-notices:not(:empty) {
+/* The box's notes sit above its chips in the same tray, divided from them by its line. Closed worktree details stay
+   mounted but hidden, so only a shown note counts. */
+.start-notices:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.start-notices:has(> :not([hidden])) {
   padding: 4px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -136,8 +140,8 @@
     inset 0 1px 0 var(--line),
     0 -8px 24px -12px rgb(0 0 0 / 0.18);
   transition:
-    opacity 160ms var(--ease),
-    translate 200ms var(--ease);
+    opacity var(--enter-duration) var(--ease),
+    translate var(--enter-duration) var(--ease);
 }
 .composer-tray-card[hidden] {
   display: none;
@@ -145,6 +149,11 @@
 .composer-tray-card:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
   translate: 0 6px;
+}
+/* It leaves quicker than it came, and the conversation under it takes clicks again at once. */
+.composer-tray-card[data-ending-style] {
+  transition-duration: var(--exit-duration);
+  pointer-events: none;
 }
 .composer-tray-card > .composer-tray-header {
   flex: none;
@@ -158,9 +167,8 @@
 .composer-tray-card > .composer-tray-details {
   /* The card adds 2px under its content, so the rows sit the same distance from the header's line and the card's. */
   padding-block: 6px 4px;
-  /* A list's rows reach 6px past its sides so their hover fill frames the text; this 6px holds them inside the card,
-     where they had made the details scroll sideways and cut off each row's end. */
-  padding-inline: 6px;
+  /* None of its own: the rows' 8px inset lines their glyphs up under the header's icon. */
+  padding-inline: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -359,7 +367,8 @@
   padding: 0;
   color: var(--text);
   font-size: var(--font-chat);
-  font-weight: 600;
+  /* Questions often run to several sentences; semibold turns those into a wall, medium still sets them apart. */
+  font-weight: 500;
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-line;

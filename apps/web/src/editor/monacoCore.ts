@@ -57,6 +57,7 @@ const SLIM = {
   hideCursorInOverviewRuler: true,
 } as const
 monaco.editor.onDidCreateEditor((editor) => editor.updateOptions(SLIM))
+// A diff turns its overview strip of changes back on only where it fills a pane and scrolls, never in a snippet.
 monaco.editor.onDidCreateDiffEditor((diff) => diff.updateOptions({ ...SLIM, renderOverviewRuler: false }))
 
 export { monaco }

@@ -44,11 +44,13 @@ it('invalidates loads when access/readiness changes without allowing stale viewe
   const original = scope('a')
   const route = useScopedInvoke(original)
   const viewer = { ...original, targets: [{ id: 'a', viewOnly: true }] } as SettingsScope
-  expect(useScopedInvoke(viewer)).not.toBe(route)
+  const viewerRoute = useScopedInvoke(viewer)
+  expect(viewerRoute).not.toBe(route)
   await expect(route('background.restart')).rejects.toThrow('view-only')
   const stale = { ...viewer, stale: true }
   const staleRoute = useScopedInvoke(stale)
-  expect(staleRoute).not.toBe(route)
+  // A refresh behind the page keeps the route: the screens' loads stay and their calls wait for it.
+  expect(staleRoute).toBe(viewerRoute)
   // A read made while the settings reload waits for them instead of failing, then goes to the same host.
   const read = staleRoute('settings.app.snapshot')
   await new Promise((resume) => setTimeout(resume, 20))
@@ -56,6 +58,15 @@ it('invalidates loads when access/readiness changes without allowing stale viewe
   useScopedInvoke({ ...viewer, stale: false } as SettingsScope)
   await read
   expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'a', 'settings.app.snapshot', [])
+})
+it('keeps the route when a setting is saved or the page re-renders, and changes it on a host switch', () => {
+  const a = scope('a')
+  const route = useScopedInvoke(a)
+  // Each render filters a new `targets` array, and a save hands back a new snapshot for the same host and role.
+  const saved = { ...a, targets: [{ id: 'a', viewOnly: false, snapshot: {} }], loadKey: 'a:0' } as SettingsScope
+  expect(useScopedInvoke(saved)).toBe(route)
+  expect(useScopedInvoke({ ...saved, targets: [...saved.targets] })).toBe(route)
+  expect(useScopedInvoke(scope('b'))).not.toBe(route)
 })
 it('sends reads and actions to the host Settings edits, never to a linked host it only compares with', async () => {
   const linked = {

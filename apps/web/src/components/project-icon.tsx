@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PROJECT_TILE_COLORS, projectMonogram, projectTileColor, type ProjectIconInfo } from '@ramu/shared/projectIcon'
 import { cn } from 'cn'
@@ -7,6 +7,15 @@ import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { useHost } from '../workspace/HostProvider'
 import { onHostEvent } from '../workspace/workspace'
+import {
+  decodeProjectIcon,
+  isPainted,
+  markPainted,
+  projectIconSrc,
+  projectIconsVersion,
+  rememberProjectIcon,
+  subscribeProjectIcons,
+} from './projectIconCache'
 
 /** Every project's icon kind on a host, read again when the host says its projects changed. */
 export function useProjectIcons(): Record<string, ProjectIconInfo> | undefined {
@@ -14,9 +23,9 @@ export function useProjectIcons(): Record<string, ProjectIconInfo> | undefined {
   const query = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'projects.icons'),
     queryFn: () => queryInvokerFor(host.id)('projects.icons'),
-    // A favicon added or changed in the folder shows within a minute, or when the window comes back.
+    // Read again on every workspace change below; a favicon edited while nothing else changes shows when the window
+    // comes back. The host checks its folders cheaply, so this needs no timer of its own.
     staleTime: 60_000,
-    refetchInterval: 60_000,
     retry: false,
   })
   // Every tile listens, so the shared read is marked stale rather than started once per tile.
@@ -48,7 +57,8 @@ export function ProjectIcon({
   className?: string
 }) {
   const host = useHost()
-  const info = useProjectIcons()?.[project.id]
+  const icons = useProjectIcons()
+  const info = icons?.[project.id]
   const key = info && (info.source === 'custom' || info.source === 'detected') ? info.key : ''
   const image = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'projects.icon', project.id, key),
@@ -59,7 +69,16 @@ export function ProjectIcon({
     gcTime: 30 * 60_000,
     retry: false,
   })
-  const src = key && image.data?.key === key ? image.data.src : null
+  useSyncExternalStore(subscribeProjectIcons, projectIconsVersion, projectIconsVersion)
+  const fresh = key && image.data?.key === key ? image.data.src : null
+  useEffect(() => {
+    if (fresh) decodeProjectIcon(fresh)
+  }, [fresh])
+  const src = projectIconSrc({ host: host.id, project: project.id, known: !!icons, hasImage: !!key, fresh })
+  // Only what has been drawn is remembered, so a tile mounting later starts from an image it can show at once.
+  useEffect(() => {
+    if (icons && (!key || (src && isPainted(src)))) rememberProjectIcon(host.id, project.id, key ? src : null)
+  })
   return <ProjectTile name={project.name} src={src} size={size} className={className} />
 }
 
@@ -79,6 +98,8 @@ export function ProjectTile({
   const [loaded, setLoaded] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const showImage = !!src && failed !== src
+  // An image this window has decoded before draws on the first paint, with no monogram or fade in between.
+  const ready = showImage && (loaded === src || isPainted(src))
   const letters = projectMonogram(name)
   return (
     <span
@@ -93,13 +114,13 @@ export function ProjectTile({
         height: size,
         // A rounded square, its corner growing with the tile as app icons' do.
         borderRadius: Math.max(3, Math.round(size * 0.24)),
-        background: showImage && loaded === src ? 'var(--hover)' : colors.background,
+        background: ready ? 'var(--hover)' : colors.background,
         color: colors.foreground,
         fontSize: Math.max(7, Math.round(size * (letters.length > 1 ? 0.4 : 0.5))),
         letterSpacing: letters.length > 1 ? '-0.02em' : undefined,
       }}
     >
-      {(!showImage || loaded !== src) && letters}
+      {!ready && letters}
       {showImage && (
         <img
           src={src}
@@ -108,9 +129,12 @@ export function ProjectTile({
           decoding="async"
           className={cn(
             'absolute inset-0 size-full object-contain transition-opacity duration-150',
-            loaded === src ? 'opacity-100' : 'opacity-0',
+            ready ? 'opacity-100' : 'opacity-0',
           )}
-          onLoad={() => setLoaded(src)}
+          onLoad={() => {
+            markPainted(src)
+            setLoaded(src)
+          }}
           onError={() => setFailed(src)}
         />
       )}

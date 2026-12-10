@@ -1,8 +1,8 @@
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { Input } from '@/components/desktop-input'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
 import { Notice } from '@/components/notice'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Clock, FolderOpen, Info, RefreshCw } from '@/icons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -35,7 +35,6 @@ import { invoke as openOnThisComputer } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { SettingsField, SettingTitleHosts } from './SettingsScope'
 import type { useAccountUsage } from './Usage'
-import { SECONDARY_BUTTON_CLASS } from './constants'
 import { CopyButton } from './CopyAddressButton'
 import { ProviderAddAccount, type ProviderPrefs } from './ProviderAccountControls'
 import { ProviderLoginRow } from './ProviderLoginRow'
@@ -43,7 +42,7 @@ import { ProviderCompatibility } from './ProviderCompatibility'
 import { compatibilityPlan } from './compatibilityPlan'
 import { automaticallyInstallable } from '@ramu/shared/providers/compatibility'
 
-const BROWSE_BUTTON_CLASS = `${SECONDARY_BUTTON_CLASS} icon p-0 size-(--action-size) flex-none justify-center`
+const BROWSE_BUTTON_CLASS = 'flex-none justify-center'
 
 export function ProviderCard({
   provider,
@@ -315,7 +314,6 @@ export function ProviderCard({
                 <Button
                   variant="secondary"
                   size="sm"
-                  className={SECONDARY_BUTTON_CLASS}
                   disabled={updating !== null || status?.updating}
                   onClick={onUpdate}
                 >
@@ -364,7 +362,7 @@ export function ProviderCard({
           <Button
             variant={confirmNow ? 'destructive' : 'secondary'}
             size="sm"
-            className={confirmNow ? 'flex-none' : `flex-none ${SECONDARY_BUTTON_CLASS}`}
+            className="flex-none"
             disabled={updating !== null || status.updating}
             onBlur={() => setConfirmNow(false)}
             onClick={() => {
@@ -456,7 +454,7 @@ export function ProviderCard({
               </SettingsField>
               <Button
                 variant="secondary"
-                size="icon-sm"
+                size="icon"
                 className={BROWSE_BUTTON_CLASS}
                 aria-label={t(provider === 'antigravity' ? 'Browse {0} runtime' : 'Browse {0} binary', {
                   '0': providerName(provider),

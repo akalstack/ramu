@@ -39,7 +39,7 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design; the values it reads beyond these are current as of that run
   }, [])
-  // Keep running and Start at login wait for Save changes like the rest of Settings; outside Settings they apply at once.
+  // Keep running and Start at login save with the rest of Settings, with its Undo; outside Settings they apply at once.
   const [keepRunning, stageKeepRunning] = useStagedValue(
     'background.keepRunning',
     status?.keepRunning ?? false,
@@ -103,7 +103,6 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
           <Button
             variant="secondary"
             size="sm"
-            className="bg-fill hover:bg-fill-hover"
             disabled={busy}
             onClick={() => void act(() => invoke('background.start'))}
           >
@@ -135,7 +134,6 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
         {restarting || (connected && own) ? (
           <Button
             variant="secondary"
-            className="bg-fill hover:bg-fill-hover"
             disabled={busy || restarting}
             onClick={() => void act(() => invoke('background.restartService', 'keep'))}
           >
@@ -143,22 +141,12 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
           </Button>
         ) : connected && status?.restartable ? (
           // Another host whose service manager starts it again, so restarting it from here never leaves it off.
-          <Button
-            variant="secondary"
-            className="bg-fill hover:bg-fill-hover"
-            disabled={busy || restartingThere}
-            onClick={() => void restartThere()}
-          >
+          <Button variant="secondary" disabled={busy || restartingThere} onClick={() => void restartThere()}>
             {restartingThere ? t('Restarting…') : t('Restart service')}
           </Button>
         ) : (
           !connected && (
-            <Button
-              variant="secondary"
-              className="bg-fill hover:bg-fill-hover"
-              disabled={busy}
-              onClick={() => void act(() => invoke('background.start'))}
-            >
+            <Button variant="secondary" disabled={busy} onClick={() => void act(() => invoke('background.start'))}>
               {t('Start')}
             </Button>
           )

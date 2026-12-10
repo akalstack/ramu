@@ -4,9 +4,8 @@ import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, ListTree, Sparkles, SquareTerminal } from '@/icons'
 import { Badge } from '@/components/ui/badge'
-import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
+import { Input, Textarea } from '@/components/desktop-input'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
@@ -88,7 +87,7 @@ export function ProjectSettings({
       <SettingsRow>
         <SettingsLabel
           title={t('Project rules')}
-          help={t('Rules that apply to one project, and environment variables, are in Rules and environment.')}
+          help={t('Rules that apply to one project, and environment variables, are in Permissions.')}
         />
         <Button variant="secondary" size="sm" onClick={() => onOpen('agent-setup', 'Rules')}>
           {t('Open rules')}

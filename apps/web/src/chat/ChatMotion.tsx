@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
+import { workingHeadline, type TurnCall } from '@ramu/shared/chat/turnHeadline'
 import { t as translate } from '../i18n'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { reducedMotion } from '../workspace/panelMotion'
@@ -93,42 +94,42 @@ export function ChatStatus({
   compacting,
   enter = true,
   since,
+  calls = [],
   goal = false,
 }: {
   label: string
   compacting?: boolean
   enter?: boolean
-  /** When the running turn began: the line reads "Working for 12s" and counts on, as T3 Code's does. */
+  /** When the running turn began: the line says what the turn is doing and counts on ("Running tests · 12s"). */
   since?: number | null
+  /** The turn's calls so far, which name what it is doing. */
+  calls?: readonly TurnCall[]
   /** A goal is active: the time is the goal's, which runs on across its turns. */
   goal?: boolean
 }) {
   return (
     <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
       <ChatFade identity={label} animate={enter}>
-        <WorkingText>{since ? <WorkingFor since={since} goal={goal} /> : label}</WorkingText>
+        <WorkingText>{since ? <WorkingClock since={since} calls={calls} goal={goal} /> : label}</WorkingText>
       </ChatFade>
     </div>
   )
 }
 
-/** "Working for 12s", counting on once a second. */
-function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
+/** What the turn is doing and for how long, counting on once a second. */
+function WorkingClock({ since, calls, goal }: { since: number; calls: readonly TurnCall[]; goal: boolean }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [since])
-  return translate(goal ? 'Working on the goal for {0}' : 'Working for {0}', { 0: elapsedText(now - since) })
+  return workingHeadline(calls, translate, { elapsed: elapsedText(now - since), goal })
 }
 
 /**
- * The rows on screen are this client's copy while the host catches the thread up. Quieter than the agent's own status:
- * nothing is wrong and nothing needs the person, so it neither shimmers nor takes the accent.
- */
-/**
- * A pill floating at the top of the transcript while it is read again. It takes no room in the transcript, so nothing
- * moves when it comes and goes, and it stays clear of the jump-to-latest button at the bottom.
+ * A pill floating at the top of the transcript while the host catches this client's copy up. It takes no room in the
+ * transcript, so nothing moves when it comes and goes, and it stays clear of the jump-to-latest button at the bottom.
+ * Quieter than the agent's own status: nothing is wrong and nothing needs the person, so it takes no accent.
  */
 export function ChatSyncStatus({ label }: { label: string }) {
   return (

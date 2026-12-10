@@ -1,4 +1,5 @@
 import { pendingThreads, withRecalled, type PendingThread } from './composer/pendingThreads'
+import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from './components/project-icon'
 import { QueuedThreads } from './composer/WaitingThreads'
 import { startingThreads, type StartingThread } from './workspace/startingThreads'
@@ -7,6 +8,7 @@ import { StartingTranscript } from './views/agent/components/StartingThread'
 import { COMPOSER_DOCK_CLASS } from './views/agent/styles'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import { prefillPrompt } from '@ramu/shared/promptLink'
 import { reducedMotion } from './workspace/panelMotion'
 import { ipcQueryKeyOn } from './dataQueries'
 import { BranchNameEditor } from './workspace/BranchNameEditor'
@@ -73,7 +75,9 @@ import {
   draftStore,
   loadDraft,
   loadJsonDraft,
+  loadSentPrompts,
   saveDraft,
+  saveSentPrompt,
   saveJsonDraft,
   useDraftPersistence,
 } from './composer/drafts'
@@ -117,21 +121,44 @@ const handover: {
 /** A handover not picked up this soon was for a switch that did not happen (the host was unreachable). */
 const CARRY_MS = 20_000
 
-/** A thread asked for from an issue in Work → Issues, waiting for this screen to open on its project. */
-let issueRequest: { id: string; prompt: string; host: string; projectId: string; at: number } | null = null
-const ISSUE_EVENT = 'ramu:new-thread-issue'
+/**
+ * A thread asked for from elsewhere, waiting for this screen to open on its project: an issue in Work → Issues, or a
+ * `ramu://new` link. A link that names no project waits for whichever project New thread opens on.
+ */
+let threadRequest: {
+  issueId: string | null
+  prompt: string
+  host: string
+  projectId: string | null
+  at: number
+} | null = null
+const REQUEST_EVENT = 'ramu:new-thread-request'
+
+function askForThread(request: { issueId: string | null; prompt: string; host: string; projectId: string | null }) {
+  threadRequest = { ...request, at: Date.now() }
+  window.dispatchEvent(new Event(REQUEST_EVENT))
+}
 
 /** Opens on a new thread whose box holds the issue's brief; the thread is linked to the issue once it starts. */
 export function newThreadFromIssue(request: { id: string; prompt: string; host: string; projectId: string }) {
-  issueRequest = { ...request, at: Date.now() }
-  window.dispatchEvent(new Event(ISSUE_EVENT))
+  askForThread({ issueId: request.id, prompt: request.prompt, host: request.host, projectId: request.projectId })
 }
 
-function takeIssueRequest(host: string, projectId: string) {
-  const asked = issueRequest
-  if (!asked || asked.host !== host || asked.projectId !== projectId || Date.now() - asked.at > CARRY_MS) return null
-  issueRequest = null
-  return { ...splitHiddenContext(asked.prompt), id: asked.id }
+/** Opens on a new thread with a link's prompt in the box, above anything being written there. It never sends itself. */
+export function newThreadFromLink(request: { prompt: string; host: string; projectId: string | null }) {
+  askForThread({ ...request, issueId: null })
+}
+
+function takeThreadRequest(host: string, projectId: string, composing: string | null) {
+  const asked = threadRequest
+  if (!asked || asked.host !== host || (asked.projectId ?? composing) !== projectId || Date.now() - asked.at > CARRY_MS)
+    return null
+  threadRequest = null
+  // An issue's brief carries context for the agent alone. Everything a link holds shows in the box, so nobody can send
+  // text the person did not see.
+  return asked.issueId
+    ? { ...splitHiddenContext(asked.prompt), id: asked.issueId }
+    : { typed: asked.prompt, hidden: '', id: null }
 }
 
 /** A task's title is the first line of what you asked for. */
@@ -276,9 +303,8 @@ function NewWorktreeSummary({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ml-auto text-muted-foreground"
+            className="ml-auto"
             aria-label={t('Close worktree details')}
-            title={t('Close worktree details')}
             onClick={onClose}
           >
             <X size={12} />
@@ -432,10 +458,16 @@ export function NewThread({
   )
   const [prompt, setPrompt] = useState(() => loadDraft(draftKey.newChat(projectId), draftStore(host.id)))
   const consumeDraft = useDraftPersistence(draftKey.newChat(projectId), prompt, host.id)
+  // Switching hosts mounts this screen again, so the list read here is always this host's.
+  const [sentPrompts, setSentPrompts] = useState(() => loadSentPrompts(draftStore(host.id)))
   // A sent message takes its files with it; the saved ones would otherwise come back with the next new thread.
   const consumeMessage = () => {
     saveJsonDraft(filesKey, host.id, [], () => true)
     setAttachments([])
+    // This screen stays mounted after a start, so the sent text leaves the box too. What was typed since stays.
+    const sent = prompt
+    setSentPrompts(saveSentPrompt(draftStore(host.id), sent))
+    setPrompt((current) => (current === sent ? '' : current))
     return consumeDraft()
   }
   const [busy, setBusy] = useState(false)
@@ -513,26 +545,28 @@ export function NewThread({
     handover.failure = null
     setError(failure && Date.now() - failure.at < CARRY_MS ? failure.text : null)
     setIssue(null)
-    const asked = takeIssueRequest(host.id, projectId)
+    const asked = takeThreadRequest(host.id, projectId, ws.composing)
     setTrackedIssue(asked?.id ?? null)
-    if (asked) {
+    // An issue's brief replaces the box; a link's prompt goes above what is being written, so that draft is kept.
+    if (asked?.id) {
       setPrompt(asked.typed)
       setIssueText(asked.hidden)
-    }
+    } else if (asked) setPrompt((current) => prefillPrompt(current, asked.typed))
   }, [host.id, projectId, ws.composing, ws.composingWorkspace, setAttachments])
-  // Asked for while this screen is already open on the issue's project.
+  // Asked for while this screen is already open on the request's project.
   useEffect(() => {
     const take = () => {
-      const asked = takeIssueRequest(host.id, projectId)
+      const asked = takeThreadRequest(host.id, projectId, ws.composing)
       if (!asked) return
+      if (!asked.id) return setPrompt((current) => prefillPrompt(current, asked.typed))
       setIssue(null)
       setTrackedIssue(asked.id)
       setPrompt(asked.typed)
       setIssueText(asked.hidden)
     }
-    window.addEventListener(ISSUE_EVENT, take)
-    return () => window.removeEventListener(ISSUE_EVENT, take)
-  }, [host.id, projectId])
+    window.addEventListener(REQUEST_EVENT, take)
+    return () => window.removeEventListener(REQUEST_EVENT, take)
+  }, [host.id, projectId, ws.composing])
   /** Called as the person picks another project or host for the message they are writing. */
   const carryMessage = () => {
     handover.message = prompt.trim()
@@ -545,9 +579,12 @@ export function NewThread({
     saveRouteChoice(draftStore(host.id), prompt, next)
   }
 
+  const routePlace = useRef({ projectId, hostId: host.id })
   // A pending routing answer belongs to the exact prompt, destination and host it was asked for.
   useEffect(() => {
-    routeRevision.current++
+    const stale = routeStale(routePlace.current, { projectId, hostId: host.id }, sending.current)
+    routePlace.current = { projectId, hostId: host.id }
+    if (stale) routeRevision.current++
     // A saved candidate list returns only for this exact prompt, and only while Auto is the destination.
     if (auto && !ws.projects.length) return
     const saved = auto
@@ -1017,9 +1054,10 @@ export function NewThread({
 
   const projectOptions = [
     { value: AUTO_PROJECT, label: t('Choose for me') },
-    { value: NO_PROJECT, label: t('No project') },
     ...ws.projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} size={16} /> })),
     { value: NEW_PROJECT, label: t('New project…') },
+    // Work outside every project is the rare case, so it comes last.
+    { value: NO_PROJECT, label: t('No project') },
   ]
   const choiceLabels = routingLabels([
     ...ws.projects.map((p) => ({ id: p.id, name: p.name, host: currentHostName })),
@@ -1113,20 +1151,13 @@ export function NewThread({
             </h1>
             {ws.projects.length === 0 && (
               <div className="flex flex-col items-center gap-1.5">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="bg-fill hover:bg-fill-hover"
-                  disabled={addProject.busy}
-                  onClick={() => void addProject.add()}
-                >
+                <Button variant="secondary" size="sm" disabled={addProject.busy} onClick={() => void addProject.add()}>
                   <FolderClosed size={14} />
                   {t('Open a folder')}
                 </Button>
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="bg-fill hover:bg-fill-hover"
                   aria-pressed={startingNew}
                   onClick={() => setStartingNew((on) => !on)}
                 >
@@ -1168,7 +1199,7 @@ export function NewThread({
               project choices, as rows of the tray above its chips, so nothing floats loose over the box. */}
           {!pending && (
             <ComposerTray className="start-chips">
-              <div className="start-notices flex min-w-0 flex-col empty:hidden">
+              <div className="start-notices flex min-w-0 flex-col">
                 {!pending && !general && workspaceDraft.problem && (
                   <StartNotice
                     tone="warn"
@@ -1467,9 +1498,8 @@ export function NewThread({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center tray-settings"
+                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center tray-settings"
                   aria-label={t('Thread settings')}
-                  title={t('Thread settings')}
                   onClick={() => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'git' } }))}
                 >
                   <Settings size={14} />
@@ -1489,6 +1519,7 @@ export function NewThread({
             onChange={(v) => {
               setPrompt(v)
             }}
+            history={sentPrompts}
             onSubmit={send}
             disabled={busy || needsRepository}
             placeholder={

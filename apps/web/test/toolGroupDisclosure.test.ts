@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { ToolResult } from '../src/views/agent/types'
 import type { ToolEntry } from '../src/views/agent/lib/toolThinking'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
 import { OpenRows } from '../src/views/agent/lib/openRows'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 
@@ -62,7 +63,7 @@ it('keeps image results inside their collapsed tool group', () => {
   expect(html).not.toContain('tool-images')
 })
 
-it('labels a viewed image with its filename and view icon while leaving its preview closed', () => {
+it('labels a viewed image with its filename and image icon while leaving its preview closed', () => {
   const image = {
     ...tool,
     name: 'view_image',
@@ -73,7 +74,7 @@ it('labels a viewed image with its filename and view icon while leaving its prev
     createElement(ToolGroup, { tools: [image], results: new Map(), cwd: '', active: false }),
   )
   expect(html).toContain('my-image.png')
-  expect(html).toContain('lucide-eye')
+  expect(html).toContain('lucide-image')
   expect(html).not.toContain('Read image output')
   expect(html).not.toContain('tool-images')
 })
@@ -93,7 +94,8 @@ it('headlines the latest live step and keeps a failure marker visible while deta
     }),
   )
   expect(html).toContain('Run focused checks')
-  expect(html).toContain('Failed')
+  expect(html).toContain('data-status="failed"')
+  expect(html).toContain('aria-label="Failed"')
   expect(html).not.toContain('Read earlier file')
   expect(html).toContain('aria-expanded="false"')
 })
@@ -115,7 +117,7 @@ it('headlines a live group with its newest thought when the agent is thinking af
   expect(html).toContain('First idea')
   expect(html).not.toContain('Check the config next')
   expect(html).not.toContain('Thinking')
-  expect(html).toContain('lucide-brain')
+  expect(html).toContain('lucide-lightbulb')
 })
 
 it('keeps the live group thought in view after its call finishes, until the group settles', () => {
@@ -226,7 +228,7 @@ it('shows an Allowed or Denied mark on a tool row with a folded approval and ren
   const expanded = renderToStaticMarkup(
     createElement(
       OpenRows.Provider,
-      { value: new Map([['tool:t-bash', true]]) },
+      { value: new OpenMemory([['tool:t-bash', true]]) },
       createElement(ToolGroup, {
         tools: [bash],
         results: new Map<string, ToolResult>([
@@ -246,4 +248,35 @@ it('shows an Allowed or Denied mark on a tool row with a folded approval and ren
   expect(expanded).toContain('Copy command')
   expect(expanded).toContain('Pushes commits to the remote')
   expect(expanded).toContain('Forget')
+})
+
+it('marks a failed call with the failed glyph, a failed edge and words that say what it could not do', () => {
+  const bash = { kind: 'tool-use' as const, toolUseId: 'test', name: 'Bash', summary: 'pnpm test' }
+  const html = renderToStaticMarkup(
+    createElement(ToolGroup, {
+      tools: [bash],
+      results: new Map<string, ToolResult>([
+        [
+          'test',
+          { kind: 'tool-result', toolUseId: 'test', summary: 'Error: 2 tests failed\nExit code 1', isError: true },
+        ],
+      ]),
+      cwd: '',
+      active: false,
+    }),
+  )
+  expect(html).toContain('Couldn’t run pnpm test')
+  expect(html).not.toContain('Ran pnpm test')
+  expect(html).toContain('data-failed="true"')
+  expect(html).toContain('border-l-bad')
+  expect(html).toContain('data-status="failed"')
+  expect(html).not.toContain('lucide-circle-x')
+  expect(html).toContain('Error: 2 tests failed')
+})
+
+it('opens rows with the down chevron that flips, not a turning side chevron', () => {
+  const html = render([{ kind: 'thinking', text: 'Inspect the files' }, tool])
+  expect(html).toContain('lucide-chevron-down')
+  expect(html).toContain('tool-disclosure')
+  expect(html).not.toContain('lucide-chevron-right')
 })

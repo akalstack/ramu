@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Input } from '@/components/desktop-input'
 import { Link2, Radar } from '@/icons'
 import { findPairLink, normalizePairCode, parsePairInput } from '@ramu/contracts'
 import type { Computer } from '@ramu/shared/types'
@@ -12,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'
 import { Dropdown } from '../../Menu'
 import { invoke, ramu } from '../../ipc'

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Textarea } from '@/components/desktop-input'
 import { useQuery } from '@tanstack/react-query'
 import { BookmarkCheck, Pencil } from '@/icons'
 import { checkpointMarkdown } from '@ramu/shared/chat/checkpointMarkdown'
 import { MarkdownText } from './MarkdownText'
 import { Button } from '@/components/desktop-button'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Textarea } from '@/components/ui/textarea'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { invokerFor, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -98,7 +97,7 @@ export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
         onClick={() => setOpen(true)}
       >
         <BookmarkCheck size={13} />
-        {t('Checkpoint')}
+        <span className="header-label">{t('Checkpoint')}</span>
       </Button>
       <Dialog open={open} onOpenChange={(next) => !saving && show(next)}>
         <DialogContent className="flex max-h-[min(640px,calc(100vh-48px))] w-[min(680px,calc(100vw-48px))] sm:max-w-none flex-col gap-0 p-0">
@@ -170,7 +169,6 @@ export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
                 <Button
                   variant="default"
                   size="sm"
-                  className={PRIMARY_ACTION_CLASS}
                   disabled={saving || !draft.trim() || draft === checkpoint.summary}
                   onClick={() => save(draft)}
                 >

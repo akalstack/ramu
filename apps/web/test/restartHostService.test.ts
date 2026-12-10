@@ -38,12 +38,12 @@ afterEach(() => vi.useRealTimers())
 it('asks the other host to restart through its settings route and waits for a new process', async () => {
   const pids = [7, 7, 9]
   state.invokeUncachedOn.mockImplementation(async (_id: string, method: string) =>
-    method === 'background.status' ? { pid: pids.shift(), version: '2.0.0-alpha.8' } : [],
+    method === 'background.status' ? { pid: pids.shift(), version: '1.1.0-beta.8' } : [],
   )
   state.invoke.mockResolvedValue(undefined)
   const done = restartHostService('studio')
   await vi.advanceTimersByTimeAsync(5000)
-  await expect(done).resolves.toEqual({ pid: 9, version: '2.0.0-alpha.8' })
+  await expect(done).resolves.toEqual({ pid: 9, version: '1.1.0-beta.8' })
   expect(state.invoke).toHaveBeenCalledWith('computers.settings.invoke', 'studio', 'background.restart', [])
   expect(state.invokeUncachedOn).toHaveBeenCalledWith('studio', 'background.status')
 })

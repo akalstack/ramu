@@ -228,9 +228,8 @@ export function ComputerSwitcher({ chip, chosen }: { chip: string; chosen: strin
         <Button
           variant="ghost"
           size="icon-xs"
-          className="-ml-1 flex-none text-muted-foreground"
+          className="-ml-1 flex-none"
           aria-label={t('Show all hosts')}
-          title={t('Show all hosts')}
           onClick={() => select(null)}
         >
           <X size={12} />

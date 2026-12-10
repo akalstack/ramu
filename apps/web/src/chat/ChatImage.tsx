@@ -189,10 +189,18 @@ function ChatImageViewer({
  * its arrows or the arrow keys. The viewer opens in the window's layer, so it stays open while the reply around the
  * picture is still arriving and its row is drawn again.
  */
+/** A chat picture's own look: at its size, up to the column's width and 320px tall. */
+const CHAT_IMAGE_CLASS = 'block max-w-full max-h-80 object-contain rounded-(--radius-s) bg-fill'
+/**
+ * The frame a chat picture holds until it has loaded: 320px tall, the height a screenshot or photo wider than the column
+ * settles at, so the text under it stays where it is as most pictures arrive.
+ */
+const CHAT_IMAGE_FRAME_CLASS = 'block h-80 max-w-full aspect-[8/5] rounded-(--radius-s) bg-fill'
+
 export function ChatImage({
   src,
   alt,
-  className = 'block max-w-full max-h-80 object-contain rounded-(--radius-s) bg-fill',
+  className = CHAT_IMAGE_CLASS,
   onError,
 }: {
   src: string
@@ -202,6 +210,9 @@ export function ChatImage({
 }) {
   useLanguage()
   const opener = useRef<HTMLButtonElement>(null)
+  // A picture drawn at its own look holds its frame until it loads; one sized by its caller (a thumbnail) needs none.
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const framed = className === CHAT_IMAGE_CLASS && loaded !== src
   // Only where the window has no viewer layer of its own.
   const [local, setLocal] = useState<Gallery | null>(null)
   const label = alt || t('Image')
@@ -219,14 +230,21 @@ export function ChatImage({
       <Button
         ref={opener}
         variant="ghost"
-        className="h-auto max-w-full cursor-zoom-in rounded-(--radius-s) border-0 p-0 hover:bg-transparent"
+        className="h-auto max-w-full cursor-zoom-in border-0 p-0 hover:bg-transparent"
         aria-label={t('Open {0} larger', { '0': label })}
         title={t('Open larger')}
         onClick={open}
         onContextMenu={thumbMenu.onContextMenu}
         onKeyDown={thumbMenu.onKeyDown}
       >
-        <img src={src} alt={label} data-chat-image className={className} onError={onError} />
+        <img
+          src={src}
+          alt={label}
+          data-chat-image
+          className={framed ? CHAT_IMAGE_FRAME_CLASS : className}
+          onLoad={() => setLoaded(src)}
+          onError={onError}
+        />
       </Button>
       {thumbMenu.menu}
       {local && <ChatImageViewer initial={local} opener={opener.current} onClose={() => setLocal(null)} />}
@@ -251,7 +269,9 @@ export function ChatMarkdownImage({
   const resolved = useChatImage(src, taskId)
   const [failed, setFailed] = useState(false)
   useEffect(() => setFailed(false), [resolved])
-  if (resolved === undefined) return <span className="text-caption text-muted-foreground">{alt || src}</span>
+  // Fetching from the host: the frame the picture will fill, so what follows does not move down when it arrives.
+  if (resolved === undefined)
+    return <span role="img" aria-label={alt || src} className={className ?? CHAT_IMAGE_FRAME_CLASS} />
   if (!resolved || failed)
     return (
       <span className="inline-flex items-center gap-2 rounded-(--radius-s) bg-fill p-2 text-caption text-muted-foreground">

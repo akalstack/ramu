@@ -16,18 +16,18 @@ const status = (
   error,
   errorHolder,
 })
-const ramu = { version: '2.0.0-alpha.1', path: '/src/ramu', development: true, olderVersion: true, sameProfile: true }
+const ramu = { version: '1.1.0-beta.1', path: '/src/ramu', development: true, olderVersion: true, sameProfile: true }
 
 it('names a development copy of Ramu holding the port and offers to stop it', () => {
   expect(listenErrorText(status({ pid: 20689, name: 'Ramu', ramu, stoppable: true }))).toBe(
-    'Port 7788 is held by a development copy of Ramu (2.0.0-alpha.1, process 20689) at /src/ramu. Stop it so this Ramu can listen.',
+    'Port 7788 is held by a development copy of Ramu (1.1.0-beta.1, process 20689) at /src/ramu. Stop it so this Ramu can listen.',
   )
 })
 
 it('names an older Ramu, and one it may not stop', () => {
   const older = { ...ramu, development: false, path: '/Applications/Ramu.app' }
   expect(listenErrorText(status({ pid: 5, name: 'Ramu', ramu: older, stoppable: false }))).toBe(
-    'Port 7788 is held by an older version of Ramu (2.0.0-alpha.1, process 5) at /Applications/Ramu.app. Quit it, or choose another port under Advanced.',
+    'Port 7788 is held by an older version of Ramu (1.1.0-beta.1, process 5) at /Applications/Ramu.app. Quit it, or choose another port under Advanced.',
   )
 })
 

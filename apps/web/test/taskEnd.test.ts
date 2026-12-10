@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
@@ -64,4 +64,38 @@ it('shows a done thread checked, with no goal mark or Needs-you dot, even when i
     expect(html).not.toContain('needs-you')
     expect(html).not.toContain('text-need')
   }
+})
+
+const firstLine = (thread: Task, { unread = false, done = false } = {}) =>
+  renderToStaticMarkup(
+    createElement(TaskEnd, {
+      task: thread,
+      unread,
+      done,
+      children: (end: ReactNode) => createElement('span', { className: 'first-line' }, 'title', end, 'actions'),
+    }),
+  )
+
+it('hands a row its glyph and age together, so its first line ends in them after the title', () => {
+  const html = firstLine(task({ status: 'running' }))
+  // Nothing leads the title; the glyph sits right before the age, and the actions that replace the age come after.
+  expect(html).toMatch(
+    /^<span class="first-line">title<span class="task-mark[^"]*">.*data-status="running".*<span class="task-trailing.*<\/span>actions<\/span>$/,
+  )
+  expect(html.match(/task-trailing/g)).toHaveLength(1)
+  expect(html.match(/task-mark/g)).toHaveLength(1)
+})
+
+it('ends each state’s first line with its own glyph before the age, and an idle thread with the age alone', () => {
+  const glyph = (thread: Task, flags?: { unread?: boolean; done?: boolean }) =>
+    /title<span class="task-mark[^"]*">.*?data-status="([^"]+)".*task-trailing/.exec(firstLine(thread, flags))?.[1]
+  expect(glyph(task({ status: 'needs-input' }))).toBe('needs-you')
+  expect(glyph(task({ status: 'failed' }))).toBe('failed')
+  expect(glyph(task({ status: 'running' }))).toBe('running')
+  expect(glyph(task(), { done: true })).toBe('done')
+  expect(glyph(task(), { unread: true })).toBe('done')
+  const idle = firstLine(task())
+  expect(idle).not.toContain('task-mark')
+  expect(idle).not.toContain('data-status')
+  expect(idle).toMatch(/^<span class="first-line">title<span class="task-trailing.*task-time[^"]*text-muted-foreground/)
 })

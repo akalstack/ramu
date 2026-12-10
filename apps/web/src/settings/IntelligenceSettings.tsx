@@ -19,13 +19,10 @@ const withCurrent = (values: number[], current: number) => [...new Set([...value
 export function EfficiencySettings({ value, onChange }: Props) {
   return (
     <>
-      <SettingsGroupTitle>{t('Token efficiency')}</SettingsGroupTitle>
       <SettingsRow setting="intelligence.toolSearch">
         <SettingsLabel
           title={t('Load tools on demand')}
-          help={t(
-            'For providers without their own tool search (Antigravity and Cursor), keep optional Ramu tools out of the prompt until the agent needs them. Claude, Codex and OpenCode always do this themselves. Applies to new provider sessions.',
-          )}
+          help={t('Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.')}
         />
         <Switch
           aria-label={t('Load tools on demand')}
@@ -200,7 +197,7 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
         <SettingsLabel
           title={t('Recall past conversations')}
           help={t(
-            'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall. Applies when a thread starts or restarts.',
+            'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.',
           )}
         />
         <Switch
@@ -238,7 +235,6 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
                 : undefined
           }
           variant="secondary"
-          className="bg-fill hover:bg-fill-hover"
           onClick={() =>
             // Learning first, so memory cleanup also sees the notes the reviews just saved.
             void act(async () => {

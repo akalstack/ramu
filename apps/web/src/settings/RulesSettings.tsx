@@ -12,9 +12,8 @@ import {
   type RuleRevision,
 } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
+import { Input, Textarea } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, Dropdown, timeAgo } from '../Menu'
@@ -312,7 +311,7 @@ function RuleEditor({
   )
 }
 
-/** Settings → Rules and environment: shared user instructions with revisions. */
+/** Settings → Permissions: shared user instructions with revisions. */
 export function RulesSettings() {
   useLanguage()
   const invoke = useSettingsInvoke(),

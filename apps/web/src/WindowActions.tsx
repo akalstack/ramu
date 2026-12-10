@@ -1,12 +1,10 @@
 import { DragHandle } from '@/components/drag-handle'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
+import { Input, Textarea } from '@/components/desktop-input'
 import { t, useLanguage } from './i18n'
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Kbd } from '@/components/ui/kbd'
 import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import {
   ArrowDown,
@@ -86,13 +84,7 @@ function SplitButton({
       className={`split-button [&_>_.split-main]:[border-top-right-radius:0] [&_>_.split-main]:[border-bottom-right-radius:0] [&_>_.split-main]:pr-[9px] [&.primary_>_button]:text-foreground flex items-center gap-px${primary ? ' primary bg-primary text-primary-foreground border-transparent font-semibold justify-center hover:bg-primary-hover disabled:bg-raised disabled:text-muted-foreground disabled:opacity-100' : ''}`}
       aria-label={label}
     >
-      <Button
-        variant="secondary"
-        className="bg-fill hover:bg-fill-hover split-main"
-        title={title}
-        disabled={disabled}
-        onClick={onClick}
-      >
+      <Button variant="secondary" className="split-main" title={title} disabled={disabled} onClick={onClick}>
         {icon}
         <span>{label}</span>
       </Button>
@@ -126,6 +118,7 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
     }
     runProjectAction(ws, ctx, action)
   }
+  const main = actions.find((action) => action.id === lastId) ?? actions[0]
   const dialog = (
     <>
       {editing && (
@@ -139,78 +132,78 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
       {managing && !editing && <ManageActionsDialog projectId={projectId} onClose={() => setManaging(false)} />}
     </>
   )
-  if (!actions.length)
-    return (
-      <>
-        {/* No saved actions yet: one quiet icon, so the bar carries no filled button the person has never used. */}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="window-action bg-transparent! p-0! text-muted-foreground"
-          aria-label={t('Add action')}
-          title={t('Save a command you run often, like a dev server or tests')}
-          onClick={() => setEditing('new')}
-        >
-          <Play size={14} />
-        </Button>
-        {/* Nothing saved means nothing to manage. Saved actions that are all hidden, or a host that refuses them, keep
-            Manage actions here, since it is the only way back to them. */}
-        {(settings.actions.length > 0 || !settings.supported || !!settings.error) && (
-          <Button variant="ghost" size="icon-xs" aria-label={t('Manage actions')} onClick={() => setManaging(true)}>
-            <Settings2 />
-          </Button>
-        )}
-        {dialog}
-      </>
-    )
-  const main = actions.find((action) => action.id === lastId) ?? actions[0]!
+  // One tree for both states: the dialog keeps its place, so actions arriving or a refresh failing while it is open
+  // never remounts it (which closed and reopened it, dropping what was typed).
   return (
     <>
-      <SplitButton
-        icon={<Play size={13} />}
-        label={main.name}
-        title={`${main.command}${main.keys ? ` (${formatKeys(main.keys)})` : ''}`}
-        onClick={() => run(main)}
-        menuLabel={t('Project actions')}
-        items={[
-          ...actions.map((action): MenuEntry => ({
-            key: action.id,
-            label: (
-              <>
-                <SquareTerminal size={14} />
-                <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
-                  {action.name}
-                </span>
-                {action.source && <span className="text-caption text-muted-foreground">{action.source}</span>}
-                {action.keys && <Kbd>{formatKeys(action.keys)}</Kbd>}
-              </>
-            ),
-            title: action.command,
-            onSelect: () => run(action),
-          })),
-          { key: 'separator', separator: true },
-          {
-            key: 'add',
-            label: (
-              <>
-                <Plus size={14} />
-                {t('Add action…')}
-              </>
-            ),
-            onSelect: () => setEditing('new'),
-          },
-          {
-            key: 'manage',
-            label: (
-              <>
-                <Settings2 size={14} />
-                {t('Manage actions…')}
-              </>
-            ),
-            onSelect: () => setManaging(true),
-          },
-        ]}
-      />
+      {!main ? (
+        <>
+          {/* No saved actions yet: one quiet icon, so the bar carries no filled button the person has never used. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="window-action bg-transparent! p-0!"
+            aria-label={t('Add action')}
+            title={t('Save a command you run often, like a dev server or tests')}
+            onClick={() => setEditing('new')}
+          >
+            <Play size={14} />
+          </Button>
+          {/* Nothing saved means nothing to manage. Saved actions that are all hidden, or a host that refuses them, keep
+            Manage actions here, since it is the only way back to them. */}
+          {(settings.actions.length > 0 || !settings.supported || !!settings.error) && (
+            <Button variant="ghost" size="icon-xs" aria-label={t('Manage actions')} onClick={() => setManaging(true)}>
+              <Settings2 />
+            </Button>
+          )}
+        </>
+      ) : (
+        <SplitButton
+          icon={<Play size={13} />}
+          label={main.name}
+          title={`${main.command}${main.keys ? ` (${formatKeys(main.keys)})` : ''}`}
+          onClick={() => run(main)}
+          menuLabel={t('Project actions')}
+          items={[
+            ...actions.map((action): MenuEntry => ({
+              key: action.id,
+              label: (
+                <>
+                  <SquareTerminal size={14} />
+                  <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
+                    {action.name}
+                  </span>
+                  {action.source && <span className="text-caption text-muted-foreground">{action.source}</span>}
+                  {action.keys && <Kbd>{formatKeys(action.keys)}</Kbd>}
+                </>
+              ),
+              title: action.command,
+              onSelect: () => run(action),
+            })),
+            { key: 'separator', separator: true },
+            {
+              key: 'add',
+              label: (
+                <>
+                  <Plus size={14} />
+                  {t('Add action…')}
+                </>
+              ),
+              onSelect: () => setEditing('new'),
+            },
+            {
+              key: 'manage',
+              label: (
+                <>
+                  <Settings2 size={14} />
+                  {t('Manage actions…')}
+                </>
+              ),
+              onSelect: () => setManaging(true),
+            },
+          ]}
+        />
+      )}
       {dialog}
     </>
   )
@@ -348,7 +341,7 @@ function ActionDialog({
                   variant="ghost"
                   size="sm"
                   type="button"
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
                   onClick={() => setKeys('')}
                 >
                   {t('Clear')}
@@ -369,7 +362,7 @@ function ActionDialog({
               <Button
                 variant="ghost"
                 type="button"
-                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover danger-text"
+                className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover danger-text"
                 disabled={busy || Boolean(action.source)}
                 onClick={() => void save(actions.filter((current) => current.id !== action.id))}
               >
@@ -380,12 +373,7 @@ function ActionDialog({
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {t('Cancel')}
             </Button>
-            <Button
-              variant="default"
-              type="submit"
-              className={PRIMARY_ACTION_CLASS}
-              disabled={busy || !name.trim() || !command.trim()}
-            >
+            <Button variant="default" type="submit" disabled={busy || !name.trim() || !command.trim()}>
               {t('Save')}
             </Button>
           </div>
@@ -434,15 +422,18 @@ function SortableActionRow({ id, busy, children }: { id: string; busy: boolean; 
 export function ManageActionsDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const actions = useProjectActions(projectId)
   const [editing, setEditing] = useState<ProjectAction | 'new' | null>(null)
-  return editing ? (
-    <ActionDialog
-      projectId={projectId}
-      actions={actions}
-      action={editing === 'new' ? null : editing}
-      onClose={() => setEditing(null)}
-    />
-  ) : (
-    <ManageDialog projectId={projectId} actions={actions} onEdit={setEditing} onClose={onClose} />
+  // The editor opens nested over the list rather than replacing it, so the list does not close and reopen around it.
+  return (
+    <ManageDialog projectId={projectId} actions={actions} onEdit={setEditing} onClose={onClose}>
+      {editing && (
+        <ActionDialog
+          projectId={projectId}
+          actions={actions}
+          action={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </ManageDialog>
   )
 }
 
@@ -451,11 +442,14 @@ function ManageDialog({
   actions: fallbackActions,
   onEdit,
   onClose,
+  children,
 }: {
   projectId: string
   actions: ProjectAction[]
   onEdit: (action: ProjectAction | 'new') => void
   onClose: () => void
+  /** A dialog nested over this one, such as the action editor. */
+  children?: ReactNode
 }) {
   useLanguage()
   const { invoke, status } = useHost()
@@ -643,7 +637,7 @@ function ManageDialog({
           <Button
             type="button"
             variant="ghost"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground"
+            className="ghost bg-transparent border-transparent hover:bg-hover"
             disabled={disabled}
             onClick={() => onEdit('new')}
           >
@@ -660,10 +654,11 @@ function ManageDialog({
             </Button>
           )}
           <span className="grow flex-1 min-w-0" />
-          <Button variant="default" type="button" className={PRIMARY_ACTION_CLASS} onClick={onClose}>
+          <Button variant="default" type="button" onClick={onClose}>
             {t('Done')}
           </Button>
         </div>
+        {children}
       </DialogContent>
     </ShadcnDialog>
   )

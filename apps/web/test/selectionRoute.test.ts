@@ -52,21 +52,19 @@ it('opens a destination only in the supplied host store, and a host-only selecti
   expect(store.setSidebar).not.toHaveBeenCalled()
 })
 
-it('opens a Needs you row on another host in Needs you, not in whichever section that host showed last', () => {
-  const calls: string[] = []
+it('opens a thread chosen in Needs you in Threads, with the thread list beside it and no Needs you list', () => {
+  let ui: WorkspaceUiState = { openTaskIds: [], activeTaskId: null, sidebar: 'needs-you' }
   const store = {
     tasks: [{ id: 'held' }],
-    openTask: (id: string) => calls.push(`open:${id}`),
+    openTask: (taskId: string) => (ui = activateWorkspaceContext(ui, taskId)),
     openView: vi.fn(),
-    setSidebar: (section: string) => calls.push(`section:${section}`),
+    setSidebar: (sidebar: WorkspaceUiState['sidebar']) => (ui = { ...ui, sidebar }),
     openProject: vi.fn(),
     newTask: vi.fn(),
   } as unknown as DestinationTarget
-  expect(applyDestination(store, { kind: 'task', taskId: 'held', section: 'needs-you' })).toBe(true)
-  expect(calls).toEqual(['section:needs-you', 'open:held'])
-  calls.length = 0
-  applyDestination(store, { kind: 'task', taskId: 'held' })
-  expect(calls).toEqual(['open:held'])
+  expect(applyDestination(store, { kind: 'task', taskId: 'held' })).toBe(true)
+  expect(ui.sidebar).toBe('projects')
+  expect(showsThread(ui, false) ? ui.activeTaskId : null).toBe('held')
 })
 
 it('opens a destination the store already holds without waiting, and waits only for one it has not seen', () => {

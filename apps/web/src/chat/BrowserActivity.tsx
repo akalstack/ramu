@@ -1,5 +1,5 @@
 import { keepReading, lastReading } from '../lib/lastReading'
-import { RowButton } from '@/components/row-button'
+import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useState } from 'react'
 import { Globe, PictureInPicture2, Plus, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -13,8 +13,9 @@ import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useHostRuntime } from '../workspace/workspace'
 import { Button } from '@/components/desktop-button'
 import { openBrowser, seenPresented, usePresentedTab } from '../views/browserPane'
-import { ComposerTraySection, TRAY_LIST_CLASS } from '../composer/ComposerTraySection'
+import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
 import { floatLiveView } from '../liveView/liveViewStore'
+import { OPEN_BROWSER_EVENT, takeWaitingBrowser } from './openActionPlace'
 import { useAppSettings } from '../settings/AppSettings'
 
 /**
@@ -169,6 +170,27 @@ function CloseBrowserTabButton({
   )
 }
 
+/**
+ * Opens the browser tab a question asked for where this host's workspace was not at hand (another host's thread in
+ * Needs you), once the thread shows; drawn apart from the tray, which shows only when the thread has tabs.
+ */
+export function OpenAskedBrowser({ taskId }: { taskId: string }) {
+  const ws = useWorkspace()
+  useEffect(() => {
+    const show = () => {
+      const tabId = takeWaitingBrowser(taskId)
+      if (tabId !== undefined) openBrowser(ws, taskId, tabId ? { id: tabId } : undefined)
+    }
+    show()
+    const onAsk = (event: Event) => {
+      if ((event as CustomEvent<{ taskId: string }>).detail.taskId === taskId) show()
+    }
+    window.addEventListener(OPEN_BROWSER_EVENT, onAsk)
+    return () => window.removeEventListener(OPEN_BROWSER_EVENT, onAsk)
+  }, [taskId, ws])
+  return null
+}
+
 export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowserActivity> }) {
   useLanguage()
   const ws = useWorkspace()
@@ -182,13 +204,13 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
     <ComposerTraySection
       aria-label={t('Browser')}
       title={ready ? t('Browser: page ready for you') : t('Browser')}
+      chip={t('Browser')}
       count={state.tabs.length}
       live={!state.stale && state.tabs.some((tab) => tab.controller === 'agent')}
+      needsYou={ready}
       icon={<Globe />}
       actions={
-        state.stale ? (
-          <span className="text-muted-foreground text-caption">{t('Last-known activity')}</span>
-        ) : (
+        !state.stale && (
           <>
             {liveView && (
               <Button
@@ -207,7 +229,6 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
               size="icon-xs"
               className="icon small-icon"
               aria-label={t('New browser tab')}
-              title={t('New browser tab')}
               onClick={() => openBrowser(ws, taskId, 'new')}
             >
               <Plus size={14} />
@@ -216,28 +237,33 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
         )
       }
     >
+      {state.stale && <TrayNote>{t('Offline · last-known activity')}</TrayNote>}
       <ul className={TRAY_LIST_CLASS}>
-        {state.tabs.map((tab) => (
-          <li key={tab.id} className="flex items-center gap-2 text-control">
-            <RowButton
-              size="sm"
-              stacked
-              className="w-auto flex-1 min-w-0 px-1.5 py-1"
+        {state.tabs.map((tab) => {
+          const waiting = ready && tab.id === presented
+          return (
+            <TrayRow
+              key={tab.id}
+              lead={
+                waiting || (!state.stale && tab.controller === 'agent') ? (
+                  <StatusGlyph status={waiting ? 'needs-you' : 'running'} size={12} label={null} />
+                ) : (
+                  <Globe size={14} />
+                )
+              }
+              title={tab.title || tab.url}
+              tooltip={tab.title ? `${tab.title}\n${tab.url}` : tab.url}
+              detail={`${waiting ? t('Ready for you to look') : t(controllerLabel(tab))} · ${tab.url}`}
               disabled={state.stale}
-              title={t('Open browser')}
+              label={t('Open browser')}
               onClick={() => {
                 seenPresented(host, taskId)
                 showBrowserTab(ws, taskId, tab)
               }}
-            >
-              <span className="w-full truncate text-foreground">{tab.title || tab.url}</span>
-              <span className="w-full truncate text-caption text-muted-foreground">
-                {ready && tab.id === presented ? t('Ready for you to look') : t(controllerLabel(tab))} · {tab.url}
-              </span>
-            </RowButton>
-            <CloseBrowserTabButton tab={tab} disabled={state.stale} onClose={state.close} />
-          </li>
-        ))}
+              actions={<CloseBrowserTabButton tab={tab} disabled={state.stale} onClose={state.close} />}
+            />
+          )
+        })}
       </ul>
     </ComposerTraySection>
   )

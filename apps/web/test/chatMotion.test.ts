@@ -44,7 +44,7 @@ it('fades each status phase with the shared timing and keeps streaming and timer
   expect(animate).toHaveBeenCalledTimes(1)
   render('Working')
   expect(animate).toHaveBeenCalledTimes(2)
-  render('Working', true, 'Working for 2s')
+  render('Working', true, 'On it · 2s')
   expect(animate).toHaveBeenCalledTimes(2)
   render('Writing…')
   expect(animate).toHaveBeenCalledTimes(3)

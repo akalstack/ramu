@@ -4,7 +4,12 @@ import { chatMarkdownComponents } from './ChatMarkdown'
 import { MarkdownText } from './MarkdownText'
 import { ReferenceChipView } from './ReferenceChipView'
 import { draftChip, fileChip, fileChipLabel, skillChip } from '@ramu/shared/chat/referenceChip'
-import { parseThreadReference, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
+import {
+  parseThreadReference,
+  SKILL_REFERENCE_PREFIX,
+  threadLink,
+  threadLinkTaskId,
+} from '@ramu/shared/chat/chatReferences'
 import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileLinkLook, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
@@ -16,11 +21,34 @@ import { useFileLinkCheck } from '../workspace/useFileLinkCheck'
 import { useContextMenu } from '../Menu'
 import { useWorkspace } from '../workspace/workspace'
 import { notifyError } from './Notifications'
+import { openThread } from '../navigation/openThread'
 
 function SkillReference({ name }: { name: string }) {
   useLanguage()
   const chip = skillChip(name)
   return <ReferenceChipView chip={chip} title={`${t('Skill')}: ${name}`} />
+}
+
+/** A thread named in a message, which opens it in Threads. */
+function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const title = typeof label === 'string' ? label : (ws.task(taskId)?.title ?? taskId)
+  return (
+    <ReferenceChipView
+      chip={{ kind: 'thread', label: title, title, target: taskId }}
+      label={label}
+      href={threadLink(taskId)}
+      onOpen={(event) => {
+        event.preventDefault()
+        if (!ws.task(taskId)) {
+          notifyError('This thread is no longer available.', 'Open thread')
+          return
+        }
+        openThread(ws, taskId)
+      }}
+    />
+  )
 }
 
 /**
@@ -135,6 +163,8 @@ export function ChatLink({
         {children}
       </a>
     )
+  const wholeThread = href && threadLinkTaskId(href)
+  if (wholeThread) return <ThreadChip taskId={wholeThread} label={children} />
   if (href?.startsWith(SKILL_REFERENCE_PREFIX)) {
     let name: string
     try {
@@ -206,14 +236,15 @@ export function ReferenceText({ text, taskId, className }: { text: string; taskI
               {part.label}
             </ChatLink>
           )
+        if (part.kind === 'thread') return <ThreadChip taskId={part.target!} label={part.label} />
+        if (part.kind === 'pull-request')
+          return <ReferenceChipView chip={draftChip(part)} href={part.target} title={part.target} external />
         return <ReferenceChipView chip={draftChip(part)} />
       },
     }
-    // A quote sits inline with what was written after it, as it does in the message box.
+    // A quote sits inline with what was written after it, as it does in the message box, its gap its own margin.
     const source = segments
-      .map((part, index) =>
-        part.kind === 'text' ? part.source : `[chip](${CHIP_LINK}${index})${part.kind === 'quote' ? ' ' : ''}`,
-      )
+      .map((part, index) => (part.kind === 'text' ? part.source : `[chip](${CHIP_LINK}${index})`))
       .join('')
       .slice(0, -1)
     return { source, components }

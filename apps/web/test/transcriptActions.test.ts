@@ -139,20 +139,22 @@ it.each([{ ended: true }, { working: false }, { isLast: false }])(
 const summary = (html: string) => /<summary>(.*?)<\/summary>/.exec(html)?.[1]
 const clock = { startedAt: 1_000, endedAt: 31_000 }
 
-it('says "Worked for" only once the thread has stopped working', () => {
-  expect(summary(render({ ended: true, working: false, clock }))).toBe('Worked for {0}')
-  // The agent picked the work up again after its result and has shown nothing new yet.
-  expect(summary(render({ ended: true, working: true, clock }))).toBe('Working for {0}')
+it('names the turn by what it came to only once the thread has stopped working', () => {
+  expect(summary(render({ ended: true, working: false, clock }))).toBe('Ran a command · 30s')
+  // The agent picked the work up again after its result: the line says what the turn is doing, counting on.
+  expect(summary(render({ ended: true, working: true, clock }))).toMatch(/^Running a command · \d/)
   // Sub-agents the turn started are still running after the main agent's result.
-  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toBe('Working for {0}')
+  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(
+    /^Running a command · \d/,
+  )
   // An earlier turn is done whatever the thread is doing now.
-  expect(summary(render({ ended: true, working: true, isLast: false, clock }))).toBe('Worked for {0}')
+  expect(summary(render({ ended: true, working: true, isLast: false, clock }))).toBe('Ran a command · 30s')
 })
 
 it('keeps a running turn open without counting while its host is unreachable', () => {
   const html = render({ working: true, offline: true, clock: { startedAt: 1_000 } })
-  expect(html).toContain('Last known · Working')
-  expect(html).not.toContain('Working for')
+  expect(html).toContain('Last known · Running a command')
+  expect(html).not.toMatch(/Running a command · \d/)
   // Its steps stay in view: the turn did not end, the host is only out of reach.
   expect(html).toContain('I will check the files.')
   expect(summary(html)).toBeUndefined()
@@ -169,9 +171,11 @@ it('keeps a stopped turn stopped while sub-agents wind down, and one that failed
   expect(summary(render({ ended: false, working: false, clock }))).toBe('Stopped after {0}')
 })
 
-it('reads work the agent picked up by itself, as after a background command, as its own Worked for', () => {
-  expect(summary(render({ ended: true, working: false, clock }))).toBe('Worked for {0}')
-  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toBe('Working for {0}')
+it('reads work the agent picked up by itself, as after a background command, as its own outcome', () => {
+  expect(summary(render({ ended: true, working: false, clock }))).toBe('Ran a command · 30s')
+  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(
+    /^Running a command · \d/,
+  )
 })
 
 it('keeps a changes card where its work ended, before a message steered in after it', () => {
@@ -222,12 +226,14 @@ it('keeps a changes card where its work ended, before a message steered in after
   expect(html.indexOf('Changes card')).toBeLessThan(html.indexOf('Also fix the tests'))
 })
 
-it('counts a running turn at its top, where its Worked-for line will be, with the steps under it', () => {
+it('counts a running turn at its top, where its outcome line will be, with the steps under it', () => {
   const html = render({ clock: { startedAt: Date.now() - 3000 } })
-  expect(html).toContain('Working for {0}')
-  expect(html.indexOf('Working for {0}')).toBeLessThan(html.indexOf('I will check the files.'))
-  // A turn that has ended folds under "Worked for" instead.
-  expect(render({ ended: true, working: false, clock: { startedAt: 1, endedAt: 3000 } })).not.toContain('Working for')
+  expect(html).toMatch(/Running a command · \ds/)
+  expect(html.indexOf('Running a command')).toBeLessThan(html.indexOf('I will check the files.'))
+  // A turn that has ended folds under what it came to instead.
+  const ended = render({ ended: true, working: false, clock: { startedAt: 1, endedAt: 3000 } })
+  expect(ended).not.toContain('Running a command')
+  expect(summary(ended)).toBe('Ran a command · 3s')
 })
 
 it('folds a report the agent replied to, but keeps the newest report and a running turn open', () => {

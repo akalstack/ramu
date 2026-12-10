@@ -124,7 +124,6 @@ export function IssuesPage() {
     return (
       <Row
         key={entry.issue.url}
-        tooltip={entry.issue.title}
         lead={
           <CircleDot
             size={14}
@@ -421,7 +420,7 @@ function IssueView({
           <Button
             variant="ghost"
             size="xs"
-            className="flex-none text-muted-foreground"
+            className="flex-none"
             aria-label={openInBrowser}
             title={openInBrowser}
             onClick={() => void ramu.invoke('app.openExternal', issue.url).catch(() => {})}
@@ -498,7 +497,6 @@ function IssueView({
               lead={<StatusGlyph status={glyphOf(thread.taskId)} size={14} />}
               title={thread.title}
               meta={t('thread')}
-              tooltip={t('Open thread')}
               onClick={() => select(host, { kind: 'task', taskId: thread.taskId })}
             />
           ))}
@@ -517,7 +515,6 @@ function IssueView({
                     <StageWord stage={pr.state} />
                   ) : undefined
                 }
-                tooltip={pr.title}
                 onClick={() => showPullRequest(ws, pr.url, pr.state !== 'open')}
               />
             )

@@ -2,6 +2,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { awaitedCommands, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { automaticMessage, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
+import { continuedParts, wakeOnlyMessage } from '@ramu/shared/chat/turnContinuations'
 import { blockAt } from './blocks'
 import { type Turn } from '../types'
 
@@ -43,7 +44,7 @@ function takeLateSteer(turn: Turn, carried: Set<AgentEvent>): Block[] {
 
 /**
  * One user message and everything the agent did in answer to it. Messages steered in while it ran stay inside it, so
- * the turn keeps one start, one timer and one "Worked for". One that arrived too late for the turn heads the work the
+ * the turn keeps one start, one timer and one summary line. One that arrived too late for the turn heads the work the
  * agent then did for it, so it never reads as ignored by the answer above it. Work the agent picks up by itself after
  * the result (a goal carrying on, the commands it waited on ending, a helper reporting back, a message from Ramu or
  * another thread soon after) stays in the turn too, as a "Continued for" part, so its clock never starts over.
@@ -139,36 +140,23 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
   return turns
 }
 
-/** One part of a turn: the work before the first steer, or a steer (or a carry-on) and what followed it. */
+/** One part of a turn: the work before the first steer, or a steer (or a report that carried the turn on) and what followed. */
 export interface TurnPart {
-  /** The message that starts the part: a steer, or a message from Ramu or another thread that carried the turn on. */
+  /** The message that starts the part: a steer, or a message from Ramu or another thread with something to read. */
   steer: Block | null
-  /** When the agent carried the turn on by itself with no message heading it, where that work began. */
-  resumedAt?: number
   items: Block[]
+  /** Where in `items` the agent last carried the part on by itself (see `continuedParts`). */
+  continuedFrom?: number
 }
 
 /**
- * A turn's items split at each steered message and where the agent first carried the turn on by itself (`resumes`): the
- * work before the first, then each of them and what followed. Carrying on again before the person steers (several
- * commands ending one after another) stays in that one "Continued for" part, so what the agent said while it waited
- * folds into it and only its last word shows.
+ * A turn's items split at each steered message and at each report that carried the turn on. A wake that only says the
+ * agent's background commands or helpers finished stays in the part it continues (see `continuedParts`).
  */
 export function turnParts(items: Block[], resumes: readonly Block[] = []): TurnPart[] {
-  const parts: TurnPart[] = [{ steer: null, items: [] }]
-  let carryingOn = false
-  for (const block of items)
-    if (steerBlock(block)) {
-      carryingOn = false
-      parts.push({ steer: block, items: [] })
-    } else if (resumes.includes(block) && carryingOn) parts.at(-1)!.items.push(block)
-    else if (resumes.includes(block)) {
-      carryingOn = true
-      if (block.kind === 'event' && block.event.kind === 'user') parts.push({ steer: block, items: [] })
-      else {
-        const at = blockAt(block)
-        parts.push({ steer: null, ...(at !== undefined ? { resumedAt: at } : {}), items: [block] })
-      }
-    } else parts.at(-1)!.items.push(block)
-  return parts
+  return continuedParts(items, {
+    steer: steerBlock,
+    resume: (block) => resumes.includes(block),
+    heads: (block) => block.kind === 'event' && block.event.kind === 'user' && !wakeOnlyMessage(block.event),
+  }).map(({ head, ...part }) => ({ steer: head, ...part }))
 }

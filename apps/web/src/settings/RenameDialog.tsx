@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/desktop-input'
 import { LocalInlineAction } from '@/components/inline-action'
 import { Dialog } from '../Menu'
 import { errorText } from '../lib/errors'

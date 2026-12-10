@@ -22,13 +22,14 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
         <SettingsLabel
           title={t('Background model')}
           help={t(
-            'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
+            'Names threads and writes commits, pull requests and branch names. Same as thread uses that thread’s model.',
           )}
         />
         <ModelChoice
           label={t('Background model')}
           value={draft.intelligence.maintenanceModel}
-          // One choice for every task a thread hands off; Advanced keeps a different one for a single task.
+          // One choice for every task a thread hands off. The writing, title and aside models each keep their own
+          // stored value for agents and older hosts, and follow this choice.
           onChange={(maintenanceModel) =>
             onChange({
               ...draft,
@@ -40,56 +41,17 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
           }
         />
       </SettingsRow>
-      <SettingsRow setting="intelligence.upkeepModel">
-        <SettingsLabel
-          title={t('Upkeep model')}
-          help={t(
-            'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
-          )}
-        />
-        <ModelChoice
-          label={t('Upkeep model')}
-          withoutThread
-          value={upkeepChoice(draft.intelligence)}
-          onChange={(upkeepModel) => onChange({ ...draft, intelligence: { ...draft.intelligence, upkeepModel } })}
-        />
-      </SettingsRow>
       <SettingsAdvanced>
-        <SettingsRow setting="commitModel">
+        <SettingsRow setting="intelligence.upkeepModel">
           <SettingsLabel
-            title={t('Writing model')}
-            help={t(
-              'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
-            )}
+            title={t('Upkeep model')}
+            help={t('Tidies memory and reviews skills between threads. Default: your default model.')}
           />
           <ModelChoice
-            label={t('Writing model')}
-            value={draft.commitModel}
-            onChange={(commitModel) => onChange({ ...draft, commitModel })}
-          />
-        </SettingsRow>
-        <SettingsRow setting="titleModel">
-          <SettingsLabel
-            title={t('Title model')}
-            help={t(
-              'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
-            )}
-          />
-          <ModelChoice
-            label={t('Title model')}
-            value={draft.titleModel}
-            onChange={(titleModel) => onChange({ ...draft, titleModel })}
-          />
-        </SettingsRow>
-        <SettingsRow setting="asideModel">
-          <SettingsLabel
-            title={t('Aside model')}
-            help={t('Answers side questions about a thread. Same as thread uses the model chosen in that thread.')}
-          />
-          <ModelChoice
-            label={t('Aside model')}
-            value={draft.asideModel}
-            onChange={(asideModel) => onChange({ ...draft, asideModel })}
+            label={t('Upkeep model')}
+            withoutThread
+            value={upkeepChoice(draft.intelligence)}
+            onChange={(upkeepModel) => onChange({ ...draft, intelligence: { ...draft.intelligence, upkeepModel } })}
           />
         </SettingsRow>
       </SettingsAdvanced>
@@ -103,7 +65,7 @@ export function WorkModelNote({
   value,
   onOpen,
 }: {
-  title: 'Background model' | 'Upkeep model' | 'Writing model'
+  title: 'Background model' | 'Upkeep model'
   value: ModelChoiceValue
   onOpen: () => void
 }) {

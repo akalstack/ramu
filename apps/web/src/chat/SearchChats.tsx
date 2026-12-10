@@ -1,4 +1,4 @@
-import { NO_ORIGIN, openThread } from '../navigation/openThread'
+import { openThread } from '../navigation/openThread'
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -142,7 +142,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
 
   const open = (result: Result) => {
     onClose()
-    openThread(ws, result.task.id, NO_ORIGIN)
+    openThread(ws, result.task.id)
     if (!result.hit) return
     ws.openView(result.task.id, { kind: 'agent', sessionId: result.hit.sessionId })
     const query = needle

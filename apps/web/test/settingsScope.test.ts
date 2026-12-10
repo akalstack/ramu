@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   computers: null as Computers | null,
   values: {} as Record<string, Record<string, unknown>>,
   patches: [] as { host: string; edits: SettingEdit[] }[],
+  held: [] as { host: string; path: string; value: unknown }[],
 }))
 const snapshot = (host: string): SettingsSnapshot => ({
   protocol: 1,
@@ -39,6 +40,11 @@ vi.mock('../src/ipc', () => ({
   },
 }))
 
+vi.mock('../src/settings/settingsQueue', () => ({
+  holdSettingWrites: (writes: typeof state.held) => state.held.push(...writes),
+  applyHeldSettings: async () => true,
+}))
+
 const { useSettingsScope } = await import('../src/settings/SettingsScope')
 type Scope = ReturnType<typeof useSettingsScope>
 
@@ -47,6 +53,12 @@ let scope: Scope | null = null
 function Harness({ section }: { section: string }) {
   scope = useSettingsScope(section)
   return null
+}
+const saveAs = async (settings: Scope, values: Record<string, unknown>) => {
+  await act(
+    async () =>
+      void (await settings.save({ ...settings.preferences, ...values }, settings.models, Object.keys(values))),
+  )
 }
 async function open(section = 'workflows') {
   const container = {
@@ -83,8 +95,9 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   })
-  state.values = { laptop: { browserControl: true }, server: { browserControl: false } }
+  state.values = { laptop: { threadsStartThreads: true }, server: { threadsStartThreads: false } }
   state.patches = []
+  state.held = []
   state.computers = {
     current: 'laptop',
     scope: null,
@@ -99,45 +112,91 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('edits the host the person is on and says where a linked host differs', async () => {
+it('saves a setting kept everywhere on every connected host in one action', async () => {
+  state.values = { laptop: { threadsStartThreads: true }, server: { threadsStartThreads: true } }
   const settings = await open()
   expect(settings.targets.map((entry) => entry.id)).toEqual(['laptop'])
   expect(settings.peers.map((entry) => entry.id)).toEqual(['server'])
-  expect(settings.differing('browserControl')).toEqual([{ id: 'server', name: 'Home server', locked: false }])
-  await act(
-    async () =>
-      void (await settings.save({ ...settings.preferences, browserControl: false }, settings.models, [
-        'browserControl',
-      ])),
-  )
-  // Save writes only here; the linked host keeps its own value.
+  await saveAs(settings, { threadsStartThreads: false })
+  expect(state.patches.map((patch) => patch.host).sort()).toEqual(['laptop', 'server'])
+  expect(state.values.server!.threadsStartThreads).toBe(false)
+  expect(scope!.status?.text).toBe('Saved on 2 hosts')
+})
+
+it('says where a host differs', async () => {
+  const settings = await open()
+  expect(settings.differing('threadsStartThreads')).toEqual([
+    { id: 'server', name: 'Home server', locked: false, value: false },
+  ])
+})
+
+it('holds a change for an offline host and says it will apply when it is back', async () => {
+  state.values = { laptop: { threadsStartThreads: true }, server: { threadsStartThreads: true } }
+  state.computers = {
+    ...state.computers!,
+    computers: [...state.computers!.computers, { ...host('mini', 'Ahmads-mini'), status: 'disconnected' }],
+  } as unknown as Computers
+  const settings = await open()
+  await saveAs(settings, { threadsStartThreads: false })
+  expect(state.held).toEqual([expect.objectContaining({ host: 'mini', path: 'threadsStartThreads', value: false })])
+  expect(scope!.status).toEqual({
+    text: 'Saved on 2 of 3 · Ahmads-mini offline, will apply when it’s back',
+    tone: 'pending',
+    retry: true,
+  })
+})
+
+it('keeps a device setting here and a host setting on the page’s host', async () => {
+  state.values = {
+    laptop: { language: 'en', keepAwake: false },
+    server: { language: 'en', keepAwake: false },
+  }
+  await saveAs(await open('appearance'), { language: 'id' })
   expect(state.patches.map((patch) => patch.host)).toEqual(['laptop'])
-  expect(state.values.server!.browserControl).toBe(false)
-  expect(scope!.differing('browserControl')).toEqual([])
+  act(() => root?.unmount())
+  state.patches = []
+  state.computers = { ...state.computers!, scope: 'server' }
+  const system = await open('system')
+  expect(system.targets.map((entry) => entry.id)).toEqual(['server'])
+  await saveAs(system, { keepAwake: true })
+  expect(state.patches.map((patch) => patch.host)).toEqual(['server'])
+})
+
+it('leaves a host’s override of a hybrid setting alone, and removes it on request', async () => {
+  state.values = { laptop: { warmHelpers: true }, server: { warmHelpers: false } }
+  state.computers = {
+    ...state.computers!,
+    computers: [...state.computers!.computers, host('mini', 'Mini')],
+  } as unknown as Computers
+  state.values.mini = { warmHelpers: true }
+  const settings = await open('threads')
+  expect(settings.differing('warmHelpers').map((entry) => entry.id)).toEqual(['server'])
+  await saveAs(settings, { warmHelpers: false })
+  expect(state.patches.map((patch) => patch.host).sort()).toEqual(['laptop', 'mini'])
+  expect(state.values.server!.warmHelpers).toBe(false)
 })
 
 it('Match gives the linked hosts this host’s value, and Undo puts them back', async () => {
   const settings = await open()
   let undo: (() => Promise<void>) | undefined
   await act(async () => {
-    undo = await settings.match(['browserControl'])
+    undo = await settings.match(['threadsStartThreads'])
   })
   expect(state.patches).toEqual([
-    { host: 'server', edits: [expect.objectContaining({ path: 'browserControl', before: false, value: true })] },
+    { host: 'server', edits: [expect.objectContaining({ path: 'threadsStartThreads', before: false, value: true })] },
   ])
-  expect(scope!.differing('browserControl')).toEqual([])
+  expect(scope!.differing('threadsStartThreads')).toEqual([])
   await act(async () => undo!())
-  expect(state.values.server!.browserControl).toBe(false)
-  expect(state.values.laptop!.browserControl).toBe(true)
+  expect(state.values.server!.threadsStartThreads).toBe(false)
+  expect(state.values.laptop!.threadsStartThreads).toBe(true)
 })
 
-it('edits the host the sidebar shows, and on a page about one machine reads no other host', async () => {
+it('edits the host the sidebar shows, except on a page about this device', async () => {
   state.computers = { ...state.computers!, scope: 'server' }
-  const settings = await open()
-  expect(settings.targets.map((entry) => entry.id)).toEqual(['server'])
-  expect(settings.differing('browserControl').map((entry) => entry.id)).toEqual(['laptop'])
-  act(() => root?.unmount())
   const machine = await open('computer')
-  expect(machine.peers).toEqual([])
-  expect(machine.differing('browserControl')).toEqual([])
+  expect(machine.targets.map((entry) => entry.id)).toEqual(['server'])
+  expect(machine.pageScope).toBe('host')
+  act(() => root?.unmount())
+  const device = await open('appearance')
+  expect(device.targets.map((entry) => entry.id)).toEqual(['laptop'])
 })

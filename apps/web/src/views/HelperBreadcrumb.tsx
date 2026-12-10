@@ -15,7 +15,7 @@ export function HelperBreadcrumb({ parentId }: { parentId: string }) {
       <Button
         variant="ghost"
         size="sm"
-        className="-ml-2 text-muted-foreground hover:text-foreground"
+        className="-ml-2"
         onClick={() => {
           void invoke('agent.get', parentId)
             .then((parent) => {

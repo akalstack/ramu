@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { AnchoredTooltip } from '@/components/anchored-tooltip'
+import { TIP_OPEN_DELAY_MS, TIP_WARM_MS, tipText } from '@/lib/titleTip'
 import { cn } from 'cn'
 
 interface Tip {
@@ -11,87 +12,152 @@ interface Tip {
   instant: boolean
 }
 
-/** How long after a tip closes the next one still opens at once. */
-const WARM_MS = 300
+/** A titled element while the pointer is on it keeps its text here, so the system never draws its own tooltip too. */
+const HELD = 'data-tip-title'
+const TITLED = `[title],[${HELD}]`
 
-/** Adapts existing title attributes to the shared tooltip, including keyboard focus. */
+const titleOf = (element: Element) => element.getAttribute(HELD) ?? element.getAttribute('title')
+
+/**
+ * Shows every `title` attribute as Ramu's one tooltip, including on keyboard focus. While the pointer is on a titled
+ * element, its title and every enclosing title are held aside until the pointer leaves, so neither a press, a scroll
+ * nor a re-render brings the system's tooltip back on top of this one. A tip that would only repeat the visible text
+ * stays hidden (`tipText`).
+ */
 export function TitleTooltips() {
   const [tip, setTip] = useState<Tip | null>(null)
   const id = useId()
   useEffect(() => {
     let current: HTMLElement | null = null,
-      original = '',
+      hovered: HTMLElement | null = null,
+      covered: HTMLElement[] = [],
       description: string | null = null,
       timer: number | undefined,
       shown = false,
       warmUntil = 0
+    const hold = (element: HTMLElement) => {
+      const title = element.getAttribute('title')
+      if (title === null) return
+      element.setAttribute(HELD, title)
+      element.removeAttribute('title')
+    }
+    const cover = (element: HTMLElement) => {
+      for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+        if (!node.hasAttribute('title') && !node.hasAttribute(HELD)) continue
+        hold(node)
+        covered.push(node)
+      }
+    }
+    const uncover = () => {
+      const held = covered
+      covered = []
+      for (const element of held) {
+        const title = element.getAttribute(HELD)
+        element.removeAttribute(HELD)
+        if (title !== null && !element.hasAttribute('title')) element.setAttribute('title', title)
+      }
+    }
     const hide = () => {
       window.clearTimeout(timer)
       shown = false
       setTip(null)
       if (current) {
-        if (original && !current.hasAttribute('title')) current.setAttribute('title', original)
         if (description === null) current.removeAttribute('aria-describedby')
         else current.setAttribute('aria-describedby', description)
       }
       current = null
-      original = ''
       description = null
     }
-    const over = (event: MouseEvent | FocusEvent) => {
-      const target = event.target as Element | null
-      const element = target?.closest?.('[title]') as HTMLElement | null
-      if (current?.contains(target)) return
-      const warm = shown || Date.now() < warmUntil
+    const leave = () => {
+      if (shown) warmUntil = Date.now() + TIP_WARM_MS
       hide()
-      const text = element?.getAttribute('title')?.trim()
-      if (!element || !text || element.closest('[data-slot="tooltip-trigger"]')) return
-      // Focus from a click is not keyboard focus; a tip left behind by it would cover the next row.
-      if (event.type === 'focusin' && !target?.matches(':focus-visible')) return
+    }
+    const show = (element: HTMLElement, delay: number, instant: boolean) => {
+      if (element.closest('[data-slot="tooltip-trigger"]')) return
       current = element
-      original = element.getAttribute('title') ?? ''
       description = element.getAttribute('aria-describedby')
-      element.removeAttribute('title')
       const side = element.closest('.rail') ? 'right' : 'bottom'
-      timer = window.setTimeout(
-        () => {
-          if (!element.isConnected || current !== element) return
-          element.setAttribute('aria-describedby', [description, id].filter(Boolean).join(' '))
-          shown = true
-          setTip({ text, anchor: element, side, instant: warm })
-        },
-        event.type === 'focusin' || warm ? 0 : side === 'right' ? 250 : 450,
-      )
+      timer = window.setTimeout(() => {
+        if (!element.isConnected || current !== element) return
+        // Measured when it would show, so a title that has since been cut off (or no longer is) decides correctly.
+        const text = tipText(element, titleOf(element))
+        if (!text) return
+        element.setAttribute('aria-describedby', [description, id].filter(Boolean).join(' '))
+        shown = true
+        setTip({ text, anchor: element, side, instant })
+      }, delay)
     }
-    const out = (event: MouseEvent | FocusEvent) => {
-      if (current && !(event.relatedTarget instanceof Node && current.contains(event.relatedTarget))) {
-        if (shown) warmUntil = Date.now() + WARM_MS
-        hide()
-      }
+    const over = (event: MouseEvent) => {
+      const titled = (event.target as Element | null)?.closest?.<HTMLElement>(TITLED) ?? null
+      // Moving within the same element, including after a press, neither reopens nor restarts its tip.
+      if (titled === hovered) return
+      const warm = shown || Date.now() < warmUntil
+      leave()
+      uncover()
+      hovered = titled
+      if (!titled) return
+      cover(titled)
+      show(titled, warm ? 0 : TIP_OPEN_DELAY_MS, warm)
     }
-    // A press, a key or a scroll ends the run of tips: the next one waits again.
+    const out = (event: MouseEvent) => {
+      // Leaving the window: the next mouseover handles every move inside it.
+      if (event.relatedTarget) return
+      leave()
+      uncover()
+      hovered = null
+    }
+    const focus = (event: FocusEvent) => {
+      const target = event.target as Element | null
+      // Focus from a click is not keyboard focus; a tip left behind by it would cover the next row.
+      if (!target?.matches?.(':focus-visible')) return
+      const titled = target.closest<HTMLElement>(TITLED)
+      if (!titled || titled === current) return
+      hide()
+      show(titled, 0, true)
+    }
+    const blurred = (event: FocusEvent) => {
+      if (!current || !(event.target instanceof Node) || !current.contains(event.target)) return
+      if (event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return
+      leave()
+    }
+    // A press, a key or a scroll ends the run of tips: the next one waits again. Titles stay held while the pointer
+    // is still on the element, or the system's tooltip would appear under it.
     const cool = () => {
       warmUntil = 0
       hide()
     }
+    // React sets a changed title again (Copy becomes Copied): hold it aside too and show the new text.
+    const titles = new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof HTMLElement) || !covered.includes(target) || !target.hasAttribute('title')) continue
+        hold(target)
+        if (target !== current || !shown) continue
+        const text = tipText(target, titleOf(target))
+        if (text) setTip((open) => open && { ...open, text })
+        else hide()
+      }
+    })
+    titles.observe(document.body, { attributes: true, attributeFilter: ['title'], subtree: true })
     document.addEventListener('mouseover', over, true)
     document.addEventListener('mouseout', out, true)
-    document.addEventListener('focusin', over, true)
-    document.addEventListener('focusout', out, true)
+    document.addEventListener('focusin', focus, true)
+    document.addEventListener('focusout', blurred, true)
     document.addEventListener('mousedown', cool, true)
     document.addEventListener('keydown', cool, true)
     document.addEventListener('scroll', cool, true)
     window.addEventListener('blur', hide)
     return () => {
+      titles.disconnect()
       document.removeEventListener('mouseover', over, true)
       document.removeEventListener('mouseout', out, true)
-      document.removeEventListener('focusin', over, true)
-      document.removeEventListener('focusout', out, true)
+      document.removeEventListener('focusin', focus, true)
+      document.removeEventListener('focusout', blurred, true)
       document.removeEventListener('mousedown', cool, true)
       document.removeEventListener('keydown', cool, true)
       document.removeEventListener('scroll', cool, true)
       window.removeEventListener('blur', hide)
       hide()
+      uncover()
     }
   }, [id])
   return (

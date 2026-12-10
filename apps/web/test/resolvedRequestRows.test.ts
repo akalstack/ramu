@@ -6,6 +6,7 @@ import type { SettingsChangeCard as Card } from '@ramu/shared/settingsChanges'
 import { ElicitationCard } from '../src/chat/ElicitationCard'
 import { SecretRequestCard } from '../src/chat/SecretRequestCard'
 import { SettingsChangeCard } from '../src/settings/SettingsChangeCard'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
 import { OpenRows } from '../src/views/agent/lib/openRows'
 
 const state = vi.hoisted(() => ({ card: null as unknown }))
@@ -27,7 +28,7 @@ vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...key: unknown[]) => key
 
 /** Draws a settled request with its row opened (`open`) or closed, as the reader left it. */
 const draw = (key: string, open: boolean, element: ReactElement) =>
-  renderToStaticMarkup(createElement(OpenRows.Provider, { value: new Map([[key, open]]) }, element))
+  renderToStaticMarkup(createElement(OpenRows.Provider, { value: new OpenMemory([[key, open]]) }, element))
 
 const form: AgentElicitation = {
   requestId: 'e1',

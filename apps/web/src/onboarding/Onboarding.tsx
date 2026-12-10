@@ -7,7 +7,6 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { AppPreferences } from '@ramu/shared/types'
 import { threadNoticesOn, withThreadNotices } from '@ramu/shared/chat/noticeRouting'
 import { Button } from '@/components/desktop-button'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { deviceStorage } from '../deviceStorage'
 import { effortDisplayName, modelDisplayName, useModelSets } from '../models/ModelSets'
 import { useAppSettings } from '../settings/AppSettings'
@@ -353,12 +352,7 @@ export function Onboarding() {
               {t('Back')}
             </Button>
           )}
-          <Button
-            variant="default"
-            className={cn(PRIMARY_ACTION_CLASS, 'whitespace-nowrap')}
-            disabled={busy}
-            onClick={() => void go(step + 1)}
-          >
+          <Button variant="default" className="whitespace-nowrap" disabled={busy} onClick={() => void go(step + 1)}>
             {last ? t('Start working') : t('Continue')}
             <kbd aria-hidden>↩</kbd>
           </Button>

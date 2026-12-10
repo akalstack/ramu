@@ -70,7 +70,7 @@ it('shows the outgoing message immediately without a Sending label', () => {
         queuedIds: [],
         sentAt: 1,
         state: 'sending',
-        payload: { outgoing: 'My message', mode: 'queue', context: [], compactFirst: false, reviews: [] },
+        payload: { outgoing: 'My message', mode: 'queue', context: [], reviews: [] },
       },
       onRetry: () => {},
       onEdit: () => {},

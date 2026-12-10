@@ -8,14 +8,6 @@ import { helperModelLabel, helperRole } from '@ramu/shared/chat/helperPresentati
 import { formatDuration } from '../lib/format'
 import { ThreadProvider } from '../lib/threadAgents'
 
-/** Display name of each sub-agent status. */
-export const TASK_STATUS: Record<AgentTask['status'], string> = {
-  running: 'Running',
-  completed: 'Done',
-  failed: 'Failed',
-  stopped: 'Stopped',
-}
-
 /** The icon for a sub-agent status. */
 export function TaskStatusIcon({ status, active = true }: { status: AgentTask['status']; active?: boolean }) {
   useLanguage()
@@ -34,10 +26,14 @@ export function TaskStatusIcon({ status, active = true }: { status: AgentTask['s
 export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentType'> }) {
   useLanguage()
   const { label, detail } = helperRole(task)
+  const text = `${t(label)}${detail ? ` · ${t(detail)}` : ''}`
+  // A plugin's agent type ("pr-review-toolkit:silent-failure-hunter") is cut short rather than crowding out the row.
   return (
-    <span className="flex-none rounded-(--radius-s) bg-fill px-1.5 text-caption leading-[18px] text-muted-foreground">
-      {t(label)}
-      {detail ? ` · ${t(detail)}` : ''}
+    <span
+      className="max-w-48 min-w-0 flex-none truncate rounded-(--radius-s) bg-fill px-1.5 text-caption leading-[18px] text-muted-foreground"
+      title={text}
+    >
+      {text}
     </span>
   )
 }

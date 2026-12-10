@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Layers, Monitor, TriangleAlert } from '@/icons'
-import type { SettingSchema } from '@ramu/shared/settingsCompatibility'
+import { Layers, Monitor, TriangleAlert, X } from '@/icons'
+import { sameValue, type SettingSchema } from '@ramu/shared/settingsCompatibility'
+import { differsText, overrideChoices, scopeLabel } from '@ramu/shared/settingScopes'
+import { Menu } from '../Menu'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ramu } from '../ipc'
@@ -11,6 +13,8 @@ import { changeWithUndo } from './applyNow'
 
 /** A value as a person reads it, from its type alone: On, Off, a choice's words, a count, or Custom. */
 function readable(value: unknown, schema: SettingSchema): string {
+  // A setting whose default is "none" lets Ramu decide, such as how many agents run at once.
+  if (value === null && schema.default === null) return t('Automatic')
   if (value === null || value === undefined) return t('Not set')
   if (typeof value === 'boolean') return value ? t('On') : t('Off')
   if (typeof value === 'number') return String(value)
@@ -27,9 +31,10 @@ function readable(value: unknown, schema: SettingSchema): string {
 }
 
 /**
- * Where one setting stands on this host and each linked host, beside its title: a quiet icon that opens every host's
- * value, whether it is the default, and why a host cannot take it. A linked host whose value differs, or that does not
- * know the setting, says so in the row itself with **Match**, so changing a setting on another host needs no host picker.
+ * Where one setting lives, beside its title. A setting kept on one host or on this device names it when its page is
+ * about something else. A setting kept on every host has a quiet icon that opens every host's value; where hosts hold
+ * different values the row says "Differs on 1 host" with **Make all match**. A `hybrid` setting lists its per-host
+ * overrides, each removable, and adds one from **Override…**.
  */
 export function SettingHosts({
   path,
@@ -46,22 +51,41 @@ export function SettingHosts({
   const [restarting, setRestarting] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   if (!scope.ready) return null
+  const where = scope.scopeOf(path)
+  const wrapper = `items-center gap-1.5 text-caption font-normal ${inline ? 'ml-1.5 inline-flex align-middle' : 'mt-1 flex'}`
+  if (where === 'device' || where === 'host') {
+    // On its own kind of page, or with one host, the page already says where it lives.
+    if (where === scope.pageScope || scope.available.length < 2) return null
+    const name = scope.available.find((computer) => computer.id === scope.target)?.name ?? t('This host')
+    return <span className={`${wrapper} text-muted-foreground`}>{scopeLabel(where, name, t)}</span>
+  }
   const hosts = scope.hosts(path)
   if (!hosts.length) return null
   const unknown = hosts.filter((host) => host.state === 'unknown')
-  const primary = hosts.find((host) => host.id === scope.primaryId)
   const differing = scope.differing(path)
   const different = new Set(differing.map((host) => host.id))
-  const canMatch = !!primary && differing.some((host) => !host.locked)
-  /** Gives every linked host that differs this host's value, saved at once with Undo. */
-  const matchHosts = () => {
+  const hybrid = where === 'hybrid'
+  const canMatch = !hybrid && differing.some((host) => !host.locked)
+  const run = (done: string, change: () => Promise<() => Promise<void>>) => {
     setOpen(false)
     setProblem(null)
-    const name = primary?.name ?? ''
-    void changeWithUndo(t('Matched {0} on every host', { 0: name }), () => scope.match([path])).catch(
-      (reason: unknown) => setProblem(errorText(reason)),
-    )
+    void changeWithUndo(done, change).catch((reason: unknown) => setProblem(errorText(reason)))
   }
+  /** Gives every host that differs the value the row shows, saved at once with Undo. */
+  const matchHosts = () => run(t('Every host matches'), () => scope.match([path]))
+  const schemaOf = (id: string) => {
+    const host = hosts.find((entry) => entry.id === id)
+    return host && (host.state === 'ready' || host.state === 'locked') ? host.schema : undefined
+  }
+  // The value every host without an override holds, and the hosts that could take one: connected, changeable from
+  // here and holding that value now.
+  const sharing = hosts.find((host) => (host.state === 'ready' || host.state === 'locked') && !different.has(host.id))
+  const shared = sharing && 'value' in sharing ? { value: sharing.value, schema: sharing.schema } : undefined
+  const overridable =
+    hybrid && scope.connectedHosts.length > 1
+      ? hosts.filter((host) => host.state === 'ready' && !different.has(host.id))
+      : []
+  const choices = shared ? overrideChoices(shared.schema).filter((value) => !sameValue(value, shared.value)) : []
   const restart = async () => {
     setRestarting(true)
     setProblem(null)
@@ -79,13 +103,11 @@ export function SettingHosts({
   }
   const status = unknown.length
     ? t('Not on {0}', { 0: unknown.map((host) => host.name).join(', ') })
-    : differing.length
-      ? t('Different on {0}', { 0: differing.map((host) => host.name).join(', ') })
+    : differing.length && !hybrid
+      ? differsText(differing.length, t)
       : null
   return (
-    <span
-      className={`items-center gap-1.5 text-caption font-normal ${inline ? 'ml-1.5 inline-flex align-middle' : 'mt-1 flex'}`}
-    >
+    <span className={wrapper}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -158,9 +180,9 @@ export function SettingHosts({
                   {t('Restart service')}
                 </Button>
               )}
-              {canMatch && primary && (
+              {canMatch && (
                 <Button size="sm" variant="secondary" onClick={matchHosts}>
-                  {t('Use {0}’s value on every host', { 0: primary.name })}
+                  {t('Make all match')}
                 </Button>
               )}
             </div>
@@ -168,16 +190,59 @@ export function SettingHosts({
         </PopoverContent>
       </Popover>
       {status && <span className={unknown.length ? 'text-need' : 'text-muted-foreground'}>{status}</span>}
-      {!unknown.length && canMatch && primary && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="h-5 min-h-0 px-1.5 text-caption"
-          title={t('Use {0}’s value on every host', { 0: primary.name })}
-          onClick={matchHosts}
-        >
-          {t('Match')}
+      {!unknown.length && canMatch && (
+        <Button variant="ghost" size="xs" onClick={matchHosts}>
+          {t('Make all match')}
         </Button>
+      )}
+      {hybrid &&
+        differing.map((host) => {
+          const schema = schemaOf(host.id)
+          return (
+            <span key={host.id} className="inline-flex items-center gap-0.5 text-muted-foreground">
+              {t('Override on {0}', { 0: host.name })}
+              {schema && <span className="text-foreground">· {readable(host.value, schema)}</span>}
+              {!host.locked && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-4 min-h-0 p-0"
+                  aria-label={t('Remove override on {0}', { 0: host.name })}
+                  title={t('Remove override on {0}', { 0: host.name })}
+                  onClick={() =>
+                    run(t('Override removed on {0}', { 0: host.name }), () => scope.removeOverride(path, host.id))
+                  }
+                >
+                  <X size={11} />
+                </Button>
+              )}
+            </span>
+          )
+        })}
+      {overridable.length > 0 && choices.length > 0 && shared && (
+        <span
+          className={
+            differing.length
+              ? ''
+              : 'opacity-0 transition-opacity [.settings-row:hover_&]:opacity-100 focus-within:opacity-100'
+          }
+        >
+          <Menu
+            label={t('Override on a host')}
+            className="h-5 rounded-(--radius-s) border-transparent bg-transparent px-1 text-caption text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+            icon={t('Override…')}
+            items={overridable.map((host) => ({
+              key: host.id,
+              label: host.name,
+              submenu: choices.map((value, index) => ({
+                key: String(index),
+                label: readable(value, shared.schema),
+                onSelect: () =>
+                  run(t('Override on {0}', { 0: host.name }), () => scope.setOverride(path, host.id, value)),
+              })),
+            }))}
+          />
+        </span>
       )}
       {problem && !open && (
         <span role="alert" className="text-bad">

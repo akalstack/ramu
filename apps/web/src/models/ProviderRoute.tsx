@@ -16,7 +16,7 @@ import { resetText, usageTone, useUsage, useAccountUsage, windowLabel } from '..
 import { defaultOrder, nearLimit, ownPeak, ownReadings, planRoute } from '@ramu/shared/providers/routing'
 
 /** Shows usage-limit fallback for the next message. */
-/** The composer's filled chip (DIRECTION.md): only the fill changes on hover, and there is no border, so nothing shifts. */
+/** The composer's filled chip: only the fill changes on hover, and there is no border, so nothing shifts. */
 export const CHIP =
   'h-6 min-h-6 gap-[5px] rounded-(--radius-full) border-0 bg-hover px-2 text-caption font-normal text-muted-foreground [box-shadow:none] [transition:background-color_140ms_ease,color_140ms_ease] hover:bg-hover hover:text-foreground [&.on]:bg-hover [&.on]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&.warn]:bg-[color-mix(in_srgb,var(--need)_12%,transparent)] [&.warn]:text-need [&.warn:hover]:bg-[color-mix(in_srgb,var(--need)_20%,transparent)] [&.bad]:bg-[color-mix(in_srgb,var(--bad)_12%,transparent)] [&.bad]:text-bad [&.bad:hover]:bg-[color-mix(in_srgb,var(--bad)_20%,transparent)] [&.warn_svg]:text-need [&.bad_svg]:text-bad [&.switching]:text-foreground [&_.route-reason]:text-muted-foreground'
 

@@ -359,9 +359,6 @@ export function AccessStep({ access, onAccess }: { access: Access; onAccess(acce
           ))}
         </div>
       </Group>
-      <p className="m-0 text-caption text-(--text-3)">
-        {t('Commands that can destroy work, and production deploys, ask first in every mode.')}
-      </p>
     </div>
   )
 }

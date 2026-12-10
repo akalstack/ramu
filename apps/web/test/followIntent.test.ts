@@ -1,10 +1,13 @@
 import { expect, it } from 'vitest'
 import {
+  disclosed,
   gestured,
+  heldPlace,
   INPUT_SCROLL_MS,
   measured,
   newFollowIntent,
   pressed,
+  resized,
   scrolled,
   wentToEnd,
 } from '../src/views/agent/lib/followIntent'
@@ -99,4 +102,55 @@ it('shows the end of a transcript that was following when it was hidden', () => 
   expect(measured(intent, 686)).toBe('end')
   expect(intent.hiddenTop).toBeNull()
   expect(intent.released).toBe(false)
+})
+
+it('keeps the last line on the message box edge as it grows or shrinks a line, while following', () => {
+  const intent = newFollowIntent(5000)
+  // A line more in the box: the view is 22px shorter and the end is set in that frame.
+  expect(resized(intent, 686, 664, 5686)).toBe(5022)
+  expect(intent.lastTop).toBe(5022)
+  // A line less: it goes back down to the same end, so the line moves once each way.
+  expect(resized(intent, 664, 686, 5686)).toBe(5000)
+  // The scroll that follows is not taken as the reader moving up.
+  scrolled(intent, 5000, 0, 0)
+  expect(intent.released).toBe(false)
+  // Content shorter than the view stays at the top.
+  expect(resized(intent, 686, 664, 300)).toBe(0)
+})
+
+it('leaves what the reader scrolled up to read where it is as the message box changes height', () => {
+  const intent = newFollowIntent(5000)
+  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  expect(resized(intent, 686, 664, 5686)).toBeUndefined()
+  expect(resized(intent, 664, 686, 5686)).toBeUndefined()
+  expect(intent.lastTop).toBe(5000)
+})
+
+it('does nothing when the height did not change, or while the view is hidden', () => {
+  const intent = newFollowIntent(5000)
+  expect(resized(intent, 686, 686, 5686)).toBeUndefined()
+  expect(resized(intent, 686, 0, 5686)).toBeUndefined()
+  expect(resized(intent, 0, 686, 5686)).toBeUndefined()
+})
+
+it('stops following when the reader opens a disclosure, so what opens grows below the row they clicked', () => {
+  const intent = newFollowIntent(1000)
+  disclosed(intent, false)
+  expect(intent.released).toBe(false)
+  disclosed(intent, true)
+  expect(intent.released).toBe(true)
+})
+
+it('holds a pressed disclosure where it was as its row resizes, within what the view can scroll', () => {
+  const intent = newFollowIntent(1000)
+  // Pushed up 240px by the part it opened, the view moves up with it so the row stays under the pointer.
+  expect(heldPlace(intent, 1000, 400, 160, 2000)).toBe(760)
+  expect(intent.lastTop).toBe(760)
+  // Nothing moved: the view is left alone.
+  expect(heldPlace(intent, 760, 400, 400.3, 2000)).toBeUndefined()
+  // Closing at the end: the view cannot go past the end, so it stops there.
+  expect(heldPlace(intent, 1000, 400, 700, 1100)).toBe(1100)
+  // Nor above the top.
+  expect(heldPlace(intent, 100, 400, 100, 2000)).toBe(0)
+  expect(heldPlace(intent, 0, 400, 100, 2000)).toBeUndefined()
 })

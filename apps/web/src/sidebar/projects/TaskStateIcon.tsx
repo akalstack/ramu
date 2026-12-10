@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
+import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { resumeTime } from '../../models/limitCopy'
 import { StatusGlyph } from '@/components/status-glyph'
 import { timeAgo } from '../../Menu'
@@ -55,7 +56,6 @@ export function TaskEnd({
   unread,
   done,
   timeOnly = false,
-  idleMark = false,
   children,
 }: {
   task: Task
@@ -63,9 +63,11 @@ export function TaskEnd({
   done: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
-  /** Work's columns keep their titles in line, so a thread with no state there shows the quiet idle mark. */
-  idleMark?: boolean
-  children?: ReactNode
+  /**
+   * The row's content after the mark. As a function it is handed the mark and the age together to place them, so a
+   * row of several lines can end its first line with them.
+   */
+  children?: ReactNode | ((end: ReactNode) => ReactNode)
 }) {
   useLanguage()
   const status = threadStatus(task, unread, task.goalState)
@@ -77,29 +79,38 @@ export function TaskEnd({
     <StatusMark task={task} status={status} />
   ) : done ? (
     <StatusGlyph status="done" label={t('Done')} className="task-state" />
-  ) : idleMark ? (
-    <StatusGlyph status="idle" label={null} className="task-state" />
   ) : null
   const tone = held ? 'run' : status ? toneOf(status) : 'quiet'
+  const time = (
+    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
+      {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
+      {!timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
+        // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
+        <span
+          className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.run : 'text-muted-foreground'}`}
+        >
+          {t(status.short, status.values)}
+        </span>
+      ) : (held || isWorking(status)) && task.turnStartedAt ? (
+        <RunTime since={task.turnStartedAt} className={`task-time text-caption tabular-nums ${TEXT[tone]}`} />
+      ) : (
+        <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+      )}
+    </span>
+  )
+  const markSpan = mark && <span className="task-mark inline-flex flex-none items-center">{mark}</span>
+  if (typeof children === 'function')
+    return children(
+      <>
+        {markSpan}
+        {time}
+      </>,
+    )
   return (
     <>
-      {mark && <span className="task-mark inline-flex flex-none items-center ">{mark}</span>}
+      {markSpan}
       {children}
-      <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
-        {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
-        {!timeOnly && (status?.kind === 'waiting' || status?.kind === 'checks') ? (
-          // What it waits for says more than its age; the place in line or the commands are on the mark and hover card.
-          <span
-            className={`task-time text-caption whitespace-nowrap ${status.kind === 'checks' ? TEXT.run : 'text-muted-foreground'}`}
-          >
-            {t(status.short, status.values)}
-          </span>
-        ) : (held || isWorking(status)) && task.turnStartedAt ? (
-          <RunTime since={task.turnStartedAt} className={`task-time text-caption tabular-nums ${TEXT[tone]}`} />
-        ) : (
-          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
-        )}
-      </span>
+      {time}
     </>
   )
 }
@@ -129,7 +140,7 @@ function RunTime({ since, className }: { since: number; className: string }) {
   const minutes = Math.max(0, Math.floor((now - since) / 60_000))
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
-    <span className={className} title={t('Working for {0}', { 0: text })}>
+    <span className={className} title={workingHeadline([], t, { elapsed: text })}>
       {text}
     </span>
   )

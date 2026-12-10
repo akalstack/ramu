@@ -45,7 +45,7 @@ export function ProjectParentField({
       <Button
         variant="ghost"
         size="sm"
-        className="h-6 px-1.5"
+        className="px-1.5"
         disabled={disabled}
         aria-label={t('Change where the project goes')}
         onClick={() => void location.change()}

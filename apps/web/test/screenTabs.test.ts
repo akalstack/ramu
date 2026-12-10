@@ -18,25 +18,22 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const host =
-  (status: { enabled: boolean } | null, session: { runtime: { id: string } } | null) =>
-  async (method: string): Promise<unknown> =>
-    method === 'computer.status' ? status : session
+const host = (session: { runtime: { id: string } } | null) => async (): Promise<unknown> => session
 
 it('opens a shared computer as its tab from the Computer button and shortcut', async () => {
   const openView = vi.fn()
-  await openComputer(host({ enabled: true }, { runtime: { id: 'local' } }), { openView }, 't')
+  await openComputer(host({ runtime: { id: 'local' } }), { openView }, 't')
   expect(openView).toHaveBeenCalledWith('t', { kind: 'screen', screen: 'computer' })
   expect(events).toEqual([])
 })
 
-it('offers the grant, or Settings when computer use is off, while only a test device is shared', async () => {
+it('offers the grant while nothing or only a test device is shared, with no setting to turn on first', async () => {
   const openView = vi.fn()
-  await openComputer(host({ enabled: true }, { runtime: { id: 'test-device:t' } }), { openView }, 't')
-  await openComputer(host({ enabled: false }, null), { openView }, 't')
+  await openComputer(host({ runtime: { id: 'test-device:t' } }), { openView }, 't')
+  await openComputer(host(null), { openView }, 't')
   expect(openView).not.toHaveBeenCalled()
   expect(events).toEqual([
     { type: 'ramu:open-computer', detail: { taskId: 't' } },
-    { type: 'ramu:settings', detail: { section: 'computer' } },
+    { type: 'ramu:open-computer', detail: { taskId: 't' } },
   ])
 })

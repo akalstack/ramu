@@ -133,7 +133,9 @@ vi.mock('../src/composer/drafts', () => ({
   draftStore: () => null,
   loadDraft: () => state.prompt,
   loadJsonDraft: (_key: string, _host: string, _valid: unknown, empty: unknown) => empty,
+  loadSentPrompts: () => [],
   saveJsonDraft() {},
+  saveSentPrompt: () => [],
   useDraftPersistence: () => () => {
     state.consumed++
     return { unchanged: state.draftUnchanged, persisted: state.draftPersisted }

@@ -3,6 +3,7 @@ import { answerPairs } from '@ramu/shared/chat/questions'
 import { ChatActivityButton } from '../../../chat/ChatActivity'
 import { t as translate } from '../../../i18n'
 import { CARET_CLASS } from '../styles'
+import { scrollMotion } from '../../../workspace/panelMotion'
 
 /**
  * A sent answer, read like the agent's other activity: one line that leads back to the question's card, then each
@@ -48,7 +49,7 @@ function showQuestion(requestId: string) {
   // A settled question is one closed line; open it so the answers it leads to are in view.
   if (card.classList.contains('resolved-request') && !card.hasAttribute('data-open'))
     card.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')?.click()
-  card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  card.scrollIntoView({ block: 'center', behavior: scrollMotion() })
   card.animate([{ boxShadow: '0 0 0 2px var(--primary)' }, { boxShadow: '0 0 0 2px transparent' }], {
     duration: 1400,
     easing: 'ease-out',

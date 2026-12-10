@@ -9,7 +9,7 @@ const pending: PendingSubmission = {
   queuedIds: ['older'],
   sentAt: 1,
   state: 'sending',
-  payload: { outgoing: 'Hello', mode: 'queue', context: [], compactFirst: false, reviews: [] },
+  payload: { outgoing: 'Hello', mode: 'queue', context: [], reviews: [] },
 }
 const old: AgentEvent = { kind: 'user', text: 'Hello' }
 /** The sends still to show: those the host has not echoed. */

@@ -65,6 +65,41 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
 export const awayFromEnd = (intent: FollowIntent, gap: number) => intent.released && gap > END_PX
 
 /**
+ * Where a shown view goes when its height changes from `previous` to `height`, as the message box grows or shrinks a
+ * line or the tray comes and goes below it. Following, the last line stays on the box's edge, set in the frame that
+ * resized so it moves once and never bounces; let go, the lines being read stay where they are (undefined).
+ */
+export function resized(intent: FollowIntent, previous: number, height: number, scrollHeight: number) {
+  if (!previous || !height || previous === height || intent.released) return undefined
+  const top = Math.max(0, scrollHeight - height)
+  intent.lastTop = top
+  return top
+}
+
+/**
+ * The reader pressed a disclosure in a row: a tool group, a turn's summary, a card's details. What opens grows below
+ * what they pressed, so they stop following: kept at the end, the list would push the row they clicked up by the
+ * opened part's height, out from under the pointer. Closing one leaves following as it was.
+ */
+export function disclosed(intent: FollowIntent, opening: boolean) {
+  if (opening) intent.released = true
+}
+
+/**
+ * Where the view goes so the disclosure the reader pressed stays under the pointer: it was `was` from the view's top
+ * when pressed and is `now` after its row resized. The view moves by the difference, within what it can scroll; a
+ * closing part at the end can leave too little below to hold it, and the view stops at the end. Undefined when it has
+ * not moved.
+ */
+export function heldPlace(intent: FollowIntent, scrollTop: number, was: number, now: number, maxTop: number) {
+  if (Math.abs(now - was) <= MOVED_PX) return undefined
+  const top = Math.min(Math.max(0, scrollTop + now - was), Math.max(0, maxTop))
+  if (Math.abs(top - scrollTop) <= MOVED_PX) return undefined
+  intent.lastTop = top
+  return top
+}
+
+/**
  * The transcript's view measured `height`. A thread or chat kept open behind another one is hidden (display: none),
  * and a hidden box has no scroll position: the browser puts one back as it shows again, clamped to what it has laid out
  * by then (often well above where the reader was, or the top), and that move is nobody's. Returns where a view shown

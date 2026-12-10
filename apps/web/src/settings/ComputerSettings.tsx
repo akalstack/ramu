@@ -2,7 +2,7 @@ import { Dialog as ConfirmDialog } from '../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useStagedValue } from './stagedChanges'
 import { Check } from '@/icons'
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { SettingsScopeContext, useRemembered } from './SettingsScope'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { ownHostId } from '../hosts'
@@ -12,23 +12,16 @@ import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
 import { invokeOn } from '../ipc'
 import { t, useLanguage } from '../i18n'
-import { KeepAwakeSettings } from './KeepAwakeSettings'
-import type { DraftProps } from './ToggleRow'
 import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
 import { errorText } from '../lib/errors'
 
 type Status = ReturnType<RamuMethods['computer.status']>
 
-/** Turning this on lets you grant a thread the main display. Nothing is shared until you do, per thread. */
-export function ComputerSettings({
-  hostId,
-  awakeControl,
-  readOnly = false,
-}: {
-  hostId: string
-  awakeControl?: ReactNode
-  readOnly?: boolean
-}) {
+/**
+ * The macOS setup computer use needs and how it behaves on the host. Whether a thread may use it is its access mode's
+ * call: Full access opens it at once, other modes ask on a card.
+ */
+export function ComputerSettings({ hostId, readOnly = false }: { hostId: string; readOnly?: boolean }) {
   useLanguage()
   const access = useRef({ hostId, readOnly })
   access.current = { hostId, readOnly }
@@ -36,7 +29,6 @@ export function ComputerSettings({
   const [status, setStatus] = useRemembered<Status | null>(`computer.status:${hostId}`, null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [revision, setRevision] = useState(0)
   const [setupStarted, setSetupStarted] = useState(false)
   const refresh = useCallback(async () => {
     if (readOnly || access.current.readOnly || access.current.hostId !== hostId) return
@@ -63,11 +55,6 @@ export function ComputerSettings({
       document.removeEventListener('visibilitychange', check)
     }
   }, [status?.apps?.available, refresh])
-  const [agentUse, stageAgentUse] = useStagedValue('computer.enabled', !!status?.enabled, async (enabled) => {
-    if (!canWrite()) return
-    await invokeOn(hostId, 'computer.setEnabled', enabled)
-    await refresh()
-  })
   const [realPointer, stageRealPointer] = useStagedValue(
     'computer.globalPointer',
     !!status?.globalPointer,
@@ -99,8 +86,7 @@ export function ComputerSettings({
     }
   }
   // A host that cannot run computer use at all (Linux, Windows) says so once instead of in every row and note.
-  const unsupported =
-    !!status && !status.enabled && !status.runtime.available && status.runtime.reason === 'unsupported'
+  const unsupported = !!status && !status.runtime.available && status.runtime.reason === 'unsupported'
   if (readOnly)
     return (
       <p role="status" className="text-caption text-muted-foreground">
@@ -109,16 +95,10 @@ export function ComputerSettings({
     )
   return (
     <>
-      <SettingsGroupTitle>{t('Agent access')}</SettingsGroupTitle>
-      <SettingsRow>
-        <SettingsLabel title={t('Let agents use this computer')} help={t(runtimeHelp(status))} />
-        <Switch
-          aria-label={t('Let agents use this computer')}
-          checked={agentUse}
-          disabled={busy || !status || (!status.enabled && !status.runtime.available)}
-          onCheckedChange={stageAgentUse}
-        />
-      </SettingsRow>
+      <SettingsGroupTitle>{t('Computer use')}</SettingsGroupTitle>
+      <p role="status" className="m-[0_0_12px] text-caption text-muted-foreground">
+        {t(runtimeHelp(status))}
+      </p>
       {status?.apps && !unsupported && (
         <SettingsRow>
           <SettingsLabel title={t('App control')} help={t(appControlHelp(status))} />
@@ -159,7 +139,7 @@ export function ComputerSettings({
           )}
         </p>
       )}
-      {status?.enabled && status.apps?.available && (
+      {status?.apps?.available && (
         <SettingsRow>
           <SettingsLabel
             title={t('Let app drags use your real pointer')}
@@ -177,49 +157,14 @@ export function ComputerSettings({
           />
         </SettingsRow>
       )}
-      {status?.enabled && awakeControl}
-      <LockedUseRow
-        key={`locked:${revision}`}
-        hostId={hostId}
-        canWrite={canWrite}
-        visible={!!status?.enabled && !!status.apps?.available}
-      />
+      <LockedUseRow hostId={hostId} canWrite={canWrite} visible={!!status?.apps?.available} />
       {!unsupported && (
         <p className="m-[0_0_12px] text-caption text-muted-foreground">
           {t(
-            'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take control to step in. Turning this off ends every thread’s access.',
+            'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take control to step in.',
           )}
         </p>
       )}
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Reset defaults')}
-          help={t(
-            'Turn off computer access, real-pointer drags, locked-screen use and screen sharing. Active computer sessions end. Installed tools and macOS permissions are kept.',
-          )}
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy || !status}
-          onClick={async () => {
-            if (!canWrite()) return
-            setBusy(true)
-            setError('')
-            try {
-              await invokeOn(hostId, 'computer.resetDefaults')
-              await refresh()
-              setRevision((value) => value + 1)
-            } catch (reason) {
-              setError(t(errorText(reason)))
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          {t('Reset defaults')}
-        </Button>
-      </SettingsRow>
       {error && (
         <p role="alert" className="m-[0_0_12px] text-caption text-destructive">
           {error}
@@ -356,7 +301,7 @@ function LockedUseRow({ hostId, visible, canWrite }: { hostId: string; visible: 
 }
 
 /** Settings → Computer: the selected host's computer access, kept apart from the browser settings. */
-export function ComputerUseSettings(props: DraftProps) {
+export function ComputerUseSettings() {
   useLanguage()
   const scope = useContext(SettingsScopeContext)
   const hostId = scope?.primaryId ?? ownHostId()
@@ -366,7 +311,6 @@ export function ComputerUseSettings(props: DraftProps) {
         key={`computer:${hostId}`}
         hostId={hostId}
         readOnly={!!scope?.targets.find((target) => target.id === hostId)?.viewOnly}
-        awakeControl={<KeepAwakeSettings {...props} />}
       />
     </div>
   )

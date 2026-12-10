@@ -2,7 +2,8 @@ import { accountName } from '@ramu/shared/providers/providers'
 import { useAppSettings } from '../../../settings/AppSettings'
 import { t as translate } from '../../../i18n'
 import { Fragment } from 'react'
-import { ArrowRight } from '@/icons'
+import { ArrowRight, RotateCcw } from '@/icons'
+import { Button } from '@/components/desktop-button'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import type { AgentSettings } from '@ramu/shared/types'
 import { accessName } from '../../../chat/AgentControls'
@@ -19,17 +20,40 @@ const sameLogin = (a: AgentSettings, b: AgentSettings) =>
   a.provider !== b.provider || (a.accountId ?? 'default') === (b.accountId ?? 'default')
 
 /**
- * What the button does, not just "Undo": "Switch back to Opus Medium", or to the earlier login when only the login
- * changed.
+ * The transcript's undo for a model change, named for what it does, not just "Undo": "Switch back to Opus Medium", or
+ * to the earlier login when only the login changed. The tooltip says why someone would press it.
  */
-export function SwitchBackLabel({ previous, next }: { previous: AgentSettings; next?: AgentSettings }) {
+export function SwitchBackButton({
+  previous,
+  next,
+  title,
+  onClick,
+}: {
+  previous: AgentSettings
+  next?: AgentSettings
+  title: string
+  onClick: () => void
+}) {
   const { catalogs } = useModelSets()
   const loginName = useLoginName()
   const { model, effort } = settingsNames(previous, catalogs)
   const sameModel = next && settingsNames(next, catalogs).model === model && next.provider === previous.provider
-  if (next && sameModel && !sameLogin(previous, next))
-    return <>{translate('Switch back to {0}', { '0': loginName(previous) })}</>
-  return <>{translate('Switch back to {0}', { '0': effort ? `${model} ${effort}` : model })}</>
+  const label =
+    next && sameModel && !sameLogin(previous, next)
+      ? translate('Switch back to {0}', { '0': loginName(previous) })
+      : translate('Switch back to {0}', { '0': effort ? `${model} ${effort}` : model })
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="separator-action"
+      aria-label={label}
+      title={title}
+      onClick={onClick}
+    >
+      <RotateCcw aria-hidden="true" />
+    </Button>
+  )
 }
 
 /** A settings change in the transcript: "model effort → model effort", then any other part that changed as "old → new". */

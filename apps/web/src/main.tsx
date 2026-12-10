@@ -21,6 +21,7 @@ import { hostSyncing } from './workspace/hostSync'
 import { bridge } from './ipc'
 import { ownHostId } from './hosts'
 import { pruneDrafts } from './composer/drafts'
+import { installSettingsQueue } from './settings/settingsQueue'
 import { installAppearance } from './appearance'
 import { installFloatingScrollbars } from './lib/floatingScrollbars'
 import { installKeyboardIntent } from './lib/keyboardIntent'
@@ -64,6 +65,10 @@ function Startup() {
     const offs = [
       bridge.on('fs:changed', (_, from) => {
         void invalidateDataOn(host(from), 'files', 'git')
+      }),
+      // Ref changes (a fetch, a branch made in a terminal) arrive only here, not as file changes.
+      bridge.on('git:state', (_, from) => {
+        void invalidateDataOn(host(from), 'git')
       }),
       // The agent pushed or ran a `gh pr` command: pull request reads on screen read again now.
       bridge.on('forge:changed', (_, from) => {
@@ -119,7 +124,7 @@ window.addEventListener('unhandledrejection', (event) => {
 
 const query = new URLSearchParams(location.search)
 const artifactWindow = { host: query.get('host'), artifact: query.get('artifact') }
-// Fonts and application data load behind one continuous logo-to-wordmark reveal.
+// Fonts and application data load behind the startup mark, which fades into the app.
 if (artifactWindow.host && artifactWindow.artifact) {
   // An artifact's own window: that artifact alone, as its installed app opens it.
   createRoot(document.getElementById('root')!).render(
@@ -142,6 +147,7 @@ if (artifactWindow.host && artifactWindow.artifact) {
   )
 } else {
   pruneDrafts()
+  installSettingsQueue()
   createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <Startup />

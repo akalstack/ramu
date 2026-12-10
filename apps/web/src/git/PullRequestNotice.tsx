@@ -109,7 +109,6 @@ export function PullRequestNotice({
             variant="ghost"
             size="icon-xs"
             aria-label={expanded ? t('Hide details') : t('Show details')}
-            title={expanded ? t('Hide details') : t('Show details')}
             aria-expanded={expanded}
             onClick={onToggle}
           >
@@ -120,13 +119,7 @@ export function PullRequestNotice({
           </Button>
         )}
         {onDismiss && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('Hide this notice')}
-            title={t('Hide this notice')}
-            onClick={onDismiss}
-          >
+          <Button variant="ghost" size="icon-xs" aria-label={t('Hide this notice')} onClick={onDismiss}>
             <X size={13} />
           </Button>
         )}

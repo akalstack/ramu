@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { indonesian } from '@ramu/shared/locales/id'
 import { AGENT_SETTINGS, SETTINGS_CATALOG } from '@ramu/shared/settingsCatalog'
+import { SETTINGS_MENU, SETTINGS_MENU_GROUPS } from '@ramu/shared/settingsMenu'
 
 const SRC = join(import.meta.dirname, '../src')
 
@@ -37,5 +38,17 @@ describe('Indonesian catalog coverage', () => {
       ...AGENT_SETTINGS.map((entry) => entry.title),
     ]
     expect(copy.filter((text) => !names.has(text) && !Object.hasOwn(indonesian, text))).toEqual([])
+  })
+
+  it('has an entry for every Settings section, group and catalog choice, which both apps draw', () => {
+    const copy = [
+      ...SETTINGS_MENU_GROUPS,
+      ...SETTINGS_MENU.map((entry) => entry.label),
+      ...[...SETTINGS_CATALOG, ...AGENT_SETTINGS].flatMap(
+        (entry) => entry.options?.map((option) => option.label) ?? [],
+      ),
+    ]
+    // Plain numbers read the same in Indonesian.
+    expect(copy.filter((text) => /[A-Za-z]/.test(text) && !Object.hasOwn(indonesian, text))).toEqual([])
   })
 })

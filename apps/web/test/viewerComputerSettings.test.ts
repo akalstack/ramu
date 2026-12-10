@@ -4,7 +4,12 @@ const state = vi.hoisted(() => ({
   cursor: 0,
   slots: [] as unknown[],
   invoke: vi.fn(),
-  status: { enabled: true, runtime: { available: true, computer: { name: 'Host' } }, apps: null, globalPointer: false },
+  status: {
+    enabled: true,
+    runtime: { available: true, computer: { name: 'Host' } },
+    apps: { available: true },
+    globalPointer: false,
+  },
 }))
 vi.mock('react', async () => ({
   ...(await vi.importActual<typeof import('react')>('react')),
@@ -64,11 +69,11 @@ it('does not offer host computer administration to a viewer', () => {
 })
 it.each(['viewer', 'host switch'])('refuses retained computer controls after a %s change', async (change) => {
   const controls = nodes(RenderComputer())
-  const toggle = controls.find((node) => node.props?.['aria-label'] === 'Let agents use this computer')!
-  const reset = controls.find((node) => node.type === 'Button' && node.props?.children === 'Reset defaults')!
+  const toggle = controls.find((node) => node.props?.['aria-label'] === 'Let app drags use your real pointer')!
+  const setup = controls.find((node) => node.type === 'Button')!
   RenderComputer(change === 'viewer', change === 'viewer' ? 'a' : 'b')
-  toggle.props.onCheckedChange(true)
-  await reset.props.onClick()
+  await toggle.props.onCheckedChange(true)
+  await setup.props.onClick()
   await Promise.resolve()
   expect(state.invoke).not.toHaveBeenCalled()
 })

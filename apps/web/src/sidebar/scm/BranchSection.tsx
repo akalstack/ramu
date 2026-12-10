@@ -1,4 +1,6 @@
-import { ArrowDown, ArrowUp, Check, GitCompareArrows } from '@/icons'
+import { ArrowDown, ArrowUp, Check, GitCompareArrows, Loader2 } from '@/icons'
+import { useState } from 'react'
+import { trackingMoves, type TrackingMove } from '@ramu/shared/gitTracking'
 import type { GitBranchInfo, GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t } from '../../i18n'
@@ -6,8 +8,30 @@ import { BranchPicker } from '../../git/GitControls'
 import { useWorkspace } from '../../workspace/workspace'
 import { GIT_BRANCH_ROW, ICON_BUTTON } from './classes'
 
-/** Explains where the branch stands relative to its upstream. */
-function TrackingLine({ status }: { status: GitStatus }) {
+/** A one-line state that truncates in a narrow panel, so it carries its text as its tooltip. */
+function Note({ text }: { text: string }) {
+  return <span title={text}>{text}</span>
+}
+
+/**
+ * Where the branch stands relative to its upstream. Incoming and outgoing commits are small buttons that pull or push
+ * them; while one runs it spins and both wait.
+ */
+export function TrackingLine({
+  status,
+  busy,
+  running,
+  onPull,
+  onPush,
+}: {
+  status: GitStatus
+  busy: boolean
+  /** The move this line started that is still running. */
+  running: TrackingMove['kind'] | null
+  onPull: () => void
+  onPush: () => void
+}) {
+  const moves = trackingMoves(status)
   return (
     <div className="git-tracking [&_>_*]:flex-none [&_>_*_+_*::before]:[content:'·'] [&_>_*_+_*::before]:mr-1.5 [&_>_*_+_*::before]:text-muted-foreground [&_>_span:only-child]:overflow-hidden [&_>_span:only-child]:text-ellipsis [&_>_span:only-child]:flex-initial flex items-center gap-1.5 min-w-0 p-[0_6px_0_25px] min-h-[18px] text-muted-foreground text-caption leading-[18px] whitespace-nowrap overflow-hidden tabular-nums">
       {status.upstream ? (
@@ -15,27 +39,30 @@ function TrackingLine({ status }: { status: GitStatus }) {
           <span className="git-upstream flex-initial! min-w-0 overflow-hidden text-ellipsis" title={status.upstream}>
             {status.upstream}
           </span>
-          {status.ahead || status.behind ? (
-            <>
-              {!!status.ahead && (
-                <span
-                  className="git-count inline-flex items-center gap-0.5 text-muted-foreground tabular-nums"
-                  title={t('{0} commits to push', { '0': status.ahead })}
-                >
-                  <ArrowUp size={11} />
-                  {t('{0} outgoing', { '0': status.ahead })}
-                </span>
-              )}
-              {!!status.behind && (
-                <span
-                  className="git-count inline-flex items-center gap-0.5 text-muted-foreground tabular-nums"
-                  title={t('{0} commits to pull', { '0': status.behind })}
-                >
-                  <ArrowDown size={11} />
-                  {t('{0} incoming', { '0': status.behind })}
-                </span>
-              )}
-            </>
+          {moves.length ? (
+            <span className="git-moves inline-flex items-center gap-0.5">
+              {moves.map((move) => {
+                const label = t(move.label, { '0': move.count })
+                const working = running === move.kind
+                const Icon = working ? Loader2 : move.kind === 'pull' ? ArrowDown : ArrowUp
+                return (
+                  <Button
+                    key={move.kind}
+                    variant="ghost"
+                    size="sm"
+                    className="git-move tabular-nums"
+                    aria-label={label}
+                    aria-busy={working || undefined}
+                    title={status.operation ? t('Finish the {0} in progress first', { '0': status.operation }) : label}
+                    disabled={busy || !!running || !!status.operation}
+                    onClick={move.kind === 'pull' ? onPull : onPush}
+                  >
+                    <Icon size={13} className={working ? 'animate-spin' : undefined} aria-hidden="true" />
+                    {move.count}
+                  </Button>
+                )
+              })}
+            </span>
           ) : (
             <span className="git-synced [&_svg]:text-ok inline-flex items-center gap-[3px]">
               <Check size={11} />
@@ -44,19 +71,19 @@ function TrackingLine({ status }: { status: GitStatus }) {
           )}
         </>
       ) : status.detached ? (
-        <span>{t('Not on a branch. Switch to one to commit and sync.')}</span>
+        <Note text={t('Not on a branch. Switch to one to commit and sync.')} />
       ) : !status.oid ? (
-        <span>{t('No commits yet.')}</span>
+        <Note text={t('No commits yet.')} />
       ) : !status.remote ? (
-        <span>{t('Local only. Add a remote to push.')}</span>
+        <Note text={t('Local only. Add a remote to push.')} />
       ) : (
-        <span>{t('Not published yet. Sync to publish it.')}</span>
+        <Note text={t('Not published yet. Sync to publish it.')} />
       )}
     </div>
   )
 }
 
-/** Branch picker, compare-with-upstream shortcut and tracking state. */
+/** Branch picker, compare-with-upstream shortcut and tracking state with its pull and push buttons. */
 export function BranchSection({
   taskId,
   binding,
@@ -64,6 +91,8 @@ export function BranchSection({
   branches,
   busy,
   onCheckout,
+  onPull,
+  onPush,
 }: {
   taskId: string
   binding: RepositoryBinding
@@ -71,8 +100,15 @@ export function BranchSection({
   branches: GitBranchInfo[]
   busy: boolean
   onCheckout: (branch: string) => void
+  onPull: () => Promise<void>
+  onPush: () => Promise<void>
 }) {
   const ws = useWorkspace()
+  const [running, setRunning] = useState<TrackingMove['kind'] | null>(null)
+  const start = (kind: TrackingMove['kind'], action: () => Promise<void>) => {
+    setRunning(kind)
+    void action().finally(() => setRunning(null))
+  }
   return (
     <div className="git-branch flex flex-col gap-0 p-[0_0_6px]">
       <div className={GIT_BRANCH_ROW}>
@@ -90,7 +126,6 @@ export function BranchSection({
             size="icon-xs"
             className={ICON_BUTTON}
             aria-label={t('Compare with {0}', { '0': status.upstream })}
-            title={t('Compare with {0}', { '0': status.upstream })}
             onClick={() =>
               ws.openView(taskId, {
                 kind: 'git',
@@ -103,7 +138,15 @@ export function BranchSection({
           </Button>
         )}
       </div>
-      {status && <TrackingLine status={status} />}
+      {status && (
+        <TrackingLine
+          status={status}
+          busy={busy}
+          running={running}
+          onPull={() => start('pull', onPull)}
+          onPush={() => start('push', onPush)}
+        />
+      )}
     </div>
   )
 }

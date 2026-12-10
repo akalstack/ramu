@@ -28,6 +28,19 @@ it('waits for a workspace image from the host instead of pointing the page at a 
   expect(html).toContain('Home page')
 })
 
+it('holds the frame of a picture while it loads, so the text under it does not move down when it arrives', () => {
+  // Loading in the page: the image box is already as tall as the picture will settle.
+  expect(render('https://example.com/home.png')).toMatch(/<img[^>]*class="[^"]*\bh-80\b[^"]*aspect-\[8\/5\]/)
+  // Fetching from the host: the same frame, named for assistive technology.
+  const waiting = render('screens/home.png', 'task')
+  expect(waiting).toMatch(/role="img"[^>]*aria-label="Home page"[^>]*class="[^"]*\bh-80\b/)
+  // A thumbnail sized by its caller keeps its own size from the start.
+  const thumb = renderToStaticMarkup(
+    createElement(ChatMarkdownImage, { src: 'https://example.com/a.png', alt: 'A', className: 'size-16' }),
+  )
+  expect(thumb).toContain('class="size-16"')
+})
+
 it('never points the page at a workspace path outside a thread', () => {
   expect(render('screens/home.png')).not.toContain('<img')
 })

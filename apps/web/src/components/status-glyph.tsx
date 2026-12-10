@@ -3,7 +3,7 @@ import type { StatusKind } from '@ramu/shared/tokens'
 import { t, useLanguage } from '../i18n'
 
 /**
- * The one status language (DIRECTION.md): every thread, check, run and notification shows its state with this glyph.
+ * The one status language (docs/contributing/ui.md): every thread, check, run and notification shows its state with this glyph.
  *
  * `<StatusGlyph status="running" | "needs-you" | "failed" | "done" | "idle" size? label? className? />`
  *

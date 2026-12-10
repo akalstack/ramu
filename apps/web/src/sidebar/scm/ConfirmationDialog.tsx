@@ -1,6 +1,6 @@
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
+import { Input } from '@/components/desktop-input'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
-import { Input } from '@/components/ui/input'
 import { t } from '../../i18n'
 import { Dialog } from '../../Menu'
 import type { Confirmation } from './types'

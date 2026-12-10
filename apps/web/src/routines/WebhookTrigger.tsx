@@ -1,6 +1,7 @@
 // A routine started by webhook requests: choosing what starts it in the editor, and on its card the address to give
 // the sender, the secret, and every request that arrived with what came of it.
 import { useCallback, useEffect, useState } from 'react'
+import { Input, Textarea } from '@/components/desktop-input'
 import { Eye, EyeOff, FlaskConical, Plus, RefreshCw, RotateCcw, Trash2 } from '@/icons'
 import {
   SOURCE_DEFAULTS,
@@ -13,8 +14,6 @@ import {
 import type { Routine, RoutineRun, WebhookDelivery } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Dropdown } from '../Menu'
 import { CopyButton } from '../views/agent/components/CopyButton'
 import { errorText } from '../lib/errors'
@@ -127,7 +126,6 @@ export function WebhookFields({
               size="icon-xs"
               type="button"
               aria-label={t('Remove this filter')}
-              title={t('Remove this filter')}
               onClick={() => onRule({ ...rule, filters: rule.filters.filter((_, i) => i !== index) })}
             >
               <Trash2 size={13} />
@@ -336,7 +334,6 @@ export function WebhookPanel({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={showSecret ? t('Hide secret') : t('Show secret')}
-                title={showSecret ? t('Hide secret') : t('Show secret')}
                 onClick={() => setShowSecret(!showSecret)}
               >
                 {showSecret ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -449,7 +446,7 @@ export function WebhookPanel({
               {delivery.detail && <span className="text-muted-foreground"> · {delivery.detail}</span>}
             </span>
             {run?.taskId ? (
-              <Button variant="ghost" size="sm" className="h-6 px-1.5" onClick={() => onOpenRun(run)}>
+              <Button variant="ghost" size="sm" className="px-1.5" onClick={() => onOpenRun(run)}>
                 {t('Open thread')}
               </Button>
             ) : (
@@ -457,7 +454,7 @@ export function WebhookPanel({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-6 px-1.5"
+                  className="px-1.5"
                   disabled={busy}
                   title={t('Start a run from this request anyway')}
                   onClick={() => void act(() => invoke('routines.replay', routine.id, delivery.id))}

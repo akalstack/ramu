@@ -18,7 +18,6 @@ import { ProviderIcon } from '../models/ProviderIcon'
 import type { PortableMcpServer, WaitingTool } from '@ramu/shared/toolSync'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
@@ -33,7 +32,8 @@ import { openToolSettings } from './openToolSettings'
 import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { t, useLanguage } from '../i18n'
 import { SafetyCheck } from './SafetyCheck'
-import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
+import { EVERY_USE, UseFor, useChatApps, type ChatAppChoice, type UseChoice } from './UseFor'
+import { placeOfScope, scopeForPlace } from '@ramu/shared/chatAppTools'
 import { brandOf } from '@ramu/shared/brands'
 import {
   Advanced,
@@ -83,6 +83,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   const { status: sync } = useToolSync()
   const [received, setReceived] = useState<WaitingTool | null>(null)
   const [adding, setAdding] = useState<RecommendedMcpServer | null>(null)
+  const chatApps = useChatApps(invoke)
   useEffect(() => {
     if (requested) setOpenId(requested.id)
   }, [requested])
@@ -174,8 +175,10 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
       if (logins.length) await invoke('mcpConnectors.turnOn', added.connection.id, logins).catch(() => {})
       setOpenId(added.connection.id)
     })
-  const addRecommended = (server: RecommendedMcpServer, use: UseChoice) =>
-    add(recommendedConnection(server, use.place || null, use.providers))
+  const addRecommended = (server: RecommendedMcpServer, use: UseChoice) => {
+    const definition = recommendedConnection(server, null, use.providers)
+    return add({ ...definition, scope: scopeForPlace(definition.scope, use.place, use.channels) })
+  }
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word))
   const connections = (status?.connections ?? []).filter(
@@ -346,6 +349,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
             entry={open}
             sync={sync}
             projects={projects}
+            chatApps={chatApps}
             busy={busy}
             error={error?.id === open.connection.id ? error.text : null}
             canAdminister={canAdminister}
@@ -362,16 +366,16 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
             }}
             onUse={(use) => {
               const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
+              const scope = scopeForPlace(definition.scope, use.place, use.channels)
+              // Where it works alone keeps every login's tool choices; another agent needs its own turn on below.
+              if (use.providers.join() === definition.providers.join()) {
+                void act(open.connection.id, () => invoke('mcpConnectors.setScope', open.connection.id, scope))
+                return
+              }
               void act(open.connection.id, async () => {
                 const saved = await invoke(
                   'mcpConnectors.save',
-                  {
-                    ...definition,
-                    providers: use.providers,
-                    scope: use.place
-                      ? { hostWide: false, projectIds: [use.place] }
-                      : { hostWide: true, projectIds: [] },
-                  },
+                  { ...definition, providers: use.providers, scope },
                   open.connection.id,
                 )
                 // An agent just added gets the tools the others have; its own login is asked for next if it needs one.
@@ -393,6 +397,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
         <AddRecommended
           server={adding}
           projects={projects}
+          chatApps={chatApps}
           busy={busy === 'new'}
           error={error?.id === 'new' ? error.text : null}
           canAdminister={canAdminister}
@@ -418,6 +423,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
         <ConnectionEditor
           initial={editing === 'new' ? undefined : editing}
           projects={projects}
+          chatApps={chatApps}
           defaultProject={
             projects.some((project) => project.id === ws.composing) ? (ws.composing ?? undefined) : undefined
           }
@@ -452,6 +458,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
 function AddRecommended({
   server,
   projects,
+  chatApps,
   busy,
   error,
   canAdminister,
@@ -460,6 +467,7 @@ function AddRecommended({
 }: {
   server: RecommendedMcpServer
   projects: Project[]
+  chatApps: ChatAppChoice[]
   busy: boolean
   error: string | null
   canAdminister: boolean
@@ -483,7 +491,7 @@ function AddRecommended({
         <p className="m-0 truncate font-mono text-caption text-muted-foreground" title={server.url}>
           {server.url}
         </p>
-        <UseFor value={use} onChange={setUse} projects={projects} disabled={busy} />
+        <UseFor value={use} onChange={setUse} projects={projects} chatApps={chatApps} disabled={busy} />
         <p className="m-0 text-caption text-muted-foreground">
           {server.signIn
             ? t(
@@ -573,6 +581,7 @@ function ServerDetail({
   entry,
   sync,
   projects,
+  chatApps,
   busy,
   error,
   canAdminister,
@@ -588,6 +597,7 @@ function ServerDetail({
   entry: Entry
   sync: ReturnType<typeof useToolSync>['status']
   projects: Project[]
+  chatApps: ChatAppChoice[]
   busy: string | null
   error: string | null
   canAdminister: boolean
@@ -746,10 +756,11 @@ function ServerDetail({
           <UseFor
             value={{
               providers: AGENT_PROVIDERS.filter((provider) => connection.providers.includes(provider)),
-              place: connection.scope.hostWide ? '' : (connection.scope.projectIds[0] ?? ''),
+              ...placeOfScope(connection.scope),
             }}
             onChange={onUse}
             projects={projects}
+            chatApps={chatApps}
             disabled={!canAdminister || busy !== null}
           />
         )}
@@ -844,7 +855,6 @@ function ServerDetail({
         <Button
           size="sm"
           variant="default"
-          className={PRIMARY_ACTION_CLASS}
           disabled={!canAdminister || !connection.enabled || !tools?.length || working}
           onClick={() =>
             onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name, tool)])))

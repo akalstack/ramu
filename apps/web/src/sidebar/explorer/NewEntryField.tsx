@@ -46,6 +46,7 @@ export function NewEntryField({
         <Icon size={14} className="flex-none text-muted-foreground" />
         <Input
           ref={nameInput}
+          size="inline"
           aria-label={kind === 'file' ? t('New file') : t('New folder')}
           aria-invalid={!!error || undefined}
           readOnly={viewOnly}

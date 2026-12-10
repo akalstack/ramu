@@ -1,9 +1,8 @@
 import { useState } from 'react'
+import { Input, Textarea } from '@/components/desktop-input'
 import { MAX_ROUTINE_STEPS, type RoutineStep } from '@ramu/shared/types'
 import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
-import { Input } from '@/components/ui/input'
 import { Plus, X } from '@/icons'
 import { t } from '../i18n'
 
@@ -64,7 +63,7 @@ export function RoutineStepsEditor({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="mt-6 flex-none text-muted-foreground"
+              className="mt-6 flex-none"
               aria-label={t('Remove {0}', { 0: label })}
               onClick={() => onChange(steps.filter((_, i) => i !== index))}
             >

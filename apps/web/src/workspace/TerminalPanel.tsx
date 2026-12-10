@@ -175,7 +175,7 @@ export function TerminalPanel({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) terminal-add"
+            className="ghost bg-transparent border-transparent icon size-(--action-size) flex-none justify-center small-icon terminal-add"
             aria-label={t('New terminal')}
             title={t(VIEW_ONLY_TERMINAL_NOTICE)}
             disabled
@@ -186,7 +186,7 @@ export function TerminalPanel({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) terminal-add [&:hover:not(:disabled)]:text-foreground text-muted-foreground"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon terminal-add [&:hover:not(:disabled)]:text-foreground"
             aria-label={t('New terminal')}
             title={t('New terminal')}
             onClick={() => ws.openView(taskId, { kind: 'terminal', repoId: ready[0]?.repoId })}
@@ -226,9 +226,8 @@ export function TerminalPanel({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={t('Split side by side')}
-          title={t('Split side by side')}
           onClick={() => ws.splitTerminal(taskId, 'horizontal')}
         >
           <Columns2 data-icon="inline-start" />
@@ -236,9 +235,8 @@ export function TerminalPanel({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={t('Split stacked')}
-          title={t('Split stacked')}
           onClick={() => ws.splitTerminal(taskId, 'vertical')}
         >
           <Rows2 data-icon="inline-start" />
@@ -246,9 +244,8 @@ export function TerminalPanel({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={dock === 'right' ? t('Dock terminal at bottom') : t('Move terminal to workspace tabs')}
-          title={dock === 'right' ? t('Dock terminal at bottom') : t('Move terminal to workspace tabs')}
           onClick={() => ws.setTerminalPanel(taskId, { terminalDock: dock === 'right' ? 'bottom' : 'right' })}
         >
           {dock === 'right' ? (
@@ -304,9 +301,8 @@ export function TerminalPanel({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
             aria-label={t('Hide terminal panel')}
-            title={t('Hide terminal panel')}
             onClick={() => ws.setTerminalPanel(taskId, { terminalOpen: false })}
           >
             <X data-icon="inline-start" />
@@ -348,7 +344,7 @@ export function TerminalPanel({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                         aria-label={t('Move {0} pane to a new tab', { '0': label(view) })}
                         title={t('Move pane to a new tab')}
                         disabled={!shown || activeGroup!.terminalIds.length < 2}
@@ -359,7 +355,7 @@ export function TerminalPanel({
                       <Button
                         variant="ghost"
                         size="icon-xs"
-                        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                         aria-label={t('Close {0} terminal pane', { '0': label(view) })}
                         title={t('Close pane')}
                         onClick={() => ws.closeView(taskId, view.id)}
@@ -476,7 +472,7 @@ function TerminalTab({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) terminal-tab-close opacity-0 text-muted-foreground"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon terminal-tab-close opacity-0"
         aria-label={t('Close terminal group {0}', { '0': index + 1 })}
         title={t('Close group')}
         onClick={() => close([group])}

@@ -14,6 +14,7 @@ import { useViewedFiles } from '../changes/useViewedFiles'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
+import { followGitState } from '../git/gitStateEvents'
 import { errorText } from '../workspace/TaskPane'
 
 /** Past this many files or changed lines a comparison opens with its files closed, so it shows at once. */
@@ -64,16 +65,17 @@ export function GitDetailsView({
       }
     }
     void load()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    // A comparison follows the checkout; a commit never changes.
-    const off = on('fs:changed', ({ cwd }) => {
-      if (view.oid || cwd !== binding.cwd) return
-      clearTimeout(timer)
-      timer = setTimeout(() => void load(), 150)
-    })
+    // A comparison follows the checkout's commits and its upstream, which move its history; a commit never changes.
+    const off = view.oid
+      ? () => {}
+      : followGitState(
+          on,
+          (cwd) => cwd === binding.cwd,
+          ['history'],
+          () => void load(),
+        )
     return () => {
       disposed = true
-      clearTimeout(timer)
       off()
     }
   }, [taskId, binding.repoId, binding.cwd, view.oid, invoke, on])

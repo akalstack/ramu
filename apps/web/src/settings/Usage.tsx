@@ -8,7 +8,7 @@ import {
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
 import { useComputers } from '../workspace/computers'
-import { usageTone, usagePercent, usageOnlyAtLimit } from '@ramu/shared/usage/presentation'
+import { usageLeft, usageTone, usagePercent, usageOnlyAtLimit } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
@@ -557,7 +557,7 @@ export function RevealAccounts({ limits }: { limits: ReturnType<typeof usePlanLi
     <Button
       variant="ghost"
       size="sm"
-      className="flex-none text-muted-foreground"
+      className="flex-none"
       aria-pressed={limits.reveal}
       title={limits.reveal ? t('Hide account names and emails') : t('Show account names and emails')}
       onClick={limits.toggleReveal}
@@ -587,8 +587,8 @@ function backIn(at: number | undefined, now = Date.now()): string | null {
 const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 
 /**
- * Plan usage at the start of the status bar, on every page: one bar per signed-in provider with its fullest window as
- * a percentage, or when a provider at its limit comes back. A click opens Usage on every login's plan limits.
+ * Plan usage at the start of the status bar, on every page: one bar per signed-in provider showing the room its fullest
+ * window has left, or when a provider at its limit comes back. A click opens Usage on every login's plan limits.
  */
 export function UsageMeter() {
   useLanguage()
@@ -607,14 +607,14 @@ export function UsageMeter() {
       <Button
         type="button"
         variant="ghost"
-        className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
+        className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal hover:bg-hover dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
         aria-haspopup="dialog"
         aria-label={t('Plan usage. {0}', { '0': label })}
         onClick={() => showUsage('limits')}
       >
         {peaks.map(({ provider, peak }) => {
           const tone = usageTone(peak)
-          const percent = usagePercent(peak)
+          const left = usageLeft(peak)
           const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
           return (
             <span
@@ -628,12 +628,16 @@ export function UsageMeter() {
               <span className="relative h-1 w-12 overflow-hidden rounded-full bg-foreground/10">
                 <span
                   className={cn('absolute inset-y-0 left-0 rounded-full', toneBar[tone])}
-                  style={{ width: `${percent ?? (peak.status === 'limited' ? 100 : 0)}%` }}
+                  style={{ width: `${left ?? 0}%` }}
                 />
               </span>
               <span className={cn('tabular-nums', toneText[tone])}>
                 {back ??
-                  (percent === null ? (peak.status === 'limited' ? t('Limited') : '–') : `${Math.round(percent)}%`)}
+                  (peak.status === 'limited'
+                    ? t('Limited')
+                    : left === null
+                      ? '–'
+                      : t('{0}% left', { 0: Math.round(left) }))}
               </span>
             </span>
           )

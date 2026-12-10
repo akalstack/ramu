@@ -1,5 +1,5 @@
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { SearchMatchPreview } from './SearchMatchPreview'
+import { Input } from '@/components/desktop-input'
 import { Spinner } from '@/components/ui/spinner'
 import { useQuery } from '@tanstack/react-query'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -8,7 +8,6 @@ import { t, useLanguage } from './../i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { SearchInput } from '../SearchInput'
-import { Input } from '@/components/ui/input'
 import { CaseSensitive, ChevronRight, Folder, FolderTree, List, RefreshCw, WholeWord, X } from '@/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SearchMatch, SearchOptions, SearchResults, ReplaceFilePreview } from '@ramu/shared/types'
@@ -331,7 +330,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
     return (
       <Button
         variant="secondary"
-        className="bg-fill hover:bg-fill-hover search-match [&_mark]:bg-search-match [&_mark]:text-foreground [&_mark]:rounded-xs [&_mark]:underline [&_mark]:decoration-accent [&_mark]:underline-offset-2 flex items-center gap-2 w-full p-[4px_12px_4px_8px] [border:0] [border-radius:0] text-left bg-transparent justify-start"
+        className="search-match [&_mark]:bg-search-match [&_mark]:text-foreground [&_mark]:rounded-xs [&_mark]:underline [&_mark]:decoration-accent [&_mark]:underline-offset-2 flex items-center gap-2 w-full p-[4px_12px_4px_8px] [border:0] [border-radius:0] text-left bg-transparent justify-start"
         style={style}
         title={`${match.path}:${match.line}:${match.column}\n${match.text}`}
         onClick={() =>
@@ -392,7 +391,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           title={t('Refresh search')}
           aria-label={t('Refresh search')}
           disabled={!options.query || busy}
@@ -403,7 +402,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           title={t('Clear search')}
           aria-label={t('Clear search')}
           disabled={!options.query}
@@ -417,7 +416,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           title={viewMode === 'tree' ? t('View as list') : t('View as tree')}
           aria-label={viewMode === 'tree' ? t('View search results as list') : t('View search results as tree')}
           onClick={() => setViewMode((mode) => (mode === 'tree' ? 'list' : 'tree'))}
@@ -439,7 +438,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         )}
         <Button
           variant="ghost"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:text-foreground aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
+          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
           aria-expanded={replaceOpen}
           onClick={() => setReplaceOpen((open) => !open)}
         >
@@ -504,6 +503,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         {replaceOpen && (
           <div className="search-replace-controls [&_input]:w-full flex flex-col gap-1.5">
             <Input
+              size="sm"
               maxLength={100000}
               aria-label={t('Replace with')}
               placeholder={t('Replace with')}
@@ -520,12 +520,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
                 }
               }}
             />
-            <Button
-              variant="default"
-              className={PRIMARY_ACTION_CLASS}
-              disabled={!canReplace}
-              onClick={() => void applyReplace()}
-            >
+            <Button variant="default" disabled={!canReplace} onClick={() => void applyReplace()}>
               {replaceBusy ? t('Replacing…') : t('Replace all')}
             </Button>
             <span className="muted text-muted-foreground small text-caption">
@@ -537,7 +532,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         )}
         <Button
           variant="ghost"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:text-foreground aria-expanded:bg-transparent group/filters search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
+          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent group/filters search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((open) => !open)}
         >
@@ -560,6 +555,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
             <label>
               {t('Files to include')}
               <Input
+                size="sm"
                 maxLength={2000}
                 aria-label={t('Files to include')}
                 placeholder={t('e.g. {0}', { '0': 'src/**, *.tsx' })}
@@ -570,6 +566,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
             <label>
               {t('Files to exclude')}
               <Input
+                size="sm"
                 maxLength={2000}
                 aria-label={t('Files to exclude')}
                 placeholder={t('e.g. {0}', { '0': '**/dist/**' })}

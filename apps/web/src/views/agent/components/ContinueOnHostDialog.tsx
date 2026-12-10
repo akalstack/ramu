@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Textarea } from '@/components/desktop-input'
 import { LoaderCircle, Paperclip } from '@/icons'
 import type { PortableTool } from '@ramu/shared/toolSync'
 import type { Attachment } from '@ramu/shared/types'
@@ -10,7 +11,6 @@ import {
   type TargetPlan,
 } from '@ramu/shared/continuation'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   DialogContent,

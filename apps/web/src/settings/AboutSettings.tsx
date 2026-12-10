@@ -34,8 +34,8 @@ function LinkRow({ icon, title, help, url }: { icon: ReactNode; title: string; h
 }
 
 /**
- * The copy of this host's 1.x data that converting it to Ramu 2 kept, shown until the person removes it: it holds the
- * whole old database, so it is worth deleting once the converted threads and settings look right.
+ * The copy of this host's data that Ramu kept when it converted it from an earlier beta, shown until the person removes
+ * it: it holds the whole old database, so it is worth deleting once the converted threads and settings look right.
  */
 function V1Copy({ invoke }: { invoke: ReturnType<typeof useSettingsInvoke> }) {
   const [kept, setKept] = useState(false)
@@ -52,16 +52,18 @@ function V1Copy({ invoke }: { invoke: ReturnType<typeof useSettingsInvoke> }) {
   return (
     <SettingsRow>
       <SettingsLabel
-        title={t('Copy of your 1.x data')}
-        help={t('Kept when Ramu 2 converted this host’s threads and settings. Remove it once everything looks right.')}
+        title={t('Data from an earlier Ramu beta')}
+        help={t(
+          'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.',
+        )}
       />
       <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
-        {t('Remove the 1.x copy')}
+        {t('Delete the earlier beta’s data')}
       </Button>
       {confirming && (
         <ConfirmDialog
-          title={t('Remove the 1.x copy?')}
-          confirmLabel={t('Remove')}
+          title={t('Delete the earlier beta’s data?')}
+          confirmLabel={t('Delete')}
           danger
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
@@ -70,7 +72,9 @@ function V1Copy({ invoke }: { invoke: ReturnType<typeof useSettingsInvoke> }) {
           }}
         >
           <p className="m-0 text-caption text-muted-foreground">
-            {t('Ramu 1.x can no longer open this host’s data afterwards. Your threads and settings in Ramu 2 stay.')}
+            {t(
+              'Ramu 1.1.0-beta.23 and earlier can no longer open this computer’s data afterwards. Your threads and settings stay.',
+            )}
           </p>
         </ConfirmDialog>
       )}

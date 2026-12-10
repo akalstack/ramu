@@ -176,3 +176,46 @@ it('disables unsupported and offline controls and scopes the entire editor to it
   button(tree, 'Hide Test').props.onClick()
   expect(state.invoke).not.toHaveBeenCalled()
 })
+/** Where React places an element: the types, keys and child positions from the root down, or null when absent. */
+function placeOf(node: ReactNode, name: string, path: string[] = []): string[] | null {
+  const children = Array.isArray(node) ? node : [node]
+  for (const [index, entry] of children.entries()) {
+    if (Array.isArray(entry)) {
+      const found = placeOf(entry, name, [...path, `[]@${index}`])
+      if (found) return found
+      continue
+    }
+    if (!isValidElement<{ children?: ReactNode }>(entry)) continue
+    const type = typeof entry.type === 'function' ? entry.type.name : String(entry.type)
+    const here = [...path, `${type}:${String(entry.key)}@${index}`]
+    if (type === name) return here
+    const found = placeOf(entry.props.children, name, here)
+    if (found) return found
+  }
+  return null
+}
+it('keeps an open action editor in place when the saved actions arrive or empty, so it never remounts', () => {
+  button(control(), 'Add action').props.onClick()
+  const empty = placeOf(control(), 'ActionDialog')
+  expect(empty).not.toBeNull()
+  // A live refresh brings actions in while the editor is open, then a failed one empties them again.
+  state.visible = [a]
+  const filled = placeOf(control(), 'ActionDialog')
+  state.visible = []
+  expect(filled).toEqual(empty)
+  expect(placeOf(control(), 'ActionDialog')).toEqual(empty)
+})
+it('opens the editor over Manage actions instead of replacing it, so the list does not close and reopen', () => {
+  state.visible = [a]
+  state.settings = { ...state.settings, hiddenIds: [] }
+  const menu = nodes(control()).find((entry) => typeof entry.type === 'function' && entry.type.name === 'SplitButton')!
+  menu.props.items.find((item) => item.key === 'manage')!.onSelect()
+  const outer = () => child(control(), 'ManageActionsDialog')
+  const before = placeOf(outer(), 'ManageDialog')
+  // The test harness's setters write to the last rendered component, so Add action is pressed through its prop.
+  const list = nodes(outer()).find((entry) => typeof entry.type === 'function' && entry.type.name === 'ManageDialog')!
+  ;(list.props as unknown as { onEdit: (action: 'new') => void }).onEdit('new')
+  const after = outer()
+  expect(placeOf(after, 'ManageDialog')).toEqual(before)
+  expect(placeOf(after, 'ActionDialog')?.slice(0, before!.length)).toEqual(before)
+})

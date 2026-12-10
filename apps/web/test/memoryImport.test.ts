@@ -36,8 +36,8 @@ vi.mock('../src/i18n', () => ({
 vi.mock('../src/Menu', () => ({ Dialog: 'Dialog', Dropdown: 'Dropdown' }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
 vi.mock('@/components/row-button', () => ({ RowButton: 'RowButton' }))
-vi.mock('@/components/ui/checkbox', () => ({ Checkbox: 'Checkbox' }))
-vi.mock('@/components/ui/input', () => ({ Input: 'Input' }))
+vi.mock('@/components/desktop-checkbox', () => ({ Checkbox: 'Checkbox' }))
+vi.mock('@/components/desktop-input', () => ({ Input: 'Input' }))
 import { MemoryImport } from '../src/settings/MemoryImport'
 
 type Node = { type?: unknown; props: Record<string, any> }

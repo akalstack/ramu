@@ -130,6 +130,9 @@ function useCopySource(source: string) {
   return { copied, copy }
 }
 
+/** The height a diagram's place holds until its first drawing: about what a small flowchart takes. */
+const DIAGRAM_PENDING_CLASS = 'min-h-48'
+
 const ICON_BUTTON = 'text-muted-foreground hover:bg-transparent hover:text-foreground'
 
 /** A fenced `mermaid` block: the drawn diagram with its source, a larger view and a copy one click away. */
@@ -142,6 +145,7 @@ export function MermaidBlock({ source }: { source: string }) {
   const { copied, copy } = useCopySource(source)
   const failed = state.unavailable || (!state.drawn && state.error !== null)
   const sourceShown = showSource || failed
+  const pending = !state.drawn && !sourceShown && !state.error
   return (
     <CodeBlock className="mt-1 mb-3 border-transparent bg-(--code-bg) dark:bg-(--code-bg)">
       <CodeBlockHeader className="border-b border-line px-3.5 py-1.5 pt-1.5">
@@ -157,7 +161,6 @@ export function MermaidBlock({ source }: { source: string }) {
               size="icon-xs"
               className={ICON_BUTTON}
               aria-label={showSource ? t('Show diagram') : t('Show code')}
-              title={showSource ? t('Show diagram') : t('Show code')}
               onClick={() => setShowSource((value) => !value)}
             >
               {showSource ? <Workflow size={14} /> : <Code2 size={14} />}
@@ -169,7 +172,6 @@ export function MermaidBlock({ source }: { source: string }) {
               size="icon-xs"
               className={ICON_BUTTON}
               aria-label={t('Expand diagram')}
-              title={t('Expand diagram')}
               onClick={() => setExpanded(true)}
             >
               <Maximize2 size={14} />
@@ -180,7 +182,6 @@ export function MermaidBlock({ source }: { source: string }) {
             size="icon-xs"
             className={ICON_BUTTON}
             aria-label={copied ? t('Copied') : t('Copy diagram source')}
-            title={copied ? t('Copied') : t('Copy diagram source')}
             onClick={() => void copy()}
           >
             {copied ? <Check size={14} /> : <Copy size={14} />}
@@ -201,16 +202,22 @@ export function MermaidBlock({ source }: { source: string }) {
           )}
         </div>
       )}
-      <div
-        ref={element}
-        role="img"
-        aria-label={t('Mermaid diagram')}
-        hidden={sourceShown}
-        className="ramu-diagram flex justify-center overflow-x-auto px-3.5 py-3 [&_.pele-error]:hidden"
-      />
-      {!state.drawn && !sourceShown && !state.error && (
-        <p className="px-3.5 pb-3 text-caption text-muted-foreground">{t('Rendering diagram…')}</p>
-      )}
+      {/* Until the first drawing, the diagram's place holds a diagram's usual height with the note over it, so the
+          reply below does not jump by the whole diagram when it arrives. */}
+      <div className="relative">
+        <div
+          ref={element}
+          role="img"
+          aria-label={t('Mermaid diagram')}
+          hidden={sourceShown}
+          className={`ramu-diagram flex justify-center overflow-x-auto px-3.5 py-3 [&_.pele-error]:hidden ${pending ? DIAGRAM_PENDING_CLASS : ''}`}
+        />
+        {pending && (
+          <p className="absolute inset-0 m-0 grid place-items-center px-3.5 text-caption text-muted-foreground">
+            {t('Rendering diagram…')}
+          </p>
+        )}
+      </div>
       {sourceShown && (
         <CodeBlockContent className="px-3.5 py-3 text-[length:0.88em] leading-[1.6] text-(--text)">
           {source}

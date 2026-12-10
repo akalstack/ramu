@@ -40,6 +40,10 @@ export function currentLanguage() {
 export function formatLocale() {
   return language === 'id' ? 'id-ID' : 'en-US'
 }
+/** A count as the reader writes it: "1,284" in English, "1.284" in Indonesian. Not for ids such as "#12345". */
+export function formatCount(count: number) {
+  return new Intl.NumberFormat(formatLocale()).format(count)
+}
 export function t(source: string, values?: TranslationValues) {
   return translate(language, source, values)
 }

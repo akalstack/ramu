@@ -50,7 +50,10 @@ export function BrowserTabButton({ className, onKeyDown, ...props }: ComponentPr
     />
   )
 }
-export function BrowserTabCloseButton({ className, ...props }: ComponentProps<typeof Button>) {
+export function BrowserTabCloseButton({
+  className,
+  ...props
+}: ComponentProps<typeof Button> & { 'aria-label': string }) {
   return (
     <Button {...props} type="button" variant="ghost" size="icon-xs" className={cn('browser-tab-close', className)} />
   )

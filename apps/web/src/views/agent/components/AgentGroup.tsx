@@ -1,21 +1,24 @@
 import { useState } from 'react'
-import { helperActive, helperGroupStartsOpen } from '@ramu/shared/chat/helperPresentation'
+import {
+  helperActive,
+  helperGlyph,
+  helperGroupStartsOpen,
+  helperModelLabel,
+} from '@ramu/shared/chat/helperPresentation'
+import type { StatusKind } from '@ramu/shared/tokens'
 import { useHostConnection } from '../../../workspace/HostProvider'
-import { Spinner } from '@/components/ui/spinner'
 import { t as translate, useLanguage } from '../../../i18n'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
+import { StatusGlyph } from '@/components/status-glyph'
 import { ChevronRight } from '@/icons'
-import { summarizeAgentStatuses } from '@ramu/shared/chat/ramuTools'
 import { effectiveStatus } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
-import { TASK_STATUS } from './TaskStatus'
-import { AgentTaskRow, HelperAvatar } from './AgentTaskRow'
+import { AgentTaskRow } from './AgentTaskRow'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
+import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
-
-/** A 20px avatar the next one overlaps by 6px: its circle (centre 24px in, radius 10px) and a 2px gap are cut out. */
-const COVERED = '[mask-image:radial-gradient(circle_at_20px_50%,transparent_9.5px,#000_10px)]'
 
 /**
  * Groups the person opened or closed, by thread and group, so the choice outlasts the row scrolling out of the
@@ -23,9 +26,19 @@ const COVERED = '[mask-image:radial-gradient(circle_at_20px_50%,transparent_9.5p
  */
 const chosenOpen = new Map<string, boolean>()
 
+/** The group line's counts, in the order a person acts on them: what waits on them, what works, then how the rest ended. */
+const COUNTS: { glyph: StatusKind; label: string; tone: string }[] = [
+  { glyph: 'needs-you', label: '{0} waiting', tone: 'text-need' },
+  { glyph: 'running', label: '{0} working', tone: 'text-foreground' },
+  { glyph: 'done', label: '{0} done', tone: '' },
+  { glyph: 'failed', label: '{0} failed', tone: 'text-bad' },
+  { glyph: 'idle', label: '{0} stopped', tone: '' },
+]
+
 /**
- * Several sub-agents started together: one quiet line with their avatars, how many and how they stand, closed at
- * first so the conversation stays in view; it opens into one line per agent.
+ * Several sub-agents started together: one quiet line that counts how they stand, each count behind its status glyph,
+ * with the model named once when they all share it, closed at first so the conversation stays in view. It opens into
+ * one row per agent, which carries the agent's own provider mark.
  */
 export function AgentGroup({
   tasks,
@@ -47,11 +60,18 @@ export function AgentGroup({
   const { offline } = useHostConnection()
   const [open, setOpen] = useState(() => chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks))
   if (!tasks.length) return null
-  const statuses = tasks.map((task) => effectiveStatus(task, live))
-  const running = !offline && tasks.some(helperActive)
-  const failed = statuses.includes('failed')
-  const waiting = !offline && tasks.some((task) => helperActive(task) && task.waitingFor === 'input')
-  const summary = summarizeAgentStatuses(statuses, (status) => translate(TASK_STATUS[status]).toLowerCase())
+  // Without the host a working agent is only last known: it still counts as working, under a still glyph.
+  const glyphs = tasks.map((task) => helperGlyph(task, effectiveStatus(task, live), false))
+  const counts = COUNTS.flatMap((count) => {
+    const n = glyphs.filter((glyph) => glyph === count.glyph).length
+    return n ? [{ ...count, n }] : []
+  })
+  const working = !offline && tasks.some((task) => helperActive(task) && !task.waitingFor)
+  // A model every agent shares is said once here rather than on each row, where it ran into the row's activity.
+  const sharedModel =
+    new Set(tasks.map((task) => `${task.model ?? ''}\n${task.effort ?? ''}`)).size === 1
+      ? helperModelLabel({ ...tasks[0]!, name: '' }, translate)
+      : ''
   return (
     <Collapsible
       className="agent-group text-control"
@@ -65,43 +85,39 @@ export function AgentGroup({
         render={
           <Button
             variant="ghost"
-            className="h-auto min-h-7 w-full justify-start gap-2 rounded-(--radius-s) px-1.5 py-1 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
+            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
           />
         }
       >
-        <span className="flex flex-none items-center" aria-hidden="true">
-          {/* Each covered mark has the next one's circle (plus a 2px gap) cut out of it rather than a ring painted in a
-              guessed background colour, which showed as a box on a hover. */}
-          {tasks.slice(0, 3).map((task, index) => (
-            <HelperAvatar
-              key={task.agentId}
-              task={task}
-              className={cn(index && '-ml-1', index < Math.min(tasks.length, 3) - 1 && COVERED)}
-            />
-          ))}
-          {tasks.length > 3 && (
-            <span className="ml-1 text-micro text-muted-foreground tabular-nums">+{tasks.length - 3}</span>
-          )}
-        </span>
-        <span className="flex-none font-medium text-muted-foreground">
+        {offline && <span className="flex-none text-caption">{translate('Last known')}</span>}
+        {counts.map((count) => (
+          <span key={count.glyph} className={cn('flex flex-none items-center gap-1.5 text-caption', count.tone)}>
+            <StatusGlyph status={offline && count.glyph === 'running' ? 'idle' : count.glyph} size={12} label={null} />
+            {count.glyph === 'running' ? (
+              <ActivityText active={working}>{translate(count.label, { 0: count.n })}</ActivityText>
+            ) : (
+              translate(count.label, { 0: count.n })
+            )}
+          </span>
+        ))}
+        {sharedModel && (
+          <span className="min-w-0 truncate text-caption text-(--text-3)" title={sharedModel}>
+            {sharedModel}
+          </span>
+        )}
+        <span className="flex-1" />
+        <span className="flex-none text-caption text-(--text-3) tabular-nums">
           {translate('{0} agents', { 0: tasks.length })}
         </span>
-        <span
-          className={`min-w-0 truncate text-caption ${failed ? 'text-bad' : waiting ? 'text-need' : running ? 'text-brand' : ''}`}
-        >
-          {offline ? `${translate('Last known')} · ` : ''}
-          {waiting ? `${translate('Waiting for input')} · ` : ''}
-          {summary}
-        </span>
-        <span className="flex-1" />
-        {running && <Spinner className="size-3 flex-none" aria-hidden="true" />}
         <ChevronRight
           size={13}
-          className="caret flex-none [transition:transform_0.15s_var(--ease)] [[data-open]>_[data-slot='collapsible-trigger']_&]:[transform:rotate(90deg)]"
+          aria-hidden="true"
+          className="caret -ml-2 flex-none text-(--text-3) [transition:transform_0.15s_var(--ease)] [[data-open]>_[data-slot='collapsible-trigger']_&]:[transform:rotate(90deg)]"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
-        <div className="ml-3 flex flex-col [border-left:1px_solid_var(--line)] pl-1.5">
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={tasks}>
+        {/* The rule runs down from the centre of the line's first glyph. */}
+        <div className="ml-3.5 flex flex-col [border-left:1px_solid_var(--line)] pl-1">
           {tasks.map((task) => (
             <AgentTaskRow
               key={task.agentId}
@@ -110,10 +126,11 @@ export function AgentGroup({
               onOpen={() => onOpen(task.agentId)}
               onStop={onStop}
               readOnly={readOnly}
+              showModel={!sharedModel}
             />
           ))}
         </div>
-      </CollapsibleContent>
+      </FoldPanel>
     </Collapsible>
   )
 }

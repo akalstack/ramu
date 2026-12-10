@@ -4,7 +4,7 @@ const opened = vi.hoisted(() => ({ external: [] as string[], browser: [] as unkn
 vi.mock('../src/ipc', () => ({ invoke: async (_method: string, url: string) => void opened.external.push(url) }))
 vi.mock('../src/views/browserPane', () => ({ openBrowser: (...args: unknown[]) => void opened.browser.push(args) }))
 
-const { openActionPlace, takeWaitingScreen } = await import('../src/chat/openActionPlace')
+const { openActionPlace, takeWaitingBrowser, takeWaitingScreen } = await import('../src/chat/openActionPlace')
 
 const events: { type: string; detail: unknown }[] = []
 beforeEach(() => {
@@ -58,4 +58,17 @@ it('keeps a device asked for without its workspace until the thread’s device r
   expect(takeWaitingScreen('t', 'computer')).toBe(false)
   expect(takeWaitingScreen('t', 'device')).toBe(true)
   expect(takeWaitingScreen('t', 'device')).toBe(false)
+})
+
+it('keeps a browser tab asked for without its workspace until the thread shows, once', async () => {
+  const showThread = vi.fn()
+  await openActionPlace({ kind: 'browser', tabId: 'tab-9', label: 'Sign in' }, { taskId: 'other', showThread })
+  expect(showThread).toHaveBeenCalled()
+  expect(opened.browser).toEqual([])
+  expect(events).toEqual([{ type: 'ramu:open-browser', detail: { taskId: 'other' } }])
+  expect(takeWaitingBrowser('someone-else')).toBeUndefined()
+  expect(takeWaitingBrowser('other')).toBe('tab-9')
+  expect(takeWaitingBrowser('other')).toBeUndefined()
+  await openActionPlace({ kind: 'browser', label: 'Open browser' }, { taskId: 'other', showThread })
+  expect(takeWaitingBrowser('other')).toBeNull()
 })

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Input } from '@/components/desktop-input'
 import type { Computer } from '@ramu/shared/types'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
@@ -11,10 +12,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'
-import { Dialog as ConfirmDialog, Dropdown } from '../../Menu'
+import { Dropdown } from '../../Menu'
 import { invoke } from '../../ipc'
 import { errorText } from '../../lib/errors'
 import { t } from '../../i18n'
@@ -27,7 +27,6 @@ const AUTOMATIC = 'automatic'
 export function HostConnectionDialog({ computer, onClose }: { computer: Computer; onClose: () => void }) {
   const [name, setName] = useState(computer.name),
     [enabled, setEnabled] = useState(computer.enabled !== false)
-  const [allowLan, setAllowLan] = useState(computer.plainLan !== false)
   const [retryMode, setRetryMode] = useState(computer.retryMode ?? 'events'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
@@ -35,15 +34,8 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
     computer.url && !computer.ssh
       ? learnedRoutes([computer.url, ...(computer.routes ?? [])]).sort((a, b) => routeSpeed(a) - routeSpeed(b))
       : []
-  // Leaving an encrypted route for the plain local network asks once per host; after that, Automatic may use it too.
-  const [askLan, setAskLan] = useState<string | null>(null)
   const automatic = computer.routeMode !== 'manual'
-  const chooseNetwork = (next: string) => {
-    if (next === AUTOMATIC) return void setAutomatic()
-    if (computer.url && routeEncrypted(computer.url) && !routeEncrypted(next) && !computer.plainLan)
-      return setAskLan(next)
-    void switchNetwork(next)
-  }
+  const chooseNetwork = (next: string) => void (next === AUTOMATIC ? setAutomatic() : switchNetwork(next))
   const setAutomatic = async () => {
     setBusy(true)
     setError(null)
@@ -55,11 +47,11 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
       setBusy(false)
     }
   }
-  const switchNetwork = async (url: string, allowPlain = false) => {
+  const switchNetwork = async (url: string) => {
     setBusy(true)
     setError(null)
     try {
-      const result = await invoke('computers.reviewAddress', computer.id, url, allowPlain)
+      const result = await invoke('computers.reviewAddress', computer.id, url)
       if (result === 'mismatch')
         setError(
           t('That address did not prove it is {0}, so nothing changed. Pair it again to add it as a new host.', {
@@ -70,8 +62,6 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
         setError(
           t('{0} was paired before Ramu could check hosts. Pair it again to use this address.', { 0: computer.name }),
         )
-      // The host's saved consent may be older than this dialog; ask here rather than send the person to pair again.
-      else if (result === 'insecure') setAskLan(url)
       else if (result === 'unreachable') setError(t('Could not reach that network to check it. Nothing changed.'))
     } catch (cause) {
       setError(errorText(cause))
@@ -83,7 +73,7 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
     setBusy(true)
     setError(null)
     try {
-      await invoke('computers.update', computer.id, { name: name.trim(), enabled, retryMode, plainLan: allowLan })
+      await invoke('computers.update', computer.id, { name: name.trim(), enabled, retryMode })
       onClose()
     } catch (cause) {
       setError(errorText(cause))
@@ -128,7 +118,7 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
                   ? t('HTTPS connection')
                   : computer.url && routeEncrypted(computer.url)
                     ? t('Encrypted by your VPN')
-                    : t('Not encrypted · anyone on this network could read it')}
+                    : t('Not encrypted')}
                 {computer.pairedAt
                   ? ` · ${t('Paired {0}', { 0: new Date(computer.pairedAt).toLocaleDateString() })}`
                   : ''}
@@ -162,22 +152,6 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
                 />
               </div>
             )}
-            <div className="flex items-center justify-between gap-4">
-              <span>
-                <strong className="text-body font-medium">{t('Use local network')}</strong>
-                <span className="block mt-1 text-caption text-muted-foreground">
-                  {t(
-                    'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-                  )}
-                </span>
-              </span>
-              <Switch
-                aria-label={t('Use local network')}
-                checked={allowLan}
-                disabled={busy}
-                onCheckedChange={setAllowLan}
-              />
-            </div>
             <div className="flex items-center justify-between gap-4">
               <span>
                 <strong className="text-body font-medium">{t('Keep connected')}</strong>
@@ -238,24 +212,6 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
           </Button>
         </DialogFooter>
       </DialogContent>
-      {askLan && (
-        <ConfirmDialog
-          title={t('Use the local network for {0}?', { 0: computer.name })}
-          confirmLabel={t('Use local network')}
-          onConfirm={() => {
-            const next = askLan
-            setAskLan(null)
-            void switchNetwork(next, true)
-          }}
-          onCancel={() => setAskLan(null)}
-        >
-          <p className="m-0">
-            {t(
-              'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
-            )}
-          </p>
-        </ConfirmDialog>
-      )}
     </Dialog>
   )
 }

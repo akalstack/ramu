@@ -3,8 +3,9 @@ import type { ReviewBranchState } from '@ramu/shared/types'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
+import { followGitState } from '../git/gitStateEvents'
 
-/** Current/target branches of the review's repos, refreshed on focus, git HEAD changes and a slow timer. */
+/** Current/target branches of the review's repos, refreshed on focus and when a checkout's branches change on the host. */
 export function useReviewBranches(id: string, loadedId: string | undefined, visible: boolean) {
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -31,17 +32,16 @@ export function useReviewBranches(id: string, loadedId: string | undefined, visi
       }
     }
     void refresh()
-    const timer = window.setInterval(() => {
-      if (!document.documentElement.hasAttribute('data-workspace-hidden') && document.visibilityState === 'visible')
-        void refresh()
-    }, 15000)
     window.addEventListener('focus', refresh)
-    const off = on('fs:changed', ({ path }) => {
-      if (path === '.git/HEAD') void refresh()
-    })
+    // The host watches HEAD and the refs of every checkout, linked worktrees too, so no polling is needed.
+    const off = followGitState(
+      on,
+      () => true,
+      ['branches'],
+      () => void refresh(),
+    )
     return () => {
       disposed = true
-      clearInterval(timer)
       window.removeEventListener('focus', refresh)
       off()
     }

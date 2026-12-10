@@ -1,18 +1,22 @@
 import { useViewOnly } from '../../composer/useViewOnly'
 import { useCallback, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import type { RepositoryBinding } from '@ramu/shared/types'
+import type { GitStatePart, RepositoryBinding } from '@ramu/shared/types'
 import { repositoryQueryKey } from '../../git/repositoryQueryKey'
 import { useHost } from '../../workspace/HostProvider'
-import { useHostRuntime } from '../../workspace/workspace'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { errorText } from '../../workspace/TaskPane'
+import { useGitState } from '../../git/useGitState'
 
-/** Status, history, branches and stashes of one repository, refreshed on file changes and `ramu:git-updated`. */
+const SOURCE_CONTROL: readonly GitStatePart[] = ['status', 'history', 'branches', 'stashes']
+
+/**
+ * Status, history, branches and stashes of one repository: each read again when the host announces it changed, all on
+ * `ramu:git-updated`, and rebuilt on the host by `refresh`.
+ */
 export function useRepositoryData(taskId: string, binding: RepositoryBinding, reportError: (message: string) => void) {
   const host = useHost().id
   const viewOnly = useViewOnly()
-  const { on } = useHostRuntime()
   const call = queryInvokerFor(host)
   const statusQuery = useQuery({
     enabled: !viewOnly,
@@ -53,22 +57,24 @@ export function useRepositoryData(taskId: string, binding: RepositoryBinding, re
       refreshStashes({ cancelRefetch: false }),
     ])
   }, [refreshStatus, refreshHistory, refreshBranches, refreshStashes, viewOnly])
+  useGitState(viewOnly ? undefined : binding.cwd, SOURCE_CONTROL, ({ parts }) => {
+    if (parts.includes('status')) void refreshStatus({ cancelRefetch: false })
+    if (parts.includes('history')) void refreshHistory({ cancelRefetch: false })
+    if (parts.includes('branches')) void refreshBranches({ cancelRefetch: false })
+    if (parts.includes('stashes')) void refreshStashes({ cancelRefetch: false })
+  })
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const off = on('fs:changed', ({ cwd }) => {
-      if (cwd === binding.cwd) {
-        clearTimeout(timer)
-        timer = setTimeout(() => void load(), 150)
-      }
-    })
-    const refresh = () => void load()
-    window.addEventListener('ramu:git-updated', refresh)
-    return () => {
-      off()
-      clearTimeout(timer)
-      window.removeEventListener('ramu:git-updated', refresh)
-    }
-  }, [on, load, binding.cwd])
+    const reload = () => void load()
+    window.addEventListener('ramu:git-updated', reload)
+    return () => window.removeEventListener('ramu:git-updated', reload)
+  }, [load])
+  /** The person asked: the host reads Git again instead of answering from its cache. */
+  const refresh = useCallback(async () => {
+    if (viewOnly) return
+    // A host without the cache has nothing to rebuild; its reads are always fresh.
+    await queryInvokerFor(host)('git.refreshState', taskId, binding.repoId).catch(() => {})
+    await load()
+  }, [host, taskId, binding.repoId, load, viewOnly])
 
   return {
     status: statusQuery.data ?? null,
@@ -77,5 +83,6 @@ export function useRepositoryData(taskId: string, binding: RepositoryBinding, re
     stashes: stashesQuery.data ?? [],
     branches: branchesQuery.data ?? [],
     load,
+    refresh,
   }
 }

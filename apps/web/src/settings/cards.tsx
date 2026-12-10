@@ -94,12 +94,7 @@ export function usePaged<T>(items: T[], size = 20, resetKey?: unknown) {
   const shown = items.slice(0, count)
   const more =
     items.length > shown.length ? (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="self-start text-muted-foreground small text-caption"
-        onClick={() => setCount(count + size)}
-      >
+      <Button variant="ghost" size="sm" className="self-start small" onClick={() => setCount(count + size)}>
         {t('Show more')} · {Math.min(size, items.length - shown.length)} / {items.length - shown.length}
       </Button>
     ) : null

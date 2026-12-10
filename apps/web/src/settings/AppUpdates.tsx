@@ -186,12 +186,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
           </span>
         </span>
         {service?.updateAvailable && (
-          <Button
-            variant="secondary"
-            className="bg-fill hover:bg-fill-hover"
-            disabled={working}
-            onClick={() => void act('background.restartService')}
-          >
+          <Button variant="secondary" disabled={working} onClick={() => void act('background.restartService')}>
             {t('Restart service')}
           </Button>
         )}
@@ -273,7 +268,7 @@ function UpdateStatusRow({
       ) : action ? (
         <Button
           variant={primary && !error ? 'default' : 'secondary'}
-          className={primary && !error ? undefined : 'bg-fill hover:bg-fill-hover'}
+          className={primary && !error ? undefined : undefined}
           disabled={working}
           onClick={() =>
             onAct(

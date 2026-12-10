@@ -1,13 +1,11 @@
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { ListToolbar, useListView } from './ListView'
+import { Input, Textarea } from '@/components/desktop-input'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { errorText } from '../lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Archive, Copy, History, Pencil, Plus, RotateCcw, Trash2 } from '@/icons'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { DateTime } from 'luxon'
@@ -56,7 +54,7 @@ export function MemorySettings({
         <SettingsLabel
           title={t('Shared memory')}
           help={t(
-            'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads. Applies when a thread starts or restarts.',
+            'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.',
           )}
         />
         <Switch
@@ -266,7 +264,8 @@ export function MemoryBrowser() {
           <>
             <Button
               variant="secondary"
-              className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
+              size="lg"
+              className="flex-none"
               disabled={!importHost}
               title={
                 !importHost
@@ -281,7 +280,8 @@ export function MemoryBrowser() {
             </Button>
             <Button
               variant="secondary"
-              className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
+              size="lg"
+              className="flex-none"
               title={multi ? t('Saves on {0}', { 0: hostName(addHost) }) : undefined}
               onClick={() =>
                 setEditing({
@@ -397,7 +397,7 @@ export function MemoryBrowser() {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                    className="ghost bg-transparent border-transparent hover:bg-hover icon size-(--action-size) flex-none justify-center"
                     aria-label={t('Edit memory')}
                     onClick={() =>
                       setEditing({
@@ -420,7 +420,7 @@ export function MemoryBrowser() {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                    className="ghost bg-transparent border-transparent hover:bg-hover icon size-(--action-size) flex-none justify-center"
                     aria-label={t('Archive memory')}
                     onClick={() => void act(() => invoke('memory.archive', m.id))}
                   >
@@ -432,7 +432,7 @@ export function MemoryBrowser() {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                    className="ghost bg-transparent border-transparent hover:bg-hover icon size-(--action-size) flex-none justify-center"
                     aria-label={t('Restore memory')}
                     onClick={() => void act(() => invoke('memory.restore', m.id))}
                   >
@@ -441,7 +441,7 @@ export function MemoryBrowser() {
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                    className="ghost bg-transparent border-transparent hover:bg-hover icon size-(--action-size) flex-none justify-center"
                     aria-label={t('Delete memory')}
                     onClick={() => {
                       if (confirm(t('Delete “{name}” permanently? Its history is deleted too.', { name: m.title })))
@@ -478,7 +478,7 @@ export function MemoryBrowser() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground small text-caption"
+                className="ghost bg-transparent border-transparent hover:bg-hover small"
                 aria-label={t('Memory history')}
                 onClick={() =>
                   void act(async () =>
@@ -602,15 +602,10 @@ function MemoryEditor({
         onChange={(e) => onChange({ ...value, content: e.target.value })}
       />
       <div className="flex justify-end gap-2">
-        <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel}>
           {t('Cancel')}
         </Button>
-        <Button
-          variant="default"
-          className={PRIMARY_ACTION_CLASS}
-          disabled={!value.title.trim() || !value.content.trim()}
-          onClick={onSave}
-        >
+        <Button variant="default" disabled={!value.title.trim() || !value.content.trim()} onClick={onSave}>
           {t('Save memory')}
         </Button>
       </div>
@@ -629,7 +624,7 @@ function MemorySource({ memory }: { memory: Memory }) {
     <Button
       variant="ghost"
       size="sm"
-      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground small text-caption"
+      className="ghost bg-transparent border-transparent hover:bg-hover small"
       onClick={() => {
         ws.openTask(source.taskId)
         if (source.sessionId && source.eventSeq !== undefined) {

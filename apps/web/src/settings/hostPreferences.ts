@@ -1,4 +1,4 @@
-import { createElement, useEffect, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
@@ -6,12 +6,14 @@ import type { HostRuntime } from '../workspace/hostRuntime'
 import { ownHostId } from '../hosts'
 import { invoke } from '../ipc'
 import { AppSettingsOverride, useAppSettings } from './AppSettings'
+import { SETTING_SCOPES } from '@ramu/shared/settingScopes'
+import { setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
 
 /**
  * The preferences a host's workspace store follows (preview tabs, the default terminal dock). The window's own host
  * uses this window's settings; another host's store reads that host's (`computers.settings.get`) and follows its
- * `settings:changed`. Until they arrive it uses this window's, so a store never waits on them. Appearance, language
- * and the other window-wide settings always stay this window's (`useAppSettings`).
+ * `settings:changed`. Until they arrive it uses this window's, so a store never waits on them. Settings kept on this
+ * device (`SETTING_SCOPES`), such as appearance, language and the default terminal dock, always stay this window's.
  */
 export function useHostPreferences(host: string, on: HostRuntime['on']): AppPreferences {
   const { preferences } = useAppSettings()
@@ -36,8 +38,17 @@ export function useHostPreferences(host: string, on: HostRuntime['on']): AppPref
       off()
     }
   }, [host, own, on])
-  return own ? preferences : (hostPreferences ?? preferences)
+  // Settings kept on this device (the editor and terminal layout among them) are this window's wherever the host is.
+  const shown = useMemo(() => {
+    if (own || !hostPreferences) return preferences
+    const merged = structuredClone(hostPreferences) as unknown as Record<string, unknown>
+    for (const path of DEVICE_PATHS) setSettingValue(merged, path, structuredClone(settingValue(preferences, path)))
+    return merged as unknown as AppPreferences
+  }, [own, hostPreferences, preferences])
+  return shown
 }
+
+const DEVICE_PATHS = Object.entries(SETTING_SCOPES).flatMap(([path, scope]) => (scope === 'device' ? [path] : []))
 
 /** Preferences used by the active host's feature screens; desktop appearance stays owned by the outer provider. */
 export function ActiveHostSettings({ children }: { children: ReactNode }) {

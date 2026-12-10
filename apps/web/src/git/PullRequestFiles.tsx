@@ -13,6 +13,7 @@ import type {
   ReviewVerdict,
 } from '@ramu/shared/types'
 import { reviewNeedsWords, reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
+import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
 import { diffLineMatches, matchesPullRequestFile, patchRows } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
@@ -34,6 +35,7 @@ import { useNearViewport } from '../lib/useNearViewport'
 import { useViewedFiles } from '../changes/useViewedFiles'
 import { viewedKey } from './viewedFiles'
 import { queryInvokerFor } from './hostQuery'
+import { scrollMotion } from '../workspace/panelMotion'
 
 /** Files that start open; a larger pull request starts folded so its list can be read first. */
 const OPEN_AT_FIRST = 10
@@ -45,16 +47,6 @@ export const STATUS_LABEL: Partial<Record<PullRequestFile['status'], string>> = 
   renamed: 'Renamed',
   copied: 'Copied',
 }
-
-const VERDICTS: { value: ReviewVerdict; label: string; help: string }[] = [
-  { value: 'comment', label: 'Comment', help: 'Submit general feedback without explicit approval.' },
-  { value: 'approve', label: 'Approve', help: 'Submit feedback and approve merging these changes.' },
-  {
-    value: 'request-changes',
-    label: 'Request changes',
-    help: 'Submit feedback that must be addressed before merging.',
-  },
-]
 
 export interface PendingComment {
   id: string
@@ -501,7 +493,7 @@ export function PullRequestFiles({
     } else
       document
         .getElementById(`pull-request-file-${encodeURIComponent(path)}`)
-        ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        ?.scrollIntoView({ block: 'start', behavior: scrollMotion() })
   }
   const counts = new Map<string, number>()
   for (const thread of threads)
@@ -804,30 +796,32 @@ export function FinishReview({
           autoFocus
         />
         <div role="radiogroup" aria-label={t('Review')} className="flex flex-col gap-1">
-          {VERDICTS.filter((entry) => reviewVerdicts(service, own).includes(entry.value)).map((entry) => (
-            <Button
-              key={entry.value}
-              variant="ghost"
-              role="radio"
-              aria-checked={verdict === entry.value}
-              className={cn(
-                'h-auto justify-start gap-2 px-2 py-1.5 text-left font-normal',
-                verdict === entry.value && 'bg-accent',
-              )}
-              onClick={() => setVerdict(entry.value)}
-            >
-              <span
+          {reviewVerdicts(service, own)
+            .map((value) => ({ value, ...reviewVerdictCopy(service, value) }))
+            .map((entry) => (
+              <Button
+                key={entry.value}
+                variant="ghost"
+                role="radio"
+                aria-checked={verdict === entry.value}
                 className={cn(
-                  'mt-0.5 size-3 flex-none self-start rounded-full border',
-                  verdict === entry.value ? 'border-(--primary) bg-(--primary)' : 'border-line',
+                  'h-auto justify-start gap-2 px-2 py-1.5 text-left font-normal',
+                  verdict === entry.value && 'bg-accent',
                 )}
-              />
-              <span className="flex flex-col">
-                <span className="text-control text-foreground">{t(entry.label)}</span>
-                <span className="text-caption text-muted-foreground">{t(entry.help)}</span>
-              </span>
-            </Button>
-          ))}
+                onClick={() => setVerdict(entry.value)}
+              >
+                <span
+                  className={cn(
+                    'mt-0.5 size-3 flex-none self-start rounded-full border',
+                    verdict === entry.value ? 'border-(--primary) bg-(--primary)' : 'border-line',
+                  )}
+                />
+                <span className="flex flex-col">
+                  <span className="text-control text-foreground">{t(entry.label)}</span>
+                  <span className="text-caption text-muted-foreground">{t(entry.help)}</span>
+                </span>
+              </Button>
+            ))}
         </div>
         {pending.length > 0 && (
           <div className="flex max-h-36 flex-col gap-1 overflow-auto border-t border-(--line) pt-2">

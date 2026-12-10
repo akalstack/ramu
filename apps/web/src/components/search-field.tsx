@@ -6,12 +6,10 @@ import { Input } from './desktop-input'
 import { t } from '../i18n'
 
 /**
- * The toolbar field: the filter chips' height, shape and fill (28px, a pill, a quiet fill and no edge), so a search and
- * the dropdowns beside it read as one row. The global field rules in styles.css set every input's height and fill
- * outside a layer, so these win with `!`.
+ * The toolbar field takes the filter chips' fill, so a search and the dropdowns beside it read as one row. The global
+ * field rules in styles.css set every input's fill outside a layer, so these win with `!`.
  */
-const SMALL_INPUT =
-  'h-7! min-h-7! rounded-(--radius-chip)! border-transparent bg-hover! py-0! text-[length:var(--font-control)]! shadow-none! hover:bg-fill-hover! focus:bg-fill-hover! focus-visible:ring-0!'
+const SMALL_INPUT = 'bg-hover! hover:bg-fill-hover! focus:bg-fill-hover!'
 
 /**
  * A filter field with its search mark, a clear button once it has text, and Escape to clear it. `size="sm"` is the
@@ -57,6 +55,7 @@ export function SearchField({
         }}
         placeholder={placeholder}
         aria-label={label}
+        size={size}
         // A long placeholder or query ends in an ellipsis instead of being cut mid-letter at the field's edge.
         className={cn('truncate pl-8', (value || shortcut) && 'pr-9', size === 'sm' && SMALL_INPUT, inputClassName)}
       />
@@ -71,10 +70,10 @@ export function SearchField({
           size="icon-xs"
           className={cn(
             'absolute top-1/2 -translate-y-1/2 text-muted-foreground',
-            size === 'sm' ? 'right-1 size-5' : 'right-1 size-6',
+            // Inside the small field the clear button keeps 4px clear of its edges.
+            size === 'sm' ? 'right-1 size-5 min-h-5' : 'right-1',
           )}
           aria-label={t('Clear search')}
-          title={t('Clear search')}
           onClick={() => onChange('')}
         >
           <X size={12} />

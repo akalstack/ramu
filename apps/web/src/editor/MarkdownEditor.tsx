@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Input } from '@/components/desktop-input'
 import { Editor, Node } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
@@ -25,7 +26,6 @@ import { previewUrlTransform } from '@ramu/shared/workspace/markdownRendering'
 import { markdownLinkTarget, previewImagePath, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { Button } from '@/components/desktop-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog, Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -378,7 +378,6 @@ export function MarkdownEditor({
             variant="ghost"
             size="icon-sm"
             aria-label={t('Insert link')}
-            title={t('Insert link')}
             onClick={() => setLinkUrl(editor?.getAttributes('link').href ?? '')}
           >
             <Link />

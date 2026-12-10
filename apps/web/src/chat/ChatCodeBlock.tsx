@@ -63,9 +63,8 @@ export function ChatCodeBlock({ source, hint }: { source: string; hint?: string 
             <Button
               variant="ghost"
               size="icon-xs"
-              className="text-muted-foreground hover:bg-transparent hover:text-foreground"
+              className="hover:bg-transparent"
               aria-label={t('Run in terminal')}
-              title={t('Run in terminal')}
               onClick={() => runCommand(command)}
             >
               <Play size={14} />
@@ -74,9 +73,8 @@ export function ChatCodeBlock({ source, hint }: { source: string; hint?: string 
           <Button
             variant="ghost"
             size="icon-xs"
-            className="text-muted-foreground hover:bg-transparent hover:text-foreground"
+            className="hover:bg-transparent"
             aria-label={copied ? t('Copied') : t('Copy code')}
-            title={copied ? t('Copied') : t('Copy code')}
             onClick={() => void copy()}
           >
             {copied ? <Check size={14} /> : <Copy size={14} />}

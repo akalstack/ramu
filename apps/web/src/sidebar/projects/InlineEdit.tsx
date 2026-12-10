@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Input } from '@/components/ui/input'
+import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../../i18n'
 
 export function InlineEdit({
@@ -18,6 +18,7 @@ export function InlineEdit({
   return (
     <Input
       ref={ref}
+      size="inline"
       className="inline-edit flex-1 min-w-0 p-[2px_6px] [font:inherit] bg-surface [border-color:var(--line-2)]"
       aria-label={t('Name')}
       maxLength={200}

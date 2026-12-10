@@ -139,7 +139,7 @@ export function SyncButton({
         onClick={onPublishRepository}
       >
         {showLabel ? <BrandIcon brand="github" size={13} /> : <CloudUpload size={13} />}
-        <span>{showLabel ? t('Publish to GitHub') : t('Publish')}</span>
+        <span className="min-w-0 truncate">{showLabel ? t('Publish to GitHub') : t('Publish')}</span>
       </Button>
     ) : null
   if (!status.upstream)
@@ -153,7 +153,7 @@ export function SyncButton({
         onClick={onSync}
       >
         <CloudUpload size={13} />
-        <span>{showLabel ? t('Publish branch') : t('Publish')}</span>
+        <span className="min-w-0 truncate">{showLabel ? t('Publish branch') : t('Publish')}</span>
       </Button>
     )
   const counts = `${status.behind}↓ ${status.ahead}↑`
@@ -172,7 +172,9 @@ export function SyncButton({
       onClick={onSync}
     >
       <RefreshCcw size={13} className={busy ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
-      {hasChanges && <span>{showLabel ? t('Sync changes {0}', { '0': counts }) : counts}</span>}
+      {hasChanges && (
+        <span className="min-w-0 truncate">{showLabel ? t('Sync changes {0}', { '0': counts }) : counts}</span>
+      )}
     </Button>
   )
 }

@@ -9,14 +9,13 @@ export const SETTINGS_FORM_CLASS =
   'settings-form [&_p]:m-[0_0_8px] [&_>_p.muted]:m-[12px_0] [&_>_p.muted]:leading-[1.55] flex flex-col gap-0'
 
 export { GHOST_BUTTON_CLASS, GHOST_ICON_BUTTON_CLASS } from '@/components/button-classes'
-export const SECONDARY_BUTTON_CLASS = 'bg-fill hover:bg-fill-hover'
 
-// Preferences each section's "Reset to defaults" restores.
+// Preferences each section's "Reset this page" restores.
 export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[]>> = {
   devices: ['testDevices'],
   system: ['keepAwake', 'agentsAtOnce', 'heavyCommandsAtOnce'],
   about: ['appUpdateChecks', 'updateWait', 'appAutoUpdate', 'localCrashReports', 'shareUsage'],
-  providers: ['providerBinaries', 'providerUpdateChecks'],
+  accounts: ['providerBinaries', 'providerUpdateChecks'],
   appearance: ['language', 'accent', 'fontFamily', 'fontSize', 'fontSmoothing', 'reduceMotion', 'sidebarWidth'],
   editor: [
     'defaultMarkdownView',
@@ -26,7 +25,8 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'defaultTerminalDock',
     'terminalTabPosition',
   ],
-  'agent-setup': ['defaultAccess'],
+  'agent-setup': ['defaultAccess', 'autonomy'],
+  'chat-apps': ['inAppChat', 'chatHistoryDays'],
   browser: ['agentBrowser'],
   models: [
     'modelPerTask',
@@ -36,13 +36,12 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'projectProviders',
     'defaultAutoFallback',
     'fallback',
-    'modelCatalogLookups',
     'newModelNotices',
     'commitModel',
     'asideModel',
     'titleModel',
   ],
-  workflows: ['goals', 'advisor', 'browserControl'],
+  goals: ['goals', 'advisor'],
   review: ['pullRequestReview'],
   notifications: ['notifications'],
   routines: ['holidayCountry'],
@@ -54,14 +53,13 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'threadsStartThreads',
     'threadsAnswerQuestions',
     'threadsPerRequest',
-    'warmHelpers',
-    'autonomy',
     'liveViewDesktop',
     'resumeChatsOnRestart',
     'asyncQuestions',
     'suggestNextMessage',
     'suggestTools',
     'cleanupArchivedDays',
+    'toolDetailsDays',
   ],
   git: [
     'defaultCheckoutMode',

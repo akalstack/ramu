@@ -1,5 +1,5 @@
 import { openPage } from '../pages/openPage'
-import { NO_ORIGIN, openThread } from '../navigation/openThread'
+import { openThread } from '../navigation/openThread'
 import { t, useLanguage } from '../i18n'
 import { providerName } from '@ramu/shared/providers/providers'
 import { UpdateNotices } from './UpdateNotices'
@@ -339,7 +339,7 @@ export function Notifications() {
           else if (entry.kind === 'artifact' && entry.artifactId) openPage(entry.artifactId, hostId)
           else if (entry.kind !== 'reminder')
             openFromAlert({ host: hostId, taskId: entry.taskId, sessionId: entry.sessionId, noticeId: entry.id })
-          else if (entry.taskId) openThread(current, entry.taskId, NO_ORIGIN)
+          else if (entry.taskId) openThread(current, entry.taskId)
           else if (entry.routineId) showRoutine(current, entry.routineId)
           notify.close(entry.id)
           dismissHost(entry.id)
@@ -375,7 +375,7 @@ export function Notifications() {
           notify.close(entry.id)
           void invoke('notices.fix', entry.id)
             .then(({ taskId }) => {
-              if (taskId) openThread(latest.current.ws, taskId, NO_ORIGIN)
+              if (taskId) openThread(latest.current.ws, taskId)
             })
             .catch((reason) => notifyError(errorText(reason), t('Fix it')))
         }

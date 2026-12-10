@@ -1,11 +1,24 @@
 import { createContext, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { ChannelInfo, ChannelsSummary } from '@ramu/shared/types'
+import type { McpConnectorManagement } from '@ramu/shared/mcp'
+import type { ChannelInfo, ChannelsSummary, LearningSnapshot } from '@ramu/shared/types'
 
-const state = vi.hoisted(() => ({ summary: null as ChannelsSummary | null }))
+const state = vi.hoisted(() => ({
+  summary: null as ChannelsSummary | null,
+  servers: null as Partial<McpConnectorManagement> | null,
+  learning: null as Partial<LearningSnapshot> | null,
+}))
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: state.summary, error: null, refetch: () => {} }),
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data: queryKey.includes('mcpConnectors.status')
+      ? state.servers
+      : queryKey.includes('learning.get')
+        ? state.learning
+        : state.summary,
+    error: null,
+    refetch: () => {},
+  }),
   useQueryClient: () => ({ setQueryData: () => {} }),
 }))
 vi.mock('../src/i18n', () => ({
@@ -47,6 +60,8 @@ const page = () => renderToStaticMarkup(createElement(ChannelsSection))
 
 beforeEach(() => {
   state.summary = null
+  state.servers = { connections: [] }
+  state.learning = { skills: [] }
 })
 
 it('offers each chat app to link, with its own mark', () => {
@@ -74,4 +89,41 @@ it('shows who may talk there once an app is linked', () => {
   const html = page()
   expect(html).toContain('Linked chat apps')
   expect(html).toContain('Can ask')
+})
+
+it('lists the tools a chat app’s threads use and why, with Others can use this too once someone else may ask', () => {
+  const server = (
+    id: string,
+    name: string,
+    scope: McpConnectorManagement['connections'][number]['connection']['scope'],
+  ) =>
+    ({
+      connection: { id, name, enabled: true, scope },
+      status: 'connected',
+    }) as McpConnectorManagement['connections'][number]
+  state.servers = {
+    connections: [
+      server('ha', 'Home Assistant', { hostWide: false, projectIds: [], channels: [{ id: 'c1', others: false }] }),
+      server('search', 'Search', { hostWide: true, projectIds: [] }),
+      server('linear', 'Linear', { hostWide: false, projectIds: ['p1'] }),
+    ],
+  }
+  state.summary = {
+    canAdminister: true,
+    channels: [channel({ kind: 'whatsapp', owner: { id: 'me', name: 'Me' } })],
+  } as unknown as ChannelsSummary
+  const alone = page()
+  expect(alone).toContain('Home Assistant')
+  expect(alone).toContain('Only in WhatsApp')
+  expect(alone).toContain('Available everywhere')
+  expect(alone).toContain('Use an installed server or skill here too')
+  // Nobody but the owner may ask yet, so there is no one to let in.
+  expect(alone).not.toContain('Others can use this too')
+  state.summary = {
+    canAdminister: true,
+    channels: [channel({ kind: 'whatsapp', owner: { id: 'me', name: 'Me' }, canAsk: [{ id: 'rina', name: 'Rina' }] })],
+  } as unknown as ChannelsSummary
+  const shared = page()
+  expect(shared).toContain('Others can use this too')
+  expect(shared).toContain('A server runs only for your own messages unless others can use it.')
 })

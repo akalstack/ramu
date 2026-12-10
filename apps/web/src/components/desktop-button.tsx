@@ -2,6 +2,7 @@ import { useSettingsField } from '../settings/settingsField'
 import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 import { Button as NativeButton } from '@/components/ui/button'
+import { PRIMARY_ACTION_CLASS } from './button-classes'
 
 /** Teach the class merger that Ramu's semantic text aliases are font sizes, not text colors. */
 function textSizes(className: string) {
@@ -34,15 +35,53 @@ const LINK =
   'h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-brand bg-transparent shadow-none underline-offset-2 hover:bg-transparent hover:underline aria-expanded:bg-transparent aria-expanded:text-brand'
 
 /**
- * Desktop button sizes: 28px with 10px sides; small ones 24px with 8px sides and caption text. Every button, chip and
- * dropdown shares the 8px corner; only the message box's own controls are pills. The registry's own heights (32 and
- * 28) are taller than Ramu's rows.
+ * Ramu's buttons. Pick the variant by the action's role and the size by where it sits; never restyle a button's
+ * height, padding, corner, label size or colour per surface.
+ *
+ * | Variant       | Role                                                                    |
+ * | ------------- | ----------------------------------------------------------------------- |
+ * | `default`     | Primary: the one main action of a surface (Save, Send, Approve). Accent |
+ * |               | fill; disabled it drops to the quiet raised fill. One per surface.      |
+ * | `secondary`   | Every other action beside it (Cancel, Edit). Quiet fill. `outline` is   |
+ * |               | drawn the same way, so an outlined button never appears.                |
+ * | `ghost`       | Toolbars, rows, cards and icon actions: muted text, fills on hover.     |
+ * | `destructive` | Confirms a destructive act (Delete, Discard): the darkened error fill.  |
+ * | `link`        | Text that acts in a sentence: brand text, no box (see `InlineAction`).  |
+ *
+ * | Size          | Height | Sides | Label          | Icon | Gap |
+ * | ------------- | ------ | ----- | -------------- | ---- | --- |
+ * | `lg`          | 32     | 12    | control, 500   | 16   | 6   |
+ * | `default`     | 28     | 10    | control, 500   | 16   | 6   |
+ * | `sm` (`xs`)   | 24     | 8     | caption, 500   | 14   | 4   |
+ * | `icon`        | 32     | —     | —              | 16   | —   |
+ * | `icon-sm`     | 28     | —     | —              | 16   | —   |
+ * | `icon-xs`     | 24     | —     | —              | 14   | —   |
+ *
+ * Every button has the 8px corner; only the message box's own controls are pills. Icon sizes pair with the text size
+ * of the same height. An icon-only button must have an `aria-label`, which also becomes its tooltip unless it sets a
+ * `title`. A button that is working stays in place, disabled, with its label ending in "…" (Saving…).
  */
 const SIZES: Record<string, string> = {
-  default: 'h-auto min-h-7 px-2.5 py-0 rounded-(--radius-s)',
-  lg: 'h-auto min-h-8 px-3 py-0 rounded-(--radius-s)',
-  sm: 'h-auto min-h-6 px-2 py-0 rounded-(--radius-chip) text-[length:var(--font-caption)] leading-4',
-  xs: 'h-auto min-h-6 px-2 py-0 rounded-(--radius-chip) text-[length:var(--font-caption)] leading-4',
+  lg: "h-auto min-h-8 gap-1.5 px-3 py-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
+  default: "h-auto min-h-7 gap-1.5 px-2.5 py-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
+  sm: "h-auto min-h-6 gap-1 px-2 py-0 text-[length:var(--font-caption)] leading-4 [&_svg:not([class*='size-'])]:size-(--icon-compact)",
+  icon: "size-8 min-h-8 p-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
+  'icon-sm': "size-7 min-h-7 p-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
+  'icon-xs': "size-6 min-h-6 p-0 [&_svg:not([class*='size-'])]:size-(--icon-compact)",
+}
+// `xs` and `icon-lg` are the registry's names for the same steps: kept so no caller has to choose between equal sizes.
+SIZES.xs = SIZES.sm!
+SIZES['icon-lg'] = SIZES.icon!
+
+/** Role fills on top of the registry's variants; every colour is a theme token. */
+const VARIANTS: Record<string, string> = {
+  default: PRIMARY_ACTION_CLASS,
+  secondary: 'bg-fill text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover aria-expanded:text-foreground',
+  ghost: 'text-muted-foreground hover:text-foreground aria-expanded:text-foreground',
+  // The error colour darkened so its white text reads on any theme.
+  destructive:
+    'border-transparent bg-[color-mix(in_srgb,var(--bad),black_30%)] text-(--bad-ink) hover:bg-[color-mix(in_srgb,var(--bad),black_18%)] dark:bg-[color-mix(in_srgb,var(--bad),black_30%)] dark:hover:bg-[color-mix(in_srgb,var(--bad),black_18%)]',
+  link: LINK,
 }
 
 /**
@@ -51,10 +90,11 @@ const SIZES: Record<string, string> = {
  * swallowed by Base UI. These classes keep it looking disabled and stop the hover fill.
  */
 const EXPLAINED_DISABLED: Record<string, string> = {
-  secondary: 'data-disabled:hover:bg-hover',
+  secondary: 'data-disabled:hover:bg-fill',
   ghost: 'data-disabled:hover:bg-transparent',
-  default: 'data-disabled:hover:bg-primary',
-  destructive: 'data-disabled:hover:bg-destructive/10',
+  default:
+    'data-disabled:bg-raised data-disabled:text-muted-foreground data-disabled:opacity-100 data-disabled:hover:bg-raised',
+  destructive: 'data-disabled:hover:bg-[color-mix(in_srgb,var(--bad),black_30%)]',
   link: 'data-disabled:hover:no-underline',
 }
 
@@ -69,47 +109,48 @@ function stillOnPress(className: unknown) {
     : 'active:not-aria-[haspopup]:translate-y-0'
 }
 
+type NativeProps = ComponentProps<typeof NativeButton>
+type IconSize = 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
+type ButtonProps =
+  | (NativeProps & { size?: Exclude<NativeProps['size'], IconSize> })
+  // An icon-only button has no visible words, so it has to be named.
+  | (NativeProps & ({ 'aria-label': string } | { 'aria-labelledby': string }))
+
 /**
  * Keep desktop density and the user's font size while composing the registry Button. A press neither moves nor shrinks
  * a button: the registry nudges every button but a menu trigger down a pixel, and a scaled press made wide controls such
  * as the goal bar visibly shrink under the pointer. A full-width row takes the pressed fill instead (`RowButton`).
  */
-export function Button({
-  className,
-  size,
-  variant: asked = 'secondary',
-  ...props
-}: ComponentProps<typeof NativeButton>) {
-  // Buttons are marked by role, and by fill, never by outline: primary (the one main action, accent), secondary (every
-  // other action, the quiet fill) and ghost (toolbar and inline actions). An outlined button reads as secondary.
+export function Button({ className, size, variant: asked = 'secondary', ...props }: ButtonProps) {
+  // Buttons are marked by role, and by fill, never by outline. An outlined button reads as secondary.
   const variant = asked === 'outline' ? 'secondary' : asked
   const field = useSettingsField()
   const disabled = props.disabled || field?.disabled
   const explained =
     !!disabled && props.focusableWhenDisabled === undefined && typeof props.title === 'string' && !!props.title.trim()
+  const iconOnly = !!size?.startsWith('icon')
   return (
     <NativeButton
       variant={variant}
       size={size}
       className={cn(
-        'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
+        'rounded-(--radius-s) text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
         stillOnPress(className),
         variant === 'tree' ? 'font-normal' : 'font-medium',
         variant !== 'tree' &&
           variant !== 'link' &&
           !disabled &&
           'transition-[background-color,color,border-color] duration-(--press-duration) ease-(--ease)',
-        size?.startsWith('icon') || variant === 'link' || variant === 'tree' ? null : SIZES[size ?? 'default'],
-        size?.startsWith('icon') && 'min-h-0',
-        variant === 'secondary' && 'bg-hover text-foreground hover:bg-fill-hover',
-        variant === 'ghost' && 'text-muted-foreground hover:text-foreground aria-expanded:text-foreground',
-        variant === 'link' && LINK,
+        variant === 'link' || variant === 'tree' ? null : SIZES[size ?? 'default'],
+        variant && VARIANTS[variant],
         typeof className === 'string' ? textSizes(className) : className,
         variant === 'ghost' && fillHover(className),
         explained &&
           cn('data-disabled:opacity-40 data-disabled:cursor-default', variant && EXPLAINED_DISABLED[variant]),
       )}
       {...props}
+      // Ramu shows `title` as its tooltip (TitleTooltips), so an icon-only button's name is also what hovering shows.
+      title={props.title ?? (iconOnly ? props['aria-label'] : undefined)}
       disabled={disabled}
       focusableWhenDisabled={explained || props.focusableWhenDisabled}
     />

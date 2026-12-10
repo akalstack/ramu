@@ -2,8 +2,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Check, ClipboardCopy, Eye, EyeOff, Globe, Plus, RefreshCw, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
-import { Textarea } from '@/components/ui/textarea'
+import { Input, Textarea } from '@/components/desktop-input'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { AGENT_PROVIDERS, providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import {
@@ -22,9 +21,9 @@ import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useScopedInvoke, type SettingsScope } from './SettingsScope'
-import { GHOST_ICON_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, SETTINGS_FORM_CLASS } from './constants'
+import { GHOST_ICON_BUTTON_CLASS, SETTINGS_FORM_CLASS } from './constants'
 
-/** Owned by the settings panel so the shared Save button, unsaved-change guard and reload cover these values too. */
+/** Owned by the settings panel, which saves these values with the rest of Settings when a field loses focus. */
 export function useProviderEnvironment(scope: SettingsScope, active: boolean) {
   const invoke = useScopedInvoke(scope)
   const readOnly = scope.targets?.some((target) => target.viewOnly) ?? false
@@ -258,7 +257,6 @@ export function EnvironmentSettings({
             <Button
               variant="secondary"
               size="sm"
-              className={SECONDARY_BUTTON_CLASS}
               disabled={!rows.some((row) => row.key)}
               onClick={() => void copy().catch(() => {})}
             >
@@ -269,7 +267,7 @@ export function EnvironmentSettings({
           {text !== null ? (
             <Textarea
               aria-label={t('{0} variables as .env text', { 0: scopeName(scope) })}
-              className="font-mono text-caption min-h-[220px] bg-field"
+              className="font-mono text-caption min-h-[220px]"
               spellCheck={false}
               placeholder={'ANTHROPIC_BASE_URL=https://example.com\nHTTPS_PROXY=http://proxy:8080'}
               value={text}

@@ -1,11 +1,11 @@
 import { useState } from 'react'
+import { Input } from '@/components/desktop-input'
 import { ChevronDown, LoaderCircle, Sparkles } from '@/icons'
 import type { CommitAction, GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { CHIP_CLASS, PRIMARY_ACTION_CLASS } from '@/components/button-classes'
+import { CHIP_CLASS } from '@/components/button-classes'
 import { SEGMENT_ITEM_CLASS } from '@/components/choice-group'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatKeys } from '../commands'
@@ -156,7 +156,8 @@ function CommitDockForm({
       <div className="flex h-8 items-center gap-2 rounded-(--radius-m) pl-2.5 pr-1 shadow-[inset_0_0_0_1px_var(--line-2)] focus-within:shadow-[inset_0_0_0_1px_var(--text-3)]">
         <Sparkles size={14} className="flex-none text-muted-foreground" />
         <Input
-          className="h-7 min-w-0 flex-1 border-0 bg-transparent! px-0 text-control shadow-none! ring-0! focus-visible:ring-0"
+          size="inline"
+          className="h-7 min-w-0 flex-1 border-0 bg-transparent! px-0 shadow-none!"
           maxLength={100000}
           value={message}
           placeholder={t('Message (leave empty for AI to write one)')}
@@ -304,7 +305,7 @@ function CommitDockForm({
         <span className="flex-1" />
         <Button
           variant="default"
-          className={`${PRIMARY_ACTION_CLASS} whitespace-nowrap`}
+          className="whitespace-nowrap"
           disabled={blocked}
           title={blockedReason ?? formatKeys('mod+enter')}
           onClick={submit}
@@ -341,7 +342,8 @@ function CommitDockForm({
           {ownName ? (
             <Input
               autoFocus
-              className="h-7 max-w-[280px] text-control"
+              size="sm"
+              className="max-w-[280px]"
               value={branchName}
               maxLength={200}
               placeholder={t('feature/my-change')}

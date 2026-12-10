@@ -11,15 +11,15 @@ import {
   type ChannelPersonUpdate,
 } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
+import { Input, Textarea } from '@/components/desktop-input'
 import { Badge } from '@/components/ui/badge'
-import { Textarea } from '@/components/ui/textarea'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../settings/SettingsScope'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
 import { Quiet, SectionTitle } from './parts'
+import { scrollMotion } from '../workspace/panelMotion'
 
 /** The entry to open once Chat apps shows, asked for from a message card or Needs you before Settings opened. */
 let requested: string | null = null
@@ -34,7 +34,7 @@ function takeRequested(): string | null {
   }
 }
 
-/** Opens Settings → Hosts and devices → Chat apps at one person's entry in People. */
+/** Opens Settings → Hosts and devices → Chats at one person's entry in People. */
 export function openChannelPerson(personId: string, host?: string) {
   requested = personId
   window.dispatchEvent(
@@ -146,7 +146,7 @@ function PersonCard({
   const [error, setError] = useState<string | null>(null)
   const anchor = `channel-person-${person.id}`
   useEffect(() => {
-    if (open) document.getElementById(anchor)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (open) document.getElementById(anchor)?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() })
   }, [open, anchor])
   const run = (work: () => Promise<ChannelPeople>) => {
     setBusy(true)

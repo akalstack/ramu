@@ -7,6 +7,7 @@ import {
   Ellipsis,
   FolderOpen,
   FolderSearch,
+  FolderTree,
   GitBranch,
   Image,
   Link2,
@@ -69,8 +70,8 @@ export function ProjectActions({ project }: { project: Project }) {
 /**
  * A project's menu entries and the dialogs they open, on the host of the nearest store: the title bar's project menu
  * and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so Settings
- * can close first. `show` entries follow Open project and New thread, and like them stay for a view-only device;
- * `manage` entries go before Remove project. `act` runs a change on the host and refreshes the store.
+ * can close first. `show` entries follow Open project, New thread and Show in Files, and like them stay for a view-only
+ * device; `manage` entries go before Remove project. `act` runs a change on the host and refreshes the store.
  */
 export function useProjectMenu(
   project: Project,
@@ -159,6 +160,19 @@ export function useProjectMenu(
         </>
       ),
       onSelect: () => leave(() => ws.newTask(project.id)),
+    },
+    {
+      key: 'files',
+      label: (
+        <>
+          <FolderTree size={14} /> {t(' Show in Files')}
+        </>
+      ),
+      onSelect: () =>
+        leave(() => {
+          ws.openProject(project.id)
+          ws.setSidebar('explorer')
+        }),
     },
     ...show,
     { key: 'sep0', separator: true },
@@ -300,16 +314,20 @@ export function useProjectMenu(
       ),
       onSelect: () => void connect(),
     },
-    {
-      key: 'reveal',
-      disabled: !host.isLocal,
-      label: (
-        <>
-          <FolderSearch size={14} /> {t(' Reveal in Finder')}
-        </>
-      ),
-      onSelect: () => void act(() => host.invoke('projects.reveal', project.id), t(' Reveal in Finder')),
-    },
+    // Finder shows only this computer's disk; Show in Files shows the project's folder on any host.
+    ...(host.isLocal
+      ? [
+          {
+            key: 'reveal',
+            label: (
+              <>
+                <FolderSearch size={14} /> {t(' Reveal in Finder')}
+              </>
+            ),
+            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), t(' Reveal in Finder')),
+          },
+        ]
+      : []),
     ...(repos.length > 1
       ? [
           {
@@ -421,7 +439,9 @@ export function useProjectMenu(
   )
   return {
     items: viewOnly
-      ? items.filter((entry) => entry.key === 'open' || entry.key === 'new' || show.includes(entry))
+      ? items.filter(
+          (entry) => entry.key === 'open' || entry.key === 'new' || entry.key === 'files' || show.includes(entry),
+        )
       : items,
     dialogs,
     act,

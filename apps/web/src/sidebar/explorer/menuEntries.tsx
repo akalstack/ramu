@@ -278,19 +278,23 @@ export function explorerMenuEntries({
           : []),
         { key: 'separator-paths', separator: true as const },
         ...(target.path ? downloadEntry([target]) : []),
-        {
-          key: 'reveal',
-          disabled: !isLocal,
-          label: (
-            <>
-              <FolderOpen size={14} />
-              {t('Reveal in Finder')}
-            </>
-          ),
-          onSelect: () => {
-            void invoke('files.reveal', taskId, binding.repoId, target.path).catch(fail)
-          },
-        },
+        // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
+        ...(isLocal
+          ? [
+              {
+                key: 'reveal',
+                label: (
+                  <>
+                    <FolderOpen size={14} />
+                    {t('Reveal in Finder')}
+                  </>
+                ),
+                onSelect: () => {
+                  void invoke('files.reveal', taskId, binding.repoId, target.path).catch(fail)
+                },
+              },
+            ]
+          : []),
         {
           key: 'copy-path',
           label: (

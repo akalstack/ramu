@@ -3,12 +3,14 @@ import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import {
-  AppWindow,
   Bot,
   ArrowUpRight,
+  Eye,
+  EyeOff,
   GitFork,
   LoaderCircle,
   MessageCircleDashed,
@@ -22,8 +24,44 @@ import { CommitPushButton } from '../../../git/CommitPushButton'
 import { Menu } from '../../../Menu'
 import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
+import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
 import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
-import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { useReportBackMenu } from '../../../workspace/stopReporting'
+import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { newHeaderFit, nextHeaderFit, rowContentWidth } from '../lib/headerFit'
+
+/**
+ * Whether the header row needs its compact form to stay one line. Its own width and every item's are watched, since a
+ * chip appearing or its counts growing changes what fits as much as the thread narrowing does.
+ */
+function useCompactHeader() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+  useLayoutEffect(() => {
+    const row = ref.current
+    if (!row) return
+    let fit = newHeaderFit()
+    const measure = () => {
+      fit = nextHeaderFit(fit, { content: rowContentWidth(row), width: row.clientWidth })
+      setCompact(fit.compact)
+    }
+    const sizes = new ResizeObserver(measure)
+    const watch = () => {
+      sizes.disconnect()
+      sizes.observe(row)
+      for (const item of Array.from(row.children)) sizes.observe(item)
+      measure()
+    }
+    const items = new MutationObserver(watch)
+    items.observe(row, { childList: true })
+    watch()
+    return () => {
+      items.disconnect()
+      sizes.disconnect()
+    }
+  }, [])
+  return [ref, compact] as const
+}
 
 /**
  * The toolbar above a chat: thread-level actions only (changes, checkpoint, Questions while any wait, Aside,
@@ -50,7 +88,6 @@ export function AgentHeader({
   continuing,
   onContinue,
   onContinueOnHost,
-  onMakePage,
   latestRequest,
   inspectorOpen,
   onToggleInspector,
@@ -78,8 +115,6 @@ export function AgentHeader({
   continuing: boolean
   onContinue: () => void
   onContinueOnHost: (hostId: string) => void
-  /** Asks the agent to turn this thread's results into a page to keep. */
-  onMakePage?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
   /** The inspector on the right (Goal, Checks, Changes); absent where the view has none. */
@@ -89,7 +124,10 @@ export function AgentHeader({
   goal?: React.ReactNode
 }) {
   useLanguage()
+  const [row, compact] = useCompactHeader()
+  const toolCalls = useToolCallDisplay()
   const host = useHost()
+  const reportBack = useReportBackMenu(taskId)
   const computers = useComputers()
   const connected = (computers?.computers ?? []).filter(
     (computer) => computer.id !== host.id && computer.status === 'connected',
@@ -140,8 +178,70 @@ export function AgentHeader({
       onSelect: () => onContinueOnHost(computer.id),
     })),
   ]
+  const asideLabel =
+    asideMark === 'unread'
+      ? translate('Aside, new answer')
+      : asideMark === 'present'
+        ? translate('Aside, has questions')
+        : translate('Aside')
+  const agentsLabel = agentsRunning
+    ? translate('Agents, {0} running', { 0: agentsRunning })
+    : translate('Agents, {0} in this thread', { 0: agentCount })
+  // Narrow, Aside, the agents panel and the inspector move into More; what waits on the person stays in the row: the
+  // questions, and an aside with an answer not yet read. The composer tray still shows agents at work.
+  const asideInRow = !compact || asideMark === 'unread'
+  const moved = compact
+    ? [
+        ...(asideInRow
+          ? []
+          : [
+              {
+                key: 'aside',
+                label: (
+                  <>
+                    <MessageCircleDashed size={13} /> {asideLabel}
+                  </>
+                ),
+                keys: formatKeys('mod+shift+a'),
+                onSelect: onToggleAside,
+              },
+            ]),
+        ...(agentCount > 0
+          ? [
+              {
+                key: 'agents',
+                label: (
+                  <>
+                    <Bot size={13} /> {agentsLabel}
+                  </>
+                ),
+                keys: formatKeys('mod+alt+a'),
+                onSelect: onToggleAgents,
+              },
+            ]
+          : []),
+        ...(onToggleInspector
+          ? [
+              {
+                key: 'inspector',
+                label: (
+                  <>
+                    <PanelRight size={13} /> {translate('Goal, checks and changes')}
+                  </>
+                ),
+                keys: formatKeys('mod+\\'),
+                onSelect: onToggleInspector,
+              },
+            ]
+          : []),
+      ]
+    : []
   return (
-    <div className={AGENT_HEADER_CLASS}>
+    <div
+      ref={row}
+      className={cn(AGENT_HEADER_CLASS, compact && AGENT_HEADER_COMPACT_CLASS)}
+      data-compact={compact || undefined}
+    >
       {history}
       {goal}
       <SessionChangesButton sessionId={sessionId} taskId={taskId} />
@@ -159,47 +259,39 @@ export function AgentHeader({
           onClick={onToggleQuestions}
         >
           <ShieldQuestion size={14} />
-          {translate('Questions · ')}
+          <span className="header-label">{translate('Questions · ')}</span>
           {pendingQuestionCount}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={cn(
-          ICON_BUTTON_CLASS,
-          'asides-chip relative aria-pressed:bg-hover aria-pressed:text-foreground',
-          asideMark && 'text-foreground',
-        )}
-        aria-pressed={asideOpen}
-        aria-label={
-          asideMark === 'unread'
-            ? translate('Aside, new answer')
-            : asideMark === 'present'
-              ? translate('Aside, has questions')
-              : translate('Aside')
-        }
-        title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
-        onClick={onToggleAside}
-      >
-        <MessageCircleDashed size={14} />
-        {/* A thread with an aside shows the icon at full strength; an unread answer adds an accent badge in the
+      {asideInRow && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={cn(
+            ICON_BUTTON_CLASS,
+            'asides-chip relative aria-pressed:bg-hover aria-pressed:text-foreground',
+            asideMark && 'text-foreground',
+          )}
+          aria-pressed={asideOpen}
+          aria-label={asideLabel}
+          title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
+          onClick={onToggleAside}
+        >
+          <MessageCircleDashed size={14} />
+          {/* A thread with an aside shows the icon at full strength; an unread answer adds an accent badge in the
             button's corner, clear of the bubble's stroke. */}
-        {asideMark === 'unread' && (
-          <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-(--primary)" />
-        )}
-      </Button>
-      {agentCount > 0 && (
+          {asideMark === 'unread' && (
+            <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-(--primary)" />
+          )}
+        </Button>
+      )}
+      {!compact && agentCount > 0 && (
         <Button
           variant="ghost"
           size={agentsRunning ? 'sm' : 'icon-xs'}
           className={`${agentsRunning ? GHOST_TEXT_BUTTON_CLASS : ICON_BUTTON_CLASS} agents-chip tabular-nums aria-pressed:bg-hover aria-pressed:text-foreground`}
           aria-pressed={agentsOpen}
-          aria-label={
-            agentsRunning
-              ? translate('Agents, {0} running', { 0: agentsRunning })
-              : translate('Agents, {0} in this thread', { 0: agentCount })
-          }
+          aria-label={agentsLabel}
           title={`${translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
           onClick={onToggleAgents}
         >
@@ -207,7 +299,7 @@ export function AgentHeader({
           {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
         </Button>
       )}
-      {onToggleInspector && (
+      {!compact && onToggleInspector && (
         <Button
           variant="ghost"
           size="icon-xs"
@@ -244,22 +336,27 @@ export function AgentHeader({
             keys: formatKeys('mod+f'),
             onSelect: onFind,
           },
+          // The same device choice as Settings › Appearance, here where the person reads, for every thread at once.
+          {
+            key: 'tool-calls',
+            label:
+              toolCalls === 'shown' ? (
+                <>
+                  <EyeOff size={13} /> {translate('Hide tool calls')}
+                </>
+              ) : (
+                <>
+                  <Eye size={13} /> {translate('Show tool calls')}
+                </>
+              ),
+            onSelect: () => setToolCallDisplay(toolCalls === 'shown' ? 'hidden' : 'shown'),
+          },
+          ...moved,
+          ...reportBack.entries,
           ...(canContinue ? [{ key: 'sep-continue', separator: true as const }, ...continueItems] : []),
-          ...(canContinue && onMakePage && !readOnly
-            ? [
-                {
-                  key: 'make-page',
-                  label: (
-                    <>
-                      <AppWindow size={13} /> {translate('Make an artifact from this thread')}
-                    </>
-                  ),
-                  onSelect: onMakePage,
-                },
-              ]
-            : []),
         ]}
       />
+      {reportBack.dialog}
     </div>
   )
 }

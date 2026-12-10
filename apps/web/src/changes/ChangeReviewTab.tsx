@@ -25,6 +25,8 @@ import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { useViewedFiles } from './useViewedFiles'
 import { TEXT_BUTTON_CLASS } from './styles'
 import { useHost } from '../workspace/HostProvider'
+import { useDiffSteps } from '../git/diffSteps'
+import { scrollMotion } from '../workspace/panelMotion'
 
 export function ChangeReviewTab({
   view,
@@ -101,7 +103,7 @@ export function ChangeReviewTab({
       const thread = document.getElementById(`review-thread-${threadTarget}`)
       const details = thread?.closest('details')
       if (details) details.open = true
-      thread?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      thread?.scrollIntoView({ block: 'center', behavior: scrollMotion() })
     })
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [threadTarget, review?.id] by design; the values it reads beyond these are current as of that run
@@ -183,6 +185,25 @@ export function ChangeReviewTab({
     window.addEventListener('ramu:review-nav-file', move)
     return () => window.removeEventListener('ramu:review-nav-file', move)
   }, [])
+  // The shortcut steps through the file holding focus, else the one at the top of the view; past its last change it
+  // goes on to the next file, as the file's own buttons do.
+  useDiffSteps(page, (direction) => {
+    const scroller = root.current
+    if (!scroller) return
+    const focused = document.activeElement?.closest<HTMLElement>('[data-file-id]')
+    const top = scroller.getBoundingClientRect().top
+    const card =
+      focused && scroller.contains(focused)
+        ? focused
+        : [...scroller.querySelectorAll<HTMLElement>('[data-file-id]')].find(
+            (node) => node.getBoundingClientRect().bottom > top + 80,
+          )
+    const fileId = card?.dataset.fileId
+    if (!fileId) return
+    // Binary and rendered files have no text diff to step through.
+    const event = card.querySelector('.review-diff') ? 'ramu:review-nav' : 'ramu:review-nav-file'
+    window.dispatchEvent(new CustomEvent(event, { detail: { fileId, direction } }))
+  })
   const pickFile = (fileId: string) => {
     window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId } }))
     if (oneAtATime) {
@@ -191,7 +212,7 @@ export function ChangeReviewTab({
     } else
       root.current
         ?.querySelector<HTMLElement>(`[data-file-id="${fileId}"]`)
-        ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+        ?.scrollIntoView({ block: 'start', behavior: scrollMotion() })
   }
   const setViewed = (fileId: string, viewed: boolean) => {
     markViewed(fileId, viewed)
@@ -258,6 +279,7 @@ export function ChangeReviewTab({
   return (
     <div
       ref={page}
+      data-diff-steps
       className="review-page isolate flex h-full w-full min-w-0 flex-1 flex-col bg-surface [container-type:inline-size]"
     >
       {review && (

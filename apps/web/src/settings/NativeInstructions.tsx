@@ -54,7 +54,7 @@ function fileMeta(file: NativeInstructionFile): string {
 }
 
 /**
- * Settings → Rules and environment → files providers read on their own. This is an inventory only: Ramu does not edit,
+ * Settings → Permissions → files providers read on their own. This is an inventory only: Ramu does not edit,
  * import or send these files, so they stay owned by their repository or the provider.
  */
 export function NativeInstructions({ projects }: { projects: { id: string; name: string }[] }) {

@@ -275,7 +275,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               <span className="muted text-muted-foreground"> {unfinished[0].setupError}</span>
             )}
           </span>
-          <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={retrySetup} disabled={retrying}>
+          <Button variant="secondary" onClick={retrySetup} disabled={retrying}>
             {retrying ? t('Retrying…') : t('Retry setup')}
           </Button>
         </PaneBanner>
@@ -929,7 +929,7 @@ function FileTab({
         )}
         <Button
           variant="secondary"
-          className="bg-fill hover:bg-fill-hover tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 bg-transparent [border:none] rounded-(--radius-s) p-0.5 text-muted-foreground opacity-0"
+          className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
           aria-label={t('Close view')}
           onClick={(event) => {
             event.stopPropagation()

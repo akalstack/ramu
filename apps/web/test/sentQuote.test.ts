@@ -45,5 +45,13 @@ it('leads a sent quote back to where it was said', () => {
 
 it('keeps what was written after a quote beside it, as the message box shows it', () => {
   const html = draw()
-  expect(html).toMatch(/<p><span data-sent-quote="">[\s\S]*?<\/span> About this<\/p>/)
+  // The gap after it is the chip's own margin, so it is the same whether or not a space was typed.
+  expect(html).toMatch(/<p><span data-sent-quote="">[\s\S]*?<\/span>About this<\/p>/)
+})
+
+it('draws a quote the same whether or not a space was typed after it', () => {
+  const spaced = renderToStaticMarkup(
+    createElement('div', null, createElement(ReferenceText, { text: '> The passage\n> in full\n\n About this' })),
+  )
+  expect(spaced).toBe(draw())
 })

@@ -3,9 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ComposerStack } from '../src/composer/ComposerStack'
 import { ComposerTray } from '../src/composer/ComposerTray'
-import { ComposerTraySection } from '../src/composer/ComposerTraySection'
+import { ComposerTraySection, TrayNote, TrayRow } from '../src/composer/ComposerTraySection'
 import { TrayStack, chipsThatFit } from '../src/composer/TrayStack'
 
+vi.mock('../src/i18n', () => ({
+  t: (text: string) => text,
+  useLanguage: () => 'en',
+}))
 vi.mock('@/components/desktop-button', () => ({
   Button: ({ variant: _variant, ...props }: ComponentProps<'button'> & { variant?: string }) =>
     createElement('button', props),
@@ -108,4 +112,57 @@ it('keeps every chip that fits and leaves room for the "+N" chip once one does n
   expect(chipsThatFit([80, 80, 80], 200)).toBe(1)
   expect(chipsThatFit([80, 80, 80, 80], 230)).toBe(2)
   expect(chipsThatFit([], 100)).toBe(0)
+})
+
+const chip = (props: Partial<ComponentProps<typeof ComposerTraySection>>) => {
+  const html = renderToStaticMarkup(
+    createElement(TrayStack, {
+      children: createElement(ComposerTraySection, {
+        title: 'Background commands',
+        chip: 'Commands',
+        icon: createElement('i'),
+        ...props,
+      }),
+    }),
+  )
+  const trigger = html.match(/<button[^>]*composer-tray-chip-trigger[^>]*>.*?<\/button>/)?.[0] ?? ''
+  const header = html.slice(html.indexOf('composer-tray-header'))
+  return { trigger, header, text: trigger.replace(/<[^>]+>/g, '') }
+}
+
+it('shows a count once, in the chip, and names the section in its card without it', () => {
+  const { text, header } = chip({ count: 1 })
+  expect(text).toBe('Commands·1')
+  expect(header).toContain('Background commands')
+  expect(header).not.toContain('composer-tray-count')
+})
+
+it('marks live work with the green dot alone and needs-you with the amber badge alone', () => {
+  const live = chip({ count: 6, live: true })
+  expect(live.text).toBe('Commands')
+  expect(live.trigger).toContain('composer-tray-live')
+  const needs = chip({ count: 2, live: true, needsYou: true })
+  expect(needs.text).toBe('Commands')
+  expect(needs.trigger).toContain('data-status="needs-you"')
+  expect(needs.trigger).not.toContain('composer-tray-live')
+})
+
+it('draws a tray row with its glyph, its whole name as the tooltip, a quiet second line and trailing actions', () => {
+  const html = renderToStaticMarkup(
+    createElement(TrayRow, {
+      lead: createElement('i', { className: 'glyph' }),
+      title: 'Relaunch desktop driver with delay',
+      detail: 'Running',
+      onClick: () => {},
+      actions: createElement('button', {}, 'Stop'),
+    }),
+  )
+  expect(html).toMatch(/^<li class="composer-tray-row/)
+  expect(html).toContain('title="Relaunch desktop driver with delay"')
+  expect(html).not.toContain('<code')
+  expect(html).toMatch(/row-reason[^>]*>Running</)
+  // Stop sits inside the row's own box, after its button.
+  expect(html.indexOf('>Stop<')).toBeGreaterThan(html.indexOf('row-reason'))
+  expect(html.lastIndexOf('</li>')).toBeGreaterThan(html.indexOf('>Stop<'))
+  expect(renderToStaticMarkup(createElement(TrayNote, { children: 'Nothing is running.' }))).toContain('role="status"')
 })

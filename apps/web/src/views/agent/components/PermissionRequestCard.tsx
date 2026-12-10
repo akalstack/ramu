@@ -198,19 +198,13 @@ export function PermissionRequestCard({
         <>
           {savedScope && (
             <div className="flex flex-none items-center gap-1">
-              <Button
-                variant="ghost"
-                size="xs"
-                className="h-5 flex-none px-1.5"
-                disabled={busy}
-                onClick={() => void forget()}
-              >
+              <Button variant="ghost" size="xs" className="flex-none" disabled={busy} onClick={() => void forget()}>
                 {translate('Forget')}
               </Button>
               <Button
                 variant="ghost"
                 size="xs"
-                className="h-5 flex-none px-1.5"
+                className="flex-none"
                 onClick={() =>
                   window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
                 }
@@ -455,7 +449,7 @@ export function PermissionRequestCard({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 px-1.5"
+                className="px-1.5"
                 disabled={busy}
                 aria-label={translate('Change where the project goes')}
                 onClick={() =>

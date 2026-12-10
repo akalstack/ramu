@@ -30,7 +30,7 @@ import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspacesOf } from '../workspace/workspace'
 import { useOpenPullRequestRows, showPullRequest } from '../git/PullRequestsPage'
-import { NO_ORIGIN, openThread } from '../navigation/openThread'
+import { openThread } from '../navigation/openThread'
 import { showThreads } from '../sidebar/threadFilters'
 import { contentSource } from './contentSource'
 import { createPaletteEngine, type PaletteSnapshot } from './engine'
@@ -122,7 +122,7 @@ export function Palette({
       filesSource(ws, taskId, files),
       projectsSource(ws),
       everyHostThreadsSource(everywhere.hosts, (host, id) =>
-        host === hostId ? openThread(wsRef.current, id, NO_ORIGIN) : select(host, { kind: 'task', taskId: id }),
+        host === hostId ? openThread(wsRef.current, id) : select(host, { kind: 'task', taskId: id }),
       ),
       pullRequestsSource(everywhere.pullRequests, (row) => showPullRequest(wsRef.current, row.pr.url, false)),
       settingsSource(

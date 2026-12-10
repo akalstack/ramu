@@ -104,17 +104,15 @@ import {
   type InlineUiScope,
 } from '@ramu/shared/chat/inlineUiRuntime'
 import { Button } from '@/components/desktop-button'
-import { DANGER_ACTION_CLASS, PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { DetailRow } from '@/components/detail-row'
 import { Notice } from '@/components/notice'
 import { RowButton } from '@/components/row-button'
 import { Pill, ToneMark, type Tone } from '@/components/tone'
 import { Checkbox } from '@/components/desktop-checkbox'
-import { Input } from '@/components/desktop-input'
+import { Input, Textarea } from '@/components/desktop-input'
 import { StepSlider } from '@/components/step-slider'
 import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
 import { invoke as onThisComputer } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
@@ -574,16 +572,14 @@ function Node({
           style={flex}
           aria-label={label}
           variant={
-            component.variant === 'primary' || component.variant === 'danger'
+            component.variant === 'primary'
               ? 'default'
-              : component.variant === 'borderless'
-                ? 'ghost'
-                : 'secondary'
+              : component.variant === 'danger'
+                ? 'destructive'
+                : component.variant === 'borderless'
+                  ? 'ghost'
+                  : 'secondary'
           }
-          className={cn(
-            component.variant === 'primary' && PRIMARY_ACTION_CLASS,
-            component.variant === 'danger' && DANGER_ACTION_CLASS,
-          )}
           disabled={!context.canAct || !check.valid || context.busy !== null}
           title={check.valid ? undefined : check.message}
           onClick={() => context.press(component, scope)}

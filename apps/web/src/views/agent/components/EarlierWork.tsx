@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { ChevronRight, ListTree } from '@/icons'
 import type { EarlierWork as Marker } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
 import { useHost } from '../../../workspace/HostProvider'
 import { t, useLanguage } from '../../../i18n'
@@ -62,7 +63,8 @@ export function EarlierWork({
         </span>
         <ChevronRight size={12} className={CARET_CLASS} />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      {/* Steps not read from the host yet hold nothing Find could reach. */}
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={Array.isArray(work) ? work : null}>
         {results && Array.isArray(work) ? (
           toBlocks(work).map((block, index) =>
             block.kind === 'tools' ? (
@@ -81,7 +83,7 @@ export function EarlierWork({
                 />
               ))
             ) : block.event.kind === 'thinking' ? (
-              <ThinkingRow key={`thinking:${index}`} text={block.event.text} />
+              <ThinkingRow key={`thinking:${index}`} text={block.event.text} event={block.event} />
             ) : null,
           )
         ) : (
@@ -94,7 +96,7 @@ export function EarlierWork({
             )}
           </div>
         )}
-      </CollapsibleContent>
+      </FoldPanel>
     </Collapsible>
   )
 }

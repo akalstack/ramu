@@ -83,6 +83,9 @@ type Currency = ReturnType<typeof useCurrency>
 const compact = (value: number) =>
   new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+/** A share as text: a part too small to round to 1% still reads as there. */
+const shareText = (part: number, whole: number) =>
+  part > 0 && share(part, whole) < 1 ? '<1%' : `${share(part, whole)}%`
 
 /** Every connected host's report for the same days; a host that could not be read is named, never counted as zero. */
 function useCostReports(days: Range) {
@@ -249,7 +252,7 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="size-(--action-size) flex-none justify-center p-0"
+                className="flex-none justify-center"
                 aria-label={t('Close Usage')}
                 onClick={onClose}
               >
@@ -511,7 +514,9 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
   return (
     <section aria-label={t('Daily cost')}>
       <div className="mb-3 flex items-baseline gap-3">
-        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Daily cost')}</SettingsGroupTitle>
+        <SettingsGroupTitle className="m-0 flex-none text-control whitespace-nowrap text-foreground">
+          {t('Daily cost')}
+        </SettingsGroupTitle>
         <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground" aria-live="polite">
           {shown &&
             `${date(shown.day, 'long')} · ${money(shown.estimatedUsd + shown.billedUsd)}${
@@ -584,7 +589,9 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
   return (
     <section aria-label={t('Plans')}>
       <div className="mb-2 flex items-baseline gap-3">
-        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Plans')}</SettingsGroupTitle>
+        <SettingsGroupTitle className="m-0 flex-none text-control whitespace-nowrap text-foreground">
+          {t('Plans')}
+        </SettingsGroupTitle>
         <span className="text-caption text-muted-foreground">
           {t('Work at API prices against each plan’s price for the days it was used')}
         </span>
@@ -648,27 +655,57 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
           </p>
         </>
       ) : (
-        <p className="m-0 text-caption text-muted-foreground">
-          {t('No subscription with a known price did work in this period.')}
-        </p>
+        !summary.unpricedPlans.length && (
+          <p className="m-0 text-caption text-muted-foreground">
+            {t('No subscription with a known price did work in this period.')}
+          </p>
+        )
       )}
+      {/* Work on a plan with no known price is in the value at API prices but in no saving, so it is named here. */}
+      {summary.unpricedPlans.map((plan) => (
+        <div
+          key={`${plan.provider}:${plan.accountId}`}
+          className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 border-t border-line py-3"
+        >
+          <ProviderIcon provider={plan.provider} size={15} />
+          <div className="min-w-0">
+            <div className="truncate text-control">
+              {providerName(plan.provider)} {plan.plan ? planName(plan.plan) : t('Subscription')}
+            </div>
+            <div className="truncate text-caption text-muted-foreground">
+              {[plan.name ? (reveal ? plan.name : maskEmail(plan.name)) : null, t('No known plan price')]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+          </div>
+          <div className="text-right text-control tabular-nums" title={currency.local(plan.valueUsd) ?? undefined}>
+            {money(plan.valueUsd)}
+          </div>
+        </div>
+      ))}
     </section>
   )
 }
 
 function Tokens({ summary }: { summary: CostSummary }) {
-  const { input, output, cacheRead, cacheWrite } = summary.tokens
-  const total = input + output + cacheRead + cacheWrite
+  const { input, output, cacheRead, cacheWrite, unsplit } = summary.tokens
+  const total = input + output + cacheRead + cacheWrite + unsplit
   const parts = [
     { label: t('Cache read'), value: cacheRead, color: 'bg-brand/45' },
-    { label: t('Input'), value: input, color: 'bg-brand' },
+    { label: t('New input'), value: input, color: 'bg-brand' },
     { label: t('Output'), value: output, color: 'bg-ok' },
     { label: t('Cache write'), value: cacheWrite, color: 'bg-need' },
+    // Only turns from before the cache was recorded apart have any; most of it was read from the cache.
+    ...(unsplit > 0
+      ? [{ label: t('Input, cache not recorded'), value: unsplit, color: 'bg-muted-foreground/40' }]
+      : []),
   ]
   return (
     <section aria-label={t('Tokens')}>
       <div className="mb-3 flex items-baseline gap-3">
-        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Tokens')}</SettingsGroupTitle>
+        <SettingsGroupTitle className="m-0 flex-none text-control whitespace-nowrap text-foreground">
+          {t('Tokens')}
+        </SettingsGroupTitle>
         <span className="text-caption text-muted-foreground">
           {t('{0} in {1} turns', { 0: compact(total), 1: summary.turns })}
         </span>
@@ -692,12 +729,19 @@ function Tokens({ summary }: { summary: CostSummary }) {
           <i className={cn('size-2 rounded-[2px]', part.color)} />
           <span>{part.label}</span>
           <span className="tabular-nums">{compact(part.value)}</span>
-          <span className="text-right text-caption text-muted-foreground">{share(part.value, total)}%</span>
+          <span className="text-right text-caption text-muted-foreground">{shareText(part.value, total)}</span>
         </div>
       ))}
       {cacheRead > 0 && (
         <p className="mt-2 mb-0 text-caption text-muted-foreground">
           {t('Cache reads cost about a tenth of fresh input: most of the tokens, little of the cost.')}
+        </p>
+      )}
+      {unsplit > 0 && (
+        <p className="mt-2 mb-0 text-caption text-muted-foreground">
+          {t(
+            'Turns saved before Ramu recorded cache reads apart count all their input in one figure, valued at the cost the provider reported.',
+          )}
         </p>
       )}
     </section>
@@ -722,7 +766,9 @@ function ByModel({
   return (
     <section aria-label={t('By model')}>
       <div className="mb-2 flex items-baseline gap-3">
-        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('By model')}</SettingsGroupTitle>
+        <SettingsGroupTitle className="m-0 flex-none text-control whitespace-nowrap text-foreground">
+          {t('By model')}
+        </SettingsGroupTitle>
         <span className="text-caption text-muted-foreground">{t('Sorted by value at API prices')}</span>
       </div>
       <table className="w-full border-collapse text-control">
@@ -790,7 +836,9 @@ function ByWork({ summary, currency }: { summary: CostSummary; currency: Currenc
   return (
     <section aria-label={t('Agents and Ramu')}>
       <div className="mb-2 flex items-baseline gap-3">
-        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Agents and Ramu')}</SettingsGroupTitle>
+        <SettingsGroupTitle className="m-0 flex-none text-control whitespace-nowrap text-foreground">
+          {t('Agents and Ramu')}
+        </SettingsGroupTitle>
         <span className="text-caption text-muted-foreground">
           {t('Ramu’s own model calls: titles, commit messages, asides, reviews, memory upkeep and checks')}
         </span>

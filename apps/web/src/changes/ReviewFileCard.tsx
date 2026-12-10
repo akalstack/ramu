@@ -2,12 +2,14 @@ import { ChevronDown, ChevronRight, ChevronUp, ExternalLink, MessageSquarePlus }
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { t, useLanguage } from '../i18n'
 import { useWorkspace } from '../workspace/workspace'
 import { useReviewDraft } from '../git/reviewDrafts'
 import { ReviewDiff, type InlineReviewBlock } from '../git/ReviewDiff'
+import { DIFF_STEP_KEYS } from '../git/diffSteps'
+import { formatKeys } from '../commands'
 import { LineStats } from '../git/LineStats'
 import { commentLabel } from '../git/ReviewChip'
 import { CommentForm } from './CommentForm'
@@ -236,7 +238,7 @@ export function ReviewFileCard({
               size="icon-xs"
               className={`${ICON_BUTTON_CLASS} review-nav`}
               aria-label={t('Previous change')}
-              title={t('Previous change')}
+              title={`${t('Previous change')} (${formatKeys(DIFF_STEP_KEYS.previous)})`}
               onClick={() =>
                 window.dispatchEvent(
                   new CustomEvent('ramu:review-nav', { detail: { fileId: file.id, direction: 'previous' } }),
@@ -250,7 +252,7 @@ export function ReviewFileCard({
               size="icon-xs"
               className={`${ICON_BUTTON_CLASS} review-nav`}
               aria-label={t('Next change')}
-              title={t('Next change')}
+              title={`${t('Next change')} (${formatKeys(DIFF_STEP_KEYS.next)})`}
               onClick={() =>
                 window.dispatchEvent(
                   new CustomEvent('ramu:review-nav', { detail: { fileId: file.id, direction: 'next' } }),

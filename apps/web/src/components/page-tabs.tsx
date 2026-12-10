@@ -11,7 +11,7 @@ export interface PageTab<V extends string = string> {
   label: ReactNode
   icon?: ReactNode
   count?: number
-  /** What waits on the person, in amber; the plain count then says the rest. */
+  /** What waits on the person, in amber; when set it stands alone, without the plain count. */
   badge?: number
 }
 
@@ -37,11 +37,9 @@ function TabInner({ tab }: { tab: PageTab }) {
           <span className="sr-only">{t('{0} need you', { 0: tab.badge })}</span>
         </>
       )}
-      {!!tab.count && (
-        <span className="font-normal text-(--text-3) tabular-nums">
-          {tab.badge ? <span className="sr-only">{t('{0} more', { 0: tab.count })}</span> : null}
-          <span aria-hidden={tab.badge ? true : undefined}>{badgeText(tab.count)}</span>
-        </span>
+      {/* Two numbers side by side read as one sum; what waits on the person is the one worth showing. */}
+      {!!tab.count && !tab.badge && (
+        <span className="font-normal text-(--text-3) tabular-nums">{badgeText(tab.count)}</span>
       )}
     </>
   )

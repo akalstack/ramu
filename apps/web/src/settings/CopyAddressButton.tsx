@@ -16,7 +16,7 @@ export function CopyButton({ text, label, labelled = false }: { text: string; la
       window.setTimeout(() => setDone(false), 1400)
     })
   return labelled ? (
-    <Button variant="secondary" size="sm" className="bg-fill hover:bg-fill-hover" onClick={copy}>
+    <Button variant="secondary" size="sm" onClick={copy}>
       {icon}
       {label}
     </Button>

@@ -47,7 +47,7 @@ it('restores each provider binding to its defaults, keeping its other fields', (
     ...current.providerBinaries,
     [provider]: { ...current.providerBinaries[provider], binary: '/x/claude', accountId: 'work', enabled: false },
   }
-  const next = resetSection(current, 'providers')
+  const next = resetSection(current, 'accounts')
   expect(next.providerBinaries[provider]).toMatchObject({ binary: '', accountId: 'default', enabled: true })
 })
 
@@ -63,7 +63,7 @@ it('matches setting paths to the section that resets them', () => {
   expect(inResetSection('shortcuts', 'suggestNextMessage')).toBe(false)
 })
 
-it("lets each page's Reset to defaults reach every setting on that page", () => {
+it("lets each page's Reset this page reach every setting on that page", () => {
   // Model sets ($models) restore through their own Restore button.
   const unreached = SETTINGS_CATALOG.flatMap((entry) =>
     entry.path && !entry.path.startsWith('$') && !inResetSection(entry.section, entry.path)

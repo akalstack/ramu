@@ -1,8 +1,9 @@
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import { BROWSER_NEXT_STEP_LABEL, browserViewerProblem, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
+import { ArrowLeft, ArrowRight, Hand, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,
@@ -26,6 +27,7 @@ import { useSearchEngine } from './searchEngine'
 import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
 import { takeWantedTab, onWantedTab, NEW_TAB } from './browserPane'
 import { HostBrowserDownloads } from './HostBrowserDownloads'
+import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, useMayUse } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
 
@@ -73,6 +75,10 @@ export function HostBrowserView({
   const [needed, setNeeded] = useState<DevicePermission | null>(null)
   const mayControl = useMayUse('browser')
   const [frameError, setFrameError] = useState('')
+  // Live frames were too heavy for this page, so it is shown from slower screenshots for now.
+  const [reduced, setReduced] = useState(false)
+  // Retry and Reconnect start the page reads and the frame stream over.
+  const [attempt, setAttempt] = useState(0)
   const [frameReady, setFrameReady] = useState(false)
   const [foreground, setForeground] = useState(!document.hidden)
   const inputQueue = useRef<BrowserViewerInput | null>(null)
@@ -118,7 +124,7 @@ export function HostBrowserView({
       return allowed() ? result : undefined
     } catch (error) {
       if (latest.current === scope) {
-        setError(t(errorText(error)))
+        setError(errorText(error))
         setNeeded(refusedPermission(errorText(error)))
       }
       return undefined
@@ -130,7 +136,7 @@ export function HostBrowserView({
     if (!allowed()) return
     const url = addressFrom(raw, search.template)
     if (!url) {
-      setError(t('Enter a web address or something to search for.'))
+      setError('Enter a web address or something to search for.')
       return
     }
     if (tab && !newTab) {
@@ -225,7 +231,7 @@ export function HostBrowserView({
         } else setImage(null)
         setScreenError('')
       } catch (error) {
-        if (active) setScreenError(t(errorText(error)))
+        if (active) setScreenError(errorText(error))
       } finally {
         requested = false
         if (active && allowed())
@@ -262,6 +268,7 @@ export function HostBrowserView({
     viewOnly,
     canWrite,
     allowed,
+    attempt,
   ])
   useEffect(() => {
     const changed = () => setForeground(!document.hidden)
@@ -272,6 +279,7 @@ export function HostBrowserView({
     setFrameReady(false)
     setImage(null)
     setFrameError('')
+    setReduced(false)
     if (!visible || !foreground || viewOnly || !tabId || !allowed()) return
     return watchBrowserFrames({
       next: (after) => invokeHost('hostBrowser.nextFrame', taskId, tabId, after),
@@ -285,8 +293,11 @@ export function HostBrowserView({
       error: (message) => {
         if (allowed()) setFrameError(message)
       },
+      reduced: (value) => {
+        if (allowed()) setReduced(value)
+      },
     })
-  }, [invokeHost, taskId, tabId, visible, foreground, viewOnly, allowed])
+  }, [invokeHost, taskId, tabId, visible, foreground, viewOnly, allowed, attempt])
   useEffect(() => {
     if (!controlled || !visible || !foreground || !frameReady || !tabId || generation === undefined) return
     const queue = new BrowserViewerInput(generation, {
@@ -320,7 +331,7 @@ export function HostBrowserView({
     if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
     void inputQueue.current?.push(input).catch((error) => {
       // Control changing hands shows in the control line; only a real failure is an error.
-      if (allowed() && !browserControlNotice(error)) setError(t(errorText(error)))
+      if (allowed() && !browserControlNotice(error)) setError(errorText(error))
     })
   }
   const selectTab = (entry: BrowserTabInfo) => {
@@ -331,10 +342,28 @@ export function HostBrowserView({
     setImage(null)
     setOwned(null)
   }
-  const performCloseTabs = (entries: BrowserTabInfo[]) =>
+  const performCloseTabs = (entries: BrowserTabInfo[]) => {
+    const gone: BrowserTabInfo[] = []
     void act(async () => {
-      for (const entry of entries) await host.invoke('hostBrowser.close', taskId, entry.id)
-    })
+      for (const entry of entries) {
+        await host.invoke('hostBrowser.close', taskId, entry.id)
+        gone.push(entry)
+      }
+    }).finally(() => rememberClosedTabs(host.id, taskId, gone))
+  }
+  const reopenClosed = async () => {
+    const page = takeClosedTab(host.id, taskId)
+    if (!page) return
+    const result = await act(() => host.invoke('hostBrowser.open', taskId, page.url, page.profileId))
+    if (!result) return
+    setTabs((currentTabs) =>
+      currentTabs.some((entry) => entry.id === result.tab.id) ? currentTabs : [...currentTabs, result.tab],
+    )
+    setSelected(result.tab.id)
+    setOwned(result.tab.generation)
+    addressEdited.current = false
+    setAddress(result.tab.url)
+  }
   const closeTabs = (entries: BrowserTabInfo[]) => {
     if (entries.some((entry) => entry.controller === 'agent')) {
       setConfirmClose(entries)
@@ -354,6 +383,7 @@ export function HostBrowserView({
     },
     openExternal: (entry) => void act(() => ramu.invoke('app.openExternal', entry.url)),
     newTab: () => void open(new URL(search.template).origin, true),
+    reopenClosed: hasClosedTab(host.id, taskId) ? () => void reopenClosed() : undefined,
   }
   const page = useRef<HTMLDivElement | null>(null)
   const wheelAction = useRef<(event: WheelEvent) => void>(() => {})
@@ -377,6 +407,21 @@ export function HostBrowserView({
     [wheelListener],
   )
   useEffect(() => () => attachPage(null), [attachPage])
+  const message = error || screenError || frameError
+  const problem = message ? browserViewerProblem(message) : null
+  const runNext = (next: BrowserNextStep) => {
+    setError('')
+    if (next === 'reopen')
+      return void (hasClosedTab(host.id, taskId) ? reopenClosed() : open(new URL(search.template).origin, true))
+    if (next === 'take' && tab && !controlled)
+      return void act(async () => {
+        const taken = await host.invoke('hostBrowser.take', taskId, tab.id)
+        if (latest.current === scope) setOwned(taken.generation)
+      })
+    setScreenError('')
+    setFrameError('')
+    setAttempt((value) => value + 1)
+  }
   const newTabButton = (
     <Button
       type="button"
@@ -384,7 +429,6 @@ export function HostBrowserView({
       variant="ghost"
       className="browser-tab-new"
       aria-label={t('New browser tab')}
-      title={t('New browser tab')}
       onClick={() => void open(new URL(search.template).origin, true)}
     >
       <Plus size={14} />
@@ -452,6 +496,7 @@ export function HostBrowserView({
             )
           })}
           <Input
+            size="sm"
             className="min-w-0 flex-1"
             aria-label={t('Address')}
             value={address}
@@ -527,6 +572,12 @@ export function HostBrowserView({
                 })
               }
             >
+              <Hand
+                size={14}
+                aria-hidden
+                className={controlled ? 'text-primary' : undefined}
+                fill={controlled ? 'currentColor' : 'none'}
+              />
               {controlled ? t('Give control to agent') : t('Take control')}
             </Button>
           )}
@@ -551,13 +602,30 @@ export function HostBrowserView({
             <PermissionNeeded host={host.id} permission={needed ?? 'browser'} />
           </div>
         ) : null}
-        {!needed && (error || screenError || frameError || elsewhere) && (
+        {!needed && problem ? (
+          <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">
+            <span className="min-w-0 flex-1">{t(problem.text)}</span>
+            {problem.next && (problem.next !== 'take' || mayControl) && (
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => runNext(problem.next!)}
+              >
+                {t(BROWSER_NEXT_STEP_LABEL[problem.next])}
+              </Button>
+            )}
+          </div>
+        ) : !needed && elsewhere ? (
           <p role="status" className="m-0 px-3 py-1 text-caption">
-            {error ||
-              screenError ||
-              (frameError ? t(frameError) : t('Another of your devices has control. Take control to use it here.'))}
+            {t('Another of your devices has control. Take control to use it here.')}
           </p>
-        )}
+        ) : !needed && reduced ? (
+          <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
+            {t('Lower quality while the page is busy')}
+          </p>
+        ) : null}
         {own && observation?.elements.some((element) => element.type === 'file') && (
           <form
             className="flex items-center gap-2 border-b border-(--line) p-2"

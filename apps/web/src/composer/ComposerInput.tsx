@@ -8,15 +8,21 @@ import {
   type HTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Folder, KeyRound, Quote, SquareTerminal, WandSparkles } from '@/icons'
+import { WandSparkles } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/desktop-button'
-import { FileIcon } from '../editor/FileIcon'
-import { REFERENCE_CHIP } from '../chat/ReferenceChipView'
-import { composerDraft, deleteDraftAtom, type DraftChip } from '@ramu/shared/chat/composerDraft'
+import { REFERENCE_CHIP, ReferenceChipIcon } from '../chat/ReferenceChipView'
+import {
+  atomDeletion,
+  atomStep,
+  atomTyping,
+  composerDraft,
+  deleteDraftAtom,
+  type DraftChip,
+} from '@ramu/shared/chat/composerDraft'
 import { markdownRuns, toggleMarkdownWrap } from '@ramu/shared/chat/markdownRuns'
-import { isFolderLike } from '@ramu/shared/chat/referenceChip'
+import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { t } from '../i18n'
 import type { SkillInfo } from '@ramu/shared/types'
@@ -123,11 +129,12 @@ export function focusComposer(root: Element | null, caret?: number) {
 }
 
 /**
- * What a chip stands for, in full, for its popover: a quote's text, a file's path, where a secret is, a skill's or
- * command's name.
+ * What a chip stands for, in full, for its popover: a quote's text, a file's path, where a secret is, a thread's title,
+ * a pull request's address, a skill's or command's name.
  */
 function chipDetail(chip: DraftChip) {
-  if (chip.kind === 'quote') return chip.label
+  if (chip.kind === 'quote' || chip.kind === 'thread') return chip.label
+  if (chip.kind === 'pull-request') return chip.target!
   if (chip.kind === 'file') return localFileLink(chip.target!)?.path ?? chip.target!
   if (chip.kind === 'secret') return t('The agent reads this secret from {0}', { 0: chip.target! })
   return chip.source
@@ -169,28 +176,17 @@ export function InlineChip({
   }, [open, skills, skill, chip.label])
   const target = chip.kind === 'file' ? chip.target : undefined
   const path = target !== undefined ? (localFileLink(target)?.path ?? target) : undefined
-  const folder = path !== undefined && isFolderLike(path)
   const detail = chipDetail(chip)
   const act = (run: () => void) => () => {
     setOpen(false)
     run()
   }
+  // Drawn as the sent message draws it, so a chip looks the same before and after sending.
+  const shown = draftChip(chip)
   const content = (
     <>
-      {folder ? (
-        <Folder data-icon="inline-start" aria-hidden="true" />
-      ) : chip.kind === 'skill' ? (
-        <WandSparkles data-icon="inline-start" className="text-brand" aria-hidden="true" />
-      ) : chip.kind === 'file' ? (
-        <FileIcon path={path!} />
-      ) : chip.kind === 'quote' ? (
-        <Quote data-icon="inline-start" aria-hidden="true" />
-      ) : chip.kind === 'secret' ? (
-        <KeyRound data-icon="inline-start" aria-hidden="true" />
-      ) : (
-        <SquareTerminal data-icon="inline-start" aria-hidden="true" />
-      )}
-      <span className="truncate">{chip.label.replace(/\n/g, ' ')}</span>
+      <ReferenceChipIcon chip={shown} />
+      <span className="truncate">{shown.label}</span>
     </>
   )
   // The chip is one atom in the draft: a press acts on it instead of moving the caret.
@@ -212,7 +208,16 @@ export function InlineChip({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         nativeButton={false}
-        render={<Badge variant="secondary" {...REFERENCE_CHIP} title={detail} onMouseDown={keepCaret} />}
+        render={
+          <Badge
+            variant="secondary"
+            {...REFERENCE_CHIP}
+            // A quote ends its own Markdown block, so no space is typed after it: its gap is its own, one space wide.
+            className={chip.kind === 'quote' ? `${REFERENCE_CHIP.className} me-[0.3em]` : REFERENCE_CHIP.className}
+            title={detail}
+            onMouseDown={keepCaret}
+          />
+        }
       >
         {content}
       </PopoverTrigger>
@@ -252,6 +257,44 @@ export function InlineChip({
       </PopoverContent>
     </Popover>
   )
+}
+
+/**
+ * What a key does to the draft when it meets a chip, which is one unit: Backspace and Delete take it whole, an arrow
+ * steps over it, and typing next to it stays apart from it. A selection that covers part of a chip covers all of it.
+ * Null when the key edits ordinary text, which the browser does itself.
+ */
+export function chipKeyEdit(
+  text: string,
+  selection: { start: number; end: number },
+  key: { key: string; shiftKey: boolean; altKey: boolean },
+): { kind: 'caret'; caret: number } | { kind: 'text'; value: string; caret: number; typing: boolean } | null {
+  if (key.key === 'Backspace' || key.key === 'Delete') {
+    const next = deleteDraftAtom(text, selection.start, key.key, selection.end)
+    return next && { kind: 'text', ...next, typing: false }
+  }
+  const chips = composerDraft(text).chips
+  if (key.key === 'ArrowLeft' || key.key === 'ArrowRight') {
+    if (key.shiftKey || key.altKey || selection.start !== selection.end) return null
+    const caret = atomStep(chips, selection.start, key.key === 'ArrowLeft' ? 'left' : 'right')
+    return caret === null ? null : { kind: 'caret', caret }
+  }
+  if ([...key.key].length !== 1) return null
+  const range =
+    selection.start === selection.end
+      ? selection
+      : (atomDeletion(text, chips, selection.start, selection.end, 'Delete', true) ?? selection)
+  const rest = text.slice(0, range.start) + text.slice(range.end)
+  const typed = atomTyping(rest, composerDraft(rest).chips, range.start, key.key)
+  if (!typed && range === selection) return null
+  const written = typed ?? { text: key.key, caret: range.start + key.key.length }
+  return {
+    kind: 'text',
+    value: rest.slice(0, range.start) + written.text + rest.slice(range.start),
+    caret: written.caret,
+    // Typing beside a chip undoes with the words typed before it; typing over one is a step of its own.
+    typing: range === selection,
+  }
 }
 
 /** Formatting shortcuts while writing. They wrap the text in Markdown, so the draft stays plain characters. */
@@ -451,13 +494,13 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
             insert('\n')
             return
           }
-          if (position.start === position.end && (event.key === 'Backspace' || event.key === 'Delete')) {
-            const next = deleteDraftAtom(text, position.start, event.key)
-            if (next) {
-              event.preventDefault()
-              commit(next.value, next.caret)
-            }
-          }
+          if (readOnly || event.metaKey || event.ctrlKey) return
+          const edit = chipKeyEdit(text, position, event)
+          if (!edit) return
+          event.preventDefault()
+          if (edit.kind === 'caret') {
+            if (root.current) selectComposerInput(root.current, edit.caret)
+          } else commit(edit.value, edit.caret, edit.typing)
         }}
         onPaste={(event) => {
           onPaste?.(event)
@@ -478,8 +521,12 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
             const position = offsets(root.current)
             event.preventDefault()
             const text = live()
-            event.clipboardData.setData('text/plain', text.slice(position.start, position.end))
-            commit(text.slice(0, position.start) + text.slice(position.end), position.start)
+            const range =
+              (position.start < position.end &&
+                atomDeletion(text, composerDraft(text).chips, position.start, position.end, 'Delete')) ||
+              position
+            event.clipboardData.setData('text/plain', text.slice(range.start, range.end))
+            commit(text.slice(0, range.start) + text.slice(range.end), range.start)
           }
         }}
       />
@@ -494,9 +541,9 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
               readOnly
                 ? undefined
                 : () => {
-                    const at = current.current.indexOf(chip.source)
-                    if (at < 0) return
-                    commit(current.current.slice(0, at) + current.current.slice(at + chip.source.length), at)
+                    const next = deleteDraftAtom(current.current, chip.start, 'Delete', chip.end)
+                    if (next && current.current.slice(chip.start, chip.end) === chip.source)
+                      commit(next.value, next.caret)
                   }
             }
           />,

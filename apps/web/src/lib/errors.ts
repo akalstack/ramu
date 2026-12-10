@@ -1,3 +1,4 @@
+import { plainSystemError, systemErrorKind } from '@ramu/shared/systemErrors'
 import { t } from '../i18n'
 
 /** The message of a failed call, without Electron's "Error invoking remote method" wrapper or an "Error: " prefix. */
@@ -10,7 +11,11 @@ export function errorText(e: unknown): string {
     return t(
       'The connection dropped before the host answered. It may have done this already, so check before trying again.',
     )
-  return OLDER_SERVICE.test(text) ? t(OLDER_RAMU) : text
+  if (OLDER_SERVICE.test(text)) return t(OLDER_RAMU)
+  // A raw system error (ENOENT, EACCES…) reads as plain words naming only the file. One with no plain words keeps its
+  // own, which say more than a vague sentence where there is no Details to open.
+  const plain = plainSystemError(e)
+  return plain && systemErrorKind(e) !== 'unknown' ? t(plain.text, plain.values) : text
 }
 
 /** Whether the person stopped the work themselves, such as declining a confirmation: their choice, not a failure to report. */

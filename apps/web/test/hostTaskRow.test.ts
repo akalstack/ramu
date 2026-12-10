@@ -52,7 +52,10 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  TaskEnd: ({ children }: { children: ReactNode }) => [children, createElement('span', { key: 'time' }, 'time')],
+  TaskEnd: ({ children }: { children: ReactNode | ((time: ReactNode) => ReactNode) }) => {
+    const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
+    return typeof children === 'function' ? children(time) : [children, time]
+  },
 }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('../src/sidebar/projects/AgentStack', () => ({ AgentStack: () => createElement('span', {}, 'agent-icon') }))
@@ -249,16 +252,97 @@ it('counts the messages waiting for its host, and marks them when one needs atte
   expect(mark()).toContain('text-need')
 })
 
-it('reads a row’s second line as project or chat app · host, with the branch on the line below', () => {
+it('reads a row’s second line as project or chat app · host, then its branch, on the same line', () => {
   const mine = { id: state.host.id, name: 'mac-mini' }
   state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
   const branched = { ...task, branch: 'feat/x' }
   expect(renderToStaticMarkup(TaskRow({ task: branched, projectName: 'ramu', wide: true }))).toMatch(
-    /ramu.*mac-mini.*task-reason[^>]*>feat\/x/,
+    /task-detail.*ramu · mac-mini.*task-branch[^>]*title="feat\/x".*feat\/.*>x</,
   )
   // A chat app conversation's thread has no project: the chat app takes the project's place.
   const conversation = { ...branched, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
   const html = renderToStaticMarkup(TaskRow({ task: conversation, projectName: 'No project', wide: true }))
-  expect(html).toMatch(/Telegram.*mac-mini.*task-reason[^>]*>feat\/x/)
+  expect(html).toMatch(/Telegram · mac-mini.*task-branch/)
   expect(html).not.toContain('No project')
+})
+
+it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {
+  const busy = {
+    ...task,
+    branch: 'feat/a-very-long-branch-name-that-goes-on',
+    pullRequest: { number: 231, stage: 'review', url: 'u', repoId: 'r' },
+    status: 'needs-input',
+  } as unknown as Task
+  const row = elements(TaskRow({ task: busy, projectName: 'ramu', wide: true })).find(
+    (node) => node.props.role === 'button',
+  )!
+  expect(row.props.className).toMatch(/(^| )h-12( |$)/)
+  expect(row.props.className).not.toContain('h-auto')
+  const html = renderToStaticMarkup(TaskRow({ task: busy, projectName: 'ramu', wide: true }))
+  expect(html).not.toContain('task-reason')
+  // A pull request is the fact, its icon with it rather than among the marks, and the branch is left out.
+  expect(html).toMatch(/task-detail.*ramu.*task-fact[^>]*aria-label="Pull request #\{0\}: \{1\}".*#231/)
+  expect(html).not.toContain('task-branch')
+  expect(html.match(/Pull request #/g)).toHaveLength(1)
+})
+
+it('leaves the project chip out of a no-project thread, keeping its fact alone', () => {
+  const loose = { ...task, projectId: NO_PROJECT, branch: 'main' }
+  const html = renderToStaticMarkup(TaskRow({ task: loose, projectName: 'No project', wide: true }))
+  expect(html).not.toContain('task-place')
+  expect(html).not.toContain('No project')
+  expect(html).toMatch(/task-detail.*task-branch/)
+  const bare = renderToStaticMarkup(TaskRow({ task: { ...task, projectId: NO_PROJECT }, wide: true }))
+  expect(bare).toMatch(/task-detail/)
+  expect(bare).not.toMatch(/task-place|task-fact|task-branch/)
+})
+
+it('ends a wide row’s first line with its time, then the actions that replace it, so the title truncates before them', () => {
+  const html = renderToStaticMarkup(
+    TaskRow({ task: { ...task, title: 'A long title' }, projectName: 'ramu', wide: true }),
+  )
+  // In the line's flow rather than laid over its end: title, time, then the hover actions, all before the second line.
+  expect(html).toMatch(/A long title.*task-time.*row-actions[^"]*task-actions.*Pin thread.*Mark thread done.*ramu/)
+  expect(html).not.toMatch(/task-actions[^"]*absolute/)
+  // Hover and keyboard focus swap the time for the actions alike; the time leaves the line instead of holding its space.
+  const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
+  for (const state of ['hover', 'focus-within']) {
+    expect(row.props.className).toContain(`[&:${state}_.task-trailing]:hidden`)
+    expect(row.props.className).toContain(`[&:${state}_.task-actions]:flex`)
+  }
+  expect(row.props.className).not.toMatch(/task-trailing\]:invisible/)
+})
+
+it('ends a wide row’s second line with its state word in its colour, after its project and fact', () => {
+  const wide = (extra: Partial<Task>, projectName?: string) =>
+    renderToStaticMarkup(TaskRow({ task: { ...task, branch: 'main', ...extra } as Task, projectName, wide: true }))
+  for (const [status, word, tone] of [
+    ['needs-input', 'Needs input', 'text-need'],
+    ['failed', 'Failed', 'text-bad'],
+    ['running', 'Working', 'text-(--run)'],
+  ] as const) {
+    const html = wide({ status }, 'ramu')
+    // The first line holds only the title and its end; the word comes after the project and branch on the second.
+    expect(html).toMatch(
+      new RegExp(`task-detail.*ramu.*task-branch.*task-state-word[^"]*${tone.replace(/[()]/g, '\\$&')}[^>]*>${word}<`),
+    )
+    expect(html.split('task-detail')[0]).not.toContain(word)
+  }
+  // A running thread on a named step still says Working, as on the phone; the step is in the word's tooltip.
+  const stepping = wide(
+    { status: 'running', step: { label: 'Running tests', detail: 'vitest' } } as Partial<Task>,
+    'ramu',
+  )
+  expect(stepping).toMatch(/task-state-word[^>]*title="Working · Running tests · vitest"[^>]*>Working</)
+  // A thread with no project shows its word alone on the second line.
+  const loose = wide({ status: 'failed', projectId: NO_PROJECT, branch: null })
+  expect(loose).toMatch(/task-detail.*task-state-word[^>]*>Failed</)
+  expect(loose).not.toMatch(/task-place|task-branch/)
+  // A finished thread's check and an idle thread's quiet time say it all: no word.
+  expect(wide({ status: 'idle' }, 'ramu')).not.toContain('task-state-word')
+  state.store = { ...remoteStore(), unread: new Set() }
+  expect(wide({ status: 'idle' }, 'ramu')).not.toContain('task-state-word')
+  // The word stays on hover and focus; only the time gives way to the actions.
+  const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
+  expect(row.props.className).not.toContain('task-state-word]:hidden')
 })

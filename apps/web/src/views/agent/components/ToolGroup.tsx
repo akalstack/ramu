@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useContext, type ComponentProps } from 'react'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
@@ -11,10 +11,12 @@ import { AgentContentView, AgentRead } from '../../../chat/AgentContentView'
 import { groupMarkIndex, toolKind, KIND_VERB } from '@ramu/shared/chat/agentTools'
 import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fileTools'
 import { FileToolCounts } from './FileToolCounts'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useRememberedOpen } from '../lib/openRows'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
+import { blockOpenKeys, EventSequences, useKeptOpen, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
-import { Brain, Check, ChevronRight, CircleX, X } from '@/icons'
+import { Check, ChevronDown, Lightbulb, X } from '@/icons'
+import { StatusGlyph } from '@/components/status-glyph'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
@@ -32,10 +34,11 @@ import type { ToolEntry } from '../lib/toolThinking'
 import { RamuToolBody } from './RamuToolBody'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
 import {
-  CARET_CLASS,
   GHOST_TEXT_BUTTON_CLASS,
   TOOL_CARD_CLASS,
+  TOOL_DISCLOSURE_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
+  TOOL_FAILED_EDGE_CLASS,
   TOOL_ICON_CLASS,
   TOOL_SECTION_LABEL_CLASS,
   TOOL_SUMMARY_CLASS,
@@ -61,10 +64,12 @@ const failedResult = (tool: ToolUse, result: ToolResult | undefined) =>
 
 /**
  * The words of one call's row, which the live group's headline also shows: Ramu's own tools what they did, file tools
- * the verb and file name, a titled call its title, and any other call its verb and what it acted on.
+ * the verb and file name, a titled call its title, and any other call its verb and what it acted on. A failed file or
+ * untitled call says what it could not do ("Couldn’t run pnpm test").
  */
 function toolRow(t: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
   const toolRunning = toolIsRunning(r, active)
+  const failed = failedResult(t, r)
   const summary = t.summary.split(`${cwd}/`).join('')
   const call = ramuTool(t)
   const row = call ? describeRamuTool(call, r?.summary) : undefined
@@ -73,7 +78,7 @@ function toolRow(t: ToolUse, r: ToolResult | undefined, cwd: string, active: boo
   // Reads, edits and writes name just the file (and an edit its +/- lines) until the row is opened.
   const file = row || imageTitle ? null : fileToolLine(t, r)
   const fileTitle = file
-    ? `${translate(toolVerb(file.verb, toolRunning))} ${file.name}${file.others ? ` ${translate('+{count} more', { count: file.others })}` : ''}`
+    ? `${translate(toolVerb(file.verb, toolRunning, failed))} ${file.name}${file.others ? ` ${translate('+{count} more', { count: file.others })}` : ''}`
     : undefined
   const humanTitle =
     fileTitle ??
@@ -82,7 +87,7 @@ function toolRow(t: ToolUse, r: ToolResult | undefined, cwd: string, active: boo
       ? `${translate(toolRunning ? row.running : row.done)}${row.subject ? ` ${row.subject}` : ''}`
       : ((t.title?.trim() || toolFallbackTitle(t, toolRunning)) ?? undefined))
   const line =
-    humanTitle ?? `${translate(toolVerb(TOOL_VERB[t.name] ?? KIND_VERB[toolKind(t)], toolRunning))} ${summary}`
+    humanTitle ?? `${translate(toolVerb(TOOL_VERB[t.name] ?? KIND_VERB[toolKind(t)], toolRunning, failed))} ${summary}`
   return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line }
 }
 
@@ -98,7 +103,7 @@ function queuedHeadline(hold: Parameters<typeof queuedCall>[0], toolUseId: strin
  */
 function ToolFailureNote({ output }: { output: string | undefined }) {
   const line = toolFailureLine(output, translate)
-  if (!line) return <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
+  if (!line) return null
   const { exit, lines } = toolFailure(output)
   return (
     <span
@@ -144,7 +149,19 @@ export function ToolGroup({
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
 }) {
   useLanguage()
-  const [open, setOpen] = useRememberedOpen(`tools:${tools[0]?.toolUseId ?? ''}`)
+  const groupKey = `tools:${tools[0]?.toolUseId ?? ''}`
+  const [chosen, setOpen] = useRememberedOpen(groupKey)
+  const sequences = useContext(EventSequences)
+  // A call, thought or command the person opened stays in view when a later step joins it into this group.
+  const open =
+    useKeptOpen(
+      groupKey,
+      entries.flatMap((entry) =>
+        entry.kind === 'tool-use'
+          ? [`tool:${entry.toolUseId}`]
+          : blockOpenKeys({ kind: 'event', event: entry }, sequences),
+      ),
+    ) || chosen
   // A heavy command waiting for room on the host says so on its row instead of reading as running.
   const hold = useOptionalWorkspace()?.task(taskId ?? '')?.hold
   const status = toolActivity(tools, (tool) => {
@@ -185,7 +202,7 @@ export function ToolGroup({
         (primaryTool.title?.trim() || toolRow(primaryTool, results.get(primaryTool.toolUseId), cwd, active).line))
       : describeTools(tools, results, active, cwd)
   // Only a new paragraph of thought fades in. The next call, or the summary once the group settles, takes the line's
-  // place at once, as in T3 Code: a fade on every call made a busy turn flicker.
+  // place at once: a fade on every call made a busy turn flicker.
   const newestThought = entries.findLastIndex((entry) => entry.kind === 'thinking')
   const newestThoughtEntry = entries[newestThought]
   const headlineFade = useChatFade<HTMLSpanElement>(
@@ -211,7 +228,7 @@ export function ToolGroup({
             }
           >
             {thought ? (
-              <Brain size={14} className={TOOL_ICON_CLASS} />
+              <Lightbulb size={14} className={TOOL_ICON_CLASS} />
             ) : (
               <ToolIcon
                 tool={markTool}
@@ -230,25 +247,26 @@ export function ToolGroup({
               </ActivityText>
             </span>
             {status.failed > 0 && (
-              // A quiet mark, as in T3 Code: the tinted icon and this cross say it failed; the words stay the tool's own.
-              <span
-                className="flex flex-none items-center gap-0.5 text-caption text-bad"
-                aria-label={status.failed > 1 ? translate('{0} failed', { 0: status.failed }) : translate('Failed')}
-              >
-                <CircleX size={13} aria-hidden="true" />
-                {status.failed > 1 && status.failed}
+              // The status glyph every thread and check fails with, and how many calls failed when more than one did.
+              <span className="flex flex-none items-center gap-1 text-caption text-bad tabular-nums">
+                <StatusGlyph
+                  status="failed"
+                  label={status.failed > 1 ? translate('{0} failed', { 0: status.failed }) : translate('Failed')}
+                />
+                {status.failed > 1 && <span aria-hidden="true">{status.failed}</span>}
               </span>
             )}
-            <ChevronRight size={13} className={CARET_CLASS} />
+            <ChevronDown size={13} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
           </CollapsibleTrigger>
         )}
         {/* One line under the headline: a closed group's latest failure, so a failed step is never hidden behind "Ran 5
             commands", or while the group is live its latest thought. The live group keeps that line even when it is
-            empty, as T3 Code's work rows keep one height, so the end of the chat does not move as thoughts and steps
-            come and go; it leaves with the newer row that ends the group's turn. */}
+            empty, so the end of the chat does not move as thoughts and steps come and go; it leaves with the newer row
+            that ends the group's turn. */}
         {entries.length > 1 && !open && !running && lastFailed && (failedStep || lastFailedLine) ? (
           <div
-            className="ml-[22px] min-w-0 truncate pb-1 text-caption text-muted-foreground"
+            // Its words line up with the headline's, after the failed edge.
+            className="mb-1 ml-[6px] min-w-0 truncate border-l-2 border-l-bad pl-[14px] text-caption text-muted-foreground"
             title={[failedStep, lastFailedLine].filter(Boolean).join('\n')}
           >
             {failedStep && `${failedStep}${lastFailedLine ? ': ' : ''}`}
@@ -258,7 +276,7 @@ export function ToolGroup({
           <div className="flex min-h-[1lh] min-w-0 items-center gap-2 pb-1 text-caption text-muted-foreground">
             {lastThought && thoughtEnding(lastThought.text) ? (
               <>
-                <Brain size={12} className="flex-none opacity-70" />
+                <Lightbulb size={12} className="flex-none opacity-70" />
                 <span ref={thoughtFade} className="min-w-0 truncate">
                   {thoughtEnding(lastThought.text)}
                 </span>
@@ -266,14 +284,17 @@ export function ToolGroup({
             ) : null}
           </div>
         ) : null}
-        <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+        <FoldPanel
+          className={TOOL_DISCLOSURE_PANEL_CLASS}
+          holds={[entries, tools.map((tool) => results.get(tool.toolUseId))]}
+        >
           <div
             ref={bodyRef}
             className={`tool-group-body [&.fade-scroll]:max-h-[320px] [&.fade-scroll]:overflow-x-hidden [&.fade-scroll_>_*]:flex-none [&_.tool]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:flex [&_.tool_>_[data-slot='collapsible-trigger']]:w-full [&_.tool_>_[data-slot='collapsible-trigger']]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']:hover]:flex [&_.tool_>_[data-slot='collapsible-trigger']:hover]:w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']:hover]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']:hover]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:whitespace-nowrap [&_.tool-summary]:flex-initial [&_.tool-summary]:min-w-0 [&_.tool-summary]:overflow-hidden [&_.tool-summary]:text-ellipsis [&_.tool-summary]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']_>_.tool-icon]:flex-none [&_.tool_>_[data-slot='collapsible-trigger']_>_.caret]:flex-none flex flex-col m-[2px_0_0] p-0 [border:0] bg-transparent gap-0 [border-radius:0] fade-scroll [--fade-top:0px] [--fade-bottom:0px] [mask-image:linear-gradient(to_bottom,_transparent_0,_#000_var(--fade-top),_#000_calc(100%_-_var(--fade-bottom)),_transparent_100%)] [transition:--fade-top_0.14s_ease-out,_--fade-bottom_0.14s_ease-out] overflow-y-auto`}
           >
             {entries.map((t, index) => {
               if (t.kind === 'thinking')
-                return <ThinkingRow key={`thinking-${index}`} text={t.text} active={t === thought} />
+                return <ThinkingRow key={`thinking-${index}`} text={t.text} event={t} active={t === thought} />
               if (t.kind === 'background-command-end')
                 return (
                   <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
@@ -323,15 +344,17 @@ export function ToolGroup({
                   key={t.toolUseId}
                   memoryKey={`tool:${t.toolUseId}`}
                   data-tool-use-id={t.toolUseId}
-                  className="tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)"
+                  data-failed={failed || undefined}
+                  className={`${failed ? TOOL_FAILED_EDGE_CLASS : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)`}
                 >
                   {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
                   <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
-                    <ToolIcon
-                      tool={t}
-                      content={r?.content ?? t.content}
-                      className={`tool-icon flex-none ${failed ? 'text-bad' : 'text-muted-foreground'}`}
-                    />
+                    {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
+                    {failed ? (
+                      <StatusGlyph status="failed" className="tool-icon" />
+                    ) : (
+                      <ToolIcon tool={t} content={r?.content ?? t.content} className={TOOL_ICON_CLASS} />
+                    )}
                     <ActivityText active={toolRunning && !queued} className={TOOL_SUMMARY_CLASS}>
                       {queued ? summary : line}
                     </ActivityText>
@@ -356,12 +379,7 @@ export function ToolGroup({
                         {translate(approvalInfo.markLabel)}
                       </span>
                     )}
-                    {state === 'Failed' &&
-                      (!toolRunning && !row ? (
-                        <ToolFailureNote output={r?.summary} />
-                      ) : (
-                        <CircleX size={13} className="tool-state flex-none text-bad" aria-label={translate('Failed')} />
-                      ))}
+                    {state === 'Failed' && !toolRunning && !row && <ToolFailureNote output={r?.summary} />}
                     {queued && (
                       <span
                         className="tool-state text-caption flex-none text-muted-foreground"
@@ -375,9 +393,9 @@ export function ToolGroup({
                         {translate(state)}
                       </span>
                     )}
-                    <ChevronRight size={12} className={CARET_CLASS} />
+                    <ChevronDown size={12} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
                   </CollapsibleTrigger>
-                  <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+                  <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[t, r]}>
                     <div className={TOOL_CARD_CLASS}>
                       {approval && (
                         <div className={hasToolBody ? 'border-b border-border' : undefined}>
@@ -406,6 +424,11 @@ export function ToolGroup({
                             {translate('Run in background')}
                           </Button>
                         </div>
+                      )}
+                      {t.cleared !== undefined && (
+                        <p className="m-0 px-3 pt-2 text-caption text-muted-foreground">
+                          {translate('Details cleared after {0} days', { 0: t.cleared })}
+                        </p>
                       )}
                       {row ? (
                         <RamuToolBody row={row} tool={t} result={r} running={toolRunning} />
@@ -481,12 +504,12 @@ export function ToolGroup({
                         </div>
                       )}
                     </div>
-                  </CollapsibleContent>
+                  </FoldPanel>
                 </ToolCollapsible>
               )
             })}
           </div>
-        </CollapsibleContent>
+        </FoldPanel>
       </Collapsible>
     </div>
   )

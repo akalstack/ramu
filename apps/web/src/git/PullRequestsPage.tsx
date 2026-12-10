@@ -661,7 +661,7 @@ export function PullRequestsPage() {
                 value: 'open',
                 label: t('Open'),
                 badge: needsYouCount || undefined,
-                count: needsYouCount ? openCount - needsYouCount : openCount,
+                count: openCount,
               },
               { value: 'closed', label: t('Merged and closed') },
             ]}
@@ -732,7 +732,6 @@ export function PullRequestsPage() {
                         size="icon-xs"
                         className="-ml-1 flex-none text-muted-foreground"
                         aria-label={t('Clear {0} filter', { '0': t('Filter') })}
-                        title={t('Clear {0} filter', { '0': t('Filter') })}
                         onClick={() => {
                           setOpenFilter('open')
                           setSelected(null)
@@ -763,7 +762,6 @@ export function PullRequestsPage() {
                         size="icon-xs"
                         className="-ml-1 flex-none text-muted-foreground"
                         aria-label={t('Clear repository filter')}
-                        title={t('Clear repository filter')}
                         onClick={() => {
                           setRepoKey(ALL)
                           setSelected(null)

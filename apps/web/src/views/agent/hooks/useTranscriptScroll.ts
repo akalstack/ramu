@@ -71,28 +71,7 @@ export function useTranscriptScroll({
     }
   }, [viewport, root])
 
-  // The tray above the composer (servers, terminals, agents, goal) comes and goes below the transcript. Its height is
-  // taken from the transcript's bottom edge, so the scroll moves by the same amount before the frame paints: the lines
-  // next to the composer stay where they are, and showing then hiding the tray lands exactly where the reader was.
-  useLayoutEffect(() => {
-    const el = viewport
-    if (!el) return
-    let previousHeight = el.clientHeight
-    const observer = new ResizeObserver(() => {
-      const height = el.clientHeight
-      const change = previousHeight - height
-      // A hidden view measures 0; it reopens where it was rather than shifting by its whole height. At the end, the
-      // composer growing a line at a time pins the end in this same frame: shifting by the change and letting the list
-      // follow the end a frame later moved the lines twice, which read as a stutter while typing.
-      if (change && previousHeight && height) {
-        if (stick.current) el.scrollTop = el.scrollHeight - height
-        else el.scrollTop += change
-      }
-      previousHeight = height
-    })
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [viewport])
-
+  // The message box and the tray above it resizing the transcript are handled by the list (TranscriptList), which knows
+  // whether the reader is following the end.
   return { scroller, attach, stick, anchor }
 }

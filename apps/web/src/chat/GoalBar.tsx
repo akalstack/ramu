@@ -26,13 +26,13 @@ import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { resumeTime } from '../models/limitCopy'
-import { goalContinues, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalIdle, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalLabel, GOAL_NOTE_LABELS, VERIFY_LIMIT, verifyDraft } from './goalLabels'
 
 /** A goal's state as the one status glyph: done, waiting on you (blocked, a limit), paused or waiting its turn, or running. */
 const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
   const state = goalState(goal)
-  if (waitingOnThreads && state !== 'completed') return 'idle'
+  if ((waitingOnThreads && state !== 'completed') || goalIdle(goal)) return 'idle'
   return state === 'completed'
     ? 'done'
     : state === 'blocked' || state === 'turn-limit' || state === 'limit'
@@ -248,13 +248,13 @@ export function GoalPanel({
   return (
     <div
       className="goal-panel flex min-w-0 flex-col gap-1"
-      data-status={waitingOnThreads ? 'waiting' : goalState(goal)}
+      data-status={waitingOnThreads || goalIdle(goal) ? 'waiting' : goalState(goal)}
       aria-label={t('Thread goal')}
     >
       <div className="flex min-w-0 items-center gap-2">
         <StatusGlyph status={goalGlyph(goal, waitingOnThreads)} label={null} className="goal-icon" />
         <strong className="goal-status min-w-0 flex-1 truncate font-medium text-foreground">
-          {t(waitingOnThreads ? 'Waiting on threads' : goalLabel(goal))}
+          {t(waitingOnThreads ? 'Waiting on threads' : goalIdle(goal) ? 'Waiting' : goalLabel(goal))}
         </strong>
         {onVerify && goal.status !== 'completed' && (
           <Button

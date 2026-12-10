@@ -1,14 +1,18 @@
 import { createContext, useContext } from 'react'
 import { sameValue } from '@ramu/shared/settingsCompatibility'
 
-/** A setting saved outside the app preferences, held until Save changes. `apply` writes it. */
+/**
+ * A setting saved outside the app preferences, held until Settings saves (at once, or when a text field loses focus).
+ * `apply` writes it; `saved` is what it replaces, which Undo writes back.
+ */
 export interface StagedChange {
   value: unknown
+  saved: unknown
   apply: (value: never) => unknown
 }
 export type StagedChanges = ReadonlyMap<string, StagedChange>
 
-/** Staging a setting back to its saved value drops it, so Save changes only lights up for a real difference. */
+/** Staging a setting back to its saved value drops it, so only a real difference is saved. */
 export function withStaged(
   changes: StagedChanges,
   key: string,
@@ -18,7 +22,7 @@ export function withStaged(
 ): StagedChanges {
   const next = new Map(changes)
   if (sameValue(value, saved)) next.delete(key)
-  else next.set(key, { value, apply })
+  else next.set(key, { value, saved, apply })
   return next
 }
 
@@ -55,14 +59,14 @@ export function useStaging() {
   }
 }
 
-/** A setting that takes effect on Save changes and is dropped by Cancel. Reads the staged value while there is one. */
+/** A setting saved with the rest of Settings, at once. Reads the staged value while there is one. */
 export function useStagedValue<T>(key: string, saved: T, apply: (value: T) => unknown): [T, (value: T) => void] {
   const { valueOf, stage } = useStaging()
   return [valueOf(key, saved), (value) => stage(key, value, saved, apply)]
 }
 
 /**
- * How many changes Save would write, for the "N changes not saved yet" note: each preference path changed or marked
+ * How many changes the next save writes: each preference path changed or marked
  * once (a reset marks a path without changing its value), the model sets as one, the environment as one and each
  * setting staged outside the preferences. Zero exactly when there is nothing to save.
  */

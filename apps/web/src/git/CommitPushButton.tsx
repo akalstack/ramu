@@ -114,7 +114,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
           ) : (
             <GitMerge size={13} />
           )}
-          {t('Deliver')}
+          <span className="header-label">{t('Deliver')}</span>
         </Button>
       ) : (
         <Button
@@ -130,7 +130,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
           ) : (
             <CloudUpload size={13} />
           )}
-          {t('Commit & Push')}
+          <span className="header-label">{t('Commit & Push')}</span>
         </Button>
       )}
       {items.length > 0 && (

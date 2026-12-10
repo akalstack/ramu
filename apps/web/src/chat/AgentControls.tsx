@@ -20,7 +20,7 @@ export const accessModes = [
   {
     key: 'full',
     label: 'Full access',
-    description: 'Commands and edits run without asking, except commands that can destroy work.',
+    description: 'Commands and edits run without asking.',
     Icon: LockOpen,
   },
 ] as const
@@ -108,10 +108,8 @@ export function AccessMenu({
                   : key === 'auto' && settings.provider === 'opencode'
                     ? 'Approves permission requests automatically. OpenCode deny rules still apply.'
                     : key === 'full' && settings.provider === 'opencode'
-                      ? 'Runs without asking, even past your OpenCode rules, except commands that can destroy work.'
-                      : key === 'full' && settings.provider === 'cursor'
-                        ? 'Commands and edits run without asking.'
-                        : description,
+                      ? 'Runs without asking, even past your OpenCode rules.'
+                      : description,
               )}
             </span>
           </span>

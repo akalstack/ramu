@@ -65,8 +65,7 @@ export function ShipActivityList() {
       <NeedsYouList label={t('Done for you')}>
         {entries.map((entry) => {
           const text = shipActivityText(entry, t)
-          const open = () =>
-            select(hostId, { kind: 'task', taskId: entry.taskId, sessionId: entry.sessionId, section: 'needs-you' })
+          const open = () => select(hostId, { kind: 'task', taskId: entry.taskId, sessionId: entry.sessionId })
           return (
             <NeedsYouRow
               key={entry.id}

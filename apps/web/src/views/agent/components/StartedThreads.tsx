@@ -17,6 +17,8 @@ import {
   GitCommitHorizontal,
   MessageCircle,
   MessageSquareShare,
+  MessageSquareOff,
+  MoreHorizontal,
   Square,
   Undo2,
   X,
@@ -60,7 +62,10 @@ import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
-import { GHOST_TEXT_BUTTON_CLASS } from '../styles'
+import { GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { Menu } from '../../../Menu'
+import { parentThreadId } from '@ramu/shared/workThreads'
+import { stopReporting } from '../../../workspace/stopReporting'
 import { CardActions, CardBody, CardFold, CardHeader, CardLine, TranscriptCard } from '../../../chat/TranscriptCard'
 import { openReview, useReviews } from '../../../git/reviews'
 import { copyText, invoke as openOnThisComputer } from '../../../ipc'
@@ -76,7 +81,7 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
   if (origin.host)
     return (
       <span
-        className="inline-flex max-w-[260px] items-center gap-1 text-caption text-muted-foreground"
+        className="header-fit inline-flex max-w-[260px] items-center gap-1 text-caption text-muted-foreground"
         title={t('Started by an agent on {0}', { '0': origin.host })}
       >
         <GitFork size={13} aria-hidden="true" />
@@ -92,7 +97,7 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
     <Button
       variant="ghost"
       size="sm"
-      className={`${GHOST_TEXT_BUTTON_CLASS} max-w-[260px]`}
+      className={`${GHOST_TEXT_BUTTON_CLASS} header-fit max-w-[260px]`}
       title={t('Started by the agent in {0}', { '0': origin.title ?? '' })}
       onClick={() => ws.openTask(starter)}
     >
@@ -116,7 +121,10 @@ export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) 
   const names = followers.map((follower) => follower.title).join(', ')
   const label = t('{0} is following this thread', { 0: names })
   return (
-    <span className="inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground" title={label}>
+    <span
+      className="header-fit inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground"
+      title={label}
+    >
       <Eye size={13} aria-hidden="true" />
       <span className="min-w-0 truncate">{t('Followed by {0}', { 0: names })}</span>
       <Button
@@ -146,13 +154,27 @@ const ROUTING_SIZE: Record<NonNullable<StartedThread['routing']>['size'], string
 
 /**
  * The threads the starting thread's agent started, as one card: a header saying how many, one row per thread with how
- * it is doing (each opens its thread), and Stop and Undo for all of them in the card's action row.
+ * it is doing (each opens its thread, and its menu stops it reporting back), and Stop and Undo for all of them in the
+ * card's action row.
  */
 export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
   useLanguage()
   const ws = useWorkspace()
-  const title = threads.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': threads.length })
+  const host = useHost()
+  const { canWrite, viewOnly } = useHostWriteAccess()
+  const followed = threads.every((thread) => thread.followed)
+  const title = followed
+    ? threads.length === 1
+      ? t('Following a thread')
+      : t('Following {0} threads', { '0': threads.length })
+    : threads.length === 1
+      ? t('Started a thread')
+      : t('Started {0} threads', { '0': threads.length })
   const estimate = threads.reduce((sum, thread) => sum + (thread.estimate ?? 0), 0)
+  // A cost only when every thread has one; a partial sum would read as the whole.
+  const estimateUsd = threads.every((thread) => thread.estimateUsd !== undefined)
+    ? threads.reduce((sum, thread) => sum + thread.estimateUsd!, 0)
+    : null
   return (
     <TranscriptCard label={title} data-started-threads="">
       <CardHeader
@@ -161,10 +183,14 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
         meta={
           estimate > 0 ? (
             <span title={t('From what threads agents started on this host used over the last 30 days')}>
-              {t('about {0} tokens', {
+              {t(estimateUsd === null ? 'about {0} tokens' : 'about {0} tokens, {1}', {
                 '0': new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(
                   estimate,
                 ),
+                '1':
+                  estimateUsd === null
+                    ? ''
+                    : new Intl.NumberFormat(formatLocale(), { style: 'currency', currency: 'USD' }).format(estimateUsd),
               })}
             </span>
           ) : undefined
@@ -201,13 +227,19 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
           const reason = thread.error ? (
             <span className="text-bad">{thread.error}</span>
           ) : (
-            [status ? t(status.label) : '', thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '']
+            [
+              status ? t(status.label) : '',
+              thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
+              task && !parentThreadId(task) ? t("Doesn't report back") : '',
+            ]
               .filter(Boolean)
               .join(' · ')
           )
+          const reporting = !!task && !viewOnly && !!parentThreadId(task)
           return (
-            <li key={thread.taskId || index}>
+            <li key={thread.taskId || index} className="group/started flex min-w-0 items-center">
               <Row
+                className="min-w-0 flex-1"
                 lead={
                   <StatusGlyph
                     status={thread.error ? 'failed' : (status?.glyph ?? (thread.pending ? 'idle' : 'running'))}
@@ -217,9 +249,31 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                 title={name}
                 reason={reason || undefined}
                 meta={where || undefined}
-                tooltip={[task ? t('Open thread') : '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
+                tooltip={[routing, thread.error ?? ''].filter(Boolean).join('\n')}
                 {...(task ? { onClick: () => ws.openTask(task.id) } : {})}
               />
+              {reporting && (
+                <Menu
+                  label={t('Actions for {0}', { '0': name })}
+                  icon={<MoreHorizontal size={14} />}
+                  className={`${ICON_BUTTON_CLASS} opacity-0 group-hover/started:opacity-100 group-focus-within/started:opacity-100 aria-expanded:opacity-100`}
+                  align="end"
+                  items={[
+                    {
+                      key: 'stop-reporting',
+                      label: (
+                        <>
+                          <MessageSquareOff size={14} /> {t("Don't report back")}
+                        </>
+                      ),
+                      title: t('It becomes your own thread and keeps running if this thread stops'),
+                      onSelect: () => {
+                        if (canWrite()) stopReporting(host.invoke, task.id, t("Don't report back"))
+                      },
+                    },
+                  ]}
+                />
+              )}
             </li>
           )
         })}

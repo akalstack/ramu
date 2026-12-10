@@ -164,7 +164,6 @@ function RetryButton({ id }: { id: string }) {
       variant="ghost"
       size="icon-xs"
       aria-label={t('Retry')}
-      title={t('Retry')}
       onClick={() => pendingThreads().update(id, { state: 'waiting', error: undefined })}
     >
       <RotateCcw size={13} />

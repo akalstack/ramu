@@ -58,8 +58,7 @@ vi.mock('../src/settings/RuleOnHosts', () => ({ RuleOnHosts: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
 vi.mock('@/components/settings-row', () => ({ SettingsGroupTitle: 'h4' }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
-vi.mock('@/components/desktop-input', () => ({ Input: 'Input' }))
-vi.mock('@/components/ui/textarea', () => ({ Textarea: 'Textarea' }))
+vi.mock('@/components/desktop-input', () => ({ Input: 'Input', Textarea: 'Textarea' }))
 vi.mock('@/components/ui/switch', () => ({ Switch: 'Switch' }))
 import { RulesSettings } from '../src/settings/RulesSettings'
 type Node = { type?: unknown; props: Record<string, any> }

@@ -14,23 +14,40 @@ import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { awayFromEnd, gestured, measured, newFollowIntent, pressed, scrolled, wentToEnd } from '../lib/followIntent'
+import {
+  awayFromEnd,
+  disclosed,
+  gestured,
+  heldPlace,
+  measured,
+  newFollowIntent,
+  pressed,
+  resized,
+  scrolled,
+  wentToEnd,
+} from '../lib/followIntent'
+import { anchorShift, readingNode } from '../lib/readingAnchor'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
-import { ScrollToLatestButton } from './ScrollToLatestButton'
-import { OpenRows } from '../lib/openRows'
+import { LATEST_BUTTON_BAND_CLASS, ScrollToLatestButton } from './ScrollToLatestButton'
+import { OpenRows, rememberedRows } from '../lib/openRows'
 
-/** Every way the end can move: new rows, rows growing as a reply streams or folding, and the viewport resizing. */
+/**
+ * Every way the end can move: new rows, rows growing as a reply streams or folding. The viewport resizing is kept at the
+ * end below, in the frame it resized, so only one place moves the view then.
+ */
 const FOLLOW_END = {
   animated: false,
-  on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+  on: { dataChange: true, itemLayout: true, footerLayout: true },
 } as const satisfies MaintainScrollAtEndOptions
 /** Rows added above, and rows above taking their real height as they are drawn, leave the view where it is. */
 const KEEP_IN_VIEW = { data: true, size: true }
+/** How long a pressed disclosure is held under the pointer while its row is measured and drawn again. */
+const HOLD_MS = 400
+/** A disclosure: a menu's or picker's trigger also says whether it is expanded, but opens over the list. */
+const DISCLOSURE = '[aria-expanded]:not([aria-haspopup])'
 /** Rows start at about this height until drawn; a turn is often taller. */
 const ESTIMATED_ROW_PX = 160
-/** The padding the reading column had at its top and bottom, drawn as the list's own header and footer. */
-const FOOTER = <div aria-hidden className="h-7" />
 /**
  * How the list sits in its place: the thread's centred reading column, or a sub-agent's conversation in the narrow
  * panel beside it. Both are turns spaced alike.
@@ -70,6 +87,7 @@ export function TranscriptList({
   scrollToEnd,
   onViewport,
   layout = 'thread',
+  conversation,
 }: {
   rows: TranscriptRow[]
   header: ReactNode
@@ -85,6 +103,8 @@ export function TranscriptList({
   scrollToEnd?: Ref<() => void>
   onViewport?: (element: HTMLDivElement | null) => void
   layout?: keyof typeof LAYOUT
+  /** Names the thread, so what the reader opened in it is kept while the window runs, through switching away and back. */
+  conversation?: string
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
@@ -97,8 +117,20 @@ export function TranscriptList({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [touched, setTouched] = useState<string[]>([])
   const [selected, setSelected] = useState<string[]>([])
-  // What the reader opened in this conversation, kept while it is open however often its rows are drawn again.
-  const [openRows] = useState(() => new Map<string, boolean>())
+  // What the reader opened in this conversation, kept however often its rows are drawn again.
+  const [openRows] = useState(() => rememberedRows(conversation))
+  // The rows in the page, and what is told when any of them changes height.
+  const rowElements = useRef(new Set<Element>())
+  const rowSizes = useRef<ResizeObserver | null>(null)
+  const observeRow = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return
+    rowElements.current.add(element)
+    rowSizes.current?.observe(element)
+    return () => {
+      rowElements.current.delete(element)
+      rowSizes.current?.unobserve(element)
+    }
+  }, [])
 
   // Heard on the way down from the document, so the reader's part is known before the list hears the scroll.
   useLayoutEffect(() => {
@@ -111,21 +143,83 @@ export function TranscriptList({
       setAway(awayFromEnd(state, gap()))
     }
     const inside = (event: Event) => event.target instanceof Node && viewport.contains(event.target)
+    // What the reader is looking at while they are away from the end, and how far below the view's top it was: whatever
+    // changes height around it (a reply streaming, an image loading, steps folding) leaves it where it was.
+    let reading: { node: Element; top: number } | null = null
+    // Where the view was put to keep it there, so that move is not taken for the reader's.
+    let ownTop: number | null = null
+    const below = (node: Element) => node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    const read = (node?: Element) => {
+      const viewTop = viewport.getBoundingClientRect().top
+      const found = state.released && viewport.clientHeight ? (node ?? readingNode(rowElements.current, viewTop)) : null
+      reading = found ? { node: found, top: below(found) } : null
+    }
+    const keepReading = () => {
+      if (!reading || !state.released || state.hiddenTop !== null || !viewport.clientHeight) return
+      // Folded away or drawn again: what took its place is what is read from now on.
+      if (!reading.node.isConnected) return read()
+      const shift = anchorShift(reading.top, below(reading.node))
+      if (!shift) return
+      viewport.scrollTop += shift
+      ownTop = viewport.scrollTop
+      state.lastTop = ownTop
+      reading.top = below(reading.node)
+    }
+    // Told after the list has placed its rows and made its own correction for the same change, before the frame is
+    // painted: the list keeps the first row wholly in view still, which is not always where the reader is.
+    const rowObserver = new ResizeObserver(keepReading)
+    for (const element of rowElements.current) rowObserver.observe(element)
+    rowSizes.current = rowObserver
+    // The disclosure the reader pressed, held where it was until its row has its new height; the reader scrolling ends it.
+    let hold: { frame: number } | null = null
+    const release = () => {
+      if (hold) cancelAnimationFrame(hold.frame)
+      hold = null
+    }
+    const onClick = (event: MouseEvent) => {
+      const trigger = event.target instanceof Element ? event.target.closest(DISCLOSURE) : null
+      if (!trigger || !viewport.contains(trigger)) return
+      disclosed(state, trigger.getAttribute('aria-expanded') === 'false')
+      sync()
+      read(trigger)
+      release()
+      const was = trigger.getBoundingClientRect().top
+      const until = performance.now() + HOLD_MS
+      const step = () => {
+        if (!hold) return
+        if (!trigger.isConnected || performance.now() > until) return release()
+        const now = trigger.getBoundingClientRect().top
+        const place = heldPlace(state, viewport.scrollTop, was, now, viewport.scrollHeight - viewport.clientHeight)
+        if (place !== undefined) viewport.scrollTop = place
+        hold.frame = requestAnimationFrame(step)
+      }
+      hold = { frame: requestAnimationFrame(step) }
+    }
     const onWheel = (event: WheelEvent) => {
       if (!inside(event) || event.ctrlKey) return
+      release()
       gestured(state, { kind: 'wheel', deltaY: event.deltaY })
       sync()
+      if (!reading) read()
     }
     const onTouch = (event: Event) => {
       if (!inside(event)) return
+      release()
       gestured(state, { kind: 'touch' })
       sync()
+      if (!reading) read()
     }
     const onScroll = (event: Event) => {
       // The scroll the browser makes as a hidden view shows again is put right below, not taken as where it was read.
       if (event.target !== viewport || state.hiddenTop !== null) return
       const left = gap()
-      scrolled(state, viewport.scrollTop, left, performance.now())
+      const own = ownTop !== null && Math.abs(viewport.scrollTop - ownTop) < 1
+      ownTop = null
+      if (own) state.lastTop = viewport.scrollTop
+      else {
+        scrolled(state, viewport.scrollTop, left, performance.now())
+        read()
+      }
       if (stick) stick.current = left < NEAR_BOTTOM_PX
       const reading = anchor && list.current?.anchorVisibleContent({ hold: false })
       if (anchor && reading) anchor.current = reading
@@ -136,13 +230,21 @@ export function TranscriptList({
     const onKey = (event: KeyboardEvent) => {
       if (!editable(event.target)) pressed(state, performance.now())
     }
-    // Heard after that scroll, before the frame is painted, so the view never shows where the browser put it.
+    // Heard after that scroll, before the frame is painted, so the view never shows where the browser put it. It is the
+    // one thing that moves the view as it resizes, so the message box growing a line moves the transcript once.
+    let height = viewport.clientHeight
     const visibility = new ResizeObserver(() => {
+      const previous = height
+      height = viewport.clientHeight
       // A list drawn hidden lands where it opens by itself once shown.
       if (!landed.current) return
-      const place = measured(state, viewport.clientHeight)
+      const place = measured(state, height)
       if (place === 'end') void list.current?.scrollToEnd({ animated: false })
       else if (place !== undefined) viewport.scrollTop = place
+      else {
+        const top = resized(state, previous, height, viewport.scrollHeight)
+        if (top !== undefined) viewport.scrollTop = top
+      }
       if (place !== undefined) sync()
     })
     visibility.observe(viewport)
@@ -155,6 +257,7 @@ export function TranscriptList({
     window.addEventListener('pointerup', onUp, listen)
     window.addEventListener('pointercancel', onUp, listen)
     document.addEventListener('keydown', onKey, listen)
+    viewport.addEventListener('click', onClick, true)
     // Growth while the reader is away shows the button even though nothing scrolled.
     const stopSizes = list.current?.getState().listen('totalSize', sync)
     // The list lets go of the end by itself on a move it took for the reader's (the browser clamping the scroll as
@@ -163,7 +266,11 @@ export function TranscriptList({
       if (!value && !state.released) void list.current?.scrollToEnd({ animated: false })
     })
     return () => {
+      release()
+      viewport.removeEventListener('click', onClick, true)
       visibility.disconnect()
+      rowObserver.disconnect()
+      rowSizes.current = null
       detachLatch()
       document.removeEventListener('wheel', onWheel, listen)
       document.removeEventListener('touchmove', onTouch, listen)
@@ -274,7 +381,7 @@ export function TranscriptList({
         // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
         // leaves one more below the last row.
         renderItem={({ item, index }) => (
-          <div data-transcript-row={item.key} className={index ? 'min-w-0 pt-3.5' : 'min-w-0'}>
+          <div ref={observeRow} data-transcript-row={item.key} className={index ? 'min-w-0 pt-3.5' : 'min-w-0'}>
             {item.render()}
           </div>
         )}
@@ -290,13 +397,12 @@ export function TranscriptList({
           setReady(true)
         }}
         ListHeaderComponent={<div className="pt-3">{header}</div>}
-        ListFooterComponent={FOOTER}
         contentContainerClassName={place.column}
         role="region"
         tabIndex={0}
         aria-label={translate('Conversation')}
         // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`size-full min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} ${ready ? '' : 'invisible'}`}
+        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} ${ready ? '' : 'invisible'}`}
       />
       <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
     </OpenRows.Provider>

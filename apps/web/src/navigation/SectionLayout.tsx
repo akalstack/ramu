@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import { StatusGlyph } from '@/components/status-glyph'
 import { createPortal } from 'react-dom'
 import type { Section } from '@ramu/shared/sections'
@@ -6,9 +6,6 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
 import { t } from '../i18n'
-import { SectionHead } from '../sidebar/projects/SectionHead'
-import { Collapse } from '../sidebar/projects/Collapse'
-import { useSharedSidebarSection } from '../sidebar/projects/sidebarExpansion'
 
 /** The shell's list column, which every section's list is drawn into. */
 const ColumnCtx = createContext<HTMLElement | null>(null)
@@ -87,57 +84,6 @@ export function SectionList({
       {footer && <div className="flex-none px-2 pb-2">{footer}</div>}
     </section>,
     column,
-  )
-}
-
-/** A group in a section's list: its name and a plain count, folding as the thread list's groups do. */
-export function ListGroup({
-  id,
-  title,
-  icon,
-  count,
-  children,
-  actions,
-  sticky = false,
-  handle,
-}: {
-  id: string
-  title: string
-  icon?: ComponentProps<typeof SectionHead>['icon']
-  count?: number
-  children: ReactNode
-  actions?: ReactNode
-  /** The title stays at the top while the group's rows scroll under it (32px tall, for rows sticking beneath it). */
-  sticky?: boolean
-  /** Drag handlers for the title, when the whole group can be dragged to another place in its list. */
-  handle?: HTMLAttributes<HTMLDivElement>
-}) {
-  const { open, setOpen } = useSharedSidebarSection(`section:list:${id}`)
-  const head = (
-    <SectionHead
-      title={title}
-      icon={icon}
-      count={count}
-      open={open}
-      onToggle={() => setOpen(!open)}
-      controls={`list-${id}`}
-    >
-      {actions}
-    </SectionHead>
-  )
-  return (
-    <div>
-      {sticky || handle ? (
-        <div {...handle} className={cn(sticky && 'sticky top-0 z-[2] bg-(--sidebar)', handle && 'touch-none')}>
-          {head}
-        </div>
-      ) : (
-        head
-      )}
-      <Collapse open={open} id={`list-${id}`} className="flex flex-col gap-0.5">
-        {children}
-      </Collapse>
-    </div>
   )
 }
 

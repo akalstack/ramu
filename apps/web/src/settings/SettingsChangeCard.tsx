@@ -90,7 +90,7 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
             <Button
               variant="ghost"
               size="xs"
-              className="h-5 flex-none px-1.5"
+              className="flex-none"
               disabled={busy}
               onClick={() => void run(() => invoke('settings.changeCard.undo', card.id))}
             >
@@ -104,7 +104,7 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
         </ResolvedSection>
         <ResolvedSection label={t('Changes')}>{changes}</ResolvedSection>
         <ResolvedSection>
-          <Button variant="ghost" size="xs" className="h-6 px-1.5" onClick={openSettings}>
+          <Button variant="ghost" size="xs" className="px-1.5" onClick={openSettings}>
             {t('Open in Settings')}
           </Button>
         </ResolvedSection>

@@ -3,6 +3,7 @@ import { t, useLanguage } from './i18n'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MARK, MARK_VIEW_BOX, MARK_WAKE, STARTUP_FADE, STARTUP_MARK_SIZE } from '@ramu/shared/brandMark'
+import { cn } from 'cn'
 
 /** The same r + dot as the app icon, without its tile, for quiet empty states. */
 export function AnimatedMark({ size, className = '' }: { size: number; className?: string }) {
@@ -13,7 +14,7 @@ export function AnimatedMark({ size, className = '' }: { size: number; className
   return (
     <Button
       variant="secondary"
-      className="bg-fill hover:bg-fill-hover animated-mark-button [&:is(button):hover:not(:disabled)]:bg-transparent [&:is(button):hover:not(:disabled)]:[border:0] [&:is(button):hover:not(:disabled)]:[box-shadow:none] [&:is(button):active]:bg-transparent [&:is(button):active]:[border:0] [&:is(button):active]:[box-shadow:none] [&:focus-visible]:[outline:2px_solid_var(--line-2)] [&:focus-visible]:[outline-offset:6px] inline-flex self-center shrink-0 p-0 [border:0] rounded-(--radius-m) bg-transparent cursor-pointer leading-[0]"
+      className="animated-mark-button [&:is(button):hover:not(:disabled)]:bg-transparent [&:is(button):hover:not(:disabled)]:[border:0] [&:is(button):hover:not(:disabled)]:[box-shadow:none] [&:is(button):active]:bg-transparent [&:is(button):active]:[border:0] [&:is(button):active]:[box-shadow:none] [&:focus-visible]:[outline:2px_solid_var(--line-2)] [&:focus-visible]:[outline-offset:6px] inline-flex self-center shrink-0 p-0 [border:0] rounded-(--radius-m) bg-transparent cursor-pointer leading-[0]"
       type="button"
       aria-label={t('Animate Ramu logo')}
       onClick={() => {
@@ -49,6 +50,31 @@ export function RamuGlyph({ size, className }: { size: number; className?: strin
     <svg className={className} width={size} height={size} viewBox={MARK_VIEW_BOX} fill="none" aria-hidden="true">
       <path d={MARK.stem} stroke="currentColor" strokeWidth="120" strokeLinecap="round" />
       <circle {...MARK.dot} fill="currentColor" />
+    </svg>
+  )
+}
+
+/**
+ * Ramu's logo: the mark (the stem in the text colour, the dot in Ramu's violet) followed by the name in the app's font.
+ * `nameClassName` lets a tight slot drop the name and keep the mark.
+ */
+export function RamuLogo({ size, nameClassName }: { size: number; nameClassName?: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2" role="img" aria-label="Ramu">
+      <RamuMark size={size} />
+      <span className={cn('truncate text-control font-semibold text-foreground', nameClassName)} aria-hidden="true">
+        Ramu
+      </span>
+    </span>
+  )
+}
+
+/** Ramu's mark alone, the stem in the text colour, as the logo and the folded sidebar's top draw it. */
+export function RamuMark({ size }: { size: number }) {
+  return (
+    <svg className="flex-none" width={size} height={size} viewBox={MARK_VIEW_BOX} fill="none" aria-hidden="true">
+      <path d={MARK.stem} stroke="currentColor" strokeWidth="120" strokeLinecap="round" />
+      <circle {...MARK.dot} fill={MARK.dotColor} />
     </svg>
   )
 }

@@ -1,5 +1,5 @@
 import { ButtonGroup } from '@/components/ui/button-group'
-import { Textarea } from '@/components/ui/textarea'
+import { Textarea } from '@/components/desktop-input'
 import { Button } from '@/components/desktop-button'
 import { Check, ChevronDown, Sparkles } from '@/icons'
 import type { CommitAction, CommitDraft, GitStatus } from '@ramu/shared/types'
@@ -155,7 +155,9 @@ export function CommitBox({
             onClick={() => requestCommit()}
           >
             <Check size={14} />
-            {generating ? t('Drafting message…') : busy ? t('Working…') : commitLabel}
+            <span className="min-w-0 truncate">
+              {generating ? t('Drafting message…') : busy ? t('Working…') : commitLabel}
+            </span>
             {!generating && !busy && !stagedCount && unstagedCount > 0 && (
               // Just the count: the tooltip says that with nothing staged, every change is committed.
               <span className="font-normal tabular-nums opacity-70">{unstagedCount}</span>

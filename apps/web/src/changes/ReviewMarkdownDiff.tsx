@@ -70,7 +70,7 @@ export function ReviewMarkdownDiff({ file }: { reviewId: string; file: ChangeFil
               key={index}
               variant="ghost"
               size="sm"
-              className="self-start text-caption text-muted-foreground"
+              className="self-start"
               onClick={() => setShown((value) => new Set(value).add(index))}
             >
               {t('Show {count} unchanged sections', { count: section.entries.length })}

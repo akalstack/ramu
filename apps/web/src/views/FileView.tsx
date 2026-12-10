@@ -27,6 +27,8 @@ import { deviceStorage } from '../deviceStorage'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
+import { systemErrorKind } from '@ramu/shared/systemErrors'
+import { FileProblem } from './FileProblem'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
 const WRAP_KEY = 'ramu.word-wrap'
@@ -104,6 +106,8 @@ function TextFileView({
   const savedVersion = useRef(0)
   const saveRef = useRef<() => void>(() => {})
   const [error, setError] = useState<string | null>(null)
+  // Why the file could not be read; it replaces the editor until the file reads again.
+  const [problem, setProblem] = useState<{ error: unknown } | null>(null)
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const [comparing, setComparing] = useState(false)
   const conflictRef = useRef(conflict)
@@ -133,6 +137,7 @@ function TextFileView({
     loaded.current = false
     setLoading(true)
     setError(null)
+    setProblem(null)
     let disposed = false,
       saving = false,
       diskRequest = 0
@@ -244,13 +249,14 @@ function TextFileView({
             setDirty(view.id, false)
             editor.updateOptions({ readOnly: !canWrite() })
             loaded.current = true
+            setProblem(null)
             setLoading(false)
             setLoadedTick((tick) => tick + 1)
             revealMatch()
           },
-          (e) => {
+          (e: unknown) => {
             if (!disposed) {
-              setError(errorText(e))
+              setProblem({ error: e })
               setLoading(false)
             }
           },
@@ -266,13 +272,24 @@ function TextFileView({
     const readDisk = async () => {
       if (!canWrite() || !loaded.current || !workspaceVisible()) return
       const current = ++diskRequest
+      let gone: unknown = null
       // A read that failed because the host dropped is not a deleted file: only the host saying it is gone is.
-      const disk = await invoke('files.read', taskId, binding.repoId, view.path).catch((reason: unknown) =>
-        /ENOENT|no such file|not found|does not exist/i.test(errorText(reason)) ? null : undefined,
-      )
+      const disk = await invoke('files.read', taskId, binding.repoId, view.path).catch((reason: unknown) => {
+        if (systemErrorKind(reason) !== 'missing') return undefined
+        gone = reason
+        return null
+      })
       if (disk === undefined || !canWrite() || disposed || current !== diskRequest) return
       const diskHash = disk?.hash ?? ''
       if (diskHash === baseHash.current || (conflictRef.current && conflictRef.current.diskHash === diskHash)) return
+      if (!disk && !isDirty()) {
+        // Nothing of the person's would be lost: the tab says the file was deleted and reads it again if it returns.
+        loaded.current = false
+        editor.updateOptions({ readOnly: true })
+        setConflict(null)
+        setProblem({ error: gone })
+        return
+      }
       if (!isDirty() && disk) {
         // A log read at its end keeps showing its end as lines arrive, as `tail -f` does.
         const atEnd = (editor.getVisibleRanges().at(-1)?.endLineNumber ?? 0) >= model.getLineCount()
@@ -286,7 +303,10 @@ function TextFileView({
       }
     }
     const off = onHostEvent('fs:changed', ({ cwd, path }) => {
-      if (cwd === binding.cwd && path === view.path) void readDisk()
+      if (cwd !== binding.cwd || path !== view.path) return
+      // A file that could not be read, deleted say, opens once it is back, as when an agent writes it again.
+      if (loaded.current) void readDisk()
+      else load()
     })
     const visibility = onWorkspaceVisibility(() => {
       if (workspaceVisible()) void readDisk()
@@ -412,11 +432,12 @@ function TextFileView({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={t('Reload from disk')}
           title={t('Reload from disk')}
           disabled={reloading}
           onClick={() => {
+            if (!loaded.current) return void loadRef.current?.()
             const reload = reloadRef.current
             if (!reload) return
             setReloading(true)
@@ -429,7 +450,7 @@ function TextFileView({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
             aria-pressed={wrap}
             aria-label={t('Word wrap')}
             title={t('Word wrap: {0} (⌥Z)', { '0': wrap ? 'on' : 'off' })}
@@ -440,6 +461,16 @@ function TextFileView({
         )}
       </div>
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}
+      {problem && (
+        <FileProblem
+          error={problem.error}
+          taskId={taskId}
+          viewId={view.id}
+          binding={binding}
+          path={view.path}
+          onRetry={() => loadRef.current?.()}
+        />
+      )}
       {conflict && (
         <PaneBanner tone="warn">
           {conflict.disk === null
@@ -447,16 +478,11 @@ function TextFileView({
             : t('This file changed on disk while you have unsaved edits.')}
           {conflict.disk !== null && (
             <>
-              <Button
-                variant="secondary"
-                className="bg-fill hover:bg-fill-hover"
-                onClick={() => setComparing((c) => !c)}
-              >
+              <Button variant="secondary" onClick={() => setComparing((c) => !c)}>
                 {comparing ? t('Hide comparison') : t('Compare')}
               </Button>
               <Button
                 variant="secondary"
-                className="bg-fill hover:bg-fill-hover"
                 onClick={() => {
                   if (!canWrite()) return
                   replaceBuffer(conflict.disk!)
@@ -474,7 +500,6 @@ function TextFileView({
           )}
           <Button
             variant="secondary"
-            className="bg-fill hover:bg-fill-hover"
             onClick={() => {
               if (!canWrite()) return
               baseHash.current = conflict.diskHash || null
@@ -490,7 +515,7 @@ function TextFileView({
       <div ref={diffHost} className="editor-host flex-1 min-h-0" style={{ display: comparing ? 'block' : 'none' }} />
       <div
         className="file-body relative [&_>_.editor-host]:[flex:1_1_0] [&_>_.editor-host]:min-w-0 flex-1 min-h-0 min-w-0 flex"
-        style={{ display: comparing ? 'none' : 'flex' }}
+        style={{ display: comparing || problem ? 'none' : 'flex' }}
       >
         <div
           ref={host}

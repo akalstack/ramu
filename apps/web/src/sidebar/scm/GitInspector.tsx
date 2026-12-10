@@ -34,6 +34,8 @@ export function GitInspector({
   onFetch,
   onSync,
   onCheckout,
+  onPull,
+  onPush,
   onUndo,
   onApplyStash,
   onPopStash,
@@ -59,6 +61,8 @@ export function GitInspector({
   onFetch: () => void
   onSync: () => void
   onCheckout: (branch: string) => void
+  onPull: () => Promise<void>
+  onPush: () => Promise<void>
   onUndo: (commit: GitCommit) => void
   onApplyStash: (stash: GitStash) => void
   onPopStash: (stash: GitStash) => void
@@ -94,6 +98,8 @@ export function GitInspector({
             branches={branches}
             busy={busy}
             onCheckout={onCheckout}
+            onPull={onPull}
+            onPush={onPush}
           />
           <TabsList className="git-tabs" aria-label={t('Git view')}>
             <TabsTrigger value="commits" className="git-tab" aria-label={t('Commits')}>
@@ -115,7 +121,7 @@ export function GitInspector({
             <Button
               variant="ghost"
               size="sm"
-              className="mx-1 h-7 min-w-0 justify-start gap-1.5 px-1.5 text-caption text-muted-foreground"
+              className="mx-1 h-7 min-w-0 justify-start gap-1.5 px-1.5"
               title={t('All pull requests in {0}', { '0': binding.repoName })}
               onClick={() => showPullRequests(ws, { host, repoId: binding.repoId })}
             >

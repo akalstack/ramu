@@ -94,16 +94,18 @@ export function PullRequestConversation({
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="m-0 text-control font-semibold">{t('Comments')}</h3>
+      <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Comments')}</h3>
       {comments.isPending && <ContentSkeleton />}
       {comments.isError && <p className="m-0 text-caption text-bad">{errorText(comments.error)}</p>}
       {comments.data?.map((comment) => (
         <article key={comment.id} className="flex flex-col gap-1 rounded-(--radius-m) bg-fill p-3">
-          <div className="flex items-center gap-1.5 text-control">
-            <span className="font-medium">{comment.author ?? t('Someone')}</span>
+          <div className="flex min-w-0 items-center gap-1.5 text-control">
+            <span className="min-w-0 truncate font-medium" title={comment.author ?? undefined}>
+              {comment.author ?? t('Someone')}
+            </span>
             {comment.bot && <Pill size="caption">{t('bot')}</Pill>}
             <CommentSourceTag comment={comment} />
-            <span className="ml-auto flex items-center gap-0.5">
+            <span className="ml-auto flex flex-none items-center gap-0.5">
               {supportsPullRequest(service, 'reactions') && (
                 <ReactionMenu
                   service={service}

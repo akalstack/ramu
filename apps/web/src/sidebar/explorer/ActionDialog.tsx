@@ -1,7 +1,7 @@
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
+import { Input } from '@/components/desktop-input'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
 import type { RefObject } from 'react'
-import { Input } from '@/components/ui/input'
 import { t, useLanguage } from '../../i18n'
 import { Dialog } from '../../Menu'
 import type { TreeAction } from './shared'

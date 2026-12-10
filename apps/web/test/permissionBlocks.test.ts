@@ -2,6 +2,7 @@ import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { matchedApprovalsOf, toBlocks } from '../src/views/agent/lib/blocks'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
 import { OpenRows } from '../src/views/agent/lib/openRows'
 import { PermissionRequestCard, requestGone } from '../src/views/agent/components/PermissionRequestCard'
 import type { AgentEvent } from '@ramu/shared/types'
@@ -122,7 +123,7 @@ describe('permission request visibility', () => {
     const expanded = renderToStaticMarkup(
       createElement(
         OpenRows.Provider,
-        { value: new Map([['approval:req-open', true]]) },
+        { value: new OpenMemory([['approval:req-open', true]]) },
         createElement(PermissionRequestCard, {
           event,
           sessionId: 's-1',

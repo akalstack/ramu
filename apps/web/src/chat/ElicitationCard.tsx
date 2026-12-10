@@ -1,7 +1,6 @@
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { useEffect, useState } from 'react'
+import { Input } from '@/components/desktop-input'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
 import { Check, ExternalLink, X } from '@/icons'
 import type { AgentElicitation, ElicitationAction } from '@ramu/shared/types'
 import type { QuestionState } from '@ramu/shared/chat/questions'
@@ -141,7 +140,7 @@ export function ElicitationCard({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
                       onClick={() => update('')}
                     >
                       {t('Clear')}
@@ -171,7 +170,6 @@ export function ElicitationCard({
         <div className="row flex gap-1.5 mt-2">
           <Button
             variant="default"
-            className={PRIMARY_ACTION_CLASS}
             disabled={
               busy ||
               request.fields.some(
@@ -185,17 +183,12 @@ export function ElicitationCard({
           >
             {request.mode === 'url' ? t('Continue') : t('Submit')}
           </Button>
-          <Button
-            variant="secondary"
-            className="bg-fill hover:bg-fill-hover"
-            disabled={busy}
-            onClick={() => void submit('decline')}
-          >
+          <Button variant="secondary" disabled={busy} onClick={() => void submit('decline')}>
             {t('Decline')}
           </Button>
           <Button
             variant="ghost"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
             disabled={busy}
             onClick={() => void submit('cancel')}
           >

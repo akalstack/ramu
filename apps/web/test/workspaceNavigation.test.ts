@@ -19,7 +19,7 @@ const state = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState => ({
   hiddenRight: { tool: 'explorer', workspace: true },
 })
 
-it.each(['routines', 'work', 'pulls', 'usage', 'customize'] as const)(
+it.each(['needs-you', 'routines', 'work', 'pulls', 'usage', 'customize'] as const)(
   'opens projects, chats and worktrees after visiting %s, including an already-selected chat',
   (page) => {
     for (const destination of [projectCtx('project'), 'chat', 'another-chat', worktreeCtx('isolated')]) {
@@ -34,24 +34,6 @@ it.each(['routines', 'work', 'pulls', 'usage', 'customize'] as const)(
     }
   },
 )
-
-it.each(['needs-you'] as const)('shows a thread opened from %s in that section itself', (page) => {
-  for (const destination of [projectCtx('project'), 'chat', 'another-chat']) {
-    const after = activateWorkspaceContext(state(page), destination)
-    expect(after.activeTaskId).toBe(destination)
-    expect(after.sidebar).toBe(page)
-  }
-})
-
-it('returns to content after consecutive Needs you and Routines visits', () => {
-  let current = state('needs-you')
-  current = activateWorkspaceContext(current, projectCtx('project'))
-  expect(current.sidebar).toBe('needs-you')
-  current = { ...current, sidebar: 'routines' }
-  current = activateWorkspaceContext(current, 'chat')
-  expect(current.sidebar).toBe('projects')
-  expect(current.activeTaskId).toBe('chat')
-})
 
 it.each(['projects', 'explorer', 'search', 'scm'] as const)(
   'preserves the %s workspace tool when switching content',

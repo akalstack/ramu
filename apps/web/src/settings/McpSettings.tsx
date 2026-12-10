@@ -1,7 +1,9 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentProvider, Project } from '@ramu/shared/types'
-import type { McpConnectorConnection, McpConnectorInspection, McpConnectorSelection } from '@ramu/shared/mcp'
+import type { McpConnectorConnection, McpConnectorInspection, McpConnectorSelection, McpScope } from '@ramu/shared/mcp'
+import { CHAT_APPS_PLACE, scopeForPlace, withChatApp } from '@ramu/shared/chatAppTools'
+import { useChatApps, type ChatAppChoice } from '../connectors/UseFor'
 import { namesPrivateHost, serverNameFromUrl } from '@ramu/shared/mcp'
 import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from '@/icons'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
@@ -16,10 +18,9 @@ import {
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/desktop-input'
+import { Input, Textarea } from '@/components/desktop-input'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Dialog, Dropdown } from '../Menu'
@@ -160,6 +161,7 @@ const SEGMENT = 'text-muted-foreground aria-pressed:bg-fill-hover aria-pressed:t
 export function ConnectionEditor({
   initial,
   projects,
+  chatApps = [],
   defaultProject,
   hostName,
   busy,
@@ -171,6 +173,8 @@ export function ConnectionEditor({
 }: {
   initial?: McpConnectorConnection
   projects: Project[]
+  /** Linked chat apps, so a server can be kept to them alone. */
+  chatApps?: ChatAppChoice[]
   defaultProject?: string
   hostName: string
   busy: boolean
@@ -196,8 +200,12 @@ export function ConnectionEditor({
   const [cwd, setCwd] = useState(first?.type === 'stdio' ? first.cwd : '')
   // Every agent can use a new server; narrowing it is a choice, not a first step.
   const [providers, setProviders] = useState<AgentProvider[]>(initial?.providers ?? [...AGENT_PROVIDERS])
-  const [scope, setScope] = useState(
+  const [scope, setScope] = useState<McpScope>(
     initial?.scope ?? { projectIds: defaultProject ? [defaultProject] : [], hostWide: !defaultProject },
+  )
+  // Kept apart from the scope: no project and no chat app chosen yet reads as either choice.
+  const [where, setWhere] = useState<'all' | 'chosen' | 'chat'>(
+    scope.hostWide ? 'all' : !scope.projectIds.length && scope.channels?.length ? 'chat' : 'chosen',
   )
   const [advanced, setAdvanced] = useState(!!(first?.type === 'http' && (first.oauthClientId || privateName)))
   const privateAddress = kind === 'http' && namesPrivateHost(url)
@@ -212,7 +220,10 @@ export function ConnectionEditor({
       // The service account only keys the server's stored credentials; identities choose accounts, not this label.
       serviceAccountId: initial?.serviceAccountId ?? 'public',
       enabled: initial?.enabled ?? true,
-      scope,
+      scope:
+        where === 'chat'
+          ? scopeForPlace(scope, CHAT_APPS_PLACE, scope.channels?.map((use) => use.id) ?? [])
+          : { ...scope, hostWide: where === 'all' },
       providers,
       transport:
         kind === 'http'
@@ -242,7 +253,11 @@ export function ConnectionEditor({
       busy={busy}
       error={error}
       confirmDisabled={
-        !(name.trim() || suggestedName) || !ready || !providers.length || (!scope.hostWide && !scope.projectIds.length)
+        !(name.trim() || suggestedName) ||
+        !ready ||
+        !providers.length ||
+        (where === 'chosen' && !scope.projectIds.length) ||
+        (where === 'chat' && !scope.channels?.length)
       }
     >
       <form
@@ -364,24 +379,49 @@ export function ConnectionEditor({
             </div>
           </fieldset>
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-            <legend className={LEGEND}>{t('Projects')}</legend>
+            <legend className={LEGEND}>{t('Where should this work?')}</legend>
             <ChoiceChips
               size="sm"
               className="gap-1.5"
-              aria-label={t('Projects')}
-              value={[scope.hostWide ? 'all' : 'chosen']}
-              onValueChange={(values) =>
-                values[0] && setScope((current) => ({ ...current, hostWide: values[0] === 'all' }))
-              }
+              aria-label={t('Where should this work?')}
+              value={[where]}
+              onValueChange={(values) => {
+                const next = values[0]
+                if (next !== 'all' && next !== 'chosen' && next !== 'chat') return
+                setWhere(next)
+                // One linked app is the obvious choice; with several, every one starts chosen.
+                if (next === 'chat' && !scope.channels?.length)
+                  setScope((current) => chatApps.reduce((value, app) => withChatApp(value, app.id, true), current))
+              }}
             >
               <ChoiceChip value="all" className={`px-2.5 ${SEGMENT}`}>
-                {t('All projects')}
+                {t('Everywhere')}
               </ChoiceChip>
               <ChoiceChip value="chosen" className={`px-2.5 ${SEGMENT}`} disabled={!projects.length}>
                 {t('Chosen projects')}
               </ChoiceChip>
+              {chatApps.length > 0 && (
+                <ChoiceChip value="chat" className={`px-2.5 ${SEGMENT}`}>
+                  {t('Only in chat apps')}
+                </ChoiceChip>
+              )}
             </ChoiceChips>
-            {!scope.hostWide && (
+            {where === 'chat' && (
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {chatApps.map((app) => (
+                  <label key={app.id} className={chip}>
+                    <Checkbox
+                      checked={!!scope.channels?.some((use) => use.id === app.id)}
+                      onCheckedChange={(checked) =>
+                        setScope((current) => withChatApp(current, app.id, checked === true))
+                      }
+                    />
+                    {app.name}
+                  </label>
+                ))}
+              </div>
+            )}
+            {where === 'chosen' && (
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {projects.map((project) => (
                   <label key={project.id} className={chip}>
@@ -470,6 +510,7 @@ export function McpSettings() {
   const { identities, identity } = useAccountIdentities()
   const [adding, setAdding] = useState<{ connection: McpConnectorConnection; identityId: string } | null>(null)
   const models = useModelSets()
+  const chatApps = useChatApps(invoke)
   const preferences = useAppSettings().preferences
   const defaultProvider =
     models.preferences.sets.flatMap((set) => set.steps).find((step) => step.id === models.preferences.defaultStepId)
@@ -683,7 +724,7 @@ export function McpSettings() {
                   })()}
                 </>
               }
-              meta={`${connection.providers.map(providerName).join(', ')} · ${connection.scope.hostWide ? t('All projects') : connection.scope.projectIds.map((id) => projects.data?.find((project) => project.id === id)?.name ?? id).join(', ')}`}
+              meta={`${connection.providers.map(providerName).join(', ')} · ${connection.scope.hostWide ? t('Everywhere') : connection.scope.projectIds.length ? connection.scope.projectIds.map((id) => projects.data?.find((project) => project.id === id)?.name ?? id).join(', ') : connection.scope.channels?.length ? t('Only in chat apps') : t('Nowhere yet')}`}
             >
               {reason && <p className="m-0 text-caption text-muted-foreground">{t(reason)}</p>}
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 text-caption text-muted-foreground">
@@ -899,6 +940,7 @@ export function McpSettings() {
       {editing && (
         <ConnectionEditor
           key={`${hostKey}:${editing === 'new' ? 'new' : editing.id}`}
+          chatApps={chatApps}
           initial={
             editing === 'new'
               ? undefined

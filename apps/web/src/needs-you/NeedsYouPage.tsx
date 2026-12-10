@@ -29,7 +29,6 @@ import { LaterList, LearnedRules, putLater } from './GoneQuiet'
 import { useNeedsYouModel } from './useNeedsYou'
 import { useTriageItems, type TriageItem } from './triageItems'
 import { PaneApproval } from './PendingInput'
-import { NEEDS_YOU_TAB_EVENT } from './NeedsYouList'
 
 /**
  * Needs you's center: a triage inbox across every host. **Waiting** lists what waits on the person in Decide → Failed →
@@ -51,11 +50,6 @@ export function NeedsYouPage() {
     setTab(value)
     saveNeedsYouTab(value)
   }
-  useEffect(() => {
-    const show = () => setTab(savedNeedsYouTab())
-    window.addEventListener(NEEDS_YOU_TAB_EVENT, show)
-    return () => window.removeEventListener(NEEDS_YOU_TAB_EVENT, show)
-  }, [])
   const pc = (id: string) => computers?.computers.find((c) => c.id === id)
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
   const available = (id: string) => pc(id)?.status === 'connected'
@@ -354,7 +348,7 @@ function ItemPane({
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto text-muted-foreground hover:text-foreground"
+            className="ml-auto"
             disabled={!item.online}
             title={t('Put it away until something changes')}
             onClick={() => onLater({ kind: 'change' })}
@@ -420,7 +414,8 @@ function LaterMenu({ disabled, onLater }: { disabled: boolean; onLater: (choice:
         autoFocus
         min={min}
         aria-label={t('Until a date')}
-        className="h-7 w-auto"
+        size="sm"
+        className="w-auto"
         onChange={(event) => {
           const [year, month, day] = event.target.value.split('-').map(Number)
           if (!year || !month || !day) return

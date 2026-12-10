@@ -14,7 +14,7 @@ type ItemProps = Omit<ComponentProps<typeof ToggleGroupItem>, 'variant'>
 
 /**
  * Two to four joined choices on one quiet track, the chosen one raised: Full access / View only. The mockup's segmented
- * control (DIRECTION.md): a 2px track with an 8px corner, 24px items with a 6px corner; the chosen item is the raised
+ * control (docs/contributing/ui.md): a 2px track with an 8px corner, 24px items with a 6px corner; the chosen item is the raised
  * surface with the pane's ring in light, the selected fill in dark (`--segment-on`).
  */
 export function SegmentedControl({ className, onValueChange, disabled, ...props }: GroupProps) {

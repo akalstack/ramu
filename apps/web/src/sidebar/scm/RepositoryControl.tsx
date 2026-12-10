@@ -79,12 +79,13 @@ export function RepositoryControl({
     (message: string) => notifyError(message, `Git · ${binding.repoName}`),
     [binding.repoName],
   )
-  const { status, loading, commits, stashes, branches, load } = useRepositoryData(taskId, binding, reportError)
+  const { status, loading, commits, stashes, branches, load, refresh } = useRepositoryData(taskId, binding, reportError)
   const canCreatePr = usePullRequestSupport(taskId, binding.repoId, status?.branch ?? null, status?.remote)
   // Shared per repository, so work started from the status bar, commands or the shortcut also disables this panel.
   const busy = useGitBusy(taskId, binding.repoId)
   const [settings] = useAgentSettings(taskId)
   const [historyOpen, setHistoryOpen] = useState(true)
+  const [conflictsOpen, setConflictsOpen] = useState(true)
   const [stagedOpen, setStagedOpen] = useState(true)
   const [changesOpen, setChangesOpen] = useState(true)
   const [gitTab, setGitTab] = useState<GitTab>('commits')
@@ -267,7 +268,7 @@ export function RepositoryControl({
             stashBlocked={stashBlocked}
             onToggle={onToggle}
             onStash={() => ask({ kind: 'stash' })}
-            onRefresh={() => void load()}
+            onRefresh={() => void refresh()}
           >
             <RepoActionsMenu
               taskId={taskId}
@@ -343,9 +344,11 @@ export function RepositoryControl({
               taskId={taskId}
               repoId={binding.repoId}
               conflicts={conflicts}
+              open={conflictsOpen}
               canResolveWithAi={!status?.operation}
               busy={busy}
               resolving={resolving}
+              onToggle={() => setConflictsOpen((open) => !open)}
               onResolveWithAi={(paths) => void resolveWithAi(paths)}
               onChoose={(path, choice) =>
                 path
@@ -428,6 +431,8 @@ export function RepositoryControl({
                 await switchBranch(invoke, taskId, binding.repoId, branch)
               })
             }
+            onPull={() => actions.pull()}
+            onPush={actions.pushRepo}
             onUndo={requestUndo}
             onApplyStash={(stash) => void applyStash(stash)}
             onPopStash={(stash) => void popStash(stash)}

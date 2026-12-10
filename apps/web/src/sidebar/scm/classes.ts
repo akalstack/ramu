@@ -4,8 +4,6 @@ import { GHOST_ICON_BUTTON_CLASS, PRIMARY_ACTION_CLASS } from '@/components/butt
 /** Compact ghost icon button used for row and header actions. */
 export const ICON_BUTTON = GHOST_ICON_BUTTON_CLASS
 
-export const PRIMARY_BUTTON = PRIMARY_ACTION_CLASS
-
 /**
  * Commit and sync share the primary action states; only their compact sidebar geometry differs. No border: Button clips
  * its fill to the padding box, so a transparent border would show the sidebar through the commit split as a dark seam.

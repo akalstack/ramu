@@ -3,13 +3,22 @@ import { errorText } from '../lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { FileContext, ProviderCatalog, SkillInfo } from '@ramu/shared/types'
+import {
+  NO_PROJECT,
+  type FileContext,
+  type ProviderCatalog,
+  type PullRequestSummary,
+  type SkillInfo,
+} from '@ramu/shared/types'
 import { helperMentions } from './helperMentions'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { readBuffer, readSelection } from '../editor/editorBuffers'
 import { buildComposerContext } from '@ramu/shared/chat/composerContext'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
+import { slashCommand, type CommandLabel } from '@ramu/shared/chat/composerCommands'
+import { pullRequestChipSource, pullRequestOptions, threadChipSource, threadOptions } from '@ramu/shared/chat/linkChips'
+import { PULL_REQUEST_STAGE_LABEL, pullRequestStage } from '@ramu/shared/pullRequests'
 import { notifyError } from '../chat/Notifications'
 import { useAppSettings } from '../settings/AppSettings'
 import { openReview } from '../git/reviews'
@@ -18,16 +27,20 @@ import { openReview } from '../git/reviews'
 export const FILE_DRAG_TYPE = 'application/x-ramu-file'
 /** Most files that can ride along as dropped context on one message. */
 export const MAX_PINNED_FILES = 20
+/** Threads `@` lists after the files, kept in view however many files match. */
+const THREADS_SHOWN = 8
 
-interface Choice {
+type Choice = {
   id: string
-  label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model'
   insertion?: string
   file?: { repoId: string; path: string }
   action?: () => void
-}
+  // A command's label is built by `slashCommand`, so every command offered is one the draft shows as a chip.
+} & (
+  | { kind: 'Command'; label: CommandLabel }
+  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Pull request'; label: string }
+)
 /** What the thread's provider supports beyond the common commands. */
 export interface ComposerHelpers {
   /** The thread's provider summarizes its own context when sent `/compact`. */
@@ -54,7 +67,8 @@ export function useComposerSuggestions(
   const { invoke } = useHost()
   const [files, setFiles] = useState<{ repoId: string; path: string }[]>([]),
     [skills, setSkills] = useState<SkillInfo[]>([]),
-    [catalogs, setCatalogs] = useState<ProviderCatalog[]>([])
+    [catalogs, setCatalogs] = useState<ProviderCatalog[]>([]),
+    [pullRequests, setPullRequests] = useState<PullRequestSummary[]>([])
   const [loading, setLoading] = useState(false),
     [loadError, setLoadError] = useState<string | null>(null)
   const [selected, setSelected] = useState(0),
@@ -63,6 +77,14 @@ export function useComposerSuggestions(
   // Files dropped on the chat ride along as chips above the text, not as text in the box.
   const [pinned, setPinned] = useState<{ repoId: string; path: string }[]>([])
   const trigger = composerTrigger(value, caret)
+  // The project whose pull requests `#` lists: the thread's, or the project or worktree a new thread starts in.
+  const projectId = !scope
+    ? undefined
+    : scope.startsWith('project:')
+      ? scope.slice('project:'.length)
+      : scope.startsWith('worktree:')
+        ? ws.workspaces.find((entry) => `worktree:${entry.id}` === scope)?.projectId
+        : ws.task(scope)?.projectId
   const mode = trigger?.mode,
     query = trigger?.query.toLowerCase() ?? ''
   const signature = `${scope}:${caret}:${mode}:${query}`,
@@ -76,6 +98,7 @@ export function useComposerSuggestions(
     setSkills([])
     setMentions([])
     setPinned([])
+    setPullRequests([])
   }, [scope])
   useEffect(() => {
     if (!visible || !scope) return
@@ -87,22 +110,34 @@ export function useComposerSuggestions(
       invoke('skills.list', scope).then((skills) => {
         if (!disposed) setSkills(skills)
       })
+    // Closed and merged ones too, so an older pull request can be named; the host keeps each repository's list briefly.
+    const loadPullRequests = () =>
+      projectId && projectId !== NO_PROJECT
+        ? invoke('forge.allPullRequests', true, false).then((repositories) => {
+            if (!disposed)
+              setPullRequests(
+                repositories.filter((repo) => repo.projectId === projectId).flatMap((repo) => repo.pullRequests),
+              )
+          })
+        : Promise.resolve()
     const request =
-      mode === '@'
-        ? Promise.all([
-            invoke('files.all', scope).then((files) => {
-              if (!disposed) setFiles(files)
-            }),
-            // Models and skills `@` can ask as helpers; without them, files still list.
-            invoke('agent.catalog').then(
-              (catalogs) => {
-                if (!disposed) setCatalogs(catalogs)
-              },
-              () => {},
-            ),
-            loadSkills().catch(() => {}),
-          ])
-        : loadSkills()
+      mode === '#'
+        ? loadPullRequests()
+        : mode === '@'
+          ? Promise.all([
+              invoke('files.all', scope).then((files) => {
+                if (!disposed) setFiles(files)
+              }),
+              // Models and skills `@` can ask as helpers; without them, files still list.
+              invoke('agent.catalog').then(
+                (catalogs) => {
+                  if (!disposed) setCatalogs(catalogs)
+                },
+                () => {},
+              ),
+              loadSkills().catch(() => {}),
+            ])
+          : loadSkills()
     void request
       .then(undefined, (e) => {
         if (!disposed) setLoadError(errorText(e))
@@ -113,8 +148,8 @@ export function useComposerSuggestions(
     return () => {
       disposed = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [scope, mode, invoke] by design; the values it reads beyond these are current as of that run
-  }, [scope, mode, invoke])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [scope, mode, invoke, projectId] by design; the values it reads beyond these are current as of that run
+  }, [scope, mode, invoke, projectId])
   const repoName = (repoId: string) =>
     Object.values(ws.repos)
       .flat()
@@ -123,7 +158,7 @@ export function useComposerSuggestions(
     const commands: Choice[] = [
       {
         id: 'new',
-        label: '/new',
+        label: slashCommand('new'),
         description: t('Start a new thread'),
         kind: 'Command',
         action: () => ws.newTask(),
@@ -132,10 +167,10 @@ export function useComposerSuggestions(
         ? [
             {
               id: 'goal',
-              label: '/goal',
+              label: slashCommand('goal'),
               description: t('Keep working until a goal is complete'),
               kind: 'Command' as const,
-              insertion: '/goal ',
+              insertion: `${slashCommand('goal')} `,
             },
           ]
         : []),
@@ -143,24 +178,24 @@ export function useComposerSuggestions(
         ? [
             {
               id: 'goal-pause',
-              label: '/goal pause',
+              label: slashCommand('goal', 'pause'),
               description: t('Pause goal'),
               kind: 'Command' as const,
-              insertion: '/goal pause',
+              insertion: slashCommand('goal', 'pause'),
             },
             {
               id: 'goal-resume',
-              label: '/goal resume',
+              label: slashCommand('goal', 'resume'),
               description: t('Resume goal'),
               kind: 'Command' as const,
-              insertion: '/goal resume',
+              insertion: slashCommand('goal', 'resume'),
             },
             {
               id: 'goal-clear',
-              label: '/goal clear',
+              label: slashCommand('goal', 'clear'),
               description: t('Clear goal'),
               kind: 'Command' as const,
-              insertion: '/goal clear',
+              insertion: slashCommand('goal', 'clear'),
             },
           ]
         : []),
@@ -168,7 +203,7 @@ export function useComposerSuggestions(
         ? [
             {
               id: 'secret',
-              label: '/secret',
+              label: slashCommand('secret'),
               description: t('Give the agent a secret without putting it in the message'),
               kind: 'Command' as const,
               insertion: '',
@@ -178,21 +213,21 @@ export function useComposerSuggestions(
         : []),
       {
         id: 'routine',
-        label: '/routine',
+        label: slashCommand('routine'),
         description: t('Create a routine through the agent'),
         kind: 'Command',
         insertion: 'Create a routine for: ',
       },
       {
         id: 'routines',
-        label: '/routines',
+        label: slashCommand('routines'),
         description: t('Open routines and run history'),
         kind: 'Command',
         action: () => ws.setSidebar('routines'),
       },
       {
         id: 'changes',
-        label: '/changes',
+        label: slashCommand('changes'),
         description: t("Open the thread's changed files"),
         kind: 'Command',
         action: () => {
@@ -205,7 +240,7 @@ export function useComposerSuggestions(
       },
       {
         id: 'settings',
-        label: '/settings',
+        label: slashCommand('settings'),
         description: t('Open app settings'),
         kind: 'Command',
         action: () => window.dispatchEvent(new Event('ramu:settings')),
@@ -214,21 +249,21 @@ export function useComposerSuggestions(
         ? [
             {
               id: 'remember',
-              label: '/remember',
+              label: slashCommand('remember'),
               description: t('Save something to shared memory'),
               kind: 'Command' as const,
               insertion: 'Remember this for future threads: ',
             },
             {
               id: 'forget',
-              label: '/forget',
+              label: slashCommand('forget'),
               description: t('Ask the agent to forget a memory'),
               kind: 'Command' as const,
               insertion: 'Forget this memory: ',
             },
             {
               id: 'memory',
-              label: '/memory',
+              label: slashCommand('memory'),
               description: t('Open saved memories'),
               kind: 'Command' as const,
               action: () =>
@@ -242,7 +277,7 @@ export function useComposerSuggestions(
         ? [
             {
               id: 'learn',
-              label: '/learn',
+              label: slashCommand('learn'),
               description: t('Review recent threads for lessons and skills now'),
               kind: 'Command' as const,
               action: () => {
@@ -256,14 +291,14 @@ export function useComposerSuggestions(
         ? [
             {
               id: 'clear',
-              label: '/clear',
+              label: slashCommand('clear'),
               description: t('Start this thread over; the earlier conversation is kept under Archived'),
               kind: 'Command' as const,
-              insertion: '/clear',
+              insertion: slashCommand('clear'),
             },
             {
               id: 'mcp',
-              label: '/mcp',
+              label: slashCommand('mcp'),
               description: t('Show MCP connection status'),
               kind: 'Command' as const,
               action: () => window.dispatchEvent(new CustomEvent('ramu:mcp-status')),
@@ -272,54 +307,75 @@ export function useComposerSuggestions(
               ? [
                   {
                     id: 'compact',
-                    label: '/compact',
+                    label: slashCommand('compact'),
                     description: t('Summarize the conversation to free up context'),
                     kind: 'Command' as const,
-                    insertion: '/compact',
+                    insertion: slashCommand('compact'),
                   },
                 ]
               : []),
             {
               id: 'aside',
-              label: '/aside',
+              label: slashCommand('aside'),
               description: t('Ask a side question without interrupting the thread'),
               kind: 'Command' as const,
-              insertion: '/aside ',
+              insertion: `${slashCommand('aside')} `,
             },
             {
               id: 'btw',
-              label: '/btw',
+              label: slashCommand('btw'),
               description: t('Same as /aside: ask without interrupting the thread'),
               kind: 'Command' as const,
-              insertion: '/btw ',
+              insertion: `${slashCommand('btw')} `,
             },
           ]
         : []),
     ]
     const options: Choice[] =
-      mode === '@'
-        ? [
-            ...helperMentions(query, catalogs, skills, t),
-            ...files.map((file): Choice => ({
-              id: `${file.repoId}:${file.path}`,
-              label: `${repoName(file.repoId)}/${file.path}`,
-              description: t('Add file context'),
-              kind: 'File',
-              insertion: `@"${repoName(file.repoId)}/${file.path}" `,
-              file,
-            })),
-          ]
-        : [
-            ...(mode === '/' ? commands : []),
-            ...skills.map((s): Choice => ({
-              id: `skill:${s.path}`,
-              label: `${mode}${s.name}`,
-              description: s.description,
-              kind: s.learned ? 'Learned skill' : 'Skill',
-              insertion: `$${s.name} `,
-            })),
-          ]
-    return options.filter((c) => `${c.label} ${c.description}`.toLowerCase().includes(query)).slice(0, 30)
+      mode === '#'
+        ? pullRequestOptions(pullRequests, query).map((pr): Choice => ({
+            id: `pr:${pr.url}`,
+            label: `#${pr.number} ${pr.title}`,
+            description: t(PULL_REQUEST_STAGE_LABEL[pullRequestStage(pr)]),
+            kind: 'Pull request',
+            insertion: `${pullRequestChipSource(pr)} `,
+          }))
+        : mode === '@'
+          ? [
+              ...helperMentions(query, catalogs, skills, t),
+              ...files.map((file): Choice => ({
+                id: `${file.repoId}:${file.path}`,
+                label: `${repoName(file.repoId)}/${file.path}`,
+                description: t('Add file context'),
+                kind: 'File',
+                insertion: `@"${repoName(file.repoId)}/${file.path}" `,
+                file,
+              })),
+              ...threadOptions(ws.tasks, query, scope ?? undefined).map((task): Choice => ({
+                id: `thread:${task.id}`,
+                label: task.title,
+                description: t('Link this thread'),
+                kind: 'Thread',
+                insertion: `${threadChipSource(task.title, task.id)} `,
+              })),
+            ]
+          : [
+              ...(mode === '/' ? commands : []),
+              ...skills.map((s): Choice => ({
+                id: `skill:${s.path}`,
+                label: `${mode}${s.name}`,
+                description: s.description,
+                kind: s.learned ? 'Learned skill' : 'Skill',
+                insertion: `$${s.name} `,
+              })),
+            ]
+    // Threads and pull requests matched their words already; the rest match the text typed as it is.
+    const matched = options.filter(
+      (c) =>
+        c.kind === 'Thread' || c.kind === 'Pull request' || `${c.label} ${c.description}`.toLowerCase().includes(query),
+    )
+    const threads = matched.filter((c) => c.kind === 'Thread').slice(0, THREADS_SHOWN)
+    return [...matched.filter((c) => c.kind !== 'Thread').slice(0, 30 - threads.length), ...threads]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
     mode,
@@ -327,6 +383,8 @@ export function useComposerSuggestions(
     files,
     skills,
     catalogs,
+    pullRequests,
+    scope,
     ws,
     invoke,
     language,
@@ -379,9 +437,11 @@ export function useComposerSuggestions(
     setPinned((current) => current.filter((entry) => entry.repoId !== file.repoId || entry.path !== file.path))
   return {
     listId,
-    // `$` is ordinary text unless a skill matches, so it never shows an empty picker.
-    visible: visible && !(mode === '$' && !loading && choices.length === 0),
+    // `$` and `#` are ordinary text unless a skill or pull request matches, so they never show an empty picker.
+    visible: visible && !((mode === '$' || mode === '#') && !loading && choices.length === 0),
     choices,
+    /** The project's pull requests as `#` last listed them, open first, so a typed `#12` can become its chip. */
+    pullRequests: pullRequestOptions(pullRequests, ''),
     mention,
     pinned,
     pinMany,
@@ -449,7 +509,7 @@ export function ComposerSuggestions({
           role="option"
           aria-selected={i === suggestions.selected}
           title={choice.label}
-          className="w-full min-w-0 justify-between gap-3.5 rounded-(--radius-s) border-0 bg-transparent p-[10px_12px] text-left aria-selected:bg-hover hover:bg-hover"
+          className="w-full min-w-0 justify-between gap-3.5 border-0 bg-transparent p-[10px_12px] text-left aria-selected:bg-hover hover:bg-hover"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onChoose(i)}
         >

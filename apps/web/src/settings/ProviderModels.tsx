@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { AgentModel, AgentProvider } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { providerName } from '@ramu/shared/providers/providers'

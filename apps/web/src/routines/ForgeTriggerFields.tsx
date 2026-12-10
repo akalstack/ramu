@@ -1,8 +1,8 @@
 // A routine started by a new issue or pull request: which ones start a run, chosen in the routine editor.
 import { useState } from 'react'
+import { Input } from '@/components/desktop-input'
 import type { ForgeTrigger } from '@ramu/shared/types'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { t, useLanguage } from '../i18n'
 import { splitList } from './routineForm'
 

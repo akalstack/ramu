@@ -4,7 +4,7 @@ import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
-import { errorText } from '../workspace/TaskPane'
+import { FileProblem } from './FileProblem'
 import { isModelPath, ModelViewer } from '../interactive/ModelViewer'
 import { ImageCanvas } from '../chat/ImageCanvas'
 import { copyImage } from '../chat/copyImage'
@@ -85,6 +85,8 @@ function MediaPreview({
   const { on } = useHostRuntime()
   const [media, setMedia] = useState<Media | null>(null),
     [error, setError] = useState<string | null>(null),
+    [problem, setProblem] = useState<{ error: unknown } | null>(null),
+    [attempt, setAttempt] = useState(0),
     [dimensions, setDimensions] = useState('')
   useEffect(() => {
     let active = true,
@@ -96,15 +98,20 @@ function MediaPreview({
           if (active && current === request) {
             setMedia(value)
             setError(null)
+            setProblem(null)
           }
         },
-        (e) => {
-          if (active && current === request) setError(errorText(e))
+        (e: unknown) => {
+          if (active && current === request) {
+            setMedia(null)
+            setProblem({ error: e })
+          }
         },
       )
     }
     setMedia(null)
     setError(null)
+    setProblem(null)
     setDimensions('')
     load()
     const off = on('fs:changed', ({ cwd, path }) => {
@@ -114,13 +121,24 @@ function MediaPreview({
       active = false
       off()
     }
-  }, [taskId, binding.repoId, binding.cwd, view.path, invoke, on])
+  }, [taskId, binding.repoId, binding.cwd, view.path, invoke, on, attempt])
   const name = view.path.split('/').at(-1) ?? view.path
   // The same actions as the image viewer, on a right-click of the picture.
   const imageMenu = useContextMenu(t('Image actions'), [
     { key: 'copy', label: t('Copy image'), onSelect: () => void (media && copyImage(media.url).catch(() => {})) },
     ...(onViewSource ? [{ key: 'source', label: t('View source'), onSelect: onViewSource }] : []),
   ])
+  if (problem)
+    return (
+      <FileProblem
+        error={problem.error}
+        taskId={taskId}
+        viewId={view.id}
+        binding={binding}
+        path={view.path}
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
+    )
   if (error)
     return (
       <p className="m-4 text-bad" role="alert">

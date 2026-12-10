@@ -132,7 +132,7 @@ function RuleEditor({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  className="size-5 min-h-5 rounded-full border-0 bg-transparent! text-muted-foreground shadow-none hover:bg-hover! hover:text-foreground"
+                  className="size-5 min-h-5 rounded-full border-0 bg-transparent! shadow-none hover:bg-hover!"
                   aria-label={t('Remove {name}', { name: ruleText(entry) })}
                   title={t('Remove {name}', { name: ruleText(entry) })}
                   disabled={disabled}
@@ -440,7 +440,7 @@ export function IdentitySettings() {
         <>
           <p className="m-0 mt-1 text-caption text-muted-foreground">
             {t(
-              'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, connectors and browser profiles. Every account is for all identities until you put it in one.',
+              'Choose an account’s identity where you connect it: Accounts, Git, MCP, Connectors or Browser profiles. Until then it works for every identity.',
             )}
           </p>
           <SettingsSectionHead

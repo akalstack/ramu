@@ -73,7 +73,7 @@ export function ReviewTableDiff({ file }: { reviewId: string; file: ChangeFile }
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-full justify-start rounded-none text-caption text-muted-foreground"
+                      className="w-full justify-start rounded-none"
                       onClick={() => setOpened((value) => new Set(value).add(index))}
                     >
                       {segment.rows.length === 1

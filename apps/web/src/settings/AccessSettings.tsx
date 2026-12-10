@@ -7,6 +7,7 @@ import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS, type DraftSetter } from './constants'
 import { PermissionRules } from './PermissionRules'
 import { LimitChoiceRow } from './LimitChoiceRow'
+import { AutonomySettings } from './AutonomySettings'
 
 export function AccessSettings({
   draft,
@@ -19,7 +20,6 @@ export function AccessSettings({
 }) {
   return (
     <div className={SETTINGS_FORM_CLASS}>
-      <SettingsGroupTitle>{t('Permissions')}</SettingsGroupTitle>
       <SettingsRow setting="defaultAccess">
         <SettingsLabel
           title={t('Default access')}
@@ -32,6 +32,7 @@ export function AccessSettings({
           onChange={(value) => onChange({ ...draft, defaultAccess: value as AppPreferences['defaultAccess'] })}
         />
       </SettingsRow>
+      <AutonomySettings draft={draft} onChange={onChange} busy={busy} />
       <PermissionRules disabled={busy} />
     </div>
   )

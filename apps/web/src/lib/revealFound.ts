@@ -1,4 +1,5 @@
 import { reducedMotion } from '../workspace/panelMotion'
+import { unfoldAround } from '../chat/unfold'
 
 /** Lights `target` once with the shared found-flash, restarting it when the same element is found twice. */
 function flash(target: HTMLElement) {
@@ -17,6 +18,7 @@ export function revealFound(
   scroller: HTMLElement | null = scrollParent(target),
   light: (target: HTMLElement) => void = flash,
 ) {
+  unfoldAround(target)
   const box = target.getBoundingClientRect()
   const view = scroller?.getBoundingClientRect()
   const visible = !!view && box.top >= view.top + 24 && box.bottom <= view.bottom - 24

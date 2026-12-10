@@ -41,13 +41,7 @@ export function ElsewhereChanges({
         <Collapsible key={groupKey(group)} className="rounded-(--radius-s) bg-card">
           <div className="flex items-center gap-1 p-[2px_4px]">
             <CollapsibleTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="group min-w-0 flex-1 justify-start text-caption text-muted-foreground"
-                />
-              }
+              render={<Button variant="ghost" size="sm" className="group min-w-0 flex-1 justify-start" />}
             >
               <ChevronRight size={14} className="flex-none transition-transform group-data-[panel-open]:rotate-90" />
               <span className="truncate">{label(group)}</span>

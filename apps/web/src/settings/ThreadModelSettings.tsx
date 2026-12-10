@@ -7,7 +7,7 @@ import {
   switchAllowedProvider,
 } from '@ramu/shared/startedThreads'
 import type { AgentProvider, AppPreferences, ProviderSwitch, StartedThreadRules, TaskSize } from '@ramu/shared/types'
-import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
@@ -44,7 +44,6 @@ export function ThreadModelSettings({ draft, onChange }: { draft: AppPreferences
           'Rules for the threads agents start with thread_start. The host enforces them: a model from a provider you do not allow is refused.',
         )}
       </p>
-      <AllowedProviders rules={rules} set={set} />
       <ToggleRow
         draft={draft}
         onChange={onChange}
@@ -81,7 +80,7 @@ export function ThreadModelSettings({ draft, onChange }: { draft: AppPreferences
         <SettingsLabel
           title={t('Switch providers')}
           help={t(
-            'Whether a started thread may go to another allowed provider than the thread that starts it: when another has clearly more room before its reset, only when one is at its limit, or never.',
+            'Whether a started thread may move to another allowed provider: when another has more room left before its reset, only when one is at its limit, or never.',
           )}
         />
         <Dropdown
@@ -91,15 +90,18 @@ export function ThreadModelSettings({ draft, onChange }: { draft: AppPreferences
           onChange={(value) => set({ switchProviders: value as ProviderSwitch })}
         />
       </SettingsRow>
-      <ToggleRow
-        draft={draft}
-        onChange={onChange}
-        busy={false}
-        setting="neverPaidOverage"
-        title="Never move threads onto a paid login"
-        description="Balancing never moves a thread onto a provider whose login pays per token through an API key, so it spends only plan room. A thread already on such a login stays there."
-      />
       <ProjectProvider draft={draft} onChange={onChange} />
+      <SettingsAdvanced>
+        <AllowedProviders rules={rules} set={set} />
+        <ToggleRow
+          draft={draft}
+          onChange={onChange}
+          busy={false}
+          setting="neverPaidOverage"
+          title="Never move threads onto a paid login"
+          description="Threads won’t move to an API-key login that bills per token."
+        />
+      </SettingsAdvanced>
     </div>
   )
 }
@@ -117,7 +119,7 @@ function AllowedProviders({
       <SettingsLabel
         title={t('Providers for started threads')}
         help={t(
-          'Threads agents start run only on the providers switched on here. A model an agent names from another provider is refused.',
+          'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.',
         )}
       />
       <div className="flex flex-col gap-2">
@@ -158,7 +160,7 @@ function ProjectProvider({ draft, onChange }: { draft: AppPreferences; onChange:
       <SettingsLabel
         title={t("Provider for a project's threads")}
         help={t(
-          'Threads agents start in this project run only on this provider, whatever the others have left. Any provider lets Ramu pick by size and room.',
+          'When an agent starts a thread in this project, it runs only on this provider, even when others have more room. Any provider lets Ramu pick by task size and room.',
         )}
       />
       <div className="flex flex-wrap gap-2">

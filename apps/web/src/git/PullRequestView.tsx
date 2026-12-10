@@ -49,14 +49,14 @@ import { PullRequestReadiness } from './PullRequestReadiness'
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { cn } from 'cn'
-import { afterMenuCloses, Dialog, Menu, timeAgo, type MenuEntry } from '../Menu'
+import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
-import type { ForgeService, PullRequestWrite } from '@ramu/shared/types'
+import type { PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
-import { t, useLanguage } from '../i18n'
+import { formatCount, t, useLanguage } from '../i18n'
 import { copyText, ramu } from '../ipc'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { useModelSets } from '../models/ModelSets'
@@ -72,7 +72,9 @@ import { ReviewThread } from './ReviewThread'
 import { useAddProject } from '../workspace/addProject'
 import { PullRequestNotice, RawError, readFailureText } from './PullRequestNotice'
 import { PullRequestPeople } from './PullRequestPickers'
+import { moreActions } from './pullRequestMoreActions'
 import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
+import { scrollMotion } from '../workspace/panelMotion'
 
 type View = Extract<ViewDescriptor, { kind: 'pull-request' }>
 
@@ -356,7 +358,11 @@ export function PullRequestView({
             <span className="flex flex-none" title={FORGE_NAMES[service]}>
               <BrandIcon brand={forgeBrand(service)} size={12} />
             </span>
-            {repoName && <span className="min-w-0 truncate">{repoName}</span>}
+            {repoName && (
+              <span className="min-w-0 truncate" title={repoName}>
+                {repoName}
+              </span>
+            )}
             <span className="flex-1" />
             {place}
             <a
@@ -373,7 +379,6 @@ export function PullRequestView({
               variant="ghost"
               size="icon-xs"
               aria-label={copiedLink ? t('Copied') : t('Copy link')}
-              title={copiedLink ? t('Copied') : t('Copy link')}
               onClick={() => {
                 void copyText(pr.url).then(() => {
                   setCopiedLink(true)
@@ -425,9 +430,13 @@ export function PullRequestView({
                 <span aria-hidden="true">·</span>
                 <span
                   className="tabular-nums"
-                  title={t('{0} lines added, {1} removed', { '0': pr.additions!, '1': pr.deletions! })}
+                  title={t('{0} lines added, {1} removed', {
+                    '0': formatCount(pr.additions!),
+                    '1': formatCount(pr.deletions!),
+                  })}
                 >
-                  <span className="text-ok">+{pr.additions}</span> <span className="text-bad">−{pr.deletions}</span>
+                  <span className="text-ok">+{formatCount(pr.additions!)}</span>{' '}
+                  <span className="text-bad">−{formatCount(pr.deletions!)}</span>
                 </span>
               </>
             )}
@@ -548,6 +557,7 @@ export function PullRequestView({
                   pr,
                   onDraft: () => void act({ kind: 'draft' }),
                   onRerun: () => void write('rerun-checks', { kind: 'rerun-checks' }),
+                  onWithdraw: () => void write('withdraw-review', { kind: 'withdraw-review' }),
                   onClose: () => afterMenuCloses(() => setClosing(true)),
                   onPeople: (kind) => {
                     setError(null)
@@ -629,7 +639,9 @@ export function PullRequestView({
                     <>
                       {t('Files changed')}
                       {fileCount.data?.more && fileCount.data.files.length ? (
-                        <span className="font-normal text-(--text-3) tabular-nums">{fileCount.data.files.length}+</span>
+                        <span className="font-normal text-(--text-3) tabular-nums">
+                          {formatCount(fileCount.data.files.length)}+
+                        </span>
                       ) : null}
                     </>
                   ),
@@ -681,10 +693,10 @@ export function PullRequestView({
                   : undefined
               }
               onViewConversations={() =>
-                threadsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                threadsSectionRef.current?.scrollIntoView({ behavior: scrollMotion(), block: 'start' })
               }
             />
-            {batch && <ReviewDraftsCard key={batch.id} batch={batch} onDone={() => void refresh()} />}
+            {batch && <ReviewDraftsCard key={batch.id} batch={batch} service={service} onDone={() => void refresh()} />}
 
             <section ref={threadsSectionRef} aria-label={t('Review threads')} className="flex flex-col gap-1.5">
               {/* One line: the search gives way before the heading or the filters wrap under it. */}
@@ -774,6 +786,7 @@ export function PullRequestView({
                 <ReviewThread
                   key={entry.id}
                   thread={entry}
+                  service={service}
                   drafted={drafted.has(entry.id)}
                   onWrite={open ? (change) => write(change.kind, change) : undefined}
                   commentActions={
@@ -797,7 +810,9 @@ export function PullRequestView({
 
             {!!description.data?.trim() && (
               <section className="flex flex-col gap-1">
-                <h3 className="m-0 text-control font-semibold">{t('Description')}</h3>
+                <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">
+                  {t('Description')}
+                </h3>
                 {/* Descriptions are often HTML (Dependabot's are): rendered sanitized, as the service shows them. */}
                 <PullRequestMarkdown density="reply">{description.data}</PullRequestMarkdown>
               </section>
@@ -869,44 +884,3 @@ function BranchName({ name }: { name: string }) {
 }
 
 /** A segmented control's item look for the pane's Overview and Files changed tabs. */
-
-/** The rarer actions, offered only where the service has them. */
-function moreActions({
-  service,
-  pr,
-  onDraft,
-  onRerun,
-  onClose,
-  onPeople,
-}: {
-  service: ForgeService
-  pr: PullRequestSummary
-  onDraft: () => void
-  onRerun: () => void
-  onClose: () => void
-  onPeople: (kind: PullRequestPickerKind) => void
-}): MenuEntry[] {
-  // Closing ends the menu, set apart and marked, so it is never taken for one of the edits above it.
-  return [
-    ...(supportsPullRequest(service, 'reviewers')
-      ? [{ key: 'reviewers', label: t('Reviewers…'), onSelect: () => onPeople('reviewers') }]
-      : []),
-    ...(supportsPullRequest(service, 'labels')
-      ? [{ key: 'labels', label: t('Labels…'), onSelect: () => onPeople('labels') }]
-      : []),
-    ...(supportsPullRequest(service, 'assignees')
-      ? [{ key: 'assignees', label: t('Assignees…'), onSelect: () => onPeople('assignees') }]
-      : []),
-    ...(supportsPullRequest(service, 'milestone')
-      ? [{ key: 'milestone', label: t('Milestone…'), onSelect: () => onPeople('milestone') }]
-      : []),
-    ...(supportsPullRequest(service, 'rerun-checks') && pr.checks === 'failure'
-      ? [{ key: 'rerun', label: t('Re-run failed checks'), onSelect: onRerun }]
-      : []),
-    ...(supportsPullRequest(service, 'draft') && !pr.draft
-      ? [{ key: 'draft', label: t('Back to draft'), onSelect: onDraft }]
-      : []),
-    { key: 'close-separator', separator: true },
-    { key: 'close', label: t('Close pull request'), danger: true, onSelect: onClose },
-  ]
-}

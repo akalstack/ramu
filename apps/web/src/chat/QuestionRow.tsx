@@ -1,5 +1,7 @@
 import { t, useLanguage } from '../i18n'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { cn } from 'cn'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from './FoldPanel'
 import { ChevronRight, ShieldQuestion } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
@@ -25,7 +27,7 @@ export function QuestionRow({
       <Button
         variant="secondary"
         type="button"
-        className="bg-fill hover:bg-fill-hover question-row [&:is(button).pending]:flex-row [&:is(button).pending]:items-center [&:is(button).pending]:gap-2 [&:is(button).pending]:w-full [&:is(button).pending]:h-auto [&:is(button).pending]:bg-raised [&:is(button).pending]:text-foreground [&:is(button).pending]:font-normal [&:is(button).pending]:text-left [&:is(button).pending]:whitespace-normal [&:is(button).pending:hover]:bg-fill-hover focus:outline-none focus-visible:bg-fill-hover focus:ring-0 focus:[border-color:transparent] [&_.caret]:flex-none [&_.caret]:text-muted-foreground flex flex-col gap-1.5 m-[8px_0] p-[8px_12px] [border:1px_solid_transparent] rounded-(--radius-m) text-control bg-fill pending"
+        className="question-row [&:is(button).pending]:flex-row [&:is(button).pending]:items-center [&:is(button).pending]:gap-2 [&:is(button).pending]:w-full [&:is(button).pending]:h-auto [&:is(button).pending]:bg-raised [&:is(button).pending]:text-foreground [&:is(button).pending]:font-normal [&:is(button).pending]:text-left [&:is(button).pending]:whitespace-normal [&:is(button).pending:hover]:bg-fill-hover focus:outline-none focus-visible:bg-fill-hover focus:ring-0 focus:[border-color:transparent] [&_.caret]:flex-none [&_.caret]:text-muted-foreground flex flex-col gap-1.5 m-[8px_0] p-[8px_12px] [border:1px_solid_transparent] rounded-(--radius-m) bg-fill pending"
         data-question-request={request.requestId}
         onClick={() => onOpen?.(request.requestId)}
       >
@@ -79,7 +81,7 @@ export function QuestionRow({
                 </dt>
                 <dd className="flex flex-col gap-2 m-0">
                   {q.options.length > 0 && (
-                    <CollapsibleContent>
+                    <FoldPanel holds={q.options}>
                       <ul className="flex flex-col gap-1.5 m-0 p-0 list-none">
                         {q.options.map((option) => (
                           <li key={option.label}>
@@ -92,7 +94,10 @@ export function QuestionRow({
                                 className="flex-none mt-0.5"
                               />
                               <span
-                                className={selected.has(option.label) ? 'text-foreground' : 'text-muted-foreground'}
+                                className={cn(
+                                  'min-w-0 wrap-anywhere',
+                                  selected.has(option.label) ? 'text-foreground' : 'text-muted-foreground',
+                                )}
                               >
                                 {option.label}
                                 {option.description && (
@@ -103,7 +108,7 @@ export function QuestionRow({
                           </li>
                         ))}
                       </ul>
-                    </CollapsibleContent>
+                    </FoldPanel>
                   )}
                   {answer ? (
                     <div className="flex flex-col gap-1 mt-1 rounded-(--radius-s) bg-raised px-3 py-2">

@@ -5,6 +5,10 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { SearchInput } from '../SearchInput'
 import { scrollMotion } from '../workspace/panelMotion'
 import { releaseFollow } from '../views/agent/hooks/useTranscriptScroll'
+import { unfoldAround } from './unfold'
+
+/** How many frames a match's folds get to open before it is shown anyway. */
+const SHOW_FRAMES = 20
 
 declare global {
   // The CSS Custom Highlight API is in Electron's Chromium but not yet in the TypeScript DOM types.
@@ -15,17 +19,22 @@ declare global {
 
 /**
  * Find in the conversation: highlights every match in the text of `root`, steps through them, and scrolls to the
- * current one. The transcript draws every loaded row while this is open, so matches off screen are found too.
+ * current one. The transcript draws every loaded row while this is open, and every closed fold whose words match
+ * (`onQuery` tells it what is looked for) hidden until found, so matches off screen or folded away are found too. The
+ * current one's folds open before it is shown.
  */
 export function ChatFind({
   root,
   focusRequest = 0,
   initialQuery,
+  onQuery,
   onClose,
 }: {
   root: RefObject<HTMLElement | null>
   focusRequest?: number
   /** Filled in when a chat is opened from Search chats. */ initialQuery?: string
+  /** Told what is looked for, lowercased and trimmed, so folds holding it can be drawn for the search. */
+  onQuery?: (needle: string) => void
   onClose: () => void
 }) {
   useLanguage()
@@ -77,6 +86,7 @@ export function ChatFind({
   }
   // Re-scan when the query changes or the conversation changes underneath (new text, folded sections opening).
   useEffect(() => {
+    onQuery?.(query.trim().toLowerCase())
     scan()
     const el = root.current
     if (!el) return
@@ -98,9 +108,26 @@ export function ChatFind({
     if (highlights && window.Highlight)
       highlights.set('chat-find-current', range ? new window.Highlight(range) : new window.Highlight())
     const match = range?.startContainer.parentElement
+    if (!match) return
     // A match found while the agent writes stays in view instead of the chat returning to the latest output.
-    if (match) releaseFollow(root.current)
-    match?.scrollIntoView({ block: 'center', behavior: scrollMotion() })
+    releaseFollow(root.current)
+    if (!unfoldAround(match)) {
+      match.scrollIntoView({ block: 'center', behavior: scrollMotion() })
+      return
+    }
+    // The folds it was in open as they draw again, a frame or two later; it is shown once nothing around it is hidden.
+    // Looked up afresh each frame, since what was drawn again can be found anew under it.
+    let frame = 0
+    const show = (left: number) => {
+      const shown = ranges.current[current]?.startContainer.parentElement
+      if (left > 0 && (!shown?.isConnected || shown.closest('[hidden]') || left > SHOW_FRAMES - 2)) {
+        frame = requestAnimationFrame(() => show(left - 1))
+        return
+      }
+      if (shown?.isConnected) shown.scrollIntoView({ block: 'center', behavior: scrollMotion() })
+    }
+    frame = requestAnimationFrame(() => show(SHOW_FRAMES))
+    return () => cancelAnimationFrame(frame)
   }, [current, count, query, root])
   useEffect(
     () => () => {
@@ -149,7 +176,7 @@ export function ChatFind({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous match')}
         title={t('Previous (⇧Enter)')}
         disabled={!count}
@@ -160,7 +187,7 @@ export function ChatFind({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next match')}
         title={t('Next (Enter)')}
         disabled={!count}
@@ -171,7 +198,7 @@ export function ChatFind({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Close find')}
         title={t('Close (Esc)')}
         onClick={onClose}

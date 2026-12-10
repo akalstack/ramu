@@ -29,7 +29,7 @@ export function resetSection(current: AppPreferences, section: SettingsSection):
       ? { ...current.intelligence, ...Object.fromEntries(owned.map((key) => [key, D[key]])) }
       : current.intelligence,
     // Account identities are recovery metadata, not disposable appearance settings.
-    ...(section === 'providers'
+    ...(section === 'accounts'
       ? {
           providerBinaries: Object.fromEntries(
             AGENT_PROVIDERS.map((provider) => [

@@ -5,7 +5,7 @@ import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
-import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, Square, X } from '@/icons'
+import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, SkipForward, Square, X } from '@/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -42,6 +42,8 @@ import { useDictation, useMicControl, useVoiceCapability, useVoiceSettings } fro
 import { dictationBusy } from '@ramu/shared/voice/dictation'
 import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
 import { SecretEntry, SecretGuard } from './SecretPanel'
+import { stepPromptHistory, type PromptRecall } from '@ramu/shared/chat/promptHistory'
+import { typedPullRequest } from '@ramu/shared/chat/linkChips'
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
@@ -71,7 +73,7 @@ export function Composer({
   alternateDisabled,
   placeholder,
   nextMessages,
-  onArrowUpEmpty,
+  history,
   submitLabel,
   submitTitle,
   disabled,
@@ -124,8 +126,8 @@ export function Composer({
   chips?: ReactNode
   /** Lets the message go out with no text, because the chips carry the content. */
   allowEmpty?: boolean
-  /** ↑ in an empty message box, e.g. to edit the last message you sent. */
-  onArrowUpEmpty?: () => void
+  /** Earlier messages, newest first, that ↑ in an empty box recalls one by one and ↓ walks back through. */
+  history?: readonly string[]
   /** A chat's own composer, which offers chat-only commands such as /aside. */
   chat?: boolean
   /** What the thread's provider offers through the composer, such as `/compact`. */
@@ -428,6 +430,8 @@ export function Composer({
     uploadQueue.current = operation
   }
   const ref = useRef<ComposerInputHandle>(null)
+  // How far ↑ has walked back through `history`; only the arrow keys read it.
+  const recall = useRef<PromptRecall | null>(null)
 
   const choose = (index: number) => {
     const choice = suggestions.choices[index]
@@ -718,7 +722,7 @@ export function Composer({
                   variant="secondary"
                   size="icon-xs"
                   type="button"
-                  className="bg-fill hover:bg-fill-hover comments-chip-x [&:focus-visible]:opacity-100 [&:hover]:[background:linear-gradient(var(--hover),_var(--hover)),_linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)] absolute top-[50%] [transform:translateY(-50%)] grid place-items-center p-0 [border:0] rounded-full opacity-0 cursor-pointer [transition:opacity_0.12s_var(--ease)] w-[22px] h-[22px] right-[5px] [box-shadow:inset_0_0_0_1px_var(--line-2)] text-foreground [background:linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)]"
+                  className="comments-chip-x [&:focus-visible]:opacity-100 [&:hover]:[background:linear-gradient(var(--hover),_var(--hover)),_linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)] absolute top-[50%] [transform:translateY(-50%)] grid place-items-center [border:0] rounded-full opacity-0 cursor-pointer [transition:opacity_0.12s_var(--ease)] w-[22px] h-[22px] right-[5px] [box-shadow:inset_0_0_0_1px_var(--line-2)] text-foreground [background:linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)]"
                   aria-label={t('Remove {0}', { '0': file.path })}
                   onClick={() => {
                     suggestions.unpin(file)
@@ -733,7 +737,7 @@ export function Composer({
               <Button
                 variant="secondary"
                 type="button"
-                className="bg-fill hover:bg-fill-hover chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] h-7 p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-row) bg-transparent text-muted-foreground text-caption cursor-pointer"
+                className="chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-row) bg-transparent text-muted-foreground text-caption cursor-pointer"
                 onClick={() => setShowAllChips((value) => !value)}
               >
                 {showAllChips ? t('Show less') : t('+{0} more', { '0': suggestions.pinned.length - CHIPS_SHOWN })}
@@ -743,7 +747,7 @@ export function Composer({
               <Button
                 variant="secondary"
                 type="button"
-                className="bg-fill hover:bg-fill-hover chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] h-7 p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-row) bg-transparent text-muted-foreground text-caption cursor-pointer clear"
+                className="chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-row) bg-transparent text-muted-foreground text-caption cursor-pointer clear"
                 onClick={() => {
                   suggestions.clearPinned()
                   setAttachmentError(null)
@@ -895,6 +899,19 @@ export function Composer({
                   return
                 }
               }
+              // `#12` and a space names that pull request as a chip, as choosing it from the list does.
+              if (e.key === ' ' && !e.nativeEvent.isComposing && !e.altKey && !e.metaKey && !e.ctrlKey && ref.current) {
+                const input = ref.current
+                const typed =
+                  input.selectionStart === input.selectionEnd &&
+                  typedPullRequest(input.value, input.selectionStart, suggestions.pullRequests)
+                if (typed) {
+                  e.preventDefault()
+                  input.setRangeText(typed.insertion, typed.start, typed.end)
+                  setCaret(typed.start + typed.insertion.length)
+                  return
+                }
+              }
               if (predicted && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
                 if (e.key === 'Tab') {
                   e.preventDefault()
@@ -914,18 +931,32 @@ export function Composer({
                 }
               }
               if (
-                e.key === 'ArrowUp' &&
-                onArrowUpEmpty &&
-                !value &&
+                (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+                history?.length &&
+                ref.current &&
+                ref.current.selectionStart === ref.current.selectionEnd &&
+                !dictating &&
+                !submitting &&
+                !guardBusy &&
                 !e.shiftKey &&
                 !e.altKey &&
                 !e.metaKey &&
                 !e.ctrlKey &&
                 !e.nativeEvent.isComposing
               ) {
-                e.preventDefault()
-                onArrowUpEmpty()
-                return
+                const input = ref.current
+                const step = stepPromptHistory(history, recall.current, {
+                  direction: e.key === 'ArrowUp' ? 'older' : 'newer',
+                  value: input.value,
+                  caret: input.selectionStart,
+                })
+                if (step) {
+                  e.preventDefault()
+                  recall.current = step.recall
+                  // Through the box's own edit, so the caret ends after the text and ⌘Z puts back what was there.
+                  input.setRangeText(step.value, 0, input.value.length)
+                  return
+                }
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -1042,8 +1073,10 @@ export function Composer({
             ) : showAlternate ? (
               alternateLabel === 'Queue' ? (
                 <ListEnd key="queue" className="send-icon" size={16} strokeWidth={2.25} />
-              ) : (
+              ) : alternateLabel === 'Steer' ? (
                 <CornerDownRight key="steer" className="send-icon" size={16} strokeWidth={2.25} />
+              ) : (
+                <SkipForward key="next" className="send-icon" size={16} strokeWidth={2.25} />
               )
             ) : (
               <ArrowUp key="send" className="send-icon" size={16} strokeWidth={2.25} />

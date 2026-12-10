@@ -3,6 +3,10 @@ import { Bot } from '@/icons'
 import { cn } from 'cn'
 import { useHost } from '../workspace/HostProvider'
 
+// By grapheme: `part[0]` is half of an emoji ("🦊 Fox") and drops a combining accent.
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const firstLetter = (word: string) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? ''
+
 /**
  * A comment author's picture, fetched through the host (devices never load it from the service), or their initials on
  * a neutral disc while it loads, where the service needs a sign-in for it, or when it has none. A bot without a
@@ -32,7 +36,7 @@ export function CommentAvatar({
     .split(/[\s._-]+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
+    .map((part) => firstLetter(part).toUpperCase())
     .join('')
   return (
     <span

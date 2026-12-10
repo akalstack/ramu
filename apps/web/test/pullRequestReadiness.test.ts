@@ -116,3 +116,25 @@ it('hides inline quick actions when checks pass, reviewers exist, and all conver
 
   expect(state.buttons.map((button) => button.label)).toEqual(['Merge'])
 })
+
+it('gives a review line cut off by a dozen reviewers its whole text as a tip', () => {
+  const requestedReviewers = [
+    'aleksandra-wisniewska-kowalczyk',
+    'christopher-alexander-montgomery-iii',
+    'konstantin-oberhauser-wettstein',
+    'bartholomew.fitzgerald@northwind-industries-holdings.example.com',
+    'j',
+    'jo',
+  ]
+  const html = renderToStaticMarkup(
+    createElement(PullRequestReadiness, {
+      pr: pr({ checks: 'success', requestedReviewers }),
+      openThreads: 0,
+      step: 'wait-review',
+      busy: false,
+      onStep() {},
+      mergeLabel: 'Merge',
+    }),
+  )
+  expect(html).toContain(`title="Review requested from ${requestedReviewers.join(', ')}"`)
+})

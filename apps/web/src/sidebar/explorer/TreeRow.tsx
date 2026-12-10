@@ -6,7 +6,7 @@ import type { DirEntry } from '@ramu/shared/types'
 import { FileRowLabel } from '../FileRow'
 import { TreeCaret } from './TreeCaret'
 import { t } from '../../i18n'
-import type { GitMark } from './gitMarks'
+import type { GitMark } from '@ramu/shared/workspace/gitMarks'
 
 export type TreeRowHandlers = {
   onContextMenu: (event: MouseEvent<HTMLButtonElement>, entry: DirEntry) => void

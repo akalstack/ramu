@@ -18,37 +18,62 @@ import { ICON_BUTTON_CLASS, REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLAS
 import { isWithin, parentOf } from './paths'
 import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
+import { useExplorerReveal } from './explorerReveal'
 
 const absolute = (path: string) => `/${path}`
 const ignore = () => {}
 
+/** Opens `dir` and every folder above it. */
+const withParents = (current: Set<string>, dir: string) => {
+  const next = new Set(current)
+  for (let parent = dir; ; parent = parentOf(parent)) {
+    next.add(parent)
+    if (!parent) break
+  }
+  return next
+}
+
 /**
- * The folder around a file the thread opened outside its folders, such as a report an agent wrote to a temp folder.
- * It starts at that file's folder and can step up toward `/`; it only browses, since changes to files outside the
- * thread's folders go through the editor.
+ * The host's disk around a place outside the thread's folders: a file the thread opened, such as a report an agent
+ * wrote to a temp folder, or a folder shown in Files, such as a repository an agent cloned on another host. It starts
+ * at that place's folder and can step up toward `/`; it only browses, since changes to files outside the thread's
+ * folders go through the editor.
  */
-export function HostFolderTree({ taskId, filePath }: { taskId: string; filePath: string }) {
+export function HostFolderTree({
+  taskId,
+  filePath,
+  folder,
+}: {
+  taskId: string
+  filePath: string | null
+  /** The folder last shown in Files here, when there is one. */
+  folder: string | null
+}) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
-  const [root, setRoot] = useState(() => parentOf(filePath))
-  const [open, setOpen] = useState<Set<string>>(() => new Set([parentOf(filePath)]))
+  const [root, setRoot] = useState(() => parentOf(filePath ?? folder ?? ''))
+  const [open, setOpen] = useState<Set<string>>(() => new Set([parentOf(filePath ?? folder ?? '')]))
   const [target, setTarget] = useState<DirEntry | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
   const selectedRow = useRef<HTMLButtonElement>(null)
+  const pickedRow = useRef<HTMLButtonElement>(null)
+  const scrollToPicked = useRef(false)
 
   // Another outside file moves the tree to its folder, unless the folder in view already holds it.
   useEffect(() => {
-    const folder = parentOf(filePath)
-    setRoot((current) => (current === '' || isWithin(folder, current) ? current : folder))
-    setOpen((current) => {
-      const next = new Set(current)
-      for (let dir = folder; ; dir = parentOf(dir)) {
-        next.add(dir)
-        if (!dir) break
-      }
-      return next
-    })
+    if (filePath === null) return
+    const dir = parentOf(filePath)
+    setRoot((current) => (current === '' || isWithin(dir, current) ? current : dir))
+    setOpen((current) => withParents(current, dir))
   }, [filePath])
+  // A folder shown in Files opens here, selected, with the folder above it as the root unless the view holds it.
+  useExplorerReveal(host.id, ws.workspaceOf(taskId), HOST_FILES_REPO, (path) => {
+    setRoot((current) => (current === '' || (path !== current && isWithin(path, current)) ? current : parentOf(path)))
+    setOpen((current) => withParents(current, path))
+    setPicked(path)
+    scrollToPicked.current = true
+  })
   const directories = [...open].filter((dir) => root === '' || isWithin(dir, root))
   const listings = useQueries({
     queries: directories.map((dir) => ({
@@ -71,6 +96,11 @@ export function HostFolderTree({ taskId, filePath }: { taskId: string; filePath:
     revealed.current = filePath
   })
   useEffect(() => {
+    if (!scrollToPicked.current || !pickedRow.current) return
+    pickedRow.current.scrollIntoView({ block: 'center', inline: 'nearest' })
+    scrollToPicked.current = false
+  })
+  useEffect(() => {
     const refresh = () => listings.forEach((listing) => void listing.refetch())
     window.addEventListener('ramu:refresh-explorer', refresh)
     return () => window.removeEventListener('ramu:refresh-explorer', refresh)
@@ -86,22 +116,27 @@ export function HostFolderTree({ taskId, filePath }: { taskId: string; filePath:
   const copy = (path: string) =>
     void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Explorer'))
   const context = useContextMenu('Explorer actions', [
-    {
-      key: 'reveal',
-      disabled: !host.isLocal || !target,
-      label: (
-        <>
-          <FolderOpen size={14} />
-          {t('Reveal in Finder')}
-        </>
-      ),
-      onSelect: () => {
-        if (target)
-          void host
-            .invoke('files.reveal', taskId, HOST_FILES_REPO, target.path)
-            .catch((reason: unknown) => notifyError(errorText(reason), 'Explorer'))
-      },
-    },
+    // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
+    ...(host.isLocal
+      ? [
+          {
+            key: 'reveal',
+            disabled: !target,
+            label: (
+              <>
+                <FolderOpen size={14} />
+                {t('Reveal in Finder')}
+              </>
+            ),
+            onSelect: () => {
+              if (target)
+                void host
+                  .invoke('files.reveal', taskId, HOST_FILES_REPO, target.path)
+                  .catch((reason: unknown) => notifyError(errorText(reason), 'Explorer'))
+            },
+          },
+        ]
+      : []),
     {
       key: 'copy-path',
       label: (
@@ -132,6 +167,7 @@ export function HostFolderTree({ taskId, filePath }: { taskId: string; filePath:
         ws.openView(taskId, { kind: 'file', repoId: HOST_FILES_REPO, path: entry.path, preview: false })
     },
     onClick: (_event, entry) => {
+      setPicked(entry.kind === 'dir' ? entry.path : null)
       if (entry.kind === 'dir') toggle(entry.path)
       else ws.openView(taskId, { kind: 'file', repoId: HOST_FILES_REPO, path: entry.path, preview: true })
     },
@@ -158,9 +194,9 @@ export function HostFolderTree({ taskId, filePath }: { taskId: string; filePath:
                 repoId={HOST_FILES_REPO}
                 isOpen={open.has(entry.path)}
                 isSelected={isFile && entry.path === filePath}
-                isPicked={false}
+                isPicked={entry.path === picked}
                 isDropTarget={false}
-                rowRef={isFile && entry.path === filePath ? selectedRow : undefined}
+                rowRef={isFile && entry.path === filePath ? selectedRow : entry.path === picked ? pickedRow : undefined}
                 handlers={handlers}
               />
               {entry.kind === 'dir' && open.has(entry.path) && (

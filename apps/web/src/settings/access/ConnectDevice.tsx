@@ -27,7 +27,7 @@ export function ConnectDeviceButton({ onClosed }: { onClosed: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={() => setOpen(true)}>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         <Link2 size={14} />
         {t('Connect a device…')}
       </Button>
@@ -180,7 +180,7 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
         <DialogFooter>
           <Button
             variant={joined ? 'default' : 'secondary'}
-            className={joined ? undefined : 'bg-fill hover:bg-fill-hover'}
+            className={joined ? undefined : undefined}
             onClick={onClose}
           >
             {joined ? t('Done') : t('Close')}

@@ -63,7 +63,6 @@ export function RepoHeader({
         variant="ghost"
         size="icon-xs"
         className={ICON_BUTTON}
-        title={t('Refresh source control')}
         aria-label={t('Refresh source control')}
         onClick={onRefresh}
       >

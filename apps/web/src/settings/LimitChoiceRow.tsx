@@ -11,6 +11,7 @@ import {
   type LimitChoice,
 } from '@ramu/shared/chat/limitPolicy'
 import { t, useLanguage } from '../i18n'
+import { differsText } from '@ramu/shared/settingScopes'
 import { Dropdown } from '../Menu'
 import { SettingsScopeContext } from './SettingsScope'
 import { changeWithUndo } from './applyNow'
@@ -28,7 +29,7 @@ export function withLimitChoice(draft: AppPreferences, choice: LimitChoice): App
 /**
  * Settings > Access > "When a usage limit is reached": Switch to another model, Wait on this model, or Stop and let me
  * decide, writing `defaultAutoFallback` and `fallback.autoResume`, both marked edited by a pick. When either value differs
- * on a linked host, it says where, and **Match** gives those hosts both of this host's values.
+ * on a host, it says on how many, and **Make all match** gives those hosts the values most hosts share.
  */
 export function LimitChoiceRow({
   draft,
@@ -52,9 +53,8 @@ export function LimitChoiceRow({
   const choice = limitChoiceOf(draft)
   const matchBoth = () => {
     if (!scope) return
-    const name = scope.targets[0]?.name ?? ''
-    void changeWithUndo(t('Matched {0} on every host', { 0: name }), () => scope.match(LIMIT_CHOICE_PATHS)).catch(
-      (reason: unknown) => scope.setError(errorText(reason)),
+    void changeWithUndo(t('Every host matches'), () => scope.match(LIMIT_CHOICE_PATHS)).catch((reason: unknown) =>
+      scope.setError(errorText(reason)),
     )
   }
   const options = limitChoiceOptions(choice).map((option) => ({ value: option.value, label: t(option.label) }))
@@ -66,8 +66,8 @@ export function LimitChoiceRow({
           <span className="block mt-1 text-caption text-muted-foreground">{t('Not supported by this host.')}</span>
         ) : names.length ? (
           <span className="flex flex-wrap items-center gap-2 mt-1 text-caption text-muted-foreground" role="status">
-            {t('Different on {0}', { 0: names.join(', ') })}
-            {canMatch && <InlineAction onClick={matchBoth}>{t('Match')}</InlineAction>}
+            <span title={names.join(', ')}>{differsText(names.length, t)}</span>
+            {canMatch && <InlineAction onClick={matchBoth}>{t('Make all match')}</InlineAction>}
           </span>
         ) : null}
       </span>

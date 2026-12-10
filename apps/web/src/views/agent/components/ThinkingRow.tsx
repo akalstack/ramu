@@ -1,10 +1,13 @@
 import { t as translate, useLanguage } from '../../../i18n'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
-import { Brain, ChevronRight } from '@/icons'
+import { ChevronDown, Lightbulb } from '@/icons'
 import { NEW_THOUGHT, thoughtBlock, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
 import { useChatFade } from '../../../chat/ChatMotion'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import type { AgentEvent } from '@ramu/shared/types'
+import { EventSequences, thinkingKey, useRememberedOpen } from '../lib/openRows'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { endFollow } from '../../../chat/endFollow'
 import { scrollMotion } from '../../../workspace/panelMotion'
@@ -12,22 +15,24 @@ import { useScrollFade } from '../hooks/useScrollFade'
 import { formatDuration } from '../lib/format'
 import { WorkingText } from './WorkingText'
 import {
-  CARET_CLASS,
   DISCLOSURE_ROW_CLASS,
+  TOOL_DISCLOSURE_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_ICON_CLASS,
   TOOL_SUMMARY_CLASS,
 } from '../styles'
 
 /**
- * Reasoning the provider shared, as one row led by the brain icon: closed, the thought itself on a single line that
+ * Reasoning the provider shared, as one row led by the light bulb: closed, the thought itself on a single line that
  * ends in an ellipsis (its newest paragraph, shimmering, while it streams) preceded by "Thought for 4s" once it took
  * a while; opened, the row is titled "Thought" (or "Thinking", "Thought for 4s") and the whole thought shows below as
  * markdown, each new block fading in while it streams.
  */
-export function ThinkingRow({ text, active = false }: { text: string; active?: boolean }) {
+export function ThinkingRow({ text, event, active = false }: { text: string; event?: AgentEvent; active?: boolean }) {
   useLanguage()
-  const [open, setOpen] = useState(false)
+  // Named by its event, so it stays as the person left it when its turn folds or its row is drawn again.
+  const sequences = useContext(EventSequences)
+  const [open, setOpen] = useRememberedOpen(event && thinkingKey(event, sequences))
   const [timing, setTiming] = useState(() => tickThought(NEW_THOUGHT, active, Date.now()))
   const body = useScrollFade<HTMLDivElement>()
   const line = useMemo(() => thoughtLine(text, active), [text, active])
@@ -62,7 +67,7 @@ export function ThinkingRow({ text, active = false }: { text: string; active?: b
     <Collapsible open={open} onOpenChange={setOpen} className={`thinking ${DISCLOSURE_ROW_CLASS}`}>
       {/* Full width, so a streaming thought ends in an ellipsis at the column's edge instead of overflowing it. */}
       <CollapsibleTrigger render={<Button variant="ghost" className="w-full min-w-0" />}>
-        <Brain size={14} className={TOOL_ICON_CLASS} />
+        <Lightbulb size={14} className={TOOL_ICON_CLASS} />
         {/* Not a tool-summary: a tool group shrinks those, and this label must always read in full. Open, the row is
             titled, since the thought itself has moved below it; closed, the thought's own line says what it is. */}
         {/* A thought still on its first paragraph has no line of its own yet, so the row says "Thinking". */}
@@ -76,9 +81,9 @@ export function ThinkingRow({ text, active = false }: { text: string; active?: b
             {active ? <WorkingText>{line}</WorkingText> : line}
           </span>
         )}
-        <ChevronRight size={12} className={CARET_CLASS} />
+        <ChevronDown size={12} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={text}>
         <MarkdownText
           ref={body}
           density="compact"
@@ -87,7 +92,7 @@ export function ThinkingRow({ text, active = false }: { text: string; active?: b
         >
           {text}
         </MarkdownText>
-      </CollapsibleContent>
+      </FoldPanel>
     </Collapsible>
   )
 }

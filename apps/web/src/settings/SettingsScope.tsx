@@ -4,14 +4,28 @@ import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import {
   commonSettings,
-  hostsWhereDifferent,
   intersectCatalogs,
   sameValue,
+  setSettingValue,
   settingValue,
   type SettingEdit,
   type SettingSchema,
   type SettingsSnapshot,
 } from '@ramu/shared/settingsCompatibility'
+import {
+  SECTION_SCOPES,
+  planSettingWrites,
+  settingScope,
+  settingSpread,
+  writeStatus,
+  writeOutcome,
+  type QueuedSettingWrite,
+  type ScopeHost,
+  type SettingScope,
+  type SettingWriteOutcome,
+} from '@ramu/shared/settingScopes'
+import { settingsSectionOf } from '@ramu/shared/settingsMenu'
+import { applyHeldSettings, holdSettingWrites } from './settingsQueue'
 import { SettingHosts } from './SettingHosts'
 import { ChangeMark } from './ChangeMark'
 import { recommendedSets } from '@ramu/shared/providers/modelDefaults'
@@ -43,26 +57,16 @@ interface Target {
   needsPermission?: boolean
 }
 
-/**
- * These pages configure one machine (binaries, login, service, network, its screen and its test devices), so another
- * host's value of the same thing means nothing here and is not read.
- */
-const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
-  'providers',
-  'computer',
-  'devices',
-  'agent-setup',
-  'identities',
-  'system',
-  'about',
-  'remote',
-]
+/** What a page is mostly about (`SECTION_SCOPES`); a `host` page edits the host picked on it. */
+export const pageScope = (section: string): SettingScope => {
+  const id = settingsSectionOf(section)
+  return id ? SECTION_SCOPES[id] : 'everywhere'
+}
 /**
  * Always this window's own host: Hosts and phones describes the current environment, Connectors and Skills act on the
  * window's own host, and Projects lists every host's projects itself, so the host chosen in the sidebar changes nothing.
  */
 const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'skills', 'projects']
-const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
 export const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 
 /**
@@ -73,16 +77,22 @@ export const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONM
 const lastRead = new Map<string, Target[]>()
 
 /**
- * The host Settings edits and the linked hosts it compares with. A change applies to the host the person is on: `host`
- * when Settings was opened for one (such as the host whose project asked for an account), else the host the sidebar
- * shows, else this window's own. A row whose value differs on a linked host says so, and **Match** gives those hosts
- * this host's value.
+ * The hosts Settings reads and writes. Each setting goes where its scope says (`@ramu/shared/settingScopes`): an
+ * `everywhere` change goes to every connected host in one save and waits for offline ones, a `hybrid` one to every host
+ * without an override, a `device` one stays on this window's own host, and a `host` one goes to the host its page is
+ * set to: `host` when Settings was opened for one (such as the host whose project asked for an account), else the host
+ * the sidebar shows, else this window's own.
  */
 export function useSettingsScope(section: string, host?: string) {
   const computers = useComputers()
   const current = computers?.current ?? ''
-  const target = isCurrentEnvironmentSection(section) ? current : (host ?? computers?.scope ?? current)
-  const compare = !isSingleEnvironmentSection(section) && !isCurrentEnvironmentSection(section)
+  const scopeOfPage = pageScope(section)
+  // A device page is this window's own host. Elsewhere the page's own lists (memories, routines, identities) and its
+  // `host` settings belong to the host it was opened for, or the one the sidebar shows; settings kept everywhere go to
+  // every host whichever it is.
+  const target =
+    isCurrentEnvironmentSection(section) || scopeOfPage === 'device' ? current : (host ?? computers?.scope ?? current)
+  const compare = !isCurrentEnvironmentSection(section)
   const readKey = `${target}\n${compare}`
   const [loaded, setLoaded] = useState<Target[]>([])
   const confirmedRoles = useRef(new Map<string, boolean>())
@@ -92,6 +102,10 @@ export function useSettingsScope(section: string, host?: string) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  /** Where the last save landed, and what it could not write yet: held for offline hosts or refused. */
+  const [outcome, setOutcome] = useState<
+    (SettingWriteOutcome & { held: QueuedSettingWrite[]; refused: QueuedSettingWrite[] }) | null
+  >(null)
   const dirty = useRef(false)
   const connections = JSON.stringify(computers?.computers.map(({ id, name, status }) => ({ id, name, status })) ?? [])
   const available = computers?.computers ?? [
@@ -193,13 +207,65 @@ export function useSettingsScope(section: string, host?: string) {
   // A linked host that just joined is read behind the page (`stale`), not waited for.
   const ready = !loading && targets.length > 0 && targets.every((entry) => entry.snapshot && connected(entry.id))
   const primary = targets.find((entry) => entry.snapshot)
-  const preferences = primary?.snapshot?.preferences ?? DEFAULT_APP_PREFERENCES
+  const locked = (entry: Target) => !!entry.viewOnly || !!entry.needsPermission
+  /**
+   * Every host as the shared write planner sees it: those read now, and offline ones with what they said when last read
+   * in this window. A host whose pairing was refused is left out; it takes nothing until paired again.
+   */
+  const scopeHosts = (): ScopeHost[] => {
+    const now = [...latest.current.targets, ...latest.current.peers]
+    const offline = compare
+      ? available.filter(
+          (computer) =>
+            computer.status !== 'connected' &&
+            computer.status !== 'rejected' &&
+            !now.some((entry) => entry.id === computer.id),
+        )
+      : []
+    return [
+      ...now.map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        online: !!entry.snapshot && connected(entry.id),
+        locked: locked(entry),
+        ...(entry.snapshot ? { settings: entry.snapshot.settings } : {}),
+      })),
+      ...offline.map((computer) => {
+        const remembered = loaded.find((entry) => entry.id === computer.id)?.snapshot
+        return {
+          id: computer.id,
+          name: computer.name,
+          online: false,
+          ...(remembered ? { settings: remembered.settings } : {}),
+        }
+      }),
+    ]
+  }
+  /** Where the connected hosts stand on one setting: the value they share and the hosts holding another. */
+  const spread = (path: string) => settingSpread(path, scopeHosts(), primary?.id)
+  /**
+   * The values the page shows: this host's, except that a setting kept on every host shows the value most hosts share,
+   * so a row reads the same whichever host it was opened from and "Differs" names the odd ones out.
+   */
+  const preferences = useMemo(() => {
+    const own = primary?.snapshot?.preferences ?? DEFAULT_APP_PREFERENCES
+    if (!primary?.snapshot || !peers.length) return own
+    const shown = structuredClone(own) as unknown as Record<string, unknown>
+    for (const field of primary.snapshot.settings) {
+      const where = settingScope(field.path)
+      if (field.path.startsWith('$') || (where !== 'everywhere' && where !== 'hybrid')) continue
+      const shared = spread(field.path).value
+      if (shared !== undefined && !sameValue(shared, field.value))
+        setSettingValue(shown, field.path, structuredClone(shared))
+    }
+    return shown as unknown as AppPreferences
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hosts' snapshots live in `loaded`; who is connected in `connections`
+  }, [loaded, connections, target])
   const snapshots = primary?.snapshot ? [primary.snapshot] : []
   const common = ready ? commonSettings(snapshots) : []
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [loaded] by design; the values it reads beyond these are current as of that run
   const catalogs = useMemo(() => intersectCatalogs(snapshots.map((snapshot) => snapshot.catalogs ?? [])), [loaded])
   const models = primary?.snapshot?.models ?? recommendedSets(catalogs)
-  const locked = (entry: Target) => !!entry.viewOnly || !!entry.needsPermission
   const field = (path: string) => ({
     schema: common.find((entry) => entry.path === path)?.schema,
     disabled: !common.some((entry) => entry.path === path) || !ready || targets.some(locked),
@@ -223,14 +289,15 @@ export function useSettingsScope(section: string, host?: string) {
         schema: definition.schema,
       }
     })
-  /** The linked hosts where a setting's saved value differs from this host's; a `locked` one cannot be matched from here. */
-  const differing = (path: string): { id: string; name: string; locked: boolean }[] => {
-    if (!primary?.snapshot || !ready) return []
-    return hostsWhereDifferent(
-      path,
-      currentValue(primary.snapshot, path),
-      peers.flatMap((entry) => (entry.snapshot ? [{ ...entry, snapshot: entry.snapshot }] : [])),
-    ).map((entry) => ({ id: entry.id, name: entry.name, locked: locked(entry) }))
+  /**
+   * The connected hosts holding another value than the one the row shows: "Differs" on an `everywhere` row, the
+   * overrides on a `hybrid` one. Nothing for a setting kept on one host or this device. A `locked` host cannot be changed
+   * from here.
+   */
+  const differing = (path: string): { id: string; name: string; locked: boolean; value: unknown }[] => {
+    const where = settingScope(path)
+    if (!primary?.snapshot || !ready || where === 'host' || where === 'device') return []
+    return spread(path).differing
   }
   /**
    * The agent change still shown on this row: from the host Settings edits, until the person edits the row here or saves
@@ -241,12 +308,21 @@ export function useSettingsScope(section: string, host?: string) {
   const mark = (path: string) => {
     setEdited((current) => new Set([...current, path]))
     setMessage(null)
+    setOutcome(null)
   }
+  // Another page's save says nothing about this one.
+  useEffect(() => setOutcome(null), [section])
   const reload = () => {
     dirty.current = false
     setEdited(new Set())
     setRevision((current) => current + 1)
   }
+  const writeTo = (id: string, edits: SettingEdit[]) =>
+    id ? invoke('computers.settings.patch', id, edits) : invoke('settings.app.patch', edits)
+  /**
+   * Saves the page's changes where each setting lives: every connected host for an `everywhere` one (offline hosts get
+   * it when back), every host without an override for a `hybrid` one, the page's host or this device otherwise.
+   */
   const save = async (draft: AppPreferences, modelDraft: ModelPreferences, paths: string[]) => {
     if (!ready || stale || saving) return false
     if (latest.current.targets.some((entry) => entry.viewOnly)) {
@@ -257,41 +333,67 @@ export function useSettingsScope(section: string, host?: string) {
       setError(t('This device needs {0} on this host.', { 0: t('Change settings') }))
       return false
     }
+    const changes = [...paths, ...edited].map((path) => ({
+      path,
+      value: path === '$models' ? modelDraft : settingValue(draft, path),
+    }))
+    if (changes.some((change) => !common.some((field) => field.path === change.path))) {
+      setError(t('Setting options changed. Reload before saving.'))
+      return false
+    }
     setSaving(true)
     setError(null)
     setMessage(null)
+    setOutcome(null)
     setEdited((current) => new Set([...current, ...paths]))
-    const values = new Map(
-      [...paths, ...edited].map((path) => [path, path === '$models' ? modelDraft : settingValue(draft, path)]),
+    const at = Date.now()
+    const everyHost = scopeHosts()
+    const overrides = Object.fromEntries(
+      changes
+        .filter((change) => settingScope(change.path) === 'hybrid')
+        .map((change) => [change.path, spread(change.path).differing.map((entry) => entry.id)]),
     )
+    const plan = planSettingWrites({ changes, hosts: everyHost, editing: target, device: current, overrides, at })
+    const entries = [...latest.current.targets, ...latest.current.peers]
     const results = await Promise.all(
-      targets.map(async (entry) => {
-        try {
-          const edits = [...values]
-            .map(([path, value]) => {
-              const definition = entry.snapshot!.settings.find((field) => field.path === path)
-              if (!definition || !common.some((field) => field.path === path))
-                throw new Error(t('Setting options changed. Reload before saving.'))
-              return { path, schema: definition.schema, before: definition.value, value }
-            })
-            .filter((edit) => !sameValue(edit.before, edit.value))
-          const snapshot = edits.length
-            ? entry.id
-              ? await invoke('computers.settings.patch', entry.id, edits)
-              : await invoke('settings.app.patch', edits)
-            : entry.snapshot!
-          if (edits.some((edit) => !sameValue(currentValue(snapshot, edit.path), edit.value)))
-            throw new Error(t('This host did not save every setting. Reload and check its supported options.'))
-          return { ...entry, snapshot, error: undefined }
-        } catch (reason) {
-          return { ...entry, error: errorText(reason) }
-        }
+      plan.writes.flatMap(({ host, edits }) => {
+        const entry = entries.find((item) => item.id === host)
+        if (!entry) return []
+        return [
+          (async (): Promise<Target> => {
+            try {
+              const snapshot = await writeTo(host, edits)
+              if (edits.some((edit) => !sameValue(currentValue(snapshot, edit.path), edit.value)))
+                throw new Error(t('This host did not save every setting. Reload and check its supported options.'))
+              return { ...entry, snapshot, error: undefined }
+            } catch (reason) {
+              return { ...entry, error: errorText(reason) }
+            }
+          })(),
+        ]
       }),
     )
     replace(results)
+    holdSettingWrites(plan.queued)
     const failed = results.filter((entry) => entry.error)
-    setMessage(failed.length ? null : t('Settings saved.'))
+    const refused = failed.flatMap((entry) =>
+      (plan.writes.find((write) => write.host === entry.id)?.edits ?? []).map((edit) => ({
+        host: entry.id,
+        path: edit.path,
+        value: edit.value,
+        at,
+      })),
+    )
+    const result = writeOutcome(
+      plan,
+      everyHost,
+      failed.map((entry) => entry.id),
+    )
+    // With one host there is nowhere else a change could have gone, so the plain line says enough.
+    if (available.length > 1 || failed.length) setOutcome({ ...result, held: plan.queued, refused })
+    else setMessage(t('Settings saved.'))
     setError(failed.length ? failed.map((entry) => `${entry.name}: ${entry.error}`).join('\n') : null)
+    // Held changes are saved as far as this page goes: they apply on their own when the host is back.
     if (!failed.length) {
       setEdited(new Set())
       dirty.current = false
@@ -299,14 +401,36 @@ export function useSettingsScope(section: string, host?: string) {
     setSaving(false)
     return !failed.length
   }
+  /** Tries again what the last save could not write: refused writes, and held ones for hosts connected again. */
+  const retry = async () => {
+    if (!outcome) return
+    holdSettingWrites(outcome.refused)
+    const hostsLeft = [...new Set([...outcome.held, ...outcome.refused].map((write) => write.host))]
+    const applied = await Promise.all(
+      hostsLeft.map(async (id) => ({ id, done: connected(id) && (await applyHeldSettings(id)) })),
+    )
+    const done = new Set(applied.filter((entry) => entry.done).map((entry) => entry.id))
+    const name = (id: string) => available.find((computer) => computer.id === id)?.name ?? id
+    const doneNames = new Set([...done].map(name))
+    setOutcome({
+      saved: [...outcome.saved, ...doneNames],
+      queued: outcome.queued.filter((entry) => !doneNames.has(entry)),
+      failed: outcome.failed.filter((entry) => !doneNames.has(entry)),
+      held: outcome.held.filter((write) => !done.has(write.host)),
+      refused: outcome.refused.filter((write) => !done.has(write.host)),
+    })
+    if (done.size) {
+      setError(null)
+      setRevision((value) => value + 1)
+    }
+  }
   /** Writes settings on the given hosts where they differ, keeping what each had so Undo puts every host back. */
   const patchHosts = async (
     entries: readonly Target[],
     values: [path: string, value: unknown][],
   ): Promise<{ results: Target[]; undo: () => Promise<void> }> => {
     const changed: { id: string; edits: SettingEdit[] }[] = []
-    const write = (id: string, edits: SettingEdit[]) =>
-      id ? invoke('computers.settings.patch', id, edits) : invoke('settings.app.patch', edits)
+    const write = writeTo
     const results = await Promise.all(
       entries.map(async (entry): Promise<Target> => {
         if (!entry.snapshot) return entry
@@ -360,25 +484,43 @@ export function useSettingsScope(section: string, host?: string) {
     return undo
   }
   /**
-   * Gives each linked host that differs, and that this device may change, this host's values of `paths`; saved at once,
-   * with one `undo` for them all.
+   * Gives each host that differs, and that this device may change, the value the row shows (the one most hosts share);
+   * saved at once, with one `undo` for them all.
    */
   const match = async (paths: readonly string[]) => {
-    const own = primary?.snapshot
-    if (!own) throw new Error(t('Select a connected host.'))
+    if (!primary?.snapshot) throw new Error(t('Select a connected host.'))
+    const values = paths.map((path): [string, unknown] => [path, spread(path).value])
     const writable = new Set(
       paths.flatMap((path) => differing(path).flatMap((entry) => (entry.locked ? [] : [entry.id]))),
     )
-    const entries = latest.current.peers.filter((entry) => writable.has(entry.id))
+    const entries = [...latest.current.targets, ...latest.current.peers].filter((entry) => writable.has(entry.id))
     if (!entries.length) throw new Error(t('Read only from here'))
-    return applyOn(
-      entries,
-      paths.map((path): [string, unknown] => [path, currentValue(own, path)]),
-    )
+    return applyOn(entries, values)
   }
+  /** Gives one host its own value of a `hybrid` setting, saved at once; the result's `undo` puts it back. */
+  const setOverride = async (path: string, host: string, value: unknown) => {
+    const entry = [...latest.current.targets, ...latest.current.peers].find((item) => item.id === host)
+    if (!entry?.snapshot) throw new Error(t('This host is offline.'))
+    if (locked(entry)) throw new Error(t('Read only from here'))
+    return applyOn([entry], [[path, value]])
+  }
+  /** Puts a host back on the value every host shares. */
+  const removeOverride = (path: string, host: string) => setOverride(path, host, spread(path).value)
+  const status =
+    outcome && outcome.saved.length + outcome.queued.length + outcome.failed.length ? writeStatus(outcome, t) : null
   return {
     target,
     match,
+    setOverride,
+    removeOverride,
+    retry,
+    /** The line a save leaves: where it landed and what waits; null until a save on more than one host. */
+    status,
+    /** Where a setting lives (`@ramu/shared/settingScopes`), and what this page is mostly about. */
+    scopeOf: settingScope,
+    pageScope: scopeOfPage,
+    /** The connected hosts, for the host switcher of a page about one machine. */
+    connectedHosts: available.filter((computer) => computer.status === 'connected'),
     section,
     targets,
     peers,
@@ -408,7 +550,6 @@ export function useSettingsScope(section: string, host?: string) {
     reload,
     dirty,
     setError,
-    revision,
     loadKey: `${target}:${revision}`,
   }
 }
@@ -486,6 +627,9 @@ export function useScopedInvoke(scope: SettingsScope | null): typeof invoke {
   current.current = scope
   const origin = scope?.primaryId
   const scoped = scope !== null
+  // Access, not the snapshot: saving a setting or a refresh hands back new `targets` with the same hosts and roles, and a
+  // new route then would make every screen load again. An explicit reload remounts the page itself (`loadKey`).
+  const access = scope?.targets.map((entry) => `${entry.id}:${!!entry.viewOnly}`).join('\n')
   // Forwards whatever method a settings screen calls; the typed `invoke` it returns checks the call site.
   const forward = invoke as unknown as (method: string, ...args: unknown[]) => Promise<unknown>
   return useMemo(() => {
@@ -514,7 +658,7 @@ export function useScopedInvoke(scope: SettingsScope | null): typeof invoke {
       return id ? invoke('computers.settings.invoke', id, method, args) : forward(method, ...args)
     }) as typeof invoke
     // eslint-disable-next-line react-hooks/exhaustive-deps -- route identity invalidates host-bound loads; retained callbacks read live access above.
-  }, [origin, scoped, scope?.target, scope?.ready, scope?.stale, scope?.revision, scope?.targets])
+  }, [origin, scoped, scope?.target, scope?.ready, access])
 }
 
 const NO_SETTINGS_EVENTS: typeof ramu.on = () => () => {}

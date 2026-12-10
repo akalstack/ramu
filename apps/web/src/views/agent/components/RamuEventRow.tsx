@@ -1,6 +1,7 @@
 import { BellRing, ChevronRight } from '@/icons'
 import type { MessageOrigin } from '@ramu/shared/types'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -26,11 +27,11 @@ export function RamuEventRow({ from }: { from: Extract<MessageOrigin, { kind: 'r
         <ChevronRight size={12} className={CARET_CLASS} />
       </CollapsibleTrigger>
       {from.detail && (
-        <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={from.detail}>
           <MarkdownText density="compact" className="max-h-[360px] overflow-y-auto">
             {from.detail}
           </MarkdownText>
-        </CollapsibleContent>
+        </FoldPanel>
       )}
     </Collapsible>
   )

@@ -1,11 +1,16 @@
 import { keepReading, lastReading } from '../lib/lastReading'
-import { RowButton } from '@/components/row-button'
+import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
-import { commandAwaited, commandState, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
+import {
+  commandAwaited,
+  commandState,
+  commandStatus,
+  type BackgroundCommand,
+} from '@ramu/shared/chat/backgroundCommands'
 import { Button } from '@/components/desktop-button'
 import { SquareTerminal } from '@/icons'
-import { ComposerTraySection, TRAY_LIST_CLASS } from '../composer/ComposerTraySection'
+import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
 import { helperActions } from '@ramu/shared/chat/helperPresentation'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
@@ -119,36 +124,30 @@ export function BackgroundCommandsSection({
       chip={t('Commands')}
       count={commands.length}
       icon={<SquareTerminal />}
-      actions={
-        stale && <span className="text-muted-foreground text-caption">{t('Offline · last-known activity')}</span>
-      }
     >
-      {error && (
-        <p role="alert" className="m-0 px-2 pb-1 text-caption text-bad">
-          {error}
-        </p>
-      )}
-      <ul className={TRAY_LIST_CLASS}>
-        {commands.map((command) => (
-          <li key={`${command.kind}:${command.id}`} className="flex min-h-8 items-center gap-2 text-control">
-            <RowButton
-              size="sm"
-              stacked
-              className="w-auto flex-1 min-w-0 px-1.5 py-1"
-              title={t('Open output')}
+      {stale && <TrayNote>{t('Offline · last-known activity')}</TrayNote>}
+      {error && <TrayNote tone="bad">{error}</TrayNote>}
+      {commands.length ? (
+        <ul className={TRAY_LIST_CLASS}>
+          {commands.map((command) => (
+            <TrayRow
+              key={`${command.kind}:${command.id}`}
+              lead={<StatusGlyph status={commandStatus(command, stale)} size={12} label={null} />}
+              title={command.name}
+              detail={
+                <span className={commandAwaited(command) ? 'text-foreground' : undefined}>
+                  {commandStateText(command)}
+                </span>
+              }
+              label={t('Open output')}
               onClick={() => onOpen(command)}
-            >
-              <code className="w-full truncate text-foreground" title={command.name}>
-                {command.name}
-              </code>
-              <span className={`text-caption ${commandAwaited(command) ? 'text-foreground' : 'text-muted-foreground'}`}>
-                {commandStateText(command)}
-              </span>
-            </RowButton>
-            {!readOnly && <CommandStops command={command} stale={stale} onStop={onStop} />}
-          </li>
-        ))}
-      </ul>
+              actions={!readOnly && <CommandStops command={command} stale={stale} onStop={onStop} />}
+            />
+          ))}
+        </ul>
+      ) : (
+        <TrayNote>{t('No background commands are running.')}</TrayNote>
+      )}
     </ComposerTraySection>
   )
 }
@@ -176,7 +175,6 @@ export function CommandStops({
         <Button
           variant="ghost"
           size="sm"
-          className="min-h-6 px-2 py-0 text-caption"
           disabled={!!terminal && (stale || terminal.state === 'stopping')}
           aria-label={t('Stop {0}', { 0: command.name })}
           onClick={() => onStop(command, false)}
@@ -188,7 +186,7 @@ export function CommandStops({
         <Button
           variant="ghost"
           size="sm"
-          className="min-h-6 px-2 py-0 text-caption text-bad"
+          className="text-bad"
           disabled={stale}
           title={t('Force stop ends the command immediately without letting it clean up.')}
           onClick={() => onStop(command, true)}

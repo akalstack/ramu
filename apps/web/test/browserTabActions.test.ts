@@ -85,3 +85,13 @@ it('guards current readiness and originating host identity, including after unmo
   currentClose()
   expect(actions.close).not.toHaveBeenCalled()
 })
+it('offers reopening a closed tab only when the thread has one', () => {
+  RenderTab()
+  expect(item('reopen').disabled).toBe(true)
+  const reopenClosed = vi.fn()
+  h.cursor = 0
+  BrowserTabChip({ tab, index: 0, count: 2, active: true, disabled: false, actions: { ...actions, reopenClosed } })
+  expect(item('reopen').disabled).toBe(false)
+  item('reopen').onSelect!()
+  expect(reopenClosed).toHaveBeenCalledTimes(1)
+})

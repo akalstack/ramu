@@ -43,9 +43,8 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
         <Button
           variant="ghost"
           size="icon-sm"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+          className="ghost bg-transparent border-transparent hover:bg-hover icon flex-none justify-center"
           aria-label={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
-          title={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
           onClick={() => ws.setSidebar('projects')}
         >
           <X data-icon="inline-start" />

@@ -1,7 +1,7 @@
 /* Theme tokens and Tailwind compositions for browser/editor and portal integrations. Component layouts and states live in JSX. */
 @reference "./ui.css";
 /*
- * Ramu's tokens (packages/shared/src/tokens.ts and DIRECTION.md "Tokens"). Colour roles: window behind navigation,
+ * Ramu's tokens (packages/shared/src/tokens.ts and docs/contributing/ui.md). Colour roles: window behind navigation,
  * surface for the content pane, raised for controls, text / text-2 / text-3, line / line-2, primary for the primary
  * action, run for running work, need for what needs the person, ok and bad. Violet is kept for running and the
  * primary action; amber only for what needs the person. A theme sets these through themeCssVariables.
@@ -114,10 +114,11 @@
   --switch-on: var(--primary);
   --switch-on-thumb: var(--primary-ink);
   --switch-off: var(--line-2);
-  /* Motion: hover and press 120ms, enter and leave 180ms on one curve. Only opacity and transform animate. */
+  /* Motion: hover and press 120ms, enter 180ms and leave 120ms on one curve. Only opacity and transform animate. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --press-duration: 120ms;
   --enter-duration: 180ms;
+  --exit-duration: 120ms;
   @apply [color-scheme:dark];
 }
 /* Light appearance: the same roles on paper-white surfaces. Status colors darken to stay readable on white. */
@@ -145,7 +146,8 @@
   --brand-mark: #111118;
   --text: #111118;
   --text-2: #50505a;
-  --text-3: #6e6e78;
+  /* At least 4.5:1 for caption text on the light window, fills and a selected row (WCAG AA). */
+  --text-3: #66666f;
   --primary: #5b47e6;
   --primary-hover: #4f3bd9;
   --primary-ink: #ffffff;
@@ -732,7 +734,6 @@ kbd,
   @apply text-foreground;
   @apply z-1100;
   @apply p-1;
-  @apply [animation-duration:120ms];
 }
 [data-slot='dropdown-menu-item'],
 [data-slot='dropdown-menu-radio-item'],
@@ -768,23 +769,12 @@ kbd,
 :where(div):has(> [data-slot='hover-card-content']) {
   @apply z-1200;
 }
-/* Hold each animation's end frame: without it the closing backdrop snaps back to full opacity for a frame before it
-   unmounts, and the opening one shows at full opacity before its fade starts, so the dim flashes. */
-:is(
-  [data-slot='dialog-overlay'],
-  [data-slot='dialog-content'],
-  [data-slot='alert-dialog-overlay'],
-  [data-slot='alert-dialog-content']
-) {
-  --tw-animation-fill-mode: both;
-}
+/* Dialogs and their dim fade with transitions (motion.css). */
 [data-slot='dialog-overlay'] {
   @apply z-1000;
-  @apply [animation-duration:120ms];
 }
 [data-slot='dialog-content'] {
   @apply z-1001;
-  @apply [animation-duration:140ms];
 }
 /* Every dialog shares one layer, so a dialog opened from another would leave the one beneath it above the dim and
    clickable. It waits, dimmed, until the one on top closes. */
@@ -1125,7 +1115,7 @@ body {
   @apply [backdrop-filter:blur(28px)_saturate(1.7)];
 }
 
-/* Working state: a live "Working for 4s" rule above the steps and a quiet "Thinking" below. */
+/* Working state: a live "Editing 3 files · 4s" rule above the steps and a quiet "Thinking" below. */
 
 /* Switch thumb: placed by coordinates, so nothing about flex or line height can shift it. */
 /* A step between the canvas and the composer, so the box reads as resting on the tray. */

@@ -4,7 +4,7 @@ import { repositoryQueryKey } from '../../git/repositoryQueryKey'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { useViewOnly } from '../../composer/useViewOnly'
 import { useHost } from '../../workspace/HostProvider'
-import { gitMarks, type GitMarks } from './gitMarks'
+import { gitMarks, type GitMarks } from '@ramu/shared/workspace/gitMarks'
 
 const NO_MARKS: GitMarks = { files: new Map(), dirs: new Set(), deleted: [] }
 

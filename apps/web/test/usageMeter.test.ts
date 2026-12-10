@@ -30,9 +30,12 @@ vi.mock('../src/settings/AppSettings', () => ({
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
 import { UsageMeter } from '../src/settings/Usage'
 
-it('shows each signed-in provider in the status bar in the app order, with its fullest window', () => {
+it('shows each signed-in provider in the status bar in the app order, with the room its fullest window has left', () => {
   const html = renderToStaticMarkup(createElement(UsageMeter))
-  expect(html).toContain('22%')
-  expect(html).toContain('100%')
+  // 22% used reads as the room left, its bar filled that far; a plan at its limit has an empty bar and says so.
+  expect(html).toContain('78% left')
+  expect(html).toContain('width:78%')
+  expect(html).toContain('Limited')
+  expect(html).toContain('width:0%')
   expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('Codex'))
 })

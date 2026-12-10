@@ -1,6 +1,6 @@
 import { RowButton } from '@/components/row-button'
 import { t, useLanguage } from '../i18n'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '../Menu'
 import {
@@ -542,7 +542,7 @@ function HostFolderDialog() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-6 px-1.5 text-muted-foreground"
+                  className="px-1.5"
                   aria-current={listing ? undefined : 'page'}
                   disabled={busy}
                   onClick={() => {
@@ -578,7 +578,7 @@ function HostFolderDialog() {
             <Button
               variant="ghost"
               size="sm"
-              className="ml-auto h-6 px-1.5 text-muted-foreground"
+              className="ml-auto px-1.5"
               title={t('Type a path')}
               aria-label={t('Type a path')}
               disabled={busy || !places}

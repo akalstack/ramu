@@ -10,7 +10,9 @@ import { useHostWriteAccess } from './composer/useHostWriteAccess'
 import { openBrowser, presentBrowser } from './views/browserPane'
 import { animateThreadListChange } from './workspace/threadListMotion'
 import { offerThreadUndo } from './sidebar/projects/threadUndo'
+import { clearChatItems } from './chat/clearChat'
 import { runThreadAction } from './workspace/threadActions'
+import { reportBackEntries } from './workspace/stopReporting'
 import { Onboarding } from './onboarding/Onboarding'
 import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
@@ -43,7 +45,7 @@ import {
 } from '@/icons'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
-import { AppSidebar } from './navigation/AppSidebar'
+import { AppSidebar, SidebarTitle } from './navigation/AppSidebar'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
@@ -59,6 +61,7 @@ import { repositoryQueryKey } from './git/repositoryQueryKey'
 import { queryInvokerFor } from './git/hostQuery'
 import { BranchPicker, SyncButton, useAutoFetch } from './git/GitControls'
 import { isGitBusy, useGitBusy, withGitBackground, withGitBusy } from './git/gitBusy'
+import { followGitState } from './git/gitStateEvents'
 import { CommitBranchDialog } from './git/CommitBranchDialog'
 import { CommitDialog } from './git/CommitDialog'
 import { CreatePullRequestHost } from './git/CreatePullRequestHost'
@@ -76,7 +79,7 @@ import type { SettingsSection } from './settings/SettingsPage'
 import type { RoutineThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { NeedsYouList } from './needs-you/NeedsYouList'
+import { NextWaitingButton, WaitingThreadsProvider } from './needs-you/NextWaiting'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
@@ -94,6 +97,7 @@ import {
   type Section,
 } from '@ramu/shared/sections'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
+import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
 import { LiveView } from './liveView/LiveView'
@@ -113,7 +117,8 @@ import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
 import { DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
 import { ThreadProgress } from './workspace/ThreadProgress'
-import { NewThread } from './NewThread'
+import { NewThread, newThreadFromLink } from './NewThread'
+import { promptLinkProject, type PromptLink } from '@ramu/shared/promptLink'
 import { BootScreen } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { useComputers } from './workspace/computers'
@@ -123,7 +128,6 @@ import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
-import { ShowInLink } from './navigation/NavHeader'
 import { reselectShowsThreadList } from './navigation/railReselect'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
@@ -157,6 +161,8 @@ function useNarrowWindow() {
 
 /** How long a clicked pull request link waits to learn whether Ramu lists it before it opens as a link. */
 const PULL_REQUEST_LOOKUP_MS = 1500
+/** How long a prompt link naming a project waits for the host's projects before it opens without one. */
+const PROMPT_LINK_PROJECTS_WAIT_MS = 5000
 
 export function App({ onReady }: { onReady?: () => void }) {
   useLanguage()
@@ -216,20 +222,21 @@ function Shell() {
   const { activeHost, select } = useHostSelection()
   const { id: shownHost, invoke: hostInvoke } = useHost()
   const { ui } = ws
-  const { model: needsYouModel, count: needsYouCount } = useNeedsYouItems()
+  const needsYouItems = useNeedsYouItems()
+  const { model: needsYouModel, count: needsYouCount } = needsYouItems
   const openPullRequests = useOpenPullRequestRows()
   const addProject = useAddProject()
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [listColumn, setListColumn] = useState<HTMLElement | null>(null)
-  // Every section is the rail, its list and its content. A thread shows in the center in Threads, and in Needs you for
-  // the request it lists; every other section draws its own center.
+  // Every section is the rail, its list and its content. A thread shows in the center only in Threads, wherever it was
+  // opened from; every other section draws its own center.
   const section = sectionOf(ui.sidebar)
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
   const threadShown = showsThread(ui, !!ws.composing)
   // An open thread takes the whole pane, as in the thread mockup: Work's list column steps aside and stays mounted, so
-  // going back finds its filters and scroll where they were. Needs you keeps its list beside the thread it opened.
+  // going back finds its filters and scroll where they were.
   const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
   const navHistory = useNavHistory({
@@ -257,27 +264,19 @@ function Shell() {
       () => !!document.querySelector('.shell.no-sidebar'),
     )
   /*
-   * Threads and Needs you each show a thread of their own: leaving one remembers the thread it showed, and coming back
-   * puts it back. Every other section keeps its own selection by staying mounted (SectionMount).
+   * Only Threads shows a thread, so coming back to it puts back the thread it showed (or New thread's landing when it
+   * was left mid-draft). Every other section keeps its own selection by staying mounted (SectionMount).
    */
-  const sectionThreads = useRef(new Map<string, string | null>())
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
     if (next === 'usage') return setUsageOpen(true)
-    const memory = sectionThreads.current
-    if (section === 'threads' || section === 'needs-you')
-      memory.set(`${shownHost}:${section}`, ws.composing ? null : ui.activeTaskId)
     if (next === section) {
       // Pressing Threads again goes back to its list, which kept its filters and scroll, never to the thread left last.
       if (next === 'threads' && reselectShowsThreadList(ui, !!ws.composing)) ws.showSection('projects', null)
       return
     }
     const known = (id: string | null | undefined) => (id && ws.tasks.some((task) => task.id === id) ? id : null)
-    if (next === 'threads') {
-      const remembered = memory.get(`${shownHost}:threads`)
-      const id = remembered === undefined ? (section === 'needs-you' ? null : ui.activeTaskId) : known(remembered)
-      ws.showSection(sectionSidebar('threads'), id)
-    } else if (next === 'needs-you') ws.showSection(next, known(memory.get(`${shownHost}:${next}`)))
+    if (next === 'threads') ws.showSection(sectionSidebar('threads'), ws.composing ? null : known(ui.activeTaskId))
     else ws.setSidebar(sectionSidebar(next))
   }
   showSectionRef.current = showSection
@@ -398,6 +397,30 @@ function Shell() {
       window.removeEventListener('ramu:settings', open)
     }
   }, [])
+
+  // A `ramu://new` link opens New thread on the host on screen, its prompt in the box and its project chosen when one
+  // there matches. One opened as Ramu starts can come before the host's projects, so a link naming a project waits a
+  // few seconds for them.
+  const [promptLink, setPromptLink] = useState<PromptLink | null>(null)
+  useEffect(() => ramu.on('prompt:link', setPromptLink), [])
+  const openPromptLink = useRef((_link: PromptLink) => {})
+  openPromptLink.current = (link) => {
+    const projectId = promptLinkProject(ws.projects, link.project)?.id ?? null
+    window.dispatchEvent(new Event('ramu:settings-close'))
+    newThreadFromLink({ prompt: link.prompt, host: shownHost, projectId })
+    select(shownHost, projectId ? { kind: 'new', projectId } : { kind: 'new' })
+  }
+  const projectsKnown = ws.projects.length > 0
+  useEffect(() => {
+    if (!promptLink) return
+    const open = () => {
+      setPromptLink(null)
+      openPromptLink.current(promptLink)
+    }
+    if (!promptLink.project || projectsKnown) return open()
+    const timer = window.setTimeout(open, PROMPT_LINK_PROJECTS_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [promptLink, projectsKnown])
 
   // Saved project actions join the command list, so they show in the palette and their shortcuts work everywhere.
   const actionContext = ui.activeTaskId
@@ -827,6 +850,11 @@ function Shell() {
     setSettingsSection('appearance')
     setSettingsOpen(true)
   }
+  const newThread = () => {
+    closeResources()
+    startThread()
+  }
+  const searchEverywhere = () => setPalette('all')
   const sidebar = (
     <AppSidebar
       collapsed={sidebarCollapsed}
@@ -836,11 +864,8 @@ function Shell() {
         closeResources()
         showSection(place)
       }}
-      onNewThread={() => {
-        closeResources()
-        startThread()
-      }}
-      onSearch={() => setPalette('all')}
+      onNewThread={newThread}
+      onSearch={searchEverywhere}
       threads={<SidebarThreads />}
       footer={
         <HostsFooter
@@ -880,162 +905,164 @@ function Shell() {
 
   return (
     <ListColumnProvider column={listColumn}>
-      <div
-        onPointerDownCapture={(event) => {
-          if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
-        }}
-        className={`shell relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
-        style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
-      >
-        <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">
-          <div
-            className="sidebar-titlebar @container flex flex-none items-center gap-2 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
-            style={{
-              // Folded to its rail, the slot still fits the window's controls and the sidebar toggle beside them.
-              width: sidebarCollapsed ? 'calc(var(--window-controls-inset, 0px) + 52px)' : 'var(--nav-width)',
-            }}
-          >
-            <div className="ml-auto flex items-center">{sidebarToggle}</div>
-          </div>
-          {pageShown ? (
-            <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
-          ) : (
-            <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
-          )}
-        </div>
-        <div className="flex h-full min-w-0">
-          <ResizablePanelGroup
-            className="min-w-0 flex-1"
-            orientation="horizontal"
-            id="shell"
-            onLayoutChanged={onShellLayout}
-            resizePreviewMode={terminalShown ? 'separator' : undefined}
-          >
-            <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
-            <ResizablePanel
-              id="sidebar"
-              panelRef={sidebarPanel}
-              groupResizeBehavior="preserve-pixel-size"
-              collapsible
-              collapsedSize={52}
-              minSize={SIDEBAR_WIDTH_RANGE[0]}
-              maxSize={SIDEBAR_WIDTH_RANGE[1]}
-              defaultSize={sidebarWidth}
-              onResize={onSidebarResize}
+      <WaitingThreadsProvider items={needsYouItems}>
+        <div
+          onPointerDownCapture={(event) => {
+            if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
+          }}
+          className={`shell relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
+          style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
+        >
+          <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">
+            <div
+              className="sidebar-titlebar @container flex flex-none items-center gap-1 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
+              style={{
+                // Folded to its rail, the slot still fits the window's controls and the sidebar toggle beside them.
+                width: sidebarCollapsed ? 'calc(var(--window-controls-inset, 0px) + 52px)' : 'var(--nav-width)',
+              }}
             >
-              <aside
-                id="workspace-sidebar"
-                className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
-              >
-                {sidebar}
-              </aside>
-            </ResizablePanel>
-            {!sidebarCollapsed && (
-              <ResizableHandle
-                aria-label={t('Resize sidebar')}
-                className="bg-transparent"
-                onDoubleClick={() => {
-                  sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
-                  setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
-                }}
-              />
+              {!sidebarCollapsed && <SidebarTitle onNewThread={newThread} onSearch={searchEverywhere} />}
+              <div className="ml-auto flex items-center">{sidebarToggle}</div>
+            </div>
+            {pageShown ? (
+              <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
+            ) : (
+              <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
             )}
-            <ResizablePanel id="main" minSize={360}>
-              {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
-              <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] ml-px mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)]">
-                <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
-                  {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
+          </div>
+          <div className="flex h-full min-w-0">
+            <ResizablePanelGroup
+              className="min-w-0 flex-1"
+              orientation="horizontal"
+              id="shell"
+              onLayoutChanged={onShellLayout}
+              resizePreviewMode={terminalShown ? 'separator' : undefined}
+            >
+              <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
+              <ResizablePanel
+                id="sidebar"
+                panelRef={sidebarPanel}
+                groupResizeBehavior="preserve-pixel-size"
+                collapsible
+                collapsedSize={52}
+                minSize={SIDEBAR_WIDTH_RANGE[0]}
+                maxSize={SIDEBAR_WIDTH_RANGE[1]}
+                defaultSize={sidebarWidth}
+                onResize={onSidebarResize}
+              >
+                <aside
+                  id="workspace-sidebar"
+                  className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
+                >
+                  {sidebar}
+                </aside>
+              </ResizablePanel>
+              {!sidebarCollapsed && (
+                <ResizableHandle
+                  aria-label={t('Resize sidebar')}
+                  className="bg-transparent"
+                  onDoubleClick={() => {
+                    sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
+                    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+                  }}
+                />
+              )}
+              <ResizablePanel id="main" minSize={360}>
+                {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
+                <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] ml-px mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)]">
+                  <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
+                    {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
                     page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
-                  <div
-                    ref={setListColumn}
-                    className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
-                  />
-                  <SectionMount section="threads" active={section === 'threads'}>
-                    {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
-                        `work`, the old Threads page, opens the same. */}
-                    {(landing || ui.sidebar === 'work') && (
-                      <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
-                    )}
-                  </SectionMount>
-                  <SectionMount section="needs-you" active={section === 'needs-you'}>
-                    {/* The inbox holds its own list; a thread opened from it keeps that list beside it. */}
-                    {threadShown ? <NeedsYouList /> : <NeedsYouPage />}
-                  </SectionMount>
-                  <SectionMount section="pulls" active={section === 'pulls'}>
-                    <PullRequestsPage />
-                  </SectionMount>
-                  <SectionMount section="issues" active={section === 'issues'}>
-                    <IssuesPage />
-                  </SectionMount>
-                  <SectionMount section="routines" active={section === 'routines'}>
-                    <RoutinesPage
-                      createRequested={createRoutineRequested}
-                      onCreateHandled={() => setCreateRoutineRequested(false)}
+                    <div
+                      ref={setListColumn}
+                      className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
                     />
-                  </SectionMount>
-                  <SectionMount section="artifacts" active={section === 'artifacts'}>
-                    <PagesPage />
-                  </SectionMount>
-                  <SectionMount section="customize" active={section === 'customize'}>
-                    <CustomizePage />
-                  </SectionMount>
-                  {startProject && !panes.has(startContext!) && (
-                    <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
-                  )}
+                    <SectionMount section="threads" active={section === 'threads'}>
+                      {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
+                        `work`, the old Threads page, opens the same. */}
+                      {(landing || ui.sidebar === 'work') && (
+                        <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
+                      )}
+                    </SectionMount>
+                    <SectionMount section="needs-you" active={section === 'needs-you'}>
+                      <NeedsYouPage />
+                    </SectionMount>
+                    <SectionMount section="pulls" active={section === 'pulls'}>
+                      <PullRequestsPage />
+                    </SectionMount>
+                    <SectionMount section="issues" active={section === 'issues'}>
+                      <IssuesPage />
+                    </SectionMount>
+                    <SectionMount section="routines" active={section === 'routines'}>
+                      <RoutinesPage
+                        createRequested={createRoutineRequested}
+                        onCreateHandled={() => setCreateRoutineRequested(false)}
+                      />
+                    </SectionMount>
+                    <SectionMount section="artifacts" active={section === 'artifacts'}>
+                      <PagesPage />
+                    </SectionMount>
+                    <SectionMount section="customize" active={section === 'customize'}>
+                      <CustomizePage />
+                    </SectionMount>
+                    {startProject && !panes.has(startContext!) && (
+                      <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
+                    )}
 
-                  {[...panes]
-                    .filter(([workspace]) => shownPanes.workspaces.has(workspace))
-                    .map(([workspace, taskId]) => (
-                      <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
-                    ))}
-                  <ResourcesPage />
-                </div>
-                <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
-              </main>
-            </ResizablePanel>
-          </ResizablePanelGroup>
+                    {[...panes]
+                      .filter(([workspace]) => shownPanes.workspaces.has(workspace))
+                      .map(([workspace, taskId]) => (
+                        <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
+                      ))}
+                    <ResourcesPage />
+                  </div>
+                  <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
+                </main>
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          </div>
+          {settingsOpen && (
+            <SettingsPanel
+              key={`settings:${shownHost}`}
+              initialSection={settingsSection}
+              initialTarget={settingsTarget}
+              initialHost={settingsHost}
+              shortcuts={commands
+                .filter((command) => command.keys)
+                .map((command) => ({ title: command.title, category: command.category, keys: command.keys! }))}
+              onClose={() => setSettingsOpen(false)}
+            />
+          )}
+          {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
+          {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+          {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
+          <Notifications />
+          <WindowViewerLayer />
+          <PageNotices />
+          <PendingThreadDelivery />
+          <ToolSyncDelivery />
+          <PersonalMemorySync />
+          <PairingRequestDialog />
+          {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
+          <PermissionRequestDialog />
+          <PairBackDialog />
+          <IdentityMismatchDialog />
+          <TitleTooltips />
+          <Fragment key={`dialogs:${shownHost}`}>
+            <ProviderSetupTerminal />
+            <CommitBranchDialog />
+            <ProtectedSyncDialog />
+            <SwitchBranchDialog />
+            <FinishThreadDialog />
+            <CommitDialog />
+            <CreatePullRequestHost />
+            <PublishRepositoryHost />
+            <CreateEntryDialog />
+            <AddProjectDialog />
+            <DeliveryDialogHost />
+          </Fragment>
         </div>
-        {settingsOpen && (
-          <SettingsPanel
-            key={`settings:${shownHost}`}
-            initialSection={settingsSection}
-            initialTarget={settingsTarget}
-            initialHost={settingsHost}
-            shortcuts={commands
-              .filter((command) => command.keys)
-              .map((command) => ({ title: command.title, category: command.category, keys: command.keys! }))}
-            onClose={() => setSettingsOpen(false)}
-          />
-        )}
-        {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
-        {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
-        {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
-        <Notifications />
-        <WindowViewerLayer />
-        <PageNotices />
-        <PendingThreadDelivery />
-        <ToolSyncDelivery />
-        <PersonalMemorySync />
-        <PairingRequestDialog />
-        {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
-        <PermissionRequestDialog />
-        <PairBackDialog />
-        <IdentityMismatchDialog />
-        <TitleTooltips />
-        <Fragment key={`dialogs:${shownHost}`}>
-          <ProviderSetupTerminal />
-          <CommitBranchDialog />
-          <ProtectedSyncDialog />
-          <SwitchBranchDialog />
-          <FinishThreadDialog />
-          <CommitDialog />
-          <CreatePullRequestHost />
-          <PublishRepositoryHost />
-          <CreateEntryDialog />
-          <AddProjectDialog />
-          <DeliveryDialogHost />
-        </Fragment>
-      </div>
+      </WaitingThreadsProvider>
     </ListColumnProvider>
   )
 }
@@ -1055,14 +1082,15 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
   const { viewOnly, canWrite } = useHostWriteAccess()
   useLanguage()
   const computers = useComputers()
-  const { activeHost } = useHostSelection()
-  const { invoke } = useHost()
-  const host = computers?.computers.find((c) => c.id === activeHost)
+  // The host on screen, not the one just picked: until the picked host's store loads, this header still shows the
+  // previous host's thread, so naming the new host would pair one host's name and identity with the other's thread.
+  const { id: shownHost, invoke } = useHost()
+  const host = computers?.computers.find((c) => c.id === shownHost)
 
   const ws = useWorkspace()
   const ctx = ws.ui.activeTaskId
   // Which identity the thread acts as sits with its title, beside the worktree and host it runs in: context, not an action.
-  const identity = useProjectIdentity(activeHost, ws.tasks.find((entry) => entry.id === ctx)?.projectId)
+  const identity = useProjectIdentity(shownHost, ws.tasks.find((entry) => entry.id === ctx)?.projectId)
   const isProject = !!ctx && isWorkspaceCtx(ctx)
   const task = !starting && ctx && !isProject ? ws.task(ctx) : undefined
   const project = ctx ? ws.projectOf(ctx) : undefined
@@ -1087,13 +1115,14 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
   const threadActions: MenuEntry[] = task
     ? [
         {
-          key: 'copy-id',
+          key: 'copy-thread',
           label: (
             <>
-              <Copy size={14} /> {t('Copy thread ID')}
+              <Copy size={14} /> {t('Copy thread')}
             </>
           ),
-          onSelect: () => void copyText(task.id).catch((reason) => setError(errorText(reason))),
+          onSelect: () =>
+            void copyText(threadChipSource(task.title, task.id)).catch((reason) => setError(errorText(reason))),
         },
         ...(!viewOnly
           ? [
@@ -1130,6 +1159,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                   setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
                 },
               },
+              ...clearChatItems(task, () => invoke('chats.clear', task.id)),
               // The owner's direct-message thread with a chat app stays while the app is linked; /clear starts it over.
               ...(task.channel?.kept
                 ? []
@@ -1172,6 +1202,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                       },
                     },
                   ]),
+              ...reportBackEntries(task, invoke, canWrite),
             ]
           : []),
       ]
@@ -1184,7 +1215,9 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
       onContextMenu={task ? contextMenu.onContextMenu : undefined}
     >
       <div className="header-center">
-        {project && !starting && (
+        {/* A thread's project already shows on its sidebar row and in the bar under it, so the title bar shows it only
+            for the project itself. */}
+        {project && !starting && !task && (
           <span className="flex flex-none" title={project.name}>
             <ProjectIcon project={project} size={18} />
           </span>
@@ -1232,8 +1265,8 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
         {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
           title and branch keep the room. */}
         {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
+        {task && !renaming && <NextWaitingButton taskId={task.id} />}
         {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
-        {task && !renaming && <ShowInLink task={task} />}
         {computers && computers.computers.length > 1 && host && (
           <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>
             {host.name}
@@ -1336,9 +1369,12 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
         void refreshBranches({ cancelRefetch: false })
       }, 150)
     }
-    const off = on('fs:changed', ({ cwd }) => {
-      if (cwd === checkoutCwd && !isGitBusy(taskId, checkoutRepo)) refresh()
-    })
+    const off = followGitState(
+      on,
+      (cwd) => cwd === checkoutCwd && !isGitBusy(taskId, checkoutRepo),
+      ['status', 'branches'],
+      refresh,
+    )
     window.addEventListener('ramu:git-updated', refresh)
     return () => {
       off()

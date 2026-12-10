@@ -129,13 +129,7 @@ function DeliveryLine({ task }: { task: Task }) {
       <PopoverTrigger
         openOnHover
         delay={250}
-        render={
-          <Button
-            variant="ghost"
-            size="xs"
-            className="h-6 min-h-6 gap-1 px-1.5 text-caption font-normal text-muted-foreground"
-          />
-        }
+        render={<Button variant="ghost" size="xs" className="gap-1 px-1.5 font-normal" />}
       >
         <GitMerge size={12} aria-hidden="true" />
         {stepOf(task)}

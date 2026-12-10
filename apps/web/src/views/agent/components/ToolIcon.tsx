@@ -1,24 +1,27 @@
 import { isViewImageTool } from '../lib/toolImage'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import {
-  Wrench,
-  Eye,
-  Globe,
-  FilePenLine,
-  FileMinus2,
   ArrowRightLeft,
-  Settings2,
-  Image as ImageIcon,
-  Brain,
   BookOpen,
-  Search,
+  FileMinus2,
+  FilePenLine,
+  FolderSearch,
+  Image as ImageIcon,
+  Lightbulb,
+  Link2,
+  Plug,
+  Settings2,
   SquareTerminal,
 } from '@/icons'
 import { ramuTool } from '@ramu/shared/chat/ramuTools'
 import { RamuGlyph } from '../../../Brand'
 import { type ToolResult, type ToolUse } from '../types'
 
-/** The icon for a tool call, by tool kind or Ramu tool. */
+/**
+ * The icon for a tool call, by tool kind or Ramu tool, from the icons Ramu uses for the same things elsewhere: a search
+ * in the project is the project search's folder, thinking is the light bulb (the brain is memory), a fetched page is a
+ * link, and any other tool is a plug, as connected tools are in Settings.
+ */
 export function ToolIcon({
   tool,
   content,
@@ -33,7 +36,7 @@ export function ToolIcon({
   // words say which Ramu action it was.
   if (ramuTool(tool) && !isViewImageTool(tool.name)) return <RamuGlyph size={14} className={className} />
   const Icon = isViewImageTool(tool.name)
-    ? Eye
+    ? ImageIcon
     : content?.some((c) => c.type === 'image') || /image/i.test(tool.name)
       ? ImageIcon
       : {
@@ -41,12 +44,12 @@ export function ToolIcon({
           edit: FilePenLine,
           delete: FileMinus2,
           move: ArrowRightLeft,
-          search: Search,
+          search: FolderSearch,
           execute: SquareTerminal,
-          think: Brain,
-          fetch: Globe,
+          think: Lightbulb,
+          fetch: Link2,
           switch_mode: Settings2,
-          other: Wrench,
+          other: Plug,
         }[kind]
   return <Icon size={14} className={className} aria-hidden="true" />
 }

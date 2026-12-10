@@ -1,9 +1,11 @@
 import { ChevronRight, OctagonX, SquareTerminal } from '@/icons'
 import { commandLine } from '@ramu/shared/chat/commandLine'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { FoldPanel } from './FoldPanel'
 import { ChatActivityButton } from './ChatActivity'
 import { t, useLanguage } from '../i18n'
 import { CommandOutput } from './CommandOutput'
+import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { TOOL_CARD_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 import { RepeatCount } from '../views/agent/components/RepeatCount'
 
@@ -24,11 +26,19 @@ export function CommandNote({
   repeats?: number
 }) {
   useLanguage()
+  // Named by its command, so it stays as the person left it when its turn folds or its row is drawn again.
+  const [open, setOpen] = useRememberedOpen(commandId && `command:${commandId}`)
   const Icon = state === 'stop' ? OctagonX : SquareTerminal
   const label =
     state === 'stop' ? t('Stop requested') : state === 'failed' ? t('Command failed') : t('Command finished')
   return (
-    <Collapsible className="command-note chat-activity-disclosure" aria-label={label} role="status">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="command-note chat-activity-disclosure"
+      aria-label={label}
+      role="status"
+    >
       <CollapsibleTrigger render={<ChatActivityButton />}>
         <Icon size={14} className={`flex-none ${state === 'failed' ? 'text-bad' : 'text-muted-foreground'}`} />
         <span className="tool-group-label text-[length:inherit]">{label}</span>
@@ -44,7 +54,7 @@ export function CommandNote({
           className="caret flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]>_[data-slot='collapsible-trigger']_&]:[transform:rotate(90deg)]"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS}>
         {/* As a command's tool row opens: what ran, then what it printed, in one card. */}
         <div className={TOOL_CARD_CLASS}>
           <div className="space-y-1.5 p-[10px_12px]">
@@ -59,7 +69,7 @@ export function CommandNote({
             </div>
           )}
         </div>
-      </CollapsibleContent>
+      </FoldPanel>
     </Collapsible>
   )
 }

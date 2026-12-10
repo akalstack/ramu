@@ -188,7 +188,7 @@ export function ThemePreview({
               <CircleCheck className="size-3.5 text-ok" />
               {t('Goal set')}
             </ChatActivityButton>
-            <TurnSummary label={t('Worked for {0}', { 0: '20s' })}>
+            <TurnSummary label={`${t('Changed a file')} · 20s`}>
               <p className="m-0 text-muted-foreground">{t('Fix the failing test')}</p>
             </TurnSummary>
             <div className="flex flex-wrap gap-1">

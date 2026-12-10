@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { ownHostStore, storeForHost } from '../hostStorage'
 import { ownHostId } from '../hosts'
+import { readRememberedPrompts, rememberPrompt } from '@ramu/shared/chat/promptHistory'
 
 const PREFIX = 'ramu.draft.'
 const MAX_LENGTH = 200_000
@@ -75,6 +76,27 @@ export function clearDraft(key: string, store: Store | null = defaultStore()): v
   try {
     store?.removeItem(PREFIX + key)
   } catch {}
+}
+
+// Outside the draft prefix, so pruning old drafts leaves it alone.
+const SENT_PROMPTS_KEY = 'ramu.sentPrompts'
+
+/** First messages sent from New thread on this host, newest first, for ↑ in its empty box. */
+export function loadSentPrompts(store: Store | null): string[] {
+  try {
+    return readRememberedPrompts(store?.getItem(SENT_PROMPTS_KEY) ?? null)
+  } catch {
+    return []
+  }
+}
+
+/** Keeps a first message just sent and returns the list with it; a full or private storage keeps nothing. */
+export function saveSentPrompt(store: Store | null, prompt: string): string[] {
+  const next = rememberPrompt(loadSentPrompts(store), prompt)
+  try {
+    store?.setItem(SENT_PROMPTS_KEY, JSON.stringify(next))
+  } catch {}
+  return next
 }
 
 /** Drops drafts nobody has touched for 30 days, such as those of deleted chats. */

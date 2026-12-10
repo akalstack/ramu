@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { Button } from './desktop-button'
 
 /**
- * A transcript summary ("Worked for 35s ›") stays quiet: a label the width of its text, with no rule under it, so turn
+ * A transcript summary ("Changed 4 files · 35s ›") stays quiet: a label the width of its text, with no rule under it, so turn
  * after turn reads as a short list rather than a stack of lines. It shares the app button's focus, keyboard and disabled behavior.
  */
 export function SummaryDisclosureButton({ className, ...props }: ComponentProps<typeof Button>) {

@@ -49,20 +49,21 @@ it('offers both selection flows and changes only the presentation preference', (
       onRefresh() {},
     }),
   )
-  expect(html).toContain('Switching keeps your current selection and draft.')
-  const control = controls.get('Model selection')!
+  expect(html).toContain('Pick from your presets, or pick a model and then its effort.')
+  const control = controls.get('Model picker style')!
   expect(control.options).toEqual([
-    { value: 'model', label: 'Steps' },
-    { value: 'effort', label: 'Model then effort' },
+    { value: 'model', label: 'Presets' },
+    { value: 'effort', label: 'Model, then effort' },
   ])
   control.onChange('effort')
   expect(saved.defaultBarMode).toBe('effort')
   expect(saved.sets).toBe(draft.sets)
   expect(saved.defaultStepId).toBe(draft.defaultStepId)
-  for (const text of ['Model selection', 'Steps', 'Model then effort']) expect(translate('id', text)).not.toBe(text)
+  for (const text of ['Model picker style', 'Presets', 'Model, then effort'])
+    expect(translate('id', text)).not.toBe(text)
 })
 
-it('shows automatic steps without editing controls, while custom sets stay editable', () => {
+it('shows the automatic preset without editing controls, while custom presets stay editable', () => {
   const draft = recommendedSets([])
   draft.sets.push({ id: 'custom', name: 'My models', steps: [{ ...draft.sets[0]!.steps[0]!, id: 'custom-step' }] })
   const render = (selected: string) =>
@@ -80,14 +81,17 @@ it('shows automatic steps without editing controls, while custom sets stay edita
     )
   const automatic = render('recommended')
   expect(automatic).toContain('Default updates automatically from active providers.')
-  expect(automatic).toContain('aria-label="Automatic model steps"')
+  expect(automatic).toContain('aria-label="Models in the automatic preset"')
   expect(automatic).toContain('GPT-6.1 Sol Low')
-  expect(automatic).not.toContain('Set name')
-  expect(automatic).not.toContain('Add step')
-  expect(automatic).toMatch(/<button[^>]*aria-label="Remove model set"[^>]*disabled/)
+  expect(automatic).not.toContain('Preset name')
+  expect(automatic).not.toContain('Add model')
+  expect(automatic).toMatch(/<button[^>]*aria-label="Remove model preset"[^>]*disabled/)
   const custom = render('custom')
-  expect(custom).toContain('Set name')
-  expect(custom).toContain('Add step')
-  expect(custom).not.toContain('Automatic model steps')
-  expect(translate('id', 'Automatic model steps')).not.toBe('Automatic model steps')
+  expect(custom).toContain('Preset name')
+  expect(custom).toContain('Add model')
+  // One model reads as one, in a phrase that translates whole.
+  expect(custom).toContain('{0} of {1} models')
+  expect(custom).not.toContain('Models in the automatic preset')
+  expect(translate('id', 'Models in the automatic preset')).not.toBe('Models in the automatic preset')
+  expect(translate('id', '{0} of {1} models')).toContain('{0}')
 })

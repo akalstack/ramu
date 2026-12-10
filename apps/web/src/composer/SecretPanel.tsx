@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { Eye, EyeOff, KeyRound, ShieldAlert } from '@/icons'
 import { environmentProblem } from '@ramu/shared/providers/environment'
 import { secretReference } from '@ramu/shared/secrets'
-import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
@@ -11,7 +10,6 @@ import { useHost } from '../workspace/HostProvider'
 import { REQUEST_CARD_CLASS } from '../views/agent/styles'
 
 const NOTE = 'The agent gets a private file with the value, never the value itself. The file is deleted after a day.'
-const SECONDARY = 'bg-fill hover:bg-fill-hover'
 
 /**
  * `/secret`: the person gives the agent a secret before it asks, on the same masked card as an agent's request. The host
@@ -104,7 +102,6 @@ export function SecretEntry({
           size="icon-sm"
           aria-pressed={shown}
           aria-label={shown ? t('Hide value') : t('Show value')}
-          title={shown ? t('Hide value') : t('Show value')}
           onClick={() => setShown(!shown)}
         >
           {shown ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -137,10 +134,10 @@ export function SecretEntry({
         </p>
       )}
       <div className="flex gap-1.5">
-        <Button type="submit" variant="default" className={PRIMARY_ACTION_CLASS} disabled={!ready}>
+        <Button type="submit" variant="default" disabled={!ready}>
           {t('Add to message')}
         </Button>
-        <Button type="button" variant="secondary" className={SECONDARY} disabled={busy} onClick={onCancel}>
+        <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
           {t('Cancel')}
         </Button>
       </div>
@@ -197,18 +194,11 @@ export function SecretGuard({
       )}
       <div className="flex gap-1.5">
         {/* Focused, so Enter saves: the next Enter in the message box then sends. */}
-        <Button
-          type="button"
-          variant="default"
-          className={PRIMARY_ACTION_CLASS}
-          autoFocus
-          disabled={busy}
-          onClick={onSave}
-        >
+        <Button type="button" variant="default" autoFocus disabled={busy} onClick={onSave}>
           <KeyRound size={13} aria-hidden />
           {t('Save securely')}
         </Button>
-        <Button type="button" variant="secondary" className={SECONDARY} disabled={busy} onClick={onSendAnyway}>
+        <Button type="button" variant="secondary" disabled={busy} onClick={onSendAnyway}>
           {t('Send anyway')}
         </Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={onEdit}>

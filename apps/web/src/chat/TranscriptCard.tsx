@@ -167,7 +167,7 @@ export function CardActions({
         <Button
           variant="ghost"
           size="xs"
-          className="ml-auto gap-1 font-normal text-muted-foreground"
+          className="ml-auto gap-1 font-normal"
           aria-expanded={more.open}
           onClick={more.onToggle}
         >

@@ -1,6 +1,6 @@
 import type { Components } from 'react-markdown'
 import { cn } from 'cn'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { chatCodeComponents } from './ChatCodeBlock'
@@ -42,7 +42,6 @@ function CopyableTable({ children }: { children: ReactNode }) {
         size="icon-xs"
         className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover/table:opacity-100 focus-visible:opacity-100"
         aria-label={t('Copy table')}
-        title={t('Copy table')}
         onClick={copy}
       >
         {done ? <Check size={13} /> : <Copy size={13} />}

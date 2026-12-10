@@ -243,7 +243,7 @@ export function PullRequestSection({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-auto min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-none border-0 bg-transparent! p-0 text-left text-control font-normal text-muted-foreground hover:text-foreground"
+                className="h-auto min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-none border-0 bg-transparent! p-0 text-left text-control font-normal"
                 title={pr.title}
                 onClick={openInApp}
               >
@@ -259,7 +259,7 @@ export function PullRequestSection({
             <Button
               variant="outline"
               size="sm"
-              className="h-(--action-size) min-h-(--action-size) w-full justify-center gap-2 rounded-(--radius-s) border border-line bg-transparent! text-control text-foreground hover:bg-hover! disabled:opacity-50"
+              className="h-(--action-size) min-h-(--action-size) w-full justify-center gap-2 border border-line bg-transparent! text-control text-foreground hover:bg-hover! disabled:opacity-50"
               disabled={busy || !!status.operation}
               title={status.operation ? t('Finish the {0} in progress first', { '0': status.operation }) : undefined}
               onClick={() => setCreating(true)}
@@ -286,12 +286,7 @@ export function PullRequestSection({
             </Button>
             {serviceLink}
           </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 justify-start gap-1.5 px-1 text-caption text-muted-foreground"
-            onClick={openInApp}
-          >
+          <Button variant="ghost" size="sm" className="justify-start gap-1.5 px-1" onClick={openInApp}>
             <PanelRight size={12} />
             {drafts.data ? t('Replies ready · open pull request') : t('Open pull request')}
           </Button>
@@ -323,7 +318,7 @@ export function PullRequestSection({
               <Button
                 variant="secondary"
                 size="sm"
-                className="bg-raised hover:bg-hover small text-caption"
+                className="bg-raised hover:bg-hover small"
                 disabled={!!starting}
                 onClick={() => void handOff('checks')}
               >
@@ -334,7 +329,7 @@ export function PullRequestSection({
             <Button
               variant="secondary"
               size="sm"
-              className="bg-raised hover:bg-hover small text-caption"
+              className="bg-raised hover:bg-hover small"
               disabled={!!starting}
               onClick={() => void handOff('reviews')}
             >

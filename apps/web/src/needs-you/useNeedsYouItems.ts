@@ -13,8 +13,8 @@ import { laterKey } from '@ramu/shared/needsYouLater'
 /**
  * Everything that waits on the person across every host, in Needs you's one order: thread rows (questions, approvals,
  * failures, pull requests), held threads, stranded threads, live apps down, what pinned pages raised, reminders and what
- * has gone quiet, less what the person put in Later, and their one count. The rail's badge, the list beside an opened
- * thread and the Waiting tab all read it, so they always agree. Each read is the one its detail makes, so nothing is
+ * has gone quiet, less what the person put in Later, and their one count. The rail's badge, a thread's Next waiting and
+ * the Waiting tab all read it, so they always agree. Each read is the one its detail makes, so nothing is
  * asked twice.
  */
 export function useNeedsYouItems() {

@@ -5,7 +5,7 @@ import { Menu, type MenuEntry } from '../Menu'
 import { Button } from './desktop-button'
 
 /**
- * One action with its alternatives beside it (DIRECTION.md: Start a thread in the issue's project, or in another): the
+ * One action with its alternatives beside it (Start a thread in the issue's project, or in another): the
  * main button does the usual thing and the chevron opens a menu of the others. Both halves share the look.
  */
 export function SplitButton({
