@@ -1716,6 +1716,7 @@ const settingsChanges = new SettingsChanges(
 )
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
+pullRequestIndex.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
 pullRequestWrites.linked = (taskId) =>

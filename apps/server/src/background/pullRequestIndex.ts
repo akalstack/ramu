@@ -40,6 +40,8 @@ const UNLINKED_KEY = 'pull-request-unlinked'
 const STALE = 2 * 60_000
 /** The same with nobody connected: dashboards that notify still need the lists, only not as often. */
 const UNWATCHED_STALE = 5 * 60_000
+/** A repository whose changes arrive as live updates is read on these only as a safety net for a missed delivery. */
+const LIVE_STALE = 10 * 60_000
 /** A repository whose service is unavailable (signed out, no CLI) is asked again only this often. */
 const UNAVAILABLE_PAUSE = 10 * 60_000
 const RATE_LIMIT_PAUSE = 10 * 60_000
@@ -78,6 +80,8 @@ export class PullRequestIndex {
   drafts: () => PullRequestDraftBatch[] = () => []
   /** Supplied by the host: whether any app is connected to see the lists. The look after one connects catches up. */
   watched: () => boolean = () => true
+  /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
+  liveRoot: (root: string) => boolean = () => false
 
   constructor(
     private readonly workspace: Workspace,
@@ -705,9 +709,10 @@ export class PullRequestIndex {
     const now = Date.now()
     const repos = this.liveRepos(now)
     const stale = this.watched() ? STALE : UNWATCHED_STALE
-    const due = [...repos].filter(([repoId]) => {
+    const due = [...repos].filter(([repoId, root]) => {
       const entry = this.entries.get(repoId)
-      return !(entry?.pending || (entry && now - entry.at < stale) || (entry?.retryAt && now < entry.retryAt))
+      const fresh = entry && now - entry.at < (this.liveRoot(root) ? Math.max(stale, LIVE_STALE) : stale)
+      return !(entry?.pending || fresh || (entry?.retryAt && now < entry.retryAt))
     })
     await eachLimited(due, OVERVIEW_READS, async ([repoId, root]) => {
       if (this.stopping) return

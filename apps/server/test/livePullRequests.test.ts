@@ -168,3 +168,17 @@ it('names a repository by its first checkout when several are read at once', asy
   expect(host.create).toHaveBeenCalledOnce()
   expect(host.create.mock.calls[0]![0]).toBe('/slow/app')
 })
+
+it('counts a root as live only while live updates are on and its webhook works', async () => {
+  const { live, host } = setup({ url: null })
+  expect(live.isLive('/work/app')).toBe(false)
+  await live.setEnabled(true)
+  expect(live.isLive('/work/app')).toBe(false)
+  expect(host.create).not.toHaveBeenCalled()
+  const reachable = setup()
+  await reachable.live.setEnabled(true)
+  expect(reachable.live.isLive('/work/app')).toBe(true)
+  expect(reachable.live.isLive('/work/other')).toBe(false)
+  await reachable.live.setEnabled(false)
+  expect(reachable.live.isLive('/work/app')).toBe(false)
+})

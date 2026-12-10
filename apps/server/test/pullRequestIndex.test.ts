@@ -105,6 +105,17 @@ describe('live updates', () => {
     await index.repositoriesChanged(['/repo'])
     expect(reads()).toBe(first + 1)
   })
+
+  it('reads a repository with live updates only every ten minutes, as a safety net', async () => {
+    index.liveRoot = (root) => root === '/repo'
+    await at(0)
+    const reads = () => vi.mocked(listPullRequests).mock.calls.length
+    const first = reads()
+    await at(5 * 60_000)
+    expect(reads()).toBe(first)
+    await at(10 * 60_000)
+    expect(reads()).toBe(first + 1)
+  })
 })
 
 describe('pull requests on thread rows', () => {

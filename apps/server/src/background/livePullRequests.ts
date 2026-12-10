@@ -135,6 +135,16 @@ export class LivePullRequests {
     }
   }
 
+  /** Whether a repository root's pull request changes arrive as live updates, by the App or a webhook. */
+  isLive(root: string): boolean {
+    const state = this.read()
+    if (!state.enabled) return false
+    return state.repos.some(
+      (repo) =>
+        repo.root === root && (this.appState(repo.slug, repo.name) === 'live' || (!!repo.hook && !repo.problem)),
+    )
+  }
+
   /** The repositories the App's relay should watch, grouped by the GitHub token that reads each. */
   async watched(): Promise<{ token: string; repos: string[] }[]> {
     const groups = new Map<string, string[]>()
