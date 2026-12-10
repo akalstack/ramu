@@ -270,6 +270,30 @@ it('stops the dev servers of threads idle half an hour that keep a saturated pro
   expect(stopServers).not.toHaveBeenCalled()
   await service.check()
   expect(stopServers).toHaveBeenCalledExactlyOnceWith(['old'])
+  // The thread using the most of the busy processor is named, with what it runs, so it can be stopped from Needs you.
+  expect(service.host().overloaded).toMatchObject({
+    taskId: 'recent',
+    cpu: 400,
+    items: [{ kind: 'command', id: 'c-recent' }],
+  })
+})
+
+it('names no busiest thread while the processor has room', async () => {
+  const service = new ResourceService(
+    {
+      roots: () => [{ pid: 10, taskId: 'a', item: { kind: 'agent' as const, id: 's-a', name: 'a' } }],
+      idleThreads: () => new Set(),
+    },
+    async () => ({ totalBytes: 16 * gb, availableBytes: 8 * gb }),
+    async () => [{ pid: 10, ppid: process.pid, rssBytes: gb, cpu: 90 }],
+    () => 0.2,
+    () => 8,
+    cores(0.1),
+  )
+  service.sampleCpu()
+  await service.check()
+  await service.check()
+  expect(service.host().overloaded).toBeUndefined()
 })
 
 it('reports the room for agents and the line waiting for it with each reading', async () => {
@@ -342,4 +366,36 @@ describe('when the processor counts as busy', () => {
       /CPU 96% of 8 cores in use, load 9\.6, under 75% counts as calm/,
     )
   })
+})
+
+it('frees agents resting a few minutes at once when a start waits for memory, at most once a minute', async () => {
+  let running = new Set(['a', 'b'])
+  const idleFor: Record<string, number> = { a: 5 * 60_000, b: 60_000 }
+  const stopAgents = vi.fn(async (taskIds: string[]) => {
+    running = new Set([...running].filter((id) => !taskIds.includes(id)))
+    return taskIds
+  })
+  const service = new ResourceService(
+    {
+      roots: () =>
+        [...running].map((taskId, index) => ({
+          pid: 10 + index,
+          taskId,
+          item: { kind: 'agent' as const, id: `s-${taskId}`, name: taskId },
+        })),
+      idleThreads: () => new Set(['a', 'b']),
+      idleFor: (taskId) => idleFor[taskId] ?? 0,
+      stopAgents,
+    },
+    async () => ({ totalBytes: 16 * gb, availableBytes: 0.5 * gb }),
+    async () => [...running].map((_taskId, index) => ({ pid: 10 + index, ppid: process.pid, rssBytes: gb, cpu: 0 })),
+  )
+  await service.makeRoom(100_000)
+  // a rested five minutes; b moved a minute ago and may be read now.
+  expect(stopAgents).toHaveBeenCalledExactlyOnceWith(['a'])
+  idleFor.b = 10 * 60_000
+  await service.makeRoom(130_000)
+  expect(stopAgents).toHaveBeenCalledOnce()
+  await service.makeRoom(170_000)
+  expect(stopAgents).toHaveBeenLastCalledWith(['b'])
 })

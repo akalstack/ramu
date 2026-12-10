@@ -17,6 +17,8 @@ export interface AdmissionSources {
    * does not space out starts.
    */
   loadPerCore?(): number | null
+  /** A start has to wait for memory: idle work gives back what it holds before the start waits long. */
+  makeRoom?(): void
 }
 
 /**
@@ -203,6 +205,7 @@ export class AdmissionQueue {
     const at = this.line.findIndex((other) => rank(entry, other) < 0)
     if (at < 0) this.line.push(entry)
     else this.line.splice(at, 0, entry)
+    if (this.sources.pressure()?.memory) this.sources.makeRoom?.()
     this.changed()
     this.schedule()
     return false

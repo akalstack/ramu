@@ -92,7 +92,7 @@ export const placesOf = (group: TriageGroup) => NEEDS_YOU_ORDER.filter((place) =
 export function placeOfRow(row: BriefRow): NeedsYouPlace {
   if (row.kind === 'failure') return 'failed'
   if (row.kind === 'pull-request') return 'reviews'
-  if (row.kind === 'low-memory' || row.kind === 'low-disk') return 'other'
+  if (row.kind === 'low-memory' || row.kind === 'low-disk' || row.kind === 'overloaded') return 'other'
   switch (row.blocker.kind) {
     case 'question':
       return 'questions'

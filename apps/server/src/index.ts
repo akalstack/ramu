@@ -1359,6 +1359,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     running: () => roomInUse(roomCounts()),
     limit: agentLimit,
     loadPerCore: () => resources.busyLoadPerCore(),
+    makeRoom: () => void resources.makeRoom(),
   },
   () => send('workspace:changed', {}),
 )

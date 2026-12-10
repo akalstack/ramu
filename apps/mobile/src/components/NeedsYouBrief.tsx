@@ -2,13 +2,14 @@ import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pul
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Alert, ScrollView, View } from 'react-native'
 import {
   CircleAlert,
   GitMerge,
   GitPullRequest,
   KeyRound,
   HardDrive,
+  Cpu,
   MemoryStick,
   MessageCircleQuestion,
   ShieldCheck,
@@ -16,7 +17,7 @@ import {
 } from '../icons'
 import { briefRowHost, briefRowLook, isHostRow, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
-import { lowMemoryDetail } from '@ramu/shared/resources'
+import { lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
@@ -44,9 +45,18 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   goal: Target,
   memory: MemoryStick,
   disk: HardDrive,
+  processor: Cpu,
 }
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
+
+/** Stopping the thread that keeps the host busy may end a turn in progress, so it asks first. */
+function confirmStop(say: ReturnType<typeof useSay>, title: string, stop: () => void) {
+  Alert.alert(say('Stop everything {0} left running', { 0: title || say('A thread') }), undefined, [
+    { text: say('Cancel'), style: 'cancel' },
+    { text: say('Stop'), style: 'destructive', onPress: stop },
+  ])
+}
 
 /**
  * What a thread's Needs you row says and the steps it offers, for Needs you's rows and the sheet a row opens. `acted`
@@ -106,12 +116,18 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       ? row.chat.inputSummary?.requests[0]
       : undefined
   const off = busy || !online
+  const busyTitle =
+    row.kind === 'overloaded'
+      ? (store.chats.find((c) => c.computerId === hostId && c.taskId === row.busy.overload.taskId)?.title ?? '')
+      : ''
   const title =
     row.kind === 'low-memory'
       ? say('{0} is low on memory', { 0: shortHostName(computer?.name ?? '') })
       : row.kind === 'low-disk'
         ? say('{0} is almost out of disk space', { 0: shortHostName(computer?.name ?? '') })
-        : (chat?.title ?? '')
+        : row.kind === 'overloaded'
+          ? say('{0} is overloaded', { 0: shortHostName(computer?.name ?? '') })
+          : (chat?.title ?? '')
   const detail =
     row.kind === 'low-memory'
       ? lowMemoryDetail(row.memory.low)
@@ -121,12 +137,14 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
         ? lowDiskDetail(row.disk.low)
             .map((line) => say(line.text, line.values))
             .join(' · ')
-        : row.kind === 'failure'
-          ? say('Failed')
-          : row.kind === 'pull-request'
-            ? pullRequestRowDetail(row.chat.pullRequest!, say)
-            : (request?.title && say(request.title)) ||
-              needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
+        : row.kind === 'overloaded'
+          ? say('{0} is using the most CPU', { 0: busyTitle || say('A thread') })
+          : row.kind === 'failure'
+            ? say('Failed')
+            : row.kind === 'pull-request'
+              ? pullRequestRowDetail(row.chat.pullRequest!, say)
+              : (request?.title && say(request.title)) ||
+                needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   // What waits on the person is marked in the primary accent, as the desktop and the tab badge do.
@@ -185,6 +203,15 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     failureActions
   ) : goalKind === 'turn-limit' ? (
     turnLimitActions
+  ) : row.kind === 'overloaded' ? (
+    <Button
+      title={say('Stop')}
+      kind="secondary"
+      disabled={off}
+      onPress={() =>
+        confirmStop(say, busyTitle, () => run(() => stopThreadResources(invoke, hostId, row.busy.overload)))
+      }
+    />
   ) : row.kind === 'low-memory' ? (
     row.memory.low.idleThreads.length ? (
       <Button

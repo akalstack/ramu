@@ -9,6 +9,7 @@ import {
   automaticAgentLimit,
   cpuTimes,
   cpuUsedBetween,
+  heaviestThreads,
   idleAgents,
   isLowMemory,
   nextCpuLoad,
@@ -16,6 +17,7 @@ import {
   parseVmStat,
   parseProcessTable,
   type HostMemory,
+  type HostOverload,
   type HostPressure,
   type CpuLoadState,
   type CpuReading,
@@ -94,6 +96,12 @@ export const AUTO_STOP_IDLE_MS = 10 * 60_000
  */
 export const RECLAIM_IDLE_MS = 30 * 60_000
 const RECLAIM_CPU = 100
+/**
+ * A start waiting for memory takes it back from agents resting this long, at once rather than after two low readings:
+ * each starts again with its thread's next message.
+ */
+export const MAKE_ROOM_IDLE_MS = 3 * 60_000
+
 /** How long the Brief says what the host stopped on its own. */
 const STOPPED_SHOWN_MS = 60 * 60_000
 
@@ -109,6 +117,7 @@ export class ResourceService {
   private cpuTimer?: NodeJS.Timeout
   private latest: HostResources = { memory: null, low: null, platform: process.platform, arch: process.arch }
   private stopped: LowMemory['stopped']
+  private madeRoomAt = 0
   private timer?: NodeJS.Timeout
 
   constructor(
@@ -243,6 +252,12 @@ export class ResourceService {
     // Without two readings of the cores yet there is nothing to judge by; the state stays as it was.
     this.cpuReading = used === null ? null : { used, loadPerCore: perCore > 0 ? perCore : null }
     if (this.cpuReading) this.cpu = nextCpuLoad(this.cpu, this.cpuReading)
+    let overloaded: HostOverload | null = null
+    if (this.cpu.busy) {
+      const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
+      const [heaviest] = heaviestThreads(threads, 'cpu', 1)
+      if (heaviest) overloaded = { taskId: heaviest.taskId, cpu: Math.round(heaviest.cpu), items: heaviest.items }
+    }
     if (this.cpu.busy && this.sources.stopServers) {
       const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
       const idle = this.sources.idleThreads()
@@ -284,8 +299,26 @@ export class ResourceService {
         ...(stopped ? { stopped } : {}),
       }
     }
-    this.latest = { memory, low, platform: process.platform, arch: process.arch }
+    this.latest = { memory, low, platform: process.platform, arch: process.arch, ...(overloaded ? { overloaded } : {}) }
     this.checked()
+  }
+
+  /**
+   * A start is waiting for memory: agents resting a few minutes give theirs back now, so the person's work starts
+   * instead of waiting on agents nobody is using. At most once a minute.
+   */
+  async makeRoom(now = Date.now()): Promise<void> {
+    if (!this.sources.stopAgents || now - this.madeRoomAt < 60_000) return
+    this.madeRoomAt = now
+    const { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
+    const quiet = idleAgents(
+      threads.filter((thread) => (this.sources.idleFor?.(thread.taskId) ?? 0) >= MAKE_ROOM_IDLE_MS),
+    )
+    if (!quiet.taskIds.length) return
+    const stopped = await this.sources.stopAgents(quiet.taskIds).catch(() => [] as string[])
+    if (!stopped.length) return
+    this.stopped = { threads: stopped.length, bytes: quiet.bytes, at: now }
+    this.cached = null
   }
 
   private async read(): Promise<ResourceSnapshot> {

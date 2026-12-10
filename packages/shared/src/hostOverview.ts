@@ -115,6 +115,12 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
       const low = data?.resources?.lowDisk
       return low ? [{ computerId: id, low }] : []
     }),
+    overloaded: hosts.flatMap(({ id, data }) => {
+      const overload = data?.resources?.overloaded
+      if (!overload) return []
+      const title = data?.tasks.find((task) => task.id === overload.taskId)?.title ?? ''
+      return [{ computerId: id, overload, title }]
+    }),
   }
 }
 

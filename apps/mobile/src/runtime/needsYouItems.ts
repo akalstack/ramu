@@ -84,6 +84,11 @@ export function needsYouModel(input: {
       const low = input.work(c.id)?.resources?.lowDisk
       return low ? [{ computerId: c.id, low }] : []
     }),
+    overloaded: computers.flatMap((c) => {
+      const overload = input.work(c.id)?.resources?.overloaded
+      // The phone names the thread from its own list where it shows the row.
+      return overload ? [{ computerId: c.id, overload, title: '' }] : []
+    }),
     now: input.now,
     ...quietInput(quietHosts(computers, input.work), input.now),
   })

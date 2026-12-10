@@ -324,3 +324,21 @@ it('holds unattended starts while the disk is nearly full, but lets requested on
   queue.pump()
   expect(queue.queued()).toEqual([])
 })
+
+it('asks idle work to give memory back when a start has to wait for it, and not when it waits for anything else', () => {
+  const makeRoom = vi.fn()
+  const state = { pressure: low as HostPressure | null }
+  const queue = new AdmissionQueue({
+    pressure: () => state.pressure,
+    running: () => 4,
+    limit: () => 4,
+    makeRoom,
+  })
+  queues.push(queue)
+  expect(queue.enter('a', () => {}, undefined, 'requested')).toBe(false)
+  expect(makeRoom).toHaveBeenCalledOnce()
+  state.pressure = null
+  // Waiting for an agent slot frees nothing: those agents are working.
+  expect(queue.enter('b', () => {})).toBe(false)
+  expect(makeRoom).toHaveBeenCalledOnce()
+})

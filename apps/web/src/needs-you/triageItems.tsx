@@ -26,6 +26,7 @@ import {
   GitBranch,
   GitPullRequest,
   Mail,
+  Cpu,
   HardDrive,
   MemoryStick,
   MessageCircleQuestion,
@@ -119,6 +120,8 @@ export function useTriageItems() {
           <MemoryStick size={16} />
         ) : row.kind === 'low-disk' ? (
           <HardDrive size={16} />
+        ) : row.kind === 'overloaded' ? (
+          <Cpu size={16} />
         ) : row.kind === 'pull-request' ? (
           <GitPullRequest size={16} />
         ) : look.tone === 'bad' ? (
@@ -142,7 +145,7 @@ export function useTriageItems() {
       open: () =>
         row.kind === 'low-memory'
           ? undefined
-          : row.kind === 'low-disk'
+          : row.kind === 'low-disk' || row.kind === 'overloaded'
             ? openResources(host)
             : openThread(host, row.chat.taskId),
       detail: <BriefDetail rowKey={key} />,

@@ -5,6 +5,7 @@ import {
   GitPullRequest,
   KeyRound,
   HardDrive,
+  Cpu,
   MemoryStick,
   MessageCircleQuestion,
   ShieldCheck,
@@ -79,6 +80,7 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   goal: Target,
   memory: MemoryStick,
   disk: HardDrive,
+  processor: Cpu,
 }
 /** Brief tones as app tones: what waits on the person is marked in the primary accent, and its text stays muted. */
 const BRIEF_TONE: Record<BriefTone | 'ok', Tone> = { bad: 'bad', warn: 'accent', neutral: 'neutral', ok: 'ok' }

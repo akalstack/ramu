@@ -60,6 +60,7 @@ export const laterKey = {
   stranded: (hostId: string, taskId: string) => `stranded:${hostId}:${taskId}`,
   memory: () => 'memory',
   disk: () => 'disk',
+  processor: () => 'processor',
 }
 
 /** Whether an entry still holds its item away: its time has not come, or the item has not changed. */

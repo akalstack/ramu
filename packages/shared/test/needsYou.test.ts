@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import {
   blockerTally,
   blockerTallyLine,
+  briefRowHost,
+  briefRowLater,
   briefRowLook,
   briefRows,
   canPutAway,
@@ -545,4 +547,28 @@ it('offers Later for everything except what an agent is stopped on until the per
   expect(canPutAway(row('goal-blocked'))).toBe(true)
   expect(canPutAway(row('turn-limit'))).toBe(true)
   expect(canPutAway({ kind: 'failure', chat: chat('host') })).toBe(true)
+})
+
+it('says which thread keeps an overloaded host busy, and a Later holds only while that thread stays the busiest', () => {
+  const overload = {
+    taskId: 't9',
+    cpu: 640,
+    items: [{ kind: 'command' as const, id: 'c', name: 'vite', pid: 1, rssBytes: 1, cpu: 640 }],
+  }
+  const overloaded = [{ computerId: 'a', overload, title: 'Build the site' }]
+  const model = buildNeedsYou({ chats: [], overloaded, now: 0 })
+  expect(model.needsYou).toBe(1)
+  const [row] = briefRows(model)
+  expect(row).toMatchObject({ kind: 'overloaded', busy: { title: 'Build the site' } })
+  expect(isHostRow(row!)).toBe(true)
+  expect(briefRowLook(row!)).toEqual({ mark: 'processor', tone: 'warn' })
+  expect(briefRowHost(row!)).toBe('a')
+  expect(briefRowLater(row!)).toEqual({ key: 'processor', fingerprint: 't9' })
+  // Put away for this thread, it stays away; another thread slowing the host asks again.
+  const later = (_host: string, key: string, fingerprint: string) => key === 'processor' && fingerprint === 't9'
+  expect(buildNeedsYou({ chats: [], overloaded, later, now: 0 }).overloaded).toEqual([])
+  const other = [{ computerId: 'a', overload: { ...overload, taskId: 't2' }, title: '' }]
+  expect(buildNeedsYou({ chats: [], overloaded: other, later, now: 0 }).overloaded).toHaveLength(1)
+  // An unreachable host's reading is not current.
+  expect(buildNeedsYou({ chats: [], overloaded, online: () => false, now: 0 }).overloaded).toEqual([])
 })

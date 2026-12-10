@@ -11,7 +11,7 @@ import {
   type NeedsYouBlocker,
 } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
-import { lowMemoryDetail } from '@ramu/shared/resources'
+import { lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
@@ -90,6 +90,8 @@ function BriefRowView({
   const { select, activeHost } = useHostSelection()
   const ws = useWorkspace()
   const [busy, setBusy] = useState(false)
+  // Stopping the busiest thread may end a turn in progress, so it asks once more.
+  const [confirmStop, setConfirmStop] = useState(false)
   // In the detail pane a question's answer form is open from the start, and its header already says where it is.
   const detail = useContext(NeedsYouDetail)
   const [expanded, setExpanded] = useState(detail)
@@ -165,6 +167,26 @@ function BriefRowView({
       <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
         {t('Free up space')}
       </Button>
+    ) : row.kind === 'overloaded' ? (
+      <>
+        <Button
+          size="xs"
+          variant={confirmStop ? 'destructive' : 'default'}
+          disabled={disabled}
+          title={t('Stop everything {0} left running', { 0: content.title })}
+          onBlur={() => setConfirmStop(false)}
+          onClick={() =>
+            confirmStop
+              ? run(() => stopThreadResources(invokeOn as unknown as Invoke, hostId, row.busy.overload))
+              : setConfirmStop(true)
+          }
+        >
+          {confirmStop ? t('Stop?') : t('Stop')}
+        </Button>
+        <Button variant="ghost" size="xs" disabled={!online} onClick={() => openResources(hostId)}>
+          {t('Resources')}
+        </Button>
+      </>
     ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
       // Drafts are checked where they are, never sent from here unseen.
       <Button size="xs" disabled={!online} onClick={open}>
@@ -350,6 +372,14 @@ export function useBriefRows() {
         detail: lowDiskDetail(low)
           .map((line) => t(line.text, line.values))
           .join(' · '),
+      }
+    }
+    if (row.kind === 'overloaded') {
+      const { computerId, overload, title } = row.busy
+      return {
+        taskId: overload.taskId,
+        title: t('{0} is overloaded', { 0: pc(computerId)?.name ?? '' }),
+        detail: t('{0} is using the most CPU', { 0: title || t('A thread') }),
       }
     }
     const thread = task(row.chat.computerId, row.chat.taskId)

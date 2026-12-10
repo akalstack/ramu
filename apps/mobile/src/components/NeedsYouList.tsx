@@ -505,7 +505,11 @@ function itemTitle(item: TriageItem, store: ReturnType<typeof useStore>, say: Re
           ? say('{0} is almost out of disk space', {
               0: store.computers.find((pc) => pc.id === row.disk.computerId)?.name ?? '',
             })
-          : (store.chats.find((chat) => chat.id === row.chat.id)?.title ?? '')
+          : row.kind === 'overloaded'
+            ? say('{0} is overloaded', {
+                0: store.computers.find((pc) => pc.id === row.busy.computerId)?.name ?? '',
+              })
+            : (store.chats.find((chat) => chat.id === row.chat.id)?.title ?? '')
     }
     case 'held':
       return item.held.title

@@ -256,6 +256,16 @@ export interface HostResources {
   /** Set while the host's disk is low, for Needs you. */
   lowDisk?: import('./storage').LowDisk | null
   responsiveness?: ServiceResponsiveness
+  /** Set while the processor stays busy: the thread using the most of it, for saying what slows the host. */
+  overloaded?: HostOverload | null
+}
+
+/** A host whose processor stays busy, and the thread using the most of it (`cpu` in `ps` percent, 100 per core). */
+export interface HostOverload {
+  taskId: string
+  cpu: number
+  /** What it runs, so **Stop** ends each as the Resources page does. */
+  items: ThreadResources['items']
 }
 
 export interface ProcessRow {
