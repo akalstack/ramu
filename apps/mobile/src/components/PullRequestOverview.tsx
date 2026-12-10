@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from '../icons'
 import type { ForgeService, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
-import { pullRequestRef, pullRequestWaitingDetail, reviewedByYou } from '@ramu/shared/pullRequests'
+import { pullRequestRef, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import {
   READINESS_WAITING,
   readinessRows,
@@ -135,7 +135,7 @@ export function PullRequestHeadline({
       <View
         style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: space.xs }}
       >
-        <StageText stage={stage} reviewed={reviewedByYou(pr, stage)} />
+        <StageText stage={stage} pr={pr} />
         <ChecksLine checks={checks} />
         <DeliverFact computerId={computerId} taskId={threadTaskId} />
       </View>

@@ -18,7 +18,6 @@ import type {
   PullRequestHandoff,
   PullRequestInput,
   PullRequestSummary,
-  ReviewCommentDraft,
   ReviewVerdict,
   SendRepliesInput,
 } from '@ramu/shared/types'
@@ -855,8 +854,12 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, sendReviewInput]),
       run: (batchId: string, review: Parameters<PullRequestDrafts['sendReview']>[1]) => {
         const drafts = ctx.pullRequestDrafts
+        const batch = drafts?.list().find((entry) => entry.id === batchId)
         if (!drafts) throw new Error('Drafted reviews are unavailable on this host.')
-        return redacted(() => drafts.sendReview(batchId, review))
+        // Read again after posting, so the list says "You reviewed" instead of the request it just answered.
+        return redacted(() => drafts.sendReview(batchId, review)).finally(() => {
+          if (batch) ctx.pullRequestIndex?.invalidate(batch.repoId)
+        })
       },
     },
     'forge.editDrafts': {

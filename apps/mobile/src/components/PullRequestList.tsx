@@ -30,7 +30,6 @@ import {
   parsePullRequestListPrefs,
   pullRequestRef,
   pullRequestRepoKey,
-  reviewedByYou,
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestFilter,
@@ -695,7 +694,7 @@ function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostNa
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <StageText stage={row.stage} reviewed={reviewedByYou(pr, row.stage)} size={font.rowSecondary} />
+        <StageText stage={row.stage} pr={pr} size={font.rowSecondary} />
         {pr.checks ? (
           <View style={[fact, { borderRadius: radius.row, backgroundColor: c.hover }]}>
             <ChecksLine checks={pr.checks} />

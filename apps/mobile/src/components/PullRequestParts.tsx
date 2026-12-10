@@ -15,9 +15,10 @@ import {
 } from '../icons'
 import type { PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import {
-  PULL_REQUEST_STAGE_LABEL,
   PULL_REQUEST_STAGE_TONE,
   pullRequestGlyph,
+  pullRequestStageWord,
+  reviewedByYou,
   type PullRequestTone,
 } from '@ramu/shared/pullRequests'
 import { font, radius, useTheme } from '../theme'
@@ -99,20 +100,25 @@ const STAGE_ICON: Record<PullRequestStage, typeof CircleX> = {
   closed: GitPullRequestClosed,
 }
 
-/** The stage as a small tinted pill with its mark, for rows and headers, as the desktop draws it. */
+/**
+ * The stage as a small tinted pill with its mark, for rows and headers, as the desktop draws it. Given the pull request,
+ * it reads as the list row does: "Review requested" while the person's review is owed, "You reviewed" once given.
+ */
 export function StageText({
   stage,
-  reviewed = false,
+  pr,
   size = font.caption,
 }: {
   stage: PullRequestStage
-  /** The person has reviewed it as it stands (`reviewedByYou`). */
-  reviewed?: boolean
+  pr?: Pick<PullRequestSummary, 'group' | 'viewerReview'>
   size?: number
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const tone = PULL_REQUEST_STAGE_TONE[stage]
+  const reviewed = pr ? reviewedByYou(pr, stage) : false
+  const word = pullRequestStageWord(stage, { reviewed, asked: pr?.group === 'review' })
+  const requested = !reviewed && pr?.group === 'review' && stage === 'review-required'
+  const tone = requested ? 'warn' : PULL_REQUEST_STAGE_TONE[stage]
   const Icon = STAGE_ICON[stage]
   const color = c[paletteTone(tone)]
   const wash =
@@ -140,7 +146,7 @@ export function StageText({
     >
       <Icon size={size - 1} color={color} strokeWidth={2.2} />
       <T size={size - 1} weight="600" tone={paletteTone(tone)} numberOfLines={1}>
-        {say(reviewed ? 'You reviewed' : PULL_REQUEST_STAGE_LABEL[stage])}
+        {say(word.label)}
       </T>
     </View>
   )
