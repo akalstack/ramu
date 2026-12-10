@@ -2268,8 +2268,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waits for sub-agents and commands': 'Menunggu sub-agen dan perintah',
   'Change now and stop them': 'Ganti sekarang dan hentikan mereka',
   'Send after active tools finish': 'Kirim setelah alat aktif selesai',
-  'Send when the agent finishes its turn': 'Kirim setelah giliran agent selesai',
-  'Choose how to send this message': 'Pilih cara mengirim pesan ini',
   'Resume messages': 'Lanjutkan pesan',
   'Resume with a message': 'Lanjutkan dengan pesan',
   'Resume the thread to message this agent.': 'Lanjutkan thread untuk kirim pesan ke agent ini.',
@@ -11145,4 +11143,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.': 'Menangani langkah rutin sendiri jika provider bisa membedakannya. Bertanya sebelum hal lainnya.',
   'Edits and runs commands without stopping to ask.': 'Mengedit dan menjalankan perintah tanpa berhenti untuk bertanya.',
   'Running apps': 'Aplikasi yang berjalan',
+  'Reaches the agent once its turn ends': 'Sampai ke agen setelah gilirannya selesai',
+  'Reaches the agent as soon as its current step is done': 'Sampai ke agen begitu langkahnya saat ini selesai',
+  'The agent is working. When should this reach it?': 'Agen sedang bekerja. Kapan pesan ini sampai kepadanya?',
 }

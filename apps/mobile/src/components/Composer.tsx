@@ -1590,9 +1590,9 @@ export function Composer({
     {
       queue: t.queue,
       steer: t.steer,
-      queueHelp: say('Send when the agent finishes its turn'),
-      steerHelp: say('Send after active tools finish'),
-      menu: say('Choose how to send this message'),
+      queueHelp: say('Reaches the agent once its turn ends'),
+      steerHelp: say('Reaches the agent as soon as its current step is done'),
+      menu: say('The agent is working. When should this reach it?'),
       cancel: say('Cancel'),
     },
     (chosen) => {
@@ -2777,7 +2777,7 @@ function ChoiceBar({
 }
 
 /**
- * While the agent works, holding Send offers both ways to send in the system action sheet, as T3 Code does; a tap still
+ * While the agent works, holding Send offers both ways to send in the system action sheet; a tap still
  * sends the usual way. A menu view wrapped around the button swallowed taps on iOS, so the button itself takes the hold.
  */
 function sendChoice(
