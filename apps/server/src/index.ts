@@ -3742,7 +3742,7 @@ const mcpHttp = createServer(async (req, res) => {
     'agent_models',
     {
       description:
-        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first). query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
+        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first); subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
       inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
     async ({ query, host }, extra) => {

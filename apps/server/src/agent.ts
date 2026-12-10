@@ -19,6 +19,7 @@ import {
 } from '@ramu/shared/chat/inlineUi'
 import { claudeExecutable } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
+import { providerAdapter } from './providers/adapters'
 import type { AgentRunnerFactory, ProviderRunners } from './agent/agentRunner'
 import type { Db } from './db'
 import type {
@@ -1393,7 +1394,14 @@ export class AgentService {
 
   /** agent_models: the host's providers and their current models, so the agent stops guessing handles. */
   async agentModels(query?: string) {
-    return { providers: agentModelList(await this.catalog(), query) }
+    return {
+      providers: agentModelList(
+        await this.catalog(),
+        query,
+        8,
+        (provider, modelId) => providerAdapter(provider).native?.subagentModel?.(modelId) ?? null,
+      ),
+    }
   }
 
   task(...args: Parameters<SessionStore['task']>) {

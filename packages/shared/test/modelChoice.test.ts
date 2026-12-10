@@ -33,3 +33,11 @@ it('lists current models per provider with the default first, says which cannot 
   ])
   expect(agentModelList(catalogs, '', 1)[0]).toMatchObject({ more: 1 })
 })
+
+it('names what the provider’s own sub-agent tool takes for a model, only where it can run one', () => {
+  const family = (provider: string, id: string) =>
+    provider === 'claude-code' ? (/opus|sonnet/.exec(id)?.[0] ?? null) : null
+  const [claude, codex] = agentModelList(catalogs, '', 8, family)
+  expect(claude!.models.map((entry) => entry.subagent)).toEqual(['sonnet', 'opus'])
+  expect(codex!.models.every((entry) => entry.subagent === undefined)).toBe(true)
+})
