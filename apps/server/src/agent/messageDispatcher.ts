@@ -15,6 +15,12 @@ import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import { TurnEnded } from './agentRunner'
 
+/** How often feedback waiting for its branch checks whether the checkout is back on it. */
+const BRANCH_RECHECK_MS = 15_000
+
+/** Feedback for a branch the checkout is not on: it waits for that branch rather than failing. */
+class BranchWait extends Error {}
+
 /**
  * What became of a submitted message: it started a turn, went into the running turn, waits to go into it once the
  * current tool call ends (or starts the next turn if that one ends first), or waits in the queue behind it.
@@ -78,6 +84,9 @@ export class MessageDispatcher {
 
   /** A wake that arrived mid-pass; the pass already visited the sessions it could have helped, so it runs again. */
   private wakeAgain = false
+
+  /** Threads whose queue checks the branch again soon, since nothing reports a checkout switching branches. */
+  private readonly branchRechecks = new Map<string, ReturnType<typeof setTimeout>>()
 
   async withWorkspaceReservation<T>(covers: string[], action: () => Promise<T>): Promise<T> {
     if (covers.some((cwd) => this.workspaceReservations.has(cwd) || this.capturing.has(cwd)))
@@ -298,7 +307,19 @@ export class MessageDispatcher {
     // An update changes no files, so it is true on any branch.
     if (message.joins) return
     if (message.checkout && (await currentBranch(message.checkout.cwd)) !== message.checkout.branch)
-      throw new Error(`Pull request feedback is waiting for branch ${message.checkout.branch}. Switch back to send it.`)
+      throw new BranchWait(
+        `Pull request feedback is waiting for branch ${message.checkout.branch}. Switch back to send it.`,
+      )
+  }
+
+  private recheckBranch(id: string): void {
+    if (this.branchRechecks.has(id)) return
+    const timer = setTimeout(() => {
+      this.branchRechecks.delete(id)
+      void this.dispatchQueued(id)
+    }, BRANCH_RECHECK_MS)
+    timer.unref?.()
+    this.branchRechecks.set(id, timer)
   }
 
   /** Stop holds queued messages so they do not fire at a stopped chat. An empty queue has nothing to hold, and a hidden pause would block later resumes. */
@@ -514,6 +535,16 @@ export class MessageDispatcher {
       if (first.checkout) await this.validateCheckout(first)
       await this.sendQueued(id, first)
     } catch (error) {
+      if (error instanceof BranchWait) {
+        // Switching branches for a moment is ordinary work, not a failure: the feedback keeps its place behind messages
+        // that need no branch, the queue keeps going, and it goes out once the checkout is back on its branch.
+        const rest = this.host.queued(id)
+        const free = rest.filter((message) => !message.checkout)
+        this.updateQueue(id, [...free, first, ...rest.filter((message) => message.checkout)])
+        this.recheckBranch(id)
+        if (free.length) this.wokenWhileStarting.set(id, !!this.wokenWhileStarting.get(id))
+        return
+      }
       this.updateQueue(
         id,
         [first, ...this.host.queued(id)],

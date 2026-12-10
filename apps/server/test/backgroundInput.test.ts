@@ -61,15 +61,57 @@ it('wakes background input restored from disk without duplicating the message', 
   expect(messages).toEqual([])
 })
 
-it('holds and pauses feedback if the user switched branches before dispatch', async () => {
-  messages = [feedback]
-  vi.mocked(currentBranch).mockResolvedValue('other')
-  await dispatcher.dispatchQueued('session')
-  expect(send).not.toHaveBeenCalled()
-  expect(messages).toEqual([feedback])
-  expect(paused).toBe(true)
-  await expect(dispatcher.sendQueuedNow('session', feedback.id)).rejects.toThrow('waiting for branch fix')
-  expect(messages).toEqual([feedback])
+it('keeps feedback waiting without an error while the checkout is on another branch, and sends it once back', async () => {
+  vi.useFakeTimers()
+  try {
+    const recorded: AgentEvent[] = []
+    dispatcher = new MessageDispatcher({
+      shutdown: () => false,
+      get: () => ({ id: 'session', state: 'idle', covers: ['/repo'] }),
+      queued: () => messages,
+      queuePaused: () => paused,
+      threadDone: () => false,
+      providerWait: () => null,
+      transitioning: new Set(),
+      activeWriter: () => null,
+      activeTools: new Map(),
+      runners: new Map(),
+      record: (_id: string, event: AgentEvent) => {
+        if (event.kind === 'queue') {
+          messages = event.messages
+          paused = !!event.paused
+        } else recorded.push(event)
+      },
+      send,
+    } as unknown as MessageDispatcherHost)
+    messages = [feedback, { id: 'user', text: 'Question', mode: 'queue' }]
+    vi.mocked(currentBranch).mockResolvedValue('other')
+    await dispatcher.dispatchQueued('session')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(recorded.filter((event) => event.kind === 'error')).toEqual([])
+    expect(paused).toBe(false)
+    // The message that needs no branch goes ahead of the waiting feedback.
+    expect(send).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenLastCalledWith(
+      'session',
+      'Question',
+      [],
+      undefined,
+      true,
+      undefined,
+      false,
+      undefined,
+      false,
+    )
+    expect(messages).toEqual([feedback])
+    await expect(dispatcher.sendQueuedNow('session', feedback.id)).rejects.toThrow('waiting for branch fix')
+    vi.mocked(currentBranch).mockResolvedValue('fix')
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(send).toHaveBeenLastCalledWith('session', 'Fix PR', [], undefined, true, undefined, false, undefined, false)
+    expect(messages).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('keeps checkout-specific feedback separate from ordinary queued messages', async () => {
