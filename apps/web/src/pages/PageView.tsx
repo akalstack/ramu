@@ -23,6 +23,7 @@ import { EmojiPicker } from '@/components/emoji-picker'
 import { Input } from '../components/desktop-input'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
+import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
@@ -268,6 +269,25 @@ export function PageView({
           notifyError(message(e), page.title),
         ),
     },
+    // The phone's Pinned row shows pinned artifacts in this order.
+    ...(page.pinned
+      ? ([-1, 1] as const).map((by) => ({
+          key: by < 0 ? 'pin-earlier' : 'pin-later',
+          label: by < 0 ? t('Move earlier in Pinned') : t('Move later in Pinned'),
+          disabled: viewOnly,
+          onSelect: () =>
+            void invoke('artifacts.pinned')
+              .then((pinned) => {
+                const next = moveProject(
+                  pinned.map((entry) => entry.id),
+                  artifactId,
+                  by,
+                )
+                return next ? invoke('artifacts.reorderPinned', next) : null
+              })
+              .catch((e) => notifyError(message(e), page.title)),
+        }))
+      : []),
     { key: 'sep1', separator: true },
     ...(page.kind === 'page'
       ? [{ key: 'export', label: t('Export HTML'), disabled: !document, onSelect: exportHtml }]

@@ -3416,6 +3416,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show whitespace changes': 'Tampilkan perubahan spasi',
   'Collapse unchanged lines': 'Ciutkan baris yang tidak berubah',
   'Show unchanged lines': 'Tampilkan baris yang tidak berubah',
+  'Move earlier in Pinned': 'Pindahkan lebih awal di Disematkan',
+  'Move later in Pinned': 'Pindahkan lebih akhir di Disematkan',
   'Open thread {0}': 'Buka thread {0}',
   'Open {0}': 'Buka {0}',
   'Open {0} in editor': 'Buka {0} di editor',
