@@ -200,7 +200,7 @@ export const ToolGroup = memo(function ToolGroup({
       ? queuedHeadline(hold, primaryTool.toolUseId)
       : null
   const headline = thought
-    ? thoughtLine(thought.text, true) || translate('Thinking')
+    ? thoughtLine(thought.text, true) || translate('Working it out')
     : running || live
       ? // The call itself, as its row reads ("Running pnpm test"), never a count of one.
         (waitingHeadline ??

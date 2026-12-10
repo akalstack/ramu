@@ -2345,7 +2345,7 @@ function ToolGroup({
   const lastThought = live && !thought ? item.entries.findLast((entry) => entry.kind === 'thinking') : undefined
   const lastThoughtLine = lastThought ? thoughtEnding(lastThought.text) : ''
   const headline = thought
-    ? thoughtLine(thought.text, true) || say('Thinking')
+    ? thoughtLine(thought.text, true) || say('Working it out')
     : queued
       ? say(queued.full, queued.values)
       : live || running || failed
@@ -4400,11 +4400,6 @@ function InteractiveVersionRow({
 }
 
 /**
- * Reasoning the provider shared, as the desktop's ThinkingRow: led by the brain icon, which already says what the row
- * is, the thought on one line ending in an ellipsis (its newest paragraph, shimmering, while it streams), after
- * "Thought for 4s" once it took a while; a tap opens the whole thought as Markdown under a "Thinking" or "Thought" title.
- */
-/**
  * A message Ramu sent the thread by itself (a check failed, a review came, a site answers again), drawn as a thought
  * or tool is: what happened on one line, and opened, the message the agent read. As on the desktop.
  */
@@ -4537,10 +4532,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
   useEffect(() => setTiming((current) => tickThought(current, live, Date.now())), [live])
   const heading = thoughtTitle(live, timing.took)
   const title =
-    heading.label === 'Thought for {0}' ? say(heading.label, { 0: formatDuration(heading.took) }) : say(heading.label)
-  // Closed, the thought's own line says what it is; a long one also says how long it took, as on the desktop.
-  // A thought still on its first paragraph has no line of its own yet, so the row says "Thinking".
-  const titled = open || heading.label === 'Thought for {0}' || !line
+    heading.label === 'Reasoned for {0}' ? say(heading.label, { 0: formatDuration(heading.took) }) : say(heading.label)
   return (
     <View>
       <Pressable
@@ -4552,29 +4544,36 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
           setOpen((value) => !value)
         }}
         hitSlop={{ top: 4, bottom: 4 }}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
-        }}
+        style={alone ? { minHeight: WORK_ROW, justifyContent: 'center' } : { paddingVertical: 4 }}
       >
-        <Lightbulb size={14} color={c.text2} />
-        {titled ? (
-          <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <Lightbulb size={14} color={c.text2} />
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
             {title}
           </T>
-        ) : null}
-        <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-          {open || !line ? null : live ? (
-            <Shimmer size={font.control}>{line.slice(0, 180)}</Shimmer>
-          ) : (
-            <T size={font.control} tone="text2" numberOfLines={1}>
-              {line}
-            </T>
-          )}
+          <Disclosure open={open} color={c.text2} flip />
         </View>
-        <Disclosure open={open} color={c.text2} flip />
+        {/* Quoted under the title, as on the desktop: the newest finished paragraph while it streams, then its opening
+            in two lines at most. A thought still on its first paragraph has no line yet, so only the title shows. */}
+        {open || !line ? null : (
+          <View
+            style={{
+              marginTop: space.xs,
+              marginLeft: 6,
+              paddingLeft: space.m,
+              borderLeftWidth: 2,
+              borderLeftColor: c.line,
+            }}
+          >
+            {live ? (
+              <Shimmer size={font.control}>{line.slice(0, 180)}</Shimmer>
+            ) : (
+              <T size={font.control} tone="text2" numberOfLines={2}>
+                {line}
+              </T>
+            )}
+          </View>
+        )}
       </Pressable>
       {alone && live && !open ? (
         <View style={{ marginTop: space.xs }}>

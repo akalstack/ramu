@@ -2001,7 +2001,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Working: 'Lagi bekerja',
   Thinking: 'Lagi mikir',
   Thought: 'Pemikiran',
-  'Thought for {0}': 'Berpikir selama {0}',
   Worked: 'Dikerjakan',
   Active: 'Aktif',
   Paused: 'Dijeda',
@@ -11148,4 +11147,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} · 1 line': '{0} · 1 baris',
   '{0} · {1} lines': '{0} · {1} baris',
   'What the agent reads': 'Yang dibaca agen',
+  'Working it out': 'Lagi menimbang',
+  'Reasoned for {0}': 'Menimbang selama {0}',
 }

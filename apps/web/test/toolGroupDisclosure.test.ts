@@ -116,7 +116,7 @@ it('headlines a live group with its newest thought when the agent is thinking af
   // The paragraph still being written waits; the one before it is the newest finished thought.
   expect(html).toContain('First idea')
   expect(html).not.toContain('Check the config next')
-  expect(html).not.toContain('Thinking')
+  expect(html).not.toContain('Working it out')
   expect(html).toContain('lucide-lightbulb')
 })
 
