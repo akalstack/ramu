@@ -209,6 +209,17 @@ describe('Jira', () => {
     )
   })
 
+  it('asks whose token it is once, not on every list read', async () => {
+    const key = { ...JIRA_KEY, token: 'another-secret' }
+    const { fetcher, calls } = fake((url) =>
+      url.pathname.endsWith('/myself') ? json({ accountId: 'acc-2' }) : json({ issues: [], isLast: true }),
+    )
+    await TRACKERS.jira.issues(key, fetcher, { closed: true, limit: 10 })
+    await TRACKERS.jira.issues(key, fetcher, { closed: true, limit: 10 })
+    expect(calls.filter((call) => call.url.pathname.endsWith('/myself'))).toHaveLength(1)
+    expect(calls.filter((call) => call.url.pathname === '/rest/api/3/search/jql')).toHaveLength(4)
+  })
+
   it('reads a second page and no more', async () => {
     const { fetcher, calls } = fake((url) =>
       url.pathname.endsWith('/myself')

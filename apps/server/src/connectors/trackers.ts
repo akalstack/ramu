@@ -1,6 +1,7 @@
 // Ramu's built-in Jira and Linear connectors: their key and MCP server, checking the key, reading the person's issues
 // for Work → Issues and linking a pull request on an issue, through the service's own API with the saved key and no
 // model.
+import { createHash } from 'node:crypto'
 import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
 import type { IssueState } from '@ramu/shared/issues'
 import { readBounded } from './bounded'
@@ -213,20 +214,20 @@ const linear: Tracker = {
     return string(viewer.email) || string(viewer.name) || 'Linear'
   },
   async issues(key, fetcher, read) {
-    const open = parseLinearIssues(
-      await linearQuery(key, fetcher, LINEAR_ISSUES, {
+    // Open and recently closed issues are separate searches; asked together, the list waits on one round trip.
+    const [open, closed] = await Promise.all([
+      linearQuery(key, fetcher, LINEAR_ISSUES, {
         first: Math.min(250, Math.max(1, read.limit)),
         filter: { and: [linearMine, { state: { type: { nin: LINEAR_DONE } } }] },
       }),
-    )
-    if (!read.closed) return open
-    const closed = parseLinearIssues(
-      await linearQuery(key, fetcher, LINEAR_ISSUES, {
-        first: CLOSED_LIMIT,
-        filter: { and: [linearMine, { state: { type: { in: LINEAR_DONE } } }, { updatedAt: { gte: '-P30D' } }] },
-      }),
-    )
-    return [...open, ...closed]
+      read.closed
+        ? linearQuery(key, fetcher, LINEAR_ISSUES, {
+            first: CLOSED_LIMIT,
+            filter: { and: [linearMine, { state: { type: { in: LINEAR_DONE } } }, { updatedAt: { gte: '-P30D' } }] },
+          })
+        : null,
+    ])
+    return [...parseLinearIssues(open), ...(closed ? parseLinearIssues(closed) : [])]
   },
   async linkPullRequest(key, fetcher, issueKey, pr) {
     const data = await linearQuery(key, fetcher, LINEAR_LINK, {
@@ -312,6 +313,25 @@ export function parseJiraIssues(answer: unknown, site: string, me: string): Trac
   })
 }
 
+/** Whose each Jira token is, kept for an hour: it changes only with the token, and every list read needs it. */
+const jiraAccounts = new Map<string, { at: number; id: Promise<string> }>()
+const JIRA_ACCOUNT_TTL = 60 * 60_000
+
+function jiraAccountId(key: TrackerKey, fetcher: typeof fetch): Promise<string> {
+  const id = createHash('sha256')
+    .update(JSON.stringify([key.token, key.fields]))
+    .digest('hex')
+  const kept = jiraAccounts.get(id)
+  if (kept && Date.now() - kept.at < JIRA_ACCOUNT_TTL) return kept.id
+  const read = jiraCall(key, fetcher, '/rest/api/3/myself').then((me) => string(record(me).accountId))
+  jiraAccounts.set(id, { at: Date.now(), id: read })
+  // A failed read is asked again next time.
+  read.catch(() => {
+    if (jiraAccounts.get(id)?.id === read) jiraAccounts.delete(id)
+  })
+  return read
+}
+
 async function jiraSearch(key: TrackerKey, fetcher: typeof fetch, jql: string, limit: number, me: string) {
   const site = jiraSite(key).origin
   const found: TrackerIssue[] = []
@@ -359,22 +379,19 @@ const jira: Tracker = {
     return string(me.emailAddress) || string(me.displayName) || key.fields.email || 'Jira'
   },
   async issues(key, fetcher, read) {
-    const me = string(record(await jiraCall(key, fetcher, '/rest/api/3/myself')).accountId)
-    const open = await jiraSearch(
-      key,
-      fetcher,
-      `${JIRA_MINE} AND statusCategory != Done ORDER BY updated DESC`,
-      read.limit,
-      me,
-    )
-    if (!read.closed) return open
-    const closed = await jiraSearch(
-      key,
-      fetcher,
-      `${JIRA_MINE} AND statusCategory = Done AND updated >= -30d ORDER BY updated DESC`,
-      CLOSED_LIMIT,
-      me,
-    )
+    const me = await jiraAccountId(key, fetcher)
+    const [open, closed] = await Promise.all([
+      jiraSearch(key, fetcher, `${JIRA_MINE} AND statusCategory != Done ORDER BY updated DESC`, read.limit, me),
+      read.closed
+        ? jiraSearch(
+            key,
+            fetcher,
+            `${JIRA_MINE} AND statusCategory = Done AND updated >= -30d ORDER BY updated DESC`,
+            CLOSED_LIMIT,
+            me,
+          )
+        : [],
+    ])
     return [...open, ...closed]
   },
   async linkPullRequest(key, fetcher, issueKey, pr) {
