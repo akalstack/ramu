@@ -1429,6 +1429,7 @@ export const AgentView = memo(function AgentView({
                               scrollToEnd={scrollToEnd}
                               onViewport={attach}
                               conversation={chatKey}
+                              onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
                             />
                           </EventSequences.Provider>
                         </FindingText.Provider>

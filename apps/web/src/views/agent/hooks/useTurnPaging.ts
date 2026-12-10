@@ -12,8 +12,9 @@ import type { TranscriptReach } from './useTranscriptReach'
 import type { AgentViewDesc, Turn } from '../types'
 
 /**
- * A long chat draws its latest turns first; "Earlier turns" brings back the previous page (the transcript keeps the
- * reader where they were). A request to open a message from elsewhere (view.sourceSeq) scrolls to it, drawing every turn if needed.
+ * A long chat draws its latest turns first; scrolling up toward its first turn, or "Show earlier turns" for the keyboard,
+ * brings back the previous page (the transcript keeps the reader where they were). A request to open a message from
+ * elsewhere (view.sourceSeq) scrolls to it, drawing every turn if needed.
  */
 export function useTurnPaging({
   view,
