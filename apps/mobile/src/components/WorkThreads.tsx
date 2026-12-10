@@ -7,6 +7,7 @@ import { identityChoices, identityOfProject, splitDone } from '../runtime/thread
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { groupByWork, workGroup } from '@ramu/shared/workGroups'
+import { nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
   BackHandler,
@@ -62,13 +63,20 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number }
+    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; depth?: number }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one section (or fewer again); unset: more of the flat filtered list.
     | { kind: 'more'; group?: string; hidden?: number }
     // Finished threads the hosts hold back, read a page at a time.
     | { kind: 'older'; count: number }
   )
+
+/** A thread's place among one host's threads; a thread only nests under one on its own host. */
+const threadKey = (chat: Chat) => `${chat.computerId}\u0000${chat.taskId}`
+const parentKey = (chat: Chat) => {
+  const parent = parentThreadId(chat)
+  return parent ? `${chat.computerId}\u0000${parent}` : undefined
+}
 
 /** Threads Ready to land and Idle show before "Show more"; ones that need you, run or wait for room always show. */
 const PER_SECTION = 5
@@ -345,12 +353,14 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
       // A heading names its section; the rows under it are the count.
       out.push({ key: `label:${section.key}`, kind: 'label', text: section.label })
       group(`state:${section.key}`, [
-        ...section.threads.map(
-          (chat, i) =>
+        // A thread sits under the thread that started it when both are in this section, as on the desktop.
+        ...nestUnderParents(section.threads, threadKey, parentKey).map(
+          ({ thread: chat, depth }, i) =>
             ({
               key: chat.id,
               kind: 'chat',
               chat,
+              depth,
               divider: i > 0,
               earlierRuns: expanded.has(section.key) ? undefined : runs.earlierRuns[chat.id],
             }) as HomeRow,
@@ -427,6 +437,7 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
           chat={row.chat}
           divider={row.divider}
           earlierRuns={row.earlierRuns}
+          depth={row.depth}
           queued={queued.get(row.chat.id)}
           selectable
         />

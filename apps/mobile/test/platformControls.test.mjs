@@ -6924,6 +6924,12 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
     tree = ChatRow({ chat: placed })
     assert.equal(inset(), undefined)
+    // A thread another one started sits further in, as on the desktop, up to three levels.
+    tree = ChatRow({ chat: placed, depth: 1 })
+    assert.equal(inset(), 16 + 16)
+    tree = ChatRow({ chat: placed, depth: 5 })
+    assert.equal(inset(), 16 + 48)
+    tree = ChatRow({ chat: placed })
     // A goal at work has the same running dot as any other work: one status language.
     const marked = (extra) => {
       tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })
