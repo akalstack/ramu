@@ -14,13 +14,13 @@ let running = 0
  * A screenshot waits for the page to paint, which on a busy host (a build, a test run, several previews) takes well over
  * the few seconds an idle one needs; too short a limit failed a working page's preview.
  */
-const SCREENSHOT_TIMEOUT_MS = 10_000
+const SCREENSHOT_TIMEOUT_MS = 20_000
 
 /**
  * Each check's step (find the control, act on it, see the expected text) gets this long. Like a screenshot it runs
- * slower on a busy host, where 2s failed a working control; a broken one still fails well inside the preview's 45s.
+ * slower on a busy host, where 5s–10s still failed a working control under parallel tests.
  */
-const ACTION_TIMEOUT_MS = 5_000
+const ACTION_TIMEOUT_MS = 15_000
 
 /**
  * Runs before the page: a WebGL canvas keeps its last frame so it can be read back, and the page notes each canvas
@@ -65,7 +65,7 @@ export async function previewInteractive(
     })
     signal?.addEventListener('abort', close, { once: true })
     if (signal?.aborted) throw new Error('Preview cancelled')
-    timer = setTimeout(close, 45_000)
+    timer = setTimeout(close, 90_000)
     const context = await browser.newContext({
       viewport: { width: 390, height: 740 },
       serviceWorkers: 'block',
@@ -200,11 +200,12 @@ export async function previewInteractive(
         } else await target.fill(check.value ?? '')
         await page.getByText(check.expect, { exact: false }).first().waitFor({ state: 'visible' })
         results.push({ label: check.label, passed: true, detail: `Observed: ${check.expect}` })
-      } catch {
+      } catch (error) {
+        const cause = error instanceof Error ? error.message.split('\n')[0] : String(error)
         results.push({
           label: check.label,
           passed: false,
-          detail: `Could not perform ${check.action} or observe ${JSON.stringify(check.expect)}`,
+          detail: `Could not perform ${check.action} or observe ${JSON.stringify(check.expect)} (${cause})`,
         })
       }
     }
