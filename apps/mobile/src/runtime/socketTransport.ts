@@ -49,7 +49,7 @@ const hosts = new Map<string, Entry>()
 const keyOf = (address: string, token: string) => `${address}#${token.length}:${token.slice(-8)}`
 
 /**
- * The phone talks to a host over one WebSocket, as T3 Code's clients do: every call and every event, with no HTTP
+ * The phone talks to a host over one WebSocket: every call and every event, with no HTTP
  * fallback. HTTP remains for pairing and token renewal, which happen before a socket can be authenticated. The socket
  * keeps itself connected with bounded, jittered retries; the store hydrates again whenever a stream ends.
  */

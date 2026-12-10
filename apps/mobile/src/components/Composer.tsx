@@ -1523,7 +1523,7 @@ export function Composer({
         if (origin.current !== submittedOwner) return
       }
       if (origin.current !== submittedOwner) return
-      // As T3 Code does, the box empties the moment the message goes, and the words and files come back only if the send
+      // The box empties the moment the message goes, and the words and files come back only if the send
       // fails or is held back (a destination still being chosen). Clearing after the send left the sent text in the box
       // whenever anything about the saved draft had shifted meanwhile.
       const sentState = { text, attachments, context, mentions }

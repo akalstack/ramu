@@ -46,7 +46,7 @@ export function foldAll(memory: OpenMemory, keys: Iterable<string>) {
 export type TurnMark = { key: string; state: 'running' | 'stopped' | 'done' }
 
 /**
- * What the thread does to its turns' folds as its newest turn moves on, as T3 Code does: a new turn starting folds the
+ * What the thread does to its turns' folds as its newest turn moves on: a new turn starting folds the
  * one before it again, with whatever the person opened inside it; a running turn that is stopped or interrupted opens,
  * so the person sees where it stopped. A turn that finishes keeps what the person opened (`keepsOpen`), and folds Ramu
  * opened by itself close on their own.

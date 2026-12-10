@@ -2004,7 +2004,7 @@ export function UserBubble({
   waiting?: boolean
 }) {
   const { c, textSize } = useTheme()
-  // The same line height as a reply and as T3 Code's messages, when the message is drawn as plain text.
+  // The same line height as a reply, when the message is drawn as plain text.
   const prose = phoneProse('reply', TEXT_SCALE[textSize], font)
   const say = useSay()
   const [expanded, setExpanded] = useState(false)

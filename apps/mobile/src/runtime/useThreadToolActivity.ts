@@ -72,7 +72,7 @@ export function useThreadToolActivity(chat: Chat | undefined, visible: boolean) 
       )
         void load()
     })
-    // No poll, as in T3 Code: the host pushes every change, and a reconnect re-runs this effect (it depends on online).
+    // No poll: the host pushes every change, and a reconnect re-runs this effect (it depends on online).
     return () => {
       active = false
       off()

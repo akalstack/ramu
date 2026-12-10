@@ -106,8 +106,8 @@ export function PermissionRequests({ status, invoke }: { status: NetworkStatus; 
 }
 
 /**
- * What a full-access device may use when it pairs, chosen where the code is shown, as T3 Code limits a client when it
- * makes the pairing link. The choice is this host's own, so the next device starts from it too. Agents is not offered:
+ * What a full-access device may use when it pairs, chosen where the code is shown, so a client is limited from the moment
+ * the pairing link is made. The choice is this host's own, so the next device starts from it too. Agents is not offered:
  * it lets another computer's agents cause work here, so it is given to one computer under Linked hosts.
  */
 export function NewDevicePermissions({

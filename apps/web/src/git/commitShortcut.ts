@@ -49,7 +49,7 @@ export function registerCommitTarget(target: CommitTarget) {
 
 /**
  * The Commit & Push shortcut, with VS Code's smart-commit rule: what is staged gets committed; with nothing staged,
- * every change is staged first (as T3 Code's Commit & push does). It runs through the open Source Control panel when
+ * every change is staged first. It runs through the open Source Control panel when
  * there is one (using any message typed there), otherwise directly with an AI-drafted message.
  * When several repositories qualify and none is focused, it opens Source Control instead of guessing.
  */

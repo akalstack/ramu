@@ -41,7 +41,7 @@ export const AssistantText = memo(function AssistantText({
   forkSeq?: number
 }) {
   useLanguage()
-  // Shown as it arrives, a top-level block at a time, each new block fading in once, as T3 Code does. A reply that came
+  // Shown as it arrives, a top-level block at a time, each new block fading in once. A reply that came
   // in one piece just as the turn ended fades in too, but only while it is new: a row shown again later (a folded turn
   // opened) appears settled.
   const [justArrived] = useState(() => fresh && e.at !== undefined && Date.now() - e.at < JUST_ARRIVED_MS)

@@ -55,7 +55,7 @@ export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-for
 
 /**
  * The user's bubble (a shadcn Bubble `secondary` supplies the fill); `msg user` keeps selection and quoting working. Its
- * line height is a reply's, as T3 Code sets both.
+ * line height is a reply's, so a message and its answer read at one rhythm.
  */
 export const USER_BUBBLE_CLASS =
   'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3 py-2 text-chat leading-[1.62] tracking-[-0.006em] text-(--text)!'

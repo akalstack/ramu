@@ -116,7 +116,7 @@ export interface GitStash {
 }
 
 /** Branch choice captured before a commit, checked again under the repository lock. */
-/** `autoBranch` names the new branch on the server, like T3 Code: from `newBranch` when given (an AI suggestion), else the commit subject. */
+/** `autoBranch` names the new branch on the server: from `newBranch` when given (an AI suggestion), else the commit subject. */
 export interface CommitBranchOptions {
   expectedBranch: string | null
   newBranch?: string

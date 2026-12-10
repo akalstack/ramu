@@ -271,7 +271,7 @@ export function PageLegendList<T>({
 /**
  * A thread's transcript on LegendList's keyboard-aware list, in the page's reading column: only the rows near the screen
  * are mounted, it opens at its end without laying out everything above it, and it keeps the end above the message box
- * and the keyboard by itself, as T3 Code's feed does. Rows keep their own state (an open tool call, words still fading
+ * and the keyboard by itself. Rows keep their own state (an open tool call, words still fading
  * in), so a row is remounted rather than reused for another item unless a list opts in.
  */
 export function PageKeyboardLegendList<T>({

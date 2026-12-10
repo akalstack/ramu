@@ -60,7 +60,7 @@ export type PermissionDuration = (typeof PERMISSION_DURATIONS)[number]
 export const PERMISSION_ANSWERS = [...PERMISSION_DURATIONS, 'deny', 'never'] as const
 export type PermissionAnswer = (typeof PERMISSION_ANSWERS)[number]
 /**
- * The answers a request offers, as T3 Code's approvals do: Allow keeps it on until turned off, Allow once ends it when
+ * The answers a request offers: Allow keeps it on until turned off, Allow once ends it when
  * the device's last connection closes, and Deny keeps the device from asking for it again for a while.
  */
 export const REQUEST_ANSWERS = ['always', 'once', 'deny'] as const satisfies readonly PermissionAnswer[]

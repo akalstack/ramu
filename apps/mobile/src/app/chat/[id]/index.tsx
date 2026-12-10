@@ -150,7 +150,7 @@ import { replyFooters } from '../../../runtime/replyFooters'
 
 /** Turns drawn at a time; a chat can have hundreds. */
 const TURN_PAGE = 15
-/** The gap kept between the thread's last row and the message box, as T3 Code's feed keeps above its composer. */
+/** The gap kept between the thread's last row and the message box, so the last row never touches the box. */
 const FEED_END_GAP = space.s
 /** How far above the end the reader has to be before Scroll to latest shows. */
 const AWAY_GAP = 80
@@ -331,11 +331,11 @@ function ChatView({
   const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const revealCap = useRef<ReturnType<typeof setTimeout> | null>(null)
   /**
-   * Shown once the list sits on its end, as T3 Code reveals its thread: rows measured during the first scroll can leave
+   * Shown once the list sits on its end: rows measured during the first scroll can leave
    * the list short of the end after it first draws, so a timer alone showed the chat still moving down. The check
    * waits a frame for the scroll that the last growth caused, and a cap never leaves the chat covered.
    */
-  // Whether the list has laid out its first rows at its end (its onReady), as T3 Code waits for before showing the feed.
+  // Whether the list has laid out its first rows at its end (its onReady), so the chat is never shown mid-scroll.
   const [listReady, setListReady] = useState(false)
   const settleReveal = () => {
     if (revealed) return
@@ -373,7 +373,7 @@ function ChatView({
       .finally(() => setPulling(false))
   }
   /**
-   * The list's end, as T3 Code gives its feed the composer's measured height: the message box and a gap above it. The
+   * The list's end, from the composer's measured height: the message box and a gap above it. The
    * list adds the keyboard itself and keeps its end in view through every change (rows, sizes, the keyboard), so this
    * screen works out no offsets of its own.
    */
@@ -406,7 +406,7 @@ function ChatView({
   }
   const sendScroll = useSendScroll(scroll, keyboard.height > 0)
   /**
-   * Sending closes the keyboard and brings the end into view, as T3 Code does, so the message just sent (a steer
+   * Sending closes the keyboard and brings the end into view, so the message just sent (a steer
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
    */
   const followSend = () => {
@@ -1102,7 +1102,7 @@ function ChatView({
         : newest?.kind === 'user' && (running || turnStarting)
           ? { since: newest.at }
           : undefined
-  // A message on its way is a row of the list, as T3 Code does it, not a footer: the list follows it in like any row,
+  // A message on its way is a row of the list, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
   const steering = (chat.queue ?? []).filter((message) => message.mode === 'steer')
@@ -1956,7 +1956,7 @@ function ChatView({
                     // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
                     initialScrollAtEnd
                     alignItemsAtEnd
-                    // Stuck to the end without motion while the reader is there, as T3 Code keeps its feed: a new row, a row
+                    // Stuck to the end without motion while the reader is there: a new row, a row
                     // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
                     // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
                     // only at the very end.

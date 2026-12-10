@@ -29,7 +29,7 @@ export async function chooseCommitBranch(
 ): Promise<CommitBranchOptions | null> {
   const { branch, defaultBranch } = await hostInvoke('git.commitBranchInfo', taskId, repoId)
   if (!forceNew && (!branch || branch !== defaultBranch)) return { expectedBranch: branch }
-  // Like T3 Code, the new branch is named from the commit (an AI suggestion or its subject), so there is nothing to ask.
+  // The new branch is named from the commit (an AI suggestion or its subject), so there is nothing to ask.
   if (forceNew) return { expectedBranch: branch, autoBranch: true }
   // A repeated shortcut must not replace a pending choice or start another commit.
   if (active) return null

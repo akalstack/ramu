@@ -102,7 +102,7 @@ export const MessageSelectionMenuContext = createContext<MessageSelectionMenu | 
 export const TextMarkContext = createContext<readonly string[] | null>(null)
 
 /**
- * A whole message as one native text view, as T3 Code draws it: selection runs across paragraphs, lists, tables and code
+ * A whole message as one native text view: selection runs across paragraphs, lists, tables and code
  * with the system's handles and loupe, and the text keeps its formatting while selected.
  */
 export function NativeMarkdown({
