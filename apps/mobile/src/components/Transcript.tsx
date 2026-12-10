@@ -487,7 +487,7 @@ export function MessageActions({
             ...(!menu.readOnly && from === 'user' && seq !== undefined
               ? ([
                   [
-                    say('Edit from here'),
+                    say('Change message'),
                     () => !latestMenu.current?.readOnly && latestMenu.current?.edit(seq, text, files ?? []),
                   ],
                   [
@@ -843,7 +843,7 @@ export const MessageFooter = memo(function MessageFooter({
           {onEdit ? (
             <IconButton
               icon={Pencil}
-              label={say('Edit from here')}
+              label={say('Change message')}
               size={28}
               onPress={() => {
                 onEdit()
@@ -862,7 +862,7 @@ function ReplyFooter({ at, text }: { at?: number; text: string }) {
   return <MessageFooter at={at} text={text} copyLabel={say('Copy reply')} />
 }
 
-/** The person's own message: its time, Copy and, where the thread can be changed, Edit from here, as on the desktop. */
+/** The person's own message: its time, Copy and, where the thread can be changed, Change message, as on the desktop. */
 function UserFooter({ at, text, seq, files }: { at?: number; text: string; seq?: number; files?: Attachment[] }) {
   const say = useSay()
   const menu = useContext(MessageMenu)

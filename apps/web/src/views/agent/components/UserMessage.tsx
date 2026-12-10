@@ -8,7 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   MousePointerClick,
-  Pencil,
+  PenLine,
   ShieldQuestion,
   Square,
 } from '@/icons'
@@ -89,11 +89,11 @@ function UserMessageActions({
           variant="ghost"
           size="icon-xs"
           className={`${ICON_BUTTON_CLASS} copy-btn`}
-          aria-label={translate('Edit message')}
-          title={translate('Edit and send again')}
+          aria-label={translate('Change message')}
+          title={translate('Change this message and send it again')}
           onClick={() => onEdit(text, e.attachments ?? [])}
         >
-          <Pencil size={14} />
+          <PenLine size={14} />
         </Button>
       )}
     </MessageActions>

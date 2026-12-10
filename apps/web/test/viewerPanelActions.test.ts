@@ -251,11 +251,49 @@ it('does not fetch a revert plan or rewind when a viewer reaches an already-open
     readOnly: true,
   })
   state.effects.splice(0).forEach((effect) => effect())
-  const rewind = nodes(tree).find((props) => props.title === 'Files stay as they are')!
+  const rewind = nodes(tree).find((props) => props.autoFocus === true)!
   expect(rewind.disabled).toBe(true)
   ;(rewind.onClick as () => void)()
   await Promise.resolve()
   expect(state.invoke).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['keeps files unless the box is ticked', false],
+  ['undoes the agent’s file changes when the box is ticked', true],
+])('changing a message %s', async (_name, tick) => {
+  state.runEffects = true
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() })
+  const preview = { token: 'tok', files: [{ fileId: 'f1', status: 'ready' }] }
+  state.invoke.mockImplementation(async (method: string) =>
+    method === 'reviews.chatUndoPreview' ? preview : undefined,
+  )
+  const onRewound = vi.fn()
+  const draw = () => {
+    state.index = 0
+    return EditFromHereDialog({
+      edit: { seq: 3, text: 'Original message', files: [] },
+      sessionId: 's',
+      live: false,
+      offlineHost: undefined,
+      onCancel: vi.fn(),
+      onRewound,
+    })
+  }
+  draw()
+  for (const effect of state.effects.splice(0)) effect()
+  await Promise.resolve()
+  await Promise.resolve()
+  if (tick) {
+    const box = nodes(draw()).find((props) => typeof props.onCheckedChange === 'function')!
+    ;(box.onCheckedChange as (checked: boolean) => void)(true)
+  }
+  const change = nodes(draw()).find((props) => props.autoFocus === true)!
+  ;(change.onClick as () => void)()
+  await vi.waitFor(() => expect(onRewound).toHaveBeenCalledWith('Original message', []))
+  const methods = state.invoke.mock.calls.map(([method]) => method)
+  expect(methods.includes('reviews.chatUndoApply')).toBe(tick)
+  expect(methods).toContain('agent.rewind')
 })
 
 it('draws a sub-agent as one of the thread’s turns: its brief as the message, its report as the answer', () => {

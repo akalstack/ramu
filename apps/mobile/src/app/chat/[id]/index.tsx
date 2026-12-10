@@ -1048,7 +1048,7 @@ function ChatView({
       void store.setModel(chat.id, m.provider, m.model, m.effort, m.settings)
     } else setStaged(keepsSettings(chat, m) ? null : { chatId: chat.id, model: m })
   }
-  /** After Edit from here rewound the thread, the changed message goes out as an ordinary one, with the attachments it kept. */
+  /** After changing a message took the thread back, the changed message goes out as an ordinary one, with the attachments it kept. */
   const submitEdit = async (
     text: string,
     mode: 'send' | 'queue' | 'steer',
@@ -1800,14 +1800,14 @@ function ChatView({
                   Alert.alert(tr('Could not undo'), error instanceof Error ? error.message : String(error))
                 }
               },
-              // Edit from here, as on the desktop: the thread rewinds to before this message (stopping the agent first),
+              // Change a message, as on the desktop: the thread rewinds to before this message (stopping the agent first),
               // the agent's file changes since can be put back, and the message returns to the box to change and send.
               edit: async (seq, text, files) => {
                 if (viewerNow() || !chat.sessionId) return
                 if (!store.isOnline(chat.computerId)) {
                   Alert.alert(
-                    tr('Edit from here?'),
-                    tr('Reconnect to {0} to edit from here.', { 0: computer?.name ?? '' }),
+                    tr('Change this message?'),
+                    tr('Reconnect to {0} to change this message.', { 0: computer?.name ?? '' }),
                   )
                   return
                 }
@@ -1822,11 +1822,11 @@ function ChatView({
                     confirm: (revertable) =>
                       new Promise((resolve) =>
                         Alert.alert(
-                          tr('Edit from here?'),
+                          tr('Change this message?'),
                           tr(
                             running
-                              ? 'Stops the agent and rewinds the thread to before this message. Your prompt and attachments return to the message box.'
-                              : 'Rewinds the thread to before this message. Your prompt and attachments return to the message box.',
+                              ? 'The agent stops and the thread goes back to just before this message, which returns to the message box for you to change and send again.'
+                              : 'The thread goes back to just before this message, which returns to the message box for you to change and send again.',
                           ),
                           [
                             { text: tr('Cancel'), style: 'cancel', onPress: () => resolve(null) },
@@ -1835,13 +1835,13 @@ function ChatView({
                                   {
                                     text:
                                       revertable === 1
-                                        ? tr('Revert 1 file too')
-                                        : tr('Revert {0} files too', { 0: revertable }),
+                                        ? tr('Change and undo 1 file')
+                                        : tr('Change and undo {0} files', { 0: revertable }),
                                     onPress: () => resolve('revert' as const),
                                   },
                                 ]
                               : []),
-                            { text: tr('Edit from here'), onPress: () => resolve('keep' as const) },
+                            { text: tr('Change message'), onPress: () => resolve('keep' as const) },
                           ],
                           { cancelable: true, onDismiss: () => resolve(null) },
                         ),
@@ -1853,7 +1853,7 @@ function ChatView({
                   // Its files come back in the box with its text, to remove or add to before sending.
                   setRestore((r) => ({ text: visibleText(text), files, n: (r?.n ?? 0) + 1 }))
                 } catch (error) {
-                  Alert.alert(tr('Edit from here?'), error instanceof Error ? error.message : String(error))
+                  Alert.alert(tr('Change this message?'), error instanceof Error ? error.message : String(error))
                 }
               },
               quoteNew: (text) =>

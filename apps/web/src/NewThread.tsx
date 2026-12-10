@@ -1133,13 +1133,12 @@ export function NewThread({
             )}
             <h1>
               {startingNew ? (
-                t('What should we build?')
+                t('Start something new')
               ) : general ? (
-                t('What should we work on?')
+                t('What needs doing?')
               ) : (
                 <>
-                  {t('What should we work on in')}{' '}
-                  <span className="start-project">{project?.name ?? t('a project')}</span>?
+                  {t('What needs doing in')} <span className="start-project">{project?.name ?? t('a project')}</span>?
                 </>
               )}
             </h1>

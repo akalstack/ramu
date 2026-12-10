@@ -29,7 +29,7 @@ const run = async (answer, { writable = true } = {}) => {
   return { result, calls: calls.map((call) => call[0]), offered, all: calls }
 }
 
-test('Edit from here offers to revert only the files that can be put back', async () => {
+test('Changing a message offers to revert only the files that can be put back', async () => {
   assert.equal((await run(null)).offered, 1)
 })
 
@@ -39,7 +39,7 @@ test('cancelling leaves the thread and files as they are', async () => {
   assert.deepEqual(calls, ['reviews.chatUndoPreview'])
 })
 
-test('Edit from here rewinds the thread to before the message, keeping files', async () => {
+test('Changing a message rewinds the thread to before the message, keeping files', async () => {
   const { result, all } = await run('keep')
   assert.equal(result, 'rewound')
   assert.deepEqual(all.at(-1), ['agent.rewind', 's', 7])

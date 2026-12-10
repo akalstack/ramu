@@ -8893,11 +8893,11 @@ for (const os of ['ios', 'android']) {
     // native selection menu's More opens the same sheet.
     const openMore = () => find(render(), 'Pressable').props.onLongPress()
     openMore()
-    assert.ok(sheets[0].options.includes('Edit from here'))
+    assert.ok(sheets[0].options.includes('Change message'))
     menu = { ...menu, readOnly: true }
     openMore()
     assert.deepEqual(Array.from(sheets[1].options), ['Copy', 'Quote in reply', 'Quote in new thread', 'Cancel'])
-    for (const label of ['Edit from here', 'Undo file changes from here', 'Ask aside about this'])
+    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this'])
       sheets[0].select(sheets[0].options.indexOf(label))
     assert.deepEqual(calls, [])
     sheets[1].select(0)
@@ -8995,7 +8995,7 @@ for (const os of ['ios', 'android']) {
     provided.props.value.aside('picked words')
     provided.props.value.more()
     assert.deepEqual(calls, ['quote:picked words', 'aside:picked words:user'])
-    assert.ok(sheets[0].options.includes('Edit from here'))
+    assert.ok(sheets[0].options.includes('Change message'))
     // A viewer can still quote, but the menu offers no aside.
     menu = { ...menu, readOnly: true }
     assert.equal(selecting().props.value.aside, undefined)

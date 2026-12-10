@@ -1,7 +1,8 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { useEffect, useState } from 'react'
-import { History, LoaderCircle, Paperclip, RotateCcw } from '@/icons'
+import { LoaderCircle, Paperclip, PenLine } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { notify } from '@/components/app-toaster'
 import type { Attachment, UndoPreview } from '@ramu/shared/types'
@@ -12,9 +13,9 @@ import { errorText } from '../../../workspace/TaskPane'
 import type { MessageEdit } from '../types'
 
 /**
- * Editing a sent message rewinds the chat to just before it, as T3 Code does: the message and everything after it leave
- * the transcript, and the text and attachments go back into the message box to change and send. Files stay as they
- * are unless "Revert files too" restores what the agent changed from that message on.
+ * Changing a sent message takes the thread back to just before it: the message and everything after it leave the
+ * transcript, and its text and attachments go back into the message box to change and send. Files stay as they are
+ * unless the person ticks the box that also undoes what the agent changed from that message on.
  */
 export function EditFromHereDialog({
   edit,
@@ -38,7 +39,8 @@ export function EditFromHereDialog({
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [plan, setPlan] = useState<UndoPreview | null>(null)
-  const [busy, setBusy] = useState<'keep' | 'revert' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [undoFiles, setUndoFiles] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Which files a revert would restore, so the button can say so (or step aside when there are none).
   useEffect(() => {
@@ -55,9 +57,10 @@ export function EditFromHereDialog({
   const ready = plan?.files.filter((file) => file.status === 'ready') ?? []
   const skipped = (plan?.files.length ?? 0) - ready.length
 
-  const rewind = async (revert: boolean) => {
+  const rewind = async () => {
     if (readOnly || offlineHost || busy) return
-    setBusy(revert ? 'revert' : 'keep')
+    const revert = undoFiles && ready.length > 0
+    setBusy(true)
     setError(null)
     try {
       if (revert) {
@@ -82,7 +85,7 @@ export function EditFromHereDialog({
       onRewound(edit.text, edit.files)
     } catch (reason) {
       setError(errorText(reason))
-      setBusy(null)
+      setBusy(false)
     }
   }
 
@@ -92,20 +95,22 @@ export function EditFromHereDialog({
         className="max-h-[calc(100vh-48px)] overflow-y-auto w-[min(480px,calc(100vw-48px))] sm:max-w-none gap-0 p-0"
         showCloseButton={false}
       >
-        <DialogHeader className="gap-1.5 px-5 pt-5 pb-4">
+        <DialogHeader className="gap-1.5 px-5 pt-5 pb-3">
           <DialogTitle className="flex items-center gap-2 text-heading font-semibold">
-            <History size={15} className="text-brand" />
-            {t('Edit from here?')}
+            <PenLine size={15} className="text-brand" />
+            {t('Change this message?')}
           </DialogTitle>
           <DialogDescription className="text-control leading-[1.5] text-muted-foreground">
             {live
               ? t(
-                  'Stops the agent and rewinds the thread to before this message. Your prompt and attachments return to the message box.',
+                  'The agent stops and the thread goes back to just before this message, which returns to the message box for you to change and send again.',
                 )
-              : t('Rewinds the thread to before this message. Your prompt and attachments return to the message box.')}
+              : t(
+                  'The thread goes back to just before this message, which returns to the message box for you to change and send again.',
+                )}
           </DialogDescription>
         </DialogHeader>
-        <blockquote className="mx-5 mb-4 line-clamp-3 rounded-(--radius-m) bg-(--sunken) px-3.5 py-2.5 text-control leading-[1.5] whitespace-pre-wrap text-(--text)">
+        <blockquote className="mx-5 mb-3 line-clamp-3 border-l-2 border-brand/60 pl-3 text-control leading-[1.5] whitespace-pre-wrap text-(--text)">
           {edit.text || t('(attachments only)')}
           {edit.files.length > 0 && (
             <span className="mt-1 flex items-center gap-1 text-caption text-muted-foreground">
@@ -114,6 +119,26 @@ export function EditFromHereDialog({
             </span>
           )}
         </blockquote>
+        {ready.length > 0 && (
+          <label className="mx-5 mb-3 flex cursor-pointer items-start gap-2.5 rounded-(--radius-m) px-3 py-2.5 text-control [border:1px_solid_var(--line)] has-[:checked]:[border-color:var(--bad)]">
+            <Checkbox
+              className="mt-0.5"
+              checked={undoFiles}
+              disabled={readOnly || busy || !!offlineHost}
+              onCheckedChange={(checked) => setUndoFiles(checked === true)}
+            />
+            <span className="flex flex-col gap-0.5">
+              <span>
+                {ready.length === 1
+                  ? t('Also undo the agent’s change to 1 file')
+                  : t('Also undo the agent’s changes to {0} files', { '0': ready.length })}
+              </span>
+              <span className="text-caption text-muted-foreground">
+                {t('What the agent changed from this message on goes back to how it was.')}
+              </span>
+            </span>
+          </label>
+        )}
         {readOnly && (
           <p role="status" className="mx-5 mb-3 text-caption text-muted-foreground">
             {t(VIEW_ONLY_WRITE_NOTICE)}
@@ -124,33 +149,19 @@ export function EditFromHereDialog({
             {error ?? t('{0} is offline. Connect it to rewind.', { '0': offlineHost })}
           </p>
         )}
-        <div className="flex items-center gap-2 px-4 py-3 [border-top:1px_solid_var(--line)]">
-          <Button variant="ghost" size="sm" disabled={!!busy} onClick={onCancel}>
+        <div className="flex items-center justify-end gap-2 px-5 pt-1 pb-5">
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
             {t('Cancel')}
           </Button>
-          <span className="flex-1" />
-          {ready.length > 0 && (
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={readOnly || !!busy || !!offlineHost}
-              title={t('Restore the files the agent changed from this message on')}
-              onClick={() => void rewind(true)}
-            >
-              {busy === 'revert' ? <LoaderCircle className="animate-spin" /> : <RotateCcw />}
-              {ready.length === 1 ? t('Revert 1 file too') : t('Revert {0} files too', { '0': ready.length })}
-            </Button>
-          )}
           <Button
-            variant="default"
+            variant={undoFiles && ready.length > 0 ? 'destructive' : 'default'}
             size="sm"
             autoFocus
-            disabled={readOnly || !!busy || !!offlineHost}
-            title={t('Files stay as they are')}
-            onClick={() => void rewind(false)}
+            disabled={readOnly || busy || !!offlineHost}
+            onClick={() => void rewind()}
           >
-            {busy === 'keep' && <LoaderCircle className="animate-spin" />}
-            {ready.length > 0 ? t('Rewind and keep files') : t('Rewind')}
+            {busy && <LoaderCircle className="animate-spin" />}
+            {t('Change message')}
           </Button>
         </div>
       </DialogContent>

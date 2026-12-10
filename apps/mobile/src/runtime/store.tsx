@@ -877,7 +877,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ].slice(-30),
         )
     } else if (channel === 'agent:rewound') {
-      // Edit from here, on this device or another, removed the turns from this message on; a refresh only adds rows.
+      // Changing a message, on this device or another, removed the turns from this message on; a refresh only adds rows.
       const rows = eventRows.current.get(scoped(id, payload.sessionId))
       for (const seq of rows?.keys() ?? []) if (seq >= payload.seq) rows!.delete(seq)
       const buffered = buffers.current.get(id)

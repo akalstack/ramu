@@ -3,7 +3,7 @@ import type { UndoPreview } from '@ramu/shared/types'
 type Invoke = (method: string, ...args: unknown[]) => Promise<unknown>
 
 /**
- * Edit from here, as on the desktop: asks first (offering to revert the files the agent changed since, when any can
+ * Changing a sent message, as on the desktop: asks first (offering to revert the files the agent changed since, when any can
  * be), then reverts if chosen and rewinds the thread to before the message. Returns what happened, so the screen only
  * has to put the message back in the box.
  */
