@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Linking, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
@@ -8,6 +8,8 @@ import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useHostIssues } from '../runtime/issues'
+import { useIdentityView } from '../runtime/identities'
+import { translate } from '@ramu/shared/i18n'
 import { ago, useSay } from '../i18n'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { Nothing } from './NeedsYouParts'
@@ -42,8 +44,13 @@ export function WorkIssues() {
   const rows = mergedIssueRows(lists)
   const trackers = [...new Map(lists.flatMap(({ list }) => list.trackers.map((entry) => [entry.id, entry]))).values()]
   const projects = [...new Set(rows.flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort()
+  const hostIds = store.computers.map((pc) => pc.id).join('\n')
+  const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
   const shown = rows.filter(
-    (row) => (tracker === ALL || row.issue.tracker === tracker) && (project === ALL || row.projectName === project),
+    (row) =>
+      (tracker === ALL || row.issue.tracker === tracker) &&
+      (project === ALL || row.projectName === project) &&
+      identities.shows(row.host, row.projectId),
   )
   // A host out of reach shows the issues this phone last read of it, and says so.
   const offline = lists.flatMap(({ host, stale }) =>
@@ -148,6 +155,14 @@ export function WorkIssues() {
               onPress={() => setPicking('project')}
             />
           ) : null}
+          {identities.choices?.map((identity) => (
+            <Chip
+              key={identity.id}
+              label={translate(store.language, 'Only {name}', { name: identity.name })}
+              selected={identities.only === identity.id}
+              onPress={() => identities.toggle(identity.id)}
+            />
+          ))}
         </View>
         {errors.map((error) => (
           <T

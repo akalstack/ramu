@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { IdentitySnapshot, ProjectIdentity } from '@ramu/shared/identities'
 import { useLatestStore, useStoreValue } from './store'
+import { identityChoices, identityOfProject } from './threadGroups'
 
 // Each host's last read identities, so a chat or list mounting again shows its chips at once while they are read again.
 const known = new Map<string, IdentitySnapshot | null>()
@@ -58,4 +59,31 @@ export function projectIdentity(
   if (!snapshot || snapshot.settings.identities.length < 2 || !projectId) return null
   const raw = projectId.slice(projectId.indexOf(':') + 1)
   return snapshot.projects.find((entry) => entry.projectId === raw) ?? null
+}
+
+/** Which identity's work this phone shows, in Threads, Pull requests and Issues alike: all (default) or `only:<id>`. */
+export const IDENTITY_VIEW_KEY = 'pref-device:identityView'
+
+/**
+ * The phone's one identity view over these hosts: the identities to choose from (null with fewer than two), the one
+ * shown, a way to show only one or all again, and whether a project's work is in view. Work in no project came from an
+ * account rather than a project, so it shows under every identity.
+ */
+export function useIdentityView(hostIds: readonly string[]) {
+  const runtime = useLatestStore()
+  const snapshots = useHostsIdentities(hostIds)
+  const choices = identityChoices(snapshots, hostIds)
+  const view = useStoreValue((store) => store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all')
+  const only = choices && view.startsWith('only:') ? view.slice(5) : null
+  return {
+    choices,
+    only,
+    toggle: (identityId: string) =>
+      runtime().setDraft(IDENTITY_VIEW_KEY, only === identityId ? 'all' : `only:${identityId}`),
+    shows: (computerId: string, projectId: string | null | undefined) => {
+      if (!only || !projectId) return true
+      const identity = identityOfProject(snapshots, computerId, projectId)
+      return !identity || identity === only
+    },
+  }
 }

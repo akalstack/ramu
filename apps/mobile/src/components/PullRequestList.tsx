@@ -66,6 +66,8 @@ import {
 import { ChecksLine, StageText } from './PullRequestParts'
 import { PULL_REQUEST_ROW_TEXT_INSET, PullRequestListRow } from './PullRequestListRow'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
+import { useIdentityView } from '../runtime/identities'
+import { translate } from '@ramu/shared/i18n'
 import { PageLoader } from './PageLoader'
 import { ListPane } from './ListPane'
 
@@ -174,6 +176,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     }, [onlineKey, load]),
   )
 
+  const hostIds = store.computers.map((pc) => pc.id).join('\n')
+  const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
   const multi = store.computers.length > 1
   const name = (computerId: string) => shortHostName(store.computers.find((pc) => pc.id === computerId)?.name ?? '')
   const inScope = (entry: { service?: ForgeService; projectName: string; repoName: string; repoId: string }) =>
@@ -189,6 +193,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         (row) =>
           (!repo || row.sources.some((source) => source.host === repo.computer && source.repoId === repo.repoId)) &&
           inScope(row) &&
+          identities.shows(row.host, row.projectId) &&
           matchesPullRequestRow(row, search),
       )
       .map((row) => {
@@ -342,6 +347,14 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             onPress={() => setPicking(true)}
           />
         ) : null}
+        {identities.choices?.map((identity) => (
+          <Chip
+            key={identity.id}
+            label={translate(store.language, 'Only {name}', { name: identity.name })}
+            selected={identities.only === identity.id}
+            onPress={() => identities.toggle(identity.id)}
+          />
+        ))}
         <Chip
           icon={SlidersHorizontal}
           label={say('Customize')}

@@ -8569,6 +8569,10 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       react: hooks.react,
       '../runtime/store': { useStore: () => ({ language: 'en', computers: [{ id: 'a', status }], projects: [] }) },
       '../runtime/issues': { useHostIssues: () => ({ ...issues, reload: async () => {} }) },
+      '../runtime/identities': {
+        useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
+      },
+
       '@ramu/shared/issues': load('../../../packages/shared/src/issues.ts', 'ios', {
         './chat/visibleMessage': { withHiddenContext: (text) => text },
       }),
@@ -11685,7 +11689,11 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
     'react-native': { Platform: { OS: 'ios', Version: 26 }, UIManager: { hasViewManagerConfig: () => true } },
   })
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
-    '../runtime/identities': { useHostsIdentities: () => new Map(), projectIdentity: () => null },
+    '../runtime/identities': {
+      IDENTITY_VIEW_KEY: 'pref-device:identityView',
+      useHostsIdentities: () => new Map(),
+      projectIdentity: () => null,
+    },
     '../runtime/busyMode': phoneBehavior,
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react,
@@ -11776,7 +11784,11 @@ test('the status filters offer only statuses with threads listed, so a failed th
   })
   let chats = [thread('old', 'failed', 5), thread('busy', 'running'), thread('idle', 'idle')]
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
-    '../runtime/identities': { useHostsIdentities: () => new Map(), projectIdentity: () => null },
+    '../runtime/identities': {
+      IDENTITY_VIEW_KEY: 'pref-device:identityView',
+      useHostsIdentities: () => new Map(),
+      projectIdentity: () => null,
+    },
     '../runtime/busyMode': phoneBehavior,
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react: { ...require('react'), ...hooks.react },
@@ -11855,7 +11867,11 @@ test('Work → Threads lists open threads by what they need whatever their proje
   ])
   let drafts = {}
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
-    '../runtime/identities': { useHostsIdentities: () => identities, projectIdentity: () => null },
+    '../runtime/identities': {
+      IDENTITY_VIEW_KEY: 'pref-device:identityView',
+      useHostsIdentities: () => identities,
+      projectIdentity: () => null,
+    },
     '../runtime/busyMode': phoneBehavior,
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react: { ...require('react'), ...hooks.react },
@@ -14575,6 +14591,9 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '../runtime/pullRequestList': list,
     '../runtime/pullRequestCopy': {
       pullRequestCopy: { read: (_host, _method, closed) => (closed ? undefined : repos), keep() {} },
+    },
+    '../runtime/identities': {
+      useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
     },
     '../runtime/store': {
       useStore: () => ({

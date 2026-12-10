@@ -1,7 +1,7 @@
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { Spinner } from './Spinner'
 import { translate } from '@ramu/shared/i18n'
-import { useHostsIdentities } from '../runtime/identities'
+import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
 import { recentThreads } from '../runtime/recentThreads'
 import { chatsRows, identityChoices, identityOfProject, splitDone } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
@@ -95,9 +95,6 @@ const OPEN_KEY = 'open'
 /** Done threads shown once the Done section is opened, before "Show more". */
 const DONE_PAGE = 10
 const DONE_KEY = 'section:done'
-
-/** Which identity's threads this phone shows: all (default) or `only:<id>`. */
-const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
  * The Threads tab: the hosts' cards, then Chats (chats in the app and chat apps' conversations), then open threads
