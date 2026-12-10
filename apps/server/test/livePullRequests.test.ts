@@ -152,3 +152,19 @@ it('does not count a repository as covered by the App while the App is not conne
   expect(host.create).toHaveBeenCalledOnce()
   expect(withApp.status().repos[0]).toMatchObject({ source: 'webhook' })
 })
+
+it('names a repository by its first checkout when several are read at once', async () => {
+  const { live, host } = setup({
+    repos: [
+      { name: 'app', root: '/slow/app' },
+      { name: 'app copy', root: '/fast/app' },
+    ],
+  })
+  host.githubRepository = async (root: string) => {
+    if (root.startsWith('/slow')) await new Promise((resolve) => setTimeout(resolve, 5))
+    return { origin: 'github.com', owner: 'acme', repo: 'app' }
+  }
+  await live.setEnabled(true)
+  expect(host.create).toHaveBeenCalledOnce()
+  expect(host.create.mock.calls[0]![0]).toBe('/slow/app')
+})

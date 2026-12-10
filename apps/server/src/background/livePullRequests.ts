@@ -4,6 +4,7 @@
 // - the Ramu GitHub App, through Ramu Link (GithubAppEvents): no admin rights and no public address needed;
 // - else a webhook Ramu adds to the repository, pointing at the host's public address (needs admin rights);
 // - polling stays underneath both, so a repository with neither is still kept current, only more slowly.
+import { eachLimited } from '../eachLimited'
 import { randomBytes } from 'node:crypto'
 import type { LivePullRequestRepo, LivePullRequestStatus } from '@ramu/shared/types'
 import type { RepoEventState } from '@ramu/shared/pullRequestEvents'
@@ -28,6 +29,8 @@ const STATE_KEY = 'live-pull-requests'
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/
 /** GitHub sends a burst for one push (checks, statuses, the push); more than this a minute is a loop or a leak. */
 const MAX_PER_MINUTE = 120
+/** Checkouts whose remote is read at once. */
+const REMOTE_READS = 6
 const SIGNATURE = { kind: 'hmac', header: 'x-hub-signature-256', prefix: 'sha256=', encoding: 'hex' } as const
 
 interface StoredRepo {
@@ -201,13 +204,22 @@ export class LivePullRequests {
     if (state.enabled) this.host.app?.start()
     else this.host.app?.stop()
     const wanted = new Map<string, { name: string; root: string }>()
-    if (state.enabled)
-      for (const checkout of this.host.repositories()) {
-        const remote = await this.host.githubRepository(checkout.root).catch(() => null)
-        if (!remote) continue
+    if (state.enabled) {
+      // Each checkout's remote is read beside the others'; the first checkout of a repository still names it.
+      const checkouts = this.host.repositories()
+      const remotes = new Array<Awaited<ReturnType<LivePullRequestHost['githubRepository']>>>(checkouts.length).fill(
+        null,
+      )
+      await eachLimited(checkouts, REMOTE_READS, async (checkout, index) => {
+        remotes[index] = await this.host.githubRepository(checkout.root).catch(() => null)
+      })
+      checkouts.forEach((checkout, index) => {
+        const remote = remotes[index]
+        if (!remote) return
         const slug = `${remote.origin}/${remote.owner}/${remote.repo}`.toLowerCase()
         if (!wanted.has(slug)) wanted.set(slug, { name: `${remote.owner}/${remote.repo}`, root: checkout.root })
-      }
+      })
+    }
     const base = this.address()
     const repos: StoredRepo[] = []
     for (const old of state.repos)
