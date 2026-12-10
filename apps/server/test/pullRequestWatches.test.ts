@@ -132,6 +132,30 @@ describe('persistent PR watches', () => {
     expect(enqueue).toHaveBeenCalledTimes(2)
   })
 
+  it('reads a watch on a live repository only as a safety net, and at once on a live update for it', async () => {
+    vi.spyOn(ws, 'getRepository').mockReturnValue({ id: 'repo', projectId: 'p', name: 'r', root: '/repo' })
+    service.liveRoot = (root) => root === '/repo'
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
+    try {
+      await watch()
+      const reads = () => vi.mocked(pullRequestStatus).mock.calls.length
+      await service.tick(Date.now())
+      const first = reads()
+      vi.setSystemTime(Date.now() + 60_000)
+      await service.tick(Date.now())
+      expect(reads()).toBe(first)
+      await service.pollNow(['/elsewhere'])
+      expect(reads()).toBe(first)
+      await service.pollNow(['/repo'])
+      expect(reads()).toBe(first + 1)
+      vi.setSystemTime(Date.now() + 10 * 60_000)
+      await service.tick(Date.now())
+      expect(reads()).toBe(first + 2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('wakes on new review comments of any kind, once each, and ignores settled threads', async () => {
     pr.checks = []
     threads = [thread('old', [comment('c0', 'ana')], true), thread('t1', [comment('c1', 'ana')])]

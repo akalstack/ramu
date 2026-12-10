@@ -44,6 +44,8 @@ export const REVIEW_QUIET_MS = 5 * 60_000
 export const REVIEW_PUSH_QUIET_MS = 15 * 60_000
 /** Comment ids remembered per watch; the oldest are forgotten first. */
 const SEEN_LIMIT = 2_000
+/** A watch on a repository whose changes arrive as live updates is read on these only as a safety net. */
+const LIVE_SAFETY_MS = 10 * 60_000
 interface Watch {
   id: string
   cwd: string
@@ -151,6 +153,12 @@ export class PullRequestWatchService {
   private running: Promise<void> | null = null
   private stopping = false
   private nextPoll = 0
+  /** When each watched pull request was last read, for repositories on the live-update safety cadence. */
+  private readonly lastRead = new Map<string, number>()
+  /** Roots a live update named since the last look (`''`: any): read now whatever their cadence. */
+  private readonly urgent = new Set<string>()
+  /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
+  liveRoot: (root: string) => boolean = () => false
 
   constructor(
     private readonly db: Db,
@@ -632,6 +640,23 @@ export class PullRequestWatchService {
     )
   }
 
+  /** A watch on a live repository that was read within the safety interval waits for a live update instead. */
+  private resting(watch: Watch, urgent: Set<string>, now: number): boolean {
+    let root: string
+    try {
+      root = this.workspace.getRepository(watch.repoId).root
+    } catch {
+      return false
+    }
+    if (urgent.has('') || urgent.has(root) || !this.liveRoot(root)) {
+      this.lastRead.set(watch.url, now)
+      return false
+    }
+    if (now - (this.lastRead.get(watch.url) ?? -Infinity) < LIVE_SAFETY_MS) return true
+    this.lastRead.set(watch.url, now)
+    return false
+  }
+
   private suspended(watch: Pick<Watch, 'sessionId'>): boolean {
     return (
       ['needs-input', 'stopped', 'failed'].includes(this.agents.get(watch.sessionId).state) ||
@@ -639,8 +664,9 @@ export class PullRequestWatchService {
     )
   }
 
-  /** Something changed on the service (a live update): check the watches now instead of at the next poll. */
-  pollNow(): Promise<void> {
+  /** Something changed on the service (a live update for these roots): check the watches now, not at the next poll. */
+  pollNow(roots: Iterable<string> = ['']): Promise<void> {
+    for (const root of roots) this.urgent.add(root)
     this.nextPoll = 0
     return this.tick()
   }
@@ -676,12 +702,20 @@ export class PullRequestWatchService {
   private async pollWatches(): Promise<void> {
     // Watches of one pull request read with one account are asked about once per poll, not once per checkout.
     const statuses = new Map<string, ReturnType<typeof pullRequestStatus>>()
+    const urgent = new Set(this.urgent)
+    this.urgent.clear()
+    const now = Date.now()
+    const rests = new Map<string, boolean>()
     for (const watch of this.list()) {
       if (this.stopping) return
       if (!this.valid(watch)) {
         this.remove((entry) => entry.id === watch.id)
         continue
       }
+      // Decided once per pull request, so every watch of it reads or rests together.
+      let rest = rests.get(watch.url)
+      if (rest === undefined) rests.set(watch.url, (rest = this.resting(watch, urgent, now)))
+      if (rest) continue
       try {
         // A watch never moves to another identity on its own: when the account it read with is no longer the one
         // this checkout resolves to, it ends and the person chooses to watch again.
