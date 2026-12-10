@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { parseRemoteUrl, type RuntimeEndpoint } from '@ramu/contracts'
 import { followHostName } from '@ramu/shared/hostLabel'
+import { sendsTokenInClear } from '@ramu/shared/networkLabel'
 
 /** A computer reached through an SSH tunnel: `target` is what ssh is given, `remote` the address the tunnel forwards to on that computer. */
 export interface SshRoute {
@@ -41,7 +42,10 @@ interface StoredServer {
    * internet); `manual` keeps the one the person chose, falling back only when it stops answering.
    */
   routeMode?: 'auto' | 'manual'
-  /** Whether Automatic may use this host's unencrypted local-network address; absent defaults to enabled. */
+  /**
+   * Whether this device's token was issued over plain http beyond this device and a VPN, so it may travel that way again
+   * (`plainAllowed`). Set at pairing; a host saved before that is decided by its address, recorded when that changes.
+   */
   plainLan?: boolean
 }
 interface StoredFile {
@@ -71,8 +75,6 @@ export interface ComputerUpdate {
   retryMode?: 'events' | 'periodic'
   /** `auto` hands the route back to this device, which moves to the fastest that answers. */
   routeMode?: 'auto' | 'manual'
-  /** Whether Automatic may use the host's verified unencrypted LAN route. */
-  plainLan?: boolean
 }
 /** The OS credential store's encryption (Electron's safeStorage), asynchronous as its current API is. */
 export interface Sealer {
@@ -296,6 +298,7 @@ export class RemoteServers {
       ...(ssh ? { ssh } : {}),
       ...(identity.deviceId ? { deviceId: identity.deviceId } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
+      plainLan: sendsTokenInClear(url),
     }
     // The same tunnel target replaces its entry even when the local tunnel port changed.
     this.write({
@@ -315,6 +318,7 @@ export class RemoteServers {
       retryMode: server.retryMode ?? 'events',
       ...(ssh ? { ssh } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
+      plainLan: server.plainLan,
     }
   }
 
@@ -361,14 +365,13 @@ export class RemoteServers {
     this.write(file)
   }
 
-  /** How this device picks the host's route and whether Automatic may use its unencrypted local network. */
-  setRouting(id: string, routing: { routeMode?: 'auto' | 'manual'; plainLan?: boolean }) {
+  /** How this device picks the host's route: `manual` keeps the one the person chose, `auto` the fastest. */
+  setRouting(id: string, routeMode: 'auto' | 'manual') {
     const file = this.read(),
       server = file.servers.find((entry) => entry.id === id)
     if (!server) return
-    if (routing.routeMode === 'manual') server.routeMode = 'manual'
-    else if (routing.routeMode === 'auto') delete server.routeMode
-    if (routing.plainLan !== undefined) server.plainLan = routing.plainLan
+    if (routeMode === 'manual') server.routeMode = 'manual'
+    else delete server.routeMode
     this.write(file)
   }
 
@@ -397,6 +400,8 @@ export class RemoteServers {
     const file = this.read(),
       server = file.servers.find((entry) => entry.id === id)
     if (!server) return
+    // A host saved before pairing recorded how its token travels keeps what its address said, wherever it moves.
+    server.plainLan ??= sendsTokenInClear(server.url)
     server.url = parseRemoteUrl(address)
     this.write(file)
   }
@@ -426,10 +431,6 @@ export class RemoteServers {
       if (!['auto', 'manual'].includes(changes.routeMode)) throw new Error('Invalid network setting')
       if (changes.routeMode === 'manual') server.routeMode = 'manual'
       else delete server.routeMode
-    }
-    if (changes.plainLan !== undefined) {
-      if (typeof changes.plainLan !== 'boolean') throw new Error('Invalid network setting')
-      server.plainLan = changes.plainLan
     }
     this.write(file)
     return this.list().find((entry) => entry.id === id)!

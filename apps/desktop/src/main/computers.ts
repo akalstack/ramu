@@ -6,7 +6,7 @@ import type { Computer, ComputerStatus, Computers, DeviceOs } from '@ramu/shared
 import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { ComputerUpdate, RemoteServers, SavedServer } from './remoteServers'
 import type { SshComputers } from './sshComputers'
-import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { fallbackRoutes, plainAllowed, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { networkInterfaces } from 'node:os'
 
 export const LOCAL = 'local'
@@ -404,7 +404,6 @@ export class ComputerRegistry {
           url: server.url,
           routes: this.deps.servers.routesOf(server.id),
           ...(server.routeMode === 'manual' ? { routeMode: 'manual' as const } : {}),
-          ...(server.plainLan !== undefined ? { plainLan: server.plainLan } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
           status: live?.status ?? 'offline',
           enabled: server.enabled,
@@ -631,14 +630,14 @@ export class ComputerRegistry {
   /**
    * Moves a saved computer to a new address, but only after that address proves it is the host this device paired
    * with. Nothing is sent to it except this device's id and a fresh challenge; a different or silent host leaves the
-   * working address alone and the person pairs again deliberately.
+   * working address alone and the person pairs again deliberately. `manual` is the person's pick, which this device then
+   * keeps, plain http included.
    */
   async reviewAddress(
     id: string,
     address: string,
-    /** `manual` keeps the chosen route; `allowPlain` enables this host's direct unencrypted LAN route. */
-    choice: { manual?: boolean; allowPlain?: boolean } = {},
-  ): Promise<'moved' | 'unchanged' | 'mismatch' | 'unsupported' | 'unreachable' | 'insecure'> {
+    manual = false,
+  ): Promise<'moved' | 'unchanged' | 'mismatch' | 'unsupported' | 'unreachable'> {
     if (id === LOCAL) throw new Error('This host has no address to review')
     const saved = this.deps.servers.get(id)
     const endpoint = this.deps.servers.endpoint(id)
@@ -647,23 +646,16 @@ export class ComputerRegistry {
     const { parseRemoteUrl } = await import('@ramu/contracts')
     const url = parseRemoteUrl(address)
     if (url === saved.url) {
-      if (choice.manual) this.deps.servers.setRouting(id, { routeMode: 'manual' })
+      if (manual) this.deps.servers.setRouting(id, 'manual')
       return 'unchanged'
     }
     if (!saved.hostId || !deviceId) return 'unsupported'
-    // Leaving an encrypted route for one others on the network could read needs the person's consent for this host; a
-    // VPN encrypts on its own.
-    if (routeEncrypted(saved.url) && !routeEncrypted(url) && !(saved.plainLan || choice.allowPlain)) return 'insecure'
     const result = await this.verify(url, deviceId, endpoint.token, saved.hostId)
     // A host that does not have this device paired cannot prove it is the saved one.
     if (result.state !== 'verified') return result.state === 'forgotten' ? 'mismatch' : result.state
     this.deps.servers.setRoutes(id, result.routes)
     this.deps.servers.setUrl(id, url)
-    if (choice.manual || choice.allowPlain)
-      this.deps.servers.setRouting(id, {
-        ...(choice.manual ? { routeMode: 'manual' as const } : {}),
-        ...(choice.allowPlain ? { plainLan: true } : {}),
-      })
+    if (manual) this.deps.servers.setRouting(id, 'manual')
     this.connect(id)
     this.deps.changed()
     return 'moved'
@@ -694,9 +686,8 @@ export class ComputerRegistry {
   }
 
   /**
-   * Moves a connected host to the fastest route that proves its identity. Not while the person keeps a route they chose;
-   * an unset LAN preference permits a direct route, while false chooses an encrypted route. Short checks keep an absent
-   * LAN from delaying other routes.
+   * Moves a connected host to the fastest route that proves its identity, plain http only for a host paired that way.
+   * Not while the person keeps a route they chose. Short checks keep an absent LAN from delaying other routes.
    */
   private async upgradeRoute(id: string) {
     const saved = this.deps.servers.get(id)
@@ -704,12 +695,7 @@ export class ComputerRegistry {
     const deviceId = this.deps.servers.deviceIdOf(id)
     if (!saved?.hostId || !endpoint || !deviceId || saved.ssh || saved.routeMode === 'manual') return
     if (this.live.get(id)?.status !== 'connected') return
-    // An unset preference allows the identity-verified private LAN route; a saved false remains an explicit opt-out.
-    const learned = this.deps.servers.routesOf(id)
-    const routes =
-      saved.plainLan === false && !routeEncrypted(saved.url)
-        ? learned.filter(routeEncrypted).sort((a, b) => routeSpeed(a) - routeSpeed(b))
-        : upgradeRoutes(saved.url, learned, saved.plainLan !== false)
+    const routes = upgradeRoutes(saved.url, this.deps.servers.routesOf(id), plainAllowed(saved.url, saved.plainLan))
     if (routes.length) this.upgradeMisses.set(id, (this.upgradeMisses.get(id) ?? 0) + 1)
     for (const route of routes) {
       if (this.stopped || this.deps.servers.get(id)?.url !== saved.url) return
@@ -735,9 +721,11 @@ export class ComputerRegistry {
 
   /** When the saved address stops answering, try the learned ones, fastest first; each must prove it is this host. */
   private async tryRoutes(id: string) {
-    const routes = [...this.deps.servers.routesOf(id)]
-      .filter((route) => routeEncrypted(route) || routeSpeed(route) === 0)
-      .sort((a, b) => routeSpeed(a) - routeSpeed(b))
+    const saved = this.deps.servers.get(id)
+    if (!saved) return
+    const routes = fallbackRoutes(this.deps.servers.routesOf(id), plainAllowed(saved.url, saved.plainLan)).sort(
+      (a, b) => routeSpeed(a) - routeSpeed(b),
+    )
     for (const route of routes) {
       if (this.stopped || !this.deps.servers.get(id)) return
       if ((await this.reviewAddress(id, route).catch(() => 'unreachable')) === 'moved') return
@@ -787,10 +775,6 @@ export class ComputerRegistry {
     }
     // Handing the route back looks for a faster one now rather than within the minute.
     if (changes.routeMode === 'auto' && before?.routeMode === 'manual') {
-      this.routeTimes.delete(`upgrade:${id}`)
-      this.routeWork('upgrade', id, 60_000, (host) => this.upgradeRoute(host))
-    }
-    if (changes.plainLan !== undefined && changes.plainLan !== before?.plainLan) {
       this.routeTimes.delete(`upgrade:${id}`)
       this.routeWork('upgrade', id, 60_000, (host) => this.upgradeRoute(host))
     }

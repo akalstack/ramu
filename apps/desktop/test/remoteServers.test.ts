@@ -227,13 +227,16 @@ it('reads hosts saved before names were followed: copied names follow, renamed o
   })
 })
 
-it('persists an explicit encrypted-only preference across reloads', async () => {
+it('keeps how a token was paired across reloads, and records it for an older save before its address changes', async () => {
   const { path, servers } = store(none)
   const saved = await servers.add('https://studio.example', 'Studio', 'token')
-  expect(servers.get(saved.id)?.plainLan).toBeUndefined()
-  servers.update(saved.id, { plainLan: false })
-  expect(servers.get(saved.id)?.plainLan).toBe(false)
   expect(new RemoteServers(path, none).get(saved.id)?.plainLan).toBe(false)
-  servers.update(saved.id, { plainLan: true })
-  expect(new RemoteServers(path, none).get(saved.id)?.plainLan).toBe(true)
+  const file = JSON.parse(readFileSync(path, 'utf8')) as { servers: { plainLan?: boolean; url: string }[] }
+  delete file.servers[0]!.plainLan
+  file.servers[0]!.url = 'http://192.168.1.9:7788'
+  writeFileSync(path, JSON.stringify(file))
+  const older = new RemoteServers(path, none)
+  expect(older.get(saved.id)?.plainLan).toBeUndefined()
+  older.setUrl(saved.id, 'https://studio.example')
+  expect(new RemoteServers(path, none).get(saved.id)).toMatchObject({ url: 'https://studio.example', plainLan: true })
 })

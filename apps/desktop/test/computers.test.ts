@@ -28,10 +28,12 @@ it('rechecks a verified LAN route as soon as a desktop interface changes', async
     ({
       en0: [{ family: 'IPv4', address, netmask: '255.255.255.0', internal: false }],
     }) as unknown as ReturnType<typeof import('node:os').networkInterfaces>
-  const saved = await servers.add('https://studio.example', 'Studio', 'tok', Date.now(), undefined, {
+  // Paired on the local network, so its token may go back there; it is on its https address for now.
+  const saved = await servers.add('http://192.168.1.9:7788', 'Studio', 'tok', Date.now(), undefined, {
     deviceId: 'dev1',
     hostId: HOST,
   })
+  servers.setUrl(saved.id, 'https://studio.example')
   servers.setRoutes(saved.id, ['http://192.168.1.9:7788'])
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     if (String(input).startsWith('http://192.168.1.9') && !lanAvailable) throw new Error('LAN unavailable')
@@ -573,47 +575,77 @@ it('keeps the working address when the new one is another host, or the pairing p
   expect(await registry.reviewAddress(old.id, '10.0.0.8:7788')).toBe('unsupported')
   expect(servers.get(old.id)?.url).toBe('http://10.0.0.3:7788')
   expect(await registry.reviewAddress(saved.id, '10.0.0.2:7788')).toBe('unchanged')
-  const secure = await servers.add('https://studio.example', 'Secure', 'tok', Date.now(), undefined, {
-    deviceId: 'dev2',
-    hostId: HOST,
-  })
-  expect(await registry.reviewAddress(secure.id, 'http://10.0.0.5:7788')).toBe('insecure')
   vi.unstubAllGlobals()
 })
 
-it('leaves an encrypted route for the local network only with consent, and keeps a route chosen by hand', async () => {
+it('moves a host paired over https to the plain local network when the person picks it, without asking', async () => {
   const { servers, registry } = setup()
   const secure = await servers.add('https://studio.example', 'Secure', 'tok', Date.now(), undefined, {
     deviceId: 'dev2',
     hostId: HOST,
   })
+  expect(servers.get(secure.id)?.plainLan).toBe(false)
   answeringAs(HOST, 'tok', ['http://10.0.0.5:7788', 'http://100.99.1.2:7788'])
-  // A VPN encrypts on its own, so it needs no consent.
   expect(await registry.reviewAddress(secure.id, 'http://100.99.1.2:7788')).toBe('moved')
   expect(servers.get(secure.id)?.routeMode).toBeUndefined()
-  expect(await registry.reviewAddress(secure.id, 'http://10.0.0.5:7788')).toBe('insecure')
-  expect(await registry.reviewAddress(secure.id, 'http://10.0.0.5:7788', { manual: true, allowPlain: true })).toBe(
-    'moved',
-  )
-  expect(servers.get(secure.id)).toMatchObject({ url: 'http://10.0.0.5:7788', routeMode: 'manual', plainLan: true })
-  registry.update(secure.id, { routeMode: 'auto' })
-  expect(servers.get(secure.id)?.routeMode).toBeUndefined()
-  expect(servers.get(secure.id)?.plainLan).toBe(true)
+  expect(await registry.reviewAddress(secure.id, 'http://10.0.0.5:7788', true)).toBe('moved')
+  // The pick is kept; it does not make the token one that may travel over plain http on its own.
+  expect(servers.get(secure.id)).toMatchObject({ url: 'http://10.0.0.5:7788', routeMode: 'manual', plainLan: false })
   vi.unstubAllGlobals()
 })
 
-it('moves from LAN to an encrypted route when the person disables local networking', async () => {
+it('records at pairing whether the token was issued over plain http', async () => {
+  const { servers } = setup()
+  expect((await servers.add('http://192.168.1.9:7788', 'Lan', 'tok')).plainLan).toBe(true)
+  expect((await servers.add('https://studio.example', 'Secure', 'tok')).plainLan).toBe(false)
+  expect((await servers.add('http://100.99.1.2:7788', 'Vpn', 'tok')).plainLan).toBe(false)
+})
+
+it('moves a host paired over plain http to its local network on its own', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const link = 'https://studio.link.ramu.app'
+  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  servers.setUrl(saved.id, link)
+  servers.setRoutes(saved.id, [lan])
+  answeringAs(HOST, 'tok', [lan])
+  registry.start()
+  streams.get(link)!('background:connection', { connected: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(servers.get(saved.id)?.url).toBe(lan)
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('never moves a host paired over https to the plain local network on its own', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const link = 'https://studio.link.ramu.app'
+  const saved = await servers.add(link, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  servers.setRoutes(saved.id, [lan])
+  const seen = answeringAs(HOST, 'tok', [lan])
+  registry.start()
+  streams.get(link)!('background:connection', { connected: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(servers.get(saved.id)?.url).toBe(link)
+  expect(seen.some((url) => url.startsWith(lan))).toBe(false)
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('takes a host paired over https off a plain route picked by hand once it routes on its own again', async () => {
   const { servers, streams, registry } = setup()
   const lan = 'http://192.168.1.9:7788'
   const vpn = 'http://100.99.1.2:7788'
   const link = 'https://studio.link.ramu.app'
-  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  const saved = await servers.add(link, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  servers.setUrl(saved.id, lan)
+  servers.setRouting(saved.id, 'manual')
   servers.setRoutes(saved.id, [vpn, link])
   answeringAs(HOST, 'tok', [vpn, link])
   registry.start()
   streams.get(lan)!('background:connection', { connected: true })
-  registry.update(saved.id, { plainLan: false })
-  expect(registry.list(LOCAL).computers.find((computer) => computer.id === saved.id)?.plainLan).toBe(false)
+  registry.update(saved.id, { routeMode: 'auto' })
   await vi.advanceTimersByTimeAsync(0)
   expect(servers.get(saved.id)?.url).toBe(vpn)
   registry.stop()

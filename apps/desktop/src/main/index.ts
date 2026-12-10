@@ -34,6 +34,7 @@ import { LiveWindow, liveWindowFile } from './liveWindow'
 import { ArtifactApps } from './artifactApps'
 import { ArtifactWindows, artifactWindowMethodAllowed } from './artifactWindows'
 import { artifactLink, parseArtifactLink } from '@ramu/shared/artifacts'
+import { parsePromptLink, type PromptLink } from '@ramu/shared/promptLink'
 import {
   isHostInvokeAllowed,
   isSettingsActionAllowed,
@@ -206,15 +207,24 @@ const CSP = [
   "connect-src 'self'",
 ].join('; ')
 
-// `ramu://pair?...` links can arrive before the window exists, so they queue until it can show them.
+// `ramu://pair?...` and `ramu://new?...` links can arrive before the window exists, so they queue until it can show them.
 const APP_LINK = /^ramu:\/\/pair(?:[/?#]|$)/i
 const queuedPairLinks: string[] = []
 let showPairLink: ((link: string) => void) | null = null
+const queuedPromptLinks: PromptLink[] = []
+let showPromptLink: ((link: PromptLink) => void) | null = null
 // `ramu://artifact/<host>/<id>` from an installed artifact's launcher opens that artifact in its own window.
 const queuedArtifacts: { hostId: string; artifactId: string }[] = []
 let openArtifactWindow: ((hostId: string, artifactId: string) => void) | null = null
 let showMainWindow: (() => void) | null = null
-const receivePairLink = (link: string) => {
+const receiveAppLink = (link: string) => {
+  // A prompt link may carry a long prompt; it bounds its own length.
+  const prompt = parsePromptLink(link)
+  if (prompt) {
+    if (showPromptLink) showPromptLink(prompt)
+    else queuedPromptLinks.push(prompt)
+    return
+  }
   if (link.length > 4096) return
   const artifact = parseArtifactLink(link)
   if (artifact && !artifact.share) {
@@ -228,7 +238,7 @@ const receivePairLink = (link: string) => {
 }
 app.on('open-url', (event, url) => {
   event.preventDefault()
-  receivePairLink(url)
+  receiveAppLink(url)
 })
 // On Windows and Linux a launcher starts Ramu again with its link: the running Ramu takes the link and the new one
 // quits. macOS hands links to the running app itself.
@@ -243,10 +253,10 @@ const secondCopy =
   !squirrel && !serviceOnly && app.isPackaged && process.platform !== 'darwin' && !app.requestSingleInstanceLock()
 if (squirrel || secondCopy) app.exit(0)
 app.on('second-instance', (_event, argv) => {
-  for (const arg of argv) receivePairLink(arg)
+  for (const arg of argv) receiveAppLink(arg)
   if (argv.includes('--pairing-request') || !argv.some((arg) => arg.startsWith('ramu://'))) showMainWindow?.()
 })
-for (const arg of process.argv) receivePairLink(arg)
+for (const arg of process.argv) receiveAppLink(arg)
 if (app.isPackaged && !serviceOnly) app.setAsDefaultProtocolClient('ramu')
 
 /** Follows the saved appearance in native chrome, and returns the saved theme's window color for it. */
@@ -632,6 +642,14 @@ async function main() {
   }
   // The window may still be loading; the renderer keeps the link until the screen asks for it.
   for (const link of queuedPairLinks.splice(0)) setTimeout(() => showPairLink?.(link), 1500)
+  showPromptLink = (link) => {
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    sendTo(LOCAL, 'prompt:link', link)
+  }
+  for (const link of queuedPromptLinks.splice(0)) setTimeout(() => showPromptLink?.(link), 1500)
   showMainWindow = () => {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()
@@ -1272,6 +1290,11 @@ async function main() {
     runtimeNetwork,
     { localClientId: browserClientId },
   )
+  // Every event still arrives, but a tool's large pictures and long output are read when their row opens, as other
+  // hosts and phones do: a burst of 1 MB outputs would otherwise fall this window behind and into catch-up.
+  void hostSocket(toEndpoint(runtime))
+    .subscribe([], undefined, undefined, true, true)
+    .catch(() => {})
   const attachments = new AttachmentStore(join(userData, 'attachments'))
   const chooseSave = async (name: string): Promise<string | null> => {
     const chosen = await dialog.showSaveDialog(win, { title: t('Save attachment'), defaultPath: name })
@@ -1823,13 +1846,11 @@ async function main() {
     }
     if (method === 'computers.reviewAddress') {
       if (typeof args[0] !== 'string' || typeof args[1] !== 'string') throw new Error('Invalid host address')
-      if (args[2] !== undefined && typeof args[2] !== 'boolean') throw new Error('Invalid host address')
-      return computers.reviewAddress(args[0], args[1], { allowPlain: args[2] === true, manual: true })
+      return computers.reviewAddress(args[0], args[1], true)
     }
     if (method === 'computers.update') {
       if (typeof args[0] !== 'string' || !args[1] || typeof args[1] !== 'object' || Array.isArray(args[1]))
         throw new Error('Invalid host settings')
-      if ('plainLan' in args[1] && typeof args[1].plainLan !== 'boolean') throw new Error('Invalid host settings')
       computers.update(args[0], args[1] as Parameters<typeof computers.update>[1])
       return computers.list(self)
     }
