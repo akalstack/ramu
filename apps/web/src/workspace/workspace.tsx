@@ -4,7 +4,6 @@ import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLi
 import { latestOnly } from '@ramu/shared/latestOnly'
 import { showsThread } from '@ramu/shared/sections'
 import { mapBounded } from '@ramu/shared/mapBounded'
-import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { changesThreadSummary } from '@ramu/shared/chat/inputSummary'
 import {
   applyThreadPatch,
@@ -25,6 +24,7 @@ import { t, useLanguage } from '../i18n'
 // (`HostWorkspace`), mounted lazily by `WorkspaceProvider`; `useWorkspace()` is the store of the host on screen.
 import {
   memo,
+  use,
   useCallback,
   useContext,
   useEffect,
@@ -59,7 +59,7 @@ import { onWorkspaceVisibility, workspaceVisible } from './workspaceLifetime'
 import { registerWorkspaceCheckpoint } from './workspaceCheckpoint'
 import { hostStorageFor } from '../hostStorage'
 import { ownHostId } from '../hosts'
-import { HostProvider } from './HostProvider'
+import { HostProvider, useHost } from './HostProvider'
 import { useComputers } from './computers'
 import { createEventPump, createHostEventRouter, type HostEventRouter } from './hostEvents'
 import {
@@ -95,6 +95,7 @@ import {
   type ViewInput,
   openChat,
   withoutDuplicateChats,
+  keepNewerTasks,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
 import type { HostDestination } from '@ramu/shared/hostOverview'
@@ -105,12 +106,6 @@ const HOST_READ_CONCURRENCY = 8
 /** The thread a quick action's answer carries, when the host answers with the thread as it saved it. */
 const isTaskAnswer = (value: unknown, taskId: string): value is Task =>
   !!value && typeof value === 'object' && (value as { id?: unknown }).id === taskId
-
-/** A late read from the host never replaces a task with an older snapshot of itself. */
-function keepNewerTasks(current: Task[], incoming: Task[]): Task[] {
-  const known = new Map(current.map((task) => [task.id, task]))
-  return incoming.map((task) => newerTaskSnapshot(known.get(task.id), task))
-}
 
 export { isPreviewable, isWorkspaceCtx, isWorktreeCtx, projectCtx, tabOrder, worktreeCtx } from './workspaceModel'
 
@@ -304,6 +299,14 @@ export function useWorkspaceTask(host: string, taskId: string): Task | undefined
   return useSyncExternalStore(subscribePublished, () => (taskId ? published.get(host)?.task(taskId) : undefined))
 }
 
+/**
+ * `useWorkspaceTask` for the host of the nearest `HostProvider`: a part of a thread's view that reads only that
+ * thread. Undefined where the host's store has not loaded, or in a window with none, such as a live view window.
+ */
+export function useHostTask(taskId: string | undefined): Task | undefined {
+  return useWorkspaceTask(useHost().id, taskId ?? '')
+}
+
 /** `useWorkspaceOf` for a list of hosts (the merged recent list), in the same order. */
 export function useWorkspacesOf(hosts: readonly string[]): (WorkspaceApi | null)[] {
   const key = hosts.join('\n')
@@ -337,9 +340,12 @@ const subscribeShells = (listener: () => void) => {
 }
 
 const ScopeCtx = stableContext<{ store: WorkspaceApi | null } | null>('WorkspaceScope', null)
+/** The host of the nearest `HostScope`, which stays put while its store changes, for rows that read only some of it. */
+const ScopeHostCtx = stableContext<string | null>('WorkspaceScopeHost', null)
 /**
  * Rows of one host, shown inside another host's shell (the sidebar's host groups): below it `useHost()` is that host
  * and `useRowStore()` that host's store, or null while it has not loaded (rows then show the last known overview).
+ * `store` is the host's loaded store as `useWorkspaceOf` gives it, which `useRowSelect` reads below.
  */
 export function HostScope({
   host,
@@ -353,7 +359,9 @@ export function HostScope({
   const scope = useMemo(() => ({ store }), [store])
   return (
     <HostProvider hostId={host}>
-      <ScopeCtx.Provider value={scope}>{children}</ScopeCtx.Provider>
+      <ScopeHostCtx.Provider value={host}>
+        <ScopeCtx.Provider value={scope}>{children}</ScopeCtx.Provider>
+      </ScopeHostCtx.Provider>
     </HostProvider>
   )
 }
@@ -409,6 +417,26 @@ export function useRowStore(): WorkspaceApi | null {
   const active = useContext(Ctx)
   const scope = useContext(ScopeCtx)
   return scope ? scope.store : active
+}
+
+/**
+ * What `select` reads from the store a row belongs to (as `useRowStore` finds it), drawn again only when that changes:
+ * a row that reads its own thread's facts is left alone while another thread in the store changes. `select` returns a
+ * flag or something the store holds, compared by identity.
+ */
+export function useRowSelect<T>(select: (store: WorkspaceApi | null) => T): T {
+  const host = useContext(ScopeHostCtx)
+  // Outside a host's scope the row reads the store on screen, and is drawn again as that changes.
+  const active = host === null ? use(Ctx) : null
+  return useSyncExternalStore(subscribePublished, () => select(host === null ? active : (published.get(host) ?? null)))
+}
+
+/** The store a row belongs to, read when called: for handlers, which act on the store as it is then. */
+export function useRowStoreReader(): () => WorkspaceApi | null {
+  const host = useContext(ScopeHostCtx)
+  const active = useRef<WorkspaceApi | null>(null)
+  active.current = host === null ? use(Ctx) : null
+  return useCallback(() => (host === null ? active.current : (published.get(host) ?? null)), [host])
 }
 
 /**

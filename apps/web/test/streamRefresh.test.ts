@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createStreamRefresh, sameRows, streamWait } from '../src/views/agent/lib/streamRefresh'
+import type { AgentEvent } from '@ramu/shared/types'
+import { createRowList, createStreamRefresh, sameRows, streamWait } from '../src/views/agent/lib/streamRefresh'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -81,4 +82,46 @@ it('knows the rows already drawn from new, changed or moved ones', () => {
     ),
   ).toBe(false)
   expect(sameRows(rows, new Map([...rows].reverse()))).toBe(false)
+})
+
+const text = (words: string): { event: AgentEvent } => ({ event: { kind: 'text', text: words } })
+const words = (events: AgentEvent[]) => events.map((event) => (event.kind === 'text' ? event.text : event.kind))
+
+it('puts streamed rows into the list in host order, as a full sort would', () => {
+  const stored = new Map([
+    [2, text('second')],
+    [1, text('first')],
+  ])
+  const rows = createRowList()
+  const first = rows.read(stored)
+  expect(words(first.events)).toEqual(['first', 'second'])
+  // The newest reply grows and a call comes after it.
+  stored.set(2, text('second, longer'))
+  stored.set(3, { event: { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'ls' } })
+  rows.set(2)
+  rows.set(3)
+  const next = rows.read(stored)
+  const sorted = [...stored].sort(([a], [b]) => a - b)
+  expect(next.events).toEqual(sorted.map(([, row]) => row.event))
+  expect(next.sequences).toEqual(new Map(sorted.map(([seq, row]) => [row.event, seq])))
+  // The rows before them keep their objects, and the list read before is left as it was.
+  expect(next.events[0]).toBe(first.events[0])
+  expect(words(first.events)).toEqual(['first', 'second'])
+  // Nothing changed since: the same list.
+  expect(rows.read(stored).events).toBe(next.events)
+})
+
+it('sorts every row again after a row arrives out of order or one is removed', () => {
+  const stored = new Map([
+    [1, text('first')],
+    [3, text('third')],
+  ])
+  const rows = createRowList()
+  rows.read(stored)
+  stored.set(2, text('second'))
+  rows.set(2)
+  expect(words(rows.read(stored).events)).toEqual(['first', 'second', 'third'])
+  stored.delete(1)
+  rows.reset()
+  expect(words(rows.read(stored).events)).toEqual(['second', 'third'])
 })

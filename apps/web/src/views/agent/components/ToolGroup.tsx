@@ -1,4 +1,4 @@
-import { useContext, type ComponentProps } from 'react'
+import { memo, useContext, type ComponentProps, type Ref } from 'react'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
@@ -23,7 +23,7 @@ import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thou
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
 import { queuedCall } from '@ramu/shared/chat/threadStatus'
-import { useOptionalWorkspace } from '../../../workspace/workspace'
+import { useHostTask } from '../../../workspace/workspace'
 import { type ToolResult, type ToolUse } from '../types'
 import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
@@ -121,22 +121,9 @@ function ToolCollapsible({ memoryKey, ...props }: ComponentProps<typeof Collapsi
   return <Collapsible {...props} open={open} onOpenChange={setOpen} />
 }
 
-/**
- * A run of consecutive tool calls as one collapsible row; open it for each call and its output. While it is the live
- * group of a running turn its headline names the newest call, so what the agent is doing now reads in place.
- */
-export function ToolGroup({
-  tools,
-  entries = tools,
-  results,
-  approvals,
-  cwd,
-  active,
-  live = false,
-  onBackground,
-  onForgetApproval,
-  taskId,
-}: {
+type Hold = Parameters<typeof queuedCall>[0]
+
+type ToolGroupProps = {
   tools: ToolUse[]
   entries?: ToolEntry[]
   results: Map<string, ToolResult>
@@ -147,7 +134,25 @@ export function ToolGroup({
   taskId?: string
   onBackground?: (toolUseId: string) => void
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
-}) {
+}
+
+/**
+ * A run of consecutive tool calls as one collapsible row; open it for each call and its output. While it is the live
+ * group of a running turn its headline names the newest call, so what the agent is doing now reads in place. Drawn
+ * again only when its own calls, their results or its props change.
+ */
+export const ToolGroup = memo(function ToolGroup({
+  tools,
+  entries = tools,
+  results,
+  approvals,
+  cwd,
+  active,
+  live = false,
+  onBackground,
+  onForgetApproval,
+  taskId,
+}: ToolGroupProps) {
   useLanguage()
   const groupKey = `tools:${tools[0]?.toolUseId ?? ''}`
   const [chosen, setOpen] = useRememberedOpen(groupKey)
@@ -163,7 +168,7 @@ export function ToolGroup({
       ),
     ) || chosen
   // A heavy command waiting for room on the host says so on its row instead of reading as running.
-  const hold = useOptionalWorkspace()?.task(taskId ?? '')?.hold
+  const hold = useHostTask(taskId)?.hold
   const status = toolActivity(tools, (tool) => {
     const result = results.get(tool.toolUseId)
     return failedResult(tool, result) || tool.status === 'failed'
@@ -288,229 +293,313 @@ export function ToolGroup({
           className={TOOL_DISCLOSURE_PANEL_CLASS}
           holds={[entries, tools.map((tool) => results.get(tool.toolUseId))]}
         >
-          <div
-            ref={bodyRef}
-            className={`tool-group-body [&.fade-scroll]:max-h-[320px] [&.fade-scroll]:overflow-x-hidden [&.fade-scroll_>_*]:flex-none [&_.tool]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:flex [&_.tool_>_[data-slot='collapsible-trigger']]:w-full [&_.tool_>_[data-slot='collapsible-trigger']]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']:hover]:flex [&_.tool_>_[data-slot='collapsible-trigger']:hover]:w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']:hover]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']:hover]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:whitespace-nowrap [&_.tool-summary]:flex-initial [&_.tool-summary]:min-w-0 [&_.tool-summary]:overflow-hidden [&_.tool-summary]:text-ellipsis [&_.tool-summary]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']_>_.tool-icon]:flex-none [&_.tool_>_[data-slot='collapsible-trigger']_>_.caret]:flex-none flex flex-col m-[2px_0_0] p-0 [border:0] bg-transparent gap-0 [border-radius:0] fade-scroll [--fade-top:0px] [--fade-bottom:0px] [mask-image:linear-gradient(to_bottom,_transparent_0,_#000_var(--fade-top),_#000_calc(100%_-_var(--fade-bottom)),_transparent_100%)] [transition:--fade-top_0.14s_ease-out,_--fade-bottom_0.14s_ease-out] overflow-y-auto`}
-          >
-            {entries.map((t, index) => {
-              if (t.kind === 'thinking')
-                return <ThinkingRow key={`thinking-${index}`} text={t.text} event={t} active={t === thought} />
-              if (t.kind === 'background-command-end')
-                return (
-                  <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
-                )
-              const r = results.get(t.toolUseId)
-              const { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line } = toolRow(
-                t,
-                r,
-                cwd,
-                active,
-              )
-              const bash = toolKind(t) === 'execute'
-              const readImage = file?.verb === 'Read' && !sent.length ? readImageContent(file.path) : undefined
-              const images = readImage ? [readImage] : sent
-              const inputText = t.input ?? (humanTitle === summary ? undefined : summary)
-              // An opened edit shows its change as a diff, built from the input when the provider sent none.
-              const builtDiffs = file && !shownHasDiff(r?.content ?? t.content) ? fileToolDiffs(t, r) : []
-              const readView =
-                file?.verb === 'Read' && !builtDiffs.length && !details?.length && !images.length
-                  ? fileToolRead(t, r)
-                  : null
-              const failed = failedResult(t, r)
-              const state = failed
-                ? 'Failed'
-                : t.status === 'pending' && active
-                  ? 'Pending'
-                  : toolRunning
-                    ? 'Running'
-                    : !r || r.running
-                      ? 'Stopped'
-                      : 'Completed'
-              const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
-              const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
-              const approval = approvals?.get(t.toolUseId)
-              const approvalInfo = approval ? approvalOutcome(approval.outcome, approval.pattern) : null
-              const hasToolBody =
-                !!row ||
-                (!row && movable) ||
-                builtDiffs.length > 0 ||
-                !!readView ||
-                (!!inputText && !imageTitle && !builtDiffs.length && !readView) ||
-                (!readView && (!!details?.length || !images.length)) ||
-                !!t.locations?.length ||
-                images.length > 0
-              return (
-                <ToolCollapsible
-                  key={t.toolUseId}
-                  memoryKey={`tool:${t.toolUseId}`}
-                  data-tool-use-id={t.toolUseId}
-                  data-failed={failed || undefined}
-                  className={`${failed ? TOOL_FAILED_EDGE_CLASS : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)`}
-                >
-                  {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
-                  <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
-                    {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
-                    {failed ? (
-                      <StatusGlyph status="failed" className="tool-icon" />
-                    ) : (
-                      <ToolIcon tool={t} content={r?.content ?? t.content} className={TOOL_ICON_CLASS} />
-                    )}
-                    <ActivityText active={toolRunning && !queued} className={TOOL_SUMMARY_CLASS}>
-                      {queued ? summary : line}
-                    </ActivityText>
-                    {file && <FileToolCounts added={file.added} removed={file.removed} />}
-                    {approvalInfo && (
-                      <span
-                        className={`tool-state inline-flex flex-none items-center gap-1 text-caption ${
-                          approvalInfo.state === 'allowed'
-                            ? 'text-ok'
-                            : approvalInfo.state === 'denied'
-                              ? 'text-bad'
-                              : 'text-muted-foreground'
-                        }`}
-                        title={translate(approvalInfo.label)}
-                        data-tool-approval={approvalInfo.state}
-                      >
-                        {approvalInfo.state === 'allowed' ? (
-                          <Check size={12} aria-hidden />
-                        ) : (
-                          <X size={12} aria-hidden />
-                        )}
-                        {translate(approvalInfo.markLabel)}
-                      </span>
-                    )}
-                    {state === 'Failed' && !toolRunning && !row && <ToolFailureNote output={r?.summary} />}
-                    {queued && (
-                      <span
-                        className="tool-state text-caption flex-none text-muted-foreground"
-                        title={`${translate(queued.full, queued.values)} ${translate(queued.next!)}`}
-                      >
-                        {translate(queued.short, queued.values)}
-                      </span>
-                    )}
-                    {(state === 'Pending' || state === 'Stopped') && (
-                      <span className="tool-state text-caption flex-none text-muted-foreground">
-                        {translate(state)}
-                      </span>
-                    )}
-                    <ChevronDown size={12} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
-                  </CollapsibleTrigger>
-                  <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[t, r]}>
-                    <div className={TOOL_CARD_CLASS}>
-                      {approval && (
-                        <div className={hasToolBody ? 'border-b border-border' : undefined}>
-                          <ResolvedApprovalDetail
-                            event={approval.event}
-                            outcome={approval.outcome}
-                            pattern={approval.pattern}
-                            embedded
-                            onForget={
-                              onForgetApproval
-                                ? (scope) => onForgetApproval(approval.event.requestId, scope)
-                                : undefined
-                            }
-                          />
-                        </div>
-                      )}
-                      {!row && movable && (
-                        <div className="flex justify-end px-3 pt-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className={GHOST_TEXT_BUTTON_CLASS}
-                            title={translate('Let the agent carry on while this keeps running')}
-                            onClick={() => onBackground(t.toolUseId)}
-                          >
-                            {translate('Run in background')}
-                          </Button>
-                        </div>
-                      )}
-                      {t.cleared !== undefined && (
-                        <p className="m-0 px-3 pt-2 text-caption text-muted-foreground">
-                          {translate('Details cleared after {0} days', { 0: t.cleared })}
-                        </p>
-                      )}
-                      {row ? (
-                        <RamuToolBody row={row} tool={t} result={r} running={toolRunning} />
-                      ) : (
-                        <>
-                          {builtDiffs.length > 0 && (
-                            <div className="tool-rich-content p-[8px_12px]">
-                              <AgentContentView content={builtDiffs} taskId={taskId} />
-                            </div>
-                          )}
-                          {readView && (
-                            <div className="tool-rich-content p-[8px_12px]">
-                              <AgentRead
-                                path={readView.path}
-                                text={readView.text}
-                                startLine={readView.startLine}
-                                range={readView.range}
-                                taskId={taskId}
-                              />
-                            </div>
-                          )}
-                          {inputText && !imageTitle && !builtDiffs.length && !readView && (
-                            <div className="tool-input p-[10px_12px] space-y-1.5">
-                              <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-                              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
-                                {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
-                              </pre>
-                            </div>
-                          )}
-                          {!readView && (details?.length || !images.length) && (
-                            // What was asked and what came back are two parts: a rule and a heading of its own keep a
-                            // long command from running straight into its output.
-                            <div
-                              className={
-                                inputText && !imageTitle && !builtDiffs.length
-                                  ? 'border-t border-border pt-2.5'
-                                  : 'pt-2'
-                              }
-                            >
-                              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3 ${failed ? 'text-bad' : ''}`}>
-                                {translate('Output')}
-                              </span>
-                              {details?.length ? (
-                                <div className="tool-rich-content p-[6px_12px_8px]">
-                                  <AgentContentView content={details} taskId={taskId} plainText={bash} />
-                                </div>
-                              ) : (
-                                <ShadowPre>
-                                  {r
-                                    ? r.summary || translate('No output')
-                                    : toolRunning
-                                      ? translate('Running…')
-                                      : translate('No output')}
-                                </ShadowPre>
-                              )}
-                            </div>
-                          )}
-                          {t.locations?.length ? (
-                            <div className="tool-locations px-3 pb-2 text-caption text-muted-foreground">
-                              {t.locations.map((location, i) => (
-                                <div key={i}>
-                                  {location.path}
-                                  {location.line !== undefined ? `:${location.line}` : ''}
-                                </div>
-                              ))}
-                            </div>
-                          ) : null}
-                        </>
-                      )}
-                      {images.length > 0 && (
-                        <div className="tool-images p-3" data-tool-image-id={t.toolUseId}>
-                          <AgentContentView content={images} taskId={taskId} />
-                        </div>
-                      )}
-                    </div>
-                  </FoldPanel>
-                </ToolCollapsible>
-              )
-            })}
-          </div>
+          <ToolGroupBody
+            bodyRef={bodyRef}
+            entries={entries}
+            thought={thought}
+            results={results}
+            approvals={approvals}
+            cwd={cwd}
+            active={active}
+            hold={hold}
+            taskId={taskId}
+            onBackground={onBackground}
+            onForgetApproval={onForgetApproval}
+          />
         </FoldPanel>
       </Collapsible>
     </div>
   )
+}, sameToolGroupProps)
+
+type CallProps = {
+  results: Map<string, ToolResult>
+  approvals?: ReadonlyMap<string, MatchedApproval>
+  cwd: string
+  active: boolean
+  hold: Hold
+  taskId?: string
+  onBackground?: (toolUseId: string) => void
+  onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
+}
+
+/**
+ * An open group's calls, thoughts and command notes, one under another. Drawn only while the group is open (or Find
+ * holds it in the page), so a closed group costs its headline alone.
+ */
+function ToolGroupBody({
+  bodyRef,
+  entries,
+  thought,
+  ...call
+}: CallProps & { bodyRef: Ref<HTMLDivElement>; entries: ToolEntry[]; thought: ToolEntry | undefined }) {
+  return (
+    <div
+      ref={bodyRef}
+      className={`tool-group-body [&.fade-scroll]:max-h-[320px] [&.fade-scroll]:overflow-x-hidden [&.fade-scroll_>_*]:flex-none [&_.tool]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:flex [&_.tool_>_[data-slot='collapsible-trigger']]:w-full [&_.tool_>_[data-slot='collapsible-trigger']]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']:hover]:flex [&_.tool_>_[data-slot='collapsible-trigger']:hover]:w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']:hover]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']:hover]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:whitespace-nowrap [&_.tool-summary]:flex-initial [&_.tool-summary]:min-w-0 [&_.tool-summary]:overflow-hidden [&_.tool-summary]:text-ellipsis [&_.tool-summary]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']_>_.tool-icon]:flex-none [&_.tool_>_[data-slot='collapsible-trigger']_>_.caret]:flex-none flex flex-col m-[2px_0_0] p-0 [border:0] bg-transparent gap-0 [border-radius:0] fade-scroll [--fade-top:0px] [--fade-bottom:0px] [mask-image:linear-gradient(to_bottom,_transparent_0,_#000_var(--fade-top),_#000_calc(100%_-_var(--fade-bottom)),_transparent_100%)] [transition:--fade-top_0.14s_ease-out,_--fade-bottom_0.14s_ease-out] overflow-y-auto`}
+    >
+      {entries.map((t, index) => {
+        if (t.kind === 'thinking')
+          return <ThinkingRow key={`thinking-${index}`} text={t.text} event={t} active={t === thought} />
+        if (t.kind === 'background-command-end')
+          return <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
+        return <ToolCall key={t.toolUseId} tool={t} {...call} />
+      })}
+    </div>
+  )
+}
+
+/** One call's row in an open group: its line, and what opening it shows. */
+function ToolCall({
+  tool: t,
+  results,
+  approvals,
+  cwd,
+  active,
+  hold,
+  taskId,
+  onBackground,
+  onForgetApproval,
+}: CallProps & { tool: ToolUse }) {
+  const r = results.get(t.toolUseId)
+  const shown = toolRow(t, r, cwd, active)
+  const { toolRunning, summary, row, file, line } = shown
+  const failed = failedResult(t, r)
+  const state = failed
+    ? 'Failed'
+    : t.status === 'pending' && active
+      ? 'Pending'
+      : toolRunning
+        ? 'Running'
+        : !r || r.running
+          ? 'Stopped'
+          : 'Completed'
+  const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
+  const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
+  const approval = approvals?.get(t.toolUseId)
+  const approvalInfo = approval ? approvalOutcome(approval.outcome, approval.pattern) : null
+  return (
+    <ToolCollapsible
+      key={t.toolUseId}
+      memoryKey={`tool:${t.toolUseId}`}
+      data-tool-use-id={t.toolUseId}
+      data-failed={failed || undefined}
+      className={`${failed ? TOOL_FAILED_EDGE_CLASS : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)`}
+    >
+      {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
+      <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
+        {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
+        {failed ? (
+          <StatusGlyph status="failed" className="tool-icon" />
+        ) : (
+          <ToolIcon tool={t} content={r?.content ?? t.content} className={TOOL_ICON_CLASS} />
+        )}
+        <ActivityText active={toolRunning && !queued} className={TOOL_SUMMARY_CLASS}>
+          {queued ? summary : line}
+        </ActivityText>
+        {file && <FileToolCounts added={file.added} removed={file.removed} />}
+        {approvalInfo && (
+          <span
+            className={`tool-state inline-flex flex-none items-center gap-1 text-caption ${
+              approvalInfo.state === 'allowed'
+                ? 'text-ok'
+                : approvalInfo.state === 'denied'
+                  ? 'text-bad'
+                  : 'text-muted-foreground'
+            }`}
+            title={translate(approvalInfo.label)}
+            data-tool-approval={approvalInfo.state}
+          >
+            {approvalInfo.state === 'allowed' ? <Check size={12} aria-hidden /> : <X size={12} aria-hidden />}
+            {translate(approvalInfo.markLabel)}
+          </span>
+        )}
+        {state === 'Failed' && !toolRunning && !row && <ToolFailureNote output={r?.summary} />}
+        {queued && (
+          <span
+            className="tool-state text-caption flex-none text-muted-foreground"
+            title={`${translate(queued.full, queued.values)} ${translate(queued.next!)}`}
+          >
+            {translate(queued.short, queued.values)}
+          </span>
+        )}
+        {(state === 'Pending' || state === 'Stopped') && (
+          <span className="tool-state text-caption flex-none text-muted-foreground">{translate(state)}</span>
+        )}
+        <ChevronDown size={12} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
+      </CollapsibleTrigger>
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[t, r]}>
+        <ToolCallDetail
+          tool={t}
+          result={r}
+          shown={shown}
+          failed={failed}
+          movable={movable}
+          approval={approval}
+          taskId={taskId}
+          onBackground={onBackground}
+          onForgetApproval={onForgetApproval}
+        />
+      </FoldPanel>
+    </ToolCollapsible>
+  )
+}
+
+/** What an opened call shows: its approval, input, output, diff or file, worked out only once it is opened. */
+function ToolCallDetail({
+  tool: t,
+  result: r,
+  shown: { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle },
+  failed,
+  movable,
+  approval,
+  taskId,
+  onBackground,
+  onForgetApproval,
+}: Pick<CallProps, 'taskId' | 'onBackground' | 'onForgetApproval'> & {
+  tool: ToolUse
+  result: ToolResult | undefined
+  shown: ReturnType<typeof toolRow>
+  failed: boolean
+  movable: boolean
+  approval: MatchedApproval | undefined
+}) {
+  const bash = toolKind(t) === 'execute'
+  const readImage = file?.verb === 'Read' && !sent.length ? readImageContent(file.path) : undefined
+  const images = readImage ? [readImage] : sent
+  const inputText = t.input ?? (humanTitle === summary ? undefined : summary)
+  // An opened edit shows its change as a diff, built from the input when the provider sent none.
+  const builtDiffs = file && !shownHasDiff(r?.content ?? t.content) ? fileToolDiffs(t, r) : []
+  const readView =
+    file?.verb === 'Read' && !builtDiffs.length && !details?.length && !images.length ? fileToolRead(t, r) : null
+  const hasToolBody =
+    !!row ||
+    (!row && movable) ||
+    builtDiffs.length > 0 ||
+    !!readView ||
+    (!!inputText && !imageTitle && !builtDiffs.length && !readView) ||
+    (!readView && (!!details?.length || !images.length)) ||
+    !!t.locations?.length ||
+    images.length > 0
+  return (
+    <div className={TOOL_CARD_CLASS}>
+      {approval && (
+        <div className={hasToolBody ? 'border-b border-border' : undefined}>
+          <ResolvedApprovalDetail
+            event={approval.event}
+            outcome={approval.outcome}
+            pattern={approval.pattern}
+            embedded
+            onForget={onForgetApproval ? (scope) => onForgetApproval(approval.event.requestId, scope) : undefined}
+          />
+        </div>
+      )}
+      {!row && movable && (
+        <div className="flex justify-end px-3 pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className={GHOST_TEXT_BUTTON_CLASS}
+            title={translate('Let the agent carry on while this keeps running')}
+            onClick={() => onBackground?.(t.toolUseId)}
+          >
+            {translate('Run in background')}
+          </Button>
+        </div>
+      )}
+      {t.cleared !== undefined && (
+        <p className="m-0 px-3 pt-2 text-caption text-muted-foreground">
+          {translate('Details cleared after {0} days', { 0: t.cleared })}
+        </p>
+      )}
+      {row ? (
+        <RamuToolBody row={row} tool={t} result={r} running={toolRunning} />
+      ) : (
+        <>
+          {builtDiffs.length > 0 && (
+            <div className="tool-rich-content p-[8px_12px]">
+              <AgentContentView content={builtDiffs} taskId={taskId} />
+            </div>
+          )}
+          {readView && (
+            <div className="tool-rich-content p-[8px_12px]">
+              <AgentRead
+                path={readView.path}
+                text={readView.text}
+                startLine={readView.startLine}
+                range={readView.range}
+                taskId={taskId}
+              />
+            </div>
+          )}
+          {inputText && !imageTitle && !builtDiffs.length && !readView && (
+            <div className="tool-input p-[10px_12px] space-y-1.5">
+              <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
+              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
+                {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
+              </pre>
+            </div>
+          )}
+          {!readView && (details?.length || !images.length) && (
+            // What was asked and what came back are two parts: a rule and a heading of its own keep a
+            // long command from running straight into its output.
+            <div className={inputText && !imageTitle && !builtDiffs.length ? 'border-t border-border pt-2.5' : 'pt-2'}>
+              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3 ${failed ? 'text-bad' : ''}`}>
+                {translate('Output')}
+              </span>
+              {details?.length ? (
+                <div className="tool-rich-content p-[6px_12px_8px]">
+                  <AgentContentView content={details} taskId={taskId} plainText={bash} />
+                </div>
+              ) : (
+                <ShadowPre>
+                  {r
+                    ? r.summary || translate('No output')
+                    : toolRunning
+                      ? translate('Running…')
+                      : translate('No output')}
+                </ShadowPre>
+              )}
+            </div>
+          )}
+          {t.locations?.length ? (
+            <div className="tool-locations px-3 pb-2 text-caption text-muted-foreground">
+              {t.locations.map((location, i) => (
+                <div key={i}>
+                  {location.path}
+                  {location.line !== undefined ? `:${location.line}` : ''}
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+      {images.length > 0 && (
+        <div className="tool-images p-3" data-tool-image-id={t.toolUseId}>
+          <AgentContentView content={images} taskId={taskId} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Whether a group would draw as it did: the same props, its entries item by item, and the same result and approval for
+ * each of its own calls. The thread-wide maps change with every call in the thread.
+ */
+function sameToolGroupProps(a: ToolGroupProps, b: ToolGroupProps): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof ToolGroupProps)[])
+  for (const key of keys) {
+    if (Object.is(a[key], b[key])) continue
+    if (key === 'entries') {
+      const left = a.entries ?? a.tools
+      const right = b.entries ?? b.tools
+      if (left.length !== right.length || left.some((entry, index) => entry !== right[index])) return false
+    } else if (key === 'results') {
+      if (b.tools.some((tool) => a.results.get(tool.toolUseId) !== b.results.get(tool.toolUseId))) return false
+    } else if (key === 'approvals') {
+      if (b.tools.some((tool) => a.approvals?.get(tool.toolUseId) !== b.approvals?.get(tool.toolUseId))) return false
+    } else return false
+  }
+  return true
 }

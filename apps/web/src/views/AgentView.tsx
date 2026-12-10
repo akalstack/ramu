@@ -15,7 +15,7 @@ import { BackgroundCommandsSection, useBackgroundTerminals } from '../chat/Backg
 import { CommandThread } from '../chat/CommandOutput'
 import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
 import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
-import { helperActive, helperGroups, holdsTurn } from '@ramu/shared/chat/helperPresentation'
+import { helperActive, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
 import { HelperBreadcrumb } from './HelperBreadcrumb'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -28,7 +28,6 @@ import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
 import { t as translate, useLanguage } from '../i18n'
-import { isCompacting } from '@ramu/shared/chat/compaction'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
@@ -43,7 +42,7 @@ import { GoalLimitNote } from '../chat/GoalBar'
 import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
-import { goalChanges, waitsOnThreads } from '@ramu/shared/chat/goalHistory'
+import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
 import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
@@ -51,8 +50,8 @@ import { useReviews } from '../git/reviews'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { ChatFind } from '../chat/ChatFind'
 import { FindingText } from '../chat/unfold'
-import { EventSequences } from './agent/lib/openRows'
-import { effectiveStatus, latestTasks, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
+import { EventSequences, useSteadySequences } from './agent/lib/openRows'
+import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
@@ -76,7 +75,7 @@ import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
-import { limitTrayView, providerWaitState } from '@ramu/shared/chat/providerWait'
+import { limitTrayView } from '@ramu/shared/chat/providerWait'
 import { useAutoResume } from '../models/useAutoResume'
 import { useLimitRetry } from '../models/useLimitRetry'
 
@@ -96,26 +95,13 @@ import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
 import { useJsonDraft } from '../composer/useJsonDraft'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { matchedApprovalsOf, toBlocks } from './agent/lib/blocks'
-import { toTurns } from './agent/lib/turns'
-import {
-  completedGoalsByTurn,
-  outcomesOf,
-  pageTurnDate,
-  questionStatesOf,
-  askedQuestionsOf,
-  resolutionsOf,
-  toolResultsOf,
-  nextTurnDate,
-  openingLanded,
-  turnDatesOf,
-} from './agent/lib/derive'
+import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
+import { nextTurnDate, openingLanded, pageTurnDate, turnDatesOf, turnSequences } from './agent/lib/derive'
 import { outboxFullError, visibleText } from './agent/lib/messages'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { useThreadViewing } from './agent/lib/threadViewing'
 import { withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { interactiveAttachmentBlock, type InteractiveAttachment } from '@ramu/shared/interactive'
-import { interactiveRevisions, interactiveUpdates } from '@ramu/shared/interactiveRevisions'
 import {
   addInteractiveAttachment,
   INTERACTIVE_FOLLOWUP_EVENT,
@@ -336,36 +322,25 @@ export const AgentView = memo(function AgentView({
       )
   }, [searchesAll, loadEarlierWork, setError])
 
-  const outcomes = useMemo(() => outcomesOf(events), [events])
-  const resolutions = useMemo(() => resolutionsOf(events), [events])
-  const toolApprovals = useMemo(() => matchedApprovalsOf(events), [events])
-  const questionStates = useMemo(() => questionStatesOf(events), [events])
-  const askedQuestions = useMemo(() => askedQuestionsOf(events), [events])
-  const interactive = useMemo(
-    () => ({ revisions: interactiveRevisions(events), updates: interactiveUpdates(events) }),
-    [events],
-  )
+  // Every row's lookups, read on from the last update: a reply streaming rebuilds only the newest turn.
+  const model = useTranscriptModel(events)
+  const { outcomes, resolutions, toolApprovals, questionStates, askedQuestions, interactive } = model
   const [showQuestions, setShowQuestions] = useState(false)
   // Questions float above the message box; the transcript row opens them.
   const [questionDockOpen, setQuestionDockOpen] = useState(true)
   const [questionFocus, setQuestionFocus] = useState<{ requestId: string; at: number } | null>(null)
   const openQuestion = (requestId: string) => setQuestionFocus({ requestId, at: Date.now() })
-  const results = useMemo(() => toolResultsOf(events), [events])
-  const blocks = useMemo(() => toBlocks(events), [events])
+  const { results, blocks, goalNotes, latestAssistant, latestReport, requests } = model
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, hydrating)
-  const goalNotes = useMemo(() => goalChanges(events), [events])
-  const latestAssistant = blocks.findLast((block) => block.kind === 'event' && block.event.kind === 'text')
-  const latestReport = blocks.findLast(
-    (block) => block.kind === 'event' && block.event.kind === 'user' && block.event.from?.kind === 'thread-report',
-  )
+  const steadySequences = useSteadySequences(eventSequences)
   const live = session ? LIVE.includes(session.state) : false
   const pendingApprovals = live
-    ? events.filter(
+    ? requests.filter(
         (e): e is Extract<AgentEvent, { kind: 'permission-request' }> =>
           e.kind === 'permission-request' && !outcomes.has(e.requestId),
       )
     : []
-  const pendingQuestions = events.filter(
+  const pendingQuestions = requests.filter(
     (e): e is Extract<AgentEvent, { kind: 'question' | 'elicitation' | 'secret-request' }> =>
       (e.kind === 'question' || e.kind === 'elicitation' || e.kind === 'secret-request') &&
       !outcomes.has(e.requestId) &&
@@ -373,8 +348,8 @@ export const AgentView = memo(function AgentView({
   )
   const dockQuestions = useMemo(
     () => pendingQuestions.filter((e): e is Extract<AgentEvent, { kind: 'question' }> => e.kind === 'question'),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [events, live, outcomes] by design; the values it reads beyond these are current as of that run
-    [events, live, outcomes],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [requests, live, outcomes] by design; the values it reads beyond these are current as of that run
+    [requests, live, outcomes],
   )
   // A new question opens the dock, even after "Answer later".
   const dockKey = dockQuestions.map((e) => e.requestId).join(',')
@@ -384,8 +359,7 @@ export const AgentView = memo(function AgentView({
     dockQuestions.forEach((e) => seenQuestions.current.add(e.requestId))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [dockKey] by design; the values it reads beyond these are current as of that run
   }, [dockKey])
-  const helperSelection = useMemo(() => helperGroups(events), [events])
-  const allTasks = useMemo(() => latestTasks(events), [events])
+  const { helpers: helperSelection, tasks: allTasks } = model
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
   const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
@@ -412,14 +386,14 @@ export const AgentView = memo(function AgentView({
     window.addEventListener('ramu:open-helper', openHelper)
     return () => window.removeEventListener('ramu:open-helper', openHelper)
   }, [view.sessionId, setOpenAgent])
-  const goalEvent = events.findLast((event) => event.kind === 'goal')
+  const goalEvent = model.goal
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
   // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
   const thread = useWorkspaceTask(host.id, session?.taskId ?? '')
   const threadArchived = thread?.status === 'archived'
   const threadDoneAt = thread?.doneAt ?? null
   // A done thread waits on no usage limit: it resumes only when the person reopens it or sends a message.
-  const eventsWait = useMemo(() => providerWaitState(events), [events])
+  const eventsWait = model.providerWait
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
@@ -451,10 +425,7 @@ export const AgentView = memo(function AgentView({
   const limitRetry = useLimitRetry(view.sessionId, providerWait, reportError, prepareLimitRetry)
   const runningTasks = helperSelection.selected.filter(helperActive)
   // A model change the host holds until the provider's own sub-agents and background commands finish.
-  const heldSettings = useMemo(() => {
-    const held = events.findLast((event) => event.kind === 'settings-waiting')
-    return held?.kind === 'settings-waiting' ? held.settings : null
-  }, [events])
+  const heldSettings = model.held?.settings ?? null
   // The agents working beside the main agent. Commands the agent moved to the background are processes, so they are
   // listed with the background commands instead.
   const trayAgents = runningTasks
@@ -539,7 +510,7 @@ export const AgentView = memo(function AgentView({
       current = false
     }
   }, [nextPoint, view.sessionId, invoke])
-  const compacting = session?.state !== 'stopped' && session?.state !== 'failed' && isCompacting(events)
+  const compacting = session?.state !== 'stopped' && session?.state !== 'failed' && model.compacting
   // From the moment a message is sent, so the end of the chat does not wait for the host to report the turn.
   const reportedActivity = compacting
     ? 'Compacting context…'
@@ -563,7 +534,7 @@ export const AgentView = memo(function AgentView({
     : openingShown && (!session || session.state === 'starting')
       ? openingShown.status
       : activityLabel && translate(activityLabel)
-  const turns = useMemo(() => toTurns(blocks, events), [blocks, events])
+  const turns = model.turns
   const heldSteers = useHeldSteers(steering, sourceEvents)
   // Read only while a steer waits, so a turn with none skips the walk back over its calls on every update.
   const steerStep = heldSteers.steers.length ? currentStep(session?.state, events) : null
@@ -603,21 +574,13 @@ export const AgentView = memo(function AgentView({
   // calls hidden that group is not drawn, so the status line stays as the one sign the agent is at work.
   const liveGroup =
     toolCalls === 'shown' && !!statusGroup && isLiveToolGroup(statusGroup, statusGroup, turns.at(-1)!.items)
-  const completedGoals = useMemo(() => completedGoalsByTurn(events, turns), [events, turns])
+  const completedGoals = model.completedGoals
   const turnReviews = useMemo(
     () =>
       reviewsByTurn(
         reviews,
         view.sessionId,
-        turns.map((turn) => ({
-          key: turn.key,
-          sequences: [...(turn.user ? [turn.user] : []), ...turn.items].flatMap((block) =>
-            (block.kind === 'event' ? [block.event] : block.tools).flatMap((event) => {
-              const seq = eventSequences.get(event)
-              return seq === undefined ? [] : [seq]
-            }),
-          ),
-        })),
+        turns.map((turn) => ({ key: turn.key, sequences: turnSequences(turn, eventSequences) })),
       ),
     [reviews, turns, view.sessionId, eventSequences],
   )
@@ -637,14 +600,8 @@ export const AgentView = memo(function AgentView({
       : null
   // A stopped turn can be picked up again: Stop in this view, or a turn the provider reports as interrupted.
   const [interrupted, setInterrupted] = useState(false)
-  const lastResult = events.findLast((e) => e.kind === 'result')
-  const lastUserIndex = events.findLastIndex((e) => e.kind === 'user')
-  const stopped =
-    interrupted ||
-    (!!lastResult &&
-      events.lastIndexOf(lastResult) > lastUserIndex &&
-      lastResult.kind === 'result' &&
-      reportedStop(lastResult))
+  const lastResult = model.lastResult
+  const stopped = interrupted || (lastResult?.kind === 'result' && reportedStop(lastResult))
   useEffect(() => {
     if (working) setInterrupted(false)
   }, [working])
@@ -1438,7 +1395,7 @@ export const AgentView = memo(function AgentView({
                     >
                       {transcriptRows.length > 0 ? (
                         <FindingText.Provider value={findNeedle}>
-                          <EventSequences.Provider value={eventSequences}>
+                          <EventSequences.Provider value={steadySequences}>
                             <TranscriptList
                               key={chatKey}
                               rows={transcriptRows}
@@ -1472,6 +1429,7 @@ export const AgentView = memo(function AgentView({
                               scrollToEnd={scrollToEnd}
                               onViewport={attach}
                               conversation={chatKey}
+                              onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
                             />
                           </EventSequences.Provider>
                         </FindingText.Provider>

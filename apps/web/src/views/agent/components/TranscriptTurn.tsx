@@ -22,6 +22,7 @@ import { turnParts } from '../lib/turns'
 import { blockOpenKeys, summaryKey } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
+import { sameTurnProps } from '../lib/turnProps'
 import { Fragment, memo, useLayoutEffect, useRef } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnLearning } from '../../../learning/TurnLearning'
@@ -152,7 +153,8 @@ export function TurnDate({ at, now }: { at: number; now: number }) {
 /**
  * One turn of the transcript: an optional day separator, the user's message, the work the agent did (folded into
  * one line naming what it came to, "Changed 4 files · 35s", once it is done), its answer, and the file changes and goals that belong to the turn. Drawn again
- * only when what it is given changes, so typing a message leaves every turn alone.
+ * only when what it is given changes for this turn (see `sameTurnProps`), so typing a message, or a reply streaming
+ * into the newest turn, leaves every other turn alone.
  */
 export const TranscriptTurn = memo(function TranscriptTurn({
   turn,
@@ -398,4 +400,4 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       ))}
     </div>
   )
-})
+}, sameTurnProps)

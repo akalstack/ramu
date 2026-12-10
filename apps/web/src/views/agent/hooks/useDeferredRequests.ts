@@ -16,8 +16,8 @@ export function useDeferredRequests(
 ): AgentEvent[] {
   const [allowed, setAllowed] = useState<Set<string>>(() => requestIds(events))
   const lastTyped = useRef(0)
+  const next = useMemo(() => requestIds(events), [events])
   useEffect(() => {
-    const next = requestIds(events)
     const waiting = !sameIds(allowed, next)
     let timer: ReturnType<typeof setTimeout> | undefined
     const schedule = () => {
@@ -35,13 +35,16 @@ export function useDeferredRequests(
       unsubscribe()
       clearTimeout(timer)
     }
-  }, [events, allowed, subscribeDraft])
+  }, [next, allowed, subscribeDraft])
+  // With no card waiting, the events themselves, so the transcript reads on from the list it read last.
   return useMemo(
     () =>
-      events.filter((event) => {
-        const id = request(event)
-        return !id || allowed.has(id)
-      }),
-    [events, allowed],
+      [...next].every((id) => allowed.has(id))
+        ? events
+        : events.filter((event) => {
+            const id = request(event)
+            return !id || allowed.has(id)
+          }),
+    [events, next, allowed],
   )
 }

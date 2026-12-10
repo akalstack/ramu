@@ -2,8 +2,39 @@
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
 import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
+import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
+import { sameValue } from '../lib/shareValues'
 
 export type ViewInput = ViewDescriptor extends infer V ? (V extends ViewDescriptor ? Omit<V, 'id'> : never) : never
+
+/** The newest read a kept task stands for, which its own `snapshotAt` no longer says once a later equal read kept it. */
+const readAt = new WeakMap<Task, number>()
+
+/** Whether two reads of a thread say the same, whenever each was read. */
+function sameRead(held: Task, incoming: Task): boolean {
+  const { snapshotAt: _held, ...left } = held
+  const { snapshotAt: _incoming, ...right } = incoming
+  return sameValue(left, right)
+}
+
+/**
+ * The host's newest list of threads over the one held. A late read never replaces a thread with an older snapshot of
+ * itself, and a thread that reads the same keeps the object already held, so its row in the sidebar is not drawn again
+ * on every refresh; with nothing changed the held list itself comes back.
+ */
+export function keepNewerTasks(current: Task[], incoming: Task[]): Task[] {
+  const known = new Map(current.map((task) => [task.id, task]))
+  const next = incoming.map((task) => {
+    const held = known.get(task.id)
+    if (!held) return task
+    const heldAt = readAt.get(held) ?? held.snapshotAt
+    if (newerTaskSnapshot<Pick<Task, 'snapshotAt'>>({ snapshotAt: heldAt }, task) !== task) return held
+    if (!sameRead(held, task)) return task
+    if (task.snapshotAt !== undefined) readAt.set(held, task.snapshotAt)
+    return held
+  })
+  return next.length === current.length && next.every((task, index) => task === current[index]) ? current : next
+}
 
 /** Previewable views can reuse a tab when opened for browsing. */
 export function isPreviewable(

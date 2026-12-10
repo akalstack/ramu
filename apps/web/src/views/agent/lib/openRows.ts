@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import type { AgentEvent } from '@ramu/shared/types'
 import { foldAll, keepsOpen, OpenMemory, type TurnMark } from '@ramu/shared/chat/openFolds'
@@ -6,8 +6,23 @@ import { foldAll, keepsOpen, OpenMemory, type TurnMark } from '@ramu/shared/chat
 /** The open disclosures of the conversation the transcript shows (see `OpenMemory`). */
 export const OpenRows = createContext<OpenMemory | null>(null)
 
-/** Each event's sequence on the host, which names a thought for `OpenRows` however often it is read again. */
-export const EventSequences = createContext<ReadonlyMap<AgentEvent, number> | null>(null)
+/** Finds an event's sequence on the host. */
+export type SequenceLookup = Pick<ReadonlyMap<AgentEvent, number>, 'get'>
+
+/**
+ * Each event's sequence on the host, which names a thought for `OpenRows` however often it is read again. The
+ * transcript provides one lookup for good (a row keeps its number), so rows reading it are not drawn again each time a
+ * row is added.
+ */
+export const EventSequences = createContext<SequenceLookup | null>(null)
+
+/** One lookup for good that reads the newest `sequences`, to provide as `EventSequences`. */
+export function useSteadySequences(sequences: SequenceLookup): SequenceLookup {
+  const latest = useRef(sequences)
+  latest.current = sequences
+  const [steady] = useState<SequenceLookup>(() => ({ get: (event) => latest.current.get(event) }))
+  return steady
+}
 
 /** How many threads' open disclosures the window keeps; the one used longest ago goes first. */
 const KEPT_THREADS = 200
@@ -53,13 +68,13 @@ export function useKeptOpen(own: string | undefined, inside: readonly string[]) 
 }
 
 /** The fold within the transcript that opens a thought, under its sequence on the host. */
-export const thinkingKey = (event: AgentEvent, sequences: ReadonlyMap<AgentEvent, number> | null) => {
+export const thinkingKey = (event: AgentEvent, sequences: SequenceLookup | null) => {
   const seq = sequences?.get(event)
   return seq === undefined ? undefined : `thinking:${seq}`
 }
 
 /** The names of the disclosures a step of a turn can be opened by: its call group, each call, a thought, a command. */
-export function blockOpenKeys(block: ChatBlock, sequences: ReadonlyMap<AgentEvent, number> | null): string[] {
+export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null): string[] {
   if (block.kind === 'tools')
     return [`tools:${block.tools[0]?.toolUseId ?? ''}`, ...block.tools.map((tool) => `tool:${tool.toolUseId}`)]
   const { event } = block
@@ -69,7 +84,7 @@ export function blockOpenKeys(block: ChatBlock, sequences: ReadonlyMap<AgentEven
 }
 
 /** The name of the "Worked for" fold that starts at `block`, the first of the steps it folds. */
-export const summaryKey = (block: ChatBlock, sequences: ReadonlyMap<AgentEvent, number>) =>
+export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
   `summary:${block.kind === 'tools' ? `call:${block.tools[0]?.toolUseId ?? ''}` : `seq:${sequences.get(block.event) ?? ''}`}`
 
 /** How the thread's newest turn stands, by the rule its row draws with (`TranscriptTurn`). */
@@ -82,7 +97,7 @@ export function newestTurnState(
 }
 
 /** Folds a turn again: its "Worked for" folds and every disclosure the person opened inside it. */
-export function foldTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: ReadonlyMap<AgentEvent, number>) {
+export function foldTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: SequenceLookup) {
   foldAll(
     memory,
     blocks.flatMap((block) => [summaryKey(block, sequences), ...blockOpenKeys(block, sequences)]),
@@ -90,6 +105,6 @@ export function foldTurn(memory: OpenMemory, blocks: readonly ChatBlock[], seque
 }
 
 /** Opens a turn's "Worked for" folds, whichever of its steps one starts at. */
-export function openTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: ReadonlyMap<AgentEvent, number>) {
+export function openTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: SequenceLookup) {
   for (const block of blocks) memory.set(summaryKey(block, sequences), true)
 }

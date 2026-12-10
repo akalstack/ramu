@@ -8,6 +8,27 @@ import { blockAt } from './blocks'
 /** How each permission, question or elicitation request was settled, by request id. */
 export const outcomesOf = requestOutcomes
 
+const sequencesOfTurn = new WeakMap<Turn, number[]>()
+
+/**
+ * The host sequence numbers of a turn's rows, read once per turn object: a turn whose rows change is a new object, and
+ * a row keeps its number, so a streamed update reads only the newest turn's.
+ */
+export function turnSequences(turn: Turn, sequences: ReadonlyMap<AgentEvent, number>): number[] {
+  const known = sequencesOfTurn.get(turn)
+  if (known) return known
+  const events = [...(turn.user ? [turn.user] : []), ...turn.items].flatMap((block) =>
+    block.kind === 'event' ? [block.event] : block.tools,
+  )
+  const found = events.flatMap((event) => {
+    const seq = sequences.get(event)
+    return seq === undefined ? [] : [seq]
+  })
+  // A turn with a row whose number is not known yet is read again next time.
+  if (found.length === events.length) sequencesOfTurn.set(turn, found)
+  return found
+}
+
 /** How each request was settled, including any saved command pattern. */
 export const resolutionsOf = requestResolutions
 

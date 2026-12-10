@@ -48,6 +48,8 @@ const HOLD_MS = 400
 const DISCLOSURE = '[aria-expanded]:not([aria-haspopup])'
 /** Rows start at about this height until drawn; a turn is often taller. */
 const ESTIMATED_ROW_PX = 160
+/** How near the first row, in view heights, the reader comes before the turns above it are added. */
+const EARLIER_WITHIN = 1
 /**
  * How the list sits in its place: the thread's centred reading column, or a sub-agent's conversation in the narrow
  * panel beside it. Both are turns spaced alike.
@@ -88,6 +90,7 @@ export function TranscriptList({
   onViewport,
   layout = 'thread',
   conversation,
+  onEarlier,
 }: {
   rows: TranscriptRow[]
   header: ReactNode
@@ -105,6 +108,11 @@ export function TranscriptList({
   layout?: keyof typeof LAYOUT
   /** Names the thread, so what the reader opened in it is kept while the window runs, through switching away and back. */
   conversation?: string
+  /**
+   * Adds the turns before the first row as the reader scrolls up toward it. Only the reader's own move away from the
+   * end asks, so a thread opened at its end stays on its last page.
+   */
+  onEarlier?: () => void
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
@@ -396,6 +404,13 @@ export function TranscriptList({
           landed.current = true
           setReady(true)
         }}
+        onStartReached={
+          onEarlier &&
+          (() => {
+            if (landed.current && intent.current.released) onEarlier()
+          })
+        }
+        onStartReachedThreshold={EARLIER_WITHIN}
         ListHeaderComponent={<div className="pt-3">{header}</div>}
         contentContainerClassName={place.column}
         role="region"

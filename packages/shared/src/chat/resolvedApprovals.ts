@@ -338,7 +338,7 @@ export function resolvedApprovalDetail(
 }
 
 /** Events that separate distinct turns/work segments and must never be crossed when matching by adjacency. */
-const SEGMENT_BREAK = new Set<AgentEvent['kind']>([
+export const SEGMENT_BREAK = new Set<AgentEvent['kind']>([
   'user',
   'text',
   'content',

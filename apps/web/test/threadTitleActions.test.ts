@@ -19,16 +19,21 @@ vi.mock('../src/workspace/HostProvider', () => ({
 vi.mock('../src/workspace/HostSelection', () => ({
   useHostSelection: () => ({ activeHost: state.activeHost, select() {} }),
 }))
-vi.mock('../src/workspace/workspace', () => ({
-  useRowStore: () => ({
+vi.mock('../src/workspace/workspace', () => {
+  const store = {
     tasks: [],
     workspaces: [],
     bindings: {},
     ui: { openTaskIds: [], activeTaskId: null },
     unread: new Set(),
     refresh: async () => {},
-  }),
-}))
+  }
+  return {
+    useRowStore: () => store,
+    useRowSelect: (select: (value: typeof store) => unknown) => select(store),
+    useRowStoreReader: () => () => store,
+  }
+})
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ initialSettings: { provider: 'codex', model: 'chosen' } }),
 }))
