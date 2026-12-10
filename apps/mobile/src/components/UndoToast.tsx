@@ -25,9 +25,6 @@ import { EXIT_MS, flickPasses, motionMs, RELEASE_SPRING, rubberband, SETTLE_SPRI
 const RISE = 16
 const SWIPE_AWAY = 32
 
-/** Where a notice sits so it clears the screen header, and the keyboard and composer below. */
-export const belowHeader = (topInset: number) => topInset + (Platform.OS === 'ios' ? 52 : 56 + space.s)
-
 /** How far the keyboard reaches up the screen, so a message near the bottom can sit above it. */
 function useKeyboardHeight(): number {
   const [height, setHeight] = useState(0)

@@ -15,7 +15,7 @@ import type { BrowserFieldFocus } from '@ramu/shared/browserBridge'
 import { KEYBOARD_SENTINEL, keyboardFor, remoteKeys, type RemoteKey } from '../runtime/remoteKeyboard'
 import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Glass } from './Glass'
-import { Button, IconButton, T, tap, type Icon } from './ui'
+import { IconButton, T, tap, type Icon } from './ui'
 
 /** Full-screen viewers (browser, computer) share one chrome: close on the left, the page title centred, one action right. */
 export function ViewerHeader({
@@ -126,52 +126,6 @@ export function ControlPill({
         <I size={Math.round(size * 0.45)} color={ink} strokeWidth={solid ? 2.1 : 1.9} />
       )}
     </Pressable>
-  )
-}
-
-/** Who drives the screen now, and the one action that changes it. */
-export function ControlStrip({
-  text,
-  tone,
-  action,
-}: {
-  text: string
-  tone?: 'text2' | 'need' | 'accent'
-  action?: { title: string; onPress(): void; disabled?: boolean; primary?: boolean }
-}) {
-  const { c } = useTheme()
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.s,
-        paddingLeft: space.l,
-        paddingRight: space.s,
-        minHeight: 52,
-        paddingBottom: space.xs,
-      }}
-    >
-      <T
-        accessibilityLiveRegion="polite"
-        size={font.control}
-        numberOfLines={2}
-        style={{ flex: 1, color: tone === 'need' ? c.need : tone === 'accent' ? c.accent : c.text2 }}
-      >
-        {text}
-      </T>
-      {action ? (
-        <Button
-          kind={action.primary ? 'primary' : 'secondary'}
-          title={action.title}
-          disabled={action.disabled}
-          onPress={() => {
-            tap()
-            action.onPress()
-          }}
-        />
-      ) : null}
-    </View>
   )
 }
 

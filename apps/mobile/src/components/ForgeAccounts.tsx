@@ -6,7 +6,6 @@ import { RAMU_GITHUB_APP_INSTALL_URL } from '@ramu/shared/pullRequestEvents'
 import type {
   AzureSummary,
   BitbucketSummary,
-  ForgeAccessReport,
   ForgeConnectionSummary,
   ForgeSavedConnection,
   ForgeServiceAccount,
@@ -21,7 +20,6 @@ import {
   gitlabHeadline,
   liveConnectionText,
   liveRepoText,
-  repositoryAccountChoices,
   sharesGroup,
   tokenHeadline,
   tokenInput,
@@ -32,7 +30,7 @@ import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import { control, font, space, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
-import { ChoiceRow, Hint, RowLabel, ToggleRow } from './SettingRows'
+import { Hint, RowLabel, ToggleRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, SectionLabel, Sheet, T, TextField } from './ui'
 
@@ -656,105 +654,5 @@ function LivePullRequests({
       </Card>
       {waiting ? <Hint>{waiting}</Hint> : null}
     </>
-  )
-}
-
-/**
- * One repository's access, as the desktop's changes panel checks it: which account it uses and whether reading, opening
- * pull requests and fetching work, nothing pushed. Where a server has several accounts, the one this repository uses is
- * chosen here. It needs the thread's checkout, so it belongs on a thread's Git screen.
- */
-export function RepositoryAccess({
-  hostId,
-  taskId,
-  repoId,
-  locked,
-}: {
-  hostId: string
-  taskId: string
-  repoId: string
-  locked: boolean
-}) {
-  const say = useSay()
-  const store = useStore()
-  const words = forgeStatusText((key, values) => say(key, values))
-  const [report, setReport] = useState<ForgeAccessReport | null>(null)
-  const [summary, setSummary] = useState<ForgeConnectionSummary | null>(null)
-  const [busy, setBusy] = useState(false)
-  const request = useRef(0)
-  useEffect(() => {
-    setReport(null)
-    setSummary(null)
-    return () => {
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter that invalidates in-flight work; it is not a DOM ref
-      ++request.current
-    }
-  }, [hostId, taskId, repoId])
-  const check = async () => {
-    const mine = ++request.current
-    setBusy(true)
-    try {
-      const [next, accounts] = await Promise.all([
-        store.invoke(hostId, 'forge.checkAccess', taskId, repoId),
-        Promise.resolve(store.invoke(hostId, 'forge.connections')).catch(() => null),
-      ])
-      if (mine !== request.current) return
-      setReport(next)
-      setSummary(accounts)
-    } catch (error) {
-      if (mine === request.current) showError(message(error))
-    } finally {
-      if (mine === request.current) setBusy(false)
-    }
-  }
-  const { options, chosen } = repositoryAccountChoices(say, report, summary)
-  return (
-    <Card style={{ marginHorizontal: space.l }}>
-      <Row accessibilityRole="button" disabled={busy} style={{ paddingVertical: space.m }} onPress={() => void check()}>
-        <T tone="accent" style={{ flex: 1 }} accessibilityLiveRegion="polite">
-          {busy ? say('Checking…') : say('Check access')}
-        </T>
-      </Row>
-      {report
-        ? words.accessLines(report).map((line) => (
-            <View key={line.label}>
-              <Divider inset={space.l} />
-              <View style={{ paddingHorizontal: space.l, paddingVertical: space.s, gap: 2 }}>
-                <T size={font.caption} tone="text2">
-                  {line.label}
-                </T>
-                <T size={font.control}>{line.text}</T>
-              </View>
-            </View>
-          ))
-        : null}
-      {report && options.length > 1 && summary?.canAdminister !== false ? (
-        <>
-          <Divider inset={space.l} />
-          <ChoiceRow
-            title={say('Account for this repository')}
-            value={chosen}
-            options={chosen ? options : [{ value: '', label: say('Choose an account') }, ...options]}
-            disabled={locked || busy}
-            onChange={(account) =>
-              void (async () => {
-                try {
-                  await store.invoke(
-                    hostId,
-                    'forge.setRepositoryAccount',
-                    taskId,
-                    repoId,
-                    typeof account === 'string' && account ? account : null,
-                  )
-                  await check()
-                } catch (error) {
-                  showError(message(error))
-                }
-              })()
-            }
-          />
-        </>
-      ) : null}
-    </Card>
   )
 }
