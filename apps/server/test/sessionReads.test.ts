@@ -170,3 +170,18 @@ it('reads the checks a thread ran exactly as reading every tool call and result 
     expect(trail.length).toBeLessThanOrEqual(events.length)
   }
 })
+
+it('a transcript stamp changes when a row is added, edited in place or removed, and only then', () => {
+  db.prepare("INSERT INTO agent_events (session_id, seq, rev, event) VALUES ('s', 1, 1, ?)").run('{"kind":"text"}')
+  const first = svc.eventsStamp('s')
+  expect(svc.eventsStamp('s')).toBe(first)
+  db.prepare("INSERT INTO agent_events (session_id, seq, rev, event) VALUES ('s', 2, 2, ?)").run('{"kind":"text"}')
+  const added = svc.eventsStamp('s')
+  expect(added).not.toBe(first)
+  db.prepare("UPDATE agent_events SET event = '{\"kind\":\"user\"}', rev = 3 WHERE session_id = 's' AND seq = 1").run()
+  const edited = svc.eventsStamp('s')
+  expect(edited).not.toBe(added)
+  db.prepare("DELETE FROM agent_events WHERE session_id = 's' AND seq = 1").run()
+  expect(svc.eventsStamp('s')).not.toBe(edited)
+  expect(svc.eventsStamp('other')).toBe('0:0')
+})

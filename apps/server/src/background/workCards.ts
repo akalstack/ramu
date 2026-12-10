@@ -1,8 +1,7 @@
-import { currentStep } from '@ramu/shared/chat/agentActivity'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { quickCheckState } from '@ramu/shared/chat/goalHistory'
 import type { Identity } from '@ramu/shared/identities'
-import type { AgentSettings, Task, TaskPullRequest, ThreadHold, UsageReading } from '@ramu/shared/types'
+import type { AgentEvent, AgentSettings, Task, TaskPullRequest, ThreadHold, UsageReading } from '@ramu/shared/types'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
 import { usageEndsAt, usageHit } from '@ramu/shared/usage/limits'
 import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
@@ -26,7 +25,10 @@ import type { ThreadService } from './threads'
 /** What a card is read from on this host. */
 export interface WorkCardHost {
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
-  agents: Pick<AgentService, 'list' | 'events' | 'getGoal' | 'goalPreferences' | 'configure'>
+  agents: Pick<
+    AgentService,
+    'list' | 'eventsOfKinds' | 'eventsStamp' | 'currentStep' | 'getGoal' | 'goalPreferences' | 'configure'
+  >
   reviews: Pick<ReviewService, 'list'>
   threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'checkoutFiles' | 'parked'>
   identity: (projectId: string) => Identity | null
@@ -41,12 +43,31 @@ export interface WorkCardHost {
 
 const WORKING = new Set(['starting', 'running'])
 
+/** The only kinds a card reads: checks from tool calls and their results, and production deploy approvals. */
+const CARD_KINDS = ['tool-use', 'tool-result', 'permission-request', 'request-resolved'] as const
+/** Sessions whose card events are kept between reads; a card is read every few seconds while its thread works. */
+const KEPT_SESSIONS = 64
+
 /**
  * Work cards in the chat that started each thread, built from this host's state with no model call: the thread's
  * Changes, its tool calls' exit codes, its goal's report checked against both, its pull request and deploy.
  */
 export class WorkCards {
   constructor(private readonly host: WorkCardHost) {}
+
+  private readonly kept = new Map<string, { stamp: string; events: AgentEvent[] }>()
+
+  /** A session's card events, read again only once its transcript changed since the last read. */
+  private cardEvents(sessionId: string): AgentEvent[] {
+    const stamp = this.host.agents.eventsStamp(sessionId)
+    const kept = this.kept.get(sessionId)
+    if (kept?.stamp === stamp) return kept.events
+    const events = this.host.agents.eventsOfKinds(sessionId, CARD_KINDS)
+    this.kept.delete(sessionId)
+    this.kept.set(sessionId, { stamp, events })
+    if (this.kept.size > KEPT_SESSIONS) this.kept.delete(this.kept.keys().next().value!)
+    return events
+  }
 
   private lookup = (taskId: string): Task | undefined => {
     try {
@@ -68,7 +89,7 @@ export class WorkCards {
     const sessions = this.host.agents.list(taskId)
     const mains = sessions.filter((session) => !session.parentId)
     const latest = mains.at(-1)
-    const events = mains.flatMap((session) => this.host.agents.events(session.id))
+    const events = mains.flatMap((session) => this.cardEvents(session.id))
     // Each session lists its turns newest first; the card folds them oldest first.
     const files = changedFiles(sessions.flatMap((session) => this.host.reviews.list(session.id).reverse()))
     const checks = observedChecks(events)
@@ -92,7 +113,7 @@ export class WorkCards {
       settings: latest?.settings ?? parked?.settings ?? null,
       state: task.status,
       working,
-      step: working && latest ? currentStep(latest.state, this.host.agents.events(latest.id)) : null,
+      step: working && latest ? this.host.agents.currentStep(latest.id, latest.state) : null,
       files,
       checks,
       pullRequest: this.host.pullRequest(task),

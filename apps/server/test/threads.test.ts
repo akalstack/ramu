@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentEvent,
   AgentSessionInfo,
+  AgentSessionState,
   AgentSettings,
   FallbackStep,
   MessageOrigin,
@@ -13,6 +14,7 @@ import type {
   UsageReading,
 } from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
+import { currentStep } from '@ramu/shared/chat/agentActivity'
 import { threadLink } from '@ramu/shared/chat/chatReferences'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
@@ -2828,13 +2830,18 @@ describe('work cards', () => {
   let reviews: Record<string, Review[]>
   let configured: { id: string; settings: AgentSettings }[]
   let goal: unknown
+  let cardReads: string[] = []
   const cards = () => {
     const agents = {
       list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
       hasMain: (taskId: string) => [...sessions.values()].some((s) => s.taskId === taskId && !s.parentId),
       events: (id: string) => events.get(id) ?? [],
-      eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
-        (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
+      eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) => {
+        cardReads.push(id)
+        return (events.get(id) ?? []).filter((event) => kinds.includes(event.kind))
+      },
+      eventsStamp: (id: string) => JSON.stringify(events.get(id) ?? []),
+      currentStep: (id: string, state: AgentSessionState) => currentStep(state, events.get(id) ?? []),
       getGoal: () => goal ?? null,
       goalPreferences: () => ({ maxTurns: 20 }),
       configure: async (id: string, settings: AgentSettings) => {
@@ -2858,6 +2865,30 @@ describe('work cards', () => {
     reviews = {}
     configured = []
     goal = null
+    cardReads = []
+  })
+
+  it('a card polled while its thread works reads the transcript again only once it changed', async () => {
+    await ramuChat()
+    const out = await tools('chat').call('thread_start', {
+      threads: [{ prompt: 'Run the tests', title: 'Tests', project: 'api' }],
+    })
+    const taskId = out.started[0].threadId
+    const sessionId = sessions.get('started-1')!.id
+    const reader = cards()
+    await reader.read(taskId)
+    await reader.read(taskId)
+    expect(cardReads.filter((id) => id === sessionId)).toHaveLength(1)
+    events.get(sessionId)!.push({
+      kind: 'tool-use',
+      toolUseId: 'b',
+      name: 'Bash',
+      summary: '',
+      input: '{"command":"pnpm test"}',
+    } as AgentEvent)
+    const answer = await reader.read(taskId)
+    expect(cardReads.filter((id) => id === sessionId)).toHaveLength(2)
+    expect('card' in answer && answer.card.checks.map((check) => check.verdict)).toEqual(['running'])
   })
 
   it('“CI is red on main in ramu, fix it” shows a card for a thread in the right project, from host state', async () => {

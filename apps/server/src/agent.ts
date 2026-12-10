@@ -1088,6 +1088,10 @@ export class AgentService {
     return this.parts.store.personMessageThisTurn(...args)
   }
 
+  eventsStamp(...args: Parameters<SessionStore['eventsStamp']>) {
+    return this.parts.store.eventsStamp(...args)
+  }
+
   eventCount(...args: Parameters<SessionStore['eventCount']>) {
     return this.parts.store.eventCount(...args)
   }

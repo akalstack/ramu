@@ -497,6 +497,17 @@ export class SessionStore {
     return this.eventsOfKinds(id, REQUEST_KINDS)
   }
 
+  /**
+   * Changes whenever a session's transcript does: a row added, edited in place (each write bumps its `rev`) or removed.
+   * A reader keeps what it built from the transcript until this changes, instead of reading it again.
+   */
+  eventsStamp(id: string): string {
+    const row = this.db
+      .prepare('SELECT count(*) AS count, COALESCE(MAX(rev), 0) AS rev FROM agent_events WHERE session_id = ?')
+      .get(id) as { count: number; rev: number }
+    return `${row.count}:${row.rev}`
+  }
+
   eventCount(id: string): number {
     return (
       this.db.prepare('SELECT count(*) AS count FROM agent_events WHERE session_id = ?').get(id) as { count: number }
