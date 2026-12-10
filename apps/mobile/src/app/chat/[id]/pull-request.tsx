@@ -397,13 +397,18 @@ export default function PullRequestScreen() {
   }
 
   /** Whether the work went through, so a sheet that started it stays open on its error instead of losing its input. */
-  const run = async (label: string, work: () => Promise<unknown>) => {
+  const run = async (
+    label: string,
+    work: () => Promise<unknown>,
+    changes: 'pull-request' | 'threads' = 'pull-request',
+  ) => {
     if (!canWrite) return false
     setBusy(label)
     setError(null)
     try {
       await work()
-      await read(true)
+      // Starting or briefing a thread changes nothing on the service, and the screen moves to that thread.
+      if (changes === 'pull-request') await read(true)
       setRevision((value) => value + 1)
       return true
     } catch (e) {
@@ -482,38 +487,46 @@ export default function PullRequestScreen() {
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, hostTaskId) } })
 
   const openThread = (purpose: 'work' | 'review') =>
-    run(purpose, async () => {
-      if (!projectId) throw new Error(say('This checkout is not part of a project.'))
-      const started = await openPullRequestThread(store.invoke, {
-        computerId,
-        taskId,
-        projectId,
-        repoId,
-        url,
-        purpose,
-        // A new thread starts on the host's default model step, as New thread does.
-        settings: store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
-        say,
-      })
-      // Only the new thread is read: the rest of the host has not changed.
-      await store.refresh(computerId, new Set([started])).catch(() => {})
-      openTask(started)
-    })
+    run(
+      purpose,
+      async () => {
+        if (!projectId) throw new Error(say('This checkout is not part of a project.'))
+        const started = await openPullRequestThread(store.invoke, {
+          computerId,
+          taskId,
+          projectId,
+          repoId,
+          url,
+          purpose,
+          // A new thread starts on the host's default model step, as New thread does.
+          settings: store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
+          say,
+        })
+        // Only the new thread is read: the rest of the host has not changed.
+        await store.refresh(computerId, new Set([started])).catch(() => {})
+        openTask(started)
+      },
+      'threads',
+    )
 
   /** Hands the open review threads to the thread working on this pull request, as one round. */
   const sendThreadsToAgent = (threadTaskId: string, kind: 'checks' | 'reviews' = 'reviews') =>
-    run(kind, async () => {
-      const sessionId = await store.invoke(computerId, 'forge.sendFeedback', threadTaskId, repoId, kind)
-      if (!sessionId) {
-        const prompt = await store.invoke(computerId, 'forge.pullRequestFeedback', threadTaskId, repoId, kind)
-        const session = (await store.invoke(computerId, 'agent.list', threadTaskId)).findLast(
-          (entry) => !entry.parentId,
-        )
-        if (!session) throw new Error(say('Open the thread and start its agent first.'))
-        await store.invoke(computerId, 'agent.submit', session.id, prompt, 'queue', [], [])
-      }
-      openTask(threadTaskId)
-    })
+    run(
+      kind,
+      async () => {
+        const sessionId = await store.invoke(computerId, 'forge.sendFeedback', threadTaskId, repoId, kind)
+        if (!sessionId) {
+          const prompt = await store.invoke(computerId, 'forge.pullRequestFeedback', threadTaskId, repoId, kind)
+          const session = (await store.invoke(computerId, 'agent.list', threadTaskId)).findLast(
+            (entry) => !entry.parentId,
+          )
+          if (!session) throw new Error(say('Open the thread and start its agent first.'))
+          await store.invoke(computerId, 'agent.submit', session.id, prompt, 'queue', [], [])
+        }
+        openTask(threadTaskId)
+      },
+      'threads',
+    )
 
   const confirmClose = (number: number) =>
     Alert.alert(
