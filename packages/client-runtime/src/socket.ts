@@ -12,6 +12,7 @@ import {
   UPDATE_APP_MESSAGE,
   UPDATE_HOST_MESSAGE,
 } from '@ramu/contracts'
+import { StreamedTexts } from './streamedTexts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
 import { checkRpcResult } from '@ramu/shared/rpcResults'
 import type { Prover } from './deviceProver'
@@ -63,6 +64,8 @@ export interface RuntimeSocketOptions {
    * once `onEvent` has returned. A `term:behind` event then means chunks were withheld: fetch `term.snapshot(id, since)`.
    */
   flowControl?: boolean
+  /** Ask the host to send a streaming reply's updates as what they added; listeners still get each event whole. */
+  textDeltas?: boolean
   /** False asks the host for calls only, for a client whose events already arrive on another stream. */
   events?: boolean
   /** Extra upgrade headers (for example the desktop's presence port). */
@@ -135,6 +138,8 @@ export class RuntimeSocket {
   /** This connection's place on the host's event stream, and the last event received on it. */
   private resumeId: string | null = null
   private lastEvent = 0
+  /** The texts streaming replies had on this stream, for the updates that carry only what they added. */
+  private readonly texts = new StreamedTexts()
   state: SocketState = 'closed'
 
   constructor(private readonly options: RuntimeSocketOptions) {
@@ -216,7 +221,10 @@ export class RuntimeSocket {
           if (this.epoch !== null && this.epoch !== frame.epoch) this.options.onRestart?.()
           this.epoch = frame.epoch
           const resumed = frame.resumed === true && !!this.resumeId && frame.resume === this.resumeId
-          if (!resumed) this.lastEvent = 0
+          if (!resumed) {
+            this.lastEvent = 0
+            this.texts.clear()
+          }
           this.resumeId = frame.resume ?? null
           this.startHeartbeat(socket)
           if (this.olderHost) return this.set('hostOutdated')
@@ -226,8 +234,15 @@ export class RuntimeSocket {
         } else if (frame.t === 'event') {
           // An older host's events have shapes this client does not read.
           if (this.olderHost) return
+          const payload = frame.channel === 'agent:event' ? this.texts.expand(frame.payload) : frame.payload
+          if (payload === null) {
+            // A piece of a reply is missing here: a new stream, whose ready says nothing was replayed, reads it again.
+            this.resumeId = null
+            socket.close()
+            return
+          }
           if (typeof frame.n === 'number') this.lastEvent = frame.n
-          this.options.onEvent(frame.channel, frame.payload)
+          this.options.onEvent(frame.channel, payload)
           if (this.options.flowControl && frame.channel === 'term:data') this.acknowledge(socket, frame.payload)
         } else if (frame.t === 'resync') this.options.onCatchUp?.()
         else if (frame.t === 'result') {
@@ -454,6 +469,7 @@ export class RuntimeSocket {
             id,
             ...subscription,
             ...(this.options.flowControl ? { flow: true } : {}),
+            ...(this.options.textDeltas ? { deltas: true } : {}),
           }),
         )
       } catch (error) {

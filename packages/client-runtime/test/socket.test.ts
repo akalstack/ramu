@@ -398,3 +398,44 @@ it('fails calls still held when the connection drops as never sent, so they may 
   expect(opened[1]!.sent.some((text) => text.includes('test.third'))).toBe(true)
   socket.close()
 })
+
+it('with text deltas asks for them, hands each streamed reply on whole, and starts a fresh stream when a piece is missing', () => {
+  const { socket, opened, host, events } = make({ textDeltas: true })
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION, resume: 'seat-1' })
+  socket.subscribe(['agent:event']).catch(() => {})
+  const sent = opened[0]!.sent.map((text) => decodeSocketFrame(text, 'client'))
+  expect(sent.find((frame) => frame?.t === 'subscribe')).toMatchObject({ deltas: true })
+
+  const reply = (text: string) => ({ kind: 'text', messageId: 'm', text })
+  host(0, { t: 'event', n: 1, channel: 'agent:event', payload: { sessionId: 's', seq: 4, event: reply('Hello') } })
+  host(0, {
+    t: 'event',
+    n: 2,
+    channel: 'agent:event',
+    payload: {
+      sessionId: 's',
+      seq: 4,
+      revision: 2,
+      event: reply(''),
+      append: { from: 5, text: ', world', tail: 'Hello' },
+    },
+  })
+  expect(events.map(([, payload]) => payload)).toEqual([
+    { sessionId: 's', seq: 4, event: reply('Hello') },
+    { sessionId: 's', seq: 4, revision: 2, event: reply('Hello, world') },
+  ])
+
+  // An addition to a text this stream never had is not shown with a piece missing: the next stream starts afresh.
+  host(0, {
+    t: 'event',
+    n: 3,
+    channel: 'agent:event',
+    payload: { sessionId: 's', seq: 9, event: reply(''), append: { from: 3, text: 'more', tail: 'abc' } },
+  })
+  expect(events).toHaveLength(2)
+  expect(opened[0]!.closed).toBe(true)
+  vi.advanceTimersByTime(1000)
+  expect(opened[1]!.headers['x-ramu-resume']).toBe('new')
+  socket.close()
+})

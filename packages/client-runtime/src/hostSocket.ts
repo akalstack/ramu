@@ -82,6 +82,8 @@ function open(
       ...(local ? {} : { prover: deviceProver() ?? undefined }),
       // The service on this machine comes back quickly after a restart; a remote host backs off further.
       ...(local ? { maxBackoffMs: 2000 } : {}),
+      // A long reply streams as what each update adds, not its whole text again many times a second.
+      textDeltas: true,
       headers: {
         ...(presencePort && !local ? { 'X-Ramu-Presence-Port': String(presencePort) } : {}),
         // A private desktop identity binds only to the local service, never to a remote host.

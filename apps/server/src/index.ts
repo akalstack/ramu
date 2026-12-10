@@ -671,7 +671,7 @@ const toolDelivery: { changed?: () => void } = {}
 const deviceMaySee = terminalEventGate((id) => devices.allows(id, 'terminal'))
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
-  const { message, later } = eventMessages(channel, payload)
+  const { message, later, streamed } = eventMessages(channel, payload)
   for (const client of clients) {
     if (!deviceMaySee(streamDevices.get(client), channel)) continue
     if (client.writableLength > 8 * 1024 * 1024) {
@@ -681,7 +681,7 @@ const send = (channel: string, payload: unknown) => {
       client.destroy()
       clients.delete(client)
       hostClients.delete(client)
-    } else writeEvent(client, message, later)
+    } else writeEvent(client, message, later, streamed)
   }
 }
 const changed = () => send('background:changed', {})

@@ -17,12 +17,15 @@ import {
 } from '@ramu/contracts'
 import { OutputWindow } from '@ramu/shared/sync/streamSync'
 import type { DeviceInfo } from './devices'
+import type { StreamedText } from './eventStream'
 
 /** What the event broadcast needs from a connected client; an SSE response and a WebSocket both fit. */
 export interface EventSink {
   write(chunk: string): boolean
   /** Writes `later`, the event with its large content left out, for a client that asked for that, else `chunk`. */
   writeLater?(chunk: string, later: string): boolean
+  /** Writes a streamed reply's update as only what it added when this client has the text before it, else `chunk`. */
+  writeStreamed?(chunk: string, streamed: StreamedText): boolean
   readonly writableLength: number
   readonly destroyed: boolean
   destroy(): void
@@ -242,6 +245,12 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
     let flow = false
     // Whether this client reads tools' large pictures and long output only once their row is opened.
     let later = false
+    // Whether this client takes a streamed reply's updates as what they added, and the length of each reply's text it
+    // was last written (or kept for its return), newest last.
+    let deltas = false
+    const texts = new Map<string, number>()
+    // Whether the last event `sink.write` was given reached the client or was kept for its return.
+    let delivered = false
     const windows = new Map<string, OutputWindow>()
     const behind = new Set<string>()
     const held = (json: string) => {
@@ -336,7 +345,20 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
     const sink: EventSink = {
       // Chosen before the event is kept for a return, so a large one leaves room for those around it.
       writeLater: (chunk, without) => sink.write(later ? without : chunk),
+      writeStreamed(chunk, streamed) {
+        if (!deltas) return sink.write(chunk)
+        const known = streamed.delta !== undefined && texts.get(streamed.key) === streamed.from
+        const result = sink.write(known ? streamed.delta! : chunk)
+        if (delivered) {
+          texts.delete(streamed.key)
+          texts.set(streamed.key, streamed.to)
+          // Fewer than the client keeps (see `StreamedTexts`), so a text this side remembers is never one it forgot.
+          if (texts.size > 64) texts.delete(texts.keys().next().value!)
+        }
+        return result
+      },
       write(chunk) {
+        delivered = false
         // Only data lines are events; SSE comments (keep-alives) have no meaning here.
         if (gone || !chunk.startsWith('data: ')) return true
         const json = chunk.slice(6).trimEnd()
@@ -344,7 +366,10 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
           // Kept for the client's return, through the same filter it had when it left.
           if (!wanted(json) || TERMINAL_STREAM.test(json)) return true
           if (NEEDS_LIVE_CLIENT.test(json)) leave()
-          else keep(json)
+          else {
+            keep(json)
+            delivered = true
+          }
           return true
         }
         if (current.readyState !== current.OPEN || !wanted(json)) return true
@@ -361,6 +386,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         }
         if (seat && !TERMINAL_STREAM.test(json)) current.send(`{"t":"event","n":${keep(json)},${json.slice(1)}`)
         else current.send(`{"t":"event",${json.slice(1)}`)
+        delivered = true
         if (queued() < maxBuffered) return true
         if (!canCatchUp) return false
         fellBehind()
@@ -487,6 +513,9 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
           }
           flow = frame.flow === true
           later = frame.later === true
+          // What this client was written before starts over with what it now asks for.
+          deltas = frame.deltas === true
+          texts.clear()
           windows.clear()
           behind.clear()
           filter = {

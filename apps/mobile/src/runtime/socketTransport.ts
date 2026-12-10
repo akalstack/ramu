@@ -80,6 +80,8 @@ export function socketFor(address: string, token: string): HostSocket {
       },
       // Terminal output is acknowledged as it is handled; a slow phone is told to fetch the gap instead of buffering it.
       flowControl: true,
+      // A long reply streams as what each update adds, not its whole text again many times a second.
+      textDeltas: true,
     })
     entry = { socket, listeners, interests: new Set() }
     hosts.set(key, entry)

@@ -150,10 +150,26 @@ export type SocketClientFrame =
       everything?: boolean
       /** Tools' large pictures and long output come as references, read with `agent.picture` and `agent.toolText`. */
       later?: boolean
+      /**
+       * A reply's text that grows as it streams comes as what was added (`TextAppend`), each time this connection
+       * already has the text before it; the client puts the whole text back together before handing the event on.
+       */
+      deltas?: boolean
     }
   /** Output of terminal `id` the client has processed, in the characters of its `term:data` chunks. */
   | { t: 'ack'; id: string; bytes: number }
   | { t: 'ping' }
+
+/**
+ * On an `agent:event` sent to a client that asked for `deltas`: the event's `text` is left empty and this says what
+ * to add to the text this connection last had for the same session and seq. `from` is that text's length and `tail` its
+ * last characters, so a client holding anything else asks for the thread again instead of joining the wrong text.
+ */
+export interface TextAppend {
+  from: number
+  text: string
+  tail: string
+}
 
 /** Payload field that names the resource of a high-volume channel, so a client can ask for only the threads and terminals it shows. */
 export const SOCKET_EVENT_KEYS: Readonly<Record<string, 'sessionId' | 'id'>> = {
@@ -444,6 +460,7 @@ export function decodeSocketFrame(
       (frame.flow === undefined || typeof frame.flow === 'boolean') &&
       (frame.everything === undefined || typeof frame.everything === 'boolean') &&
       (frame.later === undefined || typeof frame.later === 'boolean') &&
+      (frame.deltas === undefined || typeof frame.deltas === 'boolean') &&
       (frame.skip === undefined ||
         (frame.skip &&
           typeof frame.skip === 'object' &&

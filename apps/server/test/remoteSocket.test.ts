@@ -807,3 +807,56 @@ it('gives the client runtime what it missed across a dropped connection, and say
   // The same place on the stream: the host still sends to the one sink.
   expect([...sinks]).toEqual([sink])
 })
+
+it('sends a streamed reply as what it added to a client that asks and has the text before it, else whole', async () => {
+  const { sinks, port } = await start()
+  const update = (seq: number, text: string) =>
+    eventMessages('agent:event', {
+      sessionId: 's-delta',
+      seq,
+      revision: 1,
+      event: { kind: 'text', messageId: 'm', text },
+    })
+  const broadcast = ({ message, later, streamed }: ReturnType<typeof eventMessages>) => {
+    for (const sink of sinks) expect(writeEvent(sink, message, later, streamed)).toBe(true)
+  }
+  const payloads = (client: ReturnType<typeof resumable>) =>
+    client.frames.flatMap((frame) => (frame.t === 'event' ? [frame.payload as Record<string, unknown>] : []))
+  const asks = resumable(port)
+  const full = resumable(port)
+  for (const client of [asks, full]) await client.until(() => !!client.ready())
+  const subscribe = { t: 'subscribe' as const, id: 1, channels: ['agent:event'] }
+  asks.ws.send(encodeSocketFrame({ ...subscribe, deltas: true }))
+  full.ws.send(encodeSocketFrame(subscribe))
+  for (const client of [asks, full]) await client.until(() => client.frames.some((frame) => frame.t === 'result'))
+
+  const long = 'x'.repeat(5000)
+  broadcast(update(3, long))
+  broadcast(update(3, `${long} and more`))
+  for (const client of [asks, full]) await client.until(() => payloads(client).length === 2)
+  expect(payloads(asks)[0]).toMatchObject({ event: { text: long } })
+  expect(payloads(asks)[1]).toEqual({
+    sessionId: 's-delta',
+    seq: 3,
+    revision: 1,
+    event: { kind: 'text', messageId: 'm', text: '' },
+    append: { from: 5000, text: ' and more', tail: 'xxxxxxxx' },
+  })
+  // A client that did not ask gets every update whole.
+  expect(payloads(full)[1]).toMatchObject({ event: { text: `${long} and more` } })
+  expect(payloads(full)[1]).not.toHaveProperty('append')
+
+  // A client that never had the text before an update, such as one that subscribes in the middle of a reply, gets it
+  // whole, and only what follows as additions.
+  const late = resumable(port)
+  await late.until(() => !!late.ready())
+  late.ws.send(encodeSocketFrame({ ...subscribe, deltas: true }))
+  await late.until(() => late.frames.some((frame) => frame.t === 'result'))
+  broadcast(update(3, `${long} and more!`))
+  broadcast(update(3, `${long} and more!?`))
+  await late.until(() => payloads(late).length === 2)
+  expect(payloads(late)[0]).toMatchObject({ event: { text: `${long} and more!` } })
+  expect(payloads(late)[1]).toMatchObject({ append: { from: 5010, text: '?' } })
+  await asks.until(() => payloads(asks).length === 4)
+  expect(payloads(asks)[2]).toMatchObject({ append: { from: 5009, text: '!' } })
+})
