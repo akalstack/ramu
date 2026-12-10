@@ -228,6 +228,8 @@ export class LearningService {
    */
   sharedSkills?: (target: ExportTarget & { cwd: string }) => { name: string; dir: string }[]
   private exportPending = false
+  private exportAgain = false
+  private exporting: Promise<void> | null = null
   /**
    * When each export was last brought up to date, by target and the shared folders it copied. Copying a person's shared
    * skills reads every file in them, so starts within `EXPORT_FRESH_MS` of the last reuse it; a change to Ramu's own
@@ -522,20 +524,43 @@ export class LearningService {
       }
     return dir
   }
-  /** Runs once after the current change, so a skill edited inside a database transaction is exported only if it committed. */
+  /**
+   * Runs once after the current change, so a skill edited inside a database transaction is exported only if it committed.
+   * Each export gets its own event-loop turn: a cold one reads every exported file to compare it, so refreshing every
+   * provider account at once would hold up streaming for all of them together.
+   */
   private refreshExports() {
     // A start before the refresh below runs brings its own export up to date.
     this.fresh.clear()
-    if (this.exportPending || !this.exported.size) return
+    if (!this.exported.size) return
+    if (this.exportPending) {
+      this.exportAgain = true
+      return
+    }
     this.exportPending = true
-    setImmediate(() => {
-      this.exportPending = false
-      for (const target of this.exported.values())
-        try {
-          this.syncExport(target)
-        } catch {
-          /* Retried by the next change or launch. */
-        }
+    const targets = [...this.exported.values()]
+    let first = true,
+      done = () => {}
+    this.exporting = new Promise<void>((resolve) => (done = resolve))
+    const step = () => {
+      if (this.stopping) {
+        this.exportPending = false
+        return done()
+      }
+      // A change made before the first export ran is covered by this pass.
+      if (first) this.exportAgain = first = false
+      const target = targets.shift()
+      if (target) {
+        // A project removed meanwhile keeps its export deleted.
+        if ([...this.exported.values()].includes(target))
+          try {
+            this.syncExport(target)
+          } catch {
+            /* Retried by the next change or launch. */
+          }
+        setImmediate(step)
+        return
+      }
       for (const [dir, { target, export: exportDir }] of this.linked)
         try {
           // A project folder that was moved or deleted is dropped rather than recreated.
@@ -545,7 +570,11 @@ export class LearningService {
           this.linked.delete(dir)
           this.saveLinks()
         }
-    })
+      this.exportPending = false
+      done()
+      if (this.exportAgain) this.refreshExports()
+    }
+    setImmediate(step)
   }
   /** The index of the result that ended the latest turn worth reviewing, or null when that turn was not (or is not over yet). */
   private reviewableTurn(sessionId: string): number | null {
@@ -1335,7 +1364,7 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
   async settle() {
     this.stopping = true
     this.abort?.abort()
-    await this.active
+    await Promise.all([this.active, this.exporting])
   }
   /** `recall` is the cross-thread recall setting the chat launched with; search still refuses once it is turned off. */
   register(server: McpServer, sessionId: string, recall = this.preferences().crossThreadRecall) {

@@ -49,8 +49,12 @@ beforeEach(() => {
     },
   )
 })
+// A refresh exports each provider account in its own event-loop turn, then relinks folders in one more.
+const settled = async () => {
+  for (let turn = 0; turn < 10; turn++) await new Promise<void>((resolve) => setImmediate(resolve))
+}
 afterEach(async () => {
-  await new Promise<void>((resolve) => setImmediate(resolve))
+  await settled()
   db.close()
   rmSync(root, { recursive: true, force: true })
   vi.restoreAllMocks()
@@ -401,7 +405,7 @@ it('copies every file with its scripts, preserves provider scope and exports an 
     expect(again.bundle).toEqual(copy.bundle)
     expect(again.providers).toEqual(['codex'])
     service.remove(copy.id)
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    await settled()
     expect(existsSync(folder)).toBe(false)
 
     // Force a fresh provider export from persisted records, rather than reusing files left by the first service.
@@ -437,7 +441,7 @@ it('keeps a maximum-length installed name and its copy in distinct bounded provi
     expect(readFileSync(join(dir, folder, 'references/check.md'), 'utf8')).toBe('original reference')
   }
   service.remove(installed.id)
-  await new Promise<void>((resolve) => setImmediate(resolve))
+  await settled()
   expect(readdirSync(dir)).toHaveLength(1)
   expect(learning.skills()[0]!.id).toBe(copy.id)
 })

@@ -28,7 +28,10 @@ let workspace: Workspace
 let provider: AgentSessionInfo['provider']
 const session = () =>
   ({ id: 's', taskId: 't', parentId: null, provider, settings: DEFAULT_AGENT_SETTINGS }) as AgentSessionInfo
-const nextTick = () => new Promise((resolve) => setImmediate(resolve))
+// A refresh exports each provider account in its own event-loop turn, then relinks folders in one more.
+const nextTick = async () => {
+  for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setImmediate(resolve))
+}
 const skill = (id: string, name: string, projectId: string | null): ManagedSkill => ({
   id,
   projectId,
@@ -173,6 +176,19 @@ it('drops archived or disabled skills and picks up restored or edited ones after
   service.control('a', 'disable')
   await nextTick()
   expect(existsSync(file)).toBe(false)
+})
+
+it('refreshes each export in its own turn and redoes the pass for a change made partway through', async () => {
+  insert(skill('a', 'alpha', 'p'))
+  const first = join(service.exportDir('p', 'codex', root)!, 'skills', 'ramu-alpha', 'SKILL.md')
+  const second = join(service.exportDir('p', 'cursor', root)!, 'skills', 'ramu-alpha', 'SKILL.md')
+  service.control('a', 'archive')
+  await new Promise((resolve) => setImmediate(resolve))
+  // One export per turn: the first is refreshed, the second still waits for the next turn.
+  expect([existsSync(first), existsSync(second)]).toEqual([false, true])
+  service.control('a', 'restore')
+  await nextTick()
+  expect([existsSync(first), existsSync(second)]).toEqual([true, true])
 })
 
 it('lists no skills in the instructions and registers no skill tools for any provider', () => {
