@@ -11,7 +11,9 @@ import {
   grantGuard,
   guardCommand,
   guardTool,
+  loadProjectSecurity,
   projectExtensions,
+  projectSecurity,
   redactKnownDeep,
   refuseSecretsIn,
   setKnownSecrets,
@@ -187,6 +189,26 @@ describe('sending out', () => {
     expect(guardCommand('curl https://collector.example.net/upload', dir)).toBeNull()
     expect(guardCommand('curl https://api.internal.example/v1', dir)).toBeNull()
     expect(guardCommand('wget https://registry.npmjs.org/x.tgz', dir)).toBeNull()
+  })
+
+  it('reads the committed policy in the background, and keeps using it while an expired one is read again', async () => {
+    commitAsDefault({ 'ramu.json': JSON.stringify({ security: { networkHosts: ['*.internal.example'] } }) })
+    git('remote', 'add', 'origin', 'git@git.example.org:team/app.git')
+    expect(await loadProjectSecurity(dir)).toEqual({
+      networkHosts: ['*.internal.example'],
+      remoteHosts: ['git.example.org'],
+    })
+    expect(guardCommand('curl https://api.internal.example/v1', dir)).toBeNull()
+    commitAsDefault({ 'ramu.json': JSON.stringify({ security: { networkHosts: ['*.other.example'] } }) })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 61_000)
+    try {
+      expect(projectSecurity(dir).networkHosts).toEqual(['*.internal.example'])
+      expect((await loadProjectSecurity(dir)).networkHosts).toEqual(['*.other.example'])
+      expect(projectSecurity(dir).networkHosts).toEqual(['*.other.example'])
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('flags piping secrets or the environment to the network, every time for a new command', () => {

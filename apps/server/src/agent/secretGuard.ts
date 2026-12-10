@@ -81,7 +81,9 @@ interface Cached<T> {
   value: T
 }
 const CACHE_MS = 60_000
-const policies = new Map<string, Cached<ProjectSecurity & { remoteHosts: string[] }>>()
+type Policy = ProjectSecurity & { remoteHosts: string[] }
+const policies = new Map<string, Cached<Policy>>()
+const refreshing = new Map<string, Promise<Policy>>()
 
 function gitSync(cwd: string, args: string[]): string | null {
   try {
@@ -98,29 +100,42 @@ function gitSync(cwd: string, args: string[]): string | null {
   }
 }
 
-/**
- * The project's `security` settings as committed on the remote's default branch, never the checkout's copy (an agent
- * works in the checkout and could otherwise pass itself a secret or allow its own host), plus its Git remotes' hosts.
- */
-export function projectSecurity(cwd: string): ProjectSecurity & { remoteHosts: string[] } {
-  const cached = policies.get(cwd)
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value
+const gitAsync = (cwd: string, args: string[]) =>
+  new Promise<string | null>((done) =>
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        encoding: 'utf8',
+        timeout: 3000,
+        maxBuffer: 1024 * 1024,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      },
+      (error, stdout) => done(error ? null : stdout),
+    ),
+  )
+
+const DEFAULT_BRANCH_REF = ['rev-parse', '--verify', '--quiet', '--symbolic-full-name', 'refs/remotes/origin/HEAD']
+const SECURITY_SOURCES = ['ramu.json', '.ramu/config.json']
+const securityFile = (source: string) => ['show', `refs/remotes/origin/HEAD:${source}`]
+const REMOTES = ['remote', '-v']
+
+/** The policy from what the Git reads returned; one shape for the blocking and the background read. */
+function policyOf(sources: (string | null)[], remotes: string | null): Policy {
   let security: ProjectSecurity = {}
-  const ref = gitSync(cwd, ['rev-parse', '--verify', '--quiet', '--symbolic-full-name', 'refs/remotes/origin/HEAD'])
-  for (const source of ref?.trim() ? ['ramu.json', '.ramu/config.json'] : []) {
-    const text = gitSync(cwd, ['show', `refs/remotes/origin/HEAD:${source}`])
-    if (text === null) continue
+  const text = sources.find((source) => source !== null)
+  if (text != null) {
     try {
       const parsed = projectSecuritySchema.safeParse((JSON.parse(text) as { security?: unknown }).security ?? {})
       if (parsed.success) security = parsed.data ?? {}
     } catch {
       /* An unreadable file grants nothing. */
     }
-    break
   }
   const remoteHosts = [
     ...new Set(
-      (gitSync(cwd, ['remote', '-v']) ?? '').split('\n').flatMap((line) => {
+      (remotes ?? '').split('\n').flatMap((line) => {
         const url = line.split(/\s+/)[1] ?? ''
         const host =
           /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^:/]+)/i.exec(url)?.[1] ?? /^(?:[^@/]+@)?([^:/]+):/.exec(url)?.[1]
@@ -128,7 +143,66 @@ export function projectSecurity(cwd: string): ProjectSecurity & { remoteHosts: s
       }),
     ),
   ]
-  const value = { ...security, remoteHosts }
+  return { ...security, remoteHosts }
+}
+
+function readPolicySync(cwd: string): Policy {
+  const sources: (string | null)[] = []
+  if (gitSync(cwd, DEFAULT_BRANCH_REF)?.trim())
+    for (const source of SECURITY_SOURCES) {
+      const text = gitSync(cwd, securityFile(source))
+      sources.push(text)
+      if (text !== null) break
+    }
+  return policyOf(sources, gitSync(cwd, REMOTES))
+}
+
+async function readPolicy(cwd: string): Promise<Policy> {
+  const [ref, remotes] = await Promise.all([gitAsync(cwd, DEFAULT_BRANCH_REF), gitAsync(cwd, REMOTES)])
+  const sources: (string | null)[] = []
+  if (ref?.trim())
+    for (const source of SECURITY_SOURCES) {
+      const text = await gitAsync(cwd, securityFile(source))
+      sources.push(text)
+      if (text !== null) break
+    }
+  return policyOf(sources, remotes)
+}
+
+/**
+ * Reads the folder's policy in the background and caches it, so an agent launching there does not stop the service
+ * for Git. Concurrent calls for one folder share a read.
+ */
+export function loadProjectSecurity(cwd: string): Promise<Policy> {
+  const cached = policies.get(cwd)
+  if (cached && Date.now() - cached.at < CACHE_MS) return Promise.resolve(cached.value)
+  const running = refreshing.get(cwd)
+  if (running) return running
+  const read: Promise<Policy> = readPolicy(cwd).then((value) => {
+    // A guard cleared meanwhile (a thread that ended, a test) must not get the old read back.
+    if (refreshing.get(cwd) === read) {
+      policies.set(cwd, { at: Date.now(), value })
+      refreshing.delete(cwd)
+    }
+    return value
+  })
+  refreshing.set(cwd, read)
+  return read
+}
+
+/**
+ * The project's `security` settings as committed on the remote's default branch, never the checkout's copy (an agent
+ * works in the checkout and could otherwise pass itself a secret or allow its own host), plus its Git remotes' hosts.
+ * An expired policy is still used while a background read replaces it, as it was within the minute before; only a
+ * folder never read waits for Git.
+ */
+export function projectSecurity(cwd: string): Policy {
+  const cached = policies.get(cwd)
+  if (cached) {
+    if (Date.now() - cached.at >= CACHE_MS) void loadProjectSecurity(cwd)
+    return cached.value
+  }
+  const value = readPolicySync(cwd)
   policies.set(cwd, { at: Date.now(), value })
   return value
 }
@@ -186,11 +260,13 @@ export function clearGuard(cwd?: string): void {
     grants.clear()
     baselines.clear()
     policies.clear()
+    refreshing.clear()
     return
   }
   grants.delete(cwd)
   baselines.delete(cwd)
   policies.delete(cwd)
+  refreshing.delete(cwd)
 }
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 32)

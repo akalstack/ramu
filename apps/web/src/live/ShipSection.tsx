@@ -91,6 +91,24 @@ export function ShipSection({ projectId }: { projectId: string }) {
     }
   }
   if (!status && !error) return null
+  const optionRow = (option: keyof ShipOptions) => {
+    if (!status) return null
+    const row = shipOptionRow(status, option, t)
+    return (
+      <label key={option} className="flex items-start gap-3">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-control">{row.title}</span>
+          <span className="text-caption text-muted-foreground">{row.help}</span>
+        </span>
+        <Switch
+          aria-label={row.title}
+          checked={row.on}
+          disabled={busy || row.locked}
+          onCheckedChange={(on) => void setOption(option, on)}
+        />
+      </label>
+    )
+  }
   const reachable = status ? reachableFinishLines(status) : []
   const suite = status ? fullSuiteChoices(status, t, picked.fullSuite) : null
   return (
@@ -122,6 +140,9 @@ export function ShipSection({ projectId }: { projectId: string }) {
               </div>
             </div>
           )}
+          {/* Whether Ramu delivers by itself comes first: it decides whether the rest happens without asking. */}
+          {optionRow('autoShip')}
+          <div className="h-px [background:var(--line)]" />
           <FinishLineField
             value={picked.finishLine ?? status.finishLine}
             marked={status.suggested}
@@ -132,23 +153,9 @@ export function ShipSection({ projectId }: { projectId: string }) {
             onChange={(line) => void choose(line, status.suggested)}
           />
           {/* Only the choices this finish line reaches are offered. */}
-          {shipOptionsFor(status.finishLine).map((option) => {
-            const row = shipOptionRow(status, option, t)
-            return (
-              <label key={option} className="flex items-start gap-3">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-control">{row.title}</span>
-                  <span className="text-caption text-muted-foreground">{row.help}</span>
-                </span>
-                <Switch
-                  aria-label={row.title}
-                  checked={row.on}
-                  disabled={busy || row.locked}
-                  onCheckedChange={(on) => void setOption(option, on)}
-                />
-              </label>
-            )
-          })}
+          {shipOptionsFor(status.finishLine)
+            .filter((option) => option !== 'autoShip')
+            .map(optionRow)}
           {/* The lander's full suite matters only where Ramu lands work on main itself. */}
           {status.finishLine === 'main' && suite && (
             <ChoiceField

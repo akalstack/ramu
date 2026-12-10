@@ -1184,7 +1184,9 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
       onContextMenu={task ? contextMenu.onContextMenu : undefined}
     >
       <div className="header-center">
-        {project && !starting && (
+        {/* A thread's project already shows on its sidebar row and in the bar under it, so the title bar shows it only
+            for the project itself. */}
+        {project && !starting && !task && (
           <span className="flex flex-none" title={project.name}>
             <ProjectIcon project={project} size={18} />
           </span>

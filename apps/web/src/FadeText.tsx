@@ -12,7 +12,16 @@ export const slideDuration = (overflow: number) => (Math.max(0, overflow) / SPEE
  * One line of text that fades only at an edge that has more text beyond it, like every other scroll fade (`.fade-text` in styles.css).
  * While the row it sits in is hovered or focused, the text slides to reveal the rest, then back when the pointer leaves.
  */
-export function FadeText({ text, className = '' }: { text: string; className?: string }) {
+export function FadeText({
+  text,
+  className = '',
+  tooltip = true,
+}: {
+  text: string
+  className?: string
+  /** Off where a richer preview already shows the whole text, such as a thread row's hover card. */
+  tooltip?: boolean
+}) {
   const box = useRef<HTMLSpanElement>(null)
   const line = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -83,7 +92,7 @@ export function FadeText({ text, className = '' }: { text: string; className?: s
     <span
       ref={box}
       className={`fade-text block min-w-0 overflow-hidden whitespace-nowrap [text-overflow:clip] [--fade-l:0px] [--fade-r:0px] [mask-image:linear-gradient(to_right,_transparent_0,_#000_var(--fade-l),_#000_calc(100%_-_var(--fade-r)),_transparent_100%)] [transition:--fade-l_0.14s_ease-out,_--fade-r_0.14s_ease-out] ${className}`}
-      title={text}
+      title={tooltip ? text : undefined}
     >
       <span ref={line} className="inline-block will-change-transform">
         {text}
