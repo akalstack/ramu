@@ -227,7 +227,9 @@ it('puts the last command run and the next saved one in the bar, one click each,
   state.visible = [a, b, c]
   state.settings = { ...state.settings, hiddenIds: [] }
   const tree = control()
-  const chips = nodes(tree).filter((entry) => entry.type === 'button' && String(entry.props.title ?? '').startsWith('echo'))
+  const chips = nodes(tree).filter(
+    (entry) => entry.type === 'button' && String(entry.props.title ?? '').startsWith('echo'),
+  )
   expect(chips.map((chip) => chip.props.title)).toEqual(['echo test', 'echo dev'])
   const menu = nodes(tree).find((entry) => entry.type === 'menu' && entry.props.label === 'Saved commands')!
   expect(menu.props.items.map((item) => item.key)).toEqual(['a', 'b', 'c', 'separator', 'add', 'manage'])
