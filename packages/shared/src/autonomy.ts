@@ -86,6 +86,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'Threads the person owns, in the line for room, with Stop and Undo on the start card. Never more access than the thread that starts them.',
     tools: [
       'thread_start',
+      'delegate',
+      'delegate_cancel',
       'thread_message',
       'thread_update',
       'thread_answer',

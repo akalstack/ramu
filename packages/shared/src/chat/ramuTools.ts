@@ -157,6 +157,8 @@ const KNOWN = new Set([
   'test_device_stop',
   'test_device_tap',
   'test_device_type',
+  'delegate',
+  'delegate_cancel',
   'thread_answer',
   'thread_archive',
   'thread_board',
@@ -346,6 +348,12 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         : reply('Updated a thread', 'Updating a thread', 'message', quote(text(data.title)))
     case 'thread_answer':
       return reply('Answered a thread', 'Answering a thread', 'message', quote(text(data.title)))
+    case 'delegate':
+      return data.subagent
+        ? reply('Handed work to a sub-agent', 'Delegating work', 'sparkles', quote(text(args.title)))
+        : reply('Delegated work to a helper', 'Delegating work', 'sparkles', quote(text(data.title ?? args.title)))
+    case 'delegate_cancel':
+      return reply('Stopped a helper', 'Stopping a helper', 'sparkles')
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
     case 'pull_request_link':

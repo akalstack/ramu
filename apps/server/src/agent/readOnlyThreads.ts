@@ -47,6 +47,18 @@ export function isHelperThread(db: Db, taskId: string): boolean {
   return Boolean(db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(helperKey(taskId)))
 }
 
+/**
+ * A helper does one piece of work for the thread that started it. Agents it started in turn would run out of that
+ * thread's sight and multiply its cost, so a helper is given no tool that starts one, and this refuses any that slips
+ * through.
+ */
+export function refuseInHelper(db: Db, taskId: string): void {
+  if (isHelperThread(db, taskId))
+    throw new Error(
+      'You are a helper: do this work yourself and answer the thread that started you. Helpers do not start threads, helpers or other agents.',
+    )
+}
+
 /** A deleted thread leaves no marker behind. */
 export function forgetReadOnly(db: Db, taskId: string): void {
   db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?)').run(key(taskId), checkRunKey(taskId), helperKey(taskId))

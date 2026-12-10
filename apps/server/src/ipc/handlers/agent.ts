@@ -461,9 +461,12 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     'agent.continuationPrompt': { args: z.tuple([id]), run: (s: string) => agents.continuationPrompt(s) },
     'agent.interrupt': {
       args: z.tuple([id]),
-      run: (s: string) => {
+      run: async (s: string) => {
         ctx.pullRequestWatches?.stopForSession(s)
-        return agents.interrupt(s)
+        const session = agents.get(s)
+        await agents.interrupt(s)
+        // The helpers this turn started stop with it.
+        if (!session.parentId) await ctx.threads?.stopHelpers(session.taskId).catch(() => {})
       },
     },
     'agent.stop': {

@@ -299,6 +299,7 @@ import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
 import { ThreadForks } from './background/threadForks'
+import { Delegation } from './background/delegation'
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
@@ -2393,6 +2394,7 @@ const threadForks = new ThreadForks({
   ship,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
+const delegation = new Delegation({ db, agents, workspace, threads })
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -3550,6 +3552,7 @@ const mcpHttp = createServer(async (req, res) => {
     },
   )
   threads.register(server, source.id)
+  delegation.register(server, source.id)
   resourceTools.register(
     server,
     () => agents.get(source.id),

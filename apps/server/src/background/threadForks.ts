@@ -143,7 +143,7 @@ const mainSession = (sessions: AgentSessionInfo[]) => sessions.filter((session) 
  * The provider's own fork of the session at the reply, when it can make one: Claude Code, with the reply written in the
  * provider session the thread has now (no switch, rewind or fresh session since). Otherwise the fork starts from a brief.
  */
-function nativeFork(
+export function nativeFork(
   session: AgentSessionInfo,
   events: readonly AgentEvent[],
   replySeq: number,

@@ -98,6 +98,9 @@ export function claudeHooks(...sets: (Options['hooks'] | undefined)[]): Options[
 /** Claude tools a read-only session may not use, even with full access, because each can change files. */
 export const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
+/** Claude tools a helper may not use: it does its one piece of work itself rather than start agents of its own. */
+export const HELPER_DENIED = ['Agent', 'Task']
+
 const READ_ONLY_COMMAND =
   'You are a read-only reviewer: commands may only read (ls, cat, grep, find, git status, diff, log, show…). This one could change something or run a program, so it did not run. Read the files instead, or name the command in your findings for the lead to run.'
 

@@ -9,6 +9,8 @@ describe('autonomy policy', () => {
 
   it('runs the thread’s own work by itself, shows Undo for lasting changes and asks for what reaches out', () => {
     expect(autonomyTier('thread_start')).toBe('automatic')
+    expect(autonomyTier('delegate')).toBe('automatic')
+    expect(autonomyTier('delegate_cancel')).toBe('automatic')
     expect(autonomyTier('background_terminal_launch')).toBe('automatic')
     expect(autonomyTier('routine_create')).toBe('undo')
     expect(autonomyTier('pull_request_open')).toBe('undo')
