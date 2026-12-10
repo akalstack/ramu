@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -374,3 +383,26 @@ it.each(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const)(
     expect(hasSkillTrigger(description)).toBe(true)
   },
 )
+
+it('copies a person’s shared skills once a minute across starts, and at once after a change to Ramu’s skills', () => {
+  const own = join(root, 'own', 'notes')
+  mkdirSync(own, { recursive: true })
+  writeFileSync(join(own, 'SKILL.md'), '---\nname: notes\n---\nFirst.')
+  service.sharedSkills = () => [{ name: 'notes', dir: own }]
+  const copied = () =>
+    readFileSync(join(service.exportDir('p', 'codex', root)!, 'skills', 'ramu-notes', 'SKILL.md'), 'utf8')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    expect(copied()).toContain('First.')
+    writeFileSync(join(own, 'SKILL.md'), '---\nname: notes\n---\nSecond.')
+    // A start right after reuses the export as it is.
+    expect(copied()).toContain('First.')
+    vi.setSystemTime(Date.now() + 61_000)
+    expect(copied()).toContain('Second.')
+    writeFileSync(join(own, 'SKILL.md'), '---\nname: notes\n---\nThird.')
+    service.settingsChanged()
+    expect(copied()).toContain('Third.')
+  } finally {
+    vi.useRealTimers()
+  }
+})

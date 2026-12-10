@@ -134,6 +134,9 @@ function bounded<T>(items: T[], budget: number): T[] {
   return result
 }
 const DAY = 86_400_000
+/** How long a provider start reuses its export as last brought up to date (see `LearningService.fresh`). */
+const EXPORT_FRESH_MS = 60_000
+const EXPORTS_KEPT = 64
 /**
  * A thread is reviewed once it has been quiet this long (or is marked done), so one review covers the whole task and can
  * see how it ended instead of judging each turn mid-way.
@@ -225,6 +228,12 @@ export class LearningService {
    */
   sharedSkills?: (target: ExportTarget & { cwd: string }) => { name: string; dir: string }[]
   private exportPending = false
+  /**
+   * When each export was last brought up to date, by target and the shared folders it copied. Copying a person's shared
+   * skills reads every file in them, so starts within `EXPORT_FRESH_MS` of the last reuse it; a change to Ramu's own
+   * skills or settings brings every export up to date at once.
+   */
+  private readonly fresh = new Map<string, number>()
   /** Provider skill folders holding links into an export, kept current with it. Keyed by folder. */
   private readonly linked = new Map<string, { target: SkillLinkTarget; export: string }>()
   constructor(
@@ -410,7 +419,17 @@ export class LearningService {
     const target = { projectId, channelId, provider, accountId, cwd }
     this.exported.set(`${projectId}\0${channelId}\0${provider}\0${accountId}`, target)
     try {
-      const dir = this.syncExport(target)
+      const shared = this.sharedSkills?.(target) ?? []
+      const key = JSON.stringify([projectId, channelId, provider, accountId, cwd, shared])
+      const at = this.fresh.get(key)
+      let dir: string
+      if (at !== undefined && Date.now() - at < EXPORT_FRESH_MS) dir = this.exportPath(target)
+      else {
+        dir = this.syncExport(target, shared)
+        this.fresh.delete(key)
+        this.fresh.set(key, Date.now())
+        for (const old of [...this.fresh.keys()].slice(0, -EXPORTS_KEPT)) this.fresh.delete(old)
+      }
       if (isAbsolute(cwd))
         for (const linkDir of providerAdapter(provider).skillsLaunch?.(dir, cwd).linkDirs ?? [])
           this.link({ dir: linkDir, cwd }, dir)
@@ -446,6 +465,7 @@ export class LearningService {
     const scopeDir = this.scopeDir(projectId),
       exportRoot = join(this.root, 'export')
     for (const [key, target] of this.exported) if (target.projectId === projectId) this.exported.delete(key)
+    this.fresh.clear()
     for (const [dir, { target, export: exportDir }] of this.linked) {
       if (!exportDir.startsWith(`${scopeDir}${sep}`)) continue
       this.linked.delete(dir)
@@ -459,13 +479,16 @@ export class LearningService {
     this.saveLinks()
     rmSync(scopeDir, { recursive: true, force: true })
   }
-  private syncExport({ projectId, channelId, provider, accountId, cwd }: ExportTarget & { cwd: string }): string {
-    const scopeDir = this.scopeDir(projectId, channelId)
-    // One export per provider account, since shared skills depend on what each one already loads itself.
-    const dir = join(
-      scopeDir,
+  /** One export per provider account, since shared skills depend on what each one already loads itself. */
+  private exportPath({ projectId, channelId, provider, accountId }: ExportTarget): string {
+    return join(
+      this.scopeDir(projectId, channelId),
       `${provider}-${accountId === 'default' ? 'default' : createHash('sha256').update(accountId).digest('hex').slice(0, 12)}`,
     )
+  }
+  private syncExport(target: ExportTarget & { cwd: string }, shared = this.sharedSkills?.(target) ?? []): string {
+    const { projectId, channelId, provider } = target
+    const dir = this.exportPath(target)
     const skillsDir = join(dir, 'skills'),
       manifest = join(dir, '.claude-plugin', 'plugin.json'),
       info = `${JSON.stringify({ name: 'ramu-managed', description: 'Skills managed by Ramu', version: '1.0.0' })}\n`
@@ -482,10 +505,10 @@ export class LearningService {
       .sort((a, b) => Number(a.projectId !== null) - Number(b.projectId !== null)))
       wanted.set(skillExportName(skill.name), skill)
     const copies = new Map<string, string>()
-    for (const shared of this.sharedSkills?.({ projectId, channelId, provider, accountId, cwd }) ?? []) {
-      const name = skillExportName(shared.name)
+    for (const skill of shared) {
+      const name = skillExportName(skill.name)
       // A skill managed by Ramu under the same name wins over a shared copy.
-      if (!wanted.has(name) && !copies.has(name)) copies.set(name, shared.dir)
+      if (!wanted.has(name) && !copies.has(name)) copies.set(name, skill.dir)
     }
     for (const name of readdirSync(skillsDir))
       if (!wanted.has(name) && !copies.has(name)) rmSync(join(skillsDir, name), { recursive: true, force: true })
@@ -501,6 +524,8 @@ export class LearningService {
   }
   /** Runs once after the current change, so a skill edited inside a database transaction is exported only if it committed. */
   private refreshExports() {
+    // A start before the refresh below runs brings its own export up to date.
+    this.fresh.clear()
     if (this.exportPending || !this.exported.size) return
     this.exportPending = true
     setImmediate(() => {
