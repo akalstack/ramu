@@ -6,7 +6,6 @@ import { keptPullRequestRead } from './keptPullRequests'
 import { useQueries } from '@tanstack/react-query'
 import {
   Check,
-  ChevronRight,
   Clock,
   Eye,
   FolderGit2,
@@ -80,6 +79,7 @@ import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
 import { PullRequestIcon, StageWord } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
+import { SectionHead } from '../sidebar/projects/SectionHead'
 
 const ALL = ''
 const SERVICE = 'service:'
@@ -751,7 +751,7 @@ export function PullRequestsPage() {
                       searchPlaceholder={t('Search repositories')}
                       value={repoKey}
                       options={repoOptions}
-                      className={cn(CHIP_CLASS, 'max-w-44', repoKey !== ALL && CHOSEN)}
+                      className={cn(CHIP_CLASS, selected ? 'max-w-32' : 'max-w-44', repoKey !== ALL && CHOSEN)}
                       onChange={(value) => {
                         setRepoKey(value)
                         setSelected(null)
@@ -777,6 +777,7 @@ export function PullRequestsPage() {
                 <CustomizePullRequests
                   prefs={prefs}
                   showHideDrafts={state === 'open'}
+                  compact={!!selected}
                   customized={customized}
                   onChange={updatePrefs}
                   onReset={() => updatePrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)}
@@ -810,25 +811,22 @@ export function PullRequestsPage() {
                 const Icon = entry.kind === 'repo' ? FolderGit2 : GROUP_ICONS[entry.kind]
                 const label = entry.kind === 'repo' ? entry.label : t(entry.label)
                 const isOpen = !collapsed.has(entry.key)
+                const sectionId = `pr-group-${entry.key}`
                 return (
                   <section key={entry.key} aria-label={label} className="flex flex-col">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      aria-expanded={isOpen}
-                      className="mt-1.5 flex h-7 w-full justify-start gap-1.5 px-2 text-caption font-medium text-muted-foreground hover:text-foreground"
-                      onClick={() => toggleGroup(entry.key)}
-                    >
-                      <ChevronRight
-                        size={12}
-                        className={cn('flex-none text-(--text-3) transition-transform', isOpen && 'rotate-90')}
-                        aria-hidden="true"
-                      />
-                      <Icon size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
-                      <span className="min-w-0 truncate">{label}</span>
-                      <span className="font-normal text-(--text-3) tabular-nums">{entry.rows.length}</span>
-                    </Button>
-                    {isOpen && entry.rows.map(row)}
+                    <SectionHead
+                      title={label}
+                      icon={Icon}
+                      count={entry.rows.length}
+                      open={isOpen}
+                      onToggle={() => toggleGroup(entry.key)}
+                      controls={sectionId}
+                    />
+                    {isOpen && (
+                      <div id={sectionId} className="flex flex-col">
+                        {entry.rows.map(row)}
+                      </div>
+                    )}
                   </section>
                 )
               })}
@@ -881,12 +879,15 @@ export function PullRequestsPage() {
 function CustomizePullRequests({
   prefs,
   showHideDrafts,
+  compact,
   customized,
   onChange,
   onReset,
 }: {
   prefs: PullRequestListPrefs
   showHideDrafts: boolean
+  /** Narrow list beside an open detail pane: icon-only chip so Search keeps room. */
+  compact: boolean
   customized: boolean
   onChange: (patch: Partial<PullRequestListPrefs>) => void
   onReset: () => void
@@ -915,10 +916,10 @@ function CustomizePullRequests({
             size="sm"
             aria-label={t('Customize list')}
             title={t('Customize list')}
-            className={cn(CHIP_CLASS, customized && CHOSEN)}
+            className={cn(CHIP_CLASS, compact && 'px-2', customized && CHOSEN)}
           >
             <SlidersHorizontal size={12} aria-hidden="true" />
-            <span>{t('Customize')}</span>
+            {!compact && <span>{t('Customize')}</span>}
           </Button>
         }
       />

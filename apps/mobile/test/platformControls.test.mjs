@@ -13997,6 +13997,9 @@ test('every pull request row opens in full on the phone, a repository in no proj
   assert.ok(reset, 'Customize sheet offers Reset when customized')
   reset.props.onPress()
   assert.equal(listOf(render()).props.data[0].section, 'review')
+  // Full-screen PageLegendList uses automatic insets and omits flexGrow so short lists never overscroll on iOS.
+  assert.equal(listOf(render()).props.contentContainerStyle.flexGrow, undefined)
+  assert.ok(listOf(render()).props.contentContainerStyle.paddingBottom > 0)
   assert.equal(typeof listOf(render()).props.refreshControl.props.onRefresh, 'function')
   // Offline, the kept rows stay, the host is named as last known, and there is nothing to pull to refresh.
   status = 'offline'

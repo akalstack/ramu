@@ -648,7 +648,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         {...list}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
+        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         ListHeaderComponent={
