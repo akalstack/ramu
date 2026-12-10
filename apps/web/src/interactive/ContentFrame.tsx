@@ -11,7 +11,8 @@ export const ContentFrame = forwardRef<
       key={url}
       aria-label={title}
       onLoad={onLoad}
-      sandbox="allow-scripts"
+      // The frame's origin is its own ramu-content one, never the app's: same-origin gives it browser storage only.
+      sandbox="allow-scripts allow-same-origin"
       // A game may go fullscreen and read a gamepad; nothing else is delegated to the frame.
       allow="fullscreen; gamepad"
       allowFullScreen

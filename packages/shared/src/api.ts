@@ -594,7 +594,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** Host-owned tab metadata only; no frame, profile credentials or control grant. */
   'browser.activity'(taskId: string): { available: boolean; tabs: BrowserTabInfo[]; externalURLs?: string[] }
   /** Local desktop-only document origin. Never forwarded to a remote host. */
-  'app.content.mount'(html: string): string
+  /** `origin` is the artifact's id: its documents share an origin, so the browser's storage lasts between openings. */
+  'app.content.mount'(html: string, origin?: string): string
   /** Opens a web link in the person's own browser. Plain http(s) links only. */
   'app.openExternal'(url: string): void
   /** Opens the macOS Privacy & Security page where the person grants Ramu a permission it needs. */

@@ -59,7 +59,7 @@ async function withPage<T>(
             body: source,
             contentType: 'text/html',
             headers: {
-              'Content-Security-Policy': `${interactiveCsp(document.reference.network)}; sandbox allow-scripts`,
+              'Content-Security-Policy': `${interactiveCsp(document.reference.network)}; sandbox allow-scripts allow-same-origin`,
             },
           })
         : route.abort('blockedbyclient'),

@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { InteractiveFrameProps } from './InteractiveFrame'
+
+const ORIGIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 /** Separate from the terminal renderer: this bridge accepts only document state and size. */
 export default function InteractiveFrame({
   html,
@@ -15,8 +17,13 @@ export default function InteractiveFrame({
   onPainted,
   messages,
   maxMessage = 40_000,
+  origin,
 }: InteractiveFrameProps) {
-  const source = useMemo(() => ({ html, baseUrl: 'https://ramu-content.invalid/' }), [html])
+  // An artifact's own origin keeps its localStorage, IndexedDB and other browser storage on this phone; anything else
+  // opens on the shared, storage-less one.
+  const host = origin && ORIGIN.test(origin.toLowerCase()) ? origin.toLowerCase() : null
+  const baseUrl = host ? `https://${host}.ramu-content.invalid/` : 'https://ramu-content.invalid/'
+  const source = useMemo(() => ({ html, baseUrl }), [html, baseUrl])
   const view = useRef<WebView<object>>(null)
   const [painted, setPainted] = useState<string | null>(null)
   const backgroundColor = theme['--background'] ?? 'transparent'
@@ -56,7 +63,7 @@ export default function InteractiveFrame({
         // Let our navigation policy inspect every scheme. The WebView's whitelist fallback
         // otherwise hands rejected URLs to Linking.openURL before consulting our blocker.
         originWhitelist={['*']}
-        incognito
+        incognito={!host}
         sharedCookiesEnabled={false}
         thirdPartyCookiesEnabled={false}
         allowFileAccess={false}
@@ -67,11 +74,10 @@ export default function InteractiveFrame({
         onOpenWindow={() => {}}
         allowsInlineMediaPlayback={false}
         mediaPlaybackRequiresUserAction
-        domStorageEnabled={false}
+        domStorageEnabled={!!host}
         geolocationEnabled={false}
         onShouldStartLoadWithRequest={(request) =>
-          request.isTopFrame !== false &&
-          (request.url === 'about:blank' || request.url === 'https://ramu-content.invalid/')
+          request.isTopFrame !== false && (request.url === 'about:blank' || request.url === baseUrl)
         }
         onMessage={(event) => {
           if (event.nativeEvent.data.length > maxMessage) return

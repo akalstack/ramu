@@ -72,7 +72,7 @@ export class PublicPages {
         if (outgoingFindings(body).length) return void res.writeHead(410).end()
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
-          'Content-Security-Policy': `${interactiveCsp(document.reference.network)}; sandbox allow-scripts`,
+          'Content-Security-Policy': `${interactiveCsp(document.reference.network)}; sandbox allow-scripts allow-same-origin`,
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'no-referrer',
           'Cross-Origin-Opener-Policy': 'same-origin',

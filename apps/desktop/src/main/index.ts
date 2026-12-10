@@ -1537,7 +1537,7 @@ async function main() {
       if (remote || typeof args[0] !== 'string' || !isWebLink(args[0])) throw new Error('Only web links can be opened.')
       return shell.openExternal(args[0])
     }
-    if (method === 'app.content.mount') return contentDocuments.mount(args[0])
+    if (method === 'app.content.mount') return contentDocuments.mount(args[0], args[1])
     if (method === 'app.content.release') return contentDocuments.release(args[0])
     if (method === 'app.systemLanguages') {
       const languages = app.getPreferredSystemLanguages(),

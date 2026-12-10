@@ -100,12 +100,12 @@ it('keeps a failed or cancelled preview from altering another mounted document',
   await flush()
   expect(RenderDocument().url).toContain('recovered')
 })
-it('keeps both transcript and theme document frames sandboxed without a shared origin', () => {
+it('keeps document frames sandboxed on their own ramu-content origin, not the app one', () => {
   const html = renderToStaticMarkup(
     createElement(ContentFrame, { url: 'ramu-content://sample/document', title: 'Sample', ready: true, onLoad() {} }),
   )
-  expect(html).toContain('sandbox="allow-scripts"')
-  expect(html).not.toContain('allow-same-origin')
+  expect(html).toContain('sandbox="allow-scripts allow-same-origin"')
+  expect(html).not.toContain('allow-top-navigation')
   expect(html).not.toContain('srcDoc')
 })
 

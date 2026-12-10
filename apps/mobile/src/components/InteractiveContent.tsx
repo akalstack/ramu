@@ -278,6 +278,7 @@ export function InteractiveDocumentCard({
         html={html}
         snapshot={snapshot}
         title={reference.title}
+        origin={reference.id}
         instance={instance}
         height={height}
         theme={theme}

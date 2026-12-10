@@ -126,7 +126,14 @@ function InteractiveDocumentCard({
   const live = !!document && visible && !evicted && !failed && view === 'preview'
   const instance = `${key}:${generation}`
   const html = document?.html
-  const { url, error: mountError } = useContentDocument(html, instance, live, state, document?.reference.network)
+  const { url, error: mountError } = useContentDocument(
+    html,
+    instance,
+    live,
+    state,
+    document?.reference.network,
+    document?.reference.id,
+  )
   useEffect(() => {
     setReady(false)
   }, [live, html, instance])

@@ -142,13 +142,16 @@ it.skipIf(!interactiveBrowserPath())(
   },
   30_000,
 )
-it.skipIf(!interactiveBrowserPath())('lets a sandboxed app use the host-backed localStorage shim', async () => {
+it.skipIf(!interactiveBrowserPath())("lets an app use the browser's own storage", async () => {
   const result = await previewInteractive(
-    `<button id="add">Add a win</button><output>0</output><script>let n=Number(window.localStorage.getItem('wins')||0);document.querySelector('output').textContent=String(n);document.querySelector('#add').onclick=()=>{window.localStorage.setItem('wins',String(++n));document.querySelector('output').textContent=String(n)}</script>`,
-    [{ action: 'click', label: 'Add a win', expect: '1' }],
+    `<button id="add">Add a win</button><output>0</output><p id="db"></p><script>let n=Number(localStorage.getItem('wins')||0);sessionStorage.setItem('seen','1');document.querySelector('output').textContent=String(n);document.querySelector('#add').onclick=()=>{localStorage.setItem('wins',String(++n));document.querySelector('output').textContent=String(n)};const open=indexedDB.open('wins',1);open.onupgradeneeded=()=>open.result.createObjectStore('log');open.onsuccess=()=>{const tx=open.result.transaction('log','readwrite');tx.objectStore('log').put('kept','first');tx.oncomplete=()=>{document.querySelector('#db').textContent='IndexedDB ready'}}</script>`,
+    [
+      { action: 'click', label: 'Add a win', expect: '1' },
+      { action: 'click', label: 'Add a win', expect: 'IndexedDB ready' },
+    ],
   )
   expect(result.errors).toEqual([])
-  expect(result.checks).toEqual([{ label: 'Add a win', passed: true, detail: 'Observed: 1' }])
+  expect(result.checks.every((check) => check.passed)).toBe(true)
 })
 
 it('rolls back a publication if recording fails and never resurrects removed events on restart or retry', async () => {

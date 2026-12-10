@@ -81,7 +81,9 @@ export async function previewInteractive(
           ? route.fulfill({
               body: source,
               contentType: 'text/html',
-              headers: { 'Content-Security-Policy': `${interactiveCsp(network)}; sandbox allow-scripts` },
+              headers: {
+                'Content-Security-Policy': `${interactiveCsp(network)}; sandbox allow-scripts allow-same-origin`,
+              },
             })
           : route.abort('blockedbyclient')
       // Fetch through vetted DNS answers; the socket cannot resolve an allowed name a second time to a local IP.

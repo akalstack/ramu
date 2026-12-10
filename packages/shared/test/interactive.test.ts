@@ -143,8 +143,38 @@ it('ships a bootstrap that parses in both page bridge modes', () => {
   }
 })
 
+/** A stand-in for the browser's Storage, so the bootstrap can wrap its methods as it does the real prototype's. */
+class MemoryStorage {
+  private items: Map<string, string>
+  constructor(initial: Record<string, string> = {}) {
+    this.items = new Map(Object.entries(initial))
+  }
+  get length() {
+    return this.items.size
+  }
+  key(index: number) {
+    return [...this.items.keys()][index] ?? null
+  }
+  getItem(key: string) {
+    return this.items.get(key) ?? null
+  }
+  setItem(key: string, value: string) {
+    this.items.set(key, String(value))
+  }
+  removeItem(key: string) {
+    this.items.delete(key)
+  }
+  clear() {
+    this.items.clear()
+  }
+}
+
 /** Runs a page's bootstrap against just enough of a window to call ramuContent and send it messages. */
-function bootPage(mode: 'host' | 'fake', state: Parameters<typeof interactiveHtml>[2] = null) {
+function bootPage(
+  mode: 'host' | 'fake',
+  state: Parameters<typeof interactiveHtml>[2] = null,
+  stored: Record<string, string> = {},
+) {
   const script = /<script>([\s\S]*?)<\/script>/.exec(
     interactiveHtml('<p>x</p>', 'i', state, undefined, undefined, mode),
   )![1]!
@@ -156,10 +186,13 @@ function bootPage(mode: 'host' | 'fake', state: Parameters<typeof interactiveHtm
     localStorage: Storage
   }
   const document = { hidden: false, addEventListener() {}, querySelectorAll: () => [] }
-  new Function('window', 'document', 'parent', 'addEventListener', script)(
+  // The frame's own origin keeps this between openings; a fresh device starts empty.
+  window.localStorage = new MemoryStorage(stored) as unknown as Storage
+  new Function('window', 'document', 'parent', 'Storage', 'addEventListener', script)(
     window,
     document,
     parent,
+    MemoryStorage,
     (type: string, f: () => void) => {
       listeners[type] = f
     },
@@ -179,6 +212,7 @@ it('mirrors localStorage into shared state and restores it when the page opens a
       { storage: Record<string, string> } | undefined
     expect(saved?.storage).toEqual({ theme: 'dark' })
 
+    // Another device opens it: its empty storage starts from the host's copy.
     const reopened = bootPage('host', { controls: [], custom: null, storage: saved?.storage })
     expect(reopened.storage.getItem('theme')).toBe('dark')
     reopened.storage.setItem('theme', 'light')
@@ -191,6 +225,15 @@ it('mirrors localStorage into shared state and restores it when the page opens a
     reopened.receive('restore', { controls: [], custom: null, storage: { theme: 'sepia' } })
     expect(reopened.storage.getItem('theme')).toBe('sepia')
     expect(reopened.storage.length).toBe(1)
+
+    // Storage too large to mirror stays on the device and is not sent as a partial copy.
+    const big = bootPage('host', null, { blob: 'x'.repeat(20_000) })
+    big.storage.setItem('more', '1')
+    await vi.advanceTimersByTimeAsync(50)
+    const bigState = big.sent.findLast((message) => message.type === 'state')?.value as Record<string, unknown>
+    expect(bigState).toBeDefined()
+    expect(bigState.storage).toBeUndefined()
+    expect(big.storage.getItem('blob')).toHaveLength(20_000)
   } finally {
     vi.useRealTimers()
   }

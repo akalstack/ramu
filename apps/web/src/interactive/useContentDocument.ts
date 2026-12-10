@@ -9,6 +9,8 @@ export function useContentDocument(
   active: boolean,
   state: RefObject<InteractiveState | null>,
   network?: InteractiveNetwork,
+  /** The artifact's id, so it opens on its own origin and keeps its browser storage. */
+  origin?: string,
 ) {
   // A refetch reconstructs this object; only a policy change should replace the document/frame.
   const networkKey = JSON.stringify(network ?? null)
@@ -31,7 +33,7 @@ export function useContentDocument(
       mounted = ''
     setResult({ epoch, url: '', error: '' })
     void ramu
-      .invoke('app.content.mount', interactiveHtml(html, instance, state.current, undefined, stableNetwork))
+      .invoke('app.content.mount', interactiveHtml(html, instance, state.current, undefined, stableNetwork), origin)
       .then(
         (url) => {
           mounted = url
@@ -46,6 +48,6 @@ export function useContentDocument(
       cancelled = true
       if (mounted) void ramu.invoke('app.content.release', mounted).catch(() => {})
     }
-  }, [html, instance, active, state, epoch, stableNetwork])
+  }, [html, instance, active, state, epoch, stableNetwork, origin])
   return active && result.epoch === epoch ? result : { url: '', error: '' }
 }

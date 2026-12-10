@@ -16,6 +16,8 @@ export interface InteractiveFrameProps {
   messages?: readonly { id: number; data: object }[]
   /** Larger messages a page may send, such as a photo it picked; documents in a thread stay small. */
   maxMessage?: number
+  /** The artifact's id: it opens on an origin of its own and keeps its browser storage between openings. */
+  origin?: string
 }
 /** Browser companion stays a static fallback until a dedicated document origin is available. */
 export default function InteractiveFrame(_props: InteractiveFrameProps) {

@@ -142,7 +142,14 @@ export function PageView({
   // A doc with more than one heading offers its outline to jump through.
   const outline = page?.kind === 'doc' && document ? docOutline(document.html) : []
   const instance = `page:${artifactId}:${document?.reference.version ?? 0}:${generation}`
-  const { url } = useContentDocument(document?.html, instance, !!document, state, document?.reference.network)
+  const { url } = useContentDocument(
+    document?.html,
+    instance,
+    !!document,
+    state,
+    document?.reference.network,
+    document?.reference.id,
+  )
   useEffect(() => setReady(false), [url])
   const askThread = useCallback(
     (prompt: string, title: string) =>

@@ -661,6 +661,7 @@ export default function PageScreen() {
           <InteractiveFrame
             html={html}
             title={page?.title ?? document.reference.title}
+            origin={document.reference.id}
             instance={instance}
             height={Math.max(320, screenHeight - 140)}
             theme={theme}
