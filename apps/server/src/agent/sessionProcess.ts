@@ -437,6 +437,7 @@ export class SessionProcess {
     return { resume: native, built }
   }
 
+  /** `forkAt` forks `resume` as a new provider session ending at that message (Claude Code only), leaving it as it is. */
   launch(
     id: string,
     prompt: string,
@@ -444,6 +445,7 @@ export class SessionProcess {
     recordUser = true,
     attachments: Attachment[] = [],
     from?: MessageOrigin,
+    forkAt?: string,
   ): void {
     const s = this.host.get(id)
     // A project's own hooks and MCP servers run outside any sandbox as soon as the agent starts. The person sees the
@@ -481,7 +483,7 @@ export class SessionProcess {
             this.db
               .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
               .run(extensionKey, String(Date.now()))
-            this.launch(id, prompt, resume, false, attachments, from)
+            this.launch(id, prompt, resume, false, attachments, from, forkAt)
           },
           // A card closed by stopping the thread is the stop, not a failure.
           (error) => {
@@ -711,6 +713,7 @@ export class SessionProcess {
         abort,
         canUseTool,
         resume,
+        forkAt,
         preferences: this.host.preferencesSource(),
         hooks: claudeHooks(
           ...rememberPolicyAsks(

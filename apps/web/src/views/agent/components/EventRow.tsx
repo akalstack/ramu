@@ -81,6 +81,7 @@ export function EventRow({
   onRetry,
   readOnly = false,
   repeats,
+  forkSeq,
 }: {
   event: AgentEvent
   sessionId: string
@@ -112,6 +113,8 @@ export function EventRow({
   readOnly?: boolean
   /** How many times this notice happened back to back, shown once. */
   repeats?: number
+  /** A reply's event number, where it offers Fork from here. */
+  forkSeq?: number
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -276,6 +279,7 @@ export function EventRow({
           latest={latest}
           taskId={taskId}
           sessionId={sessionId}
+          forkSeq={forkSeq}
         />
       )
     case 'turn-diff':

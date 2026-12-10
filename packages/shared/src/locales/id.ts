@@ -10714,4 +10714,25 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop build daemons?': 'Hentikan daemon build?',
   'This device is view-only. Host resources require full access.':
     'Perangkat ini hanya dapat melihat. Sumber daya host memerlukan akses penuh.',
+  'Fork: {0}': 'Fork: {0}',
+  'Forked from {0}': 'Di-fork dari {0}',
+  'Fork from here': 'Fork dari sini',
+  'Fork from here: try another direction in a new thread': 'Fork dari sini: coba arah lain di thread baru',
+  'Forked into {0}': 'Di-fork ke {0}',
+  'Merge back': 'Gabungkan kembali',
+  'Merge back into {0}': 'Gabungkan kembali ke {0}',
+  'Merge back into {0}?': 'Gabungkan kembali ke {0}?',
+  'Sends this fork’s latest reply to “{0}” as one message, with a link back here. Its agent reads it and continues from it.':
+    'Mengirim balasan terbaru fork ini ke “{0}” sebagai satu pesan, dengan tautan kembali ke sini. Agent-nya membacanya dan melanjutkan dari situ.',
+  'This fork works on its own branch, so its changes are not in that thread’s checkout yet.':
+    'Fork ini bekerja di branch-nya sendiri, jadi perubahannya belum ada di checkout thread itu.',
+  'Also deliver this fork’s branch': 'Kirim juga branch fork ini',
+  'This fork works in the same checkout, so its file changes are already there.':
+    'Fork ini bekerja di checkout yang sama, jadi perubahan file-nya sudah ada di sana.',
+  'Mark this fork done': 'Tandai fork ini selesai',
+  'Merged back into {0}': 'Digabungkan kembali ke {0}',
+  'Delivering this fork’s branch.': 'Sedang mengirim branch fork ini.',
+  'Merged back into {0}; delivering this fork’s branch.': 'Digabungkan kembali ke {0}; sedang mengirim branch fork ini.',
+  'Merge back and deliver its branch': 'Gabungkan kembali dan kirim branch-nya',
+  'Merge back and mark done': 'Gabungkan kembali dan tandai selesai',
 }

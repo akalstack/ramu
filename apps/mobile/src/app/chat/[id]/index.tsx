@@ -35,6 +35,7 @@ import {
   Folder,
   GitBranch,
   GitFork,
+  GitMerge,
   GitCompareArrows,
   MessageCircleDashed,
   Gauge,
@@ -70,6 +71,7 @@ import { editFromHere } from '../../../runtime/editFromHere'
 import { looseInvoke } from '../../../runtime/settingsModel'
 import { formatChatDate, needsChatDate } from '@ramu/shared/chat/chatDates'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
+import { forkedFrom, forkHasOwnCheckout } from '@ramu/shared/chat/threadFork'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
@@ -1173,6 +1175,48 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${task.id}` } })
       return tr('Continued in {0}', { 0: task.title })
     })
+  // Fork from here on a reply, as on the desktop: the host starts the fork in this checkout, and it opens.
+  const forkFromReply = (seq: number) =>
+    act(async () => {
+      if (!chat.sessionId || viewerNow()) return null
+      const host = chat.computerId
+      const started = await store.invoke(host, 'threads.fork', chat.sessionId, seq)
+      await store.refresh(host)
+      router.push({ pathname: '/chat/[id]', params: { id: `${host}:${started.taskId}` } })
+      return tr('Forked into {0}', { 0: started.title })
+    })
+  // This thread is a fork: Merge back sends its latest reply to the thread it came from.
+  const forkSourceId =
+    forkedFrom(chat.startedFrom) && !chat.startedFrom?.host ? (chat.startedFrom?.taskId ?? null) : null
+  const forkSource = forkSourceId
+    ? latest().chats.find((entry) => entry.computerId === chat.computerId && entry.taskId === forkSourceId)
+    : undefined
+  const forkSourceTitle = forkSource?.title ?? chat.startedFrom?.title ?? ''
+  const mergeBack = (choice: { deliver?: boolean; done?: boolean }) =>
+    act(async () => {
+      if (viewerNow()) return null
+      const result = await store.invoke(chat.computerId, 'threads.mergeBack', chat.taskId, choice)
+      await store.refresh(chat.computerId)
+      return result.delivering
+        ? tr('Merged back into {0}; delivering this fork’s branch.', { 0: forkSourceTitle })
+        : tr('Merged back into {0}', { 0: forkSourceTitle })
+    })
+  const confirmMergeBack = () =>
+    Alert.alert(
+      tr('Merge back into {0}?', { 0: forkSourceTitle }),
+      tr(
+        'Sends this fork’s latest reply to “{0}” as one message, with a link back here. Its agent reads it and continues from it.',
+        { 0: forkSourceTitle },
+      ),
+      [
+        { text: tr('Cancel'), style: 'cancel' },
+        ...(forkSource && forkHasOwnCheckout(chat, forkSource)
+          ? [{ text: tr('Merge back and deliver its branch'), onPress: () => void mergeBack({ deliver: true }) }]
+          : []),
+        { text: tr('Merge back and mark done'), onPress: () => void mergeBack({ done: true }) },
+        { text: tr('Merge back'), onPress: () => void mergeBack({}) },
+      ],
+    )
   const changed = live?.changed ?? 0
   // One repository: Commit & push is a true one-tap shortcut. With several, it would commit only one, so it opens Source Control.
   const quickCommit = () => {
@@ -1262,6 +1306,17 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
       onPress: () => router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx: chat.taskId } }),
     },
     { icon: SquareTerminal, label: say_('Terminal'), symbol: 'terminal', group: 'workspace', onPress: openTerminal },
+    ...(forkSourceId && chat.sessionId && computer?.access !== 'viewer'
+      ? [
+          {
+            icon: GitMerge,
+            label: tr('Merge back into {0}', { 0: forkSourceTitle }),
+            symbol: 'arrow.triangle.merge' as const,
+            group: 'workspace' as const,
+            onPress: confirmMergeBack,
+          },
+        ]
+      : []),
     ...(chat.sessionId && chat.taskId && computer?.access !== 'viewer'
       ? [
           {
@@ -1639,6 +1694,7 @@ function ChatView({ id, started, approve = false }: { id: string; started?: Thre
             actions={{
               readOnly: viewOnly,
               showQuote: findQuote,
+              fork: (seq) => void forkFromReply(seq),
               goTo: (itemId) => {
                 const index = pageRows.findIndex((row) => row.id === itemId)
                 if (index < 0) return

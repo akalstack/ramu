@@ -357,6 +357,8 @@ interface MessageMenuActions {
   edit(seq: number, text: string, files: Attachment[]): void
   undo(seq: number): void
   aside(text: string, from: 'user' | 'assistant'): void
+  /** Fork from here: a new thread from the reply at this event number. */
+  fork?(seq: number): void
   /** Scrolls the chat to a row, such as a document's newest version. */
   goTo(itemId: string): void
   /** Leads a quote back to where it was said, before the row that quotes it. */
@@ -380,6 +382,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       edit: (seq, text, files) => latest.current.edit(seq, text, files),
       undo: (seq) => latest.current.undo(seq),
       aside: (text, from) => latest.current.aside(text, from),
+      fork: (seq) => latest.current.fork?.(seq),
       goTo: (itemId) => latest.current.goTo(itemId),
       showQuote: (quote, before) => latest.current.showQuote(quote, before),
     }),
@@ -449,6 +452,12 @@ export function MessageActions({
                     () => !latestMenu.current?.readOnly && latestMenu.current?.aside(text, from),
                   ],
                 ] as [string, () => void][])
+              : []),
+            ...(!menu.readOnly && from === 'assistant' && seq !== undefined
+              ? ([[say('Fork from here'), () => !latestMenu.current?.readOnly && latestMenu.current?.fork?.(seq)]] as [
+                  string,
+                  () => void,
+                ][])
               : []),
           ] as [string, () => void][])
         : []),
@@ -941,7 +950,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'text':
       return (
-        <MessageActions text={item.text} from="assistant">
+        <MessageActions text={item.text} from="assistant" seq={meta?.streaming ? undefined : item.seq}>
           <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
           {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} /> : null}
         </MessageActions>

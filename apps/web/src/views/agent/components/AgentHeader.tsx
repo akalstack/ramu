@@ -10,6 +10,7 @@ import {
   Bot,
   ArrowUpRight,
   GitFork,
+  GitMerge,
   LoaderCircle,
   MessageCircleDashed,
   MoreHorizontal,
@@ -50,6 +51,9 @@ export function AgentHeader({
   continuing,
   onContinue,
   onContinueOnHost,
+  mergeTarget,
+  onMergeBack,
+  forking = false,
   onMakePage,
   latestRequest,
   inspectorOpen,
@@ -78,6 +82,11 @@ export function AgentHeader({
   continuing: boolean
   onContinue: () => void
   onContinueOnHost: (hostId: string) => void
+  /** The title of the thread this one was forked from, which Merge back sends the fork's outcome to. */
+  mergeTarget?: string
+  onMergeBack?: () => void
+  /** A Fork from here on one of this thread's replies is starting its thread. */
+  forking?: boolean
   /** Asks the agent to turn this thread's results into a page to keep. */
   onMakePage?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
@@ -224,7 +233,7 @@ export function AgentHeader({
       <Menu
         label={translate('More actions')}
         icon={
-          continuing ? (
+          continuing || forking ? (
             <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
           ) : (
             <MoreHorizontal size={14} />
@@ -244,6 +253,20 @@ export function AgentHeader({
             keys: formatKeys('mod+f'),
             onSelect: onFind,
           },
+          ...(mergeTarget !== undefined && onMergeBack && !readOnly
+            ? [
+                { key: 'sep-merge', separator: true as const },
+                {
+                  key: 'merge-back',
+                  label: (
+                    <>
+                      <GitMerge size={13} /> {translate('Merge back into {0}', { 0: mergeTarget })}
+                    </>
+                  ),
+                  onSelect: onMergeBack,
+                },
+              ]
+            : []),
           ...(canContinue ? [{ key: 'sep-continue', separator: true as const }, ...continueItems] : []),
           ...(canContinue && onMakePage && !readOnly
             ? [

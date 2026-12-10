@@ -1080,6 +1080,10 @@ export class AgentService {
     return this.parts.starter.start(...args)
   }
 
+  forkOnStart(...args: Parameters<SessionStarter['forkOnStart']>) {
+    return this.parts.starter.forkOnStart(...args)
+  }
+
   send(...args: Parameters<SessionStarter['send']>) {
     return this.parts.starter.send(...args)
   }

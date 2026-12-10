@@ -104,6 +104,8 @@ export interface Services {
   learning?: LearningService
   memory?: MemoryService
   threads?: import('../background/threads').ThreadService
+  /** Fork from here on a reply, and Merge back from the fork. */
+  threadForks?: import('../background/threadForks').ThreadForks
   /** Requests across projects that a thread split into parts. */
   workSplits?: import('../background/workSplits').WorkSplits
   rules?: RuleStore

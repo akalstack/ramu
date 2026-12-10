@@ -11,7 +11,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 import { inlineCodeFileLink, localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { MessageTime } from './MessageTime'
 import { CopyButton } from './CopyButton'
-import { MessageQuoteActions } from './MessageQuoteActions'
+import { ForkFromHereButton, MessageQuoteActions } from './MessageQuoteActions'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Message, MessageContent } from '@/components/ui/message'
 import { MessageActions } from './MessageActions'
@@ -27,6 +27,7 @@ export const AssistantText = memo(function AssistantText({
   actions = true,
   latest = false,
   taskId,
+  forkSeq,
 }: {
   event: Extract<AgentEvent, { kind: 'text' }>
   generating: boolean
@@ -36,6 +37,8 @@ export const AssistantText = memo(function AssistantText({
   latest?: boolean
   taskId?: string
   sessionId?: string
+  /** The reply's event number in its thread, where Fork from here is offered; absent elsewhere. */
+  forkSeq?: number
 }) {
   useLanguage()
   // Shown as it arrives, a top-level block at a time, each new block fading in once, as T3 Code does. A reply that came
@@ -97,6 +100,7 @@ export const AssistantText = memo(function AssistantText({
             <MessageTime at={e.at} />
             <CopyButton text={e.text} markdown />
             <MessageQuoteActions text={e.text} />
+            {forkSeq !== undefined && <ForkFromHereButton seq={forkSeq} />}
           </MessageActions>
         )}
       </MessageContent>

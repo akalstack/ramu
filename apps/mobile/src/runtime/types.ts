@@ -174,7 +174,8 @@ export type TranscriptItem = (
   | { kind: 'continued'; id: string; event: import('@ramu/shared/continuation').ContinuedEvent }
   /** Another thread edited the same file in this checkout during the turn. */
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
-  | { kind: 'text'; id: string; text: string }
+  /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */
+  | { kind: 'text'; id: string; text: string; seq?: number }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
   /** Work from earlier in a long thread, read from its host when opened. */

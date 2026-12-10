@@ -1289,6 +1289,19 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
   'threads.continueInWorktree'(sessionId: string, settings?: AgentSettings): StartedThread
+  /**
+   * **Fork from here**: a new thread in the same checkout, on the same model, that knows the conversation up to and
+   * including the reply at `replySeq` (the provider's own fork of its session where it can, a brief otherwise).
+   */
+  'threads.fork'(sessionId: string, replySeq: number): StartedThread
+  /**
+   * **Merge back**: sends the fork's latest reply, with a link to it, to the thread it came from. `deliver` takes a fork
+   * in its own worktree along the project's Deliver mode; `done` marks the fork done.
+   */
+  'threads.mergeBack'(
+    forkTaskId: string,
+    options: { deliver?: boolean; done?: boolean },
+  ): import('./chat/threadFork').MergeBackResult
   /** Other hosts' threads this host holds a checkpoint of and could continue, newest first. */
   'threads.checkpoints'(): import('./continuation').CheckpointCopy[]
   /** Continues another host's thread here from its last checkpoint; that host's copy stops once it is back. */

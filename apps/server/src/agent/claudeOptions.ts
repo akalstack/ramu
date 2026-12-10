@@ -44,6 +44,8 @@ export interface ClaudeLaunch {
   abort: AbortController
   canUseTool: CanUseTool
   resume: string | null
+  /** Resume `resume` as a new session cut at this message, leaving the original session as it was. */
+  forkAt?: string
   preferences: (() => AppPreferences) | undefined
   /** Sub-agent hooks, set for main chats only. */
   hooks: Options['hooks'] | undefined
@@ -57,6 +59,7 @@ export function claudeLaunchOptions({
   abort,
   canUseTool,
   resume,
+  forkAt,
   preferences,
   hooks,
 }: ClaudeLaunch): Options {
@@ -146,6 +149,7 @@ export function claudeLaunchOptions({
     // the setting above does not reach headless sessions, which left Claude chats without thinking rows.
     ...(s.settings.effort ? { thinking: { type: 'adaptive' as const, display: 'summarized' as const } } : {}),
     ...(resume ? { resume } : {}),
+    ...(resume && forkAt ? { forkSession: true, resumeSessionAt: forkAt } : {}),
     env: connection ? claudeMcpEnvironment(env) : env,
     ...(hooks ? { hooks } : {}),
     // Sub-agents get their own transcript and progress line in the chat.

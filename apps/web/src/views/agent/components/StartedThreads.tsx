@@ -22,6 +22,7 @@ import {
   X,
 } from '@/icons'
 import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
+import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
   REPORT_ASK_LABELS,
   REPORT_GLYPHS,
@@ -93,7 +94,7 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
       variant="ghost"
       size="sm"
       className={`${GHOST_TEXT_BUTTON_CLASS} max-w-[260px]`}
-      title={t('Started by the agent in {0}', { '0': origin.title ?? '' })}
+      title={threadOriginLabel(origin, t)}
       onClick={() => ws.openTask(starter)}
     >
       <GitFork size={13} aria-hidden="true" />

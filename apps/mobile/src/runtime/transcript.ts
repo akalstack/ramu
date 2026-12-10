@@ -303,7 +303,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     // A block can open empty as a reply starts; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
       // A reply that only repeats why the turn failed: the error card below says it.
-      if (e.text.trim() && !echoes.has(e)) items.push({ kind: 'text', id, text: e.text })
+      if (e.text.trim() && !echoes.has(e)) {
+        const seq = seqs?.[index]
+        items.push({ kind: 'text', id, text: e.text, ...(seq !== undefined && !e.agentId ? { seq } : {}) })
+      }
     } else if (e.kind === 'thinking' && e.text.trim()) items.push({ kind: 'thinking', id, text: e.text })
     else if (e.kind === 'earlier-work') items.push({ kind: 'earlier-work', id, from: e.from, to: e.to, steps: e.steps })
     else if (e.kind === 'error') items.push({ kind: 'error', id, message: e.message })
