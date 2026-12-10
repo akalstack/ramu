@@ -306,7 +306,7 @@ export default function PageScreen() {
   const startThread = async (prompt: string, selector?: string) => {
     try {
       const started = await invoke(computerId, 'artifacts.startThread', artifactId, prompt, selector)
-      await store.refresh(computerId).catch(() => {})
+      await store.refresh(computerId, new Set([started.taskId])).catch(() => {})
       router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, started.taskId) } })
     } catch (failure) {
       Alert.alert(say('That didn’t work'), reason(failure))

@@ -230,7 +230,7 @@ export function CurrentPullRequest({
       const sessionId = await store.invoke(computerId, 'forge.sendFeedback', taskId, repoId, kind)
       if (sessionId) {
         const session = await store.invoke(computerId, 'agent.get', sessionId)
-        await store.refresh(computerId).catch(() => {})
+        await store.refresh(computerId, new Set([session.taskId])).catch(() => {})
         router.dismissTo({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, session.taskId) } })
         return
       }

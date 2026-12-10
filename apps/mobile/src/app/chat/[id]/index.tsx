@@ -1247,7 +1247,8 @@ function ChatView({
     act(async () => {
       if (viewerNow()) return null
       const result = await store.invoke(chat.computerId, 'threads.mergeBack', chat.taskId, choice)
-      await store.refresh(chat.computerId)
+      // The fork and the thread it merged back into are what changed.
+      await store.refresh(chat.computerId, new Set([chat.taskId, ...(forkSourceId ? [forkSourceId] : [])]))
       return result.delivering
         ? tr('Merged back into {0}; delivering this fork’s branch.', { 0: forkSourceTitle })
         : tr('Merged back into {0}', { 0: forkSourceTitle })

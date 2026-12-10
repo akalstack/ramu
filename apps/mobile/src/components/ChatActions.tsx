@@ -320,7 +320,8 @@ export function ChatActionsSheet({
     onClose()
     try {
       await fn()
-      await store.refresh(chat.computerId)
+      // A thread's own action changes that thread; the rest of the host is read as it changes.
+      await store.refresh(chat.computerId, new Set([chat.taskId]))
     } catch (error) {
       Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
     }

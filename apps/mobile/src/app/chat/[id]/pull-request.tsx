@@ -470,7 +470,7 @@ export default function PullRequestScreen() {
           ),
         )
         // The merge stopped in that thread's checkout: its Source Control lists the files to choose a side for.
-        await store.refresh(computerId).catch(() => {})
+        await store.refresh(computerId, new Set([result.taskId])).catch(() => {})
         router.push({
           pathname: '/chat/[id]/scm',
           params: { id: store.resolveChat(computerId, result.taskId) },
@@ -495,7 +495,8 @@ export default function PullRequestScreen() {
         settings: store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
         say,
       })
-      await store.refresh(computerId).catch(() => {})
+      // Only the new thread is read: the rest of the host has not changed.
+      await store.refresh(computerId, new Set([started])).catch(() => {})
       openTask(started)
     })
 
@@ -686,7 +687,7 @@ export default function PullRequestScreen() {
         settings: { ...(store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS), access: 'edits' },
         say,
       })
-      await store.refresh(computerId).catch(() => {})
+      await store.refresh(computerId, new Set([started])).catch(() => {})
       openTask(started)
     } catch (e) {
       Alert.alert(say('Review with agent'), message(e))

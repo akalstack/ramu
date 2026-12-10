@@ -185,7 +185,7 @@ export default function ConflictScreen() {
         settings: chat.settings?.model ? chat.settings : (store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS),
         say,
       })
-      await store.refresh(computerId).catch(() => {})
+      await store.refresh(computerId, new Set([started])).catch(() => {})
       router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, started) } })
     })
 

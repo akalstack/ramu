@@ -691,7 +691,7 @@ export default function SourceControl() {
         settings: chat.settings?.model ? chat.settings : (store.defaults[chat.computerId] ?? DEFAULT_AGENT_SETTINGS),
         say: tr,
       })
-      await store.refresh(chat.computerId).catch(() => {})
+      await store.refresh(chat.computerId, new Set([started])).catch(() => {})
       router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, started) } })
     } catch (error) {
       notify(plainErrorText(error instanceof Error ? error.message : String(error), tr), true)
