@@ -201,6 +201,9 @@ type ModelStep = {
  */
 const COMPOSER_CHIP = 32
 const COMPOSER_CHIP_SLOP = { top: 6, bottom: 6, left: 2, right: 2 }
+// The message field grows to this height, then scrolls. Its padding is 6pt above and below the words.
+const FIELD_MAX_HEIGHT = 140
+const FIELD_PADDING = 12
 
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
@@ -1016,6 +1019,9 @@ export function Composer({
   >(() => decodeDraft('mentions', []))
   const [caret, setCaret] = useState(0)
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>()
+  // iOS scrolls the field to the caret before it grows, so text put in at once (a suggestion, a restored draft) is left
+  // scrolled past its first line. The field only scrolls once its words are taller than it can grow.
+  const [overflowing, setOverflowing] = useState(false)
   const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | 'access' | null>(null)
   const accessKey = model.settings?.access ?? DEFAULT_AGENT_SETTINGS.access
   const access = ACCESS_MODES.find((mode) => mode.key === accessKey) ?? ACCESS_MODES[2]
@@ -1761,6 +1767,10 @@ export function Composer({
               fieldHeight.current = height
               if (!text) emptyFieldHeight.current = height
             }}
+            onContentSizeChange={(event) =>
+              setOverflowing(event.nativeEvent.contentSize.height + FIELD_PADDING > FIELD_MAX_HEIGHT)
+            }
+            scrollEnabled={overflowing}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}
@@ -1775,7 +1785,7 @@ export function Composer({
               color: c.text,
               fontSize: font.body,
               lineHeight: 21,
-              maxHeight: 140,
+              maxHeight: FIELD_MAX_HEIGHT,
               minHeight: 36,
               // With the field's own 6pt and the 6pt above it, the words sit 12pt from the top and 14pt from the side.
               paddingLeft: 14,
