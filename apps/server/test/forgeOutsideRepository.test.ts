@@ -46,7 +46,7 @@ const setup = () =>
     host: {},
     deploys: { pushed: deployed },
     pullRequestIndex: {
-      outsideRoot: async (repository: string) => (repository.toLowerCase() === 'friend/site' ? ROOT : null),
+      outsideRoot: async (repoId: string) => (repoId.toLowerCase() === 'outside:friend/site' ? ROOT : null),
       list,
       invalidate,
       tick: async () => {},

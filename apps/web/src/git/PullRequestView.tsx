@@ -121,7 +121,7 @@ export function PullRequestView({
   const fileCount = usePullRequestFiles(taskId, view.repoId, view.url)
   // A repository no project holds is read and acted on through the service; work in a thread needs it cloned first.
   const outside = outsideRepository(view.repoId)
-  const place = outsidePlace(view.repoId)
+  const elsewhere = outsidePlace(view.repoId)
   const addProject = useAddProject(host.id)
 
   // Set before a refetch that must skip the host's cache, such as after an action changed the pull request.
@@ -455,7 +455,7 @@ export function PullRequestView({
                   <ExistingCheckout
                     repository={outside}
                     origin={forgeRepoOf(view.url)?.host ?? 'github.com'}
-                    {...(place ? { cloneUrl: outsideCloneUrl(place) } : {})}
+                    {...(elsewhere ? { cloneUrl: outsideCloneUrl(elsewhere) } : {})}
                     onConnected={onConnected}
                     onReview={
                       open && !mine
@@ -478,7 +478,9 @@ export function PullRequestView({
                   size="sm"
                   disabled={addProject.busy}
                   title={t('Clone it into a folder on the host and add it as a project')}
-                  onClick={() => void addProject.cloneProject(outside, place ? outsideCloneUrl(place) : undefined)}
+                  onClick={() =>
+                    void addProject.cloneProject(outside, elsewhere ? outsideCloneUrl(elsewhere) : undefined)
+                  }
                 >
                   <FolderDown size={13} />
                   {t('Clone {0} as a project', { '0': outside })}

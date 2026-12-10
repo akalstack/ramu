@@ -16,6 +16,12 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput } from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
 import { fakeQuery } from '../src/providers/fakeAgent'
+
+// The fake agent's command reads the workspace, which no longer asks; these runs need it to wait on an approval.
+vi.mock('../src/agent/permissions', async (original) => ({
+  ...(await original<typeof import('../src/agent/permissions')>()),
+  readsInWorkspace: () => false,
+}))
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 
 const at = (s: string) => Date.parse(s)
