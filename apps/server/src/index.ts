@@ -1542,7 +1542,11 @@ const liveChanged = (root: string) => {
     // Every checkout of the repository (its worktrees too) may show one of its pull requests.
     forgetPullRequestStatus()
     for (const root of roots) send('forge:changed', { cwd: root })
+    // Everything that otherwise polls pull requests and checks looks now: watches, Ship, new-item routines and the list.
     void pullRequestWatches.pollNow().catch(console.error)
+    void ship.pollNow().catch(console.error)
+    void forgeTriggers.pollNow().catch(console.error)
+    void pullRequestIndex.repositoriesChanged(roots).catch(console.error)
   }, 1_500)
   liveFlush.unref?.()
 }

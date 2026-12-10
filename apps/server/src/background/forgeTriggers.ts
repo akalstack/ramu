@@ -51,6 +51,12 @@ export class ForgeTriggers {
     private readonly interval = FORGE_POLL_MS,
   ) {}
 
+  /** A live update came for a repository: look for new items now instead of at the next poll. */
+  pollNow(): Promise<void> {
+    this.lastPoll = 0
+    return this.tick()
+  }
+
   /** Called on the host's frequent timer; looks only once `interval` has passed since the last look. */
   tick(now = Date.now()): Promise<void> {
     if (this.polling) return this.polling

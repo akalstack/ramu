@@ -406,6 +406,19 @@ describe('following the pull request', () => {
     expect(texts()[0]).toMatch(/reached the finish line/)
   })
 
+  it('looks at the pull request again at once when a live update comes, without waiting out the minute', async () => {
+    ship.setProjectFinishLine('project', 'pull-request')
+    await ship.start('session')
+    await ship.tick(Date.now() + 1)
+    const looks = vi.mocked(pullRequestStatus).mock.calls.length
+    await ship.tick(Date.now() + 2)
+    expect(vi.mocked(pullRequestStatus).mock.calls.length).toBe(looks)
+    pr.checks = [{ name: 'Build', state: 'success', url: null }]
+    await ship.pollNow()
+    expect(vi.mocked(pullRequestStatus).mock.calls.length).toBeGreaterThan(looks)
+    expect(texts()[0]).toMatch(/reached the finish line/)
+  })
+
   it('keeps a watch the person gave another thread', async () => {
     await ship.start('session')
     watched.set(pr.url, 'other')

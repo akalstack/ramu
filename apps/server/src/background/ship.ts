@@ -1641,6 +1641,12 @@ export class ShipService implements ShipRounds {
     return this.activity()
   }
 
+  /** A live update came for a repository: look at what is shipping now instead of at the next poll. */
+  pollNow(): Promise<void> {
+    this.nextPoll = 0
+    return this.tick()
+  }
+
   tick(now = Date.now()): Promise<void> {
     if (!this.stopping) this.pumpQueue()
     if (this.stopping || this.running || now < this.nextPoll) return this.running ?? Promise.resolve()

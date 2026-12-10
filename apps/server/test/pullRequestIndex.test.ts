@@ -93,6 +93,20 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
+describe('live updates', () => {
+  it('reads a repository again at once when a live update names its root, and leaves other roots alone', async () => {
+    await at(0)
+    const reads = () => vi.mocked(listPullRequests).mock.calls.length
+    const first = reads()
+    await at(10_000)
+    expect(reads()).toBe(first)
+    await index.repositoriesChanged(['/elsewhere'])
+    expect(reads()).toBe(first)
+    await index.repositoriesChanged(['/repo'])
+    expect(reads()).toBe(first + 1)
+  })
+})
+
 describe('pull requests on thread rows', () => {
   it('links a worktree thread by its branch and only the latest thread in the shared checkout', async () => {
     await at(0)

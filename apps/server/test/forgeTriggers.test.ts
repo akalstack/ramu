@@ -200,6 +200,15 @@ describe('a routine started by new issues', () => {
     await triggers.tick(SAVED + 90_000)
     expect(reads).toBe(2)
   })
+
+  it('looks at once when a live update comes, without waiting out the interval', async () => {
+    service.save(input(), undefined, SAVED)
+    const triggers = new ForgeTriggers(service, host, 90_000)
+    await triggers.tick(SAVED)
+    expect(reads).toBe(1)
+    await triggers.pollNow()
+    expect(reads).toBe(2)
+  })
 })
 
 describe('a routine with a clock and an event', () => {
