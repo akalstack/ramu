@@ -18,9 +18,10 @@ const SCREENSHOT_TIMEOUT_MS = 10_000
 
 /**
  * Each check's step (find the control, act on it, see the expected text) gets this long. Like a screenshot it runs
- * slower on a busy host, where 2s failed a working control; a broken one still fails well inside the preview's 45s.
+ * slower on a busy host, where 5s still failed a working control under parallel tests; a broken one still fails well
+ * inside the preview's 45s.
  */
-const ACTION_TIMEOUT_MS = 5_000
+const ACTION_TIMEOUT_MS = 10_000
 
 /**
  * Runs before the page: a WebGL canvas keeps its last frame so it can be read back, and the page notes each canvas

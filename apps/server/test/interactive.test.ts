@@ -140,7 +140,7 @@ it.skipIf(!interactiveBrowserPath())(
     expect(blocked.logs).toContain('log: checked')
     expect(blocked.wideScreenshot).toMatch(/^data:image\/png;base64,/)
   },
-  30_000,
+  60_000,
 )
 it.skipIf(!interactiveBrowserPath())("lets an app use the browser's own storage", async () => {
   const result = await previewInteractive(
