@@ -4,6 +4,7 @@ import type { Query } from '@anthropic-ai/claude-agent-sdk'
 import type { UsageReading } from '@ramu/shared/types'
 import { providerEnvironment } from '../providers/providerBinaries'
 import { claudeUsageReadings, type ClaudeUsageResponse, type UsageService } from '../providers/usage'
+import { claudeAccount } from '../providers/adapters/claude-code'
 import { InputQueue } from './inputQueue'
 import type { QueryFn } from './types'
 
@@ -29,8 +30,9 @@ export class ClaudeUsageReader {
     void query
       .usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?.({ skipBehaviors: true })
       .then((response) => {
-        const readings = claudeUsageReadings(response as ClaudeUsageResponse).map((reading) =>
-          account === 'default' ? reading : { ...reading, accountId: account },
+        const env = providerEnvironment('claude-code', this.host.providerBinaries(), account)
+        const readings = claudeUsageReadings(response as ClaudeUsageResponse, Date.now(), claudeAccount(env).tier).map(
+          (reading) => (account === 'default' ? reading : { ...reading, accountId: account }),
         )
         if (readings.length) this.host.usage()?.update(readings)
       })
@@ -58,7 +60,7 @@ export class ClaudeUsageReader {
         20_000,
         'timed out',
       )
-      return claudeUsageReadings(response as ClaudeUsageResponse)
+      return claudeUsageReadings(response as ClaudeUsageResponse, Date.now(), claudeAccount(env).tier)
     } finally {
       input.close()
       query.close?.()

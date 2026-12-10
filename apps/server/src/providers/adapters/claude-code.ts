@@ -2,6 +2,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from 'node
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
+import { claudePlan } from '../usage'
 
 /** Claude Code's own config home for the default account, where your user-level settings, skills and rules live. */
 export const claudeConfigHome = (env: NodeJS.ProcessEnv = process.env) =>
@@ -111,7 +112,7 @@ export const claudeCodeAdapter = defineAdapter({
             ...(status.authMethod === 'api_key' ? { apiKey: true } : {}),
             ...(typeof status.email === 'string' && status.email ? { email: status.email } : {}),
             ...(typeof status.subscriptionType === 'string' && status.subscriptionType
-              ? { plan: status.subscriptionType === 'max' && tier ? tier : status.subscriptionType }
+              ? { plan: claudePlan(status.subscriptionType, tier) }
               : {}),
           }
         : { signedIn: false }

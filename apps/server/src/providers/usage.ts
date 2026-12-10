@@ -174,7 +174,14 @@ interface ClaudeUsageWindow {
   display_name?: unknown
 }
 
-export function claudeUsageReadings(response: ClaudeUsageResponse, now = Date.now()): UsageReading[] {
+/**
+ * Claude's plan as Ramu names it. The CLI and the usage read say only `max` for both Max plans; the login's rate limit
+ * tier (`max_5x`, `max_20x`) tells Max from Ultra.
+ */
+export const claudePlan = (subscription: string, tier?: string): string =>
+  subscription === 'max' && tier ? tier : subscription
+
+export function claudeUsageReadings(response: ClaudeUsageResponse, now = Date.now(), tier?: string): UsageReading[] {
   const limits = response.rate_limits ?? {}
   const windows: [{ window: UsageReading['window']; scope?: string }, ClaudeUsageWindow][] = Object.entries(
     limits,
@@ -201,7 +208,7 @@ export function claudeUsageReadings(response: ClaudeUsageResponse, now = Date.no
         usedPercent,
         ...(Number.isFinite(resetsAt) ? { resetsAt } : {}),
         status: usedPercent >= 100 ? 'limited' : usedPercent >= 80 ? 'warning' : 'ok',
-        ...(response.subscription_type ? { plan: response.subscription_type } : {}),
+        ...(response.subscription_type ? { plan: claudePlan(response.subscription_type, tier) } : {}),
         updatedAt: now,
       },
     ]

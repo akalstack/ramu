@@ -125,6 +125,14 @@ describe('Claude on-demand usage', () => {
     expect(claudeUsageReadings({ rate_limits: null })).toEqual([])
   })
 
+  it('names a Max login Ultra or Max from its rate limit tier, as its sign-in does', () => {
+    const response = { subscription_type: 'max', rate_limits: { five_hour: { utilization: 10 } } as never }
+    expect(claudeUsageReadings(response, 1, 'max_20x')[0]!.plan).toBe('max_20x')
+    expect(claudeUsageReadings(response, 1, 'max_5x')[0]!.plan).toBe('max_5x')
+    expect(claudeUsageReadings(response, 1)[0]!.plan).toBe('max')
+    expect(claudeUsageReadings({ ...response, subscription_type: 'pro' }, 1, 'max_20x')[0]!.plan).toBe('pro')
+  })
+
   it('reads model-scoped weekly allowances as windows of their own model', () => {
     const readings = claudeUsageReadings(
       {
