@@ -8,7 +8,14 @@ import type { ChannelInfo } from '@ramu/shared/types'
 import { translate } from '@ramu/shared/i18n'
 import { ModelFlowRow } from './ModelFlowRow'
 import { useStore, type Language } from '../runtime/store'
-import { accountName, modelStepLabel, providerAccountOrder } from '@ramu/shared/providers/providers'
+import {
+  AGENT_PROVIDERS,
+  accountName,
+  modelStepLabel,
+  providerAccountOrder,
+  providerName,
+} from '@ramu/shared/providers/providers'
+import { switchAllowedProvider } from '@ramu/shared/startedThreads'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { useAccountLogins } from '../runtime/useAccountLogins'
@@ -305,16 +312,22 @@ function WorkModelRow({
         value={
           explicit
             ? key(explicit.provider, explicit.model)
-            : choice && 'use' in choice && !(row.withoutThread && choice.use === 'thread')
-              ? choice.use
-              : row.withoutThread
-                ? 'default'
-                : 'thread'
+            : row.emptyLabel !== undefined
+              ? ''
+              : choice && 'use' in choice && !(row.withoutThread && choice.use === 'thread')
+                ? choice.use
+                : row.withoutThread
+                  ? 'default'
+                  : 'thread'
         }
         options={[
-          // Work outside any thread has no thread to follow.
-          ...(row.withoutThread ? [] : [{ value: 'thread', label: say('Same as thread') }]),
-          { value: 'default', label: say('Default model') },
+          ...(row.emptyLabel !== undefined
+            ? [{ value: '', label: say(row.emptyLabel) }]
+            : [
+                // Work outside any thread has no thread to follow.
+                ...(row.withoutThread ? [] : [{ value: 'thread', label: say('Same as thread') }]),
+                { value: 'default', label: say('Default model') },
+              ]),
           ...models.map((model) => ({
             value: key(model.provider, model.id),
             label: modelStepLabel({ provider: model.provider, model: model.id, effort: null }, catalogs),
@@ -325,6 +338,7 @@ function WorkModelRow({
           const pick = (value: WorkModelChoice) => {
             for (const path of [row.path, ...(row.alsoSets ?? [])]) host.set(path, value)
           }
+          if (next === '' && row.emptyLabel !== undefined) return pick(null)
           if (next === 'thread' || next === 'default') return pick({ use: next })
           const model = models.find((entry) => key(entry.provider, entry.id) === next)
           if (!model) return
@@ -410,6 +424,38 @@ function MutedRow({
   )
 }
 
+/** The providers threads agents start may run on, one switch each; switching them all on allows any. */
+function ProvidersRow({
+  row,
+  host,
+  value,
+  disabled,
+}: {
+  row: Extract<SettingRow, { kind: 'providers' }>
+  host: Host
+  value: unknown
+  disabled?: boolean
+}) {
+  const say = useSay()
+  const list = (Array.isArray(value) ? value : []) as AgentProvider[]
+  return (
+    <SettingHighlight title={row.title}>
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+        <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
+      </View>
+      {AGENT_PROVIDERS.map((provider) => (
+        <ToggleRow
+          key={provider}
+          title={providerName(provider)}
+          value={!list.length || list.includes(provider)}
+          disabled={disabled}
+          onChange={(on) => host.set(row.path, switchAllowedProvider(list, AGENT_PROVIDERS, provider, on))}
+        />
+      ))}
+    </SettingHighlight>
+  )
+}
+
 /** One computer-side row, drawn from its definition and the live value. */
 function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disabled?: boolean }) {
   const say = useSay()
@@ -455,6 +501,7 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
     )
   }
   if (row.kind === 'muted') return <MutedRow row={row} host={host} value={value} disabled={disabled} />
+  if (row.kind === 'providers') return <ProvidersRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'model') return <ModelStepRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'work-model') return <WorkModelRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'text')

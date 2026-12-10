@@ -62,6 +62,7 @@ export const TRANSFER_GROUPS = [
       'warmHelpers',
       'modelPerTask',
       'balanceProviders',
+      'startedThreads',
       'neverPaidOverage',
       'projectProviders',
       'browserControl',

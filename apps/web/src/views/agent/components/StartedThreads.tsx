@@ -178,7 +178,13 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
             ? [
                 thread.routing.model,
                 t(ROUTING_SIZE[thread.routing.size]),
-                thread.routing.why === 'room' ? t('its provider has the most room') : '',
+                thread.routing.why === 'room'
+                  ? t('its provider has the most room')
+                  : thread.routing.why === 'rule'
+                    ? t('your model for this size')
+                    : thread.routing.why === 'allowed'
+                      ? t('on a provider you allow')
+                      : '',
               ]
                 .filter(Boolean)
                 .join(' · ')

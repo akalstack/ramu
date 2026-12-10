@@ -61,6 +61,24 @@ it('loads a settings file saved with abilities, leaving them out of the preferen
   expect(warn).not.toHaveBeenCalled()
 })
 
+it('keeps Balance across providers off as the switch rule of Models for started threads, and validates the rules', () => {
+  expect(fixture({ balanceProviders: false }).store.preferences().startedThreads.switchProviders).toBe('limit')
+  expect(fixture().store.preferences().startedThreads).toEqual(DEFAULT_APP_PREFERENCES.startedThreads)
+  const saved = fixture({
+    balanceProviders: false,
+    startedThreads: {
+      providers: ['codex'],
+      strong: { provider: 'claude-code', model: 'opus', effort: 'high', accountId: 'work' },
+      switchProviders: 'never',
+    },
+  }).store.preferences().startedThreads
+  expect(saved).toMatchObject({ providers: ['codex'], mid: null, switchProviders: 'never' })
+  expect(saved.strong).toEqual({ provider: 'claude-code', model: 'opus', effort: 'high', accountId: 'work' })
+  // An unknown provider or switch rule is not valid settings.
+  const { warn } = fixture({ startedThreads: { providers: ['nobody'], switchProviders: 'sometimes' } })
+  expect(warn).toHaveBeenCalled()
+})
+
 watched('defaults new browser installs to integrated and preserves explicit provider choices', () => {
   expect(fixture().store.preferences().agentBrowser?.agentBrowser).toBe('integrated')
   expect(

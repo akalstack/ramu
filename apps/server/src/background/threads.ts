@@ -35,9 +35,11 @@ import {
   type AppPreferences,
   type FallbackStep,
   type PullRequestReviewPreferences,
+  type AgentProvider,
   type AgentSessionInfo,
   type AgentSettings,
   type MessageOrigin,
+  type ProviderSwitch,
   type ParkedThread,
   type ThreadReportOrigin,
   type Project,
@@ -58,7 +60,14 @@ import type { LifecycleFactsService } from './lifecycleFacts'
 import { saveScope, scopeOf } from './threadScopes'
 import type { ShipService } from './ship'
 import { inScope, SCOPE_MAX } from '@ramu/shared/threadScope'
-import { routeModel, taskSize } from '@ramu/shared/modelRouting'
+import { routeModel, taskSize, type RoutedModel } from '@ramu/shared/modelRouting'
+import {
+  PROVIDER_SWITCH_LABELS,
+  TASK_SIZE_LABELS,
+  allowedProviders,
+  providerAllowed,
+  startedThreadRules,
+} from '@ramu/shared/startedThreads'
 import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import type { WorkCardAnswer, WorkCardClaim } from '@ramu/shared/workCards'
 import { routeProject } from '../workspace/projectRouter'
@@ -462,6 +471,22 @@ const compactTokens = (tokens: number) =>
 
 /** How long a paired host gets to say whether it has room before a waiting thread's note leaves it out. */
 const OFFLOAD_ASK_MS = 3000
+
+/** The rule of the person's that put a started thread on its model, in the words thread_start's result gives. */
+function routingRule(
+  why: RoutedModel['why'],
+  size: RoutedModel['size'],
+  switchProviders: ProviderSwitch,
+  allowed: ReadonlySet<AgentProvider> | null,
+  starter: AgentProvider,
+): string {
+  const setting = 'Models for started threads'
+  if (why === 'rule') return `${setting} › ${TASK_SIZE_LABELS[size]}: the person's model for this size`
+  if (why === 'allowed')
+    return `${setting} › Providers: ${[...(allowed ?? [])].map(providerName).join(', ')} (not ${providerName(starter)})`
+  if (why === 'room') return `${setting} › Switch providers: ${PROVIDER_SWITCH_LABELS[switchProviders].toLowerCase()}`
+  return `${setting} › ${TASK_SIZE_LABELS[size]}: Automatic, sized to the task`
+}
 
 /** Why a thread waits in the line for room, in the words thread tools give. */
 function roomReason(wait: AdmissionWait): string {
@@ -1574,7 +1599,7 @@ With continue (the default), a thread with no project moves into this project wh
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. A thread on a model you name (model, a brief line starting with @ and a handle, or a skill) in this project is a helper: it reads this checkout in place, with no new worktree or setup, and changes nothing, unless its writes is true, which gives it its own worktree. A helper on your own provider's model comes back as a sub-agent for you to run with your own sub-agent tool on that model, unless subagent is false. A helper's final answer reaches the turn you are working on as soon as it finishes. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model, Ramu picks one for each thread here sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless another signed-in provider has clearly more room before its reset; routing in the result says which and why. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. @ and an active skill's name that is no model's handle (such as @reviewer), or skill with its name, runs that skill as a helper: its instructions open the brief, it starts on the skill's model and effort (this thread's for what the skill leaves out, or when its model isn't signed in here; skills in the result says which), and it only reads when the skill is read-only; a model handle wins over a skill of the same name. When the person writes @ and a skill's name, start that helper with the rest of their message as the brief. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. reportBack false starts work that is the person's own rather than part of yours, such as when they ask here for work in another project that this thread does not need back: it runs on its own like a thread they started themselves, sends no report here and is not stopped with this thread; tell the person where it is and end your turn. Leave reportBack out (true) for threads doing part of this thread's own work. A thread on a model you name (model, a brief line starting with @ and a handle, or a skill) in this project is a helper: it reads this checkout in place, with no new worktree or setup, and changes nothing, unless its writes is true, which gives it its own worktree. A helper on your own provider's model comes back as a sub-agent for you to run with your own sub-agent tool on that model, unless subagent is false. A helper's final answer reaches the turn you are working on as soon as it finishes. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick a signed-in provider's model (agent_models lists them). The person's rules in Models for started threads (Settings › Models) are enforced: a model, or an @ handle in a brief, from a provider they do not allow is refused, so name one from an allowed provider or leave model out. Without model, Ramu picks one for each thread here: the person's model for the task's size when they set one, else one sized to its task (the strongest for design, security and debugging, a mid-tier one for routine changes, a small one for renames, docs and lookups), on this thread's provider unless their switch rule lets another allowed provider with clearly more room (or this one at its limit) take it; a provider they do not allow is always left. routing in the result says which model, why, and rule names the rule of theirs that decided it. A prompt that starts a line with @ and a model handle (such as @opus) runs that thread on that model. @ and an active skill's name that is no model's handle (such as @reviewer), or skill with its name, runs that skill as a helper: its instructions open the brief, it starts on the skill's model and effort (this thread's for what the skill leaves out, or when its model isn't signed in here; skills in the result says which), and it only reads when the skill is read-only; a model handle wins over a skill of the same name. When the person writes @ and a skill's name, start that helper with the rest of their message as the brief. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. after names a thread in the same project to build on, such as when both change the same files: the new thread branches from that thread's branch at its latest commit, waiting first while that thread still works. Up to ${MAX_THREADS_PER_CALL} at once. They start at once, waiting in line while the host has no room, and the person sees a card with Stop and Undo; a project the person set to ask first shows an approval card instead, and if they decline, do not retry.
 When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.
 Before starting, check thread_list for a running thread that already does the work: send what is new to it with thread_message instead. Give each thread scope, the files and folders it expects to change: a started thread whose scope overlaps the scope or changed files of a running thread in its project comes back with overlap (its id, title, brief, branch and the overlapping files); nothing is held, and titles or briefs alone never count. notDuplicateOf names a running thread you found to be different work; askPerson true holds the thread on a card with Open, Start anyway and Wait for it when one overlaps and only the person can tell. Without askPerson an overlap is never held: both threads are told about each other and the files they share.
 ${ORCHESTRATOR_DECISIONS}`,
@@ -2400,6 +2425,13 @@ ${ORCHESTRATOR_DECISIONS}`,
         input.model || input.effort ? await this.localModel(current, input.model, input.effort) : undefined
       if (settings && ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
         throw new Error('A thread cannot have more access than the one that changes it.')
+      if (input.model && settings)
+        this.mustAllow(
+          this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+          task.projectId,
+          settings,
+          'model',
+        )
       this.editParked(task.id, { ...(input.brief ? { prompt: input.brief } : {}), ...(settings ? { settings } : {}) })
       if (input.brief) changed.push('brief')
       if (settings) changed.push('model')
@@ -3849,6 +3881,7 @@ ${ORCHESTRATOR_DECISIONS}`,
 
   private async briefModels(planned: Planned[], base: AgentSettings, callModel: boolean): Promise<Planned[]> {
     if (callModel) return planned
+    const prefs = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
     const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
     return Promise.all(
       planned.map(async (entry) => {
@@ -3856,18 +3889,25 @@ ${ORCHESTRATOR_DECISIONS}`,
         if (entry.settings) return entry
         const handle = BRIEF_MENTION.exec(entry.prompt)?.[1]
         if (!handle || !findModelByHandle(models, handle)) return entry
-        return { ...entry, settings: await this.localModel(base, handle) }
+        const settings = await this.localModel(base, handle)
+        this.mustAllow(prefs, entry.projectId, settings, 'model')
+        return { ...entry, settings }
       }),
     )
   }
 
   /**
-   * Threads whose model nobody named run on one sized to their task, on the provider with the most room when the person
-   * balances across providers (Settings → Models). The start card says which and why.
+   * Threads whose model nobody named run on the person's model for their task's size, else one sized to it, on an
+   * allowed provider with room, as Settings › Models › Models for started threads says. The start card says which and
+   * why. A model the agent named must be from an allowed provider; a skill's model that is not falls back to routing.
    */
   private async routeModels(planned: Planned[], base: AgentSettings, callModel: boolean): Promise<Planned[]> {
     const prefs = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-    if (callModel || prefs.modelPerTask === false) return planned
+    const rules = startedThreadRules(prefs)
+    if (callModel) {
+      for (const entry of planned) this.mustAllow(prefs, entry.projectId, base, 'model')
+      return planned
+    }
     const catalogs = await this.agents.catalog()
     const readings = this.agents.usage?.all?.() ?? []
     const now = Date.now()
@@ -3884,27 +3924,66 @@ ${ORCHESTRATOR_DECISIONS}`,
         ),
     )
     return planned.map((entry) => {
-      if (entry.settings) return entry
-      const routed = routeModel(catalogs, readings, taskSize(entry.prompt), base.provider, {
-        balance: prefs.balanceProviders !== false,
+      const allowed = allowedProviders(prefs, entry.projectId)
+      if (entry.settings && providerAllowed(allowed, entry.settings.provider)) return entry
+      if (prefs.modelPerTask === false && !entry.settings && providerAllowed(allowed, base.provider)) return entry
+      const size = taskSize(entry.prompt)
+      const routed = routeModel(catalogs, readings, size, base.provider, {
+        switchProviders: rules.switchProviders,
         now,
         paid,
-        only: prefs.projectProviders?.[entry.projectId],
+        allowed,
+        pick: prefs.modelPerTask === false ? null : rules[size],
       })
-      if (!routed || (routed.model.provider === base.provider && routed.model.id === base.model)) return entry
+      if (!routed) {
+        this.mustAllow(prefs, entry.projectId, base, 'routing')
+        const { settings: _skillModel, ...rest } = entry
+        return rest
+      }
+      const { settings: _skillModel, ...rest } = entry
+      if (routed.model.provider === base.provider && routed.model.id === base.model && routed.why !== 'rule')
+        return rest
       // Another provider signs in with its own login, which the project's identity picks when the thread starts.
-      const { accountId: _accountId, ...rest } = base
+      const { accountId: _accountId, ...other } = base
       return {
-        ...entry,
+        ...rest,
         settings: {
-          ...(routed.model.provider === base.provider ? base : rest),
+          ...(routed.model.provider === base.provider ? base : other),
           provider: routed.model.provider,
           model: routed.model.id,
           effort: routed.effort,
+          ...(routed.accountId ? { accountId: routed.accountId } : {}),
         },
-        routing: { model: routed.model.name, size: routed.size, why: routed.why },
+        routing: {
+          model: routed.model.name,
+          size: routed.size,
+          why: routed.why,
+          rule: routingRule(routed.why, routed.size, rules.switchProviders, allowed, base.provider),
+        },
       }
     })
+  }
+
+  /**
+   * Refuses a start on a provider the person does not allow for threads agents start, in words that tell the agent what
+   * it may do instead.
+   */
+  private mustAllow(
+    prefs: Partial<AppPreferences>,
+    projectId: string,
+    settings: AgentSettings,
+    how: 'model' | 'routing',
+  ): void {
+    const allowed = allowedProviders(prefs, projectId)
+    if (providerAllowed(allowed, settings.provider)) return
+    const names = [...(allowed ?? [])].map(providerName).join(', ')
+    if (how === 'routing')
+      throw new Error(
+        `None of the providers the person allows for threads agents start (${names}) is signed in here, so no thread was started. Settings › Models › Models for started threads lists them; tell the person.`,
+      )
+    throw new Error(
+      `${providerName(settings.provider)} is not allowed for threads agents start${projectId && prefs.projectProviders?.[projectId] ? ' in this project' : ''}: the person allows ${names} (Settings › Models › Models for started threads). Leave model out so Ramu picks an allowed one, or name a model from ${names}. No thread was started.`,
+    )
   }
 
   /**
