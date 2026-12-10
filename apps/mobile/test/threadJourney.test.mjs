@@ -67,3 +67,13 @@ test('the details sheet shows one state chip and the path, never the old progres
   assert.match(source, /<LifecycleChip chat=\{chat\} \/>/)
   assert.match(source, /<ThreadJourneySteps/)
 })
+
+test('the details sheet says where reports go and offers Stop reporting back; the actions menu keeps only actions', () => {
+  const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
+  const actions = readFileSync(new URL('../src/components/ChatActions.tsx', import.meta.url), 'utf8')
+  assert.match(info, /'threads\.stopReporting'/)
+  assert.match(info, /say\('Reports to'\)/)
+  assert.doesNotMatch(actions, /threads\.stopReporting/)
+  // Rename and Copy thread live in the actions menu only, so the two sheets never offer the same thing.
+  assert.doesNotMatch(info, /title=\{say\('Rename'\)\}|title=\{say\('Copy thread'\)\}/)
+})

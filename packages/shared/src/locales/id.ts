@@ -7306,6 +7306,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Followed by {0}': 'Diikuti {0}',
   'Stop following': 'Berhenti mengikuti',
   'Reports to {0}': 'Melapor ke {0}',
+  'Reports to': 'Melapor ke',
   'Stop reporting back': 'Berhenti melapor balik',
   "Don't report back": 'Jangan melapor balik',
   "Doesn't report back": 'Tidak melapor balik',

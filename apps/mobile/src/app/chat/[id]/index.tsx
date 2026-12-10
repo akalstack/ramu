@@ -2441,7 +2441,6 @@ function ChatView({
               identity={identity?.name}
               branch={branch}
               worktree={!!live?.isolated}
-              onRename={viewOnly ? undefined : () => setActions('rename')}
               viewOnly={viewOnly}
               onReview={openChanges}
               onThread={(taskId) =>

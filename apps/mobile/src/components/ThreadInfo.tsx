@@ -2,7 +2,6 @@ import {
   Archive,
   ArrowRight,
   CalendarClock,
-  Copy,
   FileDiff,
   Folder,
   GitBranch,
@@ -11,7 +10,8 @@ import {
   GitPullRequest,
   IdCard,
   MessageCircle,
-  Pencil,
+  MessageSquareOff,
+  MessageSquareShare,
   Play,
   Server,
   type LucideIcon,
@@ -30,7 +30,7 @@ import {
 import { ordinal } from '@ramu/shared/i18n'
 import { FINISH_LINE_LABEL } from '@ramu/shared/ship'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
-import { threadChipSource } from '@ramu/shared/chat/linkChips'
+import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { useEffect, useRef, useState } from 'react'
 import { useChatCommands } from './ChatActions'
@@ -57,7 +57,6 @@ export function ThreadInfoSheet({
   identity,
   branch,
   worktree,
-  onRename,
   onOrigin,
   onReview,
   onThread,
@@ -72,7 +71,6 @@ export function ThreadInfoSheet({
   branch?: string
   /** The thread works in a worktree of its own rather than the project's checkout. */
   worktree?: boolean
-  onRename?: () => void
   /** Opens the thread an agent started this one from, when it is on this phone. */
   onOrigin?: () => void
   /** Opens the thread's changes, for **Review changes**. */
@@ -102,6 +100,7 @@ export function ThreadInfoSheet({
         }
       : undefined
   const commands = useChatCommands(chat)
+  const reportsTo = reportsBackTo(chat)
   const lifecycle = chatLifecycle(chat)
   const next = viewOnly ? null : nextAction(lifecycle, chatHasChanges(chat))
   const ship = useProjectShip(chat, open)
@@ -228,21 +227,36 @@ export function ThreadInfoSheet({
               then(onOrigin),
             )
           : null}
+        {(chat.followedBy ?? []).map((follower) =>
+          row(
+            MessageSquareShare,
+            follower.title ?? say('another thread'),
+            say('Reports to'),
+            onThread ? then(() => onThread(follower.taskId)) : undefined,
+          ),
+        )}
         {row(CalendarClock, when(chat.createdAt), say('Created'))}
         {row(IdCard, chat.taskId, say('Thread ID'), () => void copyText(chat.taskId))}
       </SheetGroup>
-      <SheetGroup>
-        {onRename ? <SheetOption key="rename" icon={Pencil} title={say('Rename')} onPress={then(onRename)} /> : null}
-        <SheetOption
-          key="copy"
-          icon={Copy}
-          title={say('Copy thread')}
-          onPress={() => {
-            onClose()
-            void copyText(threadChipSource(chat.title, chat.taskId))
-          }}
-        />
-      </SheetGroup>
+      {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}
+      {reportsTo.length && !viewOnly ? (
+        <SheetGroup>
+          <SheetOption
+            key="stop-reporting"
+            icon={MessageSquareOff}
+            title={say('Stop reporting back')}
+            help={say('Reports to {0}', {
+              0: reportsTo.map((entry) => entry.title ?? say('another thread')).join(', '),
+            })}
+            onPress={() => {
+              onClose()
+              void store
+                .invoke(chat.computerId, 'threads.stopReporting', chat.taskId)
+                .catch((error: unknown) => showError(error as string, { again: true }))
+            }}
+          />
+        </SheetGroup>
+      ) : null}
     </Sheet>
   )
 }

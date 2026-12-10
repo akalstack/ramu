@@ -5,7 +5,6 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
-import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { runsBy } from '../runtime/groupRuns'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
@@ -34,7 +33,6 @@ import {
   ChevronsUp,
   CircleSlash,
   Image,
-  MessageSquareOff,
   MessageSquareShare,
 } from '../icons'
 import { useRouter } from 'expo-router'
@@ -335,7 +333,6 @@ export function ChatActionsSheet({
   }
   const confirmDelete = () => commands.confirmDelete(onGone, onClose)
   const [following, setFollowing] = useState(false)
-  const reportsTo = reportsBackTo(chat)
   const items: {
     icon: Icon
     label: string
@@ -392,20 +389,6 @@ export function ChatActionsSheet({
                     }),
                 },
               ]),
-        ]
-      : []),
-    // A thread another thread here started or follows reports there until the person takes it over as their own.
-    ...(reportsTo.length
-      ? [
-          {
-            icon: MessageSquareOff,
-            label: say('Stop reporting back'),
-            group: 'reports',
-            heading: say('Reports to {0}', {
-              0: reportsTo.map((entry) => entry.title ?? say('another thread')).join(', '),
-            }),
-            onPress: () => void run(() => store.invoke(chat.computerId, 'threads.stopReporting', chat.taskId)),
-          },
         ]
       : []),
     {
