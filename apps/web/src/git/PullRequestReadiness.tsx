@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { GitMerge, MessageSquare } from '@/icons'
+import { ExternalLink, GitMerge, MessageSquare, RefreshCw, Users } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
@@ -36,12 +36,23 @@ const WAITING: Partial<Record<PullRequestNextStep, string>> = {
   'wait-agent': 'An agent is working on the feedback.',
 }
 
-function Line({ status, children, meta }: { status: StatusKind; children: ReactNode; meta?: ReactNode }) {
+function Line({
+  status,
+  children,
+  meta,
+  action,
+}: {
+  status: StatusKind
+  children: ReactNode
+  meta?: ReactNode
+  action?: ReactNode
+}) {
   return (
     <li className="flex h-7 min-w-0 items-center gap-2.5 text-control">
       <StatusGlyph status={status} size={14} label={null} />
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{children}</span>
       {meta && <span className="flex-none text-caption text-(--text-3) tabular-nums">{meta}</span>}
+      {action && <span className="flex flex-none items-center gap-1">{action}</span>}
     </li>
   )
 }
@@ -88,6 +99,10 @@ export function PullRequestReadiness({
   busy,
   onStep,
   mergeLabel,
+  onRerunChecks,
+  onViewChecks,
+  onRequestReviewers,
+  onViewConversations,
 }: {
   pr: PullRequestSummary
   openThreads: number
@@ -96,6 +111,14 @@ export function PullRequestReadiness({
   onStep: (step: PullRequestNextStep) => void
   /** The merge step's button, as the Merge block names it (Merge, Merge when ready, Add to merge queue). */
   mergeLabel: string
+  /** Re-runs failed checks on the hosting service when supported. */
+  onRerunChecks?: () => void
+  /** Opens the service's checks view so CI logs are one click away. */
+  onViewChecks?: () => void
+  /** Opens the reviewers picker directly when nobody has been asked yet. */
+  onRequestReviewers?: () => void
+  /** Scrolls straight to the Review threads section when conversations are unresolved. */
+  onViewConversations?: () => void
 }) {
   if (pr.state !== 'open') return null
   const checks: { status: StatusKind; text: string } =
@@ -128,17 +151,63 @@ export function PullRequestReadiness({
   const effect = EFFECT[step]
   const waiting = WAITING[step]
   const note = action ? effect : waiting
+  const needsReviewer =
+    !pr.draft &&
+    pr.reviewDecision !== 'approved' &&
+    !pr.requestedReviewers.length &&
+    !(pr.approvedBy?.length ?? 0) &&
+    !!onRequestReviewers
   return (
     <section aria-label={t('Readiness')} className="flex flex-col">
       <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Readiness')}</h3>
       <ul className="m-0 flex list-none flex-col p-0">
-        <Line status={checks.status}>{checks.text}</Line>
-        <Line status={review.status} meta={approvals}>
+        <Line
+          status={checks.status}
+          action={
+            <>
+              {pr.checks === 'failure' && onRerunChecks && (
+                <Button variant="ghost" size="xs" disabled={busy} onClick={onRerunChecks}>
+                  <RefreshCw size={12} aria-hidden="true" />
+                  {t('Re-run')}
+                </Button>
+              )}
+              {(pr.checks === 'failure' || pr.checks === 'pending') && onViewChecks && (
+                <Button variant="ghost" size="xs" onClick={onViewChecks}>
+                  <ExternalLink size={12} aria-hidden="true" />
+                  {t('View checks')}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {checks.text}
+        </Line>
+        <Line
+          status={review.status}
+          meta={approvals}
+          action={
+            needsReviewer ? (
+              <Button variant="ghost" size="xs" disabled={busy} onClick={onRequestReviewers}>
+                <Users size={12} aria-hidden="true" />
+                {t('Request reviewers')}
+              </Button>
+            ) : undefined
+          }
+        >
           {review.text}
         </Line>
         {/* Not known yet (the service is still working it out, or does not say): no line rather than an empty one. */}
         {merge && <Line status={merge.status}>{merge.text}</Line>}
-        <Line status={openThreads ? 'needs-you' : 'done'}>
+        <Line
+          status={openThreads ? 'needs-you' : 'done'}
+          action={
+            openThreads > 0 && onViewConversations ? (
+              <Button variant="ghost" size="xs" onClick={onViewConversations}>
+                {t('View conversations')}
+              </Button>
+            ) : undefined
+          }
+        >
           {openThreads ? t('{0} unresolved conversations', { '0': openThreads }) : t('All conversations resolved')}
         </Line>
       </ul>

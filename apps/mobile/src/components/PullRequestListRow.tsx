@@ -1,3 +1,4 @@
+import { View } from 'react-native'
 import { forgeBrand } from '@ramu/shared/brands'
 import {
   FORGE_NAMES,
@@ -6,28 +7,33 @@ import {
   type MergedPullRequestRow,
   pullRequestWaitingDetail,
 } from '@ramu/shared/pullRequests'
-import { font, useTheme } from '../theme'
+import { MessageSquare, MessagesSquare } from '../icons'
+import { ROW_FONT_LIMIT, font, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { T } from './ui'
 import { ListRow } from './ListRow'
 import { BrandIcon } from './Logos'
 import { PullRequestGlyph } from './PullRequestParts'
-import { checksAside, diffCount, pullRequestRepoLabel, pullRequestRowWord } from '../runtime/pullRequestList'
+import { StatusGlyph } from './StatusGlyph'
+import { checksAside, diffCount, pullRequestRepoLabel, pullRequestRowStage } from '../runtime/pullRequestList'
 
 /** Where the row's text starts after its 36pt glyph tile, so dividers start at the text as the other lists do. */
 export const PULL_REQUEST_ROW_TEXT_INSET = 16 + 36 + 12
 
 /**
- * One pull request in the list, in the phone's 60pt row: its shape tinted by its stage, the title with when it last
- * changed, then the stage in its colour (or the review asked of you), failing or running checks in words when the stage
- * is about something else, the service's mark before the repository and number, its host when there are several and its
- * size, a big one in thousands. A tap opens it; a long press opens its detail sheet with the rest.
+ * One pull request in the list, matching the desktop row grammar: its state shape in its state colour at the lead,
+ * the title on the first line ending with the coloured stage word (and failing/running checks when separate) right
+ * before its age, and on the second line the forge mark, repository and number, optional author, open review threads,
+ * linked thread indicator and host, with diff size right-aligned at the end. A tap opens it; a long press opens its
+ * detail sheet with the rest.
  */
 export function PullRequestListRow({
   row,
   hostName,
   elsewhere,
   selected,
+  showAuthor = true,
+  showDiffSize = true,
   onOpen,
   onMenu,
 }: {
@@ -38,6 +44,10 @@ export function PullRequestListRow({
   elsewhere: number
   /** The pull request open beside the list on a wide window. */
   selected?: boolean
+  /** Whether the author login shows beside the repository on the second line. */
+  showAuthor?: boolean
+  /** Whether the diff line counts show at the end of the second line. */
+  showDiffSize?: boolean
   onOpen: () => void
   onMenu: () => void
 }) {
@@ -45,12 +55,11 @@ export function PullRequestListRow({
   const { c } = useTheme()
   const { pr } = row
   const thread = row.threads.at(-1)
-  const lead = pullRequestRowWord(row)
+  const stage = pullRequestRowStage(row)
   const waiting = pullRequestWaitingDetail(row.stage, pr.waiting, say)
-  // On whom it waits says more than the stage's own word, unless the wait is on the person.
-  const word = lead.word === 'Review asked' ? say(lead.word) : (waiting ?? say(lead.word))
   const where = [
-    `${pullRequestRepoLabel(row)} ${pullRequestRef(row.service, pr.number)}`,
+    `${row.repoName} ${pullRequestRef(row.service, pr.number)}`,
+    showAuthor && pr.author ? pr.author : null,
     hostName ? `${hostName}${elsewhere ? ` +${elsewhere}` : ''}` : null,
   ]
     .filter(Boolean)
@@ -59,37 +68,95 @@ export function PullRequestListRow({
   const checks = checksAside(row) ? (pr.checks === 'failure' ? 'failure' : 'pending') : null
   return (
     <ListRow
-      lead={<PullRequestGlyph pr={pr} stage={row.stage} size={18} color={c[lead.tone]} />}
+      lead={<PullRequestGlyph pr={pr} size={18} />}
       title={pr.title}
-      word={word}
-      wordTone={lead.tone}
-      reason={
-        <>
-          {checks ? (
-            <T size={font.rowSecondary} tone={checks === 'failure' ? 'bad' : 'run'}>
-              {`· ${say(checks === 'failure' ? 'Checks failing' : 'Checks running')} `}
-            </T>
-          ) : null}
-          {'· '}
-          <BrandIcon brand={forgeBrand(row.service)} size={12} />
-          {` ${where}`}
-          {sized ? (
-            <>
-              {' · '}
-              <T size={font.rowSecondary} tone="ok">{`+${diffCount(pr.additions!)}`}</T>{' '}
-              <T size={font.rowSecondary} tone="bad">{`−${diffCount(pr.deletions!)}`}</T>
-            </>
-          ) : null}
-        </>
+      titleTone={pr.draft ? 'text2' : undefined}
+      meta={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+          {stage.running ? <StatusGlyph status="running" size={12} label={null} /> : null}
+          <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            size={font.caption}
+            weight="500"
+            tone={stage.tone}
+            numberOfLines={1}
+          >
+            {say(stage.label)}
+          </T>
+          {checks ? <StatusGlyph status={checks === 'failure' ? 'failed' : 'running'} size={12} label={null} /> : null}
+          <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            size={font.control}
+            tone="text3"
+            numberOfLines={1}
+            style={{ fontVariant: ['tabular-nums'] }}
+          >
+            {ago(pr.updatedAt)}
+          </T>
+        </View>
       }
-      meta={ago(pr.updatedAt)}
+      detailRow={
+        <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <BrandIcon brand={forgeBrand(row.service)} size={12} />
+          <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            size={font.rowSecondary}
+            tone="text2"
+            numberOfLines={1}
+            style={{ flexShrink: 1 }}
+          >
+            {where}
+          </T>
+          {pr.openThreads ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+              <MessageSquare size={11} color={c.text3} />
+              <T
+                maxFontSizeMultiplier={ROW_FONT_LIMIT}
+                size={font.caption}
+                tone="text3"
+                numberOfLines={1}
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                {String(pr.openThreads)}
+              </T>
+            </View>
+          ) : null}
+          {thread ? <MessagesSquare size={11} color={c.text3} /> : null}
+        </View>
+      }
+      end={
+        showDiffSize && sized ? (
+          <T
+            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            size={font.caption}
+            mono
+            numberOfLines={1}
+            style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
+          >
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.caption}
+              mono
+              tone="ok"
+            >{`+${diffCount(pr.additions!)}`}</T>{' '}
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.caption}
+              mono
+              tone="bad"
+            >{`−${diffCount(pr.deletions!)}`}</T>
+          </T>
+        ) : undefined
+      }
       selected={selected}
       accessibilityLabel={[
         say('Pull request #{0}: {1}', { 0: pr.number, 1: pr.title }),
         pullRequestRepoLabel(row),
         FORGE_NAMES[row.service],
+        pr.author ?? null,
         waiting ?? say(PULL_REQUEST_STAGE_LABEL[row.stage]),
         checks ? say(checks === 'failure' ? 'Checks failing' : 'Checks running') : null,
+        pr.openThreads ? `${pr.openThreads} ${say('Open review threads')}` : null,
         hostName ? say('On {0}', { 0: hostName }) : null,
         thread ? say('In {0}', { 0: thread.title }) : null,
       ]

@@ -465,8 +465,135 @@ export function matchesPullRequestRow(row: PullRequestRow, search: string): bool
   return words.every((word) => haystack.includes(word))
 }
 
+/** Open-state filters shared by the desktop toolbar and phone chips. */
+export type PullRequestOpenFilter = Exclude<PullRequestFilter, 'closed'>
+
+export const PULL_REQUEST_OPEN_FILTERS: readonly PullRequestOpenFilter[] = ['open', 'needs-you', 'mine', 'review']
+
+/** A repository's display name: its project and repository, or just the name when both match. */
+export const pullRequestRepoDisplay = (entry: Pick<PullRequestRow, 'projectName' | 'repoName'>): string =>
+  entry.projectName === entry.repoName ? entry.repoName : `${entry.projectName} / ${entry.repoName}`
+
 /** How the Pull requests page orders its rows. */
-export type PullRequestSort = 'updated' | 'readiness'
+export type PullRequestSort = 'updated' | 'readiness' | 'oldest'
+
+export const PULL_REQUEST_SORTS: readonly PullRequestSort[] = ['updated', 'readiness', 'oldest']
+
+/** English source strings for `t()`. */
+export const PULL_REQUEST_SORT_LABEL: Record<PullRequestSort, string> = {
+  updated: 'Recently updated',
+  readiness: 'Closest to merging',
+  oldest: 'Oldest updated',
+}
+
+/** How the Pull requests list groups its rows. */
+export type PullRequestGrouping = 'needs' | 'repo' | 'none'
+
+export const PULL_REQUEST_GROUPINGS: readonly PullRequestGrouping[] = ['needs', 'repo', 'none']
+
+/** English source strings for `t()`. */
+export const PULL_REQUEST_GROUPING_LABEL: Record<PullRequestGrouping, string> = {
+  needs: 'By what it needs',
+  repo: 'By repository',
+  none: 'None',
+}
+
+/** Per-device customization for the Pull requests list, shared by the desktop and the phone. */
+export interface PullRequestListPrefs {
+  sort: PullRequestSort
+  grouping: PullRequestGrouping
+  hideDrafts: boolean
+  showDiffSize: boolean
+  showAuthor: boolean
+}
+
+export const DEFAULT_PULL_REQUEST_LIST_PREFS: PullRequestListPrefs = {
+  sort: 'updated',
+  grouping: 'needs',
+  hideDrafts: false,
+  showDiffSize: true,
+  showAuthor: true,
+}
+
+const isPullRequestSort = (value: unknown): value is PullRequestSort =>
+  value === 'updated' || value === 'readiness' || value === 'oldest'
+
+const isPullRequestGrouping = (value: unknown): value is PullRequestGrouping =>
+  value === 'needs' || value === 'repo' || value === 'none'
+
+/** Reads saved list preferences from JSON, falling back field by field when missing or invalid. */
+export function parsePullRequestListPrefs(
+  raw: string | null | undefined,
+  fallback: Partial<PullRequestListPrefs> = {},
+): PullRequestListPrefs {
+  const base: PullRequestListPrefs = { ...DEFAULT_PULL_REQUEST_LIST_PREFS, ...fallback }
+  if (!raw) return base
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return base
+    const obj = parsed as Record<string, unknown>
+    return {
+      sort: isPullRequestSort(obj.sort) ? obj.sort : base.sort,
+      grouping: isPullRequestGrouping(obj.grouping) ? obj.grouping : base.grouping,
+      hideDrafts: typeof obj.hideDrafts === 'boolean' ? obj.hideDrafts : base.hideDrafts,
+      showDiffSize: typeof obj.showDiffSize === 'boolean' ? obj.showDiffSize : base.showDiffSize,
+      showAuthor: typeof obj.showAuthor === 'boolean' ? obj.showAuthor : base.showAuthor,
+    }
+  } catch {
+    return base
+  }
+}
+
+/** Whether any list preference differs from the defaults, so Customize can mark itself active. */
+export function isCustomizedPullRequestListPrefs(prefs: PullRequestListPrefs): boolean {
+  return (
+    prefs.sort !== DEFAULT_PULL_REQUEST_LIST_PREFS.sort ||
+    prefs.grouping !== DEFAULT_PULL_REQUEST_LIST_PREFS.grouping ||
+    prefs.hideDrafts !== DEFAULT_PULL_REQUEST_LIST_PREFS.hideDrafts ||
+    prefs.showDiffSize !== DEFAULT_PULL_REQUEST_LIST_PREFS.showDiffSize ||
+    prefs.showAuthor !== DEFAULT_PULL_REQUEST_LIST_PREFS.showAuthor
+  )
+}
+
+/** One section of a grouped Pull requests list. */
+export interface PullRequestRowGroup<T> {
+  key: string
+  kind: PullRequestListGroup | 'repo' | 'all'
+  /** English copy key for `needs` groups, repository display name for `repo`, empty for ungrouped. */
+  label: string
+  rows: T[]
+}
+
+/**
+ * Splits already-sorted pull request rows according to the chosen grouping: by whose move it is (matching
+ * `pullRequestGroupOf`), by repository alphabetically, or ungrouped. Merged and closed lists stay flat under `needs`.
+ */
+export function groupPullRequestRows<
+  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'projectName' | 'repoName' | 'service'>,
+>(rows: readonly T[], grouping: PullRequestGrouping, closed = false): PullRequestRowGroup<T>[] {
+  if (!rows.length) return []
+  if (grouping === 'none' || (closed && grouping === 'needs')) {
+    return [{ key: 'all', kind: 'all', label: '', rows: [...rows] }]
+  }
+  if (grouping === 'repo') {
+    const byRepo = new Map<string, { label: string; rows: T[] }>()
+    for (const row of rows) {
+      const key = pullRequestRepoKey(row)
+      const entry = byRepo.get(key)
+      if (entry) entry.rows.push(row)
+      else byRepo.set(key, { label: pullRequestRepoDisplay(row), rows: [row] })
+    }
+    return [...byRepo.entries()]
+      .sort((a, b) => a[1].label.localeCompare(b[1].label))
+      .map(([key, entry]) => ({ key, kind: 'repo' as const, label: entry.label, rows: entry.rows }))
+  }
+  return PULL_REQUEST_GROUPS.map((group) => ({
+    key: group,
+    kind: group,
+    label: PULL_REQUEST_GROUP_LABEL[group],
+    rows: rows.filter((row) => pullRequestGroupOf(row) === group),
+  })).filter((entry) => entry.rows.length > 0)
+}
 
 /** Closest to merging first: ready, then waiting on checks or review, then blocked, drafts last. */
 const READINESS: PullRequestStage[] = [
@@ -483,11 +610,12 @@ const READINESS: PullRequestStage[] = [
   'closed',
 ]
 
-/** Rows by most recent change, or by how close each is to merging (newest first within a stage). */
+/** Rows by most recent change, oldest change, or how close each is to merging (newest first within a stage). */
 export function sortPullRequestRows<T extends Pick<PullRequestRow, 'pr' | 'stage'>>(
   rows: T[],
   sort: PullRequestSort,
 ): T[] {
+  if (sort === 'oldest') return [...rows].sort((a, b) => a.pr.updatedAt - b.pr.updatedAt)
   const sorted = [...rows].sort((a, b) => b.pr.updatedAt - a.pr.updatedAt)
   if (sort === 'updated') return sorted
   return sorted.sort((a, b) => READINESS.indexOf(a.stage) - READINESS.indexOf(b.stage))

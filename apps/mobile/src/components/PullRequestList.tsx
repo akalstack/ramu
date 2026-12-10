@@ -4,7 +4,6 @@ import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
-  ChevronsUpDown,
   Copy,
   ExternalLink,
   FolderGit2,
@@ -12,21 +11,31 @@ import {
   Layers,
   Monitor,
   MessageSquare,
+  SlidersHorizontal,
 } from '../icons'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
+  DEFAULT_PULL_REQUEST_LIST_PREFS,
   FORGE_NAMES,
   PULL_REQUEST_FILTER_LABEL,
+  PULL_REQUEST_GROUPINGS,
+  PULL_REQUEST_GROUPING_LABEL,
+  PULL_REQUEST_SORTS,
+  PULL_REQUEST_SORT_LABEL,
+  groupPullRequestRows,
   inPullRequestFilter,
+  isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
   mergedPullRequestRows,
+  parsePullRequestListPrefs,
   pullRequestRef,
   pullRequestRepoKey,
   reviewedByYou,
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestFilter,
-  type PullRequestSort,
+  type PullRequestListGroup,
+  type PullRequestListPrefs,
 } from '@ramu/shared/pullRequests'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
@@ -45,17 +54,15 @@ import {
   type HeaderMenuAction,
 } from './Screen'
 import { Nothing } from './NeedsYouParts'
-import { Button, Chip, Divider, GroupLabel, Sheet, T } from './ui'
+import { Button, Chip, Divider, GroupLabel, Sheet, T, Toggle } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
 import {
   PHONE_PULL_REQUEST_FILTERS,
-  PULL_REQUEST_SECTION_LABEL,
+  PULL_REQUEST_PREFS_KEY,
   offlineHosts,
-  pullRequestSections,
   pullRequestRepoLabel as repoLabel,
-  type PullRequestSection,
 } from '../runtime/pullRequestList'
 import { ChecksLine, StageText } from './PullRequestParts'
 import { PULL_REQUEST_ROW_TEXT_INSET, PullRequestListRow } from './PullRequestListRow'
@@ -66,14 +73,14 @@ import { ListPane } from './ListPane'
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
 
-// Remembered for the session, so the list beside an open pull request shows the tab, scope and order you left.
+// Remembered for the session, so the list beside an open pull request shows the tab and scope you left.
 let lastFilter: PullRequestFilter = 'open'
-let lastSort: PullRequestSort = 'updated'
 let lastScope: Scope = { kind: 'all' }
 
-/** A list item: a pull request, or the heading of the All open section that follows it. */
+/** A list item: a pull request, or a section heading with its count. */
 type ListItem =
-  { kind: 'row'; row: MergedPullRequestRow; first: boolean } | { kind: 'section'; section: PullRequestSection }
+  | { kind: 'row'; row: MergedPullRequestRow; first: boolean }
+  | { kind: 'section'; key: string; section: PullRequestListGroup | 'repo'; label: string; count: number }
 
 /** Where a pull request opens: its host, project and repository there, and its address. */
 export type PullRequestTarget = { computer: string; project: string; repoId: string; url: string }
@@ -109,11 +116,17 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     setFilterState('open')
   }, [params.computer, params.repo])
   const [search, setSearch] = useState('')
-  const [sort, setSortState] = useState<PullRequestSort>(lastSort)
-  const setSort = (next: PullRequestSort) => {
-    lastSort = next
-    setSortState(next)
+  const [prefs, setPrefsState] = useState<PullRequestListPrefs>(() =>
+    parsePullRequestListPrefs(store.drafts?.[PULL_REQUEST_PREFS_KEY]),
+  )
+  const updatePrefs = (patch: Partial<PullRequestListPrefs>) => {
+    setPrefsState((current) => {
+      const next = { ...current, ...patch }
+      store.setDraft?.(PULL_REQUEST_PREFS_KEY, JSON.stringify(next))
+      return next
+    })
   }
+  const [customizing, setCustomizing] = useState(false)
   const [scope, setScopeState] = useState<Scope>(lastScope)
   const setScope = (next: Scope) => {
     lastScope = next
@@ -192,8 +205,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // One choice per repository, however many hosts have it.
   const uniqueRepos = [...new Map(repositories.map((item) => [pullRequestRepoKey(item), item])).values()]
   const rows = sortPullRequestRows(
-    (closed ? rowsOf('closed') : openRows).filter((row) => inPullRequestFilter(row, filter)),
-    sort,
+    (closed ? rowsOf('closed') : openRows).filter(
+      (row) => inPullRequestFilter(row, filter) && (closed || !prefs.hideDrafts || !row.pr.draft),
+    ),
+    prefs.sort,
   )
   const repoName = useMemo(() => {
     if (!repo) return null
@@ -252,14 +267,22 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   ) : undefined
   // With no repository on a hosting service anywhere, there is nothing to search or narrow: the page is its empty state.
   const nothingAtAll = !waiting && !anyReachable && !attention.length && !openRows.length && !repo
-  const sortLabel = say(sort === 'readiness' ? 'Closest to merging' : 'Recently updated')
+  const customized = isCustomizedPullRequestListPrefs(prefs)
+  const sortLabel = say(PULL_REQUEST_SORT_LABEL[prefs.sort])
   const pickRepos = uniqueRepos.length > 1 && !repo
-  // The rare choices (order and repositories) wait in the header's menu, so the page shows only search and filters.
+  const hasFilters = !!search.trim() || scope.kind !== 'all' || !!repo || (!closed && prefs.hideDrafts)
+  const clearFilters = () => {
+    setSearch('')
+    setScope({ kind: 'all' })
+    setRepo(null)
+    if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
+  }
+  // Customization and repository scope sit in the header menu as well as the chip strip.
   const menuActions: HeaderMenuAction[] = [
     {
-      label: `${say('Sort')}: ${sortLabel}`,
-      icon: 'arrow.up.arrow.down',
-      onPress: () => setSort(sort === 'readiness' ? 'updated' : 'readiness'),
+      label: say('Customize'),
+      icon: 'slider.horizontal.3',
+      onPress: () => setCustomizing(true),
     },
     ...(pickRepos ? [{ label: `${scopeLabel}…`, icon: 'folder' as const, onPress: () => setPicking(true) }] : []),
   ]
@@ -296,7 +319,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         ) : null}
         {PHONE_PULL_REQUEST_FILTERS.map((entry) => {
           // Only what waits on the person is counted; the other filters say enough by name.
-          const count = entry === 'needs-you' ? openRows.filter((row) => inPullRequestFilter(row, entry)).length : 0
+          const count =
+            entry === 'needs-you'
+              ? openRows.filter((row) => inPullRequestFilter(row, entry) && (!prefs.hideDrafts || !row.pr.draft)).length
+              : 0
           return (
             <Chip
               key={entry}
@@ -308,6 +334,23 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             />
           )
         })}
+        {pickRepos ? (
+          <Chip
+            label={scopeLabel}
+            selected={scope.kind !== 'all'}
+            chevron
+            accessibilityLabel={say('Repository')}
+            onPress={() => setPicking(true)}
+          />
+        ) : null}
+        <Chip
+          icon={SlidersHorizontal}
+          label={say('Customize')}
+          selected={customized}
+          chevron
+          accessibilityLabel={say('Customize list')}
+          onPress={() => setCustomizing(true)}
+        />
       </ScrollView>
       {/* Why a host or repository is missing from the list, in one block above it. */}
       <PullRequestListNotices
@@ -317,7 +360,6 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         manyHosts={multi}
         onRetry={(host) => load(host, true)}
       />
-      {rows.length && filter === 'needs-you' ? <GroupLabel>{say('Waiting on you')}</GroupLabel> : null}
     </>
   )
   const empty = waiting ? (
@@ -328,8 +370,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       title={
         !anyReachable && !attention.length
           ? say('No repositories with a hosting service')
-          : search
-            ? say('No pull requests match')
+          : hasFilters
+            ? say('No pull requests match these filters')
             : filter === 'needs-you'
               ? say('No pull requests waiting on you')
               : say('No pull requests here')
@@ -341,24 +383,39 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             ? say('Reviews asked of you and your pull requests that are ready or blocked show here.')
             : say('Try another tab or repository.')
       }
+      action={hasFilters ? <Button kind="secondary" title={say('Clear filters')} onPress={clearFilters} /> : undefined}
     />
   )
-  // All open lists every open pull request under whose move it is; the other filters are one list already.
-  const items: ListItem[] =
-    filter === 'open'
-      ? pullRequestSections(rows).flatMap(({ section, rows: inSection }) => [
-          { kind: 'section' as const, section },
-          ...inSection.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 })),
-        ])
-      : rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
+  // Group rows the same way as desktop: by what it needs (on Open and Needs you), by repository on any tab, or flat.
+  const effectiveGrouping =
+    prefs.grouping === 'repo' ? 'repo' : filter === 'open' || filter === 'needs-you' ? prefs.grouping : 'none'
+  const grouped = groupPullRequestRows(rows, effectiveGrouping, closed)
+  const items: ListItem[] = grouped.flatMap((group) =>
+    group.kind === 'all'
+      ? group.rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
+      : [
+          {
+            kind: 'section' as const,
+            key: group.key,
+            section: group.kind,
+            label: group.kind === 'repo' ? group.label : say(group.label),
+            count: group.rows.length,
+          },
+          ...group.rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 })),
+        ],
+  )
   const list = {
     data: items,
     keyExtractor: (item: ListItem) =>
-      item.kind === 'section' ? `section:${item.section}` : `${item.row.host}:${item.row.pr.url}`,
+      item.kind === 'section' ? `section:${item.key}` : `${item.row.host}:${item.row.pr.url}`,
     getItemType: (item: ListItem) => item.kind,
     renderItem: ({ item }: { item: ListItem }) => {
       if (item.kind === 'section')
-        return <GroupLabel need={item.section === 'review'}>{say(PULL_REQUEST_SECTION_LABEL[item.section])}</GroupLabel>
+        return (
+          <GroupLabel need={item.section === 'review'} count={item.count}>
+            {item.label}
+          </GroupLabel>
+        )
       const { row } = item
       return (
         <View>
@@ -368,6 +425,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             hostName={multi ? name(row.host) : undefined}
             elsewhere={row.sources.filter((source) => source.host !== row.host).length}
             selected={pane?.openUrl === row.pr.url}
+            showAuthor={prefs.showAuthor}
+            showDiffSize={prefs.showDiffSize}
             onOpen={() => open(row)}
             onMenu={() => {
               setMenu(row)
@@ -376,8 +435,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         </View>
       )
     },
-    // The marked row follows the open pull request, which no row's data carries.
-    extraData: pane?.openUrl,
+    // The marked row and row display preferences follow changes outside the row objects.
+    extraData: `${pane?.openUrl ?? ''}:${prefs.showAuthor ? 1 : 0}:${prefs.showDiffSize ? 1 : 0}`,
     estimatedItemSize: 60,
     keyboardShouldPersistTaps: 'handled' as const,
     ListEmptyComponent: empty,
@@ -389,10 +448,13 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={say('Pull requests')}>
         <SheetGroup>
           <SheetOption
-            icon={ChevronsUpDown}
-            title={say('Sort')}
-            help={sortLabel}
-            onPress={() => setSort(sort === 'readiness' ? 'updated' : 'readiness')}
+            icon={SlidersHorizontal}
+            title={say('Customize')}
+            help={`${sortLabel} · ${say(PULL_REQUEST_GROUPING_LABEL[prefs.grouping])}`}
+            onPress={() => {
+              setMenuOpen(false)
+              setTimeout(() => setCustomizing(true), 300)
+            }}
           />
           {pickRepos ? (
             <SheetOption
@@ -406,6 +468,67 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             />
           ) : null}
         </SheetGroup>
+      </Sheet>
+      <Sheet open={customizing} onClose={() => setCustomizing(false)} title={say('Customize')}>
+        <SheetGroup title={say('Sort')}>
+          {PULL_REQUEST_SORTS.map((value) => (
+            <SheetOption
+              key={value}
+              title={say(PULL_REQUEST_SORT_LABEL[value])}
+              selected={prefs.sort === value}
+              onPress={() => updatePrefs({ sort: value })}
+            />
+          ))}
+        </SheetGroup>
+        <SheetGroup title={say('Group by')}>
+          {PULL_REQUEST_GROUPINGS.map((value) => (
+            <SheetOption
+              key={value}
+              title={say(PULL_REQUEST_GROUPING_LABEL[value])}
+              selected={prefs.grouping === value}
+              onPress={() => updatePrefs({ grouping: value })}
+            />
+          ))}
+        </SheetGroup>
+        <SheetGroup title={say('Show on rows')}>
+          {!closed ? (
+            <SheetOption
+              title={say('Hide drafts')}
+              trailing={
+                <Toggle
+                  value={prefs.hideDrafts}
+                  onValueChange={(hideDrafts) => updatePrefs({ hideDrafts })}
+                  accessibilityLabel={say('Hide drafts')}
+                />
+              }
+            />
+          ) : null}
+          <SheetOption
+            title={say('Author')}
+            trailing={
+              <Toggle
+                value={prefs.showAuthor}
+                onValueChange={(showAuthor) => updatePrefs({ showAuthor })}
+                accessibilityLabel={say('Author')}
+              />
+            }
+          />
+          <SheetOption
+            title={say('Diff size')}
+            trailing={
+              <Toggle
+                value={prefs.showDiffSize}
+                onValueChange={(showDiffSize) => updatePrefs({ showDiffSize })}
+                accessibilityLabel={say('Diff size')}
+              />
+            }
+          />
+        </SheetGroup>
+        {customized ? (
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l }}>
+            <Button kind="ghost" title={say('Reset')} onPress={() => updatePrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)} />
+          </View>
+        ) : null}
       </Sheet>
       <Sheet
         open={picking}

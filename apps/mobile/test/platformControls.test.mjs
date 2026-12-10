@@ -13974,8 +13974,29 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const notices = find(header(render()), 'PullRequestListNotices')
   assert.deepEqual([...notices.props.repos.map((entry) => entry.repoName)], ['ai-brain-web'])
   assert.deepEqual([...notices.props.offline], [])
-  // All open lists the review asked of you under its own heading, first.
-  assert.deepEqual({ ...listOf(render()).props.data[0] }, { kind: 'section', section: 'review' })
+  // All open lists the review asked of you under its own heading with its count, matching desktop.
+  assert.deepEqual(
+    { ...listOf(render()).props.data[0] },
+    {
+      kind: 'section',
+      key: 'review',
+      section: 'review',
+      label: 'Needs your review',
+      count: 1,
+    },
+  )
+  // Customize sheet is reachable from the chip bar and updates grouping and display preferences.
+  const customizeChip = nodes(header(render())).find((node) => node.type === 'Chip' && node.props.label === 'Customize')
+  assert.ok(customizeChip, 'Customize chip is shown in the filter strip')
+  customizeChip.props.onPress()
+  const byRepo = nodes(render()).find((node) => node.type === 'SheetOption' && node.props.title === 'By repository')
+  assert.ok(byRepo, 'Customize sheet offers grouping by repository')
+  byRepo.props.onPress()
+  assert.equal(listOf(render()).props.data[0].section, 'repo')
+  const reset = nodes(render()).find((node) => node.type === 'Button' && node.props.title === 'Reset')
+  assert.ok(reset, 'Customize sheet offers Reset when customized')
+  reset.props.onPress()
+  assert.equal(listOf(render()).props.data[0].section, 'review')
   assert.equal(typeof listOf(render()).props.refreshControl.props.onRefresh, 'function')
   // Offline, the kept rows stay, the host is named as last known, and there is nothing to pull to refresh.
   status = 'offline'
@@ -13983,6 +14004,167 @@ test('every pull request row opens in full on the phone, a repository in no proj
   assert.equal(rowsOf(offline).length, 1)
   assert.deepEqual([...find(header(offline), 'PullRequestListNotices').props.offline], ['a'])
   assert.equal(listOf(offline).props.refreshControl, undefined)
+  hooks.dispose()
+})
+
+test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
+  const hooks = hookHarness()
+  const pullRequests = await import('../../../packages/shared/src/pullRequests.ts')
+  const draftRuntime = await import('../src/runtime/pullRequestReviewDraft.ts')
+  const forgeLinks = {
+    diffAnchorFile: () => null,
+    forgeRepoOf: () => ({ host: 'github.com', repo: 'org/ramu' }),
+    parseForgeLink: () => null,
+    sameForgeRepo: () => true,
+  }
+  const readiness = {
+    OUTSIDE_REVIEW_NOTE: '',
+    READINESS_ACTION: {
+      merge: 'Merge…',
+      'fix-checks': 'Fix failing checks',
+      'resolve-conflicts': 'Resolve conflicts',
+      'update-branch': 'Update branch',
+      'address-comments': 'Address review comments',
+      'mark-ready': 'Ready for review',
+      review: 'Review with agent',
+    },
+    readinessStep: (step, outside) => (outside ? 'none' : step),
+  }
+  const support = { supportsPullRequest: () => true }
+  const calls = []
+  const drafts = {}
+  let online = true
+  let role = 'owner'
+  const prSummary = {
+    number: 77,
+    title: 'Add mobile review shortcut',
+    url: 'https://github.com/org/ramu/pull/77',
+    state: 'open',
+    draft: false,
+    baseBranch: 'main',
+    headBranch: 'feat/review',
+    author: 'bo',
+    fork: false,
+    reviewDecision: null,
+    checks: 'success',
+    mergeable: 'clean',
+    openThreads: 0,
+    requestedReviewers: ['me'],
+    group: 'review',
+    updatedAt: 1000,
+  }
+  const keptList = { service: 'github', pullRequests: [prSummary], threads: {} }
+  const PullRequestScreen = load('app/chat/[id]/pull-request.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/pullRequests': pullRequests,
+    '@ramu/shared/pullRequestReadiness': readiness,
+    '@ramu/shared/pullRequestSupport': support,
+    '@ramu/shared/forgeLinks': forgeLinks,
+    '@ramu/shared/brands': { forgeBrand: () => 'github' },
+    '@ramu/shared/workspace/hostFolders': {
+      cloneFolderName: () => 'ramu',
+      cloneProgressText: () => '',
+      folderName: () => 'ramu',
+      freeFolderName: (n) => n,
+    },
+    '../../../runtime/pullRequestReviewDraft': draftRuntime,
+    '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
+    '../../../runtime/pullRequestCopy': {
+      pullRequestCopy: {
+        read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
+        keep() {},
+      },
+    },
+    '../../../runtime/viewerAccess': { canWriteHost: (pc) => pc?.role !== 'viewer' },
+    '../../../runtime/store': {
+      useChat: () => null,
+      useStore: () => ({
+        language: 'en',
+        computers: [{ id: 'a', name: 'Mac', status: online ? 'online' : 'offline', role }],
+        drafts,
+        defaults: {},
+        isOnline: () => online,
+        setDraft: (k, v) => {
+          drafts[k] = v
+        },
+        subscribe: () => () => {},
+        select() {},
+        refresh: async () => {},
+        resolveChat: () => 'chat',
+        invoke: async (_host, method, ...args) => {
+          calls.push([method, ...args])
+          if (method === 'forge.pullRequests') return keptList
+          return null
+        },
+      }),
+    },
+    'expo-router': {
+      useRouter: () => ({ push() {}, replace() {}, setParams() {} }),
+      useLocalSearchParams: () => ({
+        computer: 'a',
+        project: 'p1',
+        repoId: 'r1',
+        url: prSummary.url,
+      }),
+    },
+    '../../../components/ui': new Proxy(
+      { tap() {} },
+      { get: (target, key) => (key in target ? target[key] : String(key)) },
+    ),
+    '../../../components/Markdown': { ReferenceContext: { Provider: 'ReferenceProvider' } },
+    '../../../components/useClone': {
+      useClone: () => ({ running: false, progress: null, run: async () => '', cancel() {} }),
+    },
+    '../../../runtime/folderPick': { pickFolder: async () => null },
+    '../../../runtime/cloneRepository': { repositoryCloneUrl: () => '' },
+    '../../../runtime/pullRequestThread': { openPullRequestThread: async () => 't1' },
+    '../../../runtime/feedback': { copyText: async () => {}, openLink: async () => {}, shareContent: async () => {} },
+    '../../../components/confirmDone': { confirmDone: async () => null },
+    '../../../components/PullRequestOverview': {
+      ACTION_BAR_SPACE: 64,
+      PullRequestActionBar: 'PullRequestActionBar',
+      PullRequestIdentity: 'PullRequestIdentity',
+      PullRequestNote: 'PullRequestNote',
+      PullRequestReadinessCard: 'PullRequestReadinessCard',
+      PullRequestWorkRow: 'PullRequestWorkRow',
+    },
+    '../../../components/PullRequestReview': {
+      FinishReviewSheet: 'FinishReviewSheet',
+      LineCommentSheet: 'LineCommentSheet',
+    },
+  }).default
+  const render = () => hooks.render(() => PullRequestScreen())
+  const bar = () => find(render(), 'PullRequestActionBar')
+  // On Overview of a PR waiting for review, primary is Review with agent and Finish review is a one-tap trailing shortcut.
+  assert.equal(bar().props.primary.key, 'review')
+  assert.equal(bar().props.trailingShortcut.label, 'Finish review')
+  // Tapping the trailing shortcut opens FinishReviewSheet and submitting calls forge.submitReview.
+  bar().props.trailingShortcut.onPress()
+  const sheet = find(render(), 'FinishReviewSheet')
+  assert.ok(sheet, 'FinishReviewSheet opens from the Overview shortcut')
+  await sheet.props.onSubmit('approve', 'Looks good')
+  const submitted = calls.find(([method]) => method === 'forge.submitReview')
+  assert.ok(submitted, 'calls forge.submitReview')
+  assert.deepEqual(JSON.parse(JSON.stringify(submitted.slice(1))), [
+    'project:p1',
+    'r1',
+    prSummary.url,
+    { verdict: 'approve', body: 'Looks good', comments: [] },
+  ])
+  // When pending line comments wait, Overview promotes Finish review to the primary action with its count.
+  drafts[draftRuntime.reviewDraftKey('a', prSummary.url)] = JSON.stringify([
+    { id: 'c1', path: 'a.ts', line: 10, body: 'Nit' },
+  ])
+  assert.equal(bar().props.primary.key, 'finish-review')
+  assert.equal(bar().props.primary.title, 'Finish review · 1')
+  assert.equal(bar().props.trailingShortcut, null)
+  // Offline or view-only hides Finish review completely.
+  drafts[draftRuntime.reviewDraftKey('a', prSummary.url)] = ''
+  online = false
+  assert.equal(bar().props.trailingShortcut, null)
+  online = true
+  role = 'viewer'
+  assert.equal(bar().props.trailingShortcut, null)
   hooks.dispose()
 })
 

@@ -1,5 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
+import * as brands from '../../../packages/shared/src/brands.ts'
+import * as pullRequests from '../../../packages/shared/src/pullRequests.ts'
 import {
   PHONE_PULL_REQUEST_FILTERS,
   checksAside,
@@ -7,9 +13,10 @@ import {
   hiddenAccess,
   offlineHosts,
   pullRequestRepoLabel,
-  pullRequestRowWord,
-  pullRequestSections,
+  pullRequestRowStage,
 } from '../src/runtime/pullRequestList.ts'
+
+const require = createRequire(import.meta.url)
 
 test('hidden access notices read back from their saved draft, and a broken one hides none', () => {
   assert.deepEqual(hiddenAccess(JSON.stringify(['a\ngithub\nsigned-out', 3])), ['a\ngithub\nsigned-out'])
@@ -27,6 +34,8 @@ test('a row adds its checks only when its stage is about something else', () => 
   assert.equal(checksAside({ stage: 'ready', pr: { checks: 'success' } }), false)
   assert.equal(pullRequestRepoLabel({ projectName: 'ai-brain', repoName: 'ai-brain-web' }), 'ai-brain / ai-brain-web')
   assert.equal(pullRequestRepoLabel({ projectName: 'hydra', repoName: 'hydra' }), 'hydra')
+  assert.equal(PHONE_PULL_REQUEST_FILTERS[0], 'open')
+  assert.equal(new Set(PHONE_PULL_REQUEST_FILTERS).size, 5)
 })
 
 const row = (id, group, stage = 'review-required', extra = {}) => ({
@@ -35,33 +44,47 @@ const row = (id, group, stage = 'review-required', extra = {}) => ({
   pr: { state: 'open', group, ...extra },
 })
 
-test('All open groups rows by whose move it is, keeping the list order and leaving empty groups out', () => {
-  const rows = [row(1, 'mine'), row(2, 'other'), row(3, 'review'), row(4, 'mine')]
-  assert.deepEqual(
-    pullRequestSections(rows).map(({ section, rows }) => [section, rows.map((entry) => entry.id)]),
-    [
-      ['review', [3]],
-      ['mine', [1, 4]],
-      ['others', [2]],
-    ],
-  )
-  assert.deepEqual(
-    pullRequestSections([row(1, 'other')]).map((entry) => entry.section),
-    ['others'],
-  )
-  assert.equal(PHONE_PULL_REQUEST_FILTERS[0], 'open')
-  assert.equal(new Set(PHONE_PULL_REQUEST_FILTERS).size, 5)
-})
-
-test('a row leads with a review asked of you, else its stage in the stage colour', () => {
-  assert.deepEqual(pullRequestRowWord(row(1, 'review')), { word: 'Review asked', tone: 'need' })
-  assert.deepEqual(pullRequestRowWord(row(1, 'review', 'review-required', { viewerReview: { current: true } })), {
-    word: 'You reviewed',
-    tone: 'ok',
+test('row stage matches the desktop StageWord wording, colour and running indicator', () => {
+  assert.deepEqual(pullRequestRowStage(row(1, 'review')), {
+    label: 'Review requested',
+    tone: 'need',
+    running: false,
   })
-  assert.deepEqual(pullRequestRowWord(row(1, 'mine', 'checks-failing')), { word: 'Checks failing', tone: 'bad' })
-  assert.deepEqual(pullRequestRowWord(row(1, 'mine', 'changes-requested')), { word: 'Changes requested', tone: 'need' })
-  assert.deepEqual(pullRequestRowWord(row(1, 'other', 'draft')), { word: 'Draft', tone: 'text2' })
+  assert.deepEqual(pullRequestRowStage(row(1, 'review', 'review-required', { viewerReview: { current: true } })), {
+    label: 'You reviewed',
+    tone: 'text2',
+    running: false,
+  })
+  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'checks-failing')), {
+    label: 'Checks failing',
+    tone: 'bad',
+    running: false,
+  })
+  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'changes-requested')), {
+    label: 'Changes requested',
+    tone: 'need',
+    running: false,
+  })
+  assert.deepEqual(pullRequestRowStage(row(1, 'other', 'checks-failing')), {
+    label: 'Checks failing',
+    tone: 'text2',
+    running: false,
+  })
+  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'checks-pending')), {
+    label: 'Checks running',
+    tone: 'text2',
+    running: true,
+  })
+  assert.deepEqual(pullRequestRowStage(row(1, 'other', 'draft')), {
+    label: 'Draft',
+    tone: 'text2',
+    running: false,
+  })
+  assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'merged', { state: 'merged' })), {
+    label: 'Merged',
+    tone: 'accent',
+    running: false,
+  })
 })
 
 test('a big diff reads in thousands, a small one in full', () => {
@@ -69,4 +92,125 @@ test('a big diff reads in thousands, a small one in full', () => {
   assert.equal(diffCount(9999), '9999')
   assert.equal(diffCount(10_000), '10k')
   assert.equal(diffCount(41_600), '42k')
+})
+
+function loadRow() {
+  const module = { exports: {} }
+  const code = ts.transpileModule(
+    readFileSync(new URL('../src/components/PullRequestListRow.tsx', import.meta.url), 'utf8'),
+    {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+    },
+  ).outputText
+  runInNewContext(code, {
+    exports: module.exports,
+    require: (id) =>
+      ({
+        'react-native': { View: 'View' },
+        '@ramu/shared/brands': brands,
+        '@ramu/shared/pullRequests': pullRequests,
+        '../icons': { MessageSquare: 'MessageSquare', MessagesSquare: 'MessagesSquare' },
+        '../theme': {
+          ROW_FONT_LIMIT: 1.3,
+          font: { caption: 12, control: 13, rowSecondary: 13.5 },
+          useTheme: () => ({ c: { text3: 'text3' } }),
+        },
+        '../i18n': { ago: () => '2h', useSay: () => (text) => text },
+        './ui': { T: 'T' },
+        './ListRow': { ListRow: 'ListRow' },
+        './Logos': { BrandIcon: 'BrandIcon' },
+        './PullRequestParts': { PullRequestGlyph: 'PullRequestGlyph' },
+        './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
+        '../runtime/pullRequestList': {
+          checksAside,
+          diffCount,
+          pullRequestRepoLabel,
+          pullRequestRowStage,
+        },
+        'react/jsx-runtime': require('react/jsx-runtime'),
+      })[id] ?? {},
+  })
+  return module.exports.PullRequestListRow
+}
+
+const flat = (node) =>
+  !node || typeof node !== 'object'
+    ? []
+    : Array.isArray(node)
+      ? node.flatMap(flat)
+      : [node, ...flat(node.props?.children)]
+
+test('PullRequestListRow places PR state and checks beside time on the first line, matching desktop', () => {
+  const PullRequestListRow = loadRow()
+  const entry = {
+    host: 'mac',
+    projectId: 'p1',
+    projectName: 'ramu',
+    repoId: 'r1',
+    repoName: 'ramu',
+    service: 'github',
+    outside: false,
+    threads: [{ taskId: 't1', title: 'Fix tests' }],
+    sources: [],
+    stage: 'changes-requested',
+    pr: {
+      number: 42,
+      title: 'Polish pull requests',
+      url: 'https://github.com/org/ramu/pull/42',
+      state: 'open',
+      draft: false,
+      baseBranch: 'main',
+      headBranch: 'feat/pr',
+      author: 'ana',
+      fork: false,
+      reviewDecision: 'changes-requested',
+      checks: 'failure',
+      mergeable: 'clean',
+      openThreads: 3,
+      requestedReviewers: [],
+      group: 'mine',
+      updatedAt: 1000,
+      additions: 120,
+      deletions: 45,
+    },
+  }
+  const tree = PullRequestListRow({
+    row: entry,
+    elsewhere: 0,
+    onOpen() {},
+    onMenu() {},
+  })
+  assert.equal(tree.type, 'ListRow')
+  // Lead uses state shape without stage colour override, matching desktop PullRequestIcon.
+  assert.equal(tree.props.lead.type, 'PullRequestGlyph')
+  assert.equal(tree.props.lead.props.color, undefined)
+  // State word, compact failing checks glyph and time sit together in meta on line 1.
+  const metaNodes = flat(tree.props.meta)
+  assert.ok(
+    metaNodes.some((n) => n.type === 'T' && n.props.children === 'Changes requested' && n.props.tone === 'need'),
+  )
+  assert.ok(metaNodes.some((n) => n.type === 'StatusGlyph' && n.props.status === 'failed'))
+  assert.ok(metaNodes.some((n) => n.type === 'T' && n.props.children === '2h'))
+  // Line 2 holds forge icon, repo + ref + author, open threads count and linked thread mark.
+  const detailNodes = flat(tree.props.detailRow)
+  assert.ok(detailNodes.some((n) => n.type === 'BrandIcon'))
+  assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'ramu #42 · ana'))
+  assert.ok(detailNodes.some((n) => n.type === 'MessageSquare'))
+  assert.ok(detailNodes.some((n) => n.type === 'MessagesSquare'))
+  // Diff size sits at the trailing end of line 2.
+  const endNodes = flat(tree.props.end)
+  assert.ok(endNodes.some((n) => n.type === 'T' && n.props.children === '+120'))
+  assert.ok(endNodes.some((n) => n.type === 'T' && n.props.children === '−45'))
+
+  // Hiding author and diff size via Customize removes them cleanly.
+  const compact = PullRequestListRow({
+    row: entry,
+    elsewhere: 0,
+    showAuthor: false,
+    showDiffSize: false,
+    onOpen() {},
+    onMenu() {},
+  })
+  assert.ok(flat(compact.props.detailRow).some((n) => n.type === 'T' && n.props.children === 'ramu #42'))
+  assert.equal(compact.props.end, undefined)
 })

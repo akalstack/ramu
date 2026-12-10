@@ -31,9 +31,11 @@ export function ListRow({
   lead,
   badge,
   title,
+  titleTone,
   word,
   wordTone,
   reason,
+  detailRow,
   meta,
   end,
   selected,
@@ -43,13 +45,17 @@ export function ListRow({
   lead: ReactNode
   badge?: StatusKind
   title: string
+  /** Optional tone for the title, such as dimming draft pull requests as on the desktop. */
+  titleTone?: Tone
   word?: string
   wordTone?: Tone
   /** The quiet rest of the second line; parts of it may carry their own tone (a diff's added and removed lines). */
   reason?: ReactNode
+  /** Custom second-line row when inline icons sit beside text without nesting views inside `<Text>`. */
+  detailRow?: ReactNode
   meta?: ReactNode
-  /** A quiet word that ends the second line under the meta and is never cut: the host a row belongs to. */
-  end?: string
+  /** A quiet word or compact trailing element that ends the second line under the meta and is never cut. */
+  end?: ReactNode
   /** The row open beside the list on a wide window. */
   selected?: boolean
 }) {
@@ -111,6 +117,7 @@ export function ListRow({
             maxFontSizeMultiplier={ROW_FONT_LIMIT}
             size={font.rowTitle}
             weight={FONT_WEIGHTS.medium}
+            tone={titleTone}
             numberOfLines={1}
             style={{ flex: 1, minWidth: 0 }}
           >
@@ -132,23 +139,27 @@ export function ListRow({
         </View>
         {/* Always drawn, so a row keeps its height while its state is loading or says nothing. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <T
-            maxFontSizeMultiplier={ROW_FONT_LIMIT}
-            size={font.rowSecondary}
-            tone="text2"
-            numberOfLines={1}
-            style={{ flex: 1, minWidth: 0 }}
-          >
-            {word ? (
-              <T
-                maxFontSizeMultiplier={ROW_FONT_LIMIT}
-                size={font.rowSecondary}
-                tone={wordTone ?? 'text2'}
-              >{`${word}${reason ? ' ' : ''}`}</T>
-            ) : null}
-            {reason ?? ''}
-          </T>
-          {end ? (
+          {detailRow ? (
+            detailRow
+          ) : (
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.rowSecondary}
+              tone="text2"
+              numberOfLines={1}
+              style={{ flex: 1, minWidth: 0 }}
+            >
+              {word ? (
+                <T
+                  maxFontSizeMultiplier={ROW_FONT_LIMIT}
+                  size={font.rowSecondary}
+                  tone={wordTone ?? 'text2'}
+                >{`${word}${reason ? ' ' : ''}`}</T>
+              ) : null}
+              {reason ?? ''}
+            </T>
+          )}
+          {typeof end === 'string' ? (
             <T
               maxFontSizeMultiplier={ROW_FONT_LIMIT}
               size={font.control}
@@ -158,7 +169,9 @@ export function ListRow({
             >
               {end}
             </T>
-          ) : null}
+          ) : (
+            end
+          )}
         </View>
       </View>
     </Pressable>

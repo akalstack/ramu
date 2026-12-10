@@ -2,15 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { PullRequestSummary, RepositoryPullRequests } from '../src/types'
 import { translate } from '../src/i18n'
 import {
+  DEFAULT_PULL_REQUEST_LIST_PREFS,
   diffLineMatches,
   dismissedApprovals,
+  groupPullRequestRows,
   pullRequestRowDetail,
   pullRequestWaiting,
   pullRequestWaitingDetail,
   pullRequestWaitingLine,
   groupPullRequests,
   inPullRequestFilter,
+  isCustomizedPullRequestListPrefs,
+  parsePullRequestListPrefs,
   pullRequestGroupOf,
+  pullRequestRepoDisplay,
   pullRequestStageWord,
   matchesPullRequest,
   matchesPullRequestFile,
@@ -539,5 +544,90 @@ describe('dismissed approvals', () => {
     expect(pullRequestWaitingLine({ ...waiting, dismissed: ['ana'] }, say)).toBe(
       'needs 1 more approval · @ana’s approval no longer stands',
     )
+  })
+})
+
+describe('pull request list customization', () => {
+  const row = (
+    number: number,
+    extra: Partial<PullRequestSummary> & {
+      projectName?: string
+      repoName?: string
+      stage?: ReturnType<typeof pullRequestStage>
+    } = {},
+  ) => {
+    const summary = pr({
+      number,
+      url: `https://example.com/pull/${number}`,
+      updatedAt: number * 10,
+      ...extra,
+    })
+    return {
+      pr: summary,
+      stage: extra.stage ?? pullRequestStage(summary),
+      projectName: extra.projectName ?? 'ramu',
+      repoName: extra.repoName ?? 'ramu',
+      service: 'github' as const,
+    }
+  }
+
+  it('sorts oldest updated first as well as newest and closest to merging', () => {
+    const rows = [row(2, { updatedAt: 20 }), row(1, { updatedAt: 10 }), row(3, { updatedAt: 30 })]
+    expect(sortPullRequestRows(rows, 'oldest').map((entry) => entry.pr.number)).toEqual([1, 2, 3])
+    expect(sortPullRequestRows(rows, 'updated').map((entry) => entry.pr.number)).toEqual([3, 2, 1])
+  })
+
+  it('groups by what it needs, by repository alphabetically, or ungrouped', () => {
+    const rows = [
+      row(1, { group: 'mine', checks: 'failure', projectName: 'zeta', repoName: 'zeta' }),
+      row(2, { group: 'review', projectName: 'alpha', repoName: 'api' }),
+      row(3, { group: 'mine', projectName: 'alpha', repoName: 'api' }),
+    ]
+    expect(
+      groupPullRequestRows(rows, 'needs').map((group) => [group.kind, group.rows.map((r) => r.pr.number)]),
+    ).toEqual([
+      ['review', [2]],
+      ['yours', [1]],
+      ['waiting', [3]],
+    ])
+    expect(
+      groupPullRequestRows(rows, 'repo').map((group) => [group.label, group.rows.map((r) => r.pr.number)]),
+    ).toEqual([
+      ['alpha / api', [2, 3]],
+      ['zeta', [1]],
+    ])
+    expect(groupPullRequestRows(rows, 'none').map((group) => [group.kind, group.rows.map((r) => r.pr.number)])).toEqual(
+      [['all', [1, 2, 3]]],
+    )
+    // Closed lists stay flat under "needs", but still honor grouping by repository.
+    const closedRows = [
+      row(4, { state: 'merged', projectName: 'b', repoName: 'b' }),
+      row(5, { state: 'closed', projectName: 'a', repoName: 'a' }),
+    ]
+    expect(groupPullRequestRows(closedRows, 'needs', true).map((group) => group.kind)).toEqual(['all'])
+    expect(groupPullRequestRows(closedRows, 'repo', true).map((group) => group.label)).toEqual(['a', 'b'])
+    expect(groupPullRequestRows([], 'needs')).toEqual([])
+  })
+
+  it('parses saved preferences safely, migrates fallbacks, and detects customization', () => {
+    expect(parsePullRequestListPrefs(null)).toEqual(DEFAULT_PULL_REQUEST_LIST_PREFS)
+    expect(parsePullRequestListPrefs('{bad', { sort: 'readiness' })).toEqual({
+      ...DEFAULT_PULL_REQUEST_LIST_PREFS,
+      sort: 'readiness',
+    })
+    const parsed = parsePullRequestListPrefs(
+      JSON.stringify({ sort: 'oldest', grouping: 'repo', hideDrafts: true, showAuthor: false, showDiffSize: 'nope' }),
+    )
+    expect(parsed).toEqual({
+      sort: 'oldest',
+      grouping: 'repo',
+      hideDrafts: true,
+      showAuthor: false,
+      showDiffSize: true,
+    })
+    expect(isCustomizedPullRequestListPrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)).toBe(false)
+    expect(isCustomizedPullRequestListPrefs(parsed)).toBe(true)
+    expect(pullRequestRepoDisplay({ projectName: 'ramu', repoName: 'ramu' })).toBe('ramu')
+    expect(pullRequestRepoDisplay({ projectName: 'web', repoName: 'web-app' })).toBe('web / web-app')
   })
 })

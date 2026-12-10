@@ -1,7 +1,8 @@
 import {
   PULL_REQUEST_FILTERS,
-  PULL_REQUEST_STAGE_LABEL,
-  PULL_REQUEST_STAGE_TONE,
+  pullRequestGroupOf,
+  pullRequestRepoDisplay,
+  pullRequestStageWord,
   reviewedByYou,
   type MergedPullRequestRow,
   type PullRequestFilter,
@@ -11,8 +12,10 @@ import {
 /** The access notices hidden on this phone, kept with its other small preferences. */
 export const HIDDEN_ACCESS_KEY = 'pull-requests-hidden-access'
 
-export const pullRequestRepoLabel = (repo: { projectName: string; repoName: string }) =>
-  repo.projectName === repo.repoName ? repo.repoName : `${repo.projectName} / ${repo.repoName}`
+/** Saved list customization (sort, grouping, hide drafts, row details) kept on this phone. */
+export const PULL_REQUEST_PREFS_KEY = 'pull-requests-list-prefs'
+
+export const pullRequestRepoLabel = pullRequestRepoDisplay
 
 /** The hidden notices' keys from their saved draft; an unreadable one hides none. */
 export function hiddenAccess(saved: string | undefined): string[] {
@@ -42,43 +45,25 @@ export const PHONE_PULL_REQUEST_FILTERS: PullRequestFilter[] = [
   ...PULL_REQUEST_FILTERS.filter((filter) => filter !== 'open'),
 ]
 
-/** Whose move an open pull request waits on, as All open groups it: reviews asked of you, yours, then the rest. */
-export const PULL_REQUEST_SECTIONS = ['review', 'mine', 'others'] as const
-export type PullRequestSection = (typeof PULL_REQUEST_SECTIONS)[number]
-
-/** English copy keys, translated where they are drawn. */
-export const PULL_REQUEST_SECTION_LABEL: Readonly<Record<PullRequestSection, string>> = {
-  review: 'Needs your review',
-  mine: 'Yours',
-  others: 'Waiting on others',
-}
-
-export const pullRequestSectionOf = (row: Pick<PullRequestRow, 'pr'>): PullRequestSection =>
-  row.pr.group === 'review' ? 'review' : row.pr.group === 'mine' ? 'mine' : 'others'
-
-/** Rows split into their sections, in the list's own order within each; empty sections are left out. */
-export function pullRequestSections<T extends Pick<PullRequestRow, 'pr'>>(
-  rows: readonly T[],
-): { section: PullRequestSection; rows: T[] }[] {
-  return PULL_REQUEST_SECTIONS.map((section) => ({
-    section,
-    rows: rows.filter((row) => pullRequestSectionOf(row) === section),
-  })).filter((entry) => entry.rows.length)
-}
-
 /**
- * The coloured word a row's second line starts with: a review asked of you that you have not given yet says so in
- * amber; otherwise the stage, in its own colour.
+ * The coloured stage word ending a row's title line just before its time, matching the desktop's `StageWord`:
+ * amber, red or green while the next step is yours, muted while it waits on others, accent for merged, and
+ * `running` while checks run or an agent works.
  */
-export function pullRequestRowWord(row: Pick<PullRequestRow, 'pr' | 'stage'>): {
-  word: string
+export function pullRequestRowStage(row: Pick<PullRequestRow, 'pr' | 'stage'>): {
+  label: string
   tone: 'ok' | 'need' | 'bad' | 'text2' | 'accent'
+  running: boolean
 } {
-  const reviewed = reviewedByYou(row.pr, row.stage)
-  if (row.pr.state === 'open' && row.pr.group === 'review' && !reviewed) return { word: 'Review asked', tone: 'need' }
-  const tone = PULL_REQUEST_STAGE_TONE[row.stage]
+  const group = pullRequestGroupOf(row)
+  const word = pullRequestStageWord(row.stage, {
+    reviewed: reviewedByYou(row.pr, row.stage),
+    asked: row.pr.group === 'review',
+    yours: group === 'review' || group === 'yours',
+  })
   return {
-    word: reviewed ? 'You reviewed' : PULL_REQUEST_STAGE_LABEL[row.stage],
-    tone: tone === 'warn' ? 'need' : tone === 'muted' ? 'text2' : tone,
+    label: word.label,
+    tone: word.tone === 'warn' ? 'need' : word.tone === 'muted' ? 'text2' : word.tone,
+    running: word.running,
   }
 }
