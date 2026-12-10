@@ -267,3 +267,34 @@ it('watches an app published from this computer at its lasting address, and noth
   await watches.tick(Date.UTC(2026, 10, 8, 11))
   expect(probe).toHaveBeenCalledWith('https://demo.example.com/health')
 })
+
+it('looks at every site while one of them is slow to answer', async () => {
+  const state = new Map<string, unknown>()
+  const asked: string[] = []
+  let answerSlow: (answer: ProbeAnswer) => void = () => {}
+  const probe = vi.fn((url: string) => {
+    asked.push(url)
+    if (url.startsWith('https://slow')) return new Promise<ProbeAnswer>((resolve) => (answerSlow = resolve))
+    return Promise.resolve({ status: 200, ms: 40, failure: null })
+  })
+  const watches = new UptimeWatches(
+    {
+      getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+      setState: (key, value) => void state.set(key, value),
+      projectIds: () => ['slow', 'a', 'b'],
+      healthPath: () => null,
+      startIncident: vi.fn(),
+      incidentOpened: vi.fn(),
+      incidentClosed: vi.fn(),
+      online: async () => true,
+    },
+    { send: vi.fn() },
+    probe,
+  )
+  for (const id of ['slow', 'a', 'b']) watches.setAddress(id, `https://${id}.example`)
+  const tick = watches.tick(Date.UTC(2026, 10, 8, 10))
+  await vi.waitFor(() => expect(asked).toHaveLength(3))
+  answerSlow({ status: 200, ms: 9000, failure: null })
+  await tick
+  expect(asked).toEqual(['https://slow.example/', 'https://a.example/', 'https://b.example/'])
+})

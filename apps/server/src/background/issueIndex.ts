@@ -1,3 +1,4 @@
+import { eachLimited } from '../eachLimited'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -127,14 +128,6 @@ export function hostIssueSources(
         : Promise.reject(new Error(`${id} is not signed in on this host.`))
     },
   }
-}
-
-async function eachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
-  let next = 0
-  const worker = async () => {
-    while (next < items.length) await work(items[next++]!)
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
 }
 
 const excerpt = (text: string) =>

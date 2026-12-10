@@ -1,3 +1,4 @@
+import { eachLimited } from '../eachLimited'
 import { mkdir, readdir, realpath, rm, stat } from 'node:fs/promises'
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { homedir } from 'node:os'
@@ -72,14 +73,6 @@ const unreadable = (path: string, error: unknown): Error => {
   if (code === 'ENOENT' || code === 'ENOTDIR') return new Error(`There is no folder at ${path} on the host`)
   if (code === 'EACCES' || code === 'EPERM') return new Error(`The host can't open ${path}. Its user has no access.`)
   return new Error(`The host can't open ${path}`, { cause: error })
-}
-
-async function eachLimited<T>(items: T[], limit: number, run: (item: T) => Promise<void>) {
-  let next = 0
-  const worker = async () => {
-    while (next < items.length) await run(items[next++]!)
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
 }
 
 interface RunningClone {

@@ -1,6 +1,7 @@
 // Watching a project's live address from the host: a check every five minutes, an incident after two failed checks in a
 // row (a thread Ramu owns, one Needs you item and one notice), and a recap in that thread once the address answers again. The host can only vouch for time it was
 // awake and online, so a sleep between checks, or a check the host could not make, is reported as unknown.
+import { eachLimited } from '../../eachLimited'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { randomUUID } from 'node:crypto'
 import type { UptimeCheck, UptimeFailure, UptimeStatus } from '@ramu/shared/types/deploy'
@@ -15,6 +16,8 @@ const STALLED = TIMEOUT + 30_000
 const MAX_REDIRECTS = 5
 const FAILURES = 2
 const POLL = 15_000
+/** Sites looked at at once. */
+const UPTIME_READS = 4
 /** How often the Git host is asked for the production address of a project that has none saved. */
 const FIND_INTERVAL = 30 * 60_000
 
@@ -322,25 +325,26 @@ export class UptimeWatches {
     return this.running
   }
 
+  /** Projects are looked at a few at a time: each look waits on the network, and one slow site holds up no other. */
   private async poll(now: number): Promise<void> {
-    for (const projectId of this.host.projectIds()) {
+    await eachLimited(this.host.projectIds(), UPTIME_READS, async (projectId) => {
       if (this.stopping) return
       let record = this.record(projectId)
-      if (record.enabled === false) continue
+      if (record.enabled === false) return
       if (!record.url && (record.foundCheckedAt === null || now - record.foundCheckedAt >= FIND_INTERVAL)) {
         const url = await this.host.productionAddress?.(projectId).catch(() => null)
         if (url) this.found(projectId, url, 'git-host')
         record = { ...this.record(projectId), foundCheckedAt: now }
         this.save(projectId, record)
       }
-      if (!this.address(projectId, record)) continue
-      if (record.lastCheckAt !== null && now - record.lastCheckAt < UPTIME_INTERVAL) continue
+      if (!this.address(projectId, record)) return
+      if (record.lastCheckAt !== null && now - record.lastCheckAt < UPTIME_INTERVAL) return
       try {
         await this.check(projectId, record, now)
       } catch (error) {
         console.error('Uptime watch:', projectId, error)
       }
-    }
+    })
   }
 
   private async check(projectId: string, record: UptimeRecord, now: number): Promise<void> {

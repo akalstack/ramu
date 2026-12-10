@@ -1,3 +1,4 @@
+import { eachLimited } from '../eachLimited'
 import type {
   PullRequestDraftBatch,
   PullRequestList,
@@ -44,18 +45,6 @@ const UNAVAILABLE_PAUSE = 10 * 60_000
 const RATE_LIMIT_PAUSE = 10 * 60_000
 /** Repositories read at once for the Pull requests page and the background look; each read is a CLI or API call. */
 const OVERVIEW_READS = 6
-
-/** Runs `work` on every item, `limit` at a time. */
-async function eachLimited<T>(items: T[], limit: number, work: (item: T, index: number) => Promise<void>) {
-  let next = 0
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++
-      await work(items[index]!, index)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-}
 
 /** A thread's pull request, kept with what was last seen of it so the row stays right between looks. */
 interface Link {
