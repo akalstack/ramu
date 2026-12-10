@@ -432,7 +432,7 @@ export class ShipService implements ShipRounds {
         (line === 'main'
           ? ': its lander commits what is left, merges the branch onto main with the other threads waiting, runs the full suite once for them and lands it.'
           : ': it tells you the steps to its finish line.'),
-      'So the person does not need to ask you to commit or ship; they can also press Deliver in this thread’s header, or on its report card in the chat that started it. Still never merge, push to the default branch or open a pull request by hand unless Ramu’s delivery steps say so. If a conflict or a failing check comes back, fix it on your branch, commit and end your turn; Ramu tries again.',
+      'So the person does not need to ask you to commit or ship; they can also press Deliver in this thread’s header, or on its report card in the thread that started it. Still never merge, push to the default branch or open a pull request by hand unless Ramu’s delivery steps say so. If a conflict or a failing check comes back, fix it on your branch, commit and end your turn; Ramu tries again.',
       ...(line === 'main' ? [AFTER_UPDATE] : []),
     ].join(' ')
   }

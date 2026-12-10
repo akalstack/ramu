@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { LifecycleFacts } from '@ramu/shared/chat/threadLifecycle'
 import type { AgentEvent, AgentSessionInfo, Task } from '@ramu/shared/types'
-import { observedChecks } from '@ramu/shared/workCards'
+import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
 import type { AgentService } from '../agent'
 import { git } from '../workspace/git'
 import type { Workspace } from '../workspace/workspace'
@@ -13,7 +13,7 @@ const RECHECK_MS = 10 * 60_000
 
 export interface LifecycleFactsHost {
   workspace: Pick<Workspace, 'listBindings'>
-  agents: Pick<AgentService, 'list' | 'eventsOfKinds' | 'eventCount' | 'goalOf'>
+  agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventCount' | 'goalOf'>
   /** Told once facts changed after a list was answered, so clients read the list again. */
   changed: () => void
   /** Where Ramu itself landed a thread's work on the default branch, if it did. */
@@ -44,11 +44,12 @@ export class LifecycleFactsService {
   }
 
   /** Looks again at the threads whose facts may be out of date, after the list that asked has been answered. */
-  refresh(tasks: readonly Task[]): void {
+  refresh(tasks: readonly Task[], sessionsOf?: (taskId: string) => AgentSessionInfo[]): void {
     if (this.refreshing) return
     const due = tasks.flatMap((task) => {
       if (task.status === 'archived') return []
-      const mains = this.host.agents.list(task.id).filter((session) => !session.parentId)
+      // A list that already read every thread's sessions hands them over, instead of one read per thread here.
+      const mains = (sessionsOf?.(task.id) ?? this.host.agents.list(task.id)).filter((session) => !session.parentId)
       if (!mains.length || mains.some((session) => WORKING.has(session.state))) return []
       const key = this.keyOf(mains)
       const known = this.facts.get(task.id)
@@ -101,7 +102,7 @@ export class LifecycleFactsService {
    */
   private verified(mains: readonly AgentSessionInfo[]): LifecycleFacts['verified'] {
     const events: AgentEvent[] = mains.flatMap((session) =>
-      this.host.agents.eventsOfKinds(session.id, ['tool-use', 'tool-result']),
+      this.host.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null),
     )
     const checks = observedChecks(events)
     const goal = mains.length ? this.host.agents.goalOf(mains.at(-1)!.id) : null

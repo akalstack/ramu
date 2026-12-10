@@ -175,6 +175,9 @@ function proposalText(proposal: z.infer<typeof proposalSchema>): string {
   return parts.join('\n')
 }
 
+/** The kinds `reviewableTurn` and `substantiveTurn` read; a turn judged from these alone is judged as from them all. */
+const TURN_KINDS: readonly AgentEvent['kind'][] = ['result', 'user', 'queue', 'error', 'tool-use']
+
 function substantiveTurn(events: AgentEvent[], resultIndex: number): boolean {
   const preceding = events.slice(0, resultIndex)
   const userIndex = preceding.findLastIndex(
@@ -224,7 +227,7 @@ export class LearningService {
   constructor(
     private readonly db: Db,
     private readonly workspace: Workspace,
-    private readonly agents: Pick<AgentService, 'get' | 'events' | 'analyze'>,
+    private readonly agents: Pick<AgentService, 'get' | 'events' | 'rowsOfKinds' | 'analyze'>,
     private readonly memory: MemoryService,
     private readonly root: string,
     private readonly changed: () => void,
@@ -507,7 +510,10 @@ export class LearningService {
     })
   }
   /** The index of the result that ended the latest turn worth reviewing, or null when that turn was not (or is not over yet). */
-  private reviewableTurn(events: AgentEvent[]): number | null {
+  private reviewableTurn(sessionId: string): number | null {
+    // Only the kinds a turn is judged by, each with its place: tool results, most of a long transcript, are not read.
+    const rows = this.agents.rowsOfKinds(sessionId, TURN_KINDS)
+    const events = rows.map((row) => row.event)
     const resultIndex = events.findLastIndex((event) => event.kind === 'result' && !event.agentId)
     const result = events[resultIndex]
     if (
@@ -519,7 +525,15 @@ export class LearningService {
         .some((event) => event.kind === 'user' || event.kind === 'queue' || event.kind === 'error')
     )
       return null
-    return substantiveTurn(events, resultIndex) ? resultIndex : null
+    return substantiveTurn(events, resultIndex) ? rows[resultIndex]!.seq - 1 : null
+  }
+  /** The skills the tool calls in events `start`..`end` used. */
+  private skillsUsed(sessionId: string, start: number, end: number) {
+    const calls = this.agents.rowsOfKinds(sessionId, ['tool-use']).filter((row) => row.seq > start && row.seq <= end)
+    return usedSkills(
+      calls.map((row) => row.event),
+      this.skills(),
+    )
   }
   /** Each thread's newest event when its history was last read here, so an idle thread is read again only after it moves. */
   private readonly scanned = new Map<string, number>()
@@ -546,7 +560,7 @@ export class LearningService {
       this.db.prepare('SELECT id FROM learning_jobs WHERE session_id=? AND seq=?').get(sessionId, latest.seq)
     )
       return null
-    const resultIndex = this.reviewableTurn(this.agents.events(sessionId))
+    const resultIndex = this.reviewableTurn(sessionId)
     if (resultIndex === null) return null
     if (this.db.prepare('SELECT id FROM learning_jobs WHERE session_id=? AND seq=?').get(sessionId, resultIndex + 1))
       return null
@@ -572,7 +586,7 @@ export class LearningService {
         .filter((other) => other.sessionId === sessionId && !other.inUse)
         .map((other) => other.seq),
     )
-    this.markUsed(usedSkills(this.agents.events(sessionId).slice(since, job.seq), this.skills()))
+    this.markUsed(this.skillsUsed(sessionId, since, job.seq))
     this.saveJob(job, true)
     return job
   }
@@ -692,7 +706,7 @@ export class LearningService {
       // Without automatic fallback the thread waits at its limit and is never handed over.
       if (session.parentId || session.state !== 'idle' || !session.settings.autoFallback || !this.nearLimit(session))
         continue
-      const turn = this.reviewableTurn(this.agents.events(id))
+      const turn = this.reviewableTurn(id)
       if (turn === null || (this.checkpoint(id)?.seq ?? 0) > turn) {
         this.markRefreshed(id, seq)
         continue
@@ -768,7 +782,7 @@ ${JSON.stringify({ previousCheckpoint: previous, trace: bounded([...trace].rever
           .map((other) => other.seq),
       )
       const trace = this.trace(job.sessionId, start, job.seq)
-      const followed = usedSkills(this.agents.events(job.sessionId).slice(start, job.seq), this.skills())
+      const followed = this.skillsUsed(job.sessionId, start, job.seq)
         .filter((skill) => skill.status === 'active')
         .map((skill) => skill.id)
       const skills = bounded(

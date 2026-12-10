@@ -293,14 +293,44 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: "Pick a model for each thread's task",
     path: 'modelPerTask',
     help: 'Threads an agent starts without naming a model run on one sized to their task: the strongest for design, security and debugging, a mid-tier model for routine changes, a small one for renames, docs and lookups. The start card says which.',
-    words: 'model per task size strongest mid small haiku sonnet opus route thread start',
+    words: 'models for started threads model per task size strongest mid small haiku sonnet opus route thread start',
   },
   {
     section: 'models',
-    title: 'Balance across providers',
-    path: 'balanceProviders',
-    help: 'That model may come from another signed-in provider whose plan has clearly more room before its window resets, so one plan does not run out while others sit unused. A thread stays on its provider once started.',
-    words: 'balance providers usage tokens plan headroom limit reset spread codex claude gemini',
+    title: 'Providers for started threads',
+    path: 'startedThreads.providers',
+    help: 'Threads agents start run only on the providers switched on here. A model an agent names from another provider is refused.',
+    words:
+      'models for started threads allowed providers only block restrict claude codex opencode cursor antigravity thread_start',
+  },
+  {
+    section: 'models',
+    title: 'Large tasks: design, security, debugging',
+    path: 'startedThreads.strong',
+    help: 'The model and effort for large tasks. Automatic picks the strongest model on a provider with room.',
+    words: 'models for started threads large strong design security debugging opus effort rule automatic',
+  },
+  {
+    section: 'models',
+    title: 'Routine changes',
+    path: 'startedThreads.mid',
+    help: 'The model and effort for routine changes. Automatic picks a mid-tier model on a provider with room.',
+    words: 'models for started threads mid routine changes sonnet effort rule automatic',
+  },
+  {
+    section: 'models',
+    title: 'Small tasks: renames, docs, lookups',
+    path: 'startedThreads.small',
+    help: 'The model and effort for small tasks. Automatic picks a small model on a provider with room.',
+    words: 'models for started threads small renames docs lookups haiku mini cheap effort rule automatic',
+  },
+  {
+    section: 'models',
+    title: 'Switch providers',
+    path: 'startedThreads.switchProviders',
+    help: 'Whether a started thread may go to another allowed provider than the thread that starts it: when another has clearly more room before its reset, only when one is at its limit, or never.',
+    words:
+      'models for started threads balance providers usage tokens plan headroom limit reset spread switch move room never',
   },
   {
     section: 'models',
@@ -314,7 +344,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: "Provider for a project's threads",
     path: 'projectProviders',
     help: 'Threads agents start in this project run only on this provider, whatever the others have left. Any provider lets Ramu pick by size and room.',
-    words: 'project provider only allowed preferred claude codex gemini',
+    words: 'models for started threads project provider only allowed preferred claude codex gemini',
   },
   {
     section: 'models',

@@ -90,3 +90,83 @@ it('finds the person’s messages exactly as reading the whole transcript does',
     )
   }
 })
+
+const session = (id: string, taskId: string, state: string, parent: string | null = null) =>
+  db
+    .prepare(
+      "INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at, parent_session_id) VALUES (?, ?, 'claude', '/tmp', ?, 0, ?)",
+    )
+    .run(id, taskId, state, parent)
+
+it('counts the agents at work, and knows a thread with an agent, exactly as the whole session list does', () => {
+  session('a', 't1', 'running')
+  session('a-helper', 't1', 'running', 'a')
+  session('b', 't2', 'starting')
+  session('c', 't3', 'idle')
+  session('d', 't4', 'needs-input')
+  session('e-helper', 't5', 'running', 'missing')
+  const whole = svc
+    .all()
+    .filter((entry) => !entry.parentId && ['starting', 'running'].includes(entry.state))
+    .map(({ taskId, state }) => ({ taskId, state, parentId: null }))
+  const byTask = (a: { taskId: string }, b: { taskId: string }) => a.taskId.localeCompare(b.taskId)
+  expect(svc.atWork().sort(byTask)).toEqual(whole.sort(byTask))
+  expect(
+    svc
+      .atWork()
+      .map((entry) => entry.taskId)
+      .sort(),
+  ).toEqual(['t1', 't2'])
+  expect(['t1', 't3', 't5', 't6'].map((taskId) => svc.hasMain(taskId))).toEqual([true, true, false, false])
+})
+
+it('lists a session’s own helpers without reading transcripts that belong to no session', () => {
+  session('main', 't1', 'running')
+  const helper = (agentId: string): AgentEvent =>
+    ({ kind: 'agent', agentId, name: `Helper ${agentId}`, status: 'running', at: 1 }) as AgentEvent
+  save('main', [{ kind: 'user', text: 'Go', at: 1 }, helper('h1')])
+  // A deleted thread's leftover rows are not a session's, and were only ever read to be thrown away.
+  save('gone', [helper('h2')])
+  expect(
+    svc
+      .all()
+      .map((entry) => entry.id)
+      .sort(),
+  ).toEqual(['main', 'native:main:h1'])
+})
+
+it('reads the checks a thread ran exactly as reading every tool call and result does', async () => {
+  const { checkCallCommand, observedChecks } = await import('@ramu/shared/workCards')
+  for (let seed = 1; seed <= 300; seed++) {
+    const next = random(seed)
+    const pick = <T>(from: readonly T[]) => from[Math.floor(next() * from.length)]!
+    const events = Array.from({ length: Math.floor(next() * 16) }, (_, index): AgentEvent[] => {
+      const toolUseId = `call-${index}`
+      const kind = pick(['check', 'check', 'command', 'edit', 'diff', 'text'] as const)
+      if (kind === 'text') return [{ kind: 'text', text: 'Looking.', at: index }]
+      const input =
+        kind === 'edit'
+          ? { name: 'Edit', input: JSON.stringify({ file_path: '/tmp/a.ts' }) }
+          : {
+              name: 'Bash',
+              input: JSON.stringify({ command: kind === 'check' ? pick(['pnpm test', 'pnpm typecheck']) : 'ls' }),
+            }
+      const use = { kind: 'tool-use', toolUseId, summary: '', at: index, ...input } as AgentEvent
+      const result = {
+        kind: 'tool-result',
+        toolUseId,
+        isError: next() < 0.3,
+        summary: pick(['Tests 3 passed', 'No tests found', 'said "diff"']),
+        ...(kind === 'diff' ? { content: [{ type: 'diff', path: 'a.ts', oldText: null, newText: 'b' }] } : {}),
+        at: index + 1,
+      } as AgentEvent
+      // A call still running has no result yet.
+      return next() < 0.15 ? [use] : [use, result]
+    }).flat()
+    save(`c${seed}`, events)
+    const whole = observedChecks(events.filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'))
+    const trail = svc.checkTrail(`c${seed}`, (call) => checkCallCommand(call) !== null)
+    expect(observedChecks(trail), `transcript ${seed}`).toEqual(whole)
+    expect(trail.length).toBeLessThanOrEqual(events.length)
+  }
+})

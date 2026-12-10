@@ -487,7 +487,7 @@ it('pauses a limit fallback instead of moving a thread onto a login that would l
     refreshAccountUsage: () => async () => {},
     mcpDestination: () => async () => attention,
     get: () => ({ id: 's', provider, settings: settings(provider), state: 'running' }),
-    events: () => history,
+    eventsOfKinds: () => history,
     transitioning: new Set<string>(),
     revisions: new Map<string, number>(),
     draining: new Map<string, Promise<void>>(),

@@ -610,6 +610,13 @@ function resultText(event: Extract<AgentEvent, { kind: 'tool-result' }>): string
 
 const oneLine = (command: string) => command.replace(/\s+/g, ' ').trim()
 
+/** The check a tool call ran, as `observedChecks` reads it, or null when it ran none. */
+export function checkCallCommand(event: Extract<AgentEvent, { kind: 'tool-use' }>): string | null {
+  if (toolKind(event) !== 'execute') return null
+  const command = toolCommand(event.input)
+  return command && runsCheck(command) ? command : null
+}
+
 /**
  * The checks a thread ran, from its tool calls' exit codes, newest run of each command, oldest first. `events` are the
  * thread's sessions' events in order; edits by its helpers count, since they change the same files.
@@ -622,10 +629,9 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
     if (event.kind === 'tool-use') {
       const kind = toolKind(event)
       if (kind === 'edit' || kind === 'delete' || kind === 'move') lastEdit = index
-      else if (kind === 'execute') {
-        const command = toolCommand(event.input)
-        if (command && runsCheck(command))
-          calls.set(event.toolUseId, { command, at: index, ...(event.at ? { startedAt: event.at } : {}) })
+      else {
+        const command = checkCallCommand(event)
+        if (command) calls.set(event.toolUseId, { command, at: index, ...(event.at ? { startedAt: event.at } : {}) })
       }
     } else if (event.kind === 'tool-result') {
       if (calls.has(event.toolUseId)) results.set(event.toolUseId, { index, event })

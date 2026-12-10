@@ -11,16 +11,17 @@ import { workHref, workTabOf } from '../../../runtime/places'
 /**
  * The Threads tab, where the app opens: the threads, or the way to pair a host when none is left. The route keeps its
  * name `/work`, so a link to `/work?tab=…` naming a page that has its own tab or sits under More goes there, and
- * `/work?tab=hosts`, the hosts' page before Hosts moved into the header, opens Hosts.
+ * `/work?tab=hosts` opens Resources.
  */
 export default function WorkScreen() {
   const { tab: named, ...params } = useLocalSearchParams<Record<string, string>>()
   const store = useStore()
+  if (named === 'hosts') return <Redirect href="/resources" />
   const tab = workTabOf(named)
   if (tab !== 'work') return <Redirect href={workHref(tab, params)} />
   // One revoked pairing does not hide the hosts still paired; only when none is left does the list give way to pairing.
   if (!store.computers.some((pc) => pc.status !== 'revoked')) return <PairFirst />
-  return <WorkThreads hostsOpen={named === 'hosts'} />
+  return <WorkThreads />
 }
 
 function PairFirst() {

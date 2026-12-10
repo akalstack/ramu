@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { cleanOverrides } from '@ramu/shared/autonomy'
+import { DEFAULT_STARTED_THREAD_RULES } from '@ramu/shared/startedThreads'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
 import { intelligenceSchema } from '../intelligence'
 import { goalPreferencesSchema } from '../agent/goals'
@@ -96,6 +97,17 @@ const fallbackPreferences = z.object({
   order: order.optional(),
   autoResume: z.boolean().default(true),
 })
+/** A model the person picked for one task size of threads agents start; null is Automatic. */
+const startedThreadModel = fallbackStep
+  .pick({ provider: true, model: true, effort: true })
+  .extend({
+    accountId: z
+      .string()
+      .regex(/^[a-zA-Z0-9_-]{1,80}$/)
+      .optional(),
+  })
+  .nullable()
+  .default(null)
 const advisorPreferences = z.object({
   enabled: z.boolean().default(false),
   step: fallbackStep.nullable().default(null),
@@ -146,6 +158,15 @@ export const appPreferences = z.object({
   warmHelpers: z.boolean().default(true),
   modelPerTask: z.boolean().default(true),
   balanceProviders: z.boolean().default(true),
+  startedThreads: z
+    .object({
+      providers: z.array(providerId).max(10).default([]),
+      strong: startedThreadModel,
+      mid: startedThreadModel,
+      small: startedThreadModel,
+      switchProviders: z.enum(['room', 'limit', 'never']).default('room'),
+    })
+    .default(() => ({ ...DEFAULT_STARTED_THREAD_RULES })),
   neverPaidOverage: z.boolean().default(true).meta(personOnly),
   projectProviders: z
     .record(z.string().max(100), providerId)

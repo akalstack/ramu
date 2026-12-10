@@ -38,6 +38,7 @@ export function ModelChoice({
   withoutThread = false,
   onlyModels = false,
   fullWidth = false,
+  emptyLabel,
 }: {
   label: string
   value: ModelChoiceValue
@@ -48,6 +49,10 @@ export function ModelChoice({
   onlyModels?: boolean
   /** Under its label in a form, as wide as the fields around it, rather than at the end of a settings row. */
   fullWidth?: boolean
+  /**
+   * One choice of none, stored as null, in place of Same as thread and Default model, such as Automatic.
+   */
+  emptyLabel?: string
 }) {
   const { catalogs } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
@@ -63,6 +68,7 @@ export function ModelChoice({
     ? models.find((model) => model.provider === explicit.provider && model.id === explicit.model)
     : undefined
   const logins = useLoginChoices({ ...DEFAULT_AGENT_SETTINGS, ...(explicit ?? {}) })
+  const EMPTY = ''
   return (
     <span className={`flex min-w-0 flex-wrap items-center gap-1.5 ${fullWidth ? 'justify-start' : 'justify-end'}`}>
       <Combobox
@@ -70,21 +76,27 @@ export function ModelChoice({
         value={
           explicit
             ? key(explicit.provider, explicit.model)
-            : value && 'use' in value && !(withoutThread && value.use === THREAD)
-              ? value.use
-              : withoutThread
-                ? DEFAULT
-                : THREAD
+            : emptyLabel !== undefined
+              ? EMPTY
+              : value && 'use' in value && !(withoutThread && value.use === THREAD)
+                ? value.use
+                : withoutThread
+                  ? DEFAULT
+                  : THREAD
         }
         searchPlaceholder={t('Search models')}
         emptyText={t('No matching models')}
         className={fullWidth ? 'min-w-0 flex-1' : 'min-w-0 max-w-[230px]'}
         options={[
-          ...(withoutThread || onlyModels ? [] : [{ value: THREAD, label: t('Same as thread') }]),
-          ...(onlyModels ? [] : [{ value: DEFAULT, label: t('Default model') }]),
+          ...(emptyLabel !== undefined ? [{ value: EMPTY, label: emptyLabel }] : []),
+          ...(withoutThread || onlyModels || emptyLabel !== undefined
+            ? []
+            : [{ value: THREAD, label: t('Same as thread') }]),
+          ...(onlyModels || emptyLabel !== undefined ? [] : [{ value: DEFAULT, label: t('Default model') }]),
           ...models.map((model) => modelOption(model, key(model.provider, model.id))),
         ]}
         onChange={(next) => {
+          if (next === EMPTY && emptyLabel !== undefined) return onChange(null)
           if (next === THREAD || next === DEFAULT) return onChange({ use: next })
           const model = models.find((entry) => key(entry.provider, entry.id) === next)
           if (!model) return

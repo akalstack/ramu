@@ -915,9 +915,14 @@ export interface StartedThread {
   estimate?: number
 }
 
-/** Why a thread runs on the model Ramu picked: sized to the task, and on the provider with the most room. */
+/**
+ * Why a thread runs on the model Ramu picked: sized to the task, on the provider with the most room, the person's model
+ * for that size, or moved because its starter's provider is not allowed (Models for started threads).
+ */
 export interface StartRouting {
   model: string
   size: 'strong' | 'mid' | 'small'
-  why: 'size' | 'room'
+  why: 'size' | 'room' | 'rule' | 'allowed'
+  /** The rule of the person's that decided it, in words, for the agent reading the result. */
+  rule?: string
 }

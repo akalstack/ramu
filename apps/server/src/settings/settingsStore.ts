@@ -15,6 +15,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences, type ModelPreferences } from '@ramu/shared/types'
+import { startedThreadRules } from '@ramu/shared/startedThreads'
 import { appPreferences, modelPreferences } from '../ipc/preferences'
 
 type Document = Record<string, unknown> & { models?: ModelPreferences | null }
@@ -59,6 +60,8 @@ export class SettingsStore {
     const preferences = appPreferences.parse({
       ...DEFAULT_APP_PREFERENCES,
       ...raw,
+      // Settings saved before Models for started threads keep their Balance across providers choice.
+      startedThreads: startedThreadRules(raw as Partial<AppPreferences>),
     })
     const models = raw.models == null ? null : modelPreferences.parse(raw.models)
     return {

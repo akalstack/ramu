@@ -1253,7 +1253,7 @@ const resources: ResourceService = new ResourceService({
  * use.
  */
 const roomCounts = (): RoomCounts => ({
-  agents: agentsAtWork(agents.all(), (taskId) => isConversationThread(db, taskId)),
+  agents: agentsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId)),
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
   heavyCommands: commandQueue.runningCount(),
   // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.

@@ -24,6 +24,8 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  ROOM_WAIT_REASONS,
+  roomBreakdown,
   stopItemCall,
   stopThreadResources,
   threadActivity,
@@ -207,51 +209,49 @@ function ResourceMeter({
   )
 }
 
-const WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
-  agents: 'Every agent slot is in use',
-  memory: 'The host is low on memory',
-  processor: 'The processor is busy, so waiting threads start one at a time',
-  disk: 'The disk is nearly full',
-}
-
 /**
  * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
  * limit, which follows its memory, cores and load unless the person chose one. The threads waiting for room follow,
  * first in line first, each with why it waits and Start now.
  */
 function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; tasks: readonly Task[] }) {
-  const half = (count: number) => count / 2
-  const used = Math.round(room.used * 10) / 10
+  const breakdown = roomBreakdown(room)
   return (
     <div className="flex flex-col gap-1.5">
       <ResourceMeter
         icon={<Layers />}
         title={t('Room for agents')}
-        total={Math.max(room.limit, room.used)}
-        headline={t('{0} of {1}', { 0: used, 1: room.limit })}
+        total={breakdown.total}
+        headline={t('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
         note={room.automatic ? t('limit set by the host’s memory, cores and load') : t('limit you chose')}
         {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
         parts={[
-          { key: 'agents', label: t('Agents'), value: room.agents, text: String(room.agents), className: 'bg-(--run)' },
+          {
+            key: 'agents',
+            label: t('Agents'),
+            value: breakdown.agents,
+            text: String(breakdown.agents),
+            className: 'bg-(--run)',
+          },
           {
             key: 'devices',
             label: t('Test devices'),
-            value: room.devices,
-            text: String(room.devices),
+            value: breakdown.devices,
+            text: String(breakdown.devices),
             className: 'bg-(--run)/70',
           },
           {
             key: 'heavy',
             label: t('Builds and tests'),
-            value: half(room.heavyCommands),
-            text: String(half(room.heavyCommands)),
+            value: breakdown.heavy,
+            text: String(breakdown.heavy),
             className: 'bg-(--run)/45',
           },
           {
             key: 'servers',
             label: t('Dev servers'),
-            value: half(room.servers),
-            text: String(half(room.servers)),
+            value: breakdown.servers,
+            text: String(breakdown.servers),
             className: 'bg-(--line-2)',
           },
         ]}
@@ -266,7 +266,7 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
                   <span className="tabular-nums">{entry.position}.</span>
                   <StatusGlyph status="idle" size={12} label={null} />
                   <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
-                  <span className="min-w-0 flex-none truncate">{t(WAIT_REASONS[entry.why])}</span>
+                  <span className="min-w-0 flex-none truncate">{t(ROOM_WAIT_REASONS[entry.why])}</span>
                   <StartNowButton taskId={entry.taskId} action={roomAction(task) ?? 'start'} />
                 </li>
               )

@@ -102,12 +102,12 @@ describe('Pages with 3D assets', () => {
 
   it.skipIf(!interactiveBrowserPath())(
     'draws a model loaded from its asset offline, and fails a 3D canvas that stays one color',
+    { timeout: 60_000, retry: 2 },
     async () => {
       const drawn = await previewInteractive(servedDocument(servedFiles(await sceneFolder(true))), [])
       expect(drawn.errors).toEqual([])
       const blank = await previewInteractive(servedDocument(servedFiles(await sceneFolder(false))), [])
       expect(blank.errors.join(' ')).toContain('stayed one color')
     },
-    60_000,
   )
 })

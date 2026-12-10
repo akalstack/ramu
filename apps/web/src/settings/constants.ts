@@ -30,6 +30,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   browser: ['agentBrowser'],
   models: [
     'modelPerTask',
+    'startedThreads',
     'balanceProviders',
     'neverPaidOverage',
     'projectProviders',

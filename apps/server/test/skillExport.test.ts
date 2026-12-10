@@ -46,7 +46,7 @@ beforeEach(() => {
     "INSERT INTO projects(id,name,created_at) VALUES ('p','Project',1); INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES ('t','p','Task','current','idle',1)",
   )
   provider = 'codex'
-  const agents = { get: session, events: () => [], analyze: vi.fn() }
+  const agents = { get: session, events: () => [], rowsOfKinds: () => [], analyze: vi.fn() }
   const memory = new MemoryService(db, workspace, { analyze: agents.analyze, list: () => [] }, () => {})
   service = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
 })
@@ -309,7 +309,7 @@ it('cleans a removed project’s links after a restart, and links whose export v
   await service.settle()
   // q's export disappears while Ramu is stopped.
   rmSync(qExport, { recursive: true, force: true })
-  const agents = { get: session, events: () => [], analyze: vi.fn() }
+  const agents = { get: session, events: () => [], rowsOfKinds: () => [], analyze: vi.fn() }
   const memory = new MemoryService(db, workspace, { analyze: agents.analyze, list: () => [] }, () => {})
   const restarted = new LearningService(db, workspace, agents, memory, join(root, 'skills'), () => {})
   expect(readdirSync(join(qWork, '.cursor', 'skills'))).toEqual([])

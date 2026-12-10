@@ -567,3 +567,34 @@ test('a menu row shows its section’s current value, named where the value alon
   // A value no choice offers says nothing rather than something wrong.
   assert.equal(sectionSummary('agent-setup', [setting('defaultAccess', 'new-mode')]), null)
 })
+
+test('Models for started threads sits on the Models page, its size rows only while models are picked per task', () => {
+  const group = SETTINGS_ROWS.models.find((entry) => entry.title === 'Models for started threads')
+  assert.deepEqual(
+    group.rows.map((row) => row.path),
+    [
+      'startedThreads.providers',
+      'modelPerTask',
+      'startedThreads.strong',
+      'startedThreads.mid',
+      'startedThreads.small',
+      'startedThreads.switchProviders',
+      'neverPaidOverage',
+    ],
+  )
+  const sizes = group.rows.filter((row) => row.path.startsWith('startedThreads.') && row.kind === 'work-model')
+  assert.ok(sizes.every((row) => row.emptyLabel === 'Automatic'))
+  const settings = group.rows.map((row) =>
+    setting(row.path, row.path === 'modelPerTask' ? false : row.kind === 'providers' ? [] : null),
+  )
+  const shown = visibleGroups('models', settings)
+    .find((entry) => entry.title === 'Models for started threads')
+    .rows.map((row) => row.path)
+  assert.ok(!shown.includes('startedThreads.mid'))
+  assert.ok(shown.includes('startedThreads.switchProviders'))
+  for (const query of ['started threads', 'allowed providers', 'switch providers'])
+    assert.ok(
+      searchSettings(query, settings).some((hit) => hit.section === 'models'),
+      query,
+    )
+})

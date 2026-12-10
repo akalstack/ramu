@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { AppWindow, CalendarClock, Gauge, Settings } from '../../../icons'
+import { AppWindow, CalendarClock, Cpu, Gauge, Settings } from '../../../icons'
 import { useSay } from '../../../i18n'
 import { MORE_PAGES, MORE_SETTINGS } from '../../../runtime/places'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../../components/Screen'
@@ -7,7 +7,7 @@ import { InsetGroup } from '../../../components/ui'
 import { GroupRow } from '../../../components/ListRow'
 import { space } from '../../../theme'
 
-const ICONS = { routines: CalendarClock, docs: AppWindow, usage: Gauge } as const
+const ICONS = { routines: CalendarClock, docs: AppWindow, usage: Gauge, resources: Cpu } as const
 
 /**
  * The places that do not need a tab of their own (Routines, Artifacts, Usage and limits) as one inset group of

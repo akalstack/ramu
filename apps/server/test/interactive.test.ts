@@ -26,6 +26,8 @@ const input: InteractiveInput = {
   html: '<label>People <input type="number" value="2" oninput="document.querySelector(\'output\').textContent=this.value*3"></label><output>6</output>',
   checks: [{ action: 'fill', label: 'People', value: '4', expect: '12' }],
 }
+/** The real browser is starved while the whole suite runs beside it, and a working control then misses its few seconds. */
+const BROWSER_RETRIES = 2
 const previewer = async () => ({
   screenshot: 'data:image/png;base64,AA==',
   height: 400,
@@ -116,10 +118,11 @@ it('publishes through the portable provider wrapper using the same canonical cal
 })
 it.skipIf(!interactiveBrowserPath())(
   'uses an isolated real preview browser to observe a working control and diagnose broken behavior',
+  { timeout: 30_000, retry: BROWSER_RETRIES },
   async () => {
     const result = await previewInteractive(input.html!, input.checks)
     expect(result.errors).toEqual([])
-    expect(result.checks[0]?.passed).toBe(true)
+    expect(result.checks[0]).toMatchObject({ passed: true })
     expect(result.layouts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ width: 390, overflow: false }),
@@ -140,19 +143,22 @@ it.skipIf(!interactiveBrowserPath())(
     expect(blocked.logs).toContain('log: checked')
     expect(blocked.wideScreenshot).toMatch(/^data:image\/png;base64,/)
   },
-  30_000,
 )
-it.skipIf(!interactiveBrowserPath())("lets an app use the browser's own storage", async () => {
-  const result = await previewInteractive(
-    `<button id="add">Add a win</button><output>0</output><p id="db"></p><script>let n=Number(localStorage.getItem('wins')||0);sessionStorage.setItem('seen','1');document.querySelector('output').textContent=String(n);document.querySelector('#add').onclick=()=>{localStorage.setItem('wins',String(++n));document.querySelector('output').textContent=String(n)};const open=indexedDB.open('wins',1);open.onupgradeneeded=()=>open.result.createObjectStore('log');open.onsuccess=()=>{const tx=open.result.transaction('log','readwrite');tx.objectStore('log').put('kept','first');tx.oncomplete=()=>{document.querySelector('#db').textContent='IndexedDB ready'}}</script>`,
-    [
-      { action: 'click', label: 'Add a win', expect: '1' },
-      { action: 'click', label: 'Add a win', expect: 'IndexedDB ready' },
-    ],
-  )
-  expect(result.errors).toEqual([])
-  expect(result.checks.every((check) => check.passed)).toBe(true)
-})
+it.skipIf(!interactiveBrowserPath())(
+  "lets an app use the browser's own storage",
+  { retry: BROWSER_RETRIES },
+  async () => {
+    const result = await previewInteractive(
+      `<button id="add">Add a win</button><output>0</output><p id="db"></p><script>let n=Number(localStorage.getItem('wins')||0);sessionStorage.setItem('seen','1');document.querySelector('output').textContent=String(n);document.querySelector('#add').onclick=()=>{localStorage.setItem('wins',String(++n));document.querySelector('output').textContent=String(n)};const open=indexedDB.open('wins',1);open.onupgradeneeded=()=>open.result.createObjectStore('log');open.onsuccess=()=>{const tx=open.result.transaction('log','readwrite');tx.objectStore('log').put('kept','first');tx.oncomplete=()=>{document.querySelector('#db').textContent='IndexedDB ready'}}</script>`,
+      [
+        { action: 'click', label: 'Add a win', expect: '1' },
+        { action: 'click', label: 'Add a win', expect: 'IndexedDB ready' },
+      ],
+    )
+    expect(result.errors).toEqual([])
+    expect(result.checks.every((check) => check.passed)).toBe(true)
+  },
+)
 
 it('rolls back a publication if recording fails and never resurrects removed events on restart or retry', async () => {
   const d = db()

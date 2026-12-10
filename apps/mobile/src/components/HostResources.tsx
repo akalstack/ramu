@@ -11,21 +11,26 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  ROOM_WAIT_REASONS,
+  roomBreakdown,
   stopItemCall,
   stopThreadResources,
   threadActivity,
   threadServerGroups,
+  type HostRoom,
   type ResourceItem,
   type ResourceSnapshot,
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
+import { roomAction } from '@ramu/shared/chat/threadStatus'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { failed } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
+import { canWriteHost } from '../runtime/viewerAccess'
 import { font, radius, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
 import { IconButton, Segmented, T, tap } from './ui'
@@ -42,12 +47,13 @@ const POLL_MS = 5000
  * Figures for each online owner host, read only while the Resources sheet is open. The host being browsed comes first;
  * the others stay, since what a machine holds matters whichever host's threads are on screen.
  */
-function useSnapshots(host: string | null) {
+function useSnapshots(host: string | null, refreshKey = 0, onRefreshed?: () => void) {
   const store = useStore()
   const ids = store.computers
     .filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
     .map((pc) => pc.id)
     .sort((a, b) => Number(b === host) - Number(a === host))
+  const viewerOnly = !ids.length && store.computers.some((pc) => pc.status === 'online' && pc.access === 'viewer')
   const key = ids.join(',')
   const [snapshots, setSnapshots] = useState<Record<string, ResourceSnapshot>>({})
   const [servers, setServers] = useState<Record<string, ThreadServer[]>>({})
@@ -56,32 +62,40 @@ function useSnapshots(host: string | null) {
     // A read a busy host has not answered by the next poll is left to finish rather than asked for again.
     const reading = new Set<string>()
     const once = (name: string, work: () => Promise<unknown>) => {
-      if (reading.has(name)) return
+      if (reading.has(name)) return Promise.resolve()
       reading.add(name)
-      void work().finally(() => reading.delete(name))
+      return work().finally(() => reading.delete(name))
     }
     const read = () => {
-      for (const id of key ? key.split(',') : [])
-        once(`snapshot:${id}`, () =>
-          store
-            .invoke(id, 'resources.snapshot')
-            .then((snapshot) => setSnapshots((current) => ({ ...current, [id]: snapshot })))
-            .catch(() => setSnapshots(({ [id]: _gone, ...rest }) => rest)),
+      const list = key ? key.split(',') : []
+      const pending: Promise<unknown>[] = []
+      for (const id of list)
+        pending.push(
+          once(`snapshot:${id}`, () =>
+            store
+              .invoke(id, 'resources.snapshot')
+              .then((snapshot) => setSnapshots((current) => ({ ...current, [id]: snapshot })))
+              .catch(() => setSnapshots(({ [id]: _gone, ...rest }) => rest)),
+          ),
         )
-      for (const id of key ? key.split(',') : [])
-        once(`servers:${id}`, () =>
-          store
-            .invoke(id, 'servers.list')
-            .then((list) => setServers((current) => ({ ...current, [id]: list })))
-            .catch(() => setServers(({ [id]: _gone, ...rest }) => rest)),
+      for (const id of list)
+        pending.push(
+          once(`servers:${id}`, () =>
+            store
+              .invoke(id, 'servers.list')
+              .then((list) => setServers((current) => ({ ...current, [id]: list })))
+              .catch(() => setServers(({ [id]: _gone, ...rest }) => rest)),
+          ),
         )
+      return Promise.all(pending)
     }
-    read()
-    const timer = setInterval(read, POLL_MS)
+    void read().finally(() => onRefreshed?.())
+    const timer = setInterval(() => void read(), POLL_MS)
     return () => clearInterval(timer)
-  }, [key, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
+  }, [key, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return {
     hosts: ids.length,
+    viewerOnly,
     /** Reads again now, so a row that was just stopped leaves without waiting for the next poll. */
     refresh: () => setRound((value) => value + 1),
     snapshots: ids.flatMap((id) => (snapshots[id] ? [{ id, data: snapshots[id], servers: servers[id] ?? [] }] : [])),
@@ -104,13 +118,15 @@ function Meter({
   headline,
   detail,
   warning,
+  note,
   total,
   parts,
 }: {
   title: string
   headline: string
-  detail: string
+  detail?: string
   warning?: string
+  note?: string
   total: number
   parts: Part[]
 }) {
@@ -121,7 +137,7 @@ function Meter({
         accessible
         accessibilityRole="text"
         accessibilityLabel={[
-          `${title} ${headline} ${detail}`,
+          [title, headline, detail].filter(Boolean).join(' '),
           ...(warning ? [warning] : []),
           ...parts.map((part) => `${part.label} ${part.text}`),
         ].join(', ')}
@@ -140,9 +156,11 @@ function Meter({
           <T size={font.control} weight="600">
             {headline}
           </T>
-          <T size={font.caption} tone="text2">
-            {detail}
-          </T>
+          {detail ? (
+            <T size={font.caption} tone="text2">
+              {detail}
+            </T>
+          ) : null}
         </View>
         <View
           style={{
@@ -193,6 +211,11 @@ function Meter({
           </View>
         ))}
       </View>
+      {note ? (
+        <T size={font.caption} tone="text2">
+          {note}
+        </T>
+      ) : null}
     </View>
   )
 }
@@ -264,6 +287,128 @@ function HostMeters({ data }: { data: ResourceSnapshot }) {
   )
 }
 
+/**
+ * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
+ * limit, followed by who waits in line for room with why and Start now.
+ */
+function RoomMeter({
+  hostId,
+  room,
+  canAct,
+  onStarted,
+}: {
+  hostId: string
+  room: HostRoom
+  canAct: boolean
+  onStarted: () => void
+}) {
+  const { c } = useTheme()
+  const say = useSay()
+  const store = useStore()
+  const [startingId, setStartingId] = useState<string | null>(null)
+  const breakdown = roomBreakdown(room)
+  return (
+    <View style={{ gap: space.s }}>
+      <Meter
+        title={say('Room for agents')}
+        headline={say('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
+        warning={room.waiting.length ? say('{0} waiting', { 0: room.waiting.length }) : undefined}
+        note={room.automatic ? say('limit set by the host’s memory, cores and load') : say('limit you chose')}
+        total={breakdown.total}
+        parts={[
+          {
+            key: 'agents',
+            label: say('Agents'),
+            value: breakdown.agents,
+            text: String(breakdown.agents),
+            color: c.accent,
+          },
+          {
+            key: 'devices',
+            label: say('Test devices'),
+            value: breakdown.devices,
+            text: String(breakdown.devices),
+            color: c.primary,
+          },
+          {
+            key: 'heavy',
+            label: say('Builds and tests'),
+            value: breakdown.heavy,
+            text: String(breakdown.heavy),
+            color: c.need,
+          },
+          {
+            key: 'servers',
+            label: say('Dev servers'),
+            value: breakdown.servers,
+            text: String(breakdown.servers),
+            color: c.text3,
+          },
+        ]}
+      />
+      {room.waiting.length ? (
+        <View style={{ gap: space.xs }}>
+          {room.waiting.slice(0, 5).map((entry) => {
+            const chat = store.chats.find(
+              (candidate) => candidate.computerId === hostId && candidate.taskId === entry.taskId,
+            )
+            const action = roomAction(chat) ?? 'start'
+            const label = say(action === 'continue' ? 'Continue now' : 'Start now')
+            const busy = startingId === entry.taskId
+            return (
+              <View
+                key={entry.taskId}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+              >
+                <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                  {entry.position}.
+                </T>
+                <StatusGlyph status="idle" size={10} label={null} />
+                <View style={{ flex: 1 }}>
+                  <T size={font.control} numberOfLines={1}>
+                    {entry.title}
+                  </T>
+                  <T size={font.caption} tone="text2" numberOfLines={1}>
+                    {say(ROOM_WAIT_REASONS[entry.why])}
+                  </T>
+                </View>
+                {canAct ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${label}, ${entry.title}`}
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
+                    hitSlop={8}
+                    onPress={() => {
+                      tap()
+                      setStartingId(entry.taskId)
+                      void store
+                        .invoke(hostId, 'threads.startNow', entry.taskId)
+                        .then(onStarted, failed)
+                        .finally(() => setStartingId(null))
+                    }}
+                    style={({ pressed }) => ({
+                      paddingHorizontal: space.s + 2,
+                      paddingVertical: 5,
+                      borderRadius: radius.full,
+                      backgroundColor: c.hover,
+                      opacity: busy ? 0.5 : pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <T size={font.caption} weight="600" tone="accent">
+                      {label}
+                    </T>
+                  </Pressable>
+                ) : null}
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
 /** Memory over CPU, right-aligned on the bars' scale, as every row in the sheet shows them. */
 function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; cores: number; busy?: boolean }) {
   const say = useSay()
@@ -290,8 +435,8 @@ function DetailLine({
   title: string
   detail?: string
   warn?: boolean
-  stopLabel: string
-  onStop: () => void
+  stopLabel?: string
+  onStop?: () => void
 }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 36 }}>
@@ -305,7 +450,9 @@ function DetailLine({
           </T>
         ) : null}
       </View>
-      <IconButton icon={Square} size={30} tone="text2" label={stopLabel} onPress={onStop} />
+      {onStop && stopLabel ? (
+        <IconButton icon={Square} size={30} tone="text2" label={stopLabel} onPress={onStop} />
+      ) : null}
     </View>
   )
 }
@@ -320,7 +467,7 @@ const ACTIVITY_TEXT = { working: 'Working', idle: 'Idle', 'left-running': 'Left 
 
 /**
  * A thread and what it holds, heaviest first as the host lists them. Tapping the row opens what it runs underneath, as
- * on the desktop; the square ends all of it, asking first while a turn is in progress.
+ * on the desktop; the square ends all of it after confirming, respecting the host's access level.
  */
 function ThreadRow({
   hostId,
@@ -328,6 +475,7 @@ function ThreadRow({
   divider,
   cores,
   servers: all,
+  canAct,
   onStopped,
   onOpenThread,
 }: {
@@ -336,6 +484,7 @@ function ThreadRow({
   divider: boolean
   cores: number
   servers: ThreadServer[]
+  canAct: boolean
   onStopped: () => void
   onOpenThread: (chatId: string) => void
 }) {
@@ -352,23 +501,31 @@ function ThreadRow({
   const title = name.copy ? say(name.text) : name.text
   const { servers, daemons, daemonNames } = threadServerGroups(all)
   const run = (work: Promise<unknown>) => work.then(onStopped, failed)
+  const confirmStop = (heading: string, message: string, onConfirm: () => void) =>
+    Alert.alert(heading, message, [
+      { text: say('Cancel'), style: 'cancel' },
+      { text: say('Stop'), style: 'destructive', onPress: onConfirm },
+    ])
   const stopAll = () => {
     setStopping(true)
     void run(stopThreadResources(invoke, hostId, thread)).finally(() => setStopping(false))
   }
   const stop = () =>
-    activity === 'working'
-      ? Alert.alert(say('Stop {0}?', { 0: title }), say('Stop everything {0} left running', { 0: title }), [
-          { text: say('Cancel'), style: 'cancel' },
-          { text: say('Stop'), style: 'destructive', onPress: stopAll },
-        ])
-      : stopAll()
-  const stopItem = (item: ResourceItem) => {
-    const [method, ...args] = stopItemCall(thread.taskId, item)
-    void run(invoke(hostId, method, ...args))
+    confirmStop(say('Stop {0}?', { 0: title }), say('Stop everything {0} left running', { 0: title }), stopAll)
+  const stopItem = (item: ResourceItem, label: string) => {
+    confirmStop(say('Stop {0}?', { 0: label }), say('Stop {0}', { 0: label }), () => {
+      const [method, ...args] = stopItemCall(thread.taskId, item)
+      void run(invoke(hostId, method, ...args))
+    })
   }
   const stopServer = (server: ThreadServer) =>
     run(invoke(hostId, 'servers.stop', server.taskId, server.pid, server.port))
+  const confirmStopServer = (server: ThreadServer) => {
+    const address = `localhost:${server.port}`
+    confirmStop(say('Stop {0}?', { 0: address }), say('Stop {0}', { 0: address }), () => void stopServer(server))
+  }
+  const confirmStopDaemons = () =>
+    confirmStop(say('Stop build daemons?'), daemonNames.join(', '), () => void Promise.all(daemons.map(stopServer)))
   const facts = [
     say(ACTIVITY_TEXT[activity]),
     ...(busy ? [say('Busy')] : []),
@@ -412,14 +569,16 @@ function ThreadRow({
           </View>
           <Figures bytes={thread.rssBytes} cpu={thread.cpu} cores={cores} busy={busy} />
         </Pressable>
-        <IconButton
-          icon={Square}
-          size={36}
-          tone={activity === 'left-running' ? 'need' : 'text2'}
-          disabled={stopping}
-          label={say('Stop everything {0} left running', { 0: title })}
-          onPress={stop}
-        />
+        {canAct ? (
+          <IconButton
+            icon={Square}
+            size={36}
+            tone={activity === 'left-running' ? 'need' : 'text2'}
+            disabled={stopping}
+            label={say('Stop everything {0} left running', { 0: title })}
+            onPress={stop}
+          />
+        ) : null}
       </View>
       {open ? (
         <View style={{ paddingLeft: space.l + space.s, paddingRight: space.xs, paddingBottom: space.s }}>
@@ -453,8 +612,8 @@ function ThreadRow({
                 key={item.id}
                 title={label}
                 detail={memorySize(item.rssBytes)}
-                stopLabel={say('Stop {0}', { 0: label })}
-                onStop={() => stopItem(item)}
+                stopLabel={canAct ? say('Stop {0}', { 0: label }) : undefined}
+                onStop={canAct ? () => stopItem(item, label) : undefined}
               />
             )
           })}
@@ -468,8 +627,8 @@ function ThreadRow({
                 title={`localhost:${server.port}`}
                 detail={server.orphaned ? `${origin} · ${say('Outlived what started it')}` : origin}
                 warn={server.orphaned}
-                stopLabel={say('Stop {0}', { 0: `localhost:${server.port}` })}
-                onStop={() => void stopServer(server)}
+                stopLabel={canAct ? say('Stop {0}', { 0: `localhost:${server.port}` }) : undefined}
+                onStop={canAct ? () => confirmStopServer(server) : undefined}
               />
             )
           })}
@@ -477,8 +636,8 @@ function ThreadRow({
             <DetailLine
               title={say('Build daemons')}
               detail={daemonNames.join(', ')}
-              stopLabel={say('Stop build daemons')}
-              onStop={() => void Promise.all(daemons.map(stopServer))}
+              stopLabel={canAct ? say('Stop build daemons') : undefined}
+              onStop={canAct ? confirmStopDaemons : undefined}
             />
           ) : null}
         </View>
@@ -495,17 +654,25 @@ function ThreadRow({
 function StopIdleAgents({
   hostId,
   threads,
+  canAct,
   onStopped,
 }: {
   hostId: string
   threads: readonly ThreadResources[]
+  canAct: boolean
   onStopped: () => void
 }) {
   const say = useSay()
   const store = useStore()
   const [stopping, setStopping] = useState(false)
   const idle = idleAgents(threads)
-  if (!idle.taskIds.length) return null
+  if (!canAct || !idle.taskIds.length) return null
+  const stop = () => {
+    setStopping(true)
+    void stopIdleThreads(store.invoke as unknown as Invoke, hostId, idle.taskIds)
+      .then(onStopped, failed)
+      .finally(() => setStopping(false))
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -515,10 +682,14 @@ function StopIdleAgents({
       hitSlop={8}
       onPress={() => {
         tap()
-        setStopping(true)
-        void stopIdleThreads(store.invoke as unknown as Invoke, hostId, idle.taskIds)
-          .then(onStopped, failed)
-          .finally(() => setStopping(false))
+        Alert.alert(
+          say('Stop {0} idle agents?', { 0: idle.taskIds.length }),
+          say('Each starts again with its thread’s next message. Servers and terminals keep running.'),
+          [
+            { text: say('Cancel'), style: 'cancel' },
+            { text: say('Stop'), style: 'destructive', onPress: stop },
+          ],
+        )
       }}
       style={({ pressed }) => ({ opacity: stopping ? 0.5 : pressed ? 0.6 : 1 })}
     >
@@ -533,25 +704,40 @@ function StopIdleAgents({
 
 /**
  * The desktop's Resources panel on the phone: a host switcher when several are connected, Ramu's total, the host's
- * memory and CPU, then what each thread holds, heaviest first, and Ramu's own share last.
+ * memory, CPU and room for agents, then what each thread holds, heaviest first, and Ramu's own share last.
  */
-export function HostResources({ host, onClose }: { host: string | null; onClose?: () => void }) {
+export function HostResources({
+  host,
+  refreshKey = 0,
+  onRefreshed,
+  onClose,
+}: {
+  host: string | null
+  refreshKey?: number
+  onRefreshed?: () => void
+  onClose?: () => void
+}) {
   const say = useSay()
   const store = useStore()
   const { c } = useTheme()
   const openThread = useOpenThread()
-  const { hosts, snapshots, refresh } = useSnapshots(host)
+  const { hosts, viewerOnly, snapshots, refresh } = useSnapshots(host, refreshKey, onRefreshed)
   const [selected, setSelected] = useState('')
   if (!snapshots.length) {
     return (
       <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
-        {hosts ? say('Reading resources…') : say('Host is offline')}
+        {hosts
+          ? say('Reading resources…')
+          : viewerOnly
+            ? say('This device is view-only. Host resources require full access.')
+            : say('Host is offline')}
       </T>
     )
   }
   const active = snapshots.find((entry) => entry.id === selected) ?? snapshots[0]!
   const { id, data, servers } = active
   const computer = store.computers.find((pc) => pc.id === id)
+  const canAct = canWriteHost(computer)
   const cores = Math.max(1, data.cores ?? 1)
   const totals = ramuTotalUsage(data)
   const options = snapshots.map((entry) => ({
@@ -624,7 +810,8 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
           </View>
         </View>
         <HostMeters data={data} />
-        <HostStorage hostId={id} />
+        {data.room ? <RoomMeter hostId={id} room={data.room} canAct={canAct} onStarted={refresh} /> : null}
+        <HostStorage hostId={id} canAct={canAct} refreshKey={refreshKey} />
       </View>
       <View
         style={{
@@ -639,7 +826,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
         <T size={font.caption} weight="600" tone="text2" accessibilityRole="header" style={{ flex: 1 }}>
           {data.threads.length ? `${say('Running in threads')} · ${data.threads.length}` : say('Running in threads')}
         </T>
-        <StopIdleAgents hostId={id} threads={data.threads} onStopped={refresh} />
+        <StopIdleAgents hostId={id} threads={data.threads} canAct={canAct} onStopped={refresh} />
       </View>
       <Group>
         {data.threads.map((thread, index) => (
@@ -650,6 +837,7 @@ export function HostResources({ host, onClose }: { host: string | null; onClose?
             divider={index > 0}
             cores={cores}
             servers={servers.filter((server) => server.taskId === thread.taskId)}
+            canAct={canAct}
             onStopped={refresh}
             onOpenThread={onOpenThread}
           />

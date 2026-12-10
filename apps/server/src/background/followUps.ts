@@ -53,7 +53,7 @@ export class FollowUps {
     if (threads.length > FOLLOW_UP_THREADS_MAX)
       throw new Error(`A follow-up waits for at most ${FOLLOW_UP_THREADS_MAX} threads.`)
     if (this.list(taskId).length >= FOLLOW_UPS_MAX)
-      throw new Error(`This chat already waits on ${FOLLOW_UPS_MAX} follow-ups. Cancel one first.`)
+      throw new Error(`This thread already waits on ${FOLLOW_UPS_MAX} follow-ups. Cancel one first.`)
     const done = threads.filter((id) => reported.includes(id))
     if (done.length === threads.length)
       throw new Error('Each of these threads has already sent its final report. Act on the reports now.')
