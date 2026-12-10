@@ -25,23 +25,32 @@ test('a chosen file keeps the agent off the other conflicted files', () => {
   assert.match(prompt, /Resolve only these files; leave other conflicted files as they are:\n- a\.ts/)
 })
 
-test('a thread starts in the same isolated checkout and is removed when its first message fails', async () => {
+test('a thread starts in the same isolated checkout in one host call, which starts its agent on its own', async () => {
   const calls = []
   const invoke = async (_computer, method, ...args) => {
     calls.push([method, ...args])
-    if (method === 'tasks.create') return { id: 't2' }
-    if (method === 'agent.start') throw new Error('no model')
+    if (method === 'thread.begin') return { task: { id: 't2' } }
+    throw new Error(`unexpected ${method}`)
   }
   const say = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]))
-  await assert.rejects(
-    startConflictThread(invoke, { ...work, computerId: 'pc', projectId: 'p', workspaceId: 'w1', settings: {}, say }),
-    /no model/,
-  )
-  assert.deepEqual(calls[0], [
-    'tasks.create',
-    { projectId: 'p', title: 'Resolve merge conflicts in ramu', mode: 'worktree', workspaceId: 'w1' },
-  ])
-  assert.deepEqual(calls.at(-1), ['tasks.delete', 't2', false])
+  const id = await startConflictThread(invoke, {
+    ...work,
+    computerId: 'pc',
+    projectId: 'p',
+    workspaceId: 'w1',
+    settings: {},
+    say,
+  })
+  assert.equal(id, 't2')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'thread.begin')
+  assert.deepEqual(calls[0][1], {
+    projectId: 'p',
+    title: 'Resolve merge conflicts in ramu',
+    mode: 'worktree',
+    workspaceId: 'w1',
+  })
+  assert.match(calls[0][3], /^Resolve/)
 })
 
 test('every side label has an Indonesian translation', () => {

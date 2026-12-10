@@ -2,6 +2,7 @@ import type { AgentSettings } from '@ramu/shared/types'
 import type { RamuBridge } from '@ramu/shared/api'
 import { t } from '../i18n'
 import type { useWorkspace } from '../workspace/workspace'
+import { beginThread } from '../workspace/beginThread'
 
 /**
  * Opens a pull request in a thread: the thread already on it, or a new worktree on its branch whose agent catches up
@@ -29,17 +30,11 @@ export async function openPullRequestThread(
   if (!handoff.checkout) throw new Error(t('This pull request comes from a fork that cannot be checked out here.'))
   const projectId = input.projectId ?? ws.projectOf(input.taskId)?.id
   if (!projectId) throw new Error(t('This checkout is not part of a project.'))
-  const { task } = await invoke(
-    'thread.begin',
+  return beginThread(
+    ws,
+    invoke,
     { projectId, title: handoff.title, mode: 'worktree', checkout: handoff.checkout },
-    undefined,
     handoff.prompt,
-    input.settings,
-    [],
-    [],
-    { repoId: input.repoId, url: input.url, purpose: input.purpose },
+    { settings: input.settings, link: { repoId: input.repoId, url: input.url, purpose: input.purpose } },
   )
-  await ws.refresh()
-  ws.openTask(task.id)
-  return task.id
 }

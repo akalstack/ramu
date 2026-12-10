@@ -4,6 +4,7 @@ import { NO_PROJECT, type AgentSessionInfo, type AgentSettings } from '@ramu/sha
 import { useHost } from '../../../workspace/HostProvider'
 import { errorText } from '../../../workspace/TaskPane'
 import { useWorkspaceActions } from '../../../workspace/workspace'
+import { beginThread } from '../../../workspace/beginThread'
 
 /** "Continue in new chat": a fresh chat that opens with this one's transcript as hidden context, in the same checkout
  * or, for a thread on the project's checkout, a new worktree that brings its uncommitted changes. */
@@ -26,7 +27,6 @@ export function useContinueInNewChat({
   const continueInNewChat = async (worktree = false) => {
     if (!session || !previous) return
     setContinuing(true)
-    let created: string | null = null
     try {
       if (worktree && canUseWorktree) {
         // The host creates the worktree, copies the uncommitted changes and links both threads in one call.
@@ -36,23 +36,19 @@ export function useContinueInNewChat({
         return
       }
       const prompt = await invoke('agent.continuationPrompt', session.id)
-      const task = await invoke('tasks.create', {
-        projectId: previous.projectId,
-        title: clipText(`Continue: ${previous.title}`, 60),
-        mode: previous.mode,
-        workspaceId: previous.workspaceId ?? undefined,
-      })
-      created = task.id
-      const next = await invoke('agent.start', task.id, prompt, pendingSettings ?? session.settings, [], [])
-      created = null
-      await ws.refresh()
-      ws.openTask(task.id)
-      ws.openView(task.id, { kind: 'agent', sessionId: next.id })
+      await beginThread(
+        ws,
+        invoke,
+        {
+          projectId: previous.projectId,
+          title: clipText(`Continue: ${previous.title}`, 60),
+          mode: previous.mode,
+          workspaceId: previous.workspaceId ?? undefined,
+        },
+        prompt,
+        { settings: pendingSettings ?? session.settings },
+      )
     } catch (e) {
-      if (created) {
-        await invoke('tasks.delete', created, false).catch(() => {})
-        await ws.refresh().catch(() => {})
-      }
       setError(errorText(e))
     } finally {
       setContinuing(false)

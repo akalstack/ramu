@@ -11,7 +11,6 @@ import { t, useLanguage } from '../i18n'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { ownHostId } from '../hosts'
 import { errorText } from '../lib/errors'
-import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { newProjectRequest } from '../composer/newProjectDraft'
@@ -26,6 +25,7 @@ import { useHostOverviews } from '../workspace/hostOverview'
 import { ProjectParentField, useProjectParent } from '../workspace/ProjectParentField'
 import { useProjectMenu } from '../workspace/ProjectActions'
 import { useWorkspace } from '../workspace/workspace'
+import { beginThread } from '../workspace/beginThread'
 import { SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead, usePaged } from './cards'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { projectHosts, projectRows, type ProjectHost, type ProjectRow } from './projectList'
@@ -311,24 +311,12 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
         name: name.trim(),
         ...(location.chosen ? { parent: location.chosen } : {}),
       })
-      const task = await host.invoke('tasks.create', {
-        projectId: project.id,
-        title: name.trim(),
-        mode: 'current',
-        requestId: crypto.randomUUID(),
-      })
-      const session = await host.invoke(
-        'agent.start',
-        task.id,
+      await beginThread(
+        ws,
+        host.invoke,
+        { projectId: project.id, title: name.trim(), mode: 'current', requestId: crypto.randomUUID() },
         newProjectRequest({ name: name.trim() }, brief.trim(), null),
-        undefined,
-        [],
-        [],
       )
-      await ws.refresh()
-      queryClient.setQueryData(ipcQueryKeyOn(host.id, 'agent.get', session.id), session)
-      ws.openTask(task.id)
-      ws.openView(task.id, { kind: 'agent', sessionId: session.id })
       onClose()
       askDelivery(host.id, project.id)
     } catch (e) {

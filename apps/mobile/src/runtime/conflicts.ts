@@ -57,8 +57,8 @@ export function conflictPrompt({ repoName, cwd, kind, paths, whole }: ConflictWo
 
 /**
  * Starts an agent thread in the same checkout that resolves the given conflicted files. Conflicts get their own thread,
- * so its transcript records what was decided and why; the thread is removed again when its first message fails.
- * Resolves with the host's task id to open.
+ * so its transcript records what was decided and why. The host starts its agent; a start that fails shows in the
+ * thread with Try again. Resolves with the host's task id to open.
  */
 export async function startConflictThread(
   invoke: Invoke,
@@ -78,17 +78,20 @@ export async function startConflictThread(
     paths.length === 1 && !input.whole
       ? input.say('Resolve conflicts in {0}', { 0: paths[0]! })
       : input.say('Resolve {0} conflicts in {1}', { 0: input.kind, 1: input.repoName })
-  const task = await invoke(computerId, 'tasks.create', {
-    projectId: input.projectId,
-    title,
-    mode: input.workspaceId ? 'worktree' : 'current',
-    ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
-  })
-  try {
-    await invoke(computerId, 'agent.start', task.id, conflictPrompt(input), input.settings, [], [])
-    return task.id
-  } catch (error) {
-    await invoke(computerId, 'tasks.delete', task.id, false).catch(() => {})
-    throw error
-  }
+  const { task } = await invoke(
+    computerId,
+    'thread.begin',
+    {
+      projectId: input.projectId,
+      title,
+      mode: input.workspaceId ? 'worktree' : 'current',
+      ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+    },
+    undefined,
+    conflictPrompt(input),
+    input.settings,
+    [],
+    [],
+  )
+  return task.id
 }

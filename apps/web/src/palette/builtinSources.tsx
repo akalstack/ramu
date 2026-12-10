@@ -9,6 +9,7 @@ import { titleFrom } from '../NewThread'
 import { NO_PROJECT, type AgentSettings } from '@ramu/shared/types'
 import { isWorkspaceCtx, isWorktreeCtx, type WorkspaceApi } from '../workspace/workspace'
 import { rankTop, type PaletteResult, type PaletteSource } from './sources'
+import { beginThread } from '../workspace/beginThread'
 
 const cheap = { debounceMs: 0, minLength: 0 }
 const clampPosition = (value: number) => Math.max(1, Math.min(value, 1_000_000))
@@ -185,16 +186,18 @@ export function agentSource(
           return
         }
         // From a project's workspace view, a message starts a new chat (task) in that project.
-        const task = await call('tasks.create', {
-          projectId: ws.projectOf(taskId)!.id,
-          title: titleFrom(text),
-          mode: isWorktreeCtx(taskId) ? 'worktree' : 'current',
-          workspaceId: isWorktreeCtx(taskId) ? taskId.slice('worktree:'.length) : undefined,
-        })
-        await ws.refresh()
-        ws.openTask(task.id)
-        const session = await call('agent.start', task.id, text, initialSettings)
-        ws.openView(task.id, { kind: 'agent', sessionId: session.id })
+        await beginThread(
+          ws,
+          call,
+          {
+            projectId: ws.projectOf(taskId)!.id,
+            title: titleFrom(text),
+            mode: isWorktreeCtx(taskId) ? 'worktree' : 'current',
+            workspaceId: isWorktreeCtx(taskId) ? taskId.slice('worktree:'.length) : undefined,
+          },
+          text,
+          { settings: initialSettings },
+        )
       }
       const state = ws.taskUi[taskId]
       const chat = state?.views.find((view) => view.id === state.activeAgentViewId && view.kind === 'agent')

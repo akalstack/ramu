@@ -3,10 +3,11 @@ import { invoke } from '../../ipc'
 import { t } from '../../i18n'
 import { isWorktreeCtx, type useWorkspace } from '../../workspace/workspace'
 import type { RamuBridge } from '@ramu/shared/api'
+import { beginThread } from '../../workspace/beginThread'
 
 /**
- * Starts a chat in the same checkout as `taskId` and opens it. The chat is its own record of what was
- * decided and why; when the first message fails, the empty chat is removed again.
+ * Starts a chat in the same checkout as `taskId` and opens it at once. The chat is its own record of what was decided
+ * and why; the host starts its agent, and a start that fails shows in the chat with Try again.
  */
 export async function startCheckoutChat(
   ws: ReturnType<typeof useWorkspace>,
@@ -21,20 +22,11 @@ export async function startCheckoutChat(
   if (!project) throw new Error(t('This checkout is not part of a project.'))
   const context = ws.workspaceOf(taskId)
   const isolated = isWorktreeCtx(context) ? context.slice('worktree:'.length) : undefined
-  const task = await hostInvoke('tasks.create', {
-    projectId: project.id,
-    title,
-    mode: isolated ? 'worktree' : 'current',
-    workspaceId: isolated,
-  })
-  try {
-    const session = await hostInvoke('agent.start', task.id, prompt, settings, [], [])
-    await ws.refresh()
-    ws.openTask(task.id)
-    ws.openView(task.id, { kind: 'agent', sessionId: session.id })
-  } catch (error) {
-    await hostInvoke('tasks.delete', task.id, false).catch(() => {})
-    await ws.refresh().catch(() => {})
-    throw error
-  }
+  await beginThread(
+    ws,
+    hostInvoke,
+    { projectId: project.id, title, mode: isolated ? 'worktree' : 'current', workspaceId: isolated },
+    prompt,
+    { settings },
+  )
 }

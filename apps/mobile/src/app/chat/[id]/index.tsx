@@ -1210,25 +1210,28 @@ function ChatView({
     }
   }
   // As on the desktop: the host writes a hand-off of this conversation, and a new thread on the same checkout starts
-  // with it as its first message, on this thread's settings. A thread made but not started is removed again.
+  // with it as its first message, on this thread's settings. It opens at once; the host starts its agent.
   const continueInNewThread = () =>
     act(async () => {
       const host = chat.computerId
       const projectId =
         chat.projectId === STANDALONE ? STANDALONE : chat.projectId.slice(chat.projectId.indexOf(':') + 1)
       const prompt = await store.invoke(host, 'agent.continuationPrompt', chat.sessionId!)
-      const task = await store.invoke(host, 'tasks.create', {
-        projectId,
-        title: `Continue: ${chat.title}`.slice(0, 60),
-        mode: chat.mode,
-        workspaceId: chat.workspaceId ?? undefined,
-      })
-      try {
-        await store.invoke(host, 'agent.start', task.id, prompt, chat.settings ?? undefined, [], [])
-      } catch (error) {
-        await store.invoke(host, 'tasks.delete', task.id, false).catch(() => {})
-        throw error
-      }
+      const { task } = await store.invoke(
+        host,
+        'thread.begin',
+        {
+          projectId,
+          title: `Continue: ${chat.title}`.slice(0, 60),
+          mode: chat.mode,
+          workspaceId: chat.workspaceId ?? undefined,
+        },
+        undefined,
+        prompt,
+        chat.settings ?? undefined,
+        [],
+        [],
+      )
       await store.refresh(host)
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${task.id}` } })
       return tr('Continued in {0}', { 0: task.title })
