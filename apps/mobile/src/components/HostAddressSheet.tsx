@@ -54,7 +54,13 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
     if (pending.current || !target.trim()) return
     // Leaving an encrypted route for the plain local network asks first, once for this host; nothing is checked before.
     const plain = /^http:\/\//i.test(target.trim()) || !/^[a-z]+:\/\//i.test(target.trim())
-    if (!allowPlain && !computer.plainLan && routeEncrypted(computer.address) && plain && !routeEncrypted(target.trim()))
+    if (
+      !allowPlain &&
+      !computer.plainLan &&
+      routeEncrypted(computer.address) &&
+      plain &&
+      !routeEncrypted(target.trim())
+    )
       return (await confirmPlainLan(say, computer.name)) && mounted.current ? apply(target, true) : undefined
     const controller = new AbortController()
     pending.current = controller
