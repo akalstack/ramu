@@ -17,11 +17,10 @@ let running = 0
 const SCREENSHOT_TIMEOUT_MS = 10_000
 
 /**
- * Each check's step (find the control, act on it, see the expected text) gets this long. Like a screenshot it runs
- * slower on a busy host, where 5s still failed a working control under parallel test load; a broken one still fails
- * well inside the preview's 45s.
+ * Each check's step (find the control, act on it, see the expected text) gets this long. Like `page.goto`, it runs
+ * slower on a busy host under full-suite parallel test load; a broken one still fails well inside the preview's 45s.
  */
-const ACTION_TIMEOUT_MS = 10_000
+const ACTION_TIMEOUT_MS = 20_000
 
 /**
  * Runs before the page: a WebGL canvas keeps its last frame so it can be read back, and the page notes each canvas
@@ -186,10 +185,13 @@ export async function previewInteractive(
     const results: InteractivePreview['checks'] = []
     for (const check of checks) {
       try {
-        const target = page
-          .getByLabel(check.label, { exact: true })
-          .or(page.getByRole('button', { name: check.label, exact: true }))
-          .first()
+        const target =
+          check.action === 'click'
+            ? page
+                .getByLabel(check.label, { exact: true })
+                .or(page.getByRole('button', { name: check.label, exact: true }))
+                .first()
+            : page.getByLabel(check.label, { exact: true }).first()
         if (check.action === 'click') await target.click()
         else if (check.action === 'select') await target.selectOption(check.value ?? '')
         else if (check.action === 'check') await target.setChecked(check.value !== 'false')
@@ -201,11 +203,14 @@ export async function previewInteractive(
         } else await target.fill(check.value ?? '')
         await page.getByText(check.expect, { exact: false }).first().waitFor({ state: 'visible' })
         results.push({ label: check.label, passed: true, detail: `Observed: ${check.expect}` })
-      } catch {
+      } catch (error) {
+        const reason = error instanceof Error ? error.message.split('\n')[0] : ''
         results.push({
           label: check.label,
           passed: false,
-          detail: `Could not perform ${check.action} or observe ${JSON.stringify(check.expect)}`,
+          detail: reason
+            ? `Could not perform ${check.action} or observe ${JSON.stringify(check.expect)} (${reason})`
+            : `Could not perform ${check.action} or observe ${JSON.stringify(check.expect)}`,
         })
       }
     }
