@@ -1012,141 +1012,139 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       })
       const chats: Chat[] = []
-      // Bound concurrency for large workspaces and many saved computers.
-      for (let index = 0; index < tasks.length; index += 6)
-        await Promise.all(
-          tasks
-            .slice(index, index + 6)
-            .filter((t) => t.status !== 'archived')
-            .map(async (task) => {
-              const session = newestSessions.get(task.id)
-              const known = ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)
-              if (
-                !readsTranscript(depth, {
-                  taskId: task.id,
-                  state: session?.state,
-                  knownState: known?.executionState,
-                  awaitingDelivery:
-                    !!known && ref.current.outbox.some((o) => o.chatId === known.id && o.state === 'accepted'),
-                }) &&
-                known &&
-                session &&
-                known.sessionId === session.id &&
-                eventRows.current.has(scoped(id, session.id))
-              ) {
-                // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may differ.
-                if (current())
-                  chats.push({
-                    ...known,
-                    ...task,
-                    id: known.id,
-                    taskId: task.id,
-                    sessionId: session.id,
-                    projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
-                    computerId: id,
-                    status: known.status,
-                    provider: known.provider,
-                    model: known.model,
-                    effort: known.effort,
-                    settings: known.settings,
-                    preview: known.preview,
-                    lastReply: known.lastReply,
-                    items: known.items,
-                    queue: known.queue,
-                    goal: known.goal,
-                    branch: known.branch,
-                  })
-                return
-              }
-              const readTranscript = async () => {
-                if (!session)
-                  return {
-                    revision: 0,
-                    cursor: undefined as number | undefined,
-                    events: [] as { seq: number; event: AgentEvent }[],
-                  }
-                const key = scoped(id, session.id)
-                // A thread nobody has open reads only its last turns; opening it reads the rest. So a cold start costs a
-                // list and a preview per thread, not every transcript on the host.
-                const focused = typeof depth === 'object' && depth.has(task.id)
-                if (!focused && !changeCursors.current.has(key) && !shownSessions.current.has(key)) {
-                  const tail = await read('agent.tail', session.id, 'later')
-                  return { revision: 0, cursor: undefined, events: tail.events }
-                }
-                const held = eventRows.current.get(key)
-                const lastSeq = held ? Math.max(0, ...held.keys()) : 0
-                const result = await readTranscriptChanges(
-                  (from, after) => read('agent.changes', session.id, from, lastSeq, true, after, 'later'),
-                  held ? (changeCursors.current.get(key) ?? 0) : 0,
-                )
-                // Rows that arrived live while this read was in flight are in the map now; apply over those.
-                const rows = mergeTranscript(eventRows.current.get(key), result)
-                return { revision: result.revision, cursor: result.cursor, events: transcriptRows(rows) }
-              }
-              const bundle = await readTranscriptBundle(
-                [
-                  readTranscript(),
-                  read('tasks.bindings', task.id),
-                  session ? read('agent.goal', session.id) : Promise.resolve(null),
-                ],
-                current,
-                (snapshot) => {
-                  if (!session) return
-                  const key = scoped(id, session.id)
-                  eventRows.current.set(key, new Map(snapshot.events.map((x) => [x.seq, x.event])))
-                  if (snapshot.cursor !== undefined) changeCursors.current.set(key, snapshot.cursor)
-                  revisions.set(session.id, snapshot.revision)
-                },
-              )
-              if (!bundle) return
-              const [snapshot, bindings, goal] = bundle
-              const events = snapshot.events.map((x) => x.event)
-              const queue = [...events].reverse().find((e) => e.kind === 'queue')
-              const text = [...events].reverse().find((e) => e.kind === 'text' || e.kind === 'user')
-              const reply = events.findLast((e) => e.kind === 'text' && !e.agentId)
-              // The host's own reading, as the desktop uses it: the main session's state and the task's status. Rebuilding
-              // them from events disagreed with it, since hosts do not record a state event for every run and finish.
-              const sessionState = task.executionState ?? session?.state
-              const items = transcript(
-                events,
-                snapshot.events.map((x) => x.seq),
-                sessionState === 'running' || sessionState === 'starting',
-              )
+      // Bound concurrency for large workspaces and many saved computers: a pool, so one slow thread holds only its own
+      // slot, not a whole batch.
+      await mapBounded(
+        tasks.filter((t) => t.status !== 'archived'),
+        6,
+        async (task) => {
+          const session = newestSessions.get(task.id)
+          const known = ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)
+          if (
+            !readsTranscript(depth, {
+              taskId: task.id,
+              state: session?.state,
+              knownState: known?.executionState,
+              awaitingDelivery:
+                !!known && ref.current.outbox.some((o) => o.chatId === known.id && o.state === 'accepted'),
+            }) &&
+            known &&
+            session &&
+            known.sessionId === session.id &&
+            eventRows.current.has(scoped(id, session.id))
+          ) {
+            // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may differ.
+            if (current())
               chats.push({
+                ...known,
                 ...task,
-                id:
-                  ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)?.id ?? scoped(id, task.id),
+                id: known.id,
                 taskId: task.id,
-                sessionId: session?.id ?? null,
+                sessionId: session.id,
                 projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
                 computerId: id,
-                provider: session?.provider ?? 'claude-code',
-                model: session?.settings.model ?? '',
-                effort: session?.settings.effort ?? '',
-                settings: session?.settings,
-                preview: text && 'text' in text ? visibleText(text.text).slice(-140) : '',
-                lastReply: reply?.kind === 'text' ? replyPreview(reply.text) : '',
-                status: task.status,
-                inputSummary: ['stopped', 'failed'].includes(sessionState ?? '')
-                  ? null
-                  : inputSummary(events, session?.id ?? ''),
-                executionState: sessionState,
-                activityLabel: agentActivityLabel(sessionState),
-                turnStartedAt: turnStartedAt(events),
-                step: currentStep(sessionState, events),
-                steps: turnSteps(events),
-                compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
-                commands: runningCommands(events),
-                awaited: awaitedCommands(events),
-                items: shareRows(known?.sessionId === session?.id ? known?.items : undefined, items),
-                queue: queue?.kind === 'queue' ? queue.messages : [],
-                queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
-                goal,
-                // A worktree's own branch, or the branch its checkout has out; a current-checkout thread has none of its own.
-                branch: bindings[0]?.taskBranch ?? bindings[0]?.checkedOut ?? '',
+                status: known.status,
+                provider: known.provider,
+                model: known.model,
+                effort: known.effort,
+                settings: known.settings,
+                preview: known.preview,
+                lastReply: known.lastReply,
+                items: known.items,
+                queue: known.queue,
+                goal: known.goal,
+                branch: known.branch,
               })
-            }),
-        )
+            return
+          }
+          const readTranscript = async () => {
+            if (!session)
+              return {
+                revision: 0,
+                cursor: undefined as number | undefined,
+                events: [] as { seq: number; event: AgentEvent }[],
+              }
+            const key = scoped(id, session.id)
+            // A thread nobody has open reads only its last turns; opening it reads the rest. So a cold start costs a
+            // list and a preview per thread, not every transcript on the host.
+            const focused = typeof depth === 'object' && depth.has(task.id)
+            if (!focused && !changeCursors.current.has(key) && !shownSessions.current.has(key)) {
+              const tail = await read('agent.tail', session.id, 'later')
+              return { revision: 0, cursor: undefined, events: tail.events }
+            }
+            const held = eventRows.current.get(key)
+            const lastSeq = held ? Math.max(0, ...held.keys()) : 0
+            const result = await readTranscriptChanges(
+              (from, after) => read('agent.changes', session.id, from, lastSeq, true, after, 'later'),
+              held ? (changeCursors.current.get(key) ?? 0) : 0,
+            )
+            // Rows that arrived live while this read was in flight are in the map now; apply over those.
+            const rows = mergeTranscript(eventRows.current.get(key), result)
+            return { revision: result.revision, cursor: result.cursor, events: transcriptRows(rows) }
+          }
+          const bundle = await readTranscriptBundle(
+            [
+              readTranscript(),
+              read('tasks.bindings', task.id),
+              session ? read('agent.goal', session.id) : Promise.resolve(null),
+            ],
+            current,
+            (snapshot) => {
+              if (!session) return
+              const key = scoped(id, session.id)
+              eventRows.current.set(key, new Map(snapshot.events.map((x) => [x.seq, x.event])))
+              if (snapshot.cursor !== undefined) changeCursors.current.set(key, snapshot.cursor)
+              revisions.set(session.id, snapshot.revision)
+            },
+          )
+          if (!bundle) return
+          const [snapshot, bindings, goal] = bundle
+          const events = snapshot.events.map((x) => x.event)
+          const queue = [...events].reverse().find((e) => e.kind === 'queue')
+          const text = [...events].reverse().find((e) => e.kind === 'text' || e.kind === 'user')
+          const reply = events.findLast((e) => e.kind === 'text' && !e.agentId)
+          // The host's own reading, as the desktop uses it: the main session's state and the task's status. Rebuilding
+          // them from events disagreed with it, since hosts do not record a state event for every run and finish.
+          const sessionState = task.executionState ?? session?.state
+          const items = transcript(
+            events,
+            snapshot.events.map((x) => x.seq),
+            sessionState === 'running' || sessionState === 'starting',
+          )
+          chats.push({
+            ...task,
+            id: ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)?.id ?? scoped(id, task.id),
+            taskId: task.id,
+            sessionId: session?.id ?? null,
+            projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
+            computerId: id,
+            provider: session?.provider ?? 'claude-code',
+            model: session?.settings.model ?? '',
+            effort: session?.settings.effort ?? '',
+            settings: session?.settings,
+            preview: text && 'text' in text ? visibleText(text.text).slice(-140) : '',
+            lastReply: reply?.kind === 'text' ? replyPreview(reply.text) : '',
+            status: task.status,
+            inputSummary: ['stopped', 'failed'].includes(sessionState ?? '')
+              ? null
+              : inputSummary(events, session?.id ?? ''),
+            executionState: sessionState,
+            activityLabel: agentActivityLabel(sessionState),
+            turnStartedAt: turnStartedAt(events),
+            step: currentStep(sessionState, events),
+            steps: turnSteps(events),
+            compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
+            commands: runningCommands(events),
+            awaited: awaitedCommands(events),
+            items: shareRows(known?.sessionId === session?.id ? known?.items : undefined, items),
+            queue: queue?.kind === 'queue' ? queue.messages : [],
+            queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
+            goal,
+            // A worktree's own branch, or the branch its checkout has out; a current-checkout thread has none of its own.
+            branch: bindings[0]?.taskBranch ?? bindings[0]?.checkedOut ?? '',
+          })
+        },
+      )
       if (!current()) return
       // Both are pushed as they change; only a reconnect can have missed anything.
       if (depth === true) {
