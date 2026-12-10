@@ -1,4 +1,5 @@
 import type { TurnTokens } from '@ramu/shared/types'
+import { streamShare } from '../agent/streamShare'
 import { runnable } from './windowsCommand'
 import { openCodeRamuName, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
@@ -475,7 +476,10 @@ export class OpenCodeSession implements AgentRunner {
       let connected = false
       void (async () => {
         try {
+          const slice = streamShare()
           for await (const event of client.event.subscribe({ signal: this.events.signal }) as AsyncIterable<Wire>) {
+            const turn = slice.share()
+            if (turn) await turn
             if (!connected && event.type === 'server.connected') {
               connected = true
               ready()

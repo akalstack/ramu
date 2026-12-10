@@ -1,4 +1,5 @@
 import { mcpServerDetails } from './mcpStatus'
+import { streamShare } from './streamShare'
 import { toolDescription, toolInput } from '../providers/acpEvents'
 import { agentContent } from '@ramu/shared/chat/agentContent'
 import type { Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -213,8 +214,11 @@ export class ClaudeStreamPump {
       // Keep token bursts from causing a database write and renderer update per token.
       timer ??= setTimeout(flush, 50)
     }
+    const slice = streamShare()
     try {
       for await (const msg of query) {
+        const turn = slice.share()
+        if (turn) await turn
         if (this.host.live.get(id)?.query !== query) return
         if (msg.type !== 'stream_event') flush()
         const wire = msg as SDKMessage & {

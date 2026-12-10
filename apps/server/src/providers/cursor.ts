@@ -1,4 +1,5 @@
 import type { TurnTokens } from '@ramu/shared/types'
+import { streamShare } from '../agent/streamShare'
 import { readFile } from 'node:fs/promises'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
@@ -346,7 +347,12 @@ export class CursorSession implements AgentRunner {
     let error: unknown
     let result: RunResult | undefined
     try {
-      for await (const message of run.stream()) if (!this.stopped) this.handle(message)
+      const slice = streamShare()
+      for await (const message of run.stream()) {
+        const turn = slice.share()
+        if (turn) await turn
+        if (!this.stopped) this.handle(message)
+      }
       result = await run.wait()
     } catch (e) {
       error = e
