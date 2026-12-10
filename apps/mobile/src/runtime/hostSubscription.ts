@@ -23,6 +23,12 @@ export const BASE_CHANNELS: string[] = HOST_PUSH_CHANNELS.filter(
   (channel) => !ON_DEMAND_CHANNELS.includes(channel) && !UNUSED_CHANNELS.includes(channel),
 )
 
+/**
+ * What a thread not on screen leaves out: its streaming kinds, and its sub-agents' progress (`agent`), which only its
+ * transcript shows and which a busy helper sends many times a minute. Opening the thread reads what it missed.
+ */
+export const BRIEF_SKIP: readonly string[] = [...STREAMING_KINDS, 'agent']
+
 /** A screen's need for some on-demand channels, optionally only for the resources (threads, terminals) it shows. */
 export interface Interest {
   channels: readonly string[]
@@ -51,6 +57,6 @@ export function hostSubscription(interests: Iterable<Interest>): {
   return {
     channels: [...channels],
     ...(Object.keys(narrowed).length ? { keys: narrowed } : {}),
-    ...(brief ? { skip: { 'agent:event': [...STREAMING_KINDS] } } : {}),
+    ...(brief ? { skip: { 'agent:event': [...BRIEF_SKIP] } } : {}),
   }
 }

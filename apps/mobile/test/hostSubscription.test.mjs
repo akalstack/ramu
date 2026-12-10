@@ -46,16 +46,16 @@ test('two screens on one channel get the union of their resources, and one that 
   assert.ok(all.channels.includes('context:changed'))
 })
 
-test('threads are followed in brief, and the thread on screen is streamed in full', () => {
+test('threads are followed in brief, without their sub-agents’ progress, and the thread on screen in full', () => {
   const idle = hostSubscription([])
   assert.ok(idle.channels.includes('agent:event'))
-  assert.deepEqual(idle.skip, { 'agent:event': [...STREAMING_KINDS] })
+  assert.deepEqual(idle.skip, { 'agent:event': [...STREAMING_KINDS, 'agent'] })
   assert.equal(idle.keys, undefined)
   for (const kind of ['state', 'question', 'permission-request', 'queue', 'goal', 'settings', 'user'])
     assert.ok(!STREAMING_KINDS.includes(kind), `${kind} is still delivered for every thread`)
   const open = hostSubscription([{ channels: ['agent:event'], keys: { 'agent:event': ['s1'] } }])
   assert.deepEqual(open.keys, { 'agent:event': ['s1'] })
-  assert.deepEqual(open.skip, { 'agent:event': [...STREAMING_KINDS] })
+  assert.deepEqual(open.skip, { 'agent:event': [...STREAMING_KINDS, 'agent'] })
 })
 
 test('a screen that wants every thread in full turns the brief mode off', () => {
