@@ -190,7 +190,7 @@ describe('how Ramu recommends a project’s threads end', () => {
     expect(recommendDelivery({ ...facts, liveAddress: true }).finishLine).toBe('live')
   })
 
-  it('offers the recommendation first and tagged, the same only when asked, then the rest by group', () => {
+  it('offers the recommendation first and tagged, then not delivering, then the rest by group', () => {
     const t = (key: string, values?: Record<string, string | number>) => translate('en', key, values)
     const choices = deliveryChoices(
       { recommended: recommendDelivery(facts), repositoryLimit: null, forbidden: ['push'] },
@@ -198,7 +198,7 @@ describe('how Ramu recommends a project’s threads end', () => {
     )
     expect(choices.map((choice) => [choice.label, choice.group ?? null, !!choice.more])).toEqual([
       ['Land on main (no PR)', null, false],
-      ['Land on main (no PR), only when I ask', null, false],
+      ['Don’t deliver: I’ll handle finished work', null, false],
       // Landing on main has its group to itself, so every other line is less likely and folded.
       ['Pull request (you merge)', 'Review first', true],
       ['Approved pull request (you merge)', 'Review first', true],
