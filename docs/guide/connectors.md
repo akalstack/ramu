@@ -1,11 +1,11 @@
 # Connectors
 
-A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** (⌘7), near the foot of the sidebar: its list holds **Connectors**, **MCP servers** and **Skills**, each with how many it has, and the page beside it shows the one you pick with its search and **Add** actions. On the phone they are in **Settings → Work and tools → Customize**:
+A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are on the desktop in **Customize** (⌘7), near the foot of the sidebar: its list holds **Connectors**, **MCP servers** and **Skills**, each with how many it has, and the page beside it shows the one you pick with its search and **Add** actions. On the phone they are in **More → Customize**, for the host chosen in its header:
 
-- **Connectors** (**Services** on the phone): the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
+- **Connectors:** the services built into Ramu. A row opens a short card about the service; **Sign in** on it is the only step. There is nothing to install or review, and a sign-in you leave unfinished leaves nothing behind.
 - **MCP servers:** servers you added and recommended hosted servers. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
 
-Skills are in **Skills**, next to Connectors ([Memory and learning](memory-and-learning.md)). Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [channels](channels.md), in **Settings → Hosts and devices → Chat apps**. Triggers that start routines are set on the routine ([Background work](background-work.md)).
+Skills are in **Skills**, next to Connectors ([Memory and learning](memory-and-learning.md)). Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [chats](channels.md), in **Settings → Hosts and devices → Chats**. Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
 ## Services built into Ramu
 
@@ -53,7 +53,13 @@ Each part has its own switch on the card. Turning one off takes its tools away f
 
 The id, secret and sign-in stay in the host's credential store, and Ramu renews the sign-in before it expires. Ramu calls the vendors' own APIs (Gmail, Calendar, Drive, Docs, Sheets and Slides; Microsoft Graph) from the host; nothing goes through a Ramu server.
 
-On the phone, **Settings → Work and tools → Customize** lists the services the host is signed in to and what each still needs, and the MCP servers other hosts sent it to review. Signing in stays on the host.
+On the phone, **More → Customize** does the same work with the phone's own sheets:
+
+- **Connectors:** **Sign in** adds a service and opens it. Paste its key into a hidden field, or sign in to its account in the phone's browser. Each service and each part of a suite has a switch, and **Remove** asks first. Signing in with your own client returns to the host, so if its page doesn't load on the phone, finish it on the host.
+- **MCP servers:** **Add server** takes a name and the command's full path on the host (with one row per argument) or an HTTPS address. Environment variables or headers go in hidden fields and are stored on the host as secrets. **Paste JSON config** fills the form from a block copied from a server's instructions (`mcpServers`, `servers` or one server), one server at a time. A server's sheet has its switch, **Sign in** for one that asks, **Turn on**, **Check connection** with its tools, its keys and **Remove**. When a sign-in page returns to the host's own address, paste the address the browser ended on and tap **Finish**.
+- **Skills:** write and edit your own skills (a name, when to use it and the SKILL.md body), **Edit a copy** of an installed one, remove one, pin and restore revisions of learned ones, and search skills.sh or its popular list to install one after reading what it tells agents. **In your agents' config** and **In your agents' folders** share a server or skill an agent declares with every provider and account.
+
+A switch moves at once and goes back with the reason if the host refuses. Changing these needs **Change settings** and an encrypted connection; the phone also lists the MCP servers and skills other hosts sent this one, to review on the host.
 
 ## Suggested while a thread runs
 

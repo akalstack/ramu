@@ -8,42 +8,49 @@ The host keeps its settings in `settings.json` in its data folder, beside `ramu.
 { "language": "en", "accent": "teal", "defaultCheckoutMode": "worktree" }
 ```
 
-Settings has four groups, the same on the desktop and the phone (the phone leaves out Chat apps, the editor and shortcuts):
+Settings has five groups, the same on the desktop and the phone (the phone leaves out linking chat apps, the editor and shortcuts):
 
 | Group | Sections |
 | --- | --- |
-| **You** | Identities, Accounts and providers, Memory and learning, Notifications |
-| **Work and tools** | What Ramu can do, Review before pull requests, Models, Customize and Skills (phone only), Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
-| **Hosts and devices** | Hosts and phones, Chat apps (desktop only), Keep working while away |
+| **You** | Accounts (your Ramu account and each provider's logins), Identities, Memory and learning, Notifications |
+| **Agents** | Models, Usage and limits, Threads, Permissions (rules, environment, default access and what agents do by themselves), Goals and advisor, Review before pull requests, Routines (such as the **Holiday country** working-day routines skip) |
+| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git |
+| **Work and tools** | What Ramu can do, Review before pull requests, Models, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
+| **Hosts and devices** | Hosts and phones, Running in background, Chats (linking chat apps on the desktop only) |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
 On the desktop, connectors, MCP servers and skills have their own place, **Customize** at the foot of the sidebar ([Connectors](connectors.md)).
 
-Search at the top of Settings finds any row by its title or related words and opens its section; a connector, MCP server or skill result opens **Customize** instead.
+Search at the top of Settings finds any row by its title or related words and opens its section; a connector, MCP server or skill result opens **Customize** instead. A link to a section's old name, such as `ramu://settings/providers`, opens the section it moved to.
 
 **Settings → Appearance → Open Ramu on** chooses what Ramu shows when it starts: **Where you left off** (the default), the page and thread on screen when it closed (on the phone, the tab or thread), or **Threads**. It is kept on that device. A link or notification that opens the app goes where it points instead.
 
-Each group opens on what needs you there, each with the button that fixes it: a provider that is signed out (**You**), a connector that needs sign-in again or Computer use missing its macOS permissions (**Work and tools**), a linked host running an older Ramu (**Hosts and devices**) and a new Ramu ready to install (**App**). The settings come below. On the phone these lines head each group in the Settings list.
+Each group opens on what needs you there, each with the button that fixes it: a provider that is signed out (**You**), a connector that needs sign-in again or Computer use missing its macOS permissions (**Tools**), a linked host running an older Ramu (**Hosts and devices**) and a new Ramu ready to install (**App**). The settings come below. On the phone these lines head each group in the Settings list.
 
 ### What Ramu can do
 
-**Settings → Work and tools → What Ramu can do**, on the desktop and the phone, lists every grant on the host with its state: **Computer use**, **Browser control**, **Let threads use test devices**, **Let threads start threads**, **Default access**, **Keep working while I'm away**, **Notifications**, each connector and each channel. A grant that is set up has a switch; one that isn't has **Set up**, which opens its setting. **Open** (or **Change**, for **Default access**) opens the setting itself. Turning a grant off takes effect at the thread's next step: with **Browser control** off, every browser tool refuses and tells the agent where you turn it back on.
+**Settings → Tools → What Ramu can do**, on the desktop and the phone, starts with what new threads start with, **Default access** and **Default model**, each with **Change**. Below, it lists every grant on the host with its state: **Let threads use test devices**, **Let threads start threads**, **Keep working while I'm away**, **Notifications**, each connector and each channel, and **Computer use** while it still needs macOS permissions. A grant that is set up has a switch; one that isn't has **Set up**, which opens its setting. **Open** opens the setting itself. The browser, the computer and terminals have no switch here: the thread's access mode decides how agents use them ([Browser, computer use and test devices](browser-and-computer.md)).
 
 ### Saving changes
 
-On the desktop, changes in Settings wait for **Save changes** at the bottom of Settings; **Cancel** closes Settings without saving them. A grant that is a connector or a channel switches at once, with **Undo** for a few seconds. On the phone every change applies at once, with **Undo** for a few seconds.
+On the desktop and the phone, a change applies at once, with **Undo** for a few seconds. On the desktop a text or number field saves when you leave it or press Enter, and shorter **Delete archived threads after** asks first, since it deletes threads sooner. A row you have changed from its default has a reset button beside its title, and a menu marks its default option with **(default)**. A row marked **New threads** applies to threads started after the change; running threads keep what they started with.
 
 ### Which host Settings changes
 
-Settings changes the host you are on: the one **Threads**' host filter shows, or this window's own host when it shows **All hosts**. With several hosts, the line under the Settings header names it. To change another host's settings, choose that host in **Threads**' host filter and open Settings again. Pages about one machine, such as **Accounts and providers**, **Computer** and **Keep working while away**, change that host only and are not compared with others.
+Each setting lives in one of four places, and on the desktop a save puts it there:
+
+- **Every host** (models, autonomy, notifications, review rules and most others): one save writes it to every connected host. The line under the Settings header says **Saved on 3 hosts**, or **Saved on 2 of 3 · Ahmads-mini offline, will apply when it's back** with **Retry**. A host that is offline gets the change when it connects again.
+- **One host** (paths, Computer use, test devices, the agent browser, environment, **Running in background**): the line under the header names the host, and with several hosts connected it is a menu to pick another. It starts on the host **Threads**' host filter shows, or this window's own host when it shows **All hosts**.
+- **This device** (appearance, language, editor and terminal layout): stays on this desktop and never goes to another host.
+- **Every host, with overrides** (how many agents and heavy commands run at once, update checks): one value everywhere, and **Override…** beside the title gives one host its own. Each override shows as **Override on** *host*, and its × puts that host back on the shared value.
 
 ### Different on another host
 
-On the desktop and the phone, a row whose value differs on another linked host says **Different on** *host*, with **Match**, which gives those hosts this host's value at once, with **Undo** for a few seconds. To change a setting on every host, change it here and press **Match**. A host where this device may only view settings is still named, but **Match** leaves it alone. On the desktop, the host icon beside the title lists each host's value and whether it is the default.
+A row kept on every host shows the value most hosts hold. Where a host holds another, the row says **Differs on 1 host**, with **Make all match**, which gives every host that value at once, with **Undo** for a few seconds. A host where this device may only view settings is still counted, but **Make all match** leaves it alone. On the desktop, the host icon beside the title lists each host's value and whether it is the default. On the phone, the row says **Different on** *host*, with **Match**.
 
 ### Defaults and Advanced
 
-On the desktop and the phone, the reset button at the foot of a Settings page asks first, then resets every row on that page. Rows few people change, such as how long archived threads and unused memories are kept, sit under a closed **Advanced** fold. Searching for one opens it.
+On the desktop and the phone, **Reset this page** at the foot of a Settings page asks first, then resets every row on that page. Rows few people change sit under a closed **Advanced** fold, on Models, Threads, Goals and advisor, Git, Notifications and Running in background among others. Searching for one opens it.
 
 ### Asking an agent to change a setting
 
@@ -55,7 +62,7 @@ Say what you want ("stop suggesting my next message", "delete archived threads a
 - Applying from a paired phone needs that phone's **Change settings** permission on the host.
 - On the desktop and the phone, a Settings row an agent changed shows a dot and **Changed by an agent in** *thread name*, which opens the thread, until you change the row yourself.
 
-Agents never change what widens what agents may do or who can reach the host: **Default access**, **Let threads start threads**, **Browser control**, provider logins, executables, updates and whether a provider is on, the browser set for each provider, and everything without a typed setting (Permissions and saved approvals, Hosts and phones, pairing and device permissions, Identities, Account, environment variables, **Computer use** and **Let threads use test devices**). `settings_find` still lists these, marked for you to change, with the page to open, so the agent points you to the right row. Claude's file tools refuse `settings.json` and the rest of the data folder (apart from the thread's own folders), so the card is the only way an agent changes settings. A refused edit to a skill, a memory note or a connector names the tool that changes it instead.
+Agents never change what widens what agents may do or who can reach the host: **Default access**, **Let threads start threads**, provider logins, executables, updates and whether a provider is on, the browser set for each provider, and everything without a typed setting (Permissions and saved approvals, Hosts and phones, pairing and device permissions, Identities, Account, environment variables, **Let threads use test devices**). `settings_find` still lists these, marked for you to change, with the page to open, so the agent points you to the right row. A setting Ramu no longer has, such as the former **Browser control** switch, is reported to the agent as no longer a setting, and a value still stored or sent by an older app is ignored. Claude's file tools refuse `settings.json` and the rest of the data folder (apart from the thread's own folders), so the card is the only way an agent changes settings. A refused edit to a skill, a memory note or a connector names the tool that changes it instead.
 
 ## Repository settings
 
@@ -75,7 +82,6 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
     "quickCheck": "npx tsc --noEmit"
   },
   "ship": { "finishLine": "review", "maxCiFixes": 3, "maxReviewRounds": 5 },
-  "security": { "passEnv": ["NPM_TOKEN"], "networkHosts": ["api.example.com", "*.internal.example.com"] },
   "deliver": {
     "mode": "merge",
     "checks": ["pnpm test"],
@@ -91,7 +97,6 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 - **Workspace** and **commit** fields override the host's defaults for this project.
 - **Ship** limits [shipping a change](git-hosting.md#shipping-a-change): `finishLine` (`pull-request`, `review`, `merged`, `main`, `preview` or `live`) is the furthest an agent may carry a change here, and `maxCiFixes` and `maxReviewRounds` (0 to 20) cap its rounds. A limit of `merged` or earlier also rules out `main`, which skips the pull request. `"sendReplies": false`, `"autoMerge": false`, `"autoDeploy": false`, `"autoShip": false`, `"push": false` and `"archive": false` keep that step with a person here, whatever a host's project is set to; `true` grants nothing. It can only lower what the host allows. Ramu reads it from the default branch on the Git host, and a `ship` it can't read stops at `pull-request` and keeps every step with a person.
 - **Deliver** sets what a thread's [Deliver](git-hosting.md#deliver) does: `mode` `pr` (the default), `merge` or `push`; `checks` are the full suite the repository's lander runs once per batch before main moves (the stack's test and build without it); `fullSuite` says where it runs, `local` (the default), `ci` or `auto` (on CI while the host is busy), which the project's delivery settings can override per host; `generated` names files Ramu rebuilds with `run` after every batch and on a conflict, and `keyed` names files whose conflicts merge by key. Ramu reads it from the default branch, never a thread's copy, since it runs these commands itself.
-- **Security** widens what [Ramu's secret guard](../security-model.md#agent-secrets-and-exfiltration) lets agents have in this project: `passEnv` names environment variables that look like credentials but that agents here need (their values stay in your environment, never in the file), and `networkHosts` names hosts (`*.example.com` covers its subdomains) commands may reach without a card. Ramu reads it from the default branch on the Git host, never a thread's copy, so an agent cannot widen it for itself.
 - **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. The agent fills this in when it scaffolds a new project. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"healthPath"` (such as `"/api/health"`) is the path the uptime watch checks on the live address ([Live address and uptime](deploy.md#live-address-and-uptime)). `"quickCheck"` is a cheap check, such as a type check, Ramu runs after each goal turn that changed files ([Quick check after each turn](goals.md#quick-check-after-each-turn)); like `test` and `build` for goals, Ramu reads it from the default branch, never a thread's copy.
 
 ## About

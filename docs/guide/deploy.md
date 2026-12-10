@@ -29,7 +29,7 @@ The card's **⋯** menu holds the project's live settings:
 - **Set up CI…** ([Set up CI](git-hosting.md#set-up-ci)).
 - **Run on this computer…**, or **Stop running on this computer** ([On this computer](#on-this-computer)).
 
-On the phone the menu has the switches, **Check it daily** and **Stop running on this computer**. Addresses and the database are set on a computer. Viewer pairings see the card without the menu or **Fix it**.
+On the phone the menu has the switches, **Check it daily** and **Stop running on this computer**, and under **Set up** the live address, **Run on this computer** and the production database ([On the phone](#on-the-phone)). Viewer pairings see the card without the menu or **Fix it**.
 
 ## Signing in to a platform
 
@@ -40,22 +40,22 @@ The agent signs in the way the platform's CLI or MCP server says. When it needs 
 Ask the project's agent to deploy. It writes the platform's own setup (`vercel.json`, `netlify.toml`, `railway.json`, `fly.toml`, `wrangler.jsonc`), commits it like any change, then deploys with the platform's CLI or its MCP tools. Ramu recognises a deploy from the action itself, the same way on every path: a command in the agent's shell (also through `npx`, `pnpm dlx`, `bunx`, a `bash -c` line or a chain with `&&`) or an MCP tool whose name says deploy, redeploy, rollback or promote (or creates a deployment) and isn't marked read-only.
 
 - **Previews follow the normal rules.** `vercel deploy`, `netlify deploy`, `wrangler versions upload`, `wrangler pages deploy --branch …`, `firebase hosting:channel:deploy`, or a deploy tool whose arguments name a preview, staging or development target runs or asks like any other command in the thread's access mode.
-- **Production asks first, in every access mode.** `vercel --prod`, `vercel promote` or `rollback`, `netlify deploy --prod`, `wrangler deploy`, `railway up`, `fly deploy`, `supabase db push`, `firebase deploy`, `gcloud run deploy`, and any other deploy tool show a card naming the action. **Allow once** allows that one deploy. **Allow production deploys in this thread** allows the rest of this thread's production deploys until it ends or Ramu restarts. No saved project or user rule lets a production deploy through, and an MCP tool set to **Allow** still asks. A refusal is final for that request. The one exception is a thread [shipping](git-hosting.md#shipping-a-change) to **Live in production**: once you have allowed a project's first production deploy, its later ones run without the card unless **Deploy to production without asking again** is off for the project.
+- **Production asks first outside Full access.** `vercel --prod`, `vercel promote` or `rollback`, `netlify deploy --prod`, `wrangler deploy`, `railway up`, `fly deploy`, `supabase db push`, `firebase deploy`, `gcloud run deploy`, and any other deploy tool show a card naming the action. **Allow once** allows that one deploy. **Allow production deploys in this thread** allows the rest of this thread's production deploys until it ends or Ramu restarts. No saved project or user rule lets a production deploy through, and an MCP tool set to **Allow** still asks. A refusal is final for that request. In Full access a production deploy runs without a card. The one exception is a thread [shipping](git-hosting.md#shipping-a-change) to **Live in production**: once you have allowed a project's first production deploy, its later ones run without the card unless **Deploy to production without asking again** is off for the project.
 
 Where Ramu sees the action:
 
 | Agent | Shell commands | MCP tools |
 | --- | --- | --- |
-| Claude Code | Every access mode, also over an allow rule of your own | Shared through Ramu: always |
-| Codex | Every access mode; under **Auto**, a deploy needs the network Codex's sandbox doesn't have, so it asks Codex's way and reaches the card | Shared through Ramu: always |
-| OpenCode, Antigravity | Every access mode | Shared through Ramu: always |
-| Cursor | Not seen: Cursor gives no approval callback. Outside **Full access** its sandbox has no network, so a deploy can't go out; under **Full access** it runs without a card | Shared through Ramu: always |
+| Claude Code | When Claude asks about the command, outside Full access | Shared through Ramu: every access mode |
+| Codex | When Codex asks; under **Auto**, a deploy needs the network Codex's sandbox doesn't have, so it asks Codex's way and reaches the card | Shared through Ramu: every access mode |
+| OpenCode, Antigravity | When the runtime asks, outside Full access | Shared through Ramu: every access mode |
+| Cursor | Not seen: Cursor gives no approval callback. Outside **Full access** its sandbox has no network, so a deploy can't go out | Shared through Ramu: every access mode |
 
 MCP servers set up only in a provider's own configuration, not through Ramu, are outside Ramu's view.
 
 ## Migrations first
 
-When `ramu.json` names a `migrate` command (the Django and Rails stacks fill it in), an allowed production deploy first runs it on this host, in the thread's checkout, with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to the project's production database address and nothing else from Ramu's environment. The deploy waits for it. A failed migration stops the deploy: nothing goes out, the request is refused, and the thread shows the end of the output (with the address and anything that looks like a secret replaced) so the agent can find the cause.
+When `ramu.json` names a `migrate` command (the Django and Rails stacks fill it in), a production deploy Ramu sees first runs it on this host, once allowed where it asks,, in the thread's checkout, with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` set to the project's production database address and nothing else from Ramu's environment. The deploy waits for it. A failed migration stops the deploy: nothing goes out, the request is refused, and the thread shows the end of the output (with the address and anything that looks like a secret replaced) so the agent can find the cause.
 
 **Production database…** in the [Live card](#the-live-card)'s menu keeps that address. **Add address** works only on the host's own computer. The address goes straight to the host's credential store and is never shown again. It says whether one is saved and which command runs, with **Replace address** and **Forget**. Without a saved address, a production deploy of a project with a `migrate` command is refused with where to add one.
 
@@ -94,4 +94,10 @@ Without Docker, **Run without Docker…** first says what it means, then runs a 
 
 ## On the phone
 
-The phone's **Threads** tab shows the same [Live cards](#the-live-card), and **Needs you** lists apps that are down with **Open** and **Fix it**. The card's menu has **Watch the live address**, **Deploy to production without asking again**, **Check it daily** and **Stop running on this computer**. Saving the live address and adding the database address are done on a computer. Viewer pairings see the cards without the menu or **Fix it**.
+The phone's **Threads** tab shows the same [Live cards](#the-live-card), and **Needs you** lists apps that are down with **Open** and **Fix it**. The card's menu has **Watch the live address**, **Deploy to production without asking again**, **Check it daily** and **Stop running on this computer**. Under **Set up** it has:
+
+- **Live address**: save or forget it (forgetting asks first), with the watch's uptime history: what is checked, the last check, how long it has been failing, the open incident and any span the host was asleep. **Add a live address** at the top of **Live apps** gives one to a project with no card yet.
+- **Run on this computer**: **Publish from this computer** asks first, since anyone with the app's address can open it, then shows its state and address with **Copy address**, and **Stop**. **Run without Docker…** says what it means before it runs. A lasting address is set on the host.
+- **Production database**: which migrate command runs and whether an address is saved. **Add address** or **Replace address** takes it in a masked field; the host never sends it back. **Forget** asks first.
+
+Viewer pairings see the cards without the menu or **Fix it**.

@@ -2,6 +2,26 @@
 
 The desktop renderer (`apps/web`) uses shadcn/ui on Base UI, Tailwind 4 and Ramu's theme tokens. The phone app (`apps/mobile`) is React Native with its own components (see its [README](../../apps/mobile/README.md)). What each feature does for people is in the [guide](../README.md).
 
+## Principles
+
+- Ramu has its own look. Take behaviour and performance ideas from other agent apps such as T3 Code, never their visual design, so Ramu reads as one product.
+- The desktop and the phone have the same features. The phone does each one the native mobile way (sheets, long press, swipes, the system share and keyboard) instead of copying the desktop layout, so neither device leaves a person stuck and each feels at home.
+- Remove a feature a person would not reach for or understand, rather than hide or explain it: every control on screen costs attention.
+
+## Design language
+
+The UI is calm, dense and fast. At a glance a person sees what is running, what needs them and where it runs.
+
+- **One row everywhere.** Sidebar, lists and the phone share one row (`list-row.tsx`): a lead (status glyph, emoji or line icon), a title, a quiet reason and right-aligned meta. Rows have a fixed height (30px navigation, 36px content lists, 60px on the phone) and never grow; long text truncates the reason before the title. A thread list row (48px on the desktop) has no lead, so its title keeps the width: its status glyph sits before its time at the end of the first line, in the same colour, and its state word ends the second line after its project and branch. An idle thread shows only its time, a finished one only its check and time.
+- **One status language** (`status-glyph.tsx`, the same on desktop, phone, toasts and notifications): running is a violet dot with a slow halo, needs you an amber dot with a halo, failed a red dot, done a green check, idle a hollow grey circle. Colour always comes with shape.
+- **Colour has a job.** Violet is for running and the primary action. Amber is only for what needs the person. A pull request's stage is one coloured word, coloured only while it needs someone.
+- **Lists over cards.** Cards are for live things (a running thread, an approval); static content is a plain list with hairlines.
+- **Where it runs is visible** on every live strip, thread header, approval and phone section.
+- **Chips** are 28px with an 8px corner and caption text; a chip's filters, pickers and fields change only their fill on hover.
+- **Toasts:** at most two at once; newer ones wait.
+- **Icons:** emoji for things the person names, line icons for Ramu's own places and actions.
+- **Tokens** (type scale, spacing, radii and colour roles for light and dark) live in `packages/shared/src/tokens.ts`; `ui.css` and `styles.css` map them for the desktop.
+
 ## Components
 
 - Add registry components with `pnpm ui:add <component>`. `apps/web/src/components/ui/` is upstream-owned. Never edit or copy it for Ramu behavior. Build app components beside it, as `components/desktop-button.tsx` does.
@@ -20,7 +40,52 @@ The desktop renderer (`apps/web`) uses shadcn/ui on Base UI, Tailwind 4 and Ramu
 - Base UI triggers use `render`, not `asChild`. Dialogs use `onOpenChange(open, details)`.
 - `ui.css` maps colors and type to tokens and `styles.css` holds shared sizing. Tailwind preflight is off because Monaco and xterm style themselves.
 - Brand marks: `ProviderIcon` for agent providers, `DeviceIcon` for operating systems and `BrandIcon` (`components/brand-icon.tsx`) for forges, hosting platforms and services, typed by `BrandId` in `packages/shared/src/brands.ts`. A mark sits beside the brand's name, never instead of it. Add a mark to `apps/web/src/assets/brands/` with its source in its `SOURCES.md`, then run `node apps/mobile/scripts/gen-assets.mjs` so the phone gets it too.
-- Settings sections and their four groups (You, Work and tools, Hosts and devices, App) are listed once in `packages/shared/src/settingsMenu.ts`, which the desktop and the phone both draw. Settings wait for **Save changes**. Settings stored outside app preferences stage through `useStagedValue` (`settings/stagedChanges.tsx`). Lists use `SettingsCard` and `usePaged`.
+- Settings sections and their five groups (You, Agents, Tools, Hosts and devices, App) are listed once in `packages/shared/src/settingsMenu.ts`, which the desktop and the phone both draw; a renamed or merged section keeps its old id in `SECTION_ALIASES`, and `settingsLinkSection` resolves links. Each row's title, help and options live in `packages/shared/src/settingsCatalog.ts`. A change applies at once with **Undo**; text fields save on blur or Enter. A setting applies to every host unless `packages/shared/src/settingScopes.ts` says otherwise, and a row names its scope (host, device or hybrid) only when it differs from its page's, so the common case reads without labels. Settings stored outside app preferences stage through `useStagedValue` (`settings/stagedChanges.tsx`). Lists use `SettingsCard` and `usePaged`.
+
+
+### Buttons
+
+Pick a button's variant by its role and its size by where it sits. Don't restyle a button's height, padding, corner, label size or colour for one surface. `desktop-button.tsx` holds the classes, and the phone mirrors them.
+
+| Variant | Role |
+| --- | --- |
+| `default` (primary) | The one main action of a surface (Save, Send, Approve). Accent fill. When disabled it drops to the quiet raised fill. One per surface. |
+| `secondary` | Every other action beside it (Cancel, Edit). Quiet `--fill`. `outline` draws the same way. |
+| `ghost` | Toolbars, rows, cards and icon actions. Muted text that fills on hover. |
+| `destructive` | Confirms a destructive act (Delete, Discard). Darkened error fill. |
+| `link` | Text that acts inside a sentence (`InlineAction`). |
+
+| Size | Height | Sides | Label | Icon | Gap |
+| --- | --- | --- | --- | --- | --- |
+| `lg` | 32 | 12 | control, medium | 16 | 6 |
+| `default` | 28 | 10 | control, medium | 16 | 6 |
+| `sm` (`xs`) | 24 | 8 | caption, medium | 14 | 4 |
+| `icon` | 32 | — | — | 16 | — |
+| `icon-sm` | 28 | — | — | 16 | — |
+| `icon-xs` | 24 | — | — | 14 | — |
+
+- Every button has the 8px corner. Only the message box's own controls are pills.
+- An icon-only button needs an `aria-label` (the types require it). The label is also its tooltip unless it sets a `title`.
+- Tooltips are the `title` attribute, which `TitleTooltips` draws as Ramu's one tooltip (`lib/titleTip.ts` decides when); never add a second tooltip mechanism or let the system's native tip show beside it, and never set a `title` that only repeats visible text. Give a control with visible text a `title` only when it adds something: a shortcut, why it is disabled, or details the control does not show. Truncating text (a row title, a path, a branch, a chip) may carry its own text as its `title`: the tip shows only while the text is cut off. `Row` does this for a text title, so pass `tooltip` only for details the row does not show.
+- A disabled button with a `title` stays focusable so its tooltip can say why. A working button stays disabled in place, and its label ends in "…" (Saving…).
+- An icon action inside a chip or a field (a chip's ×, a search field's clear) may shrink to 20px with `size-5`.
+
+### Form controls
+
+Fields line up with the buttons beside them: a 32px field sits next to an `lg` or `icon` button, and a 28px field next to a default button, a chip or a dropdown.
+
+| Control | Look |
+| --- | --- |
+| `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 10px sides, `--field` fill, no outline, 8px corner, control text, placeholder in `--text-3`. |
+| `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. |
+| Focus, error, disabled | Focus draws the neutral `--line-2` edge with no glow. `aria-invalid` draws the `--bad` edge. Disabled fades to 40%. |
+| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the chips' fill. |
+| `Dropdown`, `Combobox` | The field's fill and corner. The trigger is 32px in a form and 28px in a toolbar or Settings row. |
+| Menu items | At least 28px, 4px by 8px padding, 8px gap, control text, 14px muted icons, shortcuts in caption `--text-3`, 4px separators. A destructive item uses `text-bad`. |
+| `Checkbox` (`desktop-checkbox.tsx`) | 16px, a 4px corner, the primary fill when checked. |
+| `Switch` | One size, coloured by `--switch-on` and `--switch-off`. |
+| `SegmentedControl`, tabs that read as one | 24px items on a 2px track, 28px in all, so they line up with buttons. The chosen item is raised. |
+| Labels and help | A label stacks 6px above its field in caption text. Help and error text sit below in caption text, with errors in `text-bad`. |
 
 ## Reading text
 
@@ -40,20 +105,28 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 
 `packages/shared/src/chat/presentation.ts` is the shared reference for desktop and phone: 180 ms, a 4-point rise and one easing curve. New blocks fade and rise. History, pagination and recycled rows don't animate. System and in-app Reduce Motion turn it all off.
 
-- Nothing a key opens or closes animates. `lib/keyboardIntent.ts` marks the document from a key press until the next pointer press, and `motion.css` turns off the palette's, menus', pickers' and dialogs' motion while it is set.
-- Tooltips wait before the first one shows. The next one within 300 ms shows at once, with no entrance.
-- Buttons shrink to 0.97 on press. Full-width rows take the pressed fill instead.
+- Nothing a key opens or closes animates. `lib/keyboardIntent.ts` marks the document from a key press until the next pointer press, and `motion.css` turns off the palette's, menus', pickers', dialogs' and composer tray cards' motion while it is set.
+- Menus, pickers and popovers fade and scale from 96% out of their trigger; dialogs scale from 97% out of the centre. They use CSS transitions on Base UI's `data-starting-style` and `data-ending-style`, so closing one mid-open turns it around from where it is. They enter over `--enter-duration` and leave over the shorter `--exit-duration`, and a leaving surface lets clicks through.
+- Inside the transcript only opacity and transform animate, and only on a row whose size is already set. A disclosure opens at its full height with a fade and closes at once, so the list never re-measures while something moves, and streaming text never animates.
+- Tooltips wait 500 ms before the first one shows. The next one within 300 ms shows at once, with no entrance. A press, a key or a scroll hides the tip, and it stays away until the pointer leaves that control.
+- A press neither moves nor shrinks a button. Full-width rows take the pressed fill instead.
 - Floating surfaces (menus, popovers, tooltips, the palette) take their edge from `--shadow-float` or `--shadow-tip`, never from a border.
 - Lists, strips and sections hold their space while data loads, so nothing above the pointer moves.
+- The transcript never jumps while the person types or while content above them resizes. Inside it, only opacity and transform move: never transition a width, height, spacing, position or `all` there, because each frame of it shifts every line below (`transcriptMotion.test.ts` checks `src/chat`, `chat.css` and `prose.css`).
 - On the phone, gestures run on the UI thread (Gesture Handler with Reanimated) and settle with the finger's velocity. Sheets are the platform's own.
 
 ## Copy
 
-Every visible string goes through `t()` with an Indonesian translation ([Localization](localization.md)). Name things the way the product does: **thread** in copy, `task` in code.
+Every visible string goes through `t()` with an Indonesian translation ([Localization](localization.md)). Name things the way the product does: **thread** in copy, `task` in code. Write plain, short, human copy with no jargon or internal names, so a person understands it at a glance.
+
+## Badges and chips
+
+- A tab, chip or filter that carries the amber needs-you badge shows only that badge, never a second count beside it: two numbers on one control make the person work out which matters.
+- Quote, @, slash and transcript chips sit inline in the message text with a space after them, never on a line of their own, and the phone never adds a newline around one. They look and behave the same on desktop and phone, each in its platform's idiom, so a message reads the same wherever it was written.
 
 ## Navigation
 
-The desktop has one sidebar (`navigation/AppSidebar.tsx`), the same whichever place is open: the Ramu logo with **New thread** and **Search** at its top, then the places, with the hosts footer (`navigation/HostsFooter.tsx`) at its foot. A place's own list and filters go in the list column at the start of its page (`navigation/SectionLayout.tsx`), never in the sidebar.
+Every desktop section has the same three columns: the icon rail of places (`navigation/AppSidebar.tsx`, with the hosts footer from `navigation/HostsFooter.tsx` at its foot), then the section's list column (`navigation/SectionLayout.tsx`), then its content in the center. A place's own list and filters go in the list column, never in the rail, so a person always finds them in the same spot. A thread opens only in Threads, beside the thread list, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
 
 ## Command palette
 

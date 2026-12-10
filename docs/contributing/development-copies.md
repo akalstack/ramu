@@ -7,7 +7,7 @@ You can run `pnpm dev`, a built checkout, test runs and screenshot scripts on th
 A profile is a data folder: its database, settings, paired devices and the network port saved in its settings. Only one background service may serve a profile at a time. The service locks the profile's `runtime-owner` folder with its process ID, version, path and socket. A second service on the same profile refuses to start and names the one holding it, for example:
 
 ```text
-Ramu is already running for ~/Library/Application Support/Ramu (pid 20689, a development copy (2.0.0-alpha.1), from ~/Projects/ramu/apps/desktop/out/main/daemon.js).
+Ramu is already running for ~/Library/Application Support/Ramu (pid 20689, a development copy (1.1.0-rc.1), from ~/Projects/ramu/apps/desktop/out/main/daemon.js).
 ```
 
 The installed app's service takes its profile back from a development copy, or from an older version, that holds it on another socket. When it starts, it also stops services on its profile that came from an older version, from a test run, or from a development checkout whose app has quit.
@@ -28,7 +28,7 @@ A development build refuses the installed Ramu's own profile, even when a termin
 
 Network access listens on port 7788 by default, and each profile saves its own port. If two profiles both turn on network access, one cannot listen. **Settings → Devices & access** then names the program holding the port. When that program is a Ramu service on the same profile, or a stale one (an older version or a development copy left running), **Stop it** stops it so this Ramu can listen. Otherwise, quit that program or choose another port under **Advanced**.
 
-To run a development copy that is reachable from your phone while the installed Ramu also is, give the development copy another port in its own Settings.
+To reach a development copy from your phone while the installed Ramu is also on the network, give the copy another port in its own Settings.
 
 ## Test runs and screenshot scripts
 
@@ -42,8 +42,6 @@ RAMU_USER_DATA=$profile RAMU_E2E_HEADLESS=1 RAMU_FAKE_AGENT=1 npx electron apps/
 Do not pass on `RAMU_SOCKET` from the terminal you run in. Without it, the socket follows the profile.
 
 With `RAMU_E2E_HEADLESS=1`, the background service ends when the process that started it exits, crashes or is killed. Usually that is the Electron app. If your script starts the service through another process, such as a shell or a package runner, set `RAMU_EXIT_WITH_PID` to the process ID of the script that should outlive it. When the script finishes, stop the service with `background.stop`, as `scripts/smoke/desktop-smoke.mjs` does, and remove the profile.
-
-Processes an agent starts carry its thread in their environment. When the thread is marked done or archived, Ramu stops the ones whose starter has exited, along with the thread's servers and build daemons.
 
 ## Finding leftovers
 
