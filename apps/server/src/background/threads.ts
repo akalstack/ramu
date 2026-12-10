@@ -849,9 +849,8 @@ export class ThreadService {
   private wantsRoom(taskId: string): boolean {
     try {
       const task = this.workspace.getTask(taskId)
-      return (
-        !task.doneAt && task.status !== 'archived' && !this.agents.list(taskId).some((session) => !session.parentId)
-      )
+      // Asked for every thread in the line each time a list is drawn, so it reads no more than it needs.
+      return !task.doneAt && task.status !== 'archived' && !this.agents.hasMain(taskId)
     } catch {
       return false
     }
@@ -2711,7 +2710,7 @@ ${ORCHESTRATOR_DECISIONS}`,
     if (!allowed)
       return { started: [], declined: true, message: 'The person chose not to start these threads. Do not retry.' }
     const request = this.agents
-      .events(caller.id)
+      .eventsOfKinds(caller.id, ['user'])
       .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
     const started = await this.remote!.start(
       { taskId: caller.taskId, sessionId },
@@ -4849,7 +4848,7 @@ ${ORCHESTRATOR_DECISIONS}`,
 
   private contextOf(caller: AgentSessionInfo, task: Task): string {
     const request = this.agents
-      .events(caller.id)
+      .eventsOfKinds(caller.id, ['user'])
       .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
     const text = request && request.kind === 'user' ? redactSecrets(clipText(request.text, 1500)) : ''
     return [
@@ -6023,7 +6022,7 @@ ${ORCHESTRATOR_DECISIONS}`,
       .prepare(
         `SELECT s.task_id AS taskId,
            SUM(COALESCE(json_extract(e.event, '$.tokens.input'), 0) + COALESCE(json_extract(e.event, '$.tokens.output'), 0)) AS tokens
-         FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
+         FROM agent_sessions s CROSS JOIN agent_events e ON e.session_id = s.id
          WHERE json_extract(e.event, '$.kind') = 'result' AND s.task_id IN (${taskIds.map(() => '?').join(', ')})
          GROUP BY s.task_id`,
       )

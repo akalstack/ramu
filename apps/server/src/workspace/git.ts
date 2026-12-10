@@ -584,10 +584,21 @@ export async function publishRemote(
   branch: string | null,
 ): Promise<{ remote: string | null; remotes: string[] }> {
   const remotes = (await git(cwd, ['remote'])).trim().split('\n').filter(Boolean)
-  const configured = [
-    branch ? await configValue(cwd, `branch.${branch}.pushRemote`) : '',
-    await configValue(cwd, 'remote.pushDefault'),
-  ].find((name) => name && remotes.includes(name))
+  // Both settings in one read: every thread list asks this for each thread, and each Git process started holds the
+  // host up for a moment.
+  const own = branch ? `|branch\\.${branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.pushremote` : ''
+  const lines = (await git(cwd, ['config', '--get-regexp', `^(remote\\.pushdefault${own})$`]).catch(() => ''))
+    .split('\n')
+    .filter(Boolean)
+  // Git names the last value set, as `git config --get` does.
+  const valueOf = (key: string) =>
+    lines
+      .findLast((line) => line.startsWith(`${key} `))
+      ?.slice(key.length + 1)
+      .trim() ?? ''
+  const configured = [branch ? valueOf(`branch.${branch}.pushremote`) : '', valueOf('remote.pushdefault')].find(
+    (name) => name && remotes.includes(name),
+  )
   const remote = configured ?? (remotes.includes('origin') ? 'origin' : remotes.length === 1 ? remotes[0]! : null)
   return { remote, remotes }
 }
@@ -673,7 +684,8 @@ export async function commitBranchInfo(cwd: string): Promise<{ branch: string | 
 }
 
 export async function worktreeAddExistingBranch(repoRoot: string, path: string, branch: string): Promise<void> {
-  await git(repoRoot, ['worktree', 'add', '--', path, branch])
+  // Git writes the files on as many workers as the machine has cores: about twice as fast for a few thousand files.
+  await git(repoRoot, ['-c', 'checkout.workers=0', 'worktree', 'add', '--', path, branch])
 }
 
 /** Removes a worktree; git itself refuses if it has changes, unless `discardChanges` says to lose them. */

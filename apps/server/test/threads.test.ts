@@ -195,7 +195,10 @@ beforeEach(async () => {
       return found
     },
     list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
+    hasMain: (taskId: string) => [...sessions.values()].some((s) => s.taskId === taskId && !s.parentId),
     events: (id: string) => events.get(id) ?? [],
+    eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
+      (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
     personMessageThisTurn: () => personTurn,
     threadStartedLater: (id: string, thread: { taskId: string; title: string }) => startedLater.push({ id, ...thread }),
     launchSettings: () => ({ advisor: advisorStep !== null }),
@@ -2747,7 +2750,10 @@ describe('work cards', () => {
   const cards = () => {
     const agents = {
       list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
+      hasMain: (taskId: string) => [...sessions.values()].some((s) => s.taskId === taskId && !s.parentId),
       events: (id: string) => events.get(id) ?? [],
+      eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
+        (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
       getGoal: () => goal ?? null,
       goalPreferences: () => ({ maxTurns: 20 }),
       configure: async (id: string, settings: AgentSettings) => {

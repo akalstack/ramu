@@ -59,7 +59,7 @@ export interface FallbackRouterHost
     Pick<ProviderWaits, 'waitForGoalProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'revisions' | 'transitioning'>,
-    Pick<SessionStore, 'get' | 'events' | 'hasNativeWork' | 'latestEvent'> {
+    Pick<SessionStore, 'get' | 'eventsOfKinds' | 'hasNativeWork' | 'latestEvent'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   mcpDestination(): AgentService['mcpDestination']
   preferences(): AppPreferences | undefined
@@ -271,7 +271,7 @@ export class FallbackRouter {
     const ids = attention.flatMap((item) => (item.connectionId ? [item.connectionId] : []))
     if (!ids.length) return []
     const tools = this.host
-      .events(id)
+      .eventsOfKinds(id, ['tool-use'])
       .flatMap((event) => (event.kind === 'tool-use' && !event.agentId ? [event.name] : []))
     const used = connectionsUsed(tools, ids)
     return attention.filter((item) => item.connectionId && used.has(item.connectionId)).map((item) => item.name)
@@ -586,7 +586,7 @@ export class FallbackRouter {
     switchAt: SwitchThreshold,
     refresh: boolean,
   ): Promise<{ settings: AgentSettings; reason: string } | null> {
-    const origin = limitOrigin(this.host.events(s.id))
+    const origin = limitOrigin(this.host.eventsOfKinds(s.id, ['settings']))
     if (!origin) return null
     const target = origin.settings
     const account = target.accountId || 'default'
