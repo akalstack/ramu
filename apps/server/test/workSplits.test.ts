@@ -162,6 +162,8 @@ beforeEach(async () => {
     hasMain: (taskId: string) => [...sessions.values()].some((entry) => entry.taskId === taskId && !entry.parentId),
     eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
       (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
+    checkTrail: (id: string) =>
+      (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
     personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
     isRecoveryPending: () => false,

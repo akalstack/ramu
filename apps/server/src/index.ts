@@ -2030,7 +2030,7 @@ const appPreferences = (): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
   ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
 })
-const heldFiles = new HeldFiles((sessionId) => agents.events(sessionId), attachmentStore)
+const heldFiles = new HeldFiles((sessionId) => agents.eventsOfKinds(sessionId, ['user']), attachmentStore)
 const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
   send('artifacts:changed', { artifactId: page.id, notice: { title: title.slice(0, 80), body: body.slice(0, 240) } })
   void mobilePush.deliverArtifact(page.id, title, body).catch(() => {})

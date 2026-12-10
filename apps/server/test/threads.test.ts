@@ -203,6 +203,8 @@ beforeEach(async () => {
     events: (id: string) => events.get(id) ?? [],
     eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
       (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
+    checkTrail: (id: string) =>
+      (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
     personMessageThisTurn: () => personTurn,
     threadStartedLater: (id: string, thread: { taskId: string; title: string }) => startedLater.push({ id, ...thread }),
     launchSettings: () => ({ advisor: advisorStep !== null }),

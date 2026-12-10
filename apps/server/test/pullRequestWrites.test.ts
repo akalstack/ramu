@@ -48,6 +48,8 @@ beforeEach(() => {
   const agents = {
     get: () => session,
     events: () => events,
+    eventsOfKinds: (_id: string, kinds: readonly AgentEvent['kind'][]) =>
+      events.filter((event) => kinds.includes(event.kind)),
     pullRequestWritesShown: (_id: string, cardId: string) => events.push({ kind: 'pull-request-writes', cardId }),
   } as unknown as AgentService
   writes = new PullRequestWrites(ws, agents, () => {}, guard)

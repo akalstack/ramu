@@ -13,6 +13,7 @@ import type {
 } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
+  checkCallCommand,
   mergeOrder,
   observedChecks,
   sharedFiles,
@@ -169,7 +170,7 @@ interface StoredSplit {
 /** What splits are read from and act on, on this host. */
 export interface WorkSplitHost {
   workspace: Pick<Workspace, 'getTask' | 'listTasks' | 'listProjects' | 'listBindings' | 'getAppState' | 'setAppState'>
-  agents: Pick<AgentService, 'list' | 'events' | 'submit' | 'interrupt' | 'workSplitShown'>
+  agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventsOfKinds' | 'submit' | 'interrupt' | 'workSplitShown'>
   threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles'>
   /** Threads on other linked hosts, through the host pairing; absent where none can be linked. */
   remote?: Pick<RemoteThreads, 'start' | 'whereIs'> & {
@@ -595,7 +596,9 @@ export class WorkSplits {
         files: await this.host.threads.checkoutFiles(task.id),
       })
       if (!overlap.files.length) continue
-      const first = this.host.agents.events(mains[0]!.id).find((event) => event.kind === 'user' && !event.agentId)
+      const first = this.host.agents
+        .eventsOfKinds(mains[0]!.id, ['user'])
+        .find((event) => event.kind === 'user' && !event.agentId)
       const brief = first?.kind === 'user' ? first.text : ''
       return {
         taskId: task.id,
@@ -1040,7 +1043,7 @@ export class WorkSplits {
     const events = this.host.agents
       .list(task.id)
       .filter((session) => !session.parentId)
-      .flatMap((session) => this.host.agents.events(session.id))
+      .flatMap((session) => this.host.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null))
     const checks = observedChecks(events)
     return (
       checks.some((check) => check.verdict === 'passed') &&

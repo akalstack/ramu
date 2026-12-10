@@ -40,7 +40,7 @@ export class ThreadTitles {
   constructor(
     private readonly db: Db,
     private readonly workspace: Workspace,
-    private readonly agents: Pick<AgentService, 'get' | 'list' | 'events' | 'draftTitleResult'>,
+    private readonly agents: Pick<AgentService, 'get' | 'list' | 'events' | 'eventsOfKinds' | 'draftTitleResult'>,
     private readonly changed: () => void,
     private readonly deadlineMs = 45_000,
     /**
@@ -358,7 +358,7 @@ export class ThreadTitles {
       )
         return
       const hasReply = this.agents.list(taskId).some((session) => {
-        const events = this.agents.events(session.id)
+        const events = this.agents.eventsOfKinds(session.id, ['result', 'text'])
         return (
           events.some((e) => e.kind === 'result' && !e.agentId && !e.isError) &&
           events.some(

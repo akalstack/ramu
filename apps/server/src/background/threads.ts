@@ -100,7 +100,7 @@ import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
-import { observedChecks } from '@ramu/shared/workCards'
+import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
@@ -3350,7 +3350,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (task.status === 'archived') throw new Error('That thread is archived.')
     const mains = this.agents.list(taskId).filter((session) => !session.parentId)
     const request = mains[0]
-      ? this.agents.events(mains[0].id).find((event) => event.kind === 'user' && !event.agentId)
+      ? this.agents.eventsOfKinds(mains[0].id, ['user']).find((event) => event.kind === 'user' && !event.agentId)
       : undefined
     if (!request || request.kind !== 'user') throw new Error('That thread has no request to move yet.')
     const latest = mains.at(-1)!
@@ -6137,7 +6137,7 @@ With continue (the default), a thread with no project moves into this project wh
     const events = this.agents
       .list(taskId)
       .filter((session) => !session.parentId)
-      .flatMap((session) => this.agents.events(session.id))
+      .flatMap((session) => this.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null))
     const checks = observedChecks(events)
     const own = facts.head ? await this.ownCommits(taskId) : null
     const landed = facts.head && own !== 0 ? await this.landedOn(taskId) : null

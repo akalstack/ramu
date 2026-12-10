@@ -28,7 +28,7 @@ let db: Db, workspace: Workspace, root: string, titles: ThreadTitles
 let records: AgentEvent[]
 let draft: ReturnType<typeof vi.fn<AgentService['draftTitleResult']>>
 let changed: ReturnType<typeof vi.fn<() => void>>
-let agents: Pick<AgentService, 'get' | 'list' | 'events' | 'draftTitleResult'>
+let agents: Pick<AgentService, 'get' | 'list' | 'events' | 'eventsOfKinds' | 'draftTitleResult'>
 const session = { id: 'session', taskId: 'task', settings: DEFAULT_AGENT_SETTINGS } as AgentSessionInfo
 
 beforeEach(() => {
@@ -43,7 +43,13 @@ beforeEach(() => {
     .fn<AgentService['draftTitleResult']>()
     .mockResolvedValue({ title: 'Prevent duplicate payment retries', needsRefinement: false })
   changed = vi.fn()
-  agents = { get: () => session, list: () => [session], events: () => records, draftTitleResult: draft }
+  agents = {
+    get: () => session,
+    list: () => [session],
+    events: () => records,
+    eventsOfKinds: (_id, kinds) => records.filter((event) => kinds.includes(event.kind)),
+    draftTitleResult: draft,
+  }
   titles = new ThreadTitles(db, workspace, agents, changed, 1000)
 })
 afterEach(async () => {

@@ -384,8 +384,7 @@ export class PullRequestWrites {
   /** The thread's card for this turn on this pull request, or a new one shown in the transcript. */
   private cardFor(sessionId: string, place: PullRequestPlace): PullRequestWriteCard {
     const turnStart = this.agents
-      .events(sessionId)
-      .filter((event) => event.kind === 'user')
+      .eventsOfKinds(sessionId, ['user'])
       .reduce((latest, event) => Math.max(latest, event.at ?? 0), 0)
     const existing = this.list()
       .filter((card) => card.sessionId === sessionId && card.url === place.url && card.createdAt >= turnStart)
