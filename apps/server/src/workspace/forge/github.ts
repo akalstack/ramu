@@ -92,37 +92,46 @@ export function configureForgeAccounts(store: ForgeAccountStore | null): void {
   cliTokens.clear()
 }
 
-const remoteCache = new Map<string, { at: number; none?: boolean; remote: Promise<ForgeRemote | null> }>()
+const remoteCache = new Map<string, { at: number; none?: boolean; url: Promise<string | null> }>()
 /**
  * How long a checkout's remote is trusted. Every forge call asks for it (several Git commands), and the list and its
  * background look come back every couple of minutes, so a shorter window would never be hit.
  */
 const REMOTE_TTL = 5 * 60_000
 
-/** The forge repository behind a checkout's publish remote, from its URL alone. No network request. */
-export function forgeRemoteOf(cwd: string): Promise<ForgeRemote | null> {
+/**
+ * The URL of a checkout's publish remote. Every hosting service reads its repository from this one cached answer, so
+ * finding which service a checkout uses, and then using it, costs the Git commands once rather than once per service.
+ */
+export function publishRemoteUrl(cwd: string): Promise<string | null> {
   const cached = remoteCache.get(cwd)
-  if (cached && Date.now() - cached.at < (cached.none ? 10_000 : REMOTE_TTL)) return cached.remote
-  const entry: { at: number; none?: boolean; remote: Promise<ForgeRemote | null> } = {
+  if (cached && Date.now() - cached.at < (cached.none ? 10_000 : REMOTE_TTL)) return cached.url
+  const entry: { at: number; none?: boolean; url: Promise<string | null> } = {
     at: Date.now(),
-    remote: Promise.resolve(null),
+    url: Promise.resolve(null),
   }
-  const remote = (async () => {
+  const url = (async () => {
     try {
       const { remote: name } = await publishRemote(cwd, await currentBranch(cwd))
-      return name ? parseForgeRemote((await git(cwd, ['remote', 'get-url', name])).trim()) : null
+      return name ? (await git(cwd, ['remote', 'get-url', name])).trim() || null : null
     } catch {
       return null
     }
   })()
   // No remote yet is asked again soon: publishing the repository adds one.
-  void remote.then((found) => {
+  void url.then((found) => {
     if (!found) entry.none = true
   })
-  entry.remote = remote
+  entry.url = url
   if (remoteCache.size > 200) remoteCache.clear()
   remoteCache.set(cwd, entry)
-  return remote
+  return url
+}
+
+/** The forge repository behind a checkout's publish remote, from its URL alone. No network request. */
+export async function forgeRemoteOf(cwd: string): Promise<ForgeRemote | null> {
+  const url = await publishRemoteUrl(cwd)
+  return url ? parseForgeRemote(url) : null
 }
 
 /** After a remote is added, changed or removed, or a branch starts tracking another one. */

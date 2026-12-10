@@ -42,7 +42,7 @@ import type {
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
-import { currentBranch, git, publishRemote } from '../git'
+import { currentBranch, git } from '../git'
 import {
   FILES_PAGE,
   TIMELINE_LENGTH,
@@ -54,7 +54,7 @@ import {
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
-import { ForgeError, failureExcerpt, pullRequestDraft, forgetForgeRemote } from './github'
+import { ForgeError, failureExcerpt, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { savedGitlabCredential } from './gitlabCredentials'
 import { brokenBranchPrompt } from './buildLogs'
 
@@ -304,12 +304,8 @@ export async function knownGitlabHosts(): Promise<Set<string>> {
 
 /** The GitLab project behind a checkout's publish remote. */
 export async function gitlabProjectOf(cwd: string): Promise<GitlabProject | null> {
-  try {
-    const { remote } = await publishRemote(cwd, await currentBranch(cwd))
-    return remote ? parseGitlabRemote((await git(cwd, ['remote', 'get-url', remote])).trim()) : null
-  } catch {
-    return null
-  }
+  const url = await publishRemoteUrl(cwd)
+  return url ? parseGitlabRemote(url) : null
 }
 
 interface Access extends GitlabAuth {

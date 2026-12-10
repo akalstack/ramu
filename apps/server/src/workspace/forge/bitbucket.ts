@@ -34,7 +34,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { matchesWords } from '@ramu/shared/search/matchWords'
-import { currentBranch, git, publishRemote } from '../git'
+import { currentBranch, git } from '../git'
 import {
   FILES_PAGE,
   TIMELINE_LENGTH,
@@ -45,7 +45,7 @@ import {
 } from './adapter'
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
-import { ForgeError, pullRequestDraft, forgetForgeRemote } from './github'
+import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { bitbucketCredential, type BitbucketCredential } from './bitbucketCredentials'
 import { FAILED_STEPS, failedStepLog } from './buildLogs'
 
@@ -65,12 +65,8 @@ export function parseBitbucketRemote(url: string): BitbucketRepository | null {
 }
 
 export async function bitbucketRepositoryOf(cwd: string): Promise<BitbucketRepository | null> {
-  try {
-    const { remote } = await publishRemote(cwd, await currentBranch(cwd))
-    return remote ? parseBitbucketRemote((await git(cwd, ['remote', 'get-url', remote])).trim()) : null
-  } catch {
-    return null
-  }
+  const url = await publishRemoteUrl(cwd)
+  return url ? parseBitbucketRemote(url) : null
 }
 
 type Target = BitbucketCredential & { fetch?: typeof fetch }

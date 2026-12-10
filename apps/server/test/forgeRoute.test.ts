@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { adapterFor, adapterForOrigin } from '../src/workspace/forge/route'
+import { azureRepositoryOf } from '../src/workspace/forge/azure'
+import { forgetForgeRemote } from '../src/workspace/forge/github'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -26,4 +28,14 @@ it('routes a checkout to the adapter for its remote and keeps GitHub for anythin
   expect((await adapterFor(checkout('https://github.com/owner/app.git'))).id).toBe('github')
   expect((await adapterFor(checkout('https://git.example.com/owner/app.git'))).id).toBe('github')
   expect((await adapterFor(checkout(null))).id).toBe('github')
+})
+
+it('finds the service and then its repository from one read of the remote, until Ramu changes it', async () => {
+  const dir = checkout('https://dev.azure.com/org/proj/_git/app')
+  expect((await adapterFor(dir)).id).toBe('azure')
+  // Changed outside Ramu: the answer read a moment ago still stands, so the service's own lookup ran no Git command.
+  execFileSync('git', ['remote', 'set-url', 'origin', 'https://dev.azure.com/org/proj/_git/other'], { cwd: dir })
+  expect((await azureRepositoryOf(dir))?.repo).toBe('app')
+  forgetForgeRemote(dir)
+  expect((await azureRepositoryOf(dir))?.repo).toBe('other')
 })

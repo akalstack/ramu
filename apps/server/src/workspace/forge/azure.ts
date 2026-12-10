@@ -36,7 +36,7 @@ import type {
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
-import { currentBranch, git, publishRemote } from '../git'
+import { currentBranch, git } from '../git'
 import {
   FILES_PAGE,
   TIMELINE_LENGTH,
@@ -48,7 +48,7 @@ import {
 import { textPatch } from './textPatch'
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
-import { ForgeError, pullRequestDraft, forgetForgeRemote } from './github'
+import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { azureCredential, type AzureCredential } from './azureCredentials'
 import { FAILED_STEPS, failedStepLog } from './buildLogs'
 
@@ -112,12 +112,8 @@ export function parseAzureRemote(url: string): AzureRepository | null {
 }
 
 export async function azureRepositoryOf(cwd: string): Promise<AzureRepository | null> {
-  try {
-    const { remote } = await publishRemote(cwd, await currentBranch(cwd))
-    return remote ? parseAzureRemote((await git(cwd, ['remote', 'get-url', remote])).trim()) : null
-  } catch {
-    return null
-  }
+  const url = await publishRemoteUrl(cwd)
+  return url ? parseAzureRemote(url) : null
 }
 
 type Target = AzureCredential & { fetch?: typeof fetch }
