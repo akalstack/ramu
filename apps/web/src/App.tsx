@@ -8,11 +8,6 @@ import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
 import { openBrowser, presentBrowser } from './views/browserPane'
-import { animateThreadListChange } from './workspace/threadListMotion'
-import { offerThreadUndo } from './sidebar/projects/threadUndo'
-import { clearChatItems } from './chat/clearChat'
-import { runThreadAction } from './workspace/threadActions'
-import { reportBackEntries } from './workspace/stopReporting'
 import { Onboarding } from './onboarding/Onboarding'
 import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
@@ -28,11 +23,8 @@ import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'reac
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
 import {
-  CalendarClock,
-  Archive,
   Files,
   GitBranch,
-  Pencil,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRight,
@@ -41,19 +33,29 @@ import {
   LayoutGrid,
   Monitor,
   Search,
-  Copy,
 } from '@/icons'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
+import { useThreadMenu } from './workspace/threadMenu'
 import { AppSidebar, SidebarTitle } from './navigation/AppSidebar'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
-import { copyText, invoke, invokerFor, ramu } from './ipc'
+import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
-import { Menu, useContextMenu, type MenuEntry } from './Menu'
+import { Menu, useContextMenu } from './Menu'
 import { RepositoryPicker } from './git/RepositoryPicker'
 import { syncRepositories } from './git/syncRepositories'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
@@ -77,7 +79,6 @@ import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
-import type { RoutineThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { NextWaitingButton, WaitingThreadsProvider } from './needs-you/NextWaiting'
@@ -98,12 +99,11 @@ import {
   type Section,
 } from '@ramu/shared/sections'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
-import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
 import { LiveView } from './liveView/LiveView'
 import { openComputer } from './chat/openComputer'
-import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
+import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, type Task } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
 import { showThreads } from './sidebar/threadFilters'
@@ -1089,6 +1089,58 @@ function PlaceItem({ icon, label, keys }: { icon: ReactNode; label: string; keys
   )
 }
 
+/**
+ * The open thread's header with the thread menu on right-click: the same menu, from `useThreadMenu`, as the thread's
+ * row in the list.
+ */
+function ThreadMenuArea({
+  task,
+  onRename,
+  children,
+}: {
+  task: Task | undefined
+  onRename: () => void
+  children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void) => ReactNode
+}) {
+  if (!task) return children()
+  return <OpenThreadMenu task={task} onRename={onRename} render={children} />
+}
+
+function OpenThreadMenu({
+  task,
+  onRename,
+  render,
+}: {
+  task: Task
+  onRename: () => void
+  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void) => ReactNode
+}) {
+  const ws = useWorkspace()
+  const host = useHost()
+  const computers = useComputers()
+  const menu = useThreadMenu({
+    task,
+    host,
+    store: () => ws,
+    onScreen: true,
+    unavailable: false,
+    onRename,
+    onOpen: () => {},
+    tabOpen: ws.ui.openTaskIds.includes(task.id),
+    sharedWorktree:
+      !!task.workspaceId && ws.tasks.some((entry) => entry.id !== task.id && entry.workspaceId === task.workspaceId),
+    hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
+  })
+  const contextMenu = useContextMenu(t('Thread actions'), menu.entries)
+  return (
+    <>
+      {render(contextMenu.onContextMenu)}
+      {contextMenu.menu}
+      {menu.dialogs}
+    </>
+  )
+}
+
 function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode }) {
   const { viewOnly, canWrite } = useHostWriteAccess()
   useLanguage()
@@ -1123,178 +1175,84 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
     }
   }
 
-  const threadActions: MenuEntry[] = task
-    ? [
-        {
-          key: 'copy-thread',
-          label: (
-            <>
-              <Copy size={14} /> {t('Copy thread')}
-            </>
-          ),
-          onSelect: () =>
-            void copyText(threadChipSource(task.title, task.id)).catch((reason) => setError(errorText(reason))),
-        },
-        ...(!viewOnly
-          ? [
-              {
-                key: 'rename',
-                label: (
-                  <>
-                    <Pencil size={14} />
-                    {t('Rename')}
-                  </>
-                ),
-                onSelect: () => {
-                  if (canWrite()) setRenaming(true)
-                },
-              },
-              {
-                key: 'routine',
-                label: (
-                  <>
-                    <CalendarClock size={14} />
-                    {t('Schedule a message…')}
-                  </>
-                ),
-                onSelect: () => {
-                  if (!canWrite()) return
-                  const thread: RoutineThread = {
-                    id: task.id,
-                    title: task.title,
-                    projectId: task.projectId,
-                    workspaceId: task.workspaceId,
-                  }
-                  ws.setSidebar('routines')
-                  // The page mounts first; it then opens its editor for this thread.
-                  setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
-                },
-              },
-              ...clearChatItems(task, () => invoke('chats.clear', task.id)),
-              // The owner's direct-message thread with a chat app stays while the app is linked; /clear starts it over.
-              ...(task.channel?.kept
-                ? []
-                : [
-                    {
-                      key: 'archive',
-                      label: (
-                        <>
-                          <Archive size={14} />
-                          {t('Archive')}
-                        </>
-                      ),
-                      onSelect: async () => {
-                        if (!canWrite()) return
-                        const archived = await animateThreadListChange(() =>
-                          runThreadAction(
-                            ws,
-                            task.id,
-                            { status: 'archived' },
-                            async () => {
-                              await invoke('tasks.archive', task.id, true)
-                              ws.forgetTask(task.id)
-                            },
-                            `${task.id}:archive`,
-                          ),
-                        )
-                        if (archived)
-                          offerThreadUndo('archived', 1, () =>
-                            animateThreadListChange(async () => {
-                              if (!canWrite()) return
-                              await runThreadAction(
-                                ws,
-                                task.id,
-                                { status: 'idle' },
-                                () => invoke('tasks.archive', task.id, false),
-                                `${task.id}:archive`,
-                              )
-                            }),
-                          )
-                      },
-                    },
-                  ]),
-              ...reportBackEntries(task, invoke, canWrite),
-            ]
-          : []),
-      ]
-    : []
-  const contextMenu = useContextMenu(t('Thread actions'), threadActions)
-
   return (
-    <header
-      className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"
-      onContextMenu={task ? contextMenu.onContextMenu : undefined}
-    >
-      <div className="header-center">
-        {/* A thread's project already shows on its sidebar row and in the bar under it, so the title bar shows it only
-            for the project itself. */}
-        {project && !starting && !task && (
-          <span className="flex flex-none" title={project.name}>
-            <ProjectIcon project={project} size={18} />
-          </span>
-        )}
-        {starting && (
-          <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
-            {t('New thread')}
-          </span>
-        )}
-        {!starting && isProject && project && ctx && (
-          <span
-            className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default"
-            title={project.root ?? undefined}
-          >
-            {ws.titleOf(ctx)}
-          </span>
-        )}
-        {task &&
-          (renaming ? (
-            <Input
-              ref={input}
-              className="inline-edit flex-1 min-w-0 p-[2px_6px] text-body font-medium text-muted-foreground bg-surface [border-color:var(--line-2)] header-edit max-w-[420px] no-drag [-webkit-app-region:no-drag]"
-              readOnly={viewOnly}
-              aria-label={t('Thread title')}
-              maxLength={200}
-              defaultValue={task.title}
-              onBlur={(e) => void rename(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void rename(e.currentTarget.value)
-                if (e.key === 'Escape') setRenaming(false)
-              }}
-            />
-          ) : (
-            <span
-              className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0 max-w-full cursor-default no-drag [-webkit-app-region:no-drag]"
-              title={`${task.title} (${t('Double-click to rename')})`}
-              onDoubleClick={() => {
-                if (canWrite()) setRenaming(true)
-              }}
-            >
-              {task.title}
-            </span>
-          ))}
-        {/* No branch here: the message box under the thread shows it, with its switcher. */}
-        {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
-          title and branch keep the room. */}
-        {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
-        {task && !renaming && <NextWaitingButton taskId={task.id} />}
-        {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
-        {computers && computers.computers.length > 1 && host && (
-          <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>
-            {host.name}
-          </span>
-        )}
-        {error && <span className="error text-bad small text-caption">{error}</span>}
-      </div>
-      {ctx && isProject && !starting && (
-        // No chat header here; Source Control's badge already counts the changes, so only Commit & Push is added.
-        <div className="project-git flex flex-none items-center no-drag [-webkit-app-region:no-drag]">
-          <CommitPushButton taskId={ctx} />
-        </div>
+    <ThreadMenuArea task={task} onRename={() => setRenaming(true)}>
+      {(onContextMenu) => (
+        <header
+          className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"
+          onContextMenu={onContextMenu}
+        >
+          <div className="header-center">
+            {/* A thread's project already shows on its sidebar row and in the bar under it, so the title bar shows it only
+                for the project itself. */}
+            {project && !starting && !task && (
+              <span className="flex flex-none" title={project.name}>
+                <ProjectIcon project={project} size={18} />
+              </span>
+            )}
+            {starting && (
+              <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
+                {t('New thread')}
+              </span>
+            )}
+            {!starting && isProject && project && ctx && (
+              <span
+                className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default"
+                title={project.root ?? undefined}
+              >
+                {ws.titleOf(ctx)}
+              </span>
+            )}
+            {task &&
+              (renaming ? (
+                <Input
+                  ref={input}
+                  className="inline-edit flex-1 min-w-0 p-[2px_6px] text-body font-medium text-muted-foreground bg-surface [border-color:var(--line-2)] header-edit max-w-[420px] no-drag [-webkit-app-region:no-drag]"
+                  readOnly={viewOnly}
+                  aria-label={t('Thread title')}
+                  maxLength={200}
+                  defaultValue={task.title}
+                  onBlur={(e) => void rename(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void rename(e.currentTarget.value)
+                    if (e.key === 'Escape') setRenaming(false)
+                  }}
+                />
+              ) : (
+                <span
+                  className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0 max-w-full cursor-default no-drag [-webkit-app-region:no-drag]"
+                  title={`${task.title} (${t('Double-click to rename')})`}
+                  onDoubleClick={() => {
+                    if (canWrite()) setRenaming(true)
+                  }}
+                >
+                  {task.title}
+                </span>
+              ))}
+            {/* No branch here: the message box under the thread shows it, with its switcher. */}
+            {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
+              title and branch keep the room. */}
+            {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
+            {task && !renaming && <NextWaitingButton taskId={task.id} />}
+            {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
+            {computers && computers.computers.length > 1 && host && (
+              <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>
+                {host.name}
+              </span>
+            )}
+            {error && <span className="error text-bad small text-caption">{error}</span>}
+          </div>
+          {ctx && isProject && !starting && (
+            // No chat header here; Source Control's badge already counts the changes, so only Commit & Push is added.
+            <div className="project-git flex flex-none items-center no-drag [-webkit-app-region:no-drag]">
+              <CommitPushButton taskId={ctx} />
+            </div>
+          )}
+          {ctx && project && !starting && <WindowActions ctx={ctx} projectId={project.id} />}
+          {tools}
+        </header>
       )}
-      {ctx && project && !starting && <WindowActions ctx={ctx} projectId={project.id} />}
-      {tools}
-      {contextMenu.menu}
-    </header>
+    </ThreadMenuArea>
   )
 }
 

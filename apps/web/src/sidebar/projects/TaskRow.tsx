@@ -1,9 +1,7 @@
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { showsStateWord, splitBranch, threadRowFact } from '@ramu/shared/chat/threadRowFact'
-import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
-import { finishThreads } from '../../chat/FinishThreadDialog'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
 import { listedThreadIds } from './ThreadList'
 import { useComputers } from '../../workspace/computers'
@@ -16,12 +14,9 @@ import {
   Check,
   ChevronDown,
   Clock,
-  Copy,
   GitBranch,
   GitFork,
   GitMerge,
-  GitPullRequest,
-  Pencil,
   Pin,
   PinOff,
   Play,
@@ -30,32 +25,26 @@ import {
   Trash2,
   X,
 } from '@/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
-import { copyText } from '../../ipc'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
-import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
 import { errorText } from '../../workspace/TaskPane'
-import { notifyError } from '../../chat/Notifications'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { deliveryLabel } from '../../live/DeliveryDialogs'
-import { ThreadPullRequestsDialog } from '../../git/ThreadPullRequestsDialog'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
-import { useModelSets } from '../../models/ModelSets'
 import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd } from './TaskStateIcon'
 import { AgentStack } from './AgentStack'
 import { PullRequestIcon } from '../../git/PullRequestIcon'
-import { offerThreadUndo } from './threadUndo'
 import { runThreadAction } from '../../workspace/threadActions'
-import { reportBackEntries } from '../../workspace/stopReporting'
-import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
+import { useThreadMenu } from '../../workspace/threadMenu'
+import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -150,7 +139,6 @@ export function TaskRow({
   const selectable = !!bulk && onScreen && !unavailable
   const selected = selectable && picked.has(task.id)
   const refresh = () => store()?.refresh() ?? Promise.resolve()
-  const forget = () => store()?.forgetTask(task.id)
   const open = () => {
     if (chat && openable) chat.open()
     else if (chat) return
@@ -160,7 +148,6 @@ export function TaskRow({
     onOpen?.()
   }
   const [renaming, setRenaming] = useState(false)
-  const [managingPullRequests, setManagingPullRequests] = useState(false)
   const [hover, setHover] = useState(false)
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
@@ -186,7 +173,6 @@ export function TaskRow({
   // A thread waiting on the person says what for on its second line, in place of where its work lands.
   const request = rowRequest(task)
   const context = !!place || !!branch || !!request || !!line
-  const [deleting, setDeleting] = useState(false)
   const sharedWorktree = useRowSelect(
     (ws) => !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId),
   )
@@ -272,10 +258,7 @@ export function TaskRow({
           )}
     </>
   )
-  const { initialSettings } = useModelSets()
-  const [naming, setNaming] = useState(false)
   const { viewOnly, canWrite } = useHostWriteAccess()
-  const titleRequest = useRef(false)
 
   const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
     if (!canWrite()) return false
@@ -299,36 +282,28 @@ export function TaskRow({
     setError(null)
     return animateThreadListChange(() => runThreadAction(ws, task.id, patch, call, `${task.id}:${kind}`))
   }
-  const reopen = () => change({ doneAt: null }, () => host.invoke('tasks.done', task.id, false), 'done')
-  const unarchive = () => change({ status: 'idle' }, () => host.invoke('tasks.archive', task.id, false), 'archive')
-  const togglePin = () =>
-    change(
-      { pinnedAt: task.pinnedAt ? null : Date.now() },
-      () => host.invoke('tasks.pin', task.id, !task.pinnedAt),
-      'pin',
-    )
-  const markDone = async () => {
-    // The row moves to Done at once; when that would stop running work, the person is asked while it shows there.
-    const finished = await change(
-      { doneAt: Date.now() },
-      async () => {
-        if (!(await finishThreads(host.invoke, [task.id]))) throw new ActionCancelled()
-      },
-      'done',
-    )
-    if (finished) offerThreadUndo('done', 1, reopen)
-  }
-  const archive = async () => {
-    const changed = await change(
-      { status: 'archived' },
-      async () => {
-        await host.invoke('tasks.archive', task.id, true)
-        forget()
-      },
-      'archive',
-    )
-    if (changed) offerThreadUndo('archived', 1, unarchive)
-  }
+  const menu = useThreadMenu({
+    task,
+    host,
+    store,
+    onScreen,
+    unavailable,
+    onRename: () => setRenaming(true),
+    onOpen: open,
+    tabOpen,
+    ...(workspaceName !== undefined
+      ? {
+          onRenameWorkspace: () => {
+            const workspace = workspaceOf(store())
+            if (workspace) setRenamingWorkspace({ host: host.id, openedOn: activeHost, workspace })
+          },
+        }
+      : {}),
+    sharedWorktree,
+    hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
+  })
+  const { togglePin, markDone, reopen, unarchive } = menu.actions
+  const naming = menu.naming
 
   const group = selected && picked.size > 1 && bulk ? bulk.pick(picked) : null
   const groupItems: MenuEntry[] = group
@@ -402,168 +377,11 @@ export function TaskRow({
           { key: 'select-sep', separator: true as const },
         ]
       : []),
-    {
-      key: 'copy-thread',
-      label: (
-        <>
-          <Copy size={14} /> {t('Copy thread')}
-        </>
-      ),
-      onSelect: () =>
-        void copyText(threadChipSource(task.title, task.id)).catch((reason) =>
-          notifyError(errorText(reason), 'Copy thread'),
-        ),
-    },
-    {
-      key: 'rename',
-      label: (
-        <>
-          <Pencil size={14} /> {t(' Rename')}
-        </>
-      ),
-      onSelect: () => {
-        if (canWrite()) setRenaming(true)
-      },
-    },
-    {
-      key: 'pin',
-      label: (
-        <>
-          {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />} {task.pinnedAt ? t('Unpin') : t('Pin')}
-        </>
-      ),
-      onSelect: () => void togglePin(),
-    },
-    {
-      key: 'pull-requests',
-      label: (
-        <>
-          <GitPullRequest size={14} /> {t('Pull requests…')}
-        </>
-      ),
-      disabled: unavailable || host.status !== 'connected',
-      onSelect: () => setManagingPullRequests(true),
-    },
-    ...(workspaceName !== undefined
-      ? [
-          {
-            key: 'rename-workspace',
-            label: t('Rename workspace…'),
-            disabled: unavailable || host.status !== 'connected',
-            onSelect: () => {
-              const workspace = workspaceOf(store())
-              if (canWrite() && workspace) setRenamingWorkspace({ host: host.id, openedOn: activeHost, workspace })
-            },
-          },
-        ]
-      : []),
-    {
-      key: 'rename-ai',
-      label: (
-        <>
-          <Sparkles size={14} />{' '}
-          {t(
-            naming || task.titleGenerationState === 'pending'
-              ? 'Naming thread'
-              : task.titleGenerationState === 'failed'
-                ? 'Retry title generation'
-                : 'Rename with AI',
-          )}
-        </>
-      ),
-      // The model settings are this window's own host's, so naming stays with the host on screen.
-      disabled: naming || task.titleGenerationState === 'pending' || !onScreen,
-      onSelect: () => {
-        if (!canWrite() || !onScreen || titleRequest.current) return
-        titleRequest.current = true
-        setNaming(true)
-        // A failed name is a notice, not a line that stays under the thread: the thread itself is fine.
-        void host
-          .invoke('tasks.generateTitle', task.id, initialSettings, true)
-          .then(refresh)
-          .catch((reason: unknown) => notifyError(errorText(reason), t('Rename with AI')))
-          .finally(() => {
-            titleRequest.current = false
-            setNaming(false)
-          })
-      },
-    },
-    ...(!archived && !kept
-      ? [
-          {
-            key: 'done',
-            label: (
-              <>
-                <Check size={14} /> {done ? t('Reopen') : t('Mark done')}
-              </>
-            ),
-            onSelect: () => void (done ? reopen() : markDone()),
-          },
-        ]
-      : []),
-    ...(archived
-      ? [
-          {
-            key: 'unarchive',
-            label: (
-              <>
-                <ArchiveRestore size={14} /> {t(' Unarchive')}
-              </>
-            ),
-            onSelect: () => void unarchive(),
-          },
-        ]
-      : kept
-        ? []
-        : [
-            {
-              key: 'archive',
-              label: (
-                <>
-                  <Archive size={14} /> {t(' Archive')}
-                </>
-              ),
-              onSelect: () => void archive(),
-            },
-          ]),
-    ...(tabOpen
-      ? [
-          {
-            key: 'close',
-            label: (
-              <>
-                <X size={14} /> {t(' Close workspace')}
-              </>
-            ),
-            title: t('Closes the tab. Threads keep running and nothing is deleted.'),
-            onSelect: () => store()?.closeTask(task.id),
-          },
-        ]
-      : []),
-    ...reportBackEntries(task, host.invoke, canWrite),
-    ...(kept
-      ? []
-      : [
-          { key: 'sep', separator: true as const },
-          {
-            key: 'delete',
-            label: (
-              <>
-                <Trash2 size={14} /> {t(' Delete…')}
-              </>
-            ),
-            danger: true,
-            onSelect: () => {
-              if (canWrite()) setDeleting(true)
-            },
-          },
-        ]),
+    ...menu.entries,
   ]
 
   // A view-only device may copy a thread's link; everything else here changes the host and would be refused.
-  const shownItems = viewOnly
-    ? items.filter((entry) => 'key' in entry && ['copy-thread', 'close'].includes(entry.key))
-    : items
+  const shownItems = viewOnly ? menu.entries : items
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : shownItems)
 
   const status = threadStatus(task, unread, task.goalState)
@@ -861,46 +679,8 @@ export function TaskRow({
           onClose={() => setRenamingWorkspace((current) => (current === renamingWorkspace ? null : current))}
         />
       )}
-      {error && !deleting && <div className={ROW_ERROR_CLASS}>{error}</div>}
-      {managingPullRequests && (
-        <ThreadPullRequestsDialog
-          taskId={task.id}
-          title={task.title}
-          invoke={host.invoke}
-          onOpenPullRequest={(pr) => {
-            setManagingPullRequests(false)
-            open()
-            // Another host's thread opens in its own window state; its pull request opens from there.
-            if (onScreen)
-              store()?.openView(task.id, {
-                kind: 'pull-request',
-                repoId: pr.repoId,
-                url: pr.url,
-                number: pr.number,
-                title: pr.title,
-              })
-          }}
-          onClose={() => {
-            setManagingPullRequests(false)
-            void refresh()
-          }}
-        />
-      )}
-      {deleting && (
-        <DeleteThreadDialog
-          task={task}
-          hostName={computers?.computers.find((computer) => computer.id === host.id)?.name}
-          sharedWorktree={sharedWorktree}
-          onCancel={() => {
-            setDeleting(false)
-            setError(null)
-          }}
-          onDeleted={async () => {
-            forget()
-            setDeleting(false)
-          }}
-        />
-      )}
+      {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
+      {menu.dialogs}
     </>
   )
 }

@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import type { ramu } from '../ipc'
-import { useWorkspace } from './workspace'
+import { useWorkspace, type WorkspaceApi } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 
@@ -52,13 +52,24 @@ export function reportBackEntries(task: Task, invoke: typeof ramu.invoke, canWri
 export function useReportBackMenu(taskId: string | undefined): { entries: MenuEntry[]; dialog: ReactNode } {
   const ws = useWorkspace()
   const { invoke } = useHost()
+  return useFollowMenu(taskId ? ws.task(taskId) : undefined, ws, invoke)
+}
+
+/**
+ * The same part for a thread of any host's list: `ws` is that host's store as read when the menu is drawn, so a row
+ * does not follow every change to the list.
+ */
+export function useFollowMenu(
+  task: Task | undefined,
+  ws: Pick<WorkspaceApi, 'tasks' | 'projectOf'> | null,
+  invoke: typeof ramu.invoke,
+): { entries: MenuEntry[]; dialog: ReactNode } {
   const { canWrite, viewOnly } = useHostWriteAccess()
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const task = taskId ? ws.task(taskId) : undefined
-  if (!task || viewOnly) return { entries: [], dialog: null }
+  if (!task || !ws || viewOnly) return { entries: [], dialog: null }
   const targets = followTargets(task, ws.tasks)
   const follow = (followerId: string) => invoke('threads.follow', task.id, followerId)
   const entries: MenuEntry[] = [

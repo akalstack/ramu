@@ -1,5 +1,7 @@
 import { copyText, failed } from '../runtime/feedback'
 import { shownDone } from '@ramu/shared/chat/threadDone'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { threadMenuActions, type ThreadMenuAction } from '@ramu/shared/chat/threadMenu'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
@@ -34,6 +36,8 @@ import {
   CircleSlash,
   Image,
   MessageSquareShare,
+  Check,
+  RotateCcw,
 } from '../icons'
 import { useRouter } from 'expo-router'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
@@ -270,6 +274,8 @@ export function useChatCommands(chat: Chat) {
   }
 }
 
+type Item = { icon: Icon; label: string; danger?: boolean; onPress?: () => void; group?: string; heading?: string }
+
 /** Long-press actions for a chat, as on the desktop's task context menu: pin, rename, archive, delete. */
 export function ChatActionsSheet({
   chat,
@@ -315,6 +321,7 @@ export function ChatActionsSheet({
   const archived = chat.status === 'archived'
   const kept = !!chat.channel?.kept && !archived && !shownDone(chat)
   const pinned = chat.pinnedAt !== null
+  const chatDone = shownDone(chat)
   const run = async (fn: () => Promise<unknown>) => {
     if (hostAway(latestStore.current, chat) || !writable()) return
     onClose()
@@ -334,14 +341,142 @@ export function ChatActionsSheet({
   }
   const confirmDelete = () => commands.confirmDelete(onGone, onClose)
   const [following, setFollowing] = useState(false)
-  const items: {
-    icon: Icon
-    label: string
-    danger?: boolean
-    onPress?: () => void
-    group?: string
-    heading?: string
-  }[] = [
+  // The thread's own actions, the same and in the same order as on the desktop (`threadMenuActions`).
+  const shared: Partial<Record<ThreadMenuAction, Item[]>> = {
+    copy: [
+      {
+        icon: Copy,
+        label: say('Copy thread'),
+        onPress: () => {
+          onClose()
+          // Pasted into a message box it is the thread's chip; anywhere else it reads as a Markdown link.
+          void copyText(threadChipSource(chat.title, chat.taskId))
+        },
+      },
+    ],
+    rename: [
+      {
+        icon: Pencil,
+        label: say('Rename'),
+        onPress: () => {
+          if (!hostAway(latestStore.current, chat) && writable()) setRenaming(true)
+        },
+      },
+    ],
+    'rename-ai': [
+      ...(chat.settings
+        ? [
+            {
+              icon: Sparkles,
+              label:
+                naming || chat.titleGenerationState === 'pending'
+                  ? t.namingThread
+                  : chat.titleGenerationState === 'failed'
+                    ? t.retryTitleGeneration
+                    : t.renameWithAI,
+              onPress:
+                naming || chat.titleGenerationState === 'pending' || !store.isOnline(chat.computerId)
+                  ? undefined
+                  : () => {
+                      if (!writable() || titleRequest.current) return
+                      titleRequest.current = true
+                      setNaming(true)
+                      void run(() =>
+                        store.invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings!, true),
+                      ).finally(() => {
+                        titleRequest.current = false
+                        setNaming(false)
+                      })
+                    },
+            },
+          ]
+        : []),
+    ],
+    pin: [
+      {
+        icon: pinned ? PinOff : Pin,
+        label: say(pinned ? 'Unpin' : 'Pin to top'),
+        onPress: () =>
+          void change(
+            { pinnedAt: pinned ? null : Date.now() },
+            () => store.invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned),
+            'pin',
+          ),
+      },
+    ],
+    'pull-requests': [
+      {
+        icon: GitPullRequest,
+        label: say('Pull requests…'),
+        onPress: () => {
+          if (hostAway(latestStore.current, chat)) return
+          onClose()
+          router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
+        },
+      },
+    ],
+    schedule: [
+      {
+        icon: CalendarClock,
+        label: say('Schedule a message…'),
+        onPress: () => {
+          if (hostAway(latestStore.current, chat) || !writable()) return
+          onClose()
+          router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
+        },
+      },
+    ],
+    follow: [
+      {
+        icon: MessageSquareShare,
+        label: say('Follow in chat…'),
+        group: 'reports',
+        onPress: () => {
+          if (hostAway(latestStore.current, chat) || !writable()) return
+          onClose()
+          setTimeout(() => setFollowing(true), 300)
+        },
+      },
+    ],
+    'clear-chat': [
+      ...clearChatItems(
+        chat,
+        () => latestStore.current,
+        () => !hostAway(latestStore.current, chat) && writable(),
+        onClose,
+      ),
+    ],
+    done: [
+      {
+        icon: chatDone ? RotateCcw : Check,
+        label: say(chatDone ? 'Reopen' : 'Mark done'),
+        onPress: () => {
+          if (hostAway(latestStore.current, chat) || !writable()) return
+          onClose()
+          void commands.toggleDone()
+        },
+      },
+    ],
+    archive: [
+      {
+        icon: archived ? ArchiveRestore : Archive,
+        label: say(archived ? 'Unarchive' : 'Archive'),
+        onPress: () =>
+          void change(
+            { status: archived ? 'idle' : 'archived' },
+            () => store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
+            'archive',
+          ).then((changed) => {
+            if (changed && !archived) {
+              offerThreadUndo(store, chat, 'archived')
+              onGone?.()
+            }
+          }),
+      },
+    ],
+    delete: [{ icon: Trash2, label: say('Delete…'), danger: true, onPress: confirmDelete, group: 'danger' }],
+  }
+  const items: Item[] = [
     ...extras.map((extra) => ({
       group: 'screen',
       ...extra,
@@ -392,114 +527,13 @@ export function ChatActionsSheet({
               ]),
         ]
       : []),
-    {
-      icon: MessageSquareShare,
-      label: say('Follow in chat…'),
-      group: 'reports',
-      onPress: () => {
-        if (hostAway(latestStore.current, chat) || !writable()) return
-        onClose()
-        setTimeout(() => setFollowing(true), 300)
-      },
-    },
-    {
-      icon: pinned ? PinOff : Pin,
-      label: say(pinned ? 'Unpin' : 'Pin to top'),
-      onPress: () =>
-        void change(
-          { pinnedAt: pinned ? null : Date.now() },
-          () => store.invoke(chat.computerId, 'tasks.pin', chat.taskId, !pinned),
-          'pin',
-        ),
-    },
-    {
-      icon: Copy,
-      label: say('Copy thread'),
-      onPress: () => {
-        onClose()
-        // Pasted into a message box it is the thread's chip; anywhere else it reads as a Markdown link.
-        void copyText(threadChipSource(chat.title, chat.taskId))
-      },
-    },
-    {
-      icon: Pencil,
-      label: say('Rename'),
-      onPress: () => {
-        if (!hostAway(latestStore.current, chat) && writable()) setRenaming(true)
-      },
-    },
-    {
-      icon: GitPullRequest,
-      label: say('Pull requests…'),
-      onPress: () => {
-        if (hostAway(latestStore.current, chat)) return
-        onClose()
-        router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
-      },
-    },
-    {
-      icon: CalendarClock,
-      label: say('Schedule a message…'),
-      onPress: () => {
-        if (hostAway(latestStore.current, chat) || !writable()) return
-        onClose()
-        router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
-      },
-    },
-    ...(chat.settings
-      ? [
-          {
-            icon: Sparkles,
-            label:
-              naming || chat.titleGenerationState === 'pending'
-                ? t.namingThread
-                : chat.titleGenerationState === 'failed'
-                  ? t.retryTitleGeneration
-                  : t.renameWithAI,
-            onPress:
-              naming || chat.titleGenerationState === 'pending' || !store.isOnline(chat.computerId)
-                ? undefined
-                : () => {
-                    if (!writable() || titleRequest.current) return
-                    titleRequest.current = true
-                    setNaming(true)
-                    void run(() =>
-                      store.invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings!, true),
-                    ).finally(() => {
-                      titleRequest.current = false
-                      setNaming(false)
-                    })
-                  },
-          },
-        ]
-      : []),
-    ...clearChatItems(
-      chat,
-      () => latestStore.current,
-      () => !hostAway(latestStore.current, chat) && writable(),
-      onClose,
-    ),
-    // The owner's direct-message thread with a chat app stays while the app is linked; /clear in it starts it over.
-    ...(kept
-      ? []
-      : [
-          {
-            icon: archived ? ArchiveRestore : Archive,
-            label: say(archived ? 'Unarchive' : 'Archive'),
-            onPress: () =>
-              void change(
-                { status: archived ? 'idle' : 'archived' },
-                () => store.invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
-                'archive',
-              ).then((changed) => {
-                if (changed && !archived) {
-                  offerThreadUndo(store, chat, 'archived')
-                  onGone?.()
-                }
-              }),
-          },
-          { icon: Trash2, label: say('Delete…'), danger: true, onPress: confirmDelete, group: 'danger' },
-        ]),
+    ...threadMenuActions({
+      archived,
+      done: shownDone(chat),
+      kept,
+      conversation: isConversation(chat),
+      viewOnly,
+    }).flatMap((action) => shared[action] ?? []),
   ]
   const visible = items.filter(
     (item) => !viewOnly || item.icon === Copy || extras.some((extra) => extra.label === item.label),

@@ -488,6 +488,7 @@ function load(file, os, given = {}, globals = {}) {
           useChannelKinds: () => () => undefined,
         }
       if (id === '@ramu/shared/chat/conversations') return sharedModule('chat/conversations')
+      if (id === '@ramu/shared/chat/threadMenu') return sharedModule('chat/threadMenu')
       if (id.endsWith('/clearChatAction')) return load('components/clearChatAction.ts', os, overrides, globals)
       if (id.endsWith('/runtime/clearChat')) return load('runtime/clearChat.ts', os, {}, globals)
       // Uploads on their way outlive the composer, in the real registry.
@@ -2668,6 +2669,26 @@ for (const os of ['ios', 'android']) {
     assert.equal(row.props.onPress, undefined)
     assert.equal(row.props.disabled, true)
     assert.equal(find(render(), 'Sheet').props.title, 'My chosen title')
+    // The sheet lists the thread's actions in the desktop menu's order, Mark done included.
+    online = true
+    chat = { ...chat, titleGenerationState: 'done' }
+    assert.deepEqual(
+      nodes(render())
+        .filter((node) => node.type === 'SheetOption')
+        .map((node) => node.props.title),
+      [
+        'Copy thread',
+        'Rename',
+        'Rename with AI',
+        'Pin to top',
+        'Pull requests…',
+        'Schedule a message…',
+        'Follow in chat…',
+        'Mark done',
+        'Archive',
+        'Delete…',
+      ],
+    )
     hooks.dispose()
   })
 }
