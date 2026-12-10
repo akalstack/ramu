@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { pullRequestFiles, submitReview } from '../src/workspace/forge/githubPulls'
+import { pullRequestFiles, submitReview, withdrawReview } from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubGraphql, githubRest } from '../src/workspace/forge/github'
 
 vi.mock('../src/workspace/forge/github', async (load) => ({
@@ -66,4 +66,29 @@ it('reads the repository the link names through the checkout, and refuses a link
   await pullRequestFiles('/repo', 'https://github.com/upstream/site/pull/3')
   expect(githubRest).toHaveBeenCalledWith('/repo', 'GET', '/repos/upstream/site/pulls/3/files?per_page=100')
   await expect(pullRequestFiles('/repo', 'https://ghe.example.com/o/r/pull/7')).rejects.toThrow('not on github.com')
+})
+
+it('withdraws every verdict of the account in one request', async () => {
+  vi.mocked(githubGraphql).mockReset()
+  vi.mocked(githubGraphql)
+    .mockResolvedValueOnce({
+      repository: {
+        pullRequest: {
+          reviews: {
+            nodes: [
+              { id: 'R1', state: 'APPROVED', viewerDidAuthor: true },
+              { id: 'R2', state: 'COMMENTED', viewerDidAuthor: true },
+              { id: 'R3', state: 'CHANGES_REQUESTED', viewerDidAuthor: true },
+              { id: 'R4', state: 'APPROVED', viewerDidAuthor: false },
+            ],
+          },
+        },
+      },
+    })
+    .mockResolvedValueOnce({})
+  await withdrawReview('/repo', 'https://github.com/o/r/pull/7')
+  expect(githubGraphql).toHaveBeenCalledTimes(2)
+  const [, mutation, variables] = vi.mocked(githubGraphql).mock.calls[1]!
+  expect(mutation.match(/dismissPullRequestReview/g)).toHaveLength(2)
+  expect(variables).toEqual({ id0: 'R1', id1: 'R3', message: 'Withdrawn by the reviewer.' })
 })

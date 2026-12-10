@@ -1084,12 +1084,20 @@ export async function withdrawReview(cwd: string, url: string): Promise<void> {
     (review) => review.viewerDidAuthor && (review.state === 'APPROVED' || review.state === 'CHANGES_REQUESTED'),
   )
   if (!verdicts.length) throw new Error('This account has no approval or change request on that pull request.')
-  for (const review of verdicts)
-    await githubGraphql(
-      cwd,
-      'mutation($id: ID!, $message: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $id, message: $message }) { clientMutationId } }',
-      { id: review.id, message: 'Withdrawn by the reviewer.' },
-    )
+  // Every verdict in one request: GraphQL takes several mutations at once, each under its own name.
+  const ids = Object.fromEntries(verdicts.map((review, index) => [`id${index}`, review.id]))
+  await githubGraphql(
+    cwd,
+    `mutation(${Object.keys(ids)
+      .map((name) => `$${name}: ID!`)
+      .join(', ')}, $message: String!) { ${Object.keys(ids)
+      .map(
+        (name, index) =>
+          `d${index}: dismissPullRequestReview(input: { pullRequestReviewId: $${name}, message: $message }) { clientMutationId }`,
+      )
+      .join(' ')} }`,
+    { ...ids, message: 'Withdrawn by the reviewer.' },
+  )
 }
 
 export async function updatePullRequest(cwd: string, url: string, update: PullRequestUpdate): Promise<void> {
@@ -1106,21 +1114,26 @@ export async function updatePullRequest(cwd: string, url: string, update: PullRe
       { input: { pullRequestId: pr.id, ...fields } },
     )
   const issue = `/repos/${owner}/${repo}/issues/${pr.number}`
-  if (update.labels?.add.length) await githubRest(cwd, 'POST', `${issue}/labels`, { labels: update.labels.add })
-  for (const label of update.labels?.remove ?? [])
-    await githubRest(cwd, 'DELETE', `${issue}/labels/${encodeURIComponent(label)}`).catch((error: unknown) => {
-      // A label already gone is the outcome that was asked for.
-      if (!(error instanceof Error && /\b404\b|not found/i.test(error.message))) throw error
-    })
-  if (update.assignees?.add.length)
-    await githubRest(cwd, 'POST', `${issue}/assignees`, { assignees: update.assignees.add })
-  if (update.assignees?.remove.length)
-    await githubRest(cwd, 'DELETE', `${issue}/assignees`, { assignees: update.assignees.remove })
-  if (update.milestone !== undefined) {
-    const milestone = update.milestone === null ? null : Number(update.milestone)
-    if (milestone !== null && !Number.isInteger(milestone)) throw new Error('That is not a GitHub milestone.')
-    await githubRest(cwd, 'PATCH', issue, { milestone })
-  }
+  const milestone =
+    update.milestone === undefined ? undefined : update.milestone === null ? null : Number(update.milestone)
+  if (milestone != null && !Number.isInteger(milestone)) throw new Error('That is not a GitHub milestone.')
+  // Labels, assignees and the milestone are separate calls that do not depend on each other, so they go together.
+  await Promise.all([
+    update.labels?.add.length ? githubRest(cwd, 'POST', `${issue}/labels`, { labels: update.labels.add }) : null,
+    ...(update.labels?.remove ?? []).map((label) =>
+      githubRest(cwd, 'DELETE', `${issue}/labels/${encodeURIComponent(label)}`).catch((error: unknown) => {
+        // A label already gone is the outcome that was asked for.
+        if (!(error instanceof Error && /\b404\b|not found/i.test(error.message))) throw error
+      }),
+    ),
+    update.assignees?.add.length
+      ? githubRest(cwd, 'POST', `${issue}/assignees`, { assignees: update.assignees.add })
+      : null,
+    update.assignees?.remove.length
+      ? githubRest(cwd, 'DELETE', `${issue}/assignees`, { assignees: update.assignees.remove })
+      : null,
+    milestone !== undefined ? githubRest(cwd, 'PATCH', issue, { milestone }) : null,
+  ])
 }
 
 interface RawUserNode {
@@ -1251,8 +1264,9 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
   const failed = (runs?.workflow_runs ?? []).filter((run) => run.conclusion && FAILED_RUN.has(run.conclusion))
   if (!failed.length)
     throw new Error('No GitHub Actions run failed on the latest commit; checks from other services re-run there.')
-  for (const run of failed)
-    await githubRest(cwd, 'POST', `/repos/${owner}/${repo}/actions/runs/${run.id}/rerun-failed-jobs`)
+  await Promise.all(
+    failed.map((run) => githubRest(cwd, 'POST', `/repos/${owner}/${repo}/actions/runs/${run.id}/rerun-failed-jobs`)),
+  )
   return failed.length
 }
 
