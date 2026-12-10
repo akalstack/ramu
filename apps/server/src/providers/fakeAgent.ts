@@ -762,7 +762,7 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
         yield* demoTurn()
         continue
       }
-      const { name: toolName, input } = fakeOutwardCall(text) ?? { name: 'Bash', input: { command: 'pwd' } }
+      const { name: toolName, input } = fakeOutwardCall(text) ?? { name: 'Bash', input: { command: FAKE_COMMAND } }
       yield {
         type: 'assistant',
         parent_tool_use_id: null,
@@ -1065,6 +1065,9 @@ function fakeMcpServers() {
 }
 
 /** An outward call for `[outward mail]`, `[outward secret]` and `[outward push]` prompts, which the host asks about. */
+/** A command that changes something, so its approval card shows: one that only reads needs none. */
+const FAKE_COMMAND = 'npm install'
+
 function fakeOutwardCall(prompt: string): { name: string; input: Record<string, unknown> } | null {
   if (prompt.includes('[outward push]')) return { name: 'Bash', input: { command: 'git push origin main' } }
   if (prompt.includes('[outward secret]'))
