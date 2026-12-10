@@ -252,6 +252,13 @@ export class MobilePush {
     }
     return false
   }
+  /** Whether some device shows this thread right now; unlike `watched`, an app merely in front does not count. */
+  onScreen(sessionId: string) {
+    const now = Date.now()
+    for (const { sessions, at } of this.viewers.values())
+      if (now - at <= VIEWING_MS && sessions.has(sessionId)) return true
+    return false
+  }
   /** Whether the person is using Ramu on any device right now, so a notice about no one thread shows in the app. */
   present() {
     const now = Date.now()

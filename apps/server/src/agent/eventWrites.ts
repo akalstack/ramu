@@ -7,6 +7,8 @@ import type { Db } from '../db'
 const MAX_WRITES = 64
 const MAX_BYTES = 1_000_000
 const HOLD_MS = 50
+/** How long a thread nobody has on screen keeps its streamed row updates off the disk while the host is under load. */
+const OFF_SCREEN_HOLD_MS = 1500
 
 /** Statements by other code that read what a held row update would change, so the update is applied first. */
 const READS_EVENTS = /agent_events|session_search/
@@ -24,6 +26,10 @@ const INSERT_RETURNING_SQL = `${INSERT_EVENT_SQL} RETURNING seq`
  * other code reading events (`prepare`) gets the held row updates applied first, and closing the database commits it,
  * so the rest of the service never sees a held write or meets a transaction it did not start.
  *
+ * While the host is under load, a thread nobody has on screen (a background thread or a sub-agent) keeps its row
+ * updates, which a streamed reply makes many times a second, for up to `OFF_SCREEN_HOLD_MS` and writes only the newest:
+ * its readers still get every update, only the disk sees fewer.
+ *
  * A tool's large event is written as its short form, its body kept apart (`eventBodies.ts`); a held transaction waits
  * a moment for the bodies its rows name before it commits, so a read on another connection finds them.
  */
@@ -32,8 +38,14 @@ export class EventWrites {
   private writes = 0
   private bytes = 0
   private timer: ReturnType<typeof setTimeout> | undefined
-  /** Row updates not yet written, newest by session and seq. */
-  private readonly updates = new Map<string, { sessionId: string; seq: number; event: string; messageId?: string }>()
+  /** Row updates not yet written, newest by session and seq, with when the row first waited. */
+  private readonly updates = new Map<
+    string,
+    { sessionId: string; seq: number; event: string; messageId?: string; since: number }
+  >()
+  /** When set, says whether the host is under load and whether a session is on someone's screen. */
+  offScreen: { busy(): boolean; onScreen(sessionId: string): boolean } | undefined
+  private keptTimer: ReturnType<typeof setTimeout> | undefined
   private readonly exec: Db['exec']
   private readonly rawPrepare: Db['prepare']
   /** Statements this writer runs on every event, prepared once: compiling them again each time was a large share of a write. */
@@ -50,7 +62,8 @@ export class EventWrites {
     const prepare = db.prepare.bind(db)
     const close = db.close.bind(db)
     db.exec = (sql) => {
-      this.commit()
+      // Updates kept back for threads off screen go first too, so a transaction that is rolled back can't take them.
+      this.commit(/^\s*BEGIN/i.test(sql))
       this.exec(sql)
     }
     db.prepare = ((sql: string, ...rest: unknown[]) => {
@@ -58,7 +71,8 @@ export class EventWrites {
       return (prepare as (sql: string, ...rest: unknown[]) => ReturnType<Db['prepare']>)(sql, ...rest)
     }) as Db['prepare']
     db.close = () => {
-      if (db.isOpen) this.commit()
+      if (db.isOpen) this.commit(true)
+      clearTimeout(this.keptTimer)
       close()
     }
   }
@@ -89,12 +103,16 @@ export class EventWrites {
     const short = this.bodies && shortForm(event)
     const stored = short ? short.stored : JSON.stringify(event)
     if (short) this.bodies!.hold(sessionId, seq, short.nonce, event)
+    const key = `${sessionId}\0${seq}`
     if (!this.hold()) {
+      // A kept older update must not land after this one.
+      this.updates.delete(key)
       this.statement(UPDATE_EVENT_SQL).run(stored, sessionId, sessionId, seq)
       return
     }
     const messageId = 'messageId' in event && typeof event.messageId === 'string' ? event.messageId : undefined
-    this.updates.set(`${sessionId}\0${seq}`, { sessionId, seq, event: stored, ...(messageId ? { messageId } : {}) })
+    const since = this.updates.get(key)?.since ?? Date.now()
+    this.updates.set(key, { sessionId, seq, event: stored, since, ...(messageId ? { messageId } : {}) })
     this.count(stored)
   }
 
@@ -118,19 +136,62 @@ export class EventWrites {
     return rows.find((row) => !this.updates.has(`${sessionId}\0${row.seq}`))?.seq
   }
 
-  /** Writes everything held and commits it. */
-  commit(): void {
+  /** Writes what is held and commits it; `all` also writes the updates kept back for threads off screen. */
+  commit(all = false): void {
     clearTimeout(this.timer)
     this.timer = undefined
     this.due = undefined
-    if (!this.holding) return
+    if (!this.holding) {
+      if (all && this.updates.size && !this.db.isTransaction) {
+        this.exec('BEGIN')
+        this.applyUpdates()
+        this.exec('COMMIT')
+      }
+      return
+    }
     this.holding = false
     this.writes = 0
     this.bytes = 0
     // A failed write can end the transaction on its own (a full disk); then nothing held is left to commit.
     if (!this.db.isTransaction) return this.updates.clear()
-    this.applyUpdates()
+    this.applyUpdates(all ? undefined : this.keepBack())
     this.exec('COMMIT')
+    if (this.updates.size) this.writeKeptLater()
+  }
+
+  /** Which held updates wait for a later commit: those of threads off screen, while the host is busy and not for long. */
+  private keepBack(): ((update: { sessionId: string; since: number }) => boolean) | undefined {
+    const offScreen = this.offScreen
+    if (!offScreen || !this.updates.size || !offScreen.busy()) return undefined
+    const now = Date.now()
+    const shown = new Map<string, boolean>()
+    return ({ sessionId, since }) => {
+      if (now - since >= OFF_SCREEN_HOLD_MS) return false
+      let onScreen = shown.get(sessionId)
+      if (onScreen === undefined) shown.set(sessionId, (onScreen = offScreen.onScreen(sessionId)))
+      return !onScreen
+    }
+  }
+
+  /** Writes the kept updates once the oldest has waited its time, in a transaction of its own if none comes first. */
+  private writeKeptLater(): void {
+    if (this.keptTimer) return
+    let oldest = Infinity
+    for (const { since } of this.updates.values()) oldest = Math.min(oldest, since)
+    this.keptTimer = setTimeout(
+      () => {
+        this.keptTimer = undefined
+        if (!this.updates.size || !this.db.isOpen) return
+        try {
+          if (this.hold()) this.commit()
+          else this.writeKeptLater()
+        } catch (error) {
+          console.error('[ramu] could not save thread events', error)
+        }
+      },
+      Math.max(0, oldest + OFF_SCREEN_HOLD_MS - Date.now()),
+    )
+    this.keptTimer.unref?.()
   }
 
   /**
@@ -178,11 +239,14 @@ export class EventWrites {
     else if (this.due === undefined) this.commitIn(0)
   }
 
-  private applyUpdates(): void {
+  private applyUpdates(keep?: (update: { sessionId: string; since: number }) => boolean): void {
     if (!this.updates.size) return
     const statement = this.statement(UPDATE_EVENT_SQL)
-    for (const { sessionId, seq, event } of this.updates.values()) statement.run(event, sessionId, sessionId, seq)
-    this.updates.clear()
+    for (const [key, update] of this.updates) {
+      if (keep?.(update)) continue
+      statement.run(update.event, update.sessionId, update.sessionId, update.seq)
+      this.updates.delete(key)
+    }
   }
 }
 

@@ -198,3 +198,52 @@ it('writes a message updated many times in a batch once, while other events look
   expect(Math.max(...revs())).toBe(before + 2)
   svc.stopAll()
 })
+
+it('keeps a thread off screen from writing every streamed update while the host is busy', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  let busy = true
+  let shown = false
+  writes.offScreen = { busy: () => busy, onScreen: () => shown }
+  const seq = writes.insert('s', ev({ text: 'a' }))
+  writes.commit()
+  const before = saved()[0]!.rev
+  writes.update('s', seq, ev({ text: 'ab' }))
+  vi.advanceTimersByTime(100)
+  // Its readers still see the newest text; the disk waits.
+  expect(writes.held('s', seq)).toBe('{"text":"ab"}')
+  expect(saved()[0]).toMatchObject({ event: { text: 'a' }, rev: before })
+  writes.update('s', seq, ev({ text: 'abc' }))
+  vi.advanceTimersByTime(1500)
+  // Written once, with the newest text, within the longer hold.
+  expect(saved()[0]).toEqual({ seq, rev: before + 1, event: { text: 'abc' } })
+
+  // On someone's screen, or once the host is calm, it is written at the usual pace.
+  shown = true
+  writes.update('s', seq, ev({ text: 'abcd' }))
+  vi.advanceTimersByTime(100)
+  expect(saved()[0]!.event).toEqual({ text: 'abcd' })
+  shown = false
+  busy = false
+  writes.update('s', seq, ev({ text: 'abcde' }))
+  vi.advanceTimersByTime(100)
+  expect(saved()[0]!.event).toEqual({ text: 'abcde' })
+})
+
+it('writes kept updates before another transaction, and when the database closes', () => {
+  vi.useFakeTimers()
+  const writes = eventWrites(db)
+  writes.offScreen = { busy: () => true, onScreen: () => false }
+  const seq = writes.insert('s', ev({ text: 'a' }))
+  writes.commit()
+  writes.update('s', seq, ev({ text: 'kept' }))
+  writes.commit()
+  expect(saved()[0]!.event).toEqual({ text: 'a' })
+  db.exec('BEGIN')
+  db.exec('ROLLBACK')
+  expect(saved()[0]!.event).toEqual({ text: 'kept' })
+  writes.update('s', seq, ev({ text: 'closing' }))
+  writes.commit()
+  db.close()
+  expect(saved()[0]!.event).toEqual({ text: 'closing' })
+})

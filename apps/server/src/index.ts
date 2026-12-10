@@ -29,6 +29,7 @@ import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
+import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, agentsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
 import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
@@ -1364,6 +1365,11 @@ const admission: AdmissionQueue = new AdmissionQueue(
   () => send('workspace:changed', {}),
 )
 agents.admission = admission
+// Under load, the threads nobody has on screen write their streamed replies to disk less often.
+eventWrites(db).offScreen = {
+  busy: () => admission.heavyLoad(),
+  onScreen: (sessionId) => mobilePush.onScreen(sessionId),
+}
 agents.quickCheckCommand = async (taskId) => {
   const projectId = identityProject(taskId)
   const root = projectId ? workspace.listProjects().find((project) => project.id === projectId)?.root : null
