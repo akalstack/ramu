@@ -62,6 +62,8 @@ Pick a thread's mode beside the message box. It applies from the next step. New 
 - **Full access:** commands, edits, deploys, pull request writes and starts on other hosts run without asking; Ramu shows no approval cards except for a connector tool you set to **Ask**. The agent still asks you its own questions and plans. Use it only for work you trust.
   - A production deploy through a connector or Ramu's own tools still runs the project's migrations first; one the agent runs with a CLI in its shell doesn't.
 
+In every mode and on every provider, a command that only reads inside the thread's folder or one of your projects (such as `rg`, `ls`, `cat`, or `git status`, `diff` and `log`) runs without a card, unless you saved an **Always ask** rule for it.
+
 Approvals offer **Allow once**, **Always in this thread** and **Deny**. For a command you can save a prefix rule (such as `git diff *`) for the project or every project. **Saved approvals** in **Settings → Permissions** lists and removes them.
 
 An approval for something that leaves your computer (a message, mail, comment, push, publish, payment or deletion) shows where it goes, every recipient and the exact content, and flags what differs from what you asked for. **Always allow this destination** skips later asks for the same place. Content with a card number, ID number, password, token or key shows with its values hidden and is never allowed by a saved choice. See [Outward actions](../security-model.md#outward-actions).

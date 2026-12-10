@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { matchesCommand, PermissionApprovals } from './permissionApprovals'
+import { readsInWorkspace } from './permissions'
+import { projectRoots } from '../workspace/ramuFolder'
 import type {
   ActionPlace,
   AgentEvent,
@@ -704,6 +706,21 @@ export class UserRequests {
       request.approvalCommand,
       session.settings.access,
     )
+    // A command that only reads inside the workspace runs without a card on every provider, as Claude's hook lets it;
+    // an "Always ask" rule the person saved still asks.
+    if (
+      rule?.behavior !== 'ask' &&
+      request.approvalCommand &&
+      readsInWorkspace(request.approvalCommand, session.cwd, projectRoots(this.db))
+    ) {
+      try {
+        this.replyPermission(id, request.requestId, true)
+        this.host.record(id, { kind: 'request-resolved', requestId: request.requestId, outcome: 'allowed-auto' })
+      } catch {
+        /* A provider may withdraw the request before this microtask. */
+      }
+      return
+    }
     // An "Always ask" rule still wins over what the thread allowed for itself.
     if (rule?.behavior !== 'ask' && this.allowedInThread(id, request)) {
       try {

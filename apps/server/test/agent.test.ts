@@ -4168,8 +4168,9 @@ it.each(['codex', 'opencode', 'antigravity', 'cursor'] as const)(
           requestId,
           toolName: 'Bash',
           title: 'Allow command?',
-          detail: `git diff -- file${invocation}`,
-          approvalCommand: `git diff -- file${invocation}`,
+          // A command that writes: one that only reads would run without a card before any saved rule.
+          detail: `touch file${invocation}`,
+          approvalCommand: `touch file${invocation}`,
           approvalKey: `native-input-${invocation}`,
         })
         emit({ kind: 'state', state: 'needs-input' })
@@ -4192,7 +4193,7 @@ it.each(['codex', 'opencode', 'antigravity', 'cursor'] as const)(
     const settings = { ...DEFAULT_AGENT_SETTINGS, provider, access: 'edits' as const }
     const first = svc.start('t', scopeOf(cwd), 'Approve', settings)
     await until(() => svc.get(first.id).state === 'needs-input')
-    svc.replyPermission(first.id, 'native-1', true, undefined, 'user', 'git diff *')
+    svc.replyPermission(first.id, 'native-1', true, undefined, 'user', 'touch *')
     await until(() => svc.get(first.id).state === 'idle')
     await svc.send(first.id, 'Repeat the same request id')
     await until(() => svc.get(first.id).state === 'idle')
@@ -4284,6 +4285,65 @@ it('keeps Antigravity Auto rules internal and preserves them when saved approval
     command = 'git diff --stat'
     await svc.send(first.id, 'Review again')
     await until(() => svc.get(first.id).state === 'idle')
+  } finally {
+    svc.stopAll()
+  }
+})
+
+it('runs commands that only read in the workspace without a card on any provider, unless a rule says always ask', async () => {
+  let command = 'rg -n todo src'
+  let seq = 0
+  const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {
+    const request = async () => {
+      emit({
+        kind: 'permission-request',
+        requestId: `read-${++seq}`,
+        toolName: 'Bash',
+        title: 'Run command?',
+        detail: command,
+        approvalCommand: command,
+        approvalKey: `key:${command}`,
+      })
+      emit({ kind: 'state', state: 'needs-input' })
+    }
+    return {
+      start: request,
+      send: request,
+      steer: async () => {},
+      interrupt: async () => {},
+      stop: async () => {},
+      replyQuestion: () => {},
+      replyPermission: (id, allow) => {
+        emit({ kind: 'request-resolved', requestId: id, outcome: allow ? 'allowed' : 'denied' })
+        emit({ kind: 'result', text: 'done', isError: false, costUsd: null })
+      },
+    }
+  }
+  const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
+  try {
+    const session = svc.start('t', scopeOf(cwd), 'Look around', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex',
+      access: 'edits',
+    })
+    await until(() => svc.get(session.id).state === 'idle')
+    expect(svc.events(session.id)).toContainEqual(
+      expect.objectContaining({ kind: 'request-resolved', requestId: 'read-1', outcome: 'allowed-auto' }),
+    )
+    // Reading outside the workspace, or changing anything, still asks.
+    command = 'rm -rf build'
+    await svc.send(session.id, 'Clean')
+    await until(() => svc.get(session.id).state === 'needs-input')
+    svc.replyPermission(session.id, 'read-2', false)
+    await until(() => svc.get(session.id).state === 'idle')
+    // A rule the person saved as Always ask wins.
+    command = 'git log -1'
+    new PermissionApprovals(db).remember('codex', 'key:git log -1', 'user', undefined, {
+      label: 'git log',
+      behavior: 'ask',
+    })
+    await svc.send(session.id, 'Last commit')
+    await until(() => svc.get(session.id).state === 'needs-input')
   } finally {
     svc.stopAll()
   }
