@@ -10710,4 +10710,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Only when one is at its limit': 'Hanya saat satu penyedia mencapai batasnya',
   'your model for this size': 'model pilihanmu untuk ukuran ini',
   'on a provider you allow': 'di penyedia yang kamu izinkan',
+  'Stop {0} idle agents?': 'Hentikan {0} agen menganggur?',
+  'Stop build daemons?': 'Hentikan daemon build?',
+  'This device is view-only. Host resources require full access.':
+    'Perangkat ini hanya dapat melihat. Sumber daya host memerlukan akses penuh.',
 }

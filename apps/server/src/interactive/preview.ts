@@ -185,10 +185,13 @@ export async function previewInteractive(
     const results: InteractivePreview['checks'] = []
     for (const check of checks) {
       try {
-        const target = page
-          .getByLabel(check.label, { exact: true })
-          .or(page.getByRole('button', { name: check.label, exact: true }))
-          .first()
+        const target =
+          check.action === 'click'
+            ? page
+                .getByLabel(check.label, { exact: true })
+                .or(page.getByRole('button', { name: check.label, exact: true }))
+                .first()
+            : page.getByLabel(check.label, { exact: true }).first()
         if (check.action === 'click') await target.click()
         else if (check.action === 'select') await target.selectOption(check.value ?? '')
         else if (check.action === 'check') await target.setChecked(check.value !== 'false')

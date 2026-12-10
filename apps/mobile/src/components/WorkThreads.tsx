@@ -23,7 +23,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   MessagesSquare,
   Search,
-  ChevronDown,
   Plus,
   SquarePen,
   WifiOff,
@@ -36,19 +35,17 @@ import {
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import type { Chat, ComputerStatus } from '../runtime/types'
-import { useSay, useT } from '../i18n'
+import type { Chat } from '../runtime/types'
+import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
-import { HostResources } from './HostResources'
 import { HostActivity } from './HostActivity'
 import { WorkLive } from './LiveCard'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { Disclosure } from './Motion'
-import { Button, Chip, ConnectionDot, Row, SectionLabel, Sheet, T } from './ui'
-import { shortHostName } from '@ramu/shared/hostLabel'
+import { Button, Chip, Row, SectionLabel, T } from './ui'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { HostChip } from './HostChip'
@@ -94,7 +91,7 @@ const IDENTITY_VIEW_KEY = 'pref-device:identityView'
  * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
  * their menus are in New thread's project picker, as on the desktop.
  */
-export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
+export function WorkThreads() {
   const { c } = useTheme()
   // The first read's progress line sits about where the empty list's note will.
   const emptyHeight = Math.round(useWindowDimensions().height * 0.6)
@@ -154,10 +151,6 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
     ).finally(() => setPulling(false))
   }
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [resourcesOpen, setResourcesOpen] = useState(hostsOpen)
-  useEffect(() => {
-    if (hostsOpen) setResourcesOpen(true)
-  }, [hostsOpen])
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed' | 'archived'
   // Settings links here with `filter=archived` to show archived threads.
@@ -561,15 +554,6 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
       }
     />
   ) : null
-  // Settings lives under More. The host line under the title opens each host's memory, processor and disk, what its
-  // threads hold, and Stop: the desktop's hosts footer.
-  const hostLine = (
-    <HostLine
-      label={merged || !pc ? say('All hosts') : shortHostName(pc.name)}
-      status={merged ? undefined : pc?.status}
-      onPress={() => setResourcesOpen(true)}
-    />
-  )
   return (
     <Screen>
       {header ?? (
@@ -613,7 +597,6 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Threads')}</LargeTitle>
-            {hostLine}
             <SearchEntry label={t.search} onPress={() => router.push('/search')} />
             <WorkPinned />
             {!merged && pc?.status === 'offline' ? (
@@ -748,11 +731,6 @@ export function WorkThreads({ hostsOpen = false }: { hostsOpen?: boolean }) {
       />
 
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Hosts')}>
-        {resourcesOpen ? (
-          <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />
-        ) : null}
-      </Sheet>
 
       {selection.on ? null : (
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
@@ -787,36 +765,6 @@ function SearchEntry({ label, onPress }: { label: string; onPress: () => void })
       <T size={font.body} tone="text3" numberOfLines={1}>
         {label}
       </T>
-    </Pressable>
-  )
-}
-
-/** The host under the Threads title, with its connection, opening Hosts: where you are, one tap from what it holds. */
-function HostLine({ label, status, onPress }: { label: string; status?: ComputerStatus; onPress: () => void }) {
-  const { c } = useTheme()
-  const say = useSay()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={say('Hosts')}
-      accessibilityValue={{ text: label }}
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        alignSelf: 'flex-start',
-        gap: space.s,
-        marginHorizontal: space.l,
-        marginBottom: space.s,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      {status ? <ConnectionDot status={status} /> : null}
-      <T size={font.control} tone="text2" numberOfLines={1}>
-        {label}
-      </T>
-      <ChevronDown size={14} color={c.text2} />
     </Pressable>
   )
 }

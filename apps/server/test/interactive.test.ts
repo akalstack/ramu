@@ -122,7 +122,7 @@ it.skipIf(!interactiveBrowserPath())(
   async () => {
     const result = await previewInteractive(input.html!, input.checks)
     expect(result.errors).toEqual([])
-    expect(result.checks[0]?.passed).toBe(true)
+    expect(result.checks[0]).toMatchObject({ passed: true })
     expect(result.layouts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ width: 390, overflow: false }),
