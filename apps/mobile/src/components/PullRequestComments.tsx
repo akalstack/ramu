@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { Pencil, SmilePlus, Trash2 } from '../icons'
@@ -288,11 +289,7 @@ export function PullRequestComments({
           />
         </View>
       ) : null}
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityRole="alert">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>
   )
 }

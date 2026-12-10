@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -92,11 +93,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
     store.projects.find((project) => project.computerId === hostId && project.id.endsWith(`:${id}`))?.name ?? id
   return (
     <View>
-      {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l }}>
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}
       {!identities.length ? (
         <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.l }}>
           {t(

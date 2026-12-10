@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
@@ -163,11 +164,7 @@ export function SkillDirectory({
                     })}
               </T>
             ) : null}
-            {installError ? (
-              <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
-                {installError}
-              </T>
-            ) : null}
+            {installError ? <ActionError size={font.caption}>{installError}</ActionError> : null}
             <Button
               size="lg"
               title={busy === 'confirm' ? say('Installing…') : say('Install')}

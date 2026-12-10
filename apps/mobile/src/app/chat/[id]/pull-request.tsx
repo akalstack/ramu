@@ -76,6 +76,7 @@ import { canWriteHost } from '../../../runtime/viewerAccess'
 import { openPullRequestThread } from '../../../runtime/pullRequestThread'
 import { useSay } from '../../../i18n'
 import {
+  ActionError,
   Header,
   HeaderMenu,
   Screen,
@@ -579,22 +580,23 @@ export default function PullRequestScreen() {
     if (!canWrite) return
     setBusy('submit-review')
     setReviewError(null)
+    const comments = pending.map(({ path, line, startLine, body: text }) => ({
+      path,
+      line,
+      ...(startLine ? { startLine } : {}),
+      body: text,
+    }))
+    // The review shows as given at once, so the screen stops saying it is owed; a refusal puts back what was shown.
+    const before = pr
+    if (before) setPr(withPullRequestWrite(before, { kind: 'review', verdict, body, comments: [] }))
     try {
-      await store.invoke(computerId, 'forge.submitReview', taskId, repoId, url, {
-        verdict,
-        body,
-        comments: pending.map(({ path, line, startLine, body: text }) => ({
-          path,
-          line,
-          ...(startLine ? { startLine } : {}),
-          body: text,
-        })),
-      })
+      await store.invoke(computerId, 'forge.submitReview', taskId, repoId, url, { verdict, body, comments })
       setPending(() => [])
       setFinishing(false)
       await read(true)
       setRevision((value) => value + 1)
     } catch (e) {
+      setPr(before)
       // The sheet stays open on its error, keeping the summary and line comments.
       setReviewError(message(e))
     } finally {
@@ -1806,11 +1808,7 @@ function MergeSheet({
         </SheetGroup>
       ) : null}
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.s }}>
-        {error ? (
-          <T size={font.control} tone="bad" accessibilityLiveRegion="polite">
-            {error}
-          </T>
-        ) : null}
+        {error ? <ActionError size={font.control}>{error}</ActionError> : null}
         <Button
           icon={GitMerge}
           title={

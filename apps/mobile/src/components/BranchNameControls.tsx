@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import type { RamuMethods } from '@ramu/shared/api'
@@ -157,11 +158,7 @@ export function BranchNameControls({
           />
         ) : null}
       </View>
-      {error ? (
-        <T tone="bad" accessibilityRole="alert">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError>{error}</ActionError> : null}
       {plan ? (
         <View style={{ gap: space.s }}>
           <T tone="text2">{t.branchNameProvisional}</T>

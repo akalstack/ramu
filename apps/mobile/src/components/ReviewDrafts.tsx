@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { Send, Trash2, Upload } from '../icons'
@@ -200,11 +201,7 @@ function Replies({
           </View>
         </>
       )}
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
       {notice ? (
         <T size={font.caption} tone="ok" accessibilityLiveRegion="polite">
           {notice}
@@ -297,11 +294,7 @@ function ReplyItem({
           {say('Fixed in {0}', { 0: draft.commit.slice(0, 7) })}
         </T>
       ) : null}
-      {draft.error ? (
-        <T size={font.caption} tone="bad">
-          {draft.error}
-        </T>
-      ) : null}
+      {draft.error ? <ActionError size={font.caption}>{draft.error}</ActionError> : null}
     </View>
   )
 }
@@ -489,11 +482,7 @@ function Review({
           ) : null}
         </>
       )}
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
       {readOnly ? null : (
         <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
           <Button

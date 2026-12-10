@@ -58,7 +58,7 @@ import {
   type ExplorerFolder,
 } from '../runtime/explorerNavigation'
 import { control, font, space, useTheme } from '../theme'
-import { Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
+import { ActionError, Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { Button, Divider, IconButton, ROW_INSET, Row, Segmented, Sheet, T, TextField } from '../components/ui'
 import { worktreeRemoval } from '../runtime/worktreeRemoval'
@@ -885,11 +885,7 @@ export default function Explorer() {
                     {t.explorerOffline}
                   </T>
                 ) : null}
-                {error ? (
-                  <T tone="bad" style={{ padding: space.m }}>
-                    {error}
-                  </T>
-                ) : null}
+                {error ? <ActionError style={{ padding: space.m }}>{error}</ActionError> : null}
                 {matches.length > EXPLORER_SEARCH_LIMIT ? (
                   <T tone="text2" style={{ padding: space.m }}>
                     {t.explorerMoreMatches}
@@ -1086,9 +1082,7 @@ export default function Explorer() {
         {acting && scope && (
           <>
             {actionError ? (
-              <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
-                {actionError}
-              </T>
+              <ActionError style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>{actionError}</ActionError>
             ) : null}
             {writerActive && renameDraft === null && !moving ? (
               <T tone="text2" size={font.caption} style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>

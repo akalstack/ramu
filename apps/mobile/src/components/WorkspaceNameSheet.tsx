@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { space } from '../theme'
@@ -67,11 +68,7 @@ export function WorkspaceNameSheet({
           onSubmitEditing={() => void save()}
         />
         {!online ? <T tone="text2">{t.workspaceRenameOffline}</T> : null}
-        {error ? (
-          <T tone="bad" accessibilityRole="alert">
-            {error}
-          </T>
-        ) : null}
+        {error ? <ActionError>{error}</ActionError> : null}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
           <Button title={t.cancel} kind="ghost" disabled={busy} onPress={close} />
           <Button

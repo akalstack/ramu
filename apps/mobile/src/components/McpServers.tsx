@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -157,11 +158,7 @@ export function McpServers({ hostId }: { hostId: string }) {
       >
         {say('Your servers')}
       </SectionLabel>
-      {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>{error}</ActionError> : null}
       <Card style={{ marginHorizontal: space.l }}>
         {!status && !error ? <Spinner style={{ padding: space.m }} /> : null}
         {status && !connections.length ? (

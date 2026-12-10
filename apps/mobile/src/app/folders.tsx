@@ -35,7 +35,14 @@ import { goBackOrHome } from '../runtime/navigation'
 import { finishFolderPick } from '../runtime/folderPick'
 import { useClone } from '../components/useClone'
 import { childPath, repositoryCloneUrl } from '../runtime/cloneRepository'
-import { Header, Screen, GlassButton, PageLegendList, PageScrollView as ScrollView } from '../components/Screen'
+import {
+  ActionError,
+  Header,
+  Screen,
+  GlassButton,
+  PageLegendList,
+  PageScrollView as ScrollView,
+} from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { KeyboardPadding } from '../components/Keyboard'
 import { Button, Divider, IconButton, ROW_INSET, Row, SectionLabel, T, TextField, tap } from '../components/ui'
@@ -649,9 +656,9 @@ function CloneRepository({
         style={{ marginTop: 0 }}
       />
       {error ? (
-        <T tone="bad" size={font.control} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        <ActionError size={font.control} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {error}
-        </T>
+        </ActionError>
       ) : null}
       <View style={{ paddingTop: space.s }}>
         {results?.map((repository, index) => {

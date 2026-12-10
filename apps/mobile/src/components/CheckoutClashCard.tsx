@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -59,11 +60,7 @@ export function CheckoutClashCard({ path, taskId, chat }: { path: string; taskId
           <Button kind="ghost" title={say('Move to a new worktree')} disabled={moving} onPress={() => void move()} />
         ) : null}
       </View>
-      {error ? (
-        <T size={font.caption} tone="bad">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>
   )
 }

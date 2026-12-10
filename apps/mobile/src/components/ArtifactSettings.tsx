@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import {
@@ -295,11 +296,7 @@ export function ArtifactSettings({
                     .filter(Boolean)
                     .join(' · ')}
                 </T>
-                {run.error ? (
-                  <T size={font.caption} tone="bad">
-                    {run.error}
-                  </T>
-                ) : null}
+                {run.error ? <ActionError size={font.caption}>{run.error}</ActionError> : null}
                 {run.changes > 0 && run.status !== 'undone' && run.status !== 'running' ? (
                   <TextAction
                     label={say('Undo run')}

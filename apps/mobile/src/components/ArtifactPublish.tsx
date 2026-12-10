@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -109,11 +110,7 @@ export function PublishSheet({
             />
           </View>
         ) : null}
-        {error ? (
-          <T size={font.caption} tone="bad" accessibilityRole="alert">
-            {error}
-          </T>
-        ) : null}
+        {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
         <Button
           title={busy ? say('Publishing…') : update ? say('Update live site') : say('Publish')}
           size="lg"

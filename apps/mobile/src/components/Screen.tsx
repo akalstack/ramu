@@ -228,6 +228,20 @@ export function Revealed({ when, onLayout, ...props }: ViewProps & { when: strin
 }
 
 /**
+ * An error answering what the person just did: read out as it appears, and brought into view when the page has
+ * scrolled away from it. Outside a page (a sheet, a card in a list) it is the plain error line.
+ */
+export function ActionError({ children, ...props }: ComponentProps<typeof T> & { children: string }) {
+  return (
+    <Revealed when={children}>
+      <T tone="bad" accessibilityRole="alert" accessibilityLiveRegion="polite" {...props}>
+        {children}
+      </T>
+    </Revealed>
+  )
+}
+
+/**
  * A page's long list on LegendList, in the page's reading column: only the rows near the screen are mounted, whatever
  * the list's length. Rows keep their own state (a swipe, an open section) unless a list opts into reusing them.
  */

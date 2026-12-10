@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { RamuMethods } from '@ramu/shared/api'
@@ -134,9 +135,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
         )}
       </Hint>
       {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
-          {error}
-        </T>
+        <ActionError style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>{error}</ActionError>
       ) : null}
     </>
   )
@@ -558,9 +557,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
         </>
       ) : null}
       {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
-          {error}
-        </T>
+        <ActionError style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>{error}</ActionError>
       ) : null}
     </>
   )

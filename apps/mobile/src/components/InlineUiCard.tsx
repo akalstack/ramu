@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Image as Picture,
@@ -355,11 +356,7 @@ function Labelled({ label, error, children }: { label?: string; error?: string; 
         </T>
       ) : null}
       {children}
-      {error ? (
-        <T size={font.caption} tone="bad">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>
   )
 }
@@ -809,11 +806,7 @@ export function InlineUiSurface({
       <View accessibilityLabel={label} style={{ gap: space.s }}>
         <Node id="root" scope={{ model, base: [], locale }} context={context} depth={0} />
       </View>
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </Card>
   )
 }

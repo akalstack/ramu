@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -421,11 +422,7 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
         />
         <Button kind="ghost" title={say('Bring back result')} onPress={() => void bringBack()} />
       </View>
-      {error ? (
-        <T size={font.caption} tone="bad">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>
   )
 }

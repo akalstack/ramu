@@ -28,7 +28,7 @@ import {
   validateInput,
 } from '../runtime/routineModel'
 import { useSay, useT } from '../i18n'
-import { GlassButton, Header, PageScrollView, Revealed, Screen } from '../components/Screen'
+import { ActionError, GlassButton, Header, PageScrollView, Revealed, Screen } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
@@ -586,11 +586,7 @@ export default function RoutineEdit() {
                   {formatWhen(at, input.timezone, lang)}
                 </T>
               ))}
-              {previewError ? (
-                <T size={font.control} tone="bad">
-                  {previewError}
-                </T>
-              ) : null}
+              {previewError ? <ActionError size={font.control}>{previewError}</ActionError> : null}
               <T size={font.caption} tone="text2">{`${t.timezone}: ${input.timezone}`}</T>
             </View>
           </Field>

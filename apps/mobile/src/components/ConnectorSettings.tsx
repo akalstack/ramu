@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking, View } from 'react-native'
@@ -193,11 +194,7 @@ export function ConnectorSettings({ hostId }: { hostId: string }) {
         </>
       ) : null}
       <SectionLabel>{say('Signed in')}</SectionLabel>
-      {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>{error}</ActionError> : null}
       <Card style={{ marginHorizontal: space.l }}>
         {connectors === null && !error ? <Spinner style={{ padding: space.m }} /> : null}
         {connectors && !added.length ? (
@@ -552,11 +549,7 @@ function ConnectorKey({
             )}
           </T>
         ) : null}
-        {problem ? (
-          <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
-            {problem}
-          </T>
-        ) : null}
+        {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
         <View style={{ flexDirection: 'row', gap: space.s }}>
           <Button
             title={signIn ? say('Sign in') : busy ? say('Checking…') : say('Save')}

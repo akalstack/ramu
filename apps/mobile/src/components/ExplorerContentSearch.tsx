@@ -8,7 +8,7 @@ import { contentSearchOptions, groupSearchMatches } from '../runtime/contentSear
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { FileIcon } from './FileIcon'
-import { PageLegendList } from './Screen'
+import { ActionError, PageLegendList } from './Screen'
 import { T } from './ui'
 
 type ResultRow =
@@ -111,11 +111,7 @@ export function ExplorerContentSearch({
       ListHeaderComponent={
         <View style={{ paddingHorizontal: space.m, gap: space.s }}>
           {header}
-          {error ? (
-            <T tone="bad" style={{ padding: space.m }}>
-              {error}
-            </T>
-          ) : null}
+          {error ? <ActionError style={{ padding: space.m }}>{error}</ActionError> : null}
           {result?.limited ? (
             <T tone="text2" style={{ padding: space.m }}>
               {say('Showing the first {0} matches. Refine your search.', { 0: SEARCH_RESULT_LIMIT })}

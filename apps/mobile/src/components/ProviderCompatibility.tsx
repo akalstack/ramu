@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -211,15 +212,9 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
                     </View>
                   ) : null}
                   {guidance ? (
-                    <T
-                      size={font.caption}
-                      tone="bad"
-                      accessibilityRole="alert"
-                      accessibilityLiveRegion="polite"
-                      style={{ paddingLeft: 22 + space.m }}
-                    >
+                    <ActionError size={font.caption} style={{ paddingLeft: 22 + space.m }}>
                       {guidance}
-                    </T>
+                    </ActionError>
                   ) : null}
                   {status && plan?.actions.length ? (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingLeft: 22 + space.m }}>

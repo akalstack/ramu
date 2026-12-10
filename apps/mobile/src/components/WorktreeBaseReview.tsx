@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import type { WorktreePlanEntry } from '@ramu/shared/types'
@@ -76,11 +77,7 @@ export function WorktreeBaseReview({ item, onClose }: { item: OutboxItem; onClos
             </T>
           </View>
         ))}
-        {error ? (
-          <T tone="bad" accessibilityRole="alert">
-            {error}
-          </T>
-        ) : null}
+        {error ? <ActionError>{error}</ActionError> : null}
         <Button
           title={t.branchRetryBases}
           disabled={!online || !plan?.length || plan.some((entry) => !entry.baseOid) || saving}

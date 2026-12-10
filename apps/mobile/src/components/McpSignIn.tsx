@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useState } from 'react'
 import { Linking, View } from 'react-native'
 import { useSay } from '../i18n'
@@ -106,11 +107,7 @@ export function McpSignIn({
           </View>
         </>
       )}
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>
   )
 }

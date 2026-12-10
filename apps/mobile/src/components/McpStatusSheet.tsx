@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
@@ -105,11 +106,7 @@ export function McpStatusSheet({
     <Sheet open={open} onClose={onClose} title={say('MCP servers')}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
         {!status && busy ? <Spinner color={c.text2} /> : null}
-        {error ? (
-          <T size={font.caption} tone="bad">
-            {error}
-          </T>
-        ) : null}
+        {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
         {status && !status.supported ? (
           <T tone="text2">{say('This provider does not expose MCP connection status yet.')}</T>
         ) : null}
@@ -145,9 +142,9 @@ export function McpStatusSheet({
                         </T>
                       ) : null}
                       {server.error ? (
-                        <T size={font.caption} tone="bad" numberOfLines={3}>
+                        <ActionError size={font.caption} numberOfLines={3}>
                           {server.error}
-                        </T>
+                        </ActionError>
                       ) : null}
                       {server.status === 'needs-auth' && signingName !== server.name ? (
                         <T size={font.caption} tone="text2">

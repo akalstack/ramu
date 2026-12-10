@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { GitPullRequest, Undo2 } from '../icons'
@@ -130,11 +131,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
           onUndo={() => void run(() => invoke(computerId, 'forge.undoWrite', card.id, item.id))}
         />
       ))}
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityRole="alert">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
       {waiting.length > 1 ? (
         <>
           <Divider />
@@ -217,11 +214,7 @@ function WriteRow({
           <Markdown text={pullRequestWriteBody({ kind: 'line-comment', comment }) ?? ''} density="compact" />
         </View>
       ))}
-      {item.error ? (
-        <T size={font.caption} tone="bad" accessibilityRole="alert">
-          {item.error}
-        </T>
-      ) : null}
+      {item.error ? <ActionError size={font.caption}>{item.error}</ActionError> : null}
       {open ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>
           <Button title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />

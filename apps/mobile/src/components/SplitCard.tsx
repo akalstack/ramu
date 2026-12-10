@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
@@ -139,11 +140,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               .filter(Boolean)
               .join(' · ')}
           </T>
-          {part.error ? (
-            <T size={font.caption} tone="bad">
-              {part.error}
-            </T>
-          ) : null}
+          {part.error ? <ActionError size={font.caption}>{part.error}</ActionError> : null}
           {part.match && part.state === 'proposed' ? (
             <View style={{ gap: space.xs }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>

@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -134,11 +135,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
               'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
             )}
       </T>
-      {error ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l }}>
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}
       {projects.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
           <Chip label={t('All projects')} selected={!projectId} small onPress={() => choose(null)} />

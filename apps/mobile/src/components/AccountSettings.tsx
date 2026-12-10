@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Image, View } from 'react-native'
@@ -140,11 +141,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
           'Optional. It keeps backups only your devices can open and connects this phone to the hosts you listed, as each host allows. Run by Akalstack.',
         )}
       </T>
-      {status ? (
-        <T tone="bad" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
-          {status}
-        </T>
-      ) : null}
+      {status ? <ActionError style={{ paddingHorizontal: space.l, paddingTop: space.s }}>{status}</ActionError> : null}
       <SectionLabel>{t('Ramu account')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         {user ? (

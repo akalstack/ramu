@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -150,11 +151,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
         {card.reason}
       </T>
       {changes}
-      {problem ? (
-        <T size={font.caption} tone="bad" accessibilityRole="alert">
-          {problem}
-        </T>
-      ) : null}
+      {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
       {card.state === 'waiting' ? (
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
           <Button

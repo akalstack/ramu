@@ -18,7 +18,7 @@ import {
   runsOf,
 } from '../../runtime/routineModel'
 import { ago, useT, useSay } from '../../i18n'
-import { Header, HeaderButton, PageScrollView, Screen } from '../../components/Screen'
+import { ActionError, Header, HeaderButton, PageScrollView, Screen } from '../../components/Screen'
 import { Nothing } from '../../components/NeedsYouParts'
 import { useRoutineCommands } from '../../components/RoutineRow'
 import { Button, Divider, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
@@ -191,9 +191,9 @@ function Detail({
                         </T>
                       ) : null}
                       {run.error ? (
-                        <T size={font.control} tone="bad" numberOfLines={3}>
+                        <ActionError size={font.control} numberOfLines={3}>
                           {run.error}
-                        </T>
+                        </ActionError>
                       ) : null}
                     </View>
                     {run.taskId ? <ChevronRight size={16} color={c.text2} /> : null}

@@ -6,7 +6,7 @@ import type { TaskPullRequest } from '@ramu/shared/types'
 import { useChat, useStore } from '../../../runtime/store'
 import { useSay } from '../../../i18n'
 import { font, space, useTheme } from '../../../theme'
-import { Header, PageScrollView, Screen } from '../../../components/Screen'
+import { ActionError, Header, PageScrollView, Screen } from '../../../components/Screen'
 import { ReadableColumn } from '../../../components/ReadableColumn'
 import { PullRequestGlyph, StageText } from '../../../components/PullRequestParts'
 import { Button, Card, Divider, IconButton, Row, T, TextField } from '../../../components/ui'
@@ -127,11 +127,7 @@ export default function ThreadPullRequests() {
               />
             </View>
           ) : null}
-          {error ? (
-            <T size={font.caption} tone="bad" accessibilityRole="alert">
-              {error}
-            </T>
-          ) : null}
+          {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
         </ReadableColumn>
       </PageScrollView>
     </Screen>

@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check } from '../icons'
@@ -151,11 +152,7 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           returnKeyType="go"
           onSubmitEditing={() => void apply()}
         />
-        {error ? (
-          <T tone="bad" size={font.caption} accessibilityRole="alert">
-            {error}
-          </T>
-        ) : null}
+        {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
         <Button
           size="lg"
           title={busy ? t.nearbyChecking : fill(t.nearbyUseAddress, computer.name)}

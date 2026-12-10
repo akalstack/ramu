@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { Check, Lightbulb } from '../icons'
@@ -107,11 +108,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
       <T size={font.caption} tone="text2">
         {say(reason.text, reason.values)}
       </T>
-      {error ? (
-        <T size={font.caption} tone="bad" accessibilityRole="alert">
-          {error}
-        </T>
-      ) : null}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
       {canAnswer && !settled && !canTurnOn ? (
         <T size={font.caption} tone="text2">
           {say(ADMINISTER_REFUSAL)}

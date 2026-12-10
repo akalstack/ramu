@@ -1,3 +1,4 @@
+import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
@@ -608,11 +609,7 @@ export function FileViewer({
       {scope.owner === identity && !scope.loading && !binding && !scope.error && online ? (
         <T tone="text2">{t.fileScopeUnavailable}</T>
       ) : null}
-      {referenceError ? (
-        <T tone="bad" accessibilityLiveRegion="polite">
-          {referenceError}
-        </T>
-      ) : null}
+      {referenceError ? <ActionError>{referenceError}</ActionError> : null}
       {reviewDraft && sourceProject ? (
         <Button
           kind="ghost"

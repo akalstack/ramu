@@ -448,6 +448,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
+      if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
       // The send guard reads the draft with the real detection rules.
       if (id === '@ramu/shared/secrets' || id === '../secrets')
         return load('../../../packages/shared/src/secrets.ts', os, {}, globals)
@@ -4671,7 +4672,9 @@ for (const os of ['ios', 'android']) {
     await settle()
     tree = render()
     assert.equal(find(tree, 'TextField').props.value, '  Shared login  ')
-    assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'Name changed elsewhere'))
+    assert.ok(
+      nodes(tree).some((node) => node.type === 'ActionError' && node.props.children === 'Name changed elsewhere'),
+    )
     online = false
     tree = render()
     find(tree, 'TextField').props.onSubmitEditing()
@@ -4685,7 +4688,9 @@ for (const os of ['ios', 'android']) {
     requests[1].reject(new Error('Rename refused'))
     await settle()
     tree = render()
-    assert.ok(nodes(tree).some((node) => node.type === 'T' && String(node.props.children).includes('Rename refused')))
+    assert.ok(
+      nodes(tree).some((node) => node.type === 'ActionError' && String(node.props.children).includes('Rename refused')),
+    )
     nodes(tree)
       .find((node) => node.type === 'Button' && node.props.title === 'Save')
       .props.onPress()
@@ -7372,6 +7377,20 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === '2'))
   })
 }
+
+test('an error after an action is announced and brought into view whenever its message changes', () => {
+  const screen = load('components/Screen.tsx', 'ios')
+  const tree = screen.ActionError({ children: 'Merge failed', style: { padding: 4 } })
+  // Revealed scrolls the page to it each time `when` names a new message.
+  assert.equal(tree.type, screen.Revealed)
+  assert.equal(tree.props.when, 'Merge failed')
+  const text = tree.props.children
+  assert.equal(text.props.tone, 'bad')
+  assert.equal(text.props.accessibilityRole, 'alert')
+  assert.equal(text.props.accessibilityLiveRegion, 'polite')
+  assert.deepEqual(text.props.style, { padding: 4 })
+  assert.equal(text.props.children, 'Merge failed')
+})
 
 test('Threads, Needs you and Routines use native scroll edges without stacking a blur effect', () => {
   const screen = load('components/Screen.tsx', 'ios')
@@ -14708,7 +14727,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     },
     readinessStep: (step, outside) => (outside ? 'none' : step),
   }
-  const support = { supportsPullRequest: () => true }
+  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false }
   const calls = []
   const drafts = {}
   let online = true

@@ -82,6 +82,7 @@ function harness(os, reviewAddress, host = computer) {
       space: { s: 8, m: 12, l: 16 },
     },
     './ui': { Sheet: 'Sheet', T: 'T', Button: 'Button', TextField: 'TextField' },
+    './Screen': { ActionError: 'ActionError' },
   }
   runInNewContext(
     ts.transpileModule(readFileSync(new URL('../src/components/HostAddressSheet.tsx', import.meta.url), 'utf8'), {
@@ -187,9 +188,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.equal(h.closed, 0)
     assert.deepEqual(h.retries, [])
-    assert.ok(
-      find(h.render(), 'T', (props) => props.accessibilityRole === 'alert' && props.children.includes('Work Mac')),
-    )
+    assert.ok(find(h.render(), 'ActionError', (props) => props.children.includes('Work Mac')))
     h.dispose()
   })
 
