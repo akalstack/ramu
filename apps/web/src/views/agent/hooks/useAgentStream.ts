@@ -12,7 +12,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { heldTranscript, holdTranscript, lastSeqOf } from '../lib/heldTranscripts'
 import { followThread } from '../lib/threadFollow'
-import { createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
+import { createRowList, createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
 import { createTranscriptKeeper } from '../lib/keptTranscripts'
 import { failedFirstRead } from '../lib/firstRead'
 import { storeForHost } from '../../../hostStorage'
@@ -132,14 +132,24 @@ export function useAgentStream(sessionId: string, visible = true) {
     // Changes with the rows it belongs to, never ahead of them: a reply read as done before the tool after it was drawn
     // showed its time and Copy row for a moment.
     let live: AgentEvent | null = null
+    // Streamed rows are put into the list where they belong; every other change to `stored` resets it.
+    const rows = createRowList()
+    // Whether a queue row came since the last refresh, so the queue is looked for only then.
+    let queueChanged = true
+    /** `stored` changed other than by a streamed row. */
+    const rowsChanged = () => {
+      rows.reset()
+      queueChanged = true
+    }
     const refreshEvents = () => {
       refresh.cancel()
       setLiveText(live)
-      setEventSequences(new Map([...stored].map(([seq, item]) => [item.event, seq])))
-      const list = eventsOf(stored)
+      const { events: list, sequences } = rows.read(stored)
+      setEventSequences(sequences)
       setEvents(list)
       queryClient.setQueryData(ipcQueryKeyOn(host, 'agent.events', sessionId), list)
-      const queue = latestQueue(list)
+      const queue = queueChanged ? latestQueue(list) : undefined
+      queueChanged = false
       if (queue) {
         setQueued(queue.messages)
         setQueuePaused(!!queue.paused)
@@ -167,6 +177,7 @@ export function useAgentStream(sessionId: string, visible = true) {
         if (tailShown && JSON.stringify(stored.get(row.seq)?.event) === JSON.stringify(row.event)) continue
         else if ((stored.get(row.seq)?.revision ?? -1) <= requestedAt)
           stored.set(row.seq, { event: row.event, revision: requestedAt })
+      if (result.reset || result.events.length) rowsChanged()
       cursor = result.cursor
       tailShown = false
       return result.reset || result.events.length > 0
@@ -177,6 +188,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       const tail = await Promise.resolve(invoke('agent.tail', sessionId, 'later')).catch(() => null)
       if (cancelled || !tail || tail.complete || cursor || stored.size) return
       for (const row of tail.events) stored.set(row.seq, { event: row.event, revision: 0 })
+      rowsChanged()
       tailShown = true
       refreshEvents()
       setHydrating(false)
@@ -223,6 +235,7 @@ export function useAgentStream(sessionId: string, visible = true) {
           (item) => item.event,
           (row) => ({ event: row.event, revision: 0 }),
         )
+        rowsChanged()
         refreshEvents()
       }
     }
@@ -250,6 +263,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       if (eventSessionId !== sessionId) return
       revision++
       for (const key of [...stored.keys()]) if (key >= seq) stored.delete(key)
+      rowsChanged()
       live = null
       refreshEvents()
       // A cleared chat's Undo puts its conversation back under the same numbers, so it is read again.
@@ -269,14 +283,14 @@ export function useAgentStream(sessionId: string, visible = true) {
         /* sub-agent output never streams into the main reply */
       } else if (event.kind === 'text') live = event
       else if (event.kind === 'tool-use' || event.kind === 'result') live = null
-      if (seq !== undefined) stored.set(seq, { event, revision })
-      else {
-        const sameMessage =
-          event.kind === 'text' && event.messageId
-            ? [...stored].find(([, i]) => i.event.kind === 'text' && i.event.messageId === event.messageId)?.[0]
-            : undefined
-        stored.set(sameMessage ?? lastSeqOf(stored) + 1, { event, revision })
-      }
+      const sameMessage =
+        seq === undefined && event.kind === 'text' && event.messageId
+          ? [...stored].find(([, i]) => i.event.kind === 'text' && i.event.messageId === event.messageId)?.[0]
+          : undefined
+      const row = seq ?? sameMessage ?? lastSeqOf(stored) + 1
+      stored.set(row, { event, revision })
+      rows.set(row)
+      if (event.kind === 'queue') queueChanged = true
       // Only what streams is coalesced: a sent message must replace its pending bubble in the same frame.
       const wait = streamWait(event.kind, shown.current)
       if (wait === null) refreshEvents()

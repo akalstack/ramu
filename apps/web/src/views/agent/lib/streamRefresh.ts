@@ -25,6 +25,58 @@ export function sameRows<Key, Value>(a: ReadonlyMap<Key, Value>, b: ReadonlyMap<
   return true
 }
 
+/**
+ * A chat's rows as the list the transcript reads, in host order, and each event's sequence. Streaming replaces the
+ * newest rows and adds rows after them, so only those are put in; anything else (a row removed, a read from the host,
+ * a row out of order) sorts every row again.
+ */
+export function createRowList() {
+  let events: AgentEvent[] = []
+  let sequences = new Map<AgentEvent, number>()
+  let order: number[] = []
+  let at = new Map<number, number>()
+  const set = new Set<number>()
+  let whole = true
+  const sortAll = (rows: ReadonlyMap<number, { event: AgentEvent }>) => {
+    order = [...rows.keys()].sort((a, b) => a - b)
+    at = new Map(order.map((seq, index) => [seq, index]))
+    events = order.map((seq) => rows.get(seq)!.event)
+    sequences = new Map(order.map((seq, index) => [events[index]!, seq]))
+  }
+  return {
+    /** The row at `seq` was added or replaced. */
+    set: (seq: number) => void set.add(seq),
+    /** Rows changed some other way: the next read sorts them all again. */
+    reset: () => void (whole = true),
+    /** The rows as of now: new objects only when something changed since the last read. */
+    read(rows: ReadonlyMap<number, { event: AgentEvent }>) {
+      const added = [...set].filter((seq) => !at.has(seq)).sort((a, b) => a - b)
+      const inOrder = !added.length || added[0]! > (order.at(-1) ?? -Infinity)
+      if (whole || !inOrder || [...set].some((seq) => !rows.has(seq))) sortAll(rows)
+      else if (set.size) {
+        events = events.slice()
+        sequences = new Map(sequences)
+        for (const seq of set) {
+          const index = at.get(seq)
+          if (index === undefined) continue
+          sequences.delete(events[index]!)
+          events[index] = rows.get(seq)!.event
+          sequences.set(events[index], seq)
+        }
+        for (const seq of added) {
+          at.set(seq, events.length)
+          order.push(seq)
+          events.push(rows.get(seq)!.event)
+          sequences.set(events.at(-1)!, seq)
+        }
+      }
+      whole = false
+      set.clear()
+      return { events, sequences }
+    },
+  }
+}
+
 /** One refresh for all that waits, by the soonest any of it must be shown. `refresh` cancels what is pending. */
 export function createStreamRefresh(refresh: () => void, now: () => number = Date.now) {
   let timer: ReturnType<typeof setTimeout> | undefined
