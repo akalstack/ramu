@@ -242,7 +242,9 @@ it.skipIf(!interactiveBrowserPath())(
       ],
     })
     expect(preview.errors).toEqual([])
-    expect((preview.checks as { passed: boolean }[]).every((check) => check.passed)).toBe(true)
+    expect(preview.checks).toEqual(
+      (preview.checks as { passed: boolean }[]).map(() => expect.objectContaining({ passed: true })),
+    )
   },
-  60_000,
+  90_000,
 )

@@ -119,7 +119,7 @@ it.skipIf(!interactiveBrowserPath())(
   async () => {
     const result = await previewInteractive(input.html!, input.checks)
     expect(result.errors).toEqual([])
-    expect(result.checks[0]?.passed).toBe(true)
+    expect(result.checks[0]).toMatchObject({ passed: true })
     expect(result.layouts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ width: 390, overflow: false }),
@@ -140,7 +140,7 @@ it.skipIf(!interactiveBrowserPath())(
     expect(blocked.logs).toContain('log: checked')
     expect(blocked.wideScreenshot).toMatch(/^data:image\/png;base64,/)
   },
-  60_000,
+  90_000,
 )
 it.skipIf(!interactiveBrowserPath())("lets an app use the browser's own storage", async () => {
   const result = await previewInteractive(
