@@ -10004,7 +10004,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its main branch is protected, so work goes through a pull request that gets merged.': 'Branch main-nya dilindungi, jadi pekerjaan lewat pull request yang lalu di-merge.',
   'Other people work on it, so work goes through a pull request that gets merged.': 'Orang lain ikut mengerjakannya, jadi pekerjaan lewat pull request yang lalu di-merge.',
   'Only you work on it and main is not protected, so finished work lands on main and is pushed.': 'Hanya kamu yang mengerjakannya dan main tidak dilindungi, jadi pekerjaan yang selesai masuk ke main lalu di-push.',
-  '{0}, only when I ask': '{0}, hanya saat aku minta',
   'Delivery': 'Pengiriman',
   'How should finished work in {0} be delivered?': 'Bagaimana pekerjaan yang selesai di {0} dikirim?',
   'You can change this later from the project’s Delivery… menu.': 'Kamu bisa mengubahnya nanti dari menu Pengiriman… proyek.',
@@ -10599,7 +10598,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu takes the pull request through checks and review to a merge, then deploys a preview or staging build and checks it. Production stays yours.': 'Ramu membawa pull request melewati check dan review sampai di-merge, lalu men-deploy build preview atau staging dan memeriksanya. Production tetap keputusanmu.',
   'Ramu takes the pull request through checks and review to a merge, then deploys to production and checks the live address. The first production deploy asks you.': 'Ramu membawa pull request melewati check dan review sampai di-merge, lalu men-deploy ke production dan memeriksa alamat live. Deploy production pertama menanyakan kamu dulu.',
   'Straight to main': 'Langsung ke main',
-  'The same, but Ramu ships only when you ask it to.': 'Sama, tapi Ramu baru ship saat kamu minta.',
+  'Don’t deliver: I’ll handle finished work': 'Jangan deliver: aku urus sendiri hasil kerjanya',
+  'Ramu never delivers on its own. A thread’s work stays on its branch until you press Deliver.':
+    'Ramu tidak pernah deliver sendiri. Hasil kerja thread tetap di branch-nya sampai kamu tekan Deliver.',
   'Nothing committed': 'Belum ada commit',
   'In a pull request': 'Di pull request',
   'In line to land': 'Dalam antrean masuk',

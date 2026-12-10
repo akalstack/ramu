@@ -98,6 +98,26 @@ export function ProjectFinishLine({
       ),
     )
 
+  const optionRow = (option: keyof ShipOptions) => {
+    if (!ship) return null
+    const row = shipOptionRow(ship, option, say)
+    return (
+      <View key={option} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T size={font.control}>{row.title}</T>
+          <T size={font.caption} tone="text2">
+            {row.help}
+          </T>
+        </View>
+        <Toggle
+          accessibilityLabel={row.title}
+          value={row.on}
+          disabled={busy || !online || viewOnly || row.locked}
+          onValueChange={(on) => setOption(option, on)}
+        />
+      </View>
+    )
+  }
   return (
     <Sheet open={open} onClose={onClose} title={say('Delivery · {0}', { 0: projectName })}>
       <View style={{ padding: space.m, gap: space.s }}>
@@ -125,6 +145,8 @@ export function ProjectFinishLine({
         ) : null}
         {ship ? (
           <>
+            {/* Whether Ramu delivers by itself comes first: it decides whether the rest happens without asking. */}
+            {optionRow('autoShip')}
             <FinishLinePicker
               value={picked.finishLine ?? ship.finishLine}
               marked={ship.suggested}
@@ -134,25 +156,9 @@ export function ProjectFinishLine({
               disabled={!writable}
               onChange={(line) => setFinishLine(line, ship.suggested)}
             />
-            {shipOptionsFor(ship.finishLine).map((option) => {
-              const row = shipOptionRow(ship, option, say)
-              return (
-                <View key={option} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <T size={font.control}>{row.title}</T>
-                    <T size={font.caption} tone="text2">
-                      {row.help}
-                    </T>
-                  </View>
-                  <Toggle
-                    accessibilityLabel={row.title}
-                    value={row.on}
-                    disabled={busy || !online || viewOnly || row.locked}
-                    onValueChange={(on) => setOption(option, on)}
-                  />
-                </View>
-              )
-            })}
+            {shipOptionsFor(ship.finishLine)
+              .filter((option) => option !== 'autoShip')
+              .map(optionRow)}
             {ship.finishLine === 'main' ? (
               <>
                 <T size={font.caption} tone="text2">

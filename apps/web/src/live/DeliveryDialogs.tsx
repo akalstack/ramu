@@ -134,18 +134,6 @@ function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; proj
       onCancel={onClose}
     >
       <div className="flex flex-col gap-3">
-        <FinishLineField
-          value={finishLine}
-          marked={recommended}
-          markLabel={t('Recommended')}
-          allowed={reachableFinishLines(status)}
-          description={[
-            finishLineHelp(finishLine, options, t),
-            ...(finishLine === status.recommended.finishLine ? [t(status.recommended.reason)] : []),
-          ]}
-          disabled={busy}
-          onChange={setLine}
-        />
         <label className="flex items-start gap-3">
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-control">{autoShipLabel}</span>
@@ -158,6 +146,19 @@ function DeliveryChoiceDialog({ host, projectId, onClose }: { host: string; proj
             onCheckedChange={setAutoShip}
           />
         </label>
+        <div className="h-px [background:var(--line)]" />
+        <FinishLineField
+          value={finishLine}
+          marked={recommended}
+          markLabel={t('Recommended')}
+          allowed={reachableFinishLines(status)}
+          description={[
+            finishLineHelp(finishLine, options, t),
+            ...(finishLine === status.recommended.finishLine ? [t(status.recommended.reason)] : []),
+          ]}
+          disabled={busy}
+          onChange={setLine}
+        />
         <p className="m-0 text-caption text-muted-foreground">
           {t('You can change this later from the project’s Delivery… menu.')}
         </p>
