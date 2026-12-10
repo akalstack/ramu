@@ -74,20 +74,25 @@ export function WorkIssues() {
     setTimeout(run, 300)
   }
   /** The project a thread from this issue opens in: the one it matched, or any project on its host. */
-  const newThread = (row: IssueRow, projectId: string) =>
+  // An issue outside every project opens New thread without one, whose own project list (searchable, however many
+  // there are) picks it, instead of a row here for each project.
+  const newThread = (row: IssueRow, projectId?: string) =>
     later(() =>
       router.push({
         pathname: '/new',
         params: {
           computer: row.host,
-          project:
-            store.projects.find((entry) => entry.computerId === row.host && rawId(entry.id) === projectId)?.id ??
-            projectId,
+          ...(projectId
+            ? {
+                project:
+                  store.projects.find((entry) => entry.computerId === row.host && rawId(entry.id) === projectId)?.id ??
+                  projectId,
+              }
+            : {}),
           issue: row.issue.id,
         },
       }),
     )
-  const hostProjects = (host: string) => store.projects.filter((entry) => entry.computerId === host)
 
   return (
     <Screen>
@@ -257,23 +262,12 @@ export function WorkIssues() {
         ) : null}
         {menu ? (
           <SheetGroup>
-            {menu.projectId ? (
-              <SheetOption
-                icon={SquarePen}
-                title={say('New thread')}
-                onPress={() => newThread(menu, menu.projectId!)}
-              />
-            ) : (
-              hostProjects(menu.host).map((entry) => (
-                <SheetOption
-                  key={entry.id}
-                  icon={SquarePen}
-                  title={say('New thread')}
-                  help={entry.name}
-                  onPress={() => newThread(menu, rawId(entry.id))}
-                />
-              ))
-            )}
+            <SheetOption
+              icon={SquarePen}
+              title={say('New thread')}
+              help={menu.projectId ? undefined : say('Choose its project next')}
+              onPress={() => newThread(menu, menu.projectId ?? undefined)}
+            />
             {menu.issue.threads.map((thread) => (
               <SheetOption
                 key={thread.taskId}

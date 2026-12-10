@@ -9809,6 +9809,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',
   'Send suggested message': 'Kirim pesan yang disarankan',
   'Edit suggested message': 'Sunting pesan yang disarankan',
+  'Choose its project next': 'Pilih proyeknya berikutnya',
   'Puts it in the message box to change before sending.': 'Memasukkannya ke kotak pesan untuk diubah sebelum dikirim.',
   // Archiving, finishing and reopening threads
   'Archive this topic; its threads keep running and the main chat gets a summary.': 'Arsipkan topik ini; thread-nya tetap berjalan dan chat utama mendapat ringkasannya.',
