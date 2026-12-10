@@ -26,6 +26,11 @@ export interface ForgeTriggerHost {
 export const FORGE_POLL_MS = 90_000
 /** The signed-in account rarely changes; asking once an hour keeps "skip my own" right after a switch. */
 const VIEWER_TTL = 60 * 60_000
+/**
+ * A repository whose pull requests arrive as live updates is read for new pull requests on these only as a safety net;
+ * a live update reads it at once. Issues are not among the live events, so issue routines keep the usual look.
+ */
+const LIVE_SAFETY_MS = 10 * 60_000
 
 /** Why an item starts nothing, or null when it runs. */
 export function skipReason(rule: ForgeTrigger, item: OpenedItem, viewer: string | null): string | null {
@@ -43,6 +48,12 @@ export class ForgeTriggers {
   private polling: Promise<void> | null = null
   private stopping = false
   private lastPoll = 0
+  /** When each repository and event was last read, for repositories on the live-update safety cadence. */
+  private readonly lastRead = new Map<string, number>()
+  /** Roots a live update named since the last look: read now whatever their cadence. */
+  private readonly urgent = new Set<string>()
+  /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
+  liveRoot: (root: string) => boolean = () => false
   private readonly viewers = new Map<string, { at: number; login: Promise<string | null> }>()
 
   constructor(
@@ -51,8 +62,9 @@ export class ForgeTriggers {
     private readonly interval = FORGE_POLL_MS,
   ) {}
 
-  /** A live update came for a repository: look for new items now instead of at the next poll. */
-  pollNow(): Promise<void> {
+  /** A live update came for these repository roots (`''`: any): look for new items now instead of at the next poll. */
+  pollNow(roots: Iterable<string> = []): Promise<void> {
+    for (const root of roots) this.urgent.add(root)
     this.lastPoll = 0
     return this.tick()
   }
@@ -70,6 +82,8 @@ export class ForgeTriggers {
 
   /** One look at every active new-item routine. Routines watching the same repository and event share one read. */
   async poll(now = Date.now()): Promise<void> {
+    const urgent = new Set(this.urgent)
+    this.urgent.clear()
     const reads = new Map<string, Promise<OpenedItem[]>>()
     for (const routine of this.routines.list())
       for (const rule of [routine.rule, ...(routine.alsoOn ?? [])]) {
@@ -83,8 +97,16 @@ export class ForgeTriggers {
             const key = `${repo.slug}\n${rule.event}`
             let read = reads.get(key)
             if (!read) {
+              const resting =
+                rule.event === 'pull-request-opened' &&
+                !urgent.has(repo.root) &&
+                !urgent.has('') &&
+                this.liveRoot(repo.root) &&
+                now - (this.lastRead.get(key) ?? -Infinity) < LIVE_SAFETY_MS
+              if (resting) continue
               read = this.host.opened(repo, rule.event)
               reads.set(key, read)
+              this.lastRead.set(key, now)
             }
             await this.absorb(routine.id, rule, repo, await read, started ? now : null, now)
           }

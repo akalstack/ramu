@@ -201,6 +201,23 @@ describe('a routine started by new issues', () => {
     expect(reads).toBe(2)
   })
 
+  it('reads a live repository for new pull requests only as a safety net, and at once when a live update names it', async () => {
+    service.save(input(rule({ event: 'pull-request-opened' })), undefined, SAVED)
+    service.save({ ...input(), name: 'Issues' }, undefined, SAVED)
+    const triggers = new ForgeTriggers(service, host, 90_000)
+    triggers.liveRoot = (root) => root === '/code/ramu'
+    await triggers.poll(SAVED)
+    expect(reads).toBe(2)
+    // Issues are not live events, so only the issue routine reads again on the usual look.
+    await triggers.poll(SAVED + 90_000)
+    expect(reads).toBe(3)
+    await triggers.pollNow(['/code/ramu'])
+    expect(reads).toBe(5)
+    // A live update's look runs on the real clock.
+    await triggers.poll(Date.now() + 10 * 60_000 + 1)
+    expect(reads).toBe(7)
+  })
+
   it('looks at once when a live update comes, without waiting out the interval', async () => {
     service.save(input(), undefined, SAVED)
     const triggers = new ForgeTriggers(service, host, 90_000)

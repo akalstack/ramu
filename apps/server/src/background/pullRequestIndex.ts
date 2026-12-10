@@ -662,13 +662,13 @@ export class PullRequestIndex {
   }
 
   /**
-   * A live update came for these repository roots: their lists fall due at once, so the next look reads them instead of
+   * A live update came for these repository roots (`''`: any): their lists fall due at once, so the next look reads them instead of
    * waiting out their few minutes. A pause after a rate limit still holds.
    */
   repositoriesChanged(roots: Iterable<string>): Promise<void> {
     const wanted = new Set(roots)
     for (const [repoId, root] of this.liveRepos(Date.now()))
-      if (wanted.has(root)) {
+      if (wanted.has(root) || wanted.has('')) {
         const entry = this.entries.get(repoId)
         if (entry && !entry.pending) this.entries.set(repoId, { ...entry, at: 0 })
       }

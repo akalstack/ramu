@@ -1545,7 +1545,7 @@ const liveChanged = (root: string) => {
     // Everything that otherwise polls pull requests and checks looks now: watches, Ship, new-item routines and the list.
     void pullRequestWatches.pollNow().catch(console.error)
     void ship.pollNow().catch(console.error)
-    void forgeTriggers.pollNow().catch(console.error)
+    void forgeTriggers.pollNow(roots).catch(console.error)
     void pullRequestIndex.repositoriesChanged(roots).catch(console.error)
   }, 1_500)
   liveFlush.unref?.()
@@ -1717,6 +1717,7 @@ const settingsChanges = new SettingsChanges(
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
 pullRequestIndex.liveRoot = (root) => livePullRequests.isLive(root)
+forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
 pullRequestWrites.linked = (taskId) =>
