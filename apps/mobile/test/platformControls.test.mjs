@@ -11266,7 +11266,7 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
     './Screen': screen,
   })
   const pushed = []
-  const render = () => hooks.render(() => WorkThreads({}))
+  const render = () => hooks.render(() => WorkThreads())
   const tree = render()
   // Until the host's threads are read the empty list says it is syncing, and "No threads yet" only afterwards.
   const footer = (rendered) => nodes(find(rendered, screen.PageLegendList).props.ListFooterComponent)
@@ -11288,11 +11288,12 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   )
   buttons[0].props.onPress()
   assert.deepEqual(pushed, ['/new'])
-  // The host sits under the title, with its connection, and opens Hosts (resources and disk); Search follows it.
+  // Resources now lives under More → Resources, so Search follows the Threads title directly with no HostLine above it.
   const listHeader = nodes(find(tree, screen.PageLegendList).props.ListHeaderComponent)
-  const hostLine = listHeader.find((node) => node.type?.name === 'HostLine')
-  assert.equal(hostLine.props.label, 'Host')
-  assert.equal(hostLine.props.status, 'online')
+  assert.equal(
+    listHeader.find((node) => node.type?.name === 'HostLine'),
+    undefined,
+  )
   const search = listHeader.find((node) => node.type?.name === 'SearchEntry')
   assert.equal(search.props.label, 'Search threads')
   search.props.onPress()
