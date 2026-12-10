@@ -558,11 +558,12 @@ export default function SourceControl() {
     setBusy(true)
     try {
       const result = await fn()
-      await read()
+      // What happened is said as soon as the host answers; the files are read again behind it.
       if (result !== CANCELLED) say(done)
+      await read()
     } catch (error) {
-      await read().catch(() => {})
       notify(plainErrorText(error instanceof Error ? error.message : String(error), tr), true)
+      await read().catch(() => {})
     } finally {
       running.current = false
       setBusy(false)
