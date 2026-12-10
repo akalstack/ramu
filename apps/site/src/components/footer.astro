@@ -1,4 +1,5 @@
 ---
+import Brand from '@/components/brand.astro'
 import { AKALSTACK, MOBILE_SETUP, REPO } from '@/lib/site'
 
 const COLUMNS = [
@@ -33,7 +34,7 @@ const COLUMNS = [
 <footer class="footer">
   <div class="footer-top">
     <div class="footer-brand">
-      <a href="/" aria-label="Ramu home"><img src="/wordmark.svg" alt="Ramu" width="92" height="20" /></a>
+      <a href="/" aria-label="Ramu home"><Brand size={18} /></a>
       <p>One chat for every coding agent, on your own computers. Free and open source, on desktop and phone.</p>
     </div>
     {

@@ -1,4 +1,5 @@
 ---
+import Brand from '@/components/brand.astro'
 import '@/styles/global.css'
 import Icon from '@/components/icon.astro'
 import { ProviderLogo } from '@/components/provider-logo'
@@ -125,7 +126,7 @@ const WORK = [
     <header class="nav">
       <div class="nav-inner">
         <a class="nav-brand" href="#top" aria-label="Ramu home">
-          <img src="/wordmark.svg" alt="Ramu" height="22" />
+          <Brand size={20} />
         </a>
         <nav class="nav-links" aria-label="Primary">
           <a href="#why">Why Ramu</a>

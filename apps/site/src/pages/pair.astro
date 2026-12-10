@@ -1,4 +1,5 @@
 ---
+import Brand from '@/components/brand.astro'
 import '@/styles/global.css'
 import StoreBadges from '@/components/store-badges.astro'
 import { LinkButton } from '@/components/site-button'
@@ -80,7 +81,7 @@ const title = 'Pair your phone — Ramu'
   <body>
     <main class="pair">
       <div class="pair-card">
-        <a href="/" aria-label="Ramu home"><img src="/wordmark.svg" alt="Ramu" height="26" /></a>
+        <a href="/" aria-label="Ramu home"><Brand size={24} /></a>
 
         <div id="ready" hidden>
           <h1>Pair this phone with <span class="pair-host" id="host">your computer</span></h1>
