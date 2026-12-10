@@ -24,11 +24,12 @@ const chooseRepos = (name: string, repos: string[]) =>
   })
 
 /**
- * What the folder browser is for. `add`: a folder to add as a project, where `clone` names a GitHub repository
- * (`owner/repo`) to clone into it with its search filled in. `parent`: the folder a new project's folder goes in,
- * opened at `start` when it is given.
+ * What the folder browser is for. `add`: a folder to add as a project, where `clone` names a repository (`owner/repo`
+ * on GitHub) to clone into it with its search filled in, from `cloneUrl` when the host's search does not find it.
+ * `parent`: the folder a new project's folder goes in, opened at `start` when it is given.
  */
-export type FolderPickOptions = { purpose?: 'add'; clone?: string } | { purpose: 'parent'; start?: string }
+export type FolderPickOptions =
+  { purpose?: 'add'; clone?: string; cloneUrl?: string } | { purpose: 'parent'; start?: string }
 export type FolderPick = FolderPickOptions & { host: string; resolve: (dir: string | null) => void }
 const pickListeners = new Set<(pick: FolderPick) => void>()
 /** The host folder browser subscribes here; it answers with the chosen folder on the host, or null when cancelled. */
@@ -124,11 +125,14 @@ export function useAddProject(host?: string, { stay = false }: { stay?: boolean 
       }
       await open(files.map((file) => ramu.pathForFile(file)).filter(Boolean))
     })
-  /** A GitHub repository (`owner/repo`) cloned into a folder on the host and added as a project. */
-  const cloneProject = (repository: string) =>
+  /**
+   * A repository cloned into a folder on the host and added as a project: `owner/repo` on GitHub, or another service's
+   * path with the address it clones from.
+   */
+  const cloneProject = (repository: string, cloneUrl?: string) =>
     guarded(async () => {
       // Cloning happens on the host, so even this computer's folders are browsed in-app.
-      const dir = await pickHostFolder(target, { clone: repository })
+      const dir = await pickHostFolder(target, { clone: repository, ...(cloneUrl ? { cloneUrl } : {}) })
       if (dir) await open([dir])
     })
   return { add, addDropped, cloneProject, busy }

@@ -25,12 +25,15 @@ import { useWorkspaceActions } from '../workspace/workspace'
 export function ExistingCheckout({
   repository,
   origin,
+  cloneUrl,
   onConnected,
   onReview,
 }: {
   repository: string
   /** The Git host the pull request is on, such as `github.com`. */
   origin: string
+  /** Where a new clone comes from when the host's search does not find the repository. */
+  cloneUrl?: string
   onConnected: (place: { projectId: string; repoId: string }) => void
   /** Starts an agent's review there; absent where there is none to start, such as on the person's own. */
   onReview?: (place: { projectId: string; repoId: string }) => Promise<void>
@@ -90,7 +93,7 @@ export function ExistingCheckout({
       const path =
         target === 'existing'
           ? first!.path
-          : await clone.run(target.parent, target.name, await cloneUrlOf(host.id, repository))
+          : await clone.run(target.parent, target.name, await cloneUrlOf(host.id, repository, cloneUrl))
       const connected = await host.invoke('folders.connectCheckout', path, repository, origin)
       const place = { projectId: connected.project.id, repoId: connected.repository.id }
       await ws.refresh()

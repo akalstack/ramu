@@ -53,6 +53,8 @@ import {
 } from '@ramu/shared/types'
 import {
   FORGE_NAMES,
+  outsideCloneUrl,
+  outsidePlace,
   outsideRepository,
   pullRequestMergeOffer,
   pullRequestNextStep,
@@ -533,7 +535,15 @@ export default function PullRequestScreen() {
     store.select(computerId)
     // The pull request's own service host, so a clone address the host's account cannot find still points there.
     const forge = forgeRepoOf(url)?.host
-    router.push({ pathname: '/folders', params: { clone: outside, ...(forge ? { forge } : {}) } })
+    const place = outsidePlace(repoId)
+    router.push({
+      pathname: '/folders',
+      params: {
+        clone: outside,
+        ...(forge ? { forge } : {}),
+        ...(place ? { cloneUrl: outsideCloneUrl(place) } : {}),
+      },
+    })
   }
   // A clone of it already on the host is connected instead of cloned again. Until the host has looked for clones,
   // neither that nor connecting one chosen by hand is offered.

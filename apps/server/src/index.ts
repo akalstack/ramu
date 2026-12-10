@@ -1621,7 +1621,12 @@ const uptime = new UptimeWatches(
   projectWake,
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
-const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
+const pullRequestIndex = new PullRequestIndex(
+  workspace,
+  agents,
+  () => send('workspace:changed', {}),
+  join(userData, 'forge-stand-ins'),
+)
 const lifecycleFacts = new LifecycleFactsService({
   workspace,
   agents,

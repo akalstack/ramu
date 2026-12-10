@@ -36,7 +36,14 @@ import type {
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { currentBranch, git, publishRemote } from '../git'
-import { FILES_PAGE, TIMELINE_LENGTH, boundedPatch, opening, registerForgeAdapter } from './adapter'
+import {
+  FILES_PAGE,
+  TIMELINE_LENGTH,
+  boundedPatch,
+  opening,
+  registerForgeAdapter,
+  type InvolvedPullRequest,
+} from './adapter'
 import { textPatch } from './textPatch'
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
@@ -759,6 +766,67 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       return { availability: error.availability, service: 'azure', viewer: null, pullRequests: [] }
     throw error
   }
+}
+
+/**
+ * Active pull requests the signed-in Azure DevOps account created or is asked to review, across every project of
+ * each organization given (and the one the connection names), so the Pull requests page lists them even where Ramu
+ * holds no project. Empty when Azure DevOps is not connected; an organization that cannot be read is left out.
+ */
+export async function azureInvolvedPullRequests(
+  organizations: readonly string[],
+  options: { fetch?: typeof fetch } = {},
+): Promise<InvolvedPullRequest[]> {
+  const saved = await azureCredential()
+  if (!saved) return []
+  const credential: Target = { ...saved, ...(options.fetch ? { fetch: options.fetch } : {}) }
+  const named = [saved.organization, ...organizations].filter((name): name is string => !!name)
+  // The first spelling of each organization stands: the connection's own, then the projects'.
+  const unique = named.filter(
+    (name, at) => named.findIndex((other) => other.toLowerCase() === name.toLowerCase()) === at,
+  )
+  const lists = await Promise.all(
+    unique.map(async (organization) => {
+      try {
+        const viewer = await azureApi<{ authenticatedUser?: { id?: string; providerDisplayName?: string } }>(
+          credential,
+          `/${q(organization)}/_apis/connectionData`,
+        ).then((data) => data.authenticatedUser ?? null)
+        if (!viewer?.id) return []
+        type Found = RawListPullRequest & { repository?: { name?: string; project?: { name?: string } } }
+        const search = (criterion: string) =>
+          azureApi<{ value?: Found[] }>(
+            credential,
+            `/${q(organization)}/_apis/git/pullrequests?searchCriteria.status=active&searchCriteria.${criterion}=${q(viewer.id!)}&$top=50`,
+          ).then((page) => page.value ?? [])
+        const [created, review] = await Promise.all([search('creatorId'), search('reviewerId')])
+        const seen = new Set<string>()
+        return [...created, ...review].flatMap((raw): InvolvedPullRequest[] => {
+          const project = raw.repository?.project?.name
+          const name = raw.repository?.name
+          if (!project || !name) return []
+          const repo = { organization, project, repo: name }
+          const pr = parseListPullRequest(raw, repo, viewer.id!)
+          if (seen.has(pr.url)) return []
+          seen.add(pr.url)
+          return [
+            {
+              service: 'azure',
+              origin: 'dev.azure.com',
+              repository: `${organization}/${project}/${name}`,
+              remote: webBase(repo),
+              viewer: viewer.providerDisplayName ?? null,
+              pr,
+            },
+          ]
+        })
+      } catch (error) {
+        console.error(`Pull requests in ${organization}:`, redactSecrets(String((error as Error).message)))
+        return []
+      }
+    }),
+  )
+  return lists.flat()
 }
 
 function idOf(url: string): number {

@@ -297,15 +297,98 @@ export const PULL_REQUEST_FILTER_LABEL: Record<PullRequestFilter, string> = {
 }
 
 const OUTSIDE_REPO = /^outside:([A-Za-z0-9][A-Za-z0-9_-]{0,38})\/([A-Za-z0-9._-]{1,100})$/
+/** `outside:<service>@<server>/<path>`: a repository on another service, named by where it lives. */
+const OUTSIDE_ELSEWHERE =
+  /^outside:(gitlab|bitbucket|azure)@([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?)\/(.{1,600})$/
+/** Characters no service allows in a repository path part, and that would change what the id means. */
+const REFUSED_IN_PART = /[/\\:@?#*"<>|;$,+=[\]{}\p{Cc}]/u
+/** One part of a repository path: no separators or refused characters, no outer spaces, and never `.` or `..`. */
+const pathPart = (part: string) =>
+  part.length > 0 &&
+  part.length <= 100 &&
+  part.trim() === part &&
+  part !== '.' &&
+  part !== '..' &&
+  !REFUSED_IN_PART.test(part)
+/** How many parts each service's repository path has: GitLab nests groups, Azure DevOps names organization and project. */
+const PATH_PARTS: Record<Exclude<ForgeService, 'github'>, [number, number]> = {
+  gitlab: [2, 20],
+  bitbucket: [2, 2],
+  azure: [3, 3],
+}
 
-/** The repository id of a GitHub repository no project holds, listed for the pull requests that involve the person. */
-export const outsideRepoId = (repository: string) => `outside:${repository}`
+/** Where a repository no project holds lives, for one on a service other than GitHub. */
+export interface OutsidePlace {
+  service: Exclude<ForgeService, 'github'>
+  /** The service's server, such as `gitlab.com` or a self-managed GitLab's host. */
+  origin: string
+  /** `group/project` on GitLab, `workspace/repo` on Bitbucket, `organization/project/repo` on Azure DevOps. */
+  repository: string
+}
 
-/** The `owner/repo` an `outside:` repository id names; null for a project's repository or a malformed id. */
+/**
+ * The repository id of a repository no project holds, listed for the pull requests that involve the person: a GitHub
+ * one by `owner/repo` alone, as it always was, and one elsewhere with its service and server.
+ */
+export const outsideRepoId = (repository: string, place?: Omit<OutsidePlace, 'repository'>) =>
+  place ? `outside:${place.service}@${place.origin.toLowerCase()}/${repository}` : `outside:${repository}`
+
+/** The service, server and path an `outside:` id names on a service other than GitHub; null otherwise. */
+export function outsidePlace(repoId: string): OutsidePlace | null {
+  const match = OUTSIDE_ELSEWHERE.exec(repoId)
+  if (!match) return null
+  const service = match[1] as OutsidePlace['service']
+  const parts = match[3]!.split('/')
+  const [least, most] = PATH_PARTS[service]
+  if (parts.length < least || parts.length > most) return null
+  if (!parts.every(pathPart)) return null
+  return { service, origin: match[2]!, repository: match[3]! }
+}
+
+/**
+ * The repository path an `outside:` repository id names (`owner/repo` on GitHub, the service's own path elsewhere);
+ * null for a project's repository or a malformed id.
+ */
 export function outsideRepository(repoId: string): string | null {
+  const elsewhere = outsidePlace(repoId)
+  if (elsewhere) return elsewhere.repository
   const match = OUTSIDE_REPO.exec(repoId)
   if (!match || match[2] === '.' || match[2] === '..') return null
   return `${match[1]}/${match[2]}`
+}
+
+/** The HTTPS address that clones the repository an `outside:` id names on a service other than GitHub. */
+export function outsideCloneUrl(place: OutsidePlace): string {
+  if (place.service !== 'azure') return `https://${place.origin}/${place.repository}.git`
+  const [organization, project, repo] = place.repository.split('/').map(encodeURIComponent)
+  return `https://${place.origin}/${organization}/${project}/_git/${repo}`
+}
+
+/**
+ * Whether the pull request at `url` belongs to the repository an `outside:` id names on a service other than GitHub,
+ * read from where each service puts it in the address.
+ */
+export function inOutsidePlace(place: OutsidePlace, url: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'https:' || parsed.host.toLowerCase() !== place.origin) return false
+  let path: string
+  try {
+    path = decodeURIComponent(parsed.pathname)
+  } catch {
+    return false
+  }
+  const marker = { gitlab: '/-/merge_requests/', bitbucket: '/pull-requests/', azure: '/pullrequest/' }[place.service]
+  const at = path.toLowerCase().indexOf(marker)
+  if (at < 0) return false
+  const before = path.slice(1, at)
+  // Azure DevOps puts `_git` between the project and the repository.
+  const repository = place.service === 'azure' ? before.replace(/^([^/]+\/[^/]+)\/_git\//, '$1/') : before
+  return repository.toLowerCase() === place.repository.toLowerCase()
 }
 
 /** One row of the Pull requests page: a pull request with the repository it came from and where it stands. */

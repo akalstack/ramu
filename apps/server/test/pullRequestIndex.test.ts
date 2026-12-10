@@ -5,14 +5,23 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { PullRequestIndex } from '../src/background/pullRequestIndex'
-import { listInvolvedPullRequests, listPullRequests, listRepositoryPullRequests } from '../src/workspace/forge'
+import {
+  listInvolvedElsewhere,
+  listInvolvedPullRequests,
+  listPullRequests,
+  listRepositoryPullRequests,
+} from '../src/workspace/forge'
 import { currentBranch } from '../src/workspace/git'
+import { standInCheckout } from '../src/workspace/forge/standIn'
 
 vi.mock('../src/workspace/forge', () => ({
   listPullRequests: vi.fn(),
   listInvolvedPullRequests: vi.fn(),
+  listInvolvedElsewhere: vi.fn(),
   listRepositoryPullRequests: vi.fn(),
 }))
+vi.mock('../src/workspace/forge/standIn', () => ({ standInCheckout: vi.fn() }))
+vi.mock('../src/workspace/forge/azure', () => ({ azureRepositoryOf: vi.fn(async () => null) }))
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
 
 let db: Db, ws: Workspace, index: PullRequestIndex, changed: () => void
@@ -63,6 +72,8 @@ beforeEach(() => {
   vi.spyOn(ws, 'getRepository').mockReturnValue({ id: 'repo', projectId: 'p', name: 'r', root: '/repo' })
   vi.mocked(currentBranch).mockResolvedValue('shared-branch')
   vi.mocked(listInvolvedPullRequests).mockResolvedValue([])
+  vi.mocked(listInvolvedElsewhere).mockResolvedValue([])
+  vi.mocked(standInCheckout).mockImplementation(async (folder, remote) => `${folder}/${remote.length}`)
   vi.mocked(listPullRequests).mockResolvedValue({
     availability: 'ready',
     viewer: 'me',
@@ -74,7 +85,7 @@ beforeEach(() => {
   })
   changed = vi.fn()
   const agents = { list: () => [] } as unknown as AgentService
-  index = new PullRequestIndex(ws, agents, changed)
+  index = new PullRequestIndex(ws, agents, changed, '/stand-ins')
 })
 afterEach(async () => {
   await index.stop()
@@ -275,8 +286,8 @@ describe('pull requests elsewhere', () => {
       pullRequests: [elsewhere],
     })
     // A host that has not listed the page yet searches before answering.
-    expect(await index.outsideRoot('Friend/Site')).toBe(CHECKOUT)
-    expect(await index.outsideRoot('someone/else')).toBeNull()
+    expect(await index.outsideRoot('outside:Friend/Site')).toBe(CHECKOUT)
+    expect(await index.outsideRoot('outside:someone/else')).toBeNull()
     vi.mocked(listPullRequests).mockClear()
     const list = await index.list(CHECKOUT, 'outside:friend/site', { includeClosed: false, force: false })
     expect(list.pullRequests.map((entry) => entry.url)).toEqual([elsewhere.url])
@@ -287,7 +298,44 @@ describe('pull requests elsewhere', () => {
     expect(listRepositoryPullRequests).toHaveBeenCalledTimes(1)
     vi.mocked(listInvolvedPullRequests).mockResolvedValue([])
     await index.overview({ includeClosed: false, force: true })
-    expect(await index.outsideRoot('friend/site')).toBe(CHECKOUT)
+    expect(await index.outsideRoot('outside:friend/site')).toBe(CHECKOUT)
+  })
+
+  it('lists pull requests on GitLab, Bitbucket and Azure DevOps with no project on that service', async () => {
+    const remote = 'https://gitlab.com/team/apps/site.git'
+    const mr = pr({ number: 4, url: 'https://gitlab.com/team/apps/site/-/merge_requests/4', group: 'review' })
+    vi.mocked(listInvolvedElsewhere).mockResolvedValue([
+      { service: 'gitlab', origin: 'gitlab.com', repository: 'team/apps/site', remote, viewer: 'me', pr: mr },
+      {
+        service: 'bitbucket',
+        origin: 'bitbucket.org',
+        repository: 'ws/api',
+        remote: 'https://bitbucket.org/ws/api.git',
+        viewer: 'Me',
+        pr: pr({ number: 9, url: 'https://bitbucket.org/ws/api/pull-requests/9' }),
+      },
+    ])
+    const pages = await index.overview({ includeClosed: false, force: true })
+    expect(pages.map((entry) => [entry.repoId, entry.service ?? 'github', entry.outside ?? false])).toEqual([
+      ['repo-p', 'github', false],
+      ['outside:gitlab@gitlab.com/team/apps/site', 'gitlab', true],
+      ['outside:bitbucket@bitbucket.org/ws/api', 'bitbucket', true],
+    ])
+    // Calls for it run in a stand-in checkout whose remote is the repository; one no search listed has none.
+    const repoId = 'outside:gitlab@gitlab.com/team/apps/site'
+    const root = await index.outsideRoot(repoId)
+    expect(standInCheckout).toHaveBeenCalledWith('/stand-ins', remote)
+    expect(await index.outsideRoot('outside:gitlab@gitlab.com/team/apps/other')).toBeNull()
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      service: 'gitlab',
+      viewer: 'me',
+      pullRequests: [mr],
+    })
+    const list = await index.list(root!, repoId, { includeClosed: true, force: true })
+    expect(list.pullRequests).toEqual([mr])
+    expect(listPullRequests).toHaveBeenLastCalledWith(root, { includeClosed: true })
+    expect(listRepositoryPullRequests).not.toHaveBeenCalled()
   })
 
   it('keeps the page when the search elsewhere fails', async () => {

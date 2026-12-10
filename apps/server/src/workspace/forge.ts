@@ -20,7 +20,10 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { forgeAdapter } from './forge/adapter'
+import { forgeAdapter, type InvolvedPullRequest } from './forge/adapter'
+import { gitlabInvolvedPullRequests } from './forge/gitlab'
+import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
+import { azureInvolvedPullRequests } from './forge/azure'
 import { adapterFor, adapterForOrigin } from './forge/route'
 import { reviewThreadsPrompt } from './forge/reviewPrompt'
 import { PullRequestStatusCache } from './forge/statusCache'
@@ -153,6 +156,23 @@ export const pullRequestFiles = async (cwd: string, url: string) => {
 /** Open pull requests involving the signed-in account across the service; GitHub only, empty elsewhere. */
 export const listInvolvedPullRequests = async (cwd: string) =>
   (await adapterFor(cwd)).id === 'github' ? githubInvolved(cwd) : []
+/**
+ * Open pull requests involving the signed-in account on GitLab, Bitbucket and Azure DevOps, across each account rather
+ * than one checkout; `azureOrganizations` adds organizations to search beside the one Azure DevOps' connection names.
+ * A service that cannot be read is left out.
+ */
+export async function listInvolvedElsewhere(azureOrganizations: readonly string[]): Promise<InvolvedPullRequest[]> {
+  const settled = await Promise.allSettled([
+    gitlabInvolvedPullRequests(),
+    bitbucketInvolvedPullRequests(),
+    azureInvolvedPullRequests(azureOrganizations),
+  ])
+  return settled.flatMap((result) => {
+    if (result.status === 'fulfilled') return result.value
+    console.error('Pull requests elsewhere:', result.reason instanceof Error ? result.reason.message : result.reason)
+    return []
+  })
+}
 /** Pull requests of `repository` (`owner/repo`), a GitHub repository with no checkout, read as `cwd`'s account. */
 export const listRepositoryPullRequests = (cwd: string, repository: string) =>
   githubPullRequests(cwd, { includeClosed: true }, repository)

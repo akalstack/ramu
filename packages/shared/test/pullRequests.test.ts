@@ -22,6 +22,9 @@ import {
   matchesPullRequestRow,
   matchesReviewThread,
   mergedPullRequestRows,
+  inOutsidePlace,
+  outsideCloneUrl,
+  outsidePlace,
   outsideRepoId,
   outsideRepository,
   pullRequestGlyph,
@@ -343,6 +346,61 @@ describe('repositories in no project', () => {
     for (const bad of ['repo-1', 'outside:friend', 'outside:friend/site/extra', 'outside:../site', 'outside:friend/..'])
       expect(outsideRepository(bad)).toBeNull()
     expect(outsideRepository(`outside:${'a'.repeat(40)}/site`)).toBeNull()
+  })
+
+  it('names a repository on another service by its service, server and path', () => {
+    const gitlab = outsideRepoId('team/apps/site', { service: 'gitlab', origin: 'GitLab.Example.com' })
+    expect(gitlab).toBe('outside:gitlab@gitlab.example.com/team/apps/site')
+    expect(outsidePlace(gitlab)).toEqual({
+      service: 'gitlab',
+      origin: 'gitlab.example.com',
+      repository: 'team/apps/site',
+    })
+    expect(outsideRepository(gitlab)).toBe('team/apps/site')
+    const azure = outsideRepoId('acme/Web Platform/site', { service: 'azure', origin: 'dev.azure.com' })
+    expect(outsidePlace(azure)?.repository).toBe('acme/Web Platform/site')
+    expect(outsidePlace(outsideRepoId('ws/site', { service: 'bitbucket', origin: 'bitbucket.org' }))).toEqual({
+      service: 'bitbucket',
+      origin: 'bitbucket.org',
+      repository: 'ws/site',
+    })
+    // A GitHub id is not a place elsewhere, and each service's path has its own number of parts.
+    expect(outsidePlace(outsideRepoId('friend/site'))).toBeNull()
+    for (const bad of [
+      'outside:bitbucket@bitbucket.org/ws/site/extra',
+      'outside:azure@dev.azure.com/acme/site',
+      'outside:gitlab@gitlab.com/site',
+      'outside:gitlab@gitlab.com/team/../site',
+      'outside:gitlab@gitlab.com/team/si:te',
+      'outside:gitea@gitea.com/team/site',
+      'outside:gitlab@-bad/team/site',
+    ])
+      expect(outsideRepository(bad)).toBeNull()
+  })
+
+  it('clones a repository on another service from its own address', () => {
+    expect(outsideCloneUrl({ service: 'gitlab', origin: 'gitlab.com', repository: 'team/apps/site' })).toBe(
+      'https://gitlab.com/team/apps/site.git',
+    )
+    expect(outsideCloneUrl({ service: 'bitbucket', origin: 'bitbucket.org', repository: 'ws/site' })).toBe(
+      'https://bitbucket.org/ws/site.git',
+    )
+    expect(outsideCloneUrl({ service: 'azure', origin: 'dev.azure.com', repository: 'acme/Web Platform/site' })).toBe(
+      'https://dev.azure.com/acme/Web%20Platform/_git/site',
+    )
+  })
+
+  it('tells whether a pull request link belongs to the repository on its service', () => {
+    const gitlab = { service: 'gitlab' as const, origin: 'gitlab.com', repository: 'team/apps/site' }
+    expect(inOutsidePlace(gitlab, 'https://gitlab.com/team/apps/site/-/merge_requests/4')).toBe(true)
+    expect(inOutsidePlace(gitlab, 'https://gitlab.com/team/apps/other/-/merge_requests/4')).toBe(false)
+    expect(inOutsidePlace(gitlab, 'https://gitlab.example.com/team/apps/site/-/merge_requests/4')).toBe(false)
+    expect(inOutsidePlace(gitlab, 'http://gitlab.com/team/apps/site/-/merge_requests/4')).toBe(false)
+    const bitbucket = { service: 'bitbucket' as const, origin: 'bitbucket.org', repository: 'ws/site' }
+    expect(inOutsidePlace(bitbucket, 'https://bitbucket.org/ws/site/pull-requests/9')).toBe(true)
+    const azure = { service: 'azure' as const, origin: 'dev.azure.com', repository: 'acme/Web Platform/site' }
+    expect(inOutsidePlace(azure, 'https://dev.azure.com/acme/Web%20Platform/_git/site/pullrequest/12')).toBe(true)
+    expect(inOutsidePlace(azure, 'https://dev.azure.com/acme/Web%20Platform/_git/other/pullrequest/12')).toBe(false)
   })
 })
 

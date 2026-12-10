@@ -11,10 +11,24 @@ import type {
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
-import { dismissedApprovals, outsideRepoId, outsideRepository, pullRequestStage } from '@ramu/shared/pullRequests'
+import {
+  dismissedApprovals,
+  outsidePlace,
+  outsideRepoId,
+  outsideRepository,
+  pullRequestStage,
+} from '@ramu/shared/pullRequests'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
-import { listInvolvedPullRequests, listPullRequests, listRepositoryPullRequests } from '../workspace/forge'
+import {
+  listInvolvedElsewhere,
+  listInvolvedPullRequests,
+  listPullRequests,
+  listRepositoryPullRequests,
+} from '../workspace/forge'
+import type { InvolvedPullRequest } from '../workspace/forge/adapter'
+import { azureRepositoryOf } from '../workspace/forge/azure'
+import { standInCheckout } from '../workspace/forge/standIn'
 import { currentBranch } from '../workspace/git'
 
 const LINKS_KEY = 'pull-request-links'
@@ -79,6 +93,8 @@ export class PullRequestIndex {
     private readonly workspace: Workspace,
     private readonly agents: AgentService,
     private readonly changed: () => void,
+    /** Where repositories no project holds on GitLab, Bitbucket and Azure DevOps get their stand-in checkouts. */
+    private readonly standIns?: string,
   ) {}
 
   /** Read once per process: thread lists ask for every thread's link on each refresh. */
@@ -347,15 +363,35 @@ export class PullRequestIndex {
   private outsideRoots = new Map<string, string>()
 
   /**
-   * Where calls for a repository no project holds run: the checkout whose GitHub account found pull requests in it,
-   * so they are read and acted on as that account. Null when no search here has listed it.
+   * Where calls for a repository no project holds run (`repoId` is its `outside:` id): for GitHub, the checkout whose
+   * account found pull requests in it, so they are read and acted on as that account; elsewhere, a stand-in checkout
+   * whose remote is the repository, read with the service's own sign-in. Null when no search here has listed it.
    */
-  async outsideRoot(repository: string): Promise<string | null> {
-    const key = repository.toLowerCase()
-    if (!this.outsideRoots.has(key))
+  async outsideRoot(repoId: string): Promise<string | null> {
+    const place = outsidePlace(repoId)
+    const repository = outsideRepository(repoId)
+    if (!repository) return null
+    const key = place ? repoId.toLowerCase() : repository.toLowerCase()
+    const known = () => (place ? this.elsewhereRemotes.has(key) : this.outsideRoots.has(key))
+    if (!known())
       // A restarted host has not searched yet; the page's list came from before.
       await this.overview({ includeClosed: false, force: false }).catch(() => [])
-    return this.outsideRoots.get(key) ?? null
+    if (!place) return this.outsideRoots.get(key) ?? null
+    const remote = this.elsewhereRemotes.get(key)
+    return remote && this.standIns ? standInCheckout(this.standIns, remote) : null
+  }
+
+  /** The remote of each repository a search found on GitLab, Bitbucket or Azure DevOps, by lowercase `outside:` id. */
+  private elsewhereRemotes = new Map<string, string>()
+  /** The last search of GitLab, Bitbucket and Azure DevOps accounts, and one running now. */
+  private elsewhere: { at: number; rows: InvolvedPullRequest[] } | null = null
+  private searchingElsewhere: Promise<{ at: number; rows: InvolvedPullRequest[] }> | null = null
+
+  private searchElsewhere(organizations: string[]) {
+    this.searchingElsewhere ??= listInvolvedElsewhere(organizations)
+      .then((rows) => (this.elsewhere = { at: Date.now(), rows }))
+      .finally(() => (this.searchingElsewhere = null))
+    return this.searchingElsewhere
   }
 
   /**
@@ -417,6 +453,62 @@ export class PullRequestIndex {
     }
     if (this.outsideRoots.size > 500) this.outsideRoots.clear()
     for (const [repository, root] of found) this.outsideRoots.set(repository, root)
+    return [...byRepository.values(), ...(await this.otherServices(listed, repositories, seen, force))]
+  }
+
+  /**
+   * The same for GitLab, Bitbucket and Azure DevOps: each account is searched as a whole, so their pull requests list
+   * even when no project here is on that service. Azure DevOps searches the organizations of the projects here too.
+   */
+  private async otherServices(
+    listed: RepositoryPullRequests[],
+    repositories: { repo: { id: string; root: string } }[],
+    seen: Set<string>,
+    force: boolean,
+  ): Promise<RepositoryPullRequests[]> {
+    if (!this.standIns) return []
+    let search = this.elsewhere
+    if (force || !search || Date.now() - search.at >= STALE) {
+      const organizations = await Promise.all(
+        listed
+          .filter((entry) => entry.service === 'azure')
+          .map(async (entry) => {
+            const root = repositories.find(({ repo }) => repo.id === entry.repoId)?.repo.root
+            return root ? ((await azureRepositoryOf(root))?.organization ?? null) : null
+          }),
+      )
+      try {
+        search = await this.searchElsewhere(organizations.filter((name): name is string => !!name))
+      } catch (error) {
+        console.error('Pull requests elsewhere:', error)
+        return []
+      }
+    }
+    const byRepository = new Map<string, RepositoryPullRequests>()
+    for (const { service, origin, repository, remote, viewer, pr } of search.rows) {
+      const repoId = outsideRepoId(repository, { service, origin })
+      // An id this host could not take back (a path a service allows but Ramu refuses) is not listed.
+      if (!outsidePlace(repoId)) continue
+      if (this.elsewhereRemotes.size > 500) this.elsewhereRemotes.clear()
+      this.elsewhereRemotes.set(repoId.toLowerCase(), remote)
+      if (seen.has(pr.url)) continue
+      seen.add(pr.url)
+      const entry = byRepository.get(repoId) ?? {
+        projectId: '',
+        projectName: repository,
+        repoId,
+        repoName: repository,
+        availability: 'ready' as const,
+        service,
+        viewer,
+        pullRequests: [],
+        threads: {},
+        local: {},
+        outside: true,
+      }
+      entry.pullRequests.push(pr)
+      byRepository.set(repoId, entry)
+    }
     return [...byRepository.values()]
   }
 
@@ -446,7 +538,11 @@ export class PullRequestIndex {
   ): Promise<PullRequestList> {
     const entry = this.entries.get(repoId)
     if (!options.force && entry?.list && Date.now() - entry.at < (options.maxAge ?? STALE)) return entry.list
-    const list = await listRepositoryPullRequests(cwd, repository)
+    let list: PullRequestList
+    if (outsidePlace(repoId)) {
+      // `cwd` is already the stand-in checkout the handler found for it.
+      list = await listPullRequests(cwd, { includeClosed: true })
+    } else list = await listRepositoryPullRequests(cwd, repository)
     this.entries.set(repoId, { at: Date.now(), list, checkedOut: null })
     return list
   }

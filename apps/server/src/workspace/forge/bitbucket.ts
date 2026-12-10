@@ -35,7 +35,14 @@ import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { currentBranch, git, publishRemote } from '../git'
-import { FILES_PAGE, TIMELINE_LENGTH, boundedPatch, opening, registerForgeAdapter } from './adapter'
+import {
+  FILES_PAGE,
+  TIMELINE_LENGTH,
+  boundedPatch,
+  opening,
+  registerForgeAdapter,
+  type InvolvedPullRequest,
+} from './adapter'
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote } from './github'
@@ -640,6 +647,59 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       return { availability: error.availability, service: 'bitbucket', viewer: null, pullRequests: [] }
     throw error
   }
+}
+
+/** Recently changed repositories searched for review requests: Bitbucket has no search for them across repositories. */
+const REVIEW_SCAN = 20
+
+/**
+ * Open pull requests the signed-in Bitbucket account opened or is asked to review, in any repository, so the Pull
+ * requests page lists them even where Ramu holds no project. Bitbucket lists an author's pull requests across
+ * repositories; review requests are read from the account's most recently changed repositories. Empty when Bitbucket
+ * is not connected; a repository that cannot be read is left out.
+ */
+export async function bitbucketInvolvedPullRequests(
+  options: { fetch?: typeof fetch } = {},
+): Promise<InvolvedPullRequest[]> {
+  const saved = await bitbucketCredential()
+  if (!saved) return []
+  const credential: Target = { ...saved, ...(options.fetch ? { fetch: options.fetch } : {}) }
+  const viewer = await bitbucketApi<RawUser>(credential, '/user')
+  if (!viewer.uuid) return []
+  const page = (path: string) =>
+    bitbucketApi<{ values?: RawListPullRequest[] }>(credential, path).then((answer) => answer.values ?? [])
+  const authored = page(`/pullrequests/${q(viewer.uuid)}?state=OPEN&pagelen=50&${LIST_FIELDS}`).catch(() => [])
+  const repositories = await bitbucketApi<{ values?: { full_name?: string }[] }>(
+    credential,
+    `/repositories?role=member&sort=-updated_on&pagelen=${REVIEW_SCAN}&fields=${q('values.full_name')}`,
+  )
+    .then((answer) => (answer.values ?? []).flatMap((repo) => (repo.full_name ? [repo.full_name] : [])))
+    .catch(() => [])
+  const asked = `state="OPEN" AND reviewers.uuid="${viewer.uuid.replaceAll('"', '')}"`
+  const reviews = await Promise.all(
+    repositories.map((name) =>
+      page(
+        `/repositories/${name.split('/').map(q).join('/')}/pullrequests?q=${q(asked)}&pagelen=20&${LIST_FIELDS}`,
+      ).catch(() => []),
+    ),
+  )
+  const seen = new Set<string>()
+  return [...(await authored), ...reviews.flat()]
+    .filter((raw) => !seen.has(raw.links.html.href) && seen.add(raw.links.html.href))
+    .flatMap((raw): InvolvedPullRequest[] => {
+      const repository = raw.destination.repository?.full_name
+      if (!repository) return []
+      return [
+        {
+          service: 'bitbucket',
+          origin: 'bitbucket.org',
+          repository,
+          remote: `https://bitbucket.org/${repository}.git`,
+          viewer: userName(viewer),
+          pr: parseListPullRequest(raw, viewer),
+        },
+      ]
+    })
 }
 
 function idOf(url: string): number {

@@ -67,6 +67,8 @@ export default function HostFolders() {
   const params = useLocalSearchParams<{
     clone?: string
     forge?: string
+    /** The address the pull request's service gives the repository, for one its search does not find. */
+    cloneUrl?: string
     purpose?: string
     start?: string
     computer?: string
@@ -101,9 +103,9 @@ export default function HostFolders() {
     cloneUrl.current = store
       .invoke(computerId, 'forge.searchRepositories', wanted)
       .catch(() => [])
-      .then((found) => repositoryCloneUrl(wanted, found, params.forge))
+      .then((found) => repositoryCloneUrl(wanted, found, params.forge, params.cloneUrl))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `store` changes on every update; the address follows the host and repository only
-  }, [computerId, wanted, params.forge])
+  }, [computerId, wanted, params.forge, params.cloneUrl])
   useEffect(() => () => void browsing.current++, [])
 
   const run = async (work: () => Promise<unknown>) => {
@@ -189,7 +191,7 @@ export default function HostFolders() {
     if (!wanted || !cloneName || cloneRun.running) return
     tap()
     void run(async () => {
-      const url = await (cloneUrl.current ?? repositoryCloneUrl(wanted, [], params.forge))
+      const url = await (cloneUrl.current ?? repositoryCloneUrl(wanted, [], params.forge, params.cloneUrl))
       const path = await cloneRun.run(parent, cloneName, url)
       const { project } = await store.invoke(computerId, 'folders.addProject', path)
       await store.refresh(computerId)

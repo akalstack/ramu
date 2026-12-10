@@ -43,7 +43,14 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { currentBranch, git, publishRemote } from '../git'
-import { FILES_PAGE, TIMELINE_LENGTH, boundedPatch, opening, registerForgeAdapter } from './adapter'
+import {
+  FILES_PAGE,
+  TIMELINE_LENGTH,
+  boundedPatch,
+  opening,
+  registerForgeAdapter,
+  type InvolvedPullRequest,
+} from './adapter'
 import { enrichOpen } from './enrich'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
@@ -231,6 +238,56 @@ export async function gitlabReviewRequests(
     }),
   )
   return { origins: [...accounts.keys()], requests: lists.flat() }
+}
+
+/**
+ * Open merge requests the signed-in account opened, is assigned or is asked to review, on every GitLab server this
+ * host signs in to, so the Pull requests page lists them even in projects Ramu does not hold. A server that cannot be
+ * read is left out; the others still list.
+ */
+export async function gitlabInvolvedPullRequests(
+  options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch } = {},
+): Promise<InvolvedPullRequest[]> {
+  const request = options.fetch ?? fetch
+  const accounts = await gitlabAccounts(options.env ?? process.env)
+  const lists = await Promise.all(
+    [...accounts].map(async ([origin, { source: _source, ...auth }]) => {
+      const target = { origin, ...auth, fetch: request }
+      try {
+        const user = await gitlabApi<{ username?: string } | null>(target, '/user')
+        const username = user?.username
+        if (!username) return []
+        const search = (scope: Record<string, string>) =>
+          gitlabApi<RawListMergeRequest[] | null>(
+            target,
+            `/merge_requests?${new URLSearchParams({ state: 'opened', order_by: 'updated_at', per_page: '50', ...scope })}`,
+          ).then((raw) => raw ?? [])
+        const [opened, assigned, review] = await Promise.all([
+          search({ scope: 'created_by_me' }),
+          search({ scope: 'assigned_to_me' }),
+          search({ scope: 'all', reviewer_username: username }),
+        ])
+        const seen = new Set<string>()
+        return [...opened, ...review, ...assigned]
+          .filter((raw) => !seen.has(raw.web_url) && seen.add(raw.web_url))
+          .map((raw): InvolvedPullRequest => {
+            const repository = raw.references?.full?.replace(/!\d+$/, '') ?? projectPathOf(raw.web_url)
+            return {
+              service: 'gitlab',
+              origin,
+              repository,
+              remote: `https://${origin}/${repository}.git`,
+              viewer: username,
+              pr: parseListMergeRequest(raw, username),
+            }
+          })
+      } catch (error) {
+        console.error(`Merge requests on ${origin}:`, redactSecrets(String((error as Error).message)))
+        return []
+      }
+    }),
+  )
+  return lists.flat()
 }
 
 /** `group/project` from a merge request's address. */

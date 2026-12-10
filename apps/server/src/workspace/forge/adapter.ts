@@ -23,7 +23,24 @@ import type {
   PullRequestUpdate,
   PullRequestCandidates,
   PullRequestPerson,
+  PullRequestSummary,
 } from '@ramu/shared/types'
+
+/**
+ * An open pull request that involves the signed-in account in a repository on GitLab, Bitbucket or Azure DevOps, found
+ * by searching the whole account rather than one checkout, with the remote that reaches its repository.
+ */
+export interface InvolvedPullRequest {
+  service: 'gitlab' | 'bitbucket' | 'azure'
+  /** The service's server, such as `gitlab.com`. */
+  origin: string
+  /** `group/project` on GitLab, `workspace/repo` on Bitbucket, `organization/project/repo` on Azure DevOps. */
+  repository: string
+  /** The HTTPS clone address of the repository. */
+  remote: string
+  viewer: string | null
+  pr: PullRequestSummary
+}
 
 /** The hosting services with an adapter. */
 export type ForgeProviderId = import('@ramu/shared/types').ForgeService

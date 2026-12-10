@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { avatarDataUrl } from '../../workspace/forge/avatars'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
-import { outsideRepository } from '@ramu/shared/pullRequests'
+import { FORGE_NAMES, inOutsidePlace, outsidePlace, outsideRepository } from '@ramu/shared/pullRequests'
 import { unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import type {
   ForgeSaveConnectionInput,
@@ -71,13 +71,13 @@ const issueKey = (taskId: string) => `issue:${taskId}`
 
 const prUrl = z.string().url().max(2000)
 /**
- * A project's repository id, or `outside:<owner>/<repo>` for a GitHub repository no project holds (longer than `id`
- * allows, and only in that exact shape).
+ * A project's repository id, or an `outside:` id for a repository no project holds: `outside:<owner>/<repo>` on GitHub,
+ * `outside:<service>@<server>/<path>` elsewhere (longer than `id` allows, and only in those shapes).
  */
 const pullRequestRepo = z
   .string()
   .min(1)
-  .max(150)
+  .max(900)
   .refine((value) => (value.startsWith('outside:') ? outsideRepository(value) !== null : value.length <= 100), {
     message: 'Unknown repository.',
   })
@@ -242,18 +242,26 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
   }
   /**
    * Where a pull request's calls run: the thread's checkout, or for a repository no project holds, the checkout whose
-   * GitHub account found it, and then only for that repository's pull requests.
+   * GitHub account found it (a stand-in checkout on other services), and then only for that repository's pull requests.
    */
   const pullRequestCwd = async (taskId: string, repoId: string, url?: string): Promise<string> => {
     const repository = outsideRepository(repoId)
     if (!repository) return gitCwdOf(taskId, repoId)
+    const place = outsidePlace(repoId)
     if (url !== undefined) {
-      const link = pullRequestLink(url)
-      if (`${link.owner}/${link.repo}`.toLowerCase() !== repository.toLowerCase())
-        throw new Error(`That pull request is not in ${repository}.`)
+      const inside = place
+        ? inOutsidePlace(place, url)
+        : (() => {
+            const link = pullRequestLink(url)
+            return `${link.owner}/${link.repo}`.toLowerCase() === repository.toLowerCase()
+          })()
+      if (!inside) throw new Error(`That pull request is not in ${repository}.`)
     }
-    const root = await ctx.pullRequestIndex?.outsideRoot(repository)
-    if (!root) throw new Error(`No GitHub account here lists ${repository}. Refresh the pull requests and try again.`)
+    const root = await ctx.pullRequestIndex?.outsideRoot(repoId)
+    if (!root)
+      throw new Error(
+        `No ${place ? FORGE_NAMES[place.service] : 'GitHub'} account here lists ${repository}. Refresh the pull requests and try again.`,
+      )
     return root
   }
 

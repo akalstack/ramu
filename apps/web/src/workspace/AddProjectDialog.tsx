@@ -260,11 +260,13 @@ function CloneFromGitHub({
 }
 
 /** The repository's clone address as the host's GitHub account reports it, or its plain GitHub HTTPS address. */
-export async function cloneUrlOf(host: string, repository: string) {
+export async function cloneUrlOf(host: string, repository: string, fallback?: string) {
   const found = await invokerFor(host)('forge.searchRepositories', repository).catch(() => [])
   const wanted = repository.toLowerCase()
   return (
-    found.find((entry) => entry.fullName.toLowerCase() === wanted)?.cloneUrl ?? `https://github.com/${repository}.git`
+    found.find((entry) => entry.fullName.toLowerCase() === wanted)?.cloneUrl ??
+    fallback ??
+    `https://github.com/${repository}.git`
   )
 }
 
@@ -393,7 +395,13 @@ function HostFolderDialog() {
     if (!listing || !repository) return
     setError('')
     try {
-      close(await cloneRun.run(listing.path, cloneName, await cloneUrlOf(request.host, repository)))
+      close(
+        await cloneRun.run(
+          listing.path,
+          cloneName,
+          await cloneUrlOf(request.host, repository, request.purpose !== 'parent' ? request.cloneUrl : undefined),
+        ),
+      )
     } catch (reason) {
       setError(errorText(reason))
     }

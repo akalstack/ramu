@@ -28,7 +28,7 @@ Settings lists each repository's source, or what is missing. Turning the setting
 - **Tabs:** **Needs you**, **Yours**, **To review**, **All open** and **Closed**.
 - **Rows:** state, project and repository, lines changed, labels, checks, stage, open review threads, author and the thread working on it.
 - **Search** matches number, title, author, branches, project, repository, labels and reviewers. **Sort** by **Recently updated** or **Closest to merging**.
-- Pull requests that involve you in repositories no project holds are listed too. You can review, comment and merge them; **Clone … as a project** or **Use existing clone in …** lets threads work on them. **Review with agent** does that in one step.
+- Pull requests that involve you in repositories no project holds are listed too, on every service you are signed in to: on GitHub and GitLab the ones you opened, are assigned or are asked to review; on Azure DevOps the ones you created or review in your organizations; on Bitbucket the ones you opened anywhere, and review requests in your 20 most recently changed repositories. You can review, comment and merge them; **Clone … as a project** or **Use existing clone in …** lets threads work on them. **Review with agent** does that in one step.
 - Repositories that need a sign-in are named at the top, with the fix.
 
 Opening a pull request shows two tabs, on the desktop and the phone:
