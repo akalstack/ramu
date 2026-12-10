@@ -193,12 +193,19 @@ export function PullRequestView({
   }
 
   /** Whether the work went through, so a dialog that started it stays open on its error instead of losing its input. */
-  const run = async (label: string, work: () => Promise<unknown>) => {
+  const run = async (
+    label: string,
+    work: () => Promise<unknown>,
+    changes: 'pull-request' | 'threads' = 'pull-request',
+  ) => {
     setBusy(label)
     setError(null)
     try {
       await work()
-      await refresh()
+      // Starting or briefing a thread changes nothing on the service: the host's list, which links the thread, is read
+      // again behind it instead of the service's.
+      if (changes === 'threads') void list.refetch()
+      else await refresh()
       return true
     } catch (e) {
       setError(errorText(e))
@@ -265,14 +272,17 @@ export function PullRequestView({
   }
 
   const openThread = (purpose: 'work' | 'review') =>
-    run(purpose, () =>
-      openPullRequestThread(ws, invoke, {
-        taskId,
-        repoId: view.repoId,
-        url: view.url,
-        purpose,
-        settings: initialSettings,
-      }),
+    run(
+      purpose,
+      () =>
+        openPullRequestThread(ws, invoke, {
+          taskId,
+          repoId: view.repoId,
+          url: view.url,
+          purpose,
+          settings: initialSettings,
+        }),
+      'threads',
     )
 
   /**
@@ -280,27 +290,31 @@ export function PullRequestView({
    * Without one, a thread on the pull request's branch is opened first, so the same step works on every host.
    */
   const sendFeedbackToAgent = (threadTaskId: string | null, kind: PullRequestFeedbackKind = 'reviews') =>
-    run(kind, async () => {
-      threadTaskId ??= await openPullRequestThread(ws, invoke, {
-        taskId,
-        repoId: view.repoId,
-        url: view.url,
-        purpose: 'work',
-        settings: initialSettings,
-      })
-      const sessionId = await invoke('forge.sendFeedback', threadTaskId, view.repoId, kind)
-      if (sessionId) {
+    run(
+      kind,
+      async () => {
+        threadTaskId ??= await openPullRequestThread(ws, invoke, {
+          taskId,
+          repoId: view.repoId,
+          url: view.url,
+          purpose: 'work',
+          settings: initialSettings,
+        })
+        const sessionId = await invoke('forge.sendFeedback', threadTaskId, view.repoId, kind)
+        if (sessionId) {
+          ws.openTask(threadTaskId)
+          ws.openView(threadTaskId, { kind: 'agent', sessionId })
+          return
+        }
+        const prompt = await invoke('forge.pullRequestFeedback', threadTaskId, view.repoId, kind)
+        const session = (await invoke('agent.list', threadTaskId)).findLast((entry) => !entry.parentId)
+        if (!session) throw new Error(t('Open the thread and start its agent first.'))
+        await invoke('agent.submit', session.id, prompt, 'queue', [], [])
         ws.openTask(threadTaskId)
-        ws.openView(threadTaskId, { kind: 'agent', sessionId })
-        return
-      }
-      const prompt = await invoke('forge.pullRequestFeedback', threadTaskId, view.repoId, kind)
-      const session = (await invoke('agent.list', threadTaskId)).findLast((entry) => !entry.parentId)
-      if (!session) throw new Error(t('Open the thread and start its agent first.'))
-      await invoke('agent.submit', session.id, prompt, 'queue', [], [])
-      ws.openTask(threadTaskId)
-      ws.openView(threadTaskId, { kind: 'agent', sessionId: session.id })
-    })
+        ws.openView(threadTaskId, { kind: 'agent', sessionId: session.id })
+      },
+      'threads',
+    )
 
   const mergeOffer = pr ? pullRequestMergeOffer(pr, supportsPullRequest(service, 'auto-merge')) : 'none'
   const thread = linked.at(-1)
