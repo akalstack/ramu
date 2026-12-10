@@ -906,9 +906,9 @@ export async function submitReview(
 ): Promise<void> {
   const event = REVIEW_EVENT[review.verdict]
   if (!event) throw new Error(unsupportedVerdictText('github', review.verdict) ?? 'GitHub has no such review.')
-  const { owner, repo, pr } = await readOne(cwd, url)
-  await githubRest(cwd, 'POST', `/repos/${owner}/${repo}/pulls/${pr.number}/reviews`, {
-    ...(pr.headRefOid ? { commit_id: pr.headRefOid } : {}),
+  // GitHub reviews the pull request's latest commit when none is named, which is what a read first would name.
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  await githubRest(cwd, 'POST', `/repos/${owner}/${repo}/pulls/${number}/reviews`, {
     body: review.body,
     event,
     comments: review.comments.map(placement),
@@ -958,14 +958,18 @@ export async function conversation(cwd: string, url: string): Promise<PullReques
   }))
 }
 
+/** A conversation comment, in one request with the number from the address; returns its node id. */
 export async function comment(cwd: string, url: string, body: string): Promise<string> {
-  const { pr } = await readOne(cwd, url)
-  const result = await githubGraphql<{ addComment: { commentEdge: { node: { id: string } } } }>(
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const created = await githubRest<{ node_id: string }>(
     cwd,
-    'mutation($id: ID!, $body: String!) { addComment(input: { subjectId: $id, body: $body }) { commentEdge { node { id } } } }',
-    { id: pr.id, body },
+    'POST',
+    `/repos/${owner}/${repo}/issues/${number}/comments`,
+    {
+      body,
+    },
   )
-  return result.addComment.commentEdge.node.id
+  return created.node_id
 }
 
 /** A single line comment outside a review, on the head commit; returns its node id so it can be edited or deleted. */
@@ -1101,19 +1105,23 @@ export async function withdrawReview(cwd: string, url: string): Promise<void> {
 }
 
 export async function updatePullRequest(cwd: string, url: string, update: PullRequestUpdate): Promise<void> {
-  const { owner, repo, pr } = await readOne(cwd, url)
   const fields = {
     ...(update.title !== undefined ? { title: update.title } : {}),
     ...(update.body !== undefined ? { body: update.body } : {}),
     ...(update.base !== undefined ? { baseRefName: update.base } : {}),
   }
-  if (Object.keys(fields).length)
+  // Only the title, description and base need the pull request's node id; labels, people and the milestone take its
+  // number from the address.
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  if (Object.keys(fields).length) {
+    const { pr } = await readOne(cwd, url)
     await githubGraphql(
       cwd,
       `mutation($input: UpdatePullRequestInput!) { updatePullRequest(input: $input) { clientMutationId } }`,
       { input: { pullRequestId: pr.id, ...fields } },
     )
-  const issue = `/repos/${owner}/${repo}/issues/${pr.number}`
+  }
+  const issue = `/repos/${owner}/${repo}/issues/${number}`
   const milestone =
     update.milestone === undefined ? undefined : update.milestone === null ? null : Number(update.milestone)
   if (milestone != null && !Number.isInteger(milestone)) throw new Error('That is not a GitHub milestone.')

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { pullRequestFiles, submitReview, withdrawReview } from '../src/workspace/forge/githubPulls'
+import { comment, pullRequestFiles, submitReview, withdrawReview } from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubGraphql, githubRest } from '../src/workspace/forge/github'
 
 vi.mock('../src/workspace/forge/github', async (load) => ({
@@ -91,4 +91,17 @@ it('withdraws every verdict of the account in one request', async () => {
   const [, mutation, variables] = vi.mocked(githubGraphql).mock.calls[1]!
   expect(mutation.match(/dismissPullRequestReview/g)).toHaveLength(2)
   expect(variables).toEqual({ id0: 'R1', id1: 'R3', message: 'Withdrawn by the reviewer.' })
+})
+
+it('posts a review and a conversation comment in one request each, with no read of the pull request first', async () => {
+  vi.mocked(githubGraphql).mockReset()
+  vi.mocked(githubRest).mockReset()
+  vi.mocked(githubRest).mockResolvedValue({ node_id: 'IC_9' })
+  await submitReview('/repo', 'https://github.com/o/r/pull/7', { verdict: 'approve', body: 'Looks good', comments: [] })
+  expect(await comment('/repo', 'https://github.com/o/r/pull/7', 'Thanks')).toBe('IC_9')
+  expect(githubGraphql).not.toHaveBeenCalled()
+  expect(vi.mocked(githubRest).mock.calls.map((call) => call.slice(1, 3))).toEqual([
+    ['POST', '/repos/o/r/pulls/7/reviews'],
+    ['POST', '/repos/o/r/issues/7/comments'],
+  ])
 })
