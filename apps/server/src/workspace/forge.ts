@@ -2,6 +2,7 @@
 // direct API client in `forge/githubApi.ts`, `forge/gitlab.ts`, `forge/bitbucket.ts`, `forge/azure.ts`);
 // `forge/route.ts` picks one from a checkout's remote.
 // The operations below dispatch through it; GitHub's account and connection helpers are exported as they are.
+import { mapBounded } from '@ramu/shared/mapBounded'
 import { listInvolvedPullRequests as githubInvolved, listPullRequests as githubPullRequests } from './forge/githubPulls'
 import type {
   ForgeCheck,
@@ -183,9 +184,8 @@ export const replyToThread = async (cwd: string, url: string, threadId: string, 
 export async function replyBatch(cwd: string, url: string, replies: { threadId: string; body: string }[]) {
   const adapter = await adapterFor(cwd)
   if (adapter.replyBatch) return adapter.replyBatch(cwd, url, replies)
-  const ids: string[] = []
-  for (const reply of replies) ids.push(await adapter.replyToThread(cwd, url, reply.threadId, reply.body))
-  return ids
+  // Replies to separate threads do not wait on each other; a few at a time stay inside the service's rate limits.
+  return mapBounded(replies, 4, (reply) => adapter.replyToThread(cwd, url, reply.threadId, reply.body))
 }
 export const resolveThread = async (cwd: string, url: string, threadId: string) =>
   (await adapterFor(cwd)).resolveThread(cwd, url, threadId)

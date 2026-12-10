@@ -2,6 +2,7 @@
 // extension of `az`, so the credential is a personal access token saved in Settings or given in the environment
 // (see azureCredentials.ts). Git runs with argument arrays only, and the token is sent only to dev.azure.com:
 // legacy `*.visualstudio.com` organizations answer there too.
+import { mapBounded } from '@ramu/shared/mapBounded'
 import type {
   AzureSummary,
   ForgeAccessReport,
@@ -1249,11 +1250,13 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
     if (!reviewer?.id) throw new Error(`Azure DevOps has no one in this organization named ${name}.`)
     found.push(reviewer)
   }
-  for (const reviewer of found)
-    await repoApi(a, `/pullrequests/${pr.pullRequestId}/reviewers/${q(reviewer.id!)}`, {
+  // Each reviewer is its own call and none waits on another.
+  await mapBounded(found, 4, (reviewer) =>
+    repoApi(a, `/pullrequests/${pr.pullRequestId}/reviewers/${q(reviewer.id!)}`, {
       method: 'PUT',
       body: { vote: 0, ...(reviewer.isRequired ? { isRequired: true } : {}) },
-    })
+    }),
+  )
 }
 
 interface RawPickedIdentity {
@@ -1548,10 +1551,18 @@ export async function updatePullRequest(cwd: string, url: string, update: PullRe
     ...(update.base !== undefined ? { targetRefName: `refs/heads/${update.base}` } : {}),
   }
   if (Object.keys(body).length) await repoApi(a, path, { method: 'PATCH', body })
-  for (const name of update.labels?.add ?? [])
-    await repoApi(a, `${path}/labels`, { method: 'POST', body: { name }, preview: true })
-  for (const name of update.labels?.remove ?? [])
-    await repoApi(a, `${path}/labels/${q(name)}`, { method: 'DELETE', preview: true })
+  await mapBounded(
+    [
+      ...(update.labels?.add ?? []).map(
+        (name) => () => repoApi(a, `${path}/labels`, { method: 'POST', body: { name }, preview: true }),
+      ),
+      ...(update.labels?.remove ?? []).map(
+        (name) => () => repoApi(a, `${path}/labels/${q(name)}`, { method: 'DELETE', preview: true }),
+      ),
+    ],
+    4,
+    (call) => call(),
+  )
 }
 
 /** Queues every failed build validation again; each one starts its own build. */
@@ -1564,8 +1575,9 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
       (evaluation.status === 'rejected' || evaluation.status === 'broken') &&
       evaluation.evaluationId,
   )
-  for (const evaluation of failed)
-    await projectApi(a, `/policy/evaluations/${q(evaluation.evaluationId!)}`, { method: 'PATCH', preview: true })
+  await mapBounded(failed, 4, (evaluation) =>
+    projectApi(a, `/policy/evaluations/${q(evaluation.evaluationId!)}`, { method: 'PATCH', preview: true }),
+  )
   return failed.length
 }
 
