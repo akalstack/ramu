@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, CircleAlert, Pencil } from '@/icons'
+import { ChevronDown, CircleAlert, PenLine } from '@/icons'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import { t as translate } from '../../../i18n'
@@ -107,16 +107,16 @@ export function SentMessage({
   /** Drawn in place of the bubble when the message reads as something else once sent (answers to questions). */
   note?: React.ReactNode
   /**
-   * The row under the bubble while the message is not the host's yet (a steer's actions, a failed send's reason). A
-   * steer's is the same height as the time and copy row that replaces it, so the bubble's bottom does not move.
+   * The row under the bubble while the message is not the host's yet (a steer's actions, a failed send's reason), in
+   * place of the time and copy beside it.
    */
   children?: React.ReactNode
 }) {
   const rise = useSentRise<HTMLDivElement>(start)
   return (
     // Spaced and sized as the host's copy is (UserShell), so the bubble neither moves nor re-wraps when it takes over.
-    <Message align="end" className="mt-3.5" aria-busy={!failed}>
-      <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end gap-2">
+    <Message align="end" className="mt-3.5 items-end gap-1" aria-busy={!failed}>
+      <MessageContent ref={rise} className="w-auto max-w-[80%] origin-bottom-right items-end gap-2">
         <div className={`flex max-w-full min-w-0 flex-col items-end gap-2 ${failed ? 'opacity-60' : ''}`}>
           {attachments.length > 0 && <Attachments files={attachments} />}
           {note}
@@ -126,23 +126,25 @@ export function SentMessage({
             </UserBubble>
           )}
         </div>
-        {children ??
-          (!failed && (
-            <MessageActions latest className="mt-0.5 mr-1">
-              <MessageTime at={at} />
-              <CopyButton text={text} />
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className={`${ICON_BUTTON_CLASS} copy-btn`}
-                aria-label={translate('Edit message')}
-                disabled
-              >
-                <Pencil size={14} />
-              </Button>
-            </MessageActions>
-          ))}
+        {children}
       </MessageContent>
+      {!children && !failed && (
+        <div className="mb-0.5 flex-none">
+          <MessageActions latest>
+            <MessageTime at={at} />
+            <CopyButton text={text} />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={`${ICON_BUTTON_CLASS} copy-btn`}
+              aria-label={translate('Change message')}
+              disabled
+            >
+              <PenLine size={14} />
+            </Button>
+          </MessageActions>
+        </div>
+      )}
     </Message>
   )
 }

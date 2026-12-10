@@ -41,8 +41,10 @@ const steer = (patch: Partial<QueuedMessage> = {}) =>
 const sent = renderToStaticMarkup(
   createElement(SentMessage, { text: 'Use the **other** file', attachments: [], at: 1, start: false }),
 )
-const bubble = (html: string) => html.slice(0, html.indexOf('data-slot="message-footer"'))
+// Everything up to the end of the message's words: the row, its width and the bubble.
+const bubble = (html: string) => html.slice(0, html.indexOf('Use the **other** file') + 'Use the **other** file'.length)
 const footer = (html: string) => /data-slot="message-footer" class="([^"]*)"/.exec(html)?.[1]?.split(' ') ?? []
+const beside = '<div class="mb-0.5 flex-none"><div data-slot="message-footer"'
 
 it('draws a steer as the sent message it becomes, so the bubble stays put when the turn takes it', () => {
   for (const html of [steer(), steer({ sending: true }), steer({ held: true })]) {
@@ -51,11 +53,12 @@ it('draws a steer as the sent message it becomes, so the bubble stays put when t
   }
 })
 
-it('keeps the line under a steer at the height of the time and copy row that replaces it', () => {
+it('says where a steer stands under its bubble, where the sent copy has its time and copy beside it', () => {
   for (const html of [steer(), steer({ sending: true }), steer({ held: true })]) {
     expect(footer(html)).toEqual(expect.arrayContaining(['h-6', 'mt-0.5', 'opacity-100']))
-    expect(footer(sent)).toEqual(expect.arrayContaining(['h-6', 'mt-0.5']))
+    expect(html).not.toContain(beside)
   }
+  expect(sent).toContain(beside)
   expect(steer()).toContain('Steering · sends after the current tool call')
   expect(steer({ sending: true })).toContain('Sending…')
   expect(steer({ sending: true })).not.toContain('Remove steering message')

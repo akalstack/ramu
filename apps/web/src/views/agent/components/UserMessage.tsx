@@ -68,7 +68,7 @@ function SentComments({ comments }: { comments: ReturnType<typeof sentComments> 
   )
 }
 
-/** The hover row under a sent message: time, copy and (when editable) edit. */
+/** What sits beside a sent message, at its lower left: time, copy and (when editable) change. */
 function UserMessageActions({
   event: e,
   text,
@@ -81,7 +81,7 @@ function UserMessageActions({
   onEdit?: (text: string, attachments: Attachment[]) => void
 }) {
   return (
-    <MessageActions latest={latest} className="mt-0.5 mr-1">
+    <MessageActions latest={latest}>
       <MessageTime at={e.at} />
       <CopyButton text={text} />
       {onEdit && (
@@ -100,22 +100,32 @@ function UserMessageActions({
   )
 }
 
-/** The user's side of the conversation: a right-aligned shadcn message with an optional caption and attachments above its bubble. */
+/**
+ * The user's side of the conversation: a right-aligned shadcn message with an optional caption and attachments above its
+ * bubble, and its time and actions beside it at the lower left, so a sent message adds no row of its own below.
+ */
 function UserShell({
   header,
   attachments,
+  actions,
   children,
+  className,
   ...props
-}: React.ComponentProps<typeof Message> & { header?: React.ReactNode; attachments?: Attachment[] }) {
+}: React.ComponentProps<typeof Message> & {
+  header?: React.ReactNode
+  attachments?: Attachment[]
+  actions?: React.ReactNode
+}) {
   // The host's copy of a message sent from here finishes the rise its pending copy began.
   const rise = useSentRise<HTMLDivElement>(false)
   return (
-    <Message align="end" className="mt-3.5" {...props}>
-      <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end gap-2">
+    <Message align="end" className={`mt-3.5 items-end gap-1 ${className ?? ''}`} {...props}>
+      <MessageContent ref={rise} className="w-auto max-w-[80%] origin-bottom-right items-end gap-2">
         {header && <MessageHeader className="gap-1 px-0">{header}</MessageHeader>}
         {attachments?.length ? <Attachments files={attachments} className="justify-end" /> : null}
         {children}
       </MessageContent>
+      {actions && <div className="mb-0.5 flex-none">{actions}</div>}
     </Message>
   )
 }
@@ -169,6 +179,12 @@ export function UserMessage({
   if (answers)
     return (
       <UserShell
+        actions={
+          <MessageActions latest={latest}>
+            <MessageTime at={e.at} />
+            <CopyButton text={answers.body} />
+          </MessageActions>
+        }
         header={
           <>
             <ShieldQuestion size={12} />
@@ -213,10 +229,6 @@ export function UserMessage({
             })}
           </span>
         </UserBubble>
-        <MessageActions latest={latest} className="mt-0.5 mr-1">
-          <MessageTime at={e.at} />
-          <CopyButton text={answers.body} />
-        </MessageActions>
       </UserShell>
     )
   // A card's button reads as what the person did; the agent alone reads the A2UI action.
@@ -224,6 +236,11 @@ export function UserMessage({
   if (pressed)
     return (
       <UserShell
+        actions={
+          <MessageActions latest={latest}>
+            <MessageTime at={e.at} />
+          </MessageActions>
+        }
         header={
           <>
             <MousePointerClick size={12} />
@@ -232,9 +249,6 @@ export function UserMessage({
         }
       >
         <UserBubble>{pressed.summary}</UserBubble>
-        <MessageActions latest={latest} className="mt-0.5 mr-1">
-          <MessageTime at={e.at} />
-        </MessageActions>
       </UserShell>
     )
   // A message relayed to a sub-agent shows who it is for, not the relay instructions.
@@ -248,6 +262,7 @@ export function UserMessage({
   return (
     <UserShell
       attachments={e.attachments}
+      actions={<UserMessageActions event={e} text={text} latest={latest} onEdit={onEdit} />}
       header={
         relay ? (
           <>
@@ -289,7 +304,6 @@ export function UserMessage({
           ))}
         </div>
       )}
-      <UserMessageActions event={e} text={text} latest={latest} onEdit={onEdit} />
     </UserShell>
   )
 }
