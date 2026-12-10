@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignore": ["docs/handover/**"],
   "workspaces": {
     ".": {
       "entry": ["scripts/**/*.mjs"],

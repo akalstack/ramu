@@ -19,7 +19,6 @@ export default tseslint.config(
       'apps/web/src/assets/**',
       'assets/**',
       'patches/**',
-      'docs/handover/**',
     ],
   },
   js.configs.recommended,
@@ -40,7 +39,13 @@ export default tseslint.config(
     files: ['apps/web/**/*.{ts,tsx}', 'apps/site/**/*.{ts,tsx}', 'apps/mobile/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
     plugins: { 'react-hooks': reactHooks },
-    rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',
+      // A component declared inside another's render is a new type each render: React remounts it, so an open dialog
+      // or sheet in it closes and reopens and loses what was typed.
+      'react-hooks/static-components': 'error',
+    },
   },
   {
     // Mobile webview scripts run snippets inside a browser page.
@@ -62,6 +67,24 @@ export default tseslint.config(
       'packages/shared/src/chat/agentContent.ts',
     ],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
+    // Request handlers share one event loop with every thread's stream, so a blocking fs or process call stalls them
+    // all. Use the async API; a justified case says why with `eslint-disable-next-line no-restricted-syntax -- …`.
+    files: [
+      'apps/server/src/ipc/handlers/**/*.ts',
+      'apps/server/src/ipc/{dispatcher,helpers,threadOps}.ts',
+      'apps/server/src/interactive/**/*.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'warn',
+        ...['CallExpression[callee.name=/Sync$/]', 'CallExpression[callee.property.name=/Sync$/]'].map((selector) => ({
+          selector,
+          message: 'This blocks every thread while it runs. Use the async version (node:fs/promises, execFile).',
+        })),
+      ],
+    },
   },
   {
     // Tests stub partial objects and private internals.

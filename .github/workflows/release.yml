@@ -157,7 +157,7 @@ jobs:
           retention-days: 1
       - name: Sign Ramu.exe and Squirrel's Update.exe
         if: env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_APP_CONFIGURATION_SLUG != ''
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -190,7 +190,7 @@ jobs:
           retention-days: 1
       - name: Sign the setup program
         if: env.SIGNPATH_API_TOKEN != ''
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
