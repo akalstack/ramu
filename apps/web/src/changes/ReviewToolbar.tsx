@@ -1,5 +1,5 @@
 import { MessageSquare, PanelLeft } from '@/icons'
-import { DiffLayoutToggle } from '../git/diffLayout'
+import { DiffLayoutToggle, DiffOptionToggles, useDiffOptions } from '../git/diffLayout'
 import type { ChangeReview } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
@@ -33,6 +33,7 @@ export function ReviewToolbar({
   onChangeLayout: (split: boolean) => void
   onOpenChat: () => void
 }) {
+  const [diffOptions, setDiffOptions] = useDiffOptions()
   return (
     <div className="review-toolbar flex h-10 min-w-0 flex-none items-center gap-2 overflow-hidden whitespace-nowrap p-[0_12px_0_8px] [border-bottom:1px_solid_var(--line)] [&_>_*]:flex-none">
       <Button
@@ -84,6 +85,7 @@ export function ReviewToolbar({
           '1': review.files.length,
         })}
       </span>
+      <DiffOptionToggles options={diffOptions} onChange={setDiffOptions} />
       <DiffLayoutToggle
         split={split}
         narrow={narrow}

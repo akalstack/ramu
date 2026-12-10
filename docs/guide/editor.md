@@ -11,4 +11,5 @@ Ramu's editor is Monaco: syntax highlighting, find and replace, multiple cursors
 - **Copy and paste** in the Explorer works across folders, projects and hosts, and with your file manager. A cut between hosts copies and keeps the originals.
 - **Between hosts**, copies never overwrite (`name copy.txt`), skip `.git` folders, show progress with **Cancel**, and carry up to 50,000 items and 20 GB.
 - **Download to this computer** (right-click on a remote host) saves items to your Downloads folder.
+- **Diffs** show inline or split. Beside that choice, **Hide whitespace changes** and **Collapse unchanged lines** apply to every diff on this device, and ⌘F finds text within the diff.
 - **Crisper text** (Settings → Appearance) turns on grayscale font smoothing on macOS.

@@ -10,7 +10,13 @@ import { useAppSettings } from '../settings/AppSettings'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { registerSelection } from '../editor/editorBuffers'
-import { DiffLayoutToggle, useDiffLayout } from '../git/diffLayout'
+import {
+  DiffLayoutToggle,
+  DiffOptionToggles,
+  diffEditorOptions,
+  useDiffLayout,
+  useDiffOptions,
+} from '../git/diffLayout'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
@@ -40,6 +46,7 @@ export function DiffView({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [split, setSplit] = useDiffLayout()
+  const [options, setOptions] = useDiffOptions()
   const [binary, setBinary] = useState<DiffContents['binary']>()
   const [changeCount, setChangeCount] = useState(0)
   const root = useRef<HTMLDivElement>(null)
@@ -78,6 +85,7 @@ export function DiffView({
       lineHeight: Math.round(preferences.editorFontSize * 1.6),
       smoothScrolling: true,
       renderSideBySide: split,
+      ...diffEditorOptions(options),
       // The split button decides: Monaco would otherwise fall back to one column in a pane under 900px wide.
       useInlineViewWhenSpaceIsLimited: false,
     })
@@ -163,6 +171,9 @@ export function DiffView({
   useEffect(() => {
     editorRef.current?.updateOptions({ renderSideBySide: split })
   }, [split])
+  useEffect(() => {
+    editorRef.current?.updateOptions(diffEditorOptions(options))
+  }, [options])
 
   const codeFont = codeFontFamily(useEffectiveTheme())
   useEffect(() => {
@@ -209,6 +220,7 @@ export function DiffView({
             {direction === 'next' ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </Button>
         ))}
+        <DiffOptionToggles options={options} onChange={setOptions} />
         <DiffLayoutToggle split={split} onChange={setSplit} />
         <Button
           variant="secondary"

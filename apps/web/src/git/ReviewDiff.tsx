@@ -1,4 +1,5 @@
 import { t, useLanguage } from '../i18n'
+import { diffEditorOptions, useDiffOptions } from './diffLayout'
 import { afterLineForBefore } from '@ramu/shared/review/reviewLines'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, ChevronUp, MessageSquarePlus } from '@/icons'
@@ -72,6 +73,7 @@ export function ReviewDiff({
 }) {
   useLanguage()
   const { preferences } = useAppSettings()
+  const [options] = useDiffOptions()
   const [localSideBySide, setSideBySide] = useState(true),
     [hasChanges, setHasChanges] = useState(false),
     [computed, setComputed] = useState(false),
@@ -156,6 +158,7 @@ export function ReviewDiff({
       originalEditable: false,
       automaticLayout: true,
       renderSideBySide: sideBySide,
+      ...diffEditorOptions(options),
       useInlineViewWhenSpaceIsLimited: false,
       glyphMargin: true,
       lineNumbersMinChars: 3,
@@ -318,12 +321,13 @@ export function ReviewDiff({
   useLayoutEffect(() => {
     editor.current?.updateOptions({
       renderSideBySide: sideBySide,
+      ...diffEditorOptions(options),
       fontSize: preferences.editorFontSize,
       lineHeight: Math.round(preferences.editorFontSize * 1.6),
     })
     size()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sideBySide, preferences.editorFontSize, mounted] by design; the values it reads beyond these are current as of that run
-  }, [sideBySide, preferences.editorFontSize, mounted])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sideBySide, options, preferences.editorFontSize, mounted] by design; the values it reads beyond these are current as of that run
+  }, [sideBySide, options, preferences.editorFontSize, mounted])
   useLayoutEffect(() => {
     if (flow)
       editor.current?.updateOptions({
