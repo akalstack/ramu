@@ -260,7 +260,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
           ref={edge.ref}
           fullWidth
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
+          contentContainerStyle={{ paddingBottom: space.xl * 2 }}
           onScroll={edge.onScroll}
           scrollEventThrottle={16}
           refreshControl={refreshControl}

@@ -89,7 +89,7 @@ export function WorkRoutines() {
         ref={edge.ref}
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
+        contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.text2} />}

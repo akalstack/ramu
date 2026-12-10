@@ -195,7 +195,7 @@ export function WorkArtifacts() {
         // The host names on each row follow how many hosts are paired, which no row's data carries.
         extraData={multi}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: space.xl * 2 }}
+        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
         onScroll={scrolledEdge.onScroll}
         scrollEventThrottle={16}
         // About a screen before the end, the next page is already on its way.
