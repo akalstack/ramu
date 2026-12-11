@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
@@ -437,7 +438,8 @@ function ThreadReports({
   const { also, ...first } = report
   if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} />
   const all = [first, ...also]
-  const label = t('Updates from {0} threads', { '0': all.length })
+  const headline = reportsHeadline(all)
+  const label = t(headline.text, headline.values)
   return (
     <div className="my-2 flex min-w-0 flex-col gap-1.5" role="group" aria-label={label} data-thread-reports="">
       <span className="px-1 text-caption text-muted-foreground">{label}</span>

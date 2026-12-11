@@ -36,6 +36,30 @@ export function reportDigest(briefs: string[]): string {
   ].join('\n\n')
 }
 
+type Reported = Pick<QueuedMessage, 'text' | 'from' | 'brief'>
+
+/** The threads' reports among some updates, and the rest. */
+export function splitReports<M extends Reported>(updates: M[]): { reports: M[]; rest: M[] } {
+  return {
+    reports: updates.filter((update) => update.from?.kind === 'thread-report'),
+    rest: updates.filter((update) => update.from?.kind !== 'thread-report'),
+  }
+}
+
+/** Several reports as the agent read them: the digest when each has its line, else each in full. */
+export function reportsText(reports: Reported[]): string {
+  return reports.every((report) => report.brief)
+    ? reportDigest(reports.map((report) => report.brief!))
+    : reports.map((report) => agentReadable(report.text)).join('\n\n')
+}
+
+/** One origin for several reports sent together: the first, carrying the others, which the person reads as one card. */
+export function reportsOrigin(reports: Reported[]): MessageOrigin {
+  const origins = reports.flatMap((report) => (report.from?.kind === 'thread-report' ? [report.from] : []))
+  const [{ also: _first, ...first }, ...others] = origins as [(typeof origins)[number], ...typeof origins]
+  return { ...first, also: others.map(({ also: _also, ...origin }) => origin) }
+}
+
 /** A message and the updates that go with it, as the one text the agent reads. */
 export function withUpdates(message: QueuedMessage | { text: string; joins?: undefined }, updates: QueuedMessage[]) {
   if (!updates.length) return message.text

@@ -1694,6 +1694,17 @@ describe('related threads', () => {
     expect(submitted[0]!.text).toContain('Its work is handed to you, not delivered')
   })
 
+  it('spends no turn of the starting thread on a thread the person stopped', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    await service.tick()
+    sessions.get('started-1')!.state = 'stopped'
+    await service.tick()
+    await service.tick()
+    // Nothing is needed of the starting thread: the stopped thread's row says so.
+    expect(submitted).toEqual([])
+  })
+
   it('reports each check with its result, short name, exit code and time', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })

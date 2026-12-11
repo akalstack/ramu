@@ -10069,6 +10069,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Changes the same files as "{0}":': 'Mengubah file yang sama dengan "{0}":',
   'Choose Start anyway or Wait for it first.': 'Pilih Tetap mulai atau Tunggu dulu.',
   'Updates from {0} threads': 'Kabar dari {0} thread',
+  '{0} threads finished': '{0} thread selesai',
+  '{0} threads finished · {1} ready to deliver': '{0} thread selesai · {1} siap dikirim',
   'Wait for it': 'Tunggu dulu',
   'Changes the same files as "{0}": {1}': 'Mengubah file yang sama dengan "{0}": {1}',
   'All {0} in Pull requests': 'Semua {0} di Pull request',

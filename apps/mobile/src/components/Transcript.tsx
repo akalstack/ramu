@@ -151,6 +151,7 @@ import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
+import { reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
 import { endedOnError, formatDuration, reportAnswered } from '../runtime/turns'
@@ -1374,10 +1375,11 @@ function ThreadMessageCards({
   if (from.kind !== 'thread-report' || !from.also?.length)
     return <ThreadMessageCard from={from} chat={chat} answered={answered} at={at} />
   const { also, ...first } = from
+  const headline = reportsHeadline([first, ...also])
   return (
     <View style={{ marginVertical: space.s, gap: space.s }}>
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.xs }}>
-        {say('Updates from {0} threads', { '0': also.length + 1 })}
+        {say(headline.text, headline.values)}
       </T>
       {[first, ...also].map((report) => (
         <ThreadMessageCard key={report.taskId} from={report} chat={chat} answered={answered} at={at} grouped />

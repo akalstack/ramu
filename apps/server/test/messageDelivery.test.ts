@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
+import type { AgentEvent, MessageOrigin, QueuedMessage } from '@ramu/shared/types'
 import { MessageDispatcher, type MessageDispatcherHost } from '../src/agent/messageDispatcher'
 import { TurnEnded } from '../src/agent/agentRunner'
 
@@ -95,6 +95,14 @@ describe('what becomes of a message sent to a thread', () => {
       expect(sent).toContain('- "A" (threadId a): finished\n- "B" (threadId b): finished')
       expect(sent).not.toContain('in full')
       expect(messages).toEqual([])
+      // The person reads one card for the batch: the first report's origin carries the other.
+      dispatcher.recordSent('session', sent, [], send.mock.calls[0]![7] as MessageOrigin)
+      expect(recorded.filter((event) => event.kind === 'user')).toEqual([
+        expect.objectContaining({
+          text: expect.stringContaining('2 threads you started or follow have finished'),
+          from: expect.objectContaining({ taskId: 'a', also: [expect.objectContaining({ taskId: 'b' })] }),
+        }),
+      ])
     } finally {
       vi.useRealTimers()
     }

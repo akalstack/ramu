@@ -3,7 +3,7 @@ import { messageDecision, messageSource, type MessageDecision } from './automate
 import { randomUUID } from 'node:crypto'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
 import type { AgentEvent, AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
-import { combineQueued, userEvent, withUpdates } from './inputQueue'
+import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { WRITING_STATES } from './constants'
 import { currentBranch } from '../workspace/git'
@@ -77,7 +77,7 @@ export class MessageDispatcher {
   readonly steering = new Set<string>()
 
   /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
-  private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[] }>()
+  private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[]; brief?: string }>()
 
   workspaceReservations = new Set<string>()
 
@@ -666,8 +666,19 @@ export class MessageDispatcher {
       .filter((entry) => entry.id !== message.id && joins(entry) && !entry.held && !this.sendingMessages.has(entry.id))
   }
 
+  /**
+   * Records the updates that went along with a message. Several threads' reports are one entry, so the person reads
+   * one card for the batch: the first report's origin carries the others, and its text is what the agent read.
+   */
   private recordUpdates(id: string, updates: QueuedMessage[]): void {
-    for (const update of updates)
+    const { reports, rest } = splitReports(updates)
+    if (reports.length > 1)
+      this.host.record(id, {
+        ...userEvent(reportsText(reports), [], reportsOrigin(reports)),
+        steered: true,
+        joined: true,
+      } as AgentEvent)
+    for (const update of reports.length > 1 ? rest : updates)
       this.host.record(id, { ...userEvent(update.text, [], update.from), steered: true, joined: true } as AgentEvent)
   }
 
@@ -676,7 +687,15 @@ export class MessageDispatcher {
     const joining = this.joining.get(id)
     this.joining.delete(id)
     const updates = joining?.sent === sent ? joining.updates : []
-    this.host.record(id, userEvent(updates.length ? joining!.text : sent, attachments, from))
+    const text = updates.length ? joining!.text : sent
+    const { reports, rest } = splitReports(updates)
+    // A report that went out with other reports behind it is one card with them.
+    if (from?.kind === 'thread-report' && reports.length) {
+      const all = [{ text, from, ...(joining?.brief ? { brief: joining.brief } : {}) }, ...reports]
+      this.host.record(id, userEvent(reportsText(all), attachments, reportsOrigin(all)))
+      return this.recordUpdates(id, rest)
+    }
+    this.host.record(id, userEvent(text, attachments, from))
     this.recordUpdates(id, updates)
   }
 
@@ -690,7 +709,7 @@ export class MessageDispatcher {
         id,
         this.host.queued(id).filter((entry) => !taken.has(entry.id)),
       )
-      this.joining.set(id, { sent, text: message.text, updates })
+      this.joining.set(id, { sent, text: message.text, updates, ...(message.brief ? { brief: message.brief } : {}) })
     }
     try {
       await this.sendMessage(id, {

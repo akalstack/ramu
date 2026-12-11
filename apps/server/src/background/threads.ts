@@ -1,4 +1,5 @@
 import { translate } from '@ramu/shared/i18n'
+import { reportKind } from '@ramu/shared/chat/threadReports'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
@@ -6091,7 +6092,11 @@ With continue (the default), a thread with no project moves into this project wh
       // A finished thread asks nothing of the one that started it right now: its report waits a little for the others,
       // so a chat that started five threads is woken once with all five. One that needs the person, failed, stopped,
       // answers a helper's question or makes a follow-up due goes at once and takes the waiting ones along.
-      const gatherMs = outcome.status === 'completed' && !answer && !due.length ? this.gatherMs() : 0
+      const kind = reportKind(status)
+      // Nothing is needed of the starting thread when the person stopped this one themselves: its row says so, and
+      // no turn is spent on it. A follow-up it completes still fires, and an agent waiting on a helper still hears.
+      if (kind === 'status' && !due.length && !answer) continue
+      const gatherMs = kind === 'result' && !answer && !due.length ? this.gatherMs() : 0
       try {
         if (gatherMs)
           this.agents.submitGathered(
