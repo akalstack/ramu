@@ -11308,4 +11308,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next: {0} threads need you': 'Berikutnya: {0} thread perlu tindakanmu',
   'A thread is working': 'Ada thread yang sedang berjalan',
   'No chats match these filters': 'Tidak ada obrolan yang cocok dengan filter ini',
+  'Waiting on author': 'Menunggu penulis',
+  'New commits since your review': 'Commit baru sejak tinjauanmu',
+  '1 new reply': '1 balasan baru',
+  '{0} new replies': '{0} balasan baru',
+  'Re-review requested': 'Tinjauan ulang diminta',
 }

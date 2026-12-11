@@ -119,7 +119,8 @@ describe('withPullRequestWrite', () => {
 
   it("records the person's review and takes it back on withdrawal", () => {
     const approved = withPullRequestWrite(pr, { kind: 'review', verdict: 'approve', body: '', comments: [] })
-    expect(approved.viewerReview).toEqual({ verdict: 'approve', current: true })
+    expect(approved.viewerReview).toMatchObject({ verdict: 'approve', current: true })
+    expect(approved.viewerReview?.reviewedAt).toBeGreaterThan(0)
     expect(withPullRequestWrite(approved, { kind: 'withdraw-review' }).viewerReview).toBeUndefined()
   })
 })

@@ -172,14 +172,120 @@ export const PULL_REQUEST_STAGE_LABEL: Record<PullRequestStage, string> = {
 }
 
 /**
+ * Where a reviewed pull request stands for its reviewer, once they have already reviewed it:
+ * - `unknown`: the hosting service could not check post-review activity (fall back to keeping it in Needs your review).
+ * - `waiting`: nothing happened since their latest review ("Waiting on author", in Waiting on others).
+ * - `re-requested`: review was re-requested after their latest review ("Re-review requested").
+ * - `commits`: the author pushed new commits after their latest review ("New commits since your review").
+ * - `replies`: someone else replied to or commented on their threads after their latest review ("1 new reply" / "{0} new replies").
+ */
+export type PullRequestReviewFollowUp =
+  | { kind: 'unknown' }
+  | { kind: 'waiting' }
+  | { kind: 're-requested'; at: number }
+  | { kind: 'commits'; at: number }
+  | { kind: 'replies'; count: number; at: number }
+
+/**
+ * Post-review activity on a pull request where the person is a reviewer and has already reviewed it.
+ * Precedence: re-request > new commits > replies. Null when the pull request is theirs, not a review request, or
+ * has not been reviewed by them yet.
+ */
+export function pullRequestReviewFollowUp(
+  pr: Pick<PullRequestSummary, 'group' | 'viewerReview' | 'updatedAt'>,
+): PullRequestReviewFollowUp | null {
+  if (pr.group !== 'review' || !pr.viewerReview) return null
+  const review = pr.viewerReview
+  const reviewedAt = review.reviewedAt
+  if (typeof reviewedAt !== 'number' || reviewedAt <= 0) return { kind: 'unknown' }
+  if (typeof review.reRequestedAt === 'number' && review.reRequestedAt > reviewedAt) {
+    return { kind: 're-requested', at: review.reRequestedAt }
+  }
+  const hasNewCommits =
+    (typeof review.latestCommitAt === 'number' && review.latestCommitAt > reviewedAt) || !review.current
+  if (hasNewCommits) {
+    const at =
+      typeof review.latestCommitAt === 'number' && review.latestCommitAt > reviewedAt
+        ? review.latestCommitAt
+        : pr.updatedAt
+    return { kind: 'commits', at }
+  }
+  if (typeof review.latestReplyAt === 'number' && review.latestReplyAt > reviewedAt) {
+    return { kind: 'replies', count: Math.max(1, review.replyCount ?? 1), at: review.latestReplyAt }
+  }
+  return { kind: 'waiting' }
+}
+
+/**
+ * The timestamp a pull request row shows: when post-review activity happened on a reviewed pull request that returned
+ * to Needs your review, otherwise the pull request's `updatedAt`.
+ */
+export function pullRequestRowTime(
+  pr: Pick<PullRequestSummary, 'state' | 'group' | 'viewerReview' | 'updatedAt'>,
+): number {
+  if (pr.state !== 'open') return pr.updatedAt
+  const followUp = pullRequestReviewFollowUp(pr)
+  if (
+    followUp &&
+    (followUp.kind === 're-requested' || followUp.kind === 'commits' || followUp.kind === 'replies') &&
+    followUp.at > 0
+  ) {
+    return followUp.at
+  }
+  return pr.updatedAt
+}
+
+export interface PullRequestStageWord {
+  label: string
+  values?: Record<string, string | number>
+  tone: PullRequestTone
+  running: boolean
+}
+
+/**
  * A stage as the one coloured word a list row or header ends on (docs/contributing/ui.md): amber, red or green only while the next
  * step is the person's, quiet while it waits on others, with the running ring while checks run or an agent works. A
- * review asked of the person and still owed reads "Review requested"; one they gave as it stands, "You reviewed".
+ * review asked of the person and still owed reads "Review requested"; once reviewed, it reads "Waiting on author" until
+ * re-requested, new commits arrive, or someone replies to their threads (falling back to "You reviewed" when unknown).
  */
 export function pullRequestStageWord(
   stage: PullRequestStage,
-  { reviewed = false, asked = false, yours = true }: { reviewed?: boolean; asked?: boolean; yours?: boolean } = {},
-): { label: string; tone: PullRequestTone; running: boolean } {
+  {
+    reviewed = false,
+    asked = false,
+    yours = true,
+    followUp = null,
+  }: {
+    reviewed?: boolean
+    asked?: boolean
+    yours?: boolean
+    followUp?: PullRequestReviewFollowUp | null
+  } = {},
+): PullRequestStageWord {
+  if (
+    stage !== 'merged' &&
+    stage !== 'closed' &&
+    stage !== 'replies-ready' &&
+    stage !== 'agent-working' &&
+    followUp &&
+    followUp.kind !== 'unknown'
+  ) {
+    switch (followUp.kind) {
+      case 'waiting':
+        return { label: 'Waiting on author', tone: 'muted', running: false }
+      case 're-requested':
+        return { label: 'Re-review requested', tone: 'warn', running: false }
+      case 'commits':
+        return { label: 'New commits since your review', tone: 'warn', running: false }
+      case 'replies':
+        return {
+          label: followUp.count === 1 ? '1 new reply' : '{0} new replies',
+          ...(followUp.count === 1 ? {} : { values: { 0: followUp.count } }),
+          tone: 'warn',
+          running: false,
+        }
+    }
+  }
   const requested = asked && !reviewed && stage === 'review-required'
   const own = PULL_REQUEST_STAGE_TONE[stage]
   // Violet is kept for running work, which the ring already shows; merged keeps the services' own colour.
@@ -493,12 +599,17 @@ export const pullRequestRepoKey = (entry: { service?: ForgeService; projectName:
   [entry.service ?? 'github', entry.projectName, entry.repoName].join('\n')
 
 /**
- * Whether the next step on an open pull request is the person's: a review someone asked of them, or one of their own
- * that is ready to merge, has replies drafted, or is blocked on conflicts, failing checks or requested changes.
+ * Whether the next step on an open pull request is the person's: a review someone asked of them that they have not
+ * reviewed yet (or that had new activity since their review, or whose post-review activity is unknown), or one of
+ * their own that is ready to merge, has replies drafted, or is blocked on conflicts, failing checks or requested changes.
  */
 export function pullRequestNeedsYou(row: Pick<PullRequestRow, 'pr' | 'stage'>): boolean {
   if (row.pr.state !== 'open') return false
-  if (row.pr.group === 'review') return true
+  if (row.pr.group === 'review') {
+    if (row.stage === 'replies-ready') return true
+    const followUp = pullRequestReviewFollowUp(row.pr)
+    return !followUp || followUp.kind !== 'waiting'
+  }
   return (
     row.pr.group === 'mine' &&
     (stageNeedsYou(row.stage) || row.stage === 'checks-failing' || row.stage === 'changes-requested')
@@ -520,9 +631,10 @@ export const PULL_REQUEST_GROUP_LABEL: Record<PullRequestListGroup, string> = {
 }
 
 /**
- * Which group an open pull request lists under. A review asked of the person comes first, even once they reviewed it,
- * since a push asks again; their own blocked or ready pull requests are Yours. The first two groups are exactly what
- * `pullRequestNeedsYou` counts. Null for merged and closed ones.
+ * Which group an open pull request lists under. Reviews needing attention come first (unreviewed, with activity after
+ * the person's latest review, or unknown); reviewed pull requests with no new activity move to Waiting on others.
+ * Their own blocked or ready pull requests are Yours. The first two groups are exactly what `pullRequestNeedsYou`
+ * counts. Null for merged and closed ones.
  */
 export function pullRequestGroupOf(row: Pick<PullRequestRow, 'pr' | 'stage'>): PullRequestListGroup | null {
   if (row.pr.state !== 'open') return null
@@ -698,8 +810,8 @@ export function sortPullRequestRows<T extends Pick<PullRequestRow, 'pr' | 'stage
   rows: T[],
   sort: PullRequestSort,
 ): T[] {
-  if (sort === 'oldest') return [...rows].sort((a, b) => a.pr.updatedAt - b.pr.updatedAt)
-  const sorted = [...rows].sort((a, b) => b.pr.updatedAt - a.pr.updatedAt)
+  if (sort === 'oldest') return [...rows].sort((a, b) => pullRequestRowTime(a.pr) - pullRequestRowTime(b.pr))
+  const sorted = [...rows].sort((a, b) => pullRequestRowTime(b.pr) - pullRequestRowTime(a.pr))
   if (sort === 'updated') return sorted
   return sorted.sort((a, b) => READINESS.indexOf(a.stage) - READINESS.indexOf(b.stage))
 }
@@ -754,23 +866,36 @@ export type PullRequestNextStep =
  * changes, conflicts); on someone else's, the review is.
  */
 export function pullRequestNextStep(
-  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks' | 'viewerReview'>,
+  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks' | 'viewerReview' | 'group' | 'updatedAt'>,
   stage: PullRequestStage,
   mine: boolean,
 ): PullRequestNextStep {
   const step = nextStep(pr, stage, mine)
+  if (step !== 'review') return step
+  const followUp = pullRequestReviewFollowUp(pr)
+  if (followUp && (followUp.kind === 're-requested' || followUp.kind === 'commits' || followUp.kind === 'replies'))
+    return 'review'
   // Already reviewed as it stands: what comes next is its author's, or another reviewer's.
-  return step === 'review' && pr.viewerReview?.current ? 'wait-review' : step
+  return pr.viewerReview?.current ? 'wait-review' : step
 }
 
 /**
  * The person reviewed someone else's pull request as it stands, and it still waits on review: a review sent as a
- * comment decides nothing, and an approval may not be the only one needed. A push asks for their review again.
+ * comment decides nothing, and an approval may not be the only one needed. Post-review activity (a re-request, new
+ * commits or new replies) means their review is needed again.
  */
 export const reviewedByYou = (
-  pr: Pick<PullRequestSummary, 'group' | 'viewerReview'>,
+  pr: Pick<PullRequestSummary, 'group' | 'viewerReview'> & Partial<Pick<PullRequestSummary, 'updatedAt'>>,
   stage: PullRequestStage,
-): boolean => stage === 'review-required' && pr.group !== 'mine' && !!pr.viewerReview?.current
+): boolean => {
+  if (stage !== 'review-required' || pr.group === 'mine' || !pr.viewerReview?.current) return false
+  const followUp = pullRequestReviewFollowUp({
+    group: pr.group,
+    viewerReview: pr.viewerReview,
+    updatedAt: pr.updatedAt ?? 0,
+  })
+  return !followUp || followUp.kind === 'waiting' || followUp.kind === 'unknown'
+}
 
 function nextStep(
   pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks'>,

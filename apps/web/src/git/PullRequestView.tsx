@@ -38,8 +38,10 @@ import {
   outsideCloneUrl,
   outsidePlace,
   outsideRepository,
+  pullRequestGroupOf,
   pullRequestMergeOffer,
   pullRequestNextStep,
+  pullRequestReviewFollowUp,
   reviewedByYou,
   pullRequestRef,
   pullRequestStage,
@@ -482,6 +484,11 @@ export function PullRequestView({
               stage={stage}
               reviewed={reviewedByYou(pr, stage)}
               asked={pr.group === 'review'}
+              yours={(() => {
+                const group = pullRequestGroupOf({ pr, stage })
+                return group === 'review' || group === 'yours'
+              })()}
+              followUp={pullRequestReviewFollowUp(pr)}
               className="font-medium"
             />
             <span aria-hidden="true">·</span>

@@ -18,6 +18,7 @@ import {
   PULL_REQUEST_STAGE_TONE,
   pullRequestGlyph,
   pullRequestStageWord,
+  type PullRequestReviewFollowUp,
   type PullRequestTone,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
@@ -147,6 +148,7 @@ export function StageWord({
   reviewed = false,
   asked = false,
   yours = true,
+  followUp = null,
   title,
   className,
 }: {
@@ -157,17 +159,19 @@ export function StageWord({
   asked?: boolean
   /** Whether its next step is the person's; otherwise it reads quietly whatever the stage. */
   yours?: boolean
+  /** Post-review activity on a reviewed pull request, when known. */
+  followUp?: PullRequestReviewFollowUp | null
   title?: string
   className?: string
 }) {
-  const word = pullRequestStageWord(stage, { reviewed, asked, yours })
+  const word = pullRequestStageWord(stage, { reviewed, asked, yours, followUp })
   return (
     <span
       className={cn('inline-flex flex-none items-center gap-1 whitespace-nowrap', WORD_TONE[word.tone], className)}
       title={title}
     >
       {word.running && <StatusGlyph status="running" size={12} label={null} />}
-      {t(word.label)}
+      {t(word.label, word.values)}
     </span>
   )
 }

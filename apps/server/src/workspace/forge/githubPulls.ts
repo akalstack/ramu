@@ -11,6 +11,7 @@ import type {
   PullRequestMergeability,
   PullRequestReviewDecision,
   PullRequestSummary,
+  PullRequestViewerReview,
   ReviewCommentDraft,
   PullRequestThread,
   ReviewVerdict,
@@ -33,10 +34,30 @@ const PR_FRAGMENT = `fragment pr on PullRequest {
   author { login }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
   latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
-  viewerLatestReview { state commit { oid } }
-  reviewThreads(first: 100) { nodes { isResolved } }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  viewerLatestReview { state submittedAt commit { oid } }
+  reviewThreads(first: 100) {
+    nodes {
+      isResolved
+      firstComment: comments(first: 1) { nodes { id author { login } createdAt } }
+      recentComments: comments(last: 10) { nodes { id author { login } createdAt } }
+    }
+  }
+  reviewRequestEvents: timelineItems(last: 10, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+    nodes {
+      ... on ReviewRequestedEvent {
+        createdAt
+        requestedReviewer { ... on User { login } ... on Team { slug } }
+      }
+    }
+  }
+  commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
 }`
+
+interface RawListThreadComment {
+  id?: string
+  author: { login: string } | null
+  createdAt: string
+}
 
 export interface RawListPullRequest {
   id?: string
@@ -60,9 +81,29 @@ export interface RawListPullRequest {
   reviewRequests?: { nodes: { requestedReviewer: { login?: string; slug?: string } | null }[] }
   /** Each reviewer's latest review that approves or requests changes. */
   latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
-  viewerLatestReview?: { state: string; commit: { oid: string } | null } | null
-  reviewThreads?: { nodes: { isResolved: boolean }[] }
-  commits?: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }
+  viewerLatestReview?: { state: string; submittedAt?: string | null; commit: { oid: string } | null } | null
+  reviewThreads?: {
+    nodes: {
+      isResolved: boolean
+      firstComment?: { nodes: RawListThreadComment[] }
+      recentComments?: { nodes: RawListThreadComment[] }
+    }[]
+  }
+  reviewRequestEvents?: {
+    nodes: {
+      createdAt?: string
+      requestedReviewer?: { login?: string; slug?: string } | null
+    }[]
+  }
+  commits?: {
+    nodes: {
+      commit: {
+        committedDate?: string | null
+        pushedDate?: string | null
+        statusCheckRollup: { state: string } | null
+      }
+    }[]
+  }
 }
 
 interface RawList {
@@ -125,6 +166,58 @@ function mergeability(raw: Pick<RawListPullRequest, 'mergeable' | 'mergeStateSta
   }
 }
 
+const parseTime = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0)
+
+/** Extracts the person's latest review and any post-review commits, replies or re-requests from a GraphQL list node. */
+function parseViewerReview(raw: RawListPullRequest, viewer: string): PullRequestViewerReview | undefined {
+  const latest = raw.viewerLatestReview
+  const verdict = VERDICT[latest?.state ?? '']
+  if (!verdict) return undefined
+  const sameCommit = !!raw.headRefOid && latest?.commit?.oid === raw.headRefOid
+  const reviewedAt = parseTime(latest?.submittedAt)
+  if (!reviewedAt) return { verdict, current: sameCommit }
+  const me = viewer.toLowerCase()
+  const headCommit = raw.commits?.nodes[0]?.commit
+  const rawCommitAt = Math.max(parseTime(headCommit?.pushedDate), parseTime(headCommit?.committedDate))
+  // When the reviewed commit OID still matches HEAD, clock skew on an author's commit date must not look like a new push.
+  const latestCommitAt = sameCommit ? Math.min(rawCommitAt, reviewedAt) : rawCommitAt
+  let latestReplyAt = 0
+  let replyCount = 0
+  for (const thread of raw.reviewThreads?.nodes ?? []) {
+    const merged: RawListThreadComment[] = []
+    const seen = new Set<string>()
+    for (const comment of [...(thread.firstComment?.nodes ?? []), ...(thread.recentComments?.nodes ?? [])]) {
+      const key = comment.id ?? `${comment.author?.login ?? ''}\0${comment.createdAt}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push(comment)
+    }
+    if (!merged.some((comment) => comment.author?.login?.toLowerCase() === me)) continue
+    for (const comment of merged) {
+      if (comment.author?.login?.toLowerCase() === me) continue
+      const at = parseTime(comment.createdAt)
+      if (at > reviewedAt) {
+        replyCount++
+        if (at > latestReplyAt) latestReplyAt = at
+      }
+    }
+  }
+  let reRequestedAt = 0
+  for (const event of raw.reviewRequestEvents?.nodes ?? []) {
+    if (event.requestedReviewer?.login?.toLowerCase() !== me) continue
+    const at = parseTime(event.createdAt)
+    if (at > reRequestedAt) reRequestedAt = at
+  }
+  return {
+    verdict,
+    current: sameCommit && !(latestCommitAt > reviewedAt),
+    reviewedAt,
+    ...(latestCommitAt > 0 ? { latestCommitAt } : {}),
+    ...(latestReplyAt > 0 ? { latestReplyAt, replyCount } : {}),
+    ...(reRequestedAt > 0 ? { reRequestedAt } : {}),
+  }
+}
+
 /** One search result as a list row. Results that are issues (empty objects in a PullRequest fragment) are skipped. */
 export function parseListPullRequest(
   raw: RawListPullRequest,
@@ -137,7 +230,7 @@ export function parseListPullRequest(
     (raw.latestOpinionatedReviews?.nodes ?? [])
       .filter((review) => review.state === verdict && review.author)
       .map((review) => review.author!.login)
-  const verdict = VERDICT[raw.viewerLatestReview?.state ?? '']
+  const viewerReview = parseViewerReview(raw, viewer)
   return {
     number: raw.number,
     title: raw.title,
@@ -159,18 +252,11 @@ export function parseListPullRequest(
     ...(raw.latestOpinionatedReviews
       ? { approvedBy: reviewed('APPROVED'), changesRequestedBy: reviewed('CHANGES_REQUESTED') }
       : {}),
-    ...(verdict
-      ? {
-          viewerReview: {
-            verdict,
-            current: !!raw.headRefOid && raw.viewerLatestReview?.commit?.oid === raw.headRefOid,
-          },
-        }
-      : {}),
+    ...(viewerReview ? { viewerReview } : {}),
     group:
       author && author.toLowerCase() === viewer.toLowerCase()
         ? 'mine'
-        : reviewNumbers.has(raw.number)
+        : reviewNumbers.has(raw.number) || viewerReview?.verdict === 'request-changes'
           ? 'review'
           : 'other',
     updatedAt: Date.parse(raw.updatedAt) || 0,
