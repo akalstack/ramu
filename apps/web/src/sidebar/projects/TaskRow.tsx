@@ -1,6 +1,13 @@
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { showsStateWord, threadRowFact } from '@ramu/shared/chat/threadRowFact'
+import {
+  deliveryRowWord,
+  derivedBranch,
+  showsHost,
+  showsStateWord,
+  threadRowFact,
+  threadRowStatus,
+} from '@ramu/shared/chat/threadRowFact'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
 import { listedThreadIds } from './ThreadList'
@@ -129,7 +136,7 @@ export function TaskRow({
   const computers = useComputers()
   // With one host its name would be the same on every row.
   const hostName =
-    !hideHost && computers && computers.computers.length > 1
+    !hideHost && computers && showsHost(computers.computers.length)
       ? computers.computers.find((c) => c.id === host.id)?.name
       : undefined
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
@@ -175,7 +182,9 @@ export function TaskRow({
     const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
     return binding?.taskBranch ?? binding?.checkedOut ?? null
   })
-  const branch = line !== undefined ? null : (task.branch ?? boundBranch)
+  // A branch Ramu named after the thread repeats its title; the thread's details and header say it.
+  const ownBranch = line !== undefined ? null : (task.branch ?? boundBranch)
+  const branch = ownBranch && !derivedBranch(ownBranch, task.title) ? ownBranch : null
   // A thread waiting on the person says what for on its second line, in place of where its work lands.
   const request = rowRequest(task)
   const context = !!place || !!branch || !!request || !!line
@@ -216,7 +225,8 @@ export function TaskRow({
         </span>
       )}
       {/* Waiting in its project's line to land on main: its place, or that it is landing now. */}
-      {task.delivery && (
+      {/* A wide row says it in its status word. */}
+      {task.delivery && !wide && (
         <span
           className="flex flex-none items-center gap-0.5 text-caption tabular-nums text-muted-foreground"
           title={deliveryLabel(task.delivery)}
@@ -480,7 +490,24 @@ export function TaskRow({
       )}
     </>
   )
-  const reason = wide ? wideState(task, status, request, line, ready) : null
+  const state = wide ? wideState(task, status, request, line, ready) : null
+  // One status word: one that asks the person, then a delivery under way or in line (it says more than the Working
+  // beside it), then the state, and with none of those the pull request's stage, which its fact then shows.
+  const pick = threadRowStatus({
+    state: state?.word ? { asks: state.tone === 'need' || state.tone === 'bad' } : null,
+    delivery: line === undefined ? task.delivery : null,
+    pullRequest: !!task.pullRequest,
+  })
+  const delivered = pick === 'delivery' && task.delivery ? deliveryRowWord(task.delivery) : null
+  const reason = delivered
+    ? {
+        word: t(delivered.text, delivered.values),
+        tone: task.delivery?.state === 'landing' ? ('run' as const) : undefined,
+        title: t(delivered.full, delivered.fullValues),
+      }
+    : pick === 'state'
+      ? state
+      : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = task.projectId === NO_PROJECT ? task.channel?.name : projectName
   // One part owns the slot after the place. While the thread waits on something other than the person (another
@@ -488,7 +515,11 @@ export function TaskRow({
   // branch, and both would not fit: the branch gives way and the status takes the line. A pull request stays, since
   // its stage is part of what the thread waits for; otherwise the branch shows beside a short state word.
   const statusOwnsLine = waitsOnWork(task)
-  const fact = threadRowFact({ pullRequest: task.pullRequest, branch: statusOwnsLine ? null : branch })
+  const fact = threadRowFact({
+    pullRequest: task.pullRequest,
+    branch: statusOwnsLine ? null : branch,
+    title: task.title,
+  })
   const placeText = [chip, hostName, summary].filter(Boolean).join(' · ')
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} ready={ready} timeOnly>
@@ -546,20 +577,18 @@ export function TaskRow({
                 <span className="flex-none tabular-nums" aria-hidden="true">
                   #{fact.pullRequest.number}
                 </span>
-                <span className="truncate" aria-hidden="true">
-                  {pullRequestStageDetail(fact.pullRequest, t)}
-                </span>
+                {pick === 'pull-request' && (
+                  <span className="truncate" aria-hidden="true">
+                    {pullRequestStageDetail(fact.pullRequest, t)}
+                  </span>
+                )}
               </span>
             ) : fact?.kind === 'branch' ? (
               <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
             ) : null}
-            <span
-              className={cn(
-                'ml-auto flex min-w-0 items-center justify-end gap-1.5 overflow-hidden',
-                // Beside a branch or pull request the state word takes at most part of the line; alone it may use it all.
-                fact ? 'max-w-[60%] flex-[0_1_auto]' : 'flex-[0_1_auto]',
-              )}
-            >
+            {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
+                than the line itself is cut. */}
+            <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
               {reason?.word && (
                 <span
                   className={cn(
@@ -812,12 +841,16 @@ function waitsOnWork(task: Task): boolean {
   return !!wait && wait.on !== 'person'
 }
 
+/** How much of a branch's end stays when its name is cut in the middle. */
+const BRANCH_TAIL = 12
+
 /**
- * A branch cut at its start with one ellipsis, so the distinctive end ("…status-labels-worker") stays readable while
- * a shared prefix ("ramu/") gives way. The text runs right to left only for where the cut falls; `bdi` keeps the
- * branch's own characters in order. A worktree's branch says so in its icon's label.
+ * A branch cut in the middle with one ellipsis, as the phone cuts it, so both its prefix ("feat/") and its distinctive
+ * end stay readable. The end keeps its width inside the box, which clips it only on a line too narrow for it. A
+ * worktree's branch says so in its icon's label.
  */
 function BranchFact({ branch, worktree }: { branch: string; worktree: boolean }) {
+  const cut = branch.length > BRANCH_TAIL * 2 ? branch.length - BRANCH_TAIL : branch.length
   return (
     <span className="task-branch flex min-w-0 flex-[1_1_0] items-center gap-0.5 overflow-hidden" title={branch}>
       <GitBranch
@@ -826,8 +859,15 @@ function BranchFact({ branch, worktree }: { branch: string; worktree: boolean })
         aria-label={worktree ? t('Isolated worktree') : undefined}
         aria-hidden={worktree ? undefined : true}
       />
-      <span className="min-w-0 truncate text-left [direction:rtl]">
-        <bdi>{branch}</bdi>
+      <span className="flex min-w-0 overflow-hidden whitespace-nowrap" aria-label={branch}>
+        <span className="min-w-0 truncate" aria-hidden="true">
+          {branch.slice(0, cut)}
+        </span>
+        {cut < branch.length && (
+          <span className="flex-none" aria-hidden="true">
+            {branch.slice(cut)}
+          </span>
+        )}
       </span>
     </span>
   )

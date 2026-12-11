@@ -1,7 +1,13 @@
+import { ordinal, type Ordinal } from '../i18n'
+import type { DeliveryPlace } from '../ship'
+import { branchForTitle } from '../workspaceDefaults'
+import { DELIVERY_STEP_LABELS } from './threadLifecycle'
+
 /**
  * The one fact a thread row's second line shows after its project, the same on the desktop and the phone: its pull
- * request when it has one, otherwise its branch, otherwise nothing. Rows keep two lines whatever a thread carries, so
- * a list keeps one rhythm.
+ * request when it has one, otherwise its branch when the name says something, otherwise nothing. Rows keep two lines
+ * whatever a thread carries, so a list keeps one rhythm. A branch Ramu named after the thread repeats its title, so the
+ * row leaves it to the thread's details; one the person chose, or main, shows.
  */
 type ThreadRowFact<PullRequest> =
   { kind: 'pull-request'; pullRequest: PullRequest } | { kind: 'branch'; branch: string } | null
@@ -9,10 +15,29 @@ type ThreadRowFact<PullRequest> =
 export function threadRowFact<PullRequest extends { number: number }>(thread: {
   pullRequest?: PullRequest | null
   branch?: string | null
+  /** The thread's title, to tell the branch Ramu named after it. */
+  title?: string
 }): ThreadRowFact<PullRequest> {
   if (thread.pullRequest) return { kind: 'pull-request', pullRequest: thread.pullRequest }
   const branch = thread.branch?.trim()
-  return branch ? { kind: 'branch', branch } : null
+  return branch && !derivedBranch(branch, thread.title) ? { kind: 'branch', branch } : null
+}
+
+/** Ramu's own branch: its default prefix and a slug, with the `-2` a second checkout of the same name gets. */
+const RAMU_BRANCH = /^ramu\/[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/**
+ * Whether `branch` is the name Ramu made for a thread from its title (`ramu/<slug>`, or the slug under a prefix of the
+ * person's own), rather than one the person picked or an existing branch the thread works on. Its title may have
+ * changed since, so any branch of Ramu's default shape counts.
+ */
+export function derivedBranch(branch: string, title?: string): boolean {
+  const name = branch.trim()
+  if (RAMU_BRANCH.test(name)) return true
+  if (!title?.trim()) return false
+  const slug = branchForTitle(title, '')
+  const tail = name.slice(name.lastIndexOf('/') + 1).replace(/-\d+$/, '')
+  return name.includes('/') && tail === slug
 }
 
 /**
@@ -22,3 +47,42 @@ export function threadRowFact<PullRequest extends { number: number }>(thread: {
 export function showsStateWord<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
   return !!status && status.kind !== 'finished'
 }
+
+/** Which of a row's states takes its one status word. */
+export type ThreadRowStatus = 'state' | 'delivery' | 'pull-request'
+
+/**
+ * The one status word a thread row shows, the same on the desktop and the phone. A state that asks the person (a
+ * question, an approval, a failure) comes first, then a delivery under way or in line, which says more than the
+ * Working that runs beside it; then the thread's state word, and with none of those the pull request's stage.
+ */
+export function threadRowStatus(parts: {
+  /** Its state word, and whether it asks the person (needs them, or failed). */
+  state?: { asks: boolean } | null
+  delivery?: DeliveryPlace | null
+  pullRequest?: boolean
+}): ThreadRowStatus | null {
+  if (parts.state?.asks) return 'state'
+  if (parts.delivery) return 'delivery'
+  if (parts.state) return 'state'
+  return parts.pullRequest ? 'pull-request' : null
+}
+
+/**
+ * A delivery's status word on a row: short, so it never needs cutting, with the step under way as its full words for
+ * the tooltip and screen readers.
+ */
+export function deliveryRowWord(place: DeliveryPlace): {
+  text: string
+  values?: Record<string, Ordinal>
+  full: string
+  fullValues?: Record<string, Ordinal>
+} {
+  if (place.state === 'landing')
+    return { text: 'Delivering', full: place.step ? DELIVERY_STEP_LABELS[place.step] : 'Delivering' }
+  const values = { 2: ordinal(place.position) }
+  return { text: 'In line to deliver · {2}', values, full: 'In line to deliver · {2}', fullValues: values }
+}
+
+/** Whether rows name the host each thread runs on: only with more than one, or every row would say the same. */
+export const showsHost = (hostCount: number): boolean => hostCount > 1

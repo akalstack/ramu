@@ -1,5 +1,3 @@
-import { ordinal } from '@ramu/shared/i18n'
-import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import {
@@ -11,7 +9,6 @@ import {
   CloudOff,
   GitBranch,
   GitFork,
-  GitMerge,
   ListChecks,
   Pin,
   RotateCcw,
@@ -38,7 +35,13 @@ import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { showsStateWord, threadRowFact } from '@ramu/shared/chat/threadRowFact'
+import {
+  deliveryRowWord,
+  showsHost,
+  showsStateWord,
+  threadRowFact,
+  threadRowStatus,
+} from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { PullRequestGlyph } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
@@ -161,26 +164,44 @@ export const ChatRow = memo(function ChatRow({
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
+  const stateWord = showsStateWord(status) ? shortText! : null
+  // One status word, the same choice as the desktop's rows: one that asks the person, then a delivery under way or in
+  // line (it says more than the Working beside it), then the state, and with none of those the pull request's stage.
+  const pick = threadRowStatus({
+    state: stateWord ? { asks: tone === 'need' || tone === 'bad' } : null,
+    delivery: chat.delivery,
+    pullRequest: !!chat.pullRequest,
+  })
+  const delivered = pick === 'delivery' && chat.delivery ? deliveryRowWord(chat.delivery) : null
+  // Its place in its repository's line to deliver, or the step under way, in full for VoiceOver.
+  const delivery = delivered ? say(delivered.full, delivered.fullValues) : null
   const word = chat.pending
     ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send')
-    : showsStateWord(status)
-      ? shortText!
-      : null
-  const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
-  // The one fact after the project, the same rule as the desktop's rows: its pull request, else its branch.
-  const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch })
+    : delivered
+      ? say(delivered.text, delivered.values)
+      : pick === 'state'
+        ? stateWord
+        : null
+  const wordTone = chat.pending
+    ? hostState === 'online'
+      ? 'run'
+      : 'text2'
+    : delivered
+      ? chat.delivery?.state === 'landing'
+        ? 'run'
+        : 'text2'
+      : working
+        ? 'run'
+        : tone
+  // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
+  // says more than the title.
+  const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
-  // Its place in its repository's line to deliver, or the step under way, in the lifecycle chip's words.
-  const delivery = chat.delivery
-    ? chat.delivery.state === 'landing'
-      ? say(chat.delivery.step ? DELIVERY_STEP_LABELS[chat.delivery.step] : 'Delivering')
-      : say('In line to deliver · {2}', { 2: ordinal(chat.delivery.position) })
-    : null
   // Where it runs: the project, then the host when there are several. A host that cannot be reached says so beside its
   // name.
   const hostName = useStoreValue(({ computers }) =>
-    computers.length > 1 ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
+    showsHost(computers.length) ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
   )
   // A chat app's conversation thread, outside any project, is named by its app.
   const projectName =
@@ -220,11 +241,6 @@ export const ChatRow = memo(function ChatRow({
         <T size={font.caption} weight="500" tone={wordTone} numberOfLines={1} style={{ flexShrink: 0 }}>
           {word}
         </T>
-      ) : null}
-      {delivery ? (
-        <Fact tone="accent" icon={<GitMerge size={11} color={c.accent} />} label={delivery}>
-          {chat.delivery?.state === 'landing' ? say('Delivering') : `#${chat.delivery?.position}`}
-        </Fact>
       ) : null}
       {helpers ? (
         <Fact
@@ -359,7 +375,8 @@ export const ChatRow = memo(function ChatRow({
                   {`+${earlierRuns}`}
                 </T>
               ) : null}
-              {chat.startedFrom ? (
+              {/* Under the thread that started it, the indent already says where it came from. */}
+              {chat.startedFrom && !depth ? (
                 <GitFork size={12} color={c.text2} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
               ) : null}
               {chat.titleGenerationState === 'pending' ? (
@@ -426,7 +443,9 @@ export const ChatRow = memo(function ChatRow({
                         numberOfLines={1}
                         style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                       >
-                        {`#${fact.pullRequest.number} ${pullRequestStageDetail(fact.pullRequest, say)}`}
+                        {pick === 'pull-request'
+                          ? `#${fact.pullRequest.number} ${pullRequestStageDetail(fact.pullRequest, say)}`
+                          : `#${fact.pullRequest.number}`}
                       </T>
                     </View>
                   ) : fact?.kind === 'branch' ? (
