@@ -85,6 +85,8 @@ export interface ForgeAdapter {
    * Whether `url` conflicts with its base, for a service whose status read does not say (`PullRequestInfo.mergeable`).
    */
   hasConflicts?(cwd: string, url: string): Promise<boolean>
+  /** Marks a file of `url` viewed or not for the account, where the service keeps that state (GitHub). */
+  setFileViewed?(cwd: string, url: string, path: string, viewed: boolean): Promise<void>
   /** How many commits `head` has that `base` does not, on `url`'s repository; absent where the service cannot say. */
   commitsBetween?(cwd: string, url: string, base: string, head: string): Promise<number>
   /** The latest history of `url`, oldest first, for its full view. */

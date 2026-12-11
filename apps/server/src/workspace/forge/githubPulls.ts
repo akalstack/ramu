@@ -1547,6 +1547,8 @@ export async function pullRequestFiles(cwd: string, url: string): Promise<{ file
       patch?: string
     }[]
   >(cwd, 'GET', `/repos/${owner}/${repo}/pulls/${number}/files?per_page=${FILES_PAGE}`)
+  // The viewed ticks are the account's own on GitHub; a read that fails leaves them to Ramu, as on other services.
+  const viewed = await viewedStates(cwd, owner, repo, number).catch(() => null)
   const files = (raw ?? []).map((file): PullRequestFile => ({
     path: file.filename,
     ...(file.previous_filename ? { previousPath: file.previous_filename } : {}),
@@ -1556,8 +1558,45 @@ export async function pullRequestFiles(cwd: string, url: string): Promise<{ file
     additions: file.additions,
     deletions: file.deletions,
     ...boundedPatch(typeof file.patch === 'string' ? file.patch : null),
+    ...(viewed ? { viewed: viewed.get(file.filename) === 'VIEWED' } : {}),
   }))
   return { files, more: files.length >= FILES_PAGE }
+}
+
+/** Each file's `viewerViewedState`: VIEWED, UNVIEWED, or DISMISSED (changed since it was marked). */
+async function viewedStates(cwd: string, owner: string, repo: string, number: number): Promise<Map<string, string>> {
+  const raw = await githubGraphql<{
+    repository: { pullRequest: { files: { nodes: { path: string; viewerViewedState: string }[] } | null } | null }
+  }>(
+    cwd,
+    `query($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) {
+        pullRequest(number: $number) { files(first: ${FILES_PAGE}) { nodes { path viewerViewedState } } }
+      }
+    }`,
+    { owner, repo, number },
+  )
+  const nodes = raw.repository.pullRequest?.files?.nodes
+  if (!nodes) throw new Error('GitHub did not return the files’ viewed state.')
+  return new Map(nodes.map((node) => [node.path, node.viewerViewedState]))
+}
+
+/** Marks a file viewed (or not) for the account on GitHub, as its own Viewed checkbox does. */
+export async function setFileViewed(cwd: string, url: string, path: string, viewed: boolean): Promise<void> {
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const found = await githubGraphql<{ repository: { pullRequest: { id: string } | null } }>(
+    cwd,
+    'query($owner: String!, $repo: String!, $number: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $number) { id } } }',
+    { owner, repo, number },
+  )
+  const id = found.repository.pullRequest?.id
+  if (!id) throw new Error(`Pull request #${number} was not found with this account.`)
+  const mutation = viewed ? 'markFileAsViewed' : 'unmarkFileAsViewed'
+  await githubGraphql(
+    cwd,
+    `mutation($id: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`,
+    { id, path },
+  )
 }
 
 const QUEUE_REMOVAL_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {

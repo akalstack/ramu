@@ -67,6 +67,8 @@ import {
   pullRequestStage,
   matchesPullRequestFile,
   headMoved,
+  viewedNow,
+  viewedOnService,
   shownReviewThreads,
   type PullRequestNextStep,
   type ReviewThreadFilter,
@@ -456,6 +458,27 @@ export default function PullRequestScreen() {
     } finally {
       setLoadingCommits(false)
     }
+  }
+  // GitHub keeps the account's viewed ticks: set there, read back with the files, shown at once while sent.
+  const [viewedChoices, setViewedChoices] = useState<{ read: FilesRead | null; choices: Map<string, boolean> }>({
+    read: files,
+    choices: new Map(),
+  })
+  const choicesNow = viewedChoices.read === files ? viewedChoices.choices : new Map<string, boolean>()
+  const chooseViewed = (path: string, viewed: boolean | null) =>
+    setViewedChoices((current) => {
+      const next = new Map(current.read === files ? current.choices : [])
+      if (viewed === null) next.delete(path)
+      else next.set(path, viewed)
+      return { read: files, choices: next }
+    })
+  const viewedSynced = !!files && viewedOnService(files.files) && canWrite
+  const setFileViewed = (file: PullRequestFile, viewed: boolean) => {
+    chooseViewed(file.path, viewed)
+    store.invoke(computerId, 'forge.setFileViewed', taskId, repoId, url, file.path, viewed).catch((e: unknown) => {
+      chooseViewed(file.path, null)
+      setError(message(e))
+    })
   }
   const newCommitsText =
     newCount === 1 ? say('1 new commit') : newCount ? say('{0} new commits', { 0: newCount }) : say('New commits')
@@ -1610,6 +1633,8 @@ export default function PullRequestScreen() {
                       }
                       onEditPending={canReview ? (comment) => setCommenting(comment) : undefined}
                       focus={focusFile}
+                      isViewed={viewedSynced ? (file) => viewedNow(file, choicesNow) : undefined}
+                      onViewed={viewedSynced ? setFileViewed : undefined}
                       onReveal={(y) => scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - 140) })}
                     />
                   ) : null}

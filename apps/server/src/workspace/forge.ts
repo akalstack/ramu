@@ -183,6 +183,12 @@ export const pullRequestFiles = async (cwd: string, url: string) => {
   const read = await adapter.pullRequestFiles(cwd, url)
   return head ? { ...read, head } : read
 }
+/** Marks a file viewed on the service; refused where Ramu keeps the ticks itself. */
+export async function setFileViewed(cwd: string, url: string, path: string, viewed: boolean): Promise<void> {
+  const adapter = await adapterFor(cwd)
+  if (!adapter.setFileViewed) throw new Error('This service keeps no viewed state; Ramu keeps the tick on this device.')
+  return adapter.setFileViewed(cwd, url, path, viewed)
+}
 /** How many commits a pull request gained from `since` to `head`; null where its service cannot say. */
 export async function newCommits(cwd: string, url: string, since: string, head: string): Promise<number | null> {
   if (since === head) return 0

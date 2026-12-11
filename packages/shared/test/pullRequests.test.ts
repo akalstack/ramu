@@ -3,6 +3,8 @@ import type { PullRequestSummary, RepositoryPullRequests } from '../src/types'
 import { translate } from '../src/i18n'
 import {
   headMoved,
+  viewedNow,
+  viewedOnService,
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   diffLineMatches,
   dismissedApprovals,
@@ -877,5 +879,20 @@ describe('headMoved', () => {
     expect(headMoved('a1', 'a1')).toBe(false)
     expect(headMoved(undefined, 'b2')).toBe(false)
     expect(headMoved('a1', undefined)).toBe(false)
+  })
+})
+
+describe('viewed ticks on the service', () => {
+  it('uses the service’s ticks only when it gave one for every file', () => {
+    expect(viewedOnService([{ viewed: true }, { viewed: false }])).toBe(true)
+    expect(viewedOnService([{ viewed: true }, {}])).toBe(false)
+    expect(viewedOnService([])).toBe(false)
+  })
+
+  it('shows the person’s latest choice over what the service last said', () => {
+    const choices = new Map([['a.ts', false]])
+    expect(viewedNow({ path: 'a.ts', viewed: true }, choices)).toBe(false)
+    expect(viewedNow({ path: 'b.ts', viewed: true }, choices)).toBe(true)
+    expect(viewedNow({ path: 'c.ts' }, choices)).toBe(false)
   })
 })

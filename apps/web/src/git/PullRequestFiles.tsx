@@ -14,7 +14,14 @@ import type {
 } from '@ramu/shared/types'
 import { reviewNeedsWords, reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
 import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
-import { diffLineMatches, headMoved, matchesPullRequestFile, patchRows } from '@ramu/shared/pullRequests'
+import {
+  diffLineMatches,
+  headMoved,
+  matchesPullRequestFile,
+  patchRows,
+  viewedNow,
+  viewedOnService,
+} from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { t } from '../i18n'
@@ -40,6 +47,7 @@ import { scrollMotion } from '../workspace/panelMotion'
 /** Files that start open; a larger pull request starts folded so its list can be read first. */
 const OPEN_AT_FIRST = 10
 const WRAP_KEY = 'ramu.pull-request-wrap'
+const NO_CHOICES: ReadonlyMap<string, boolean> = new Map()
 
 export const STATUS_LABEL: Partial<Record<PullRequestFile['status'], string>> = {
   added: 'Added',
@@ -521,6 +529,33 @@ export function PullRequestFiles({
   // Files ticked as read, kept on this device as the Changes tab keeps its own; a file that changed is unticked.
   const { viewedFiles, markViewed } = useViewedFiles(`pull-request:${url}`)
   const data = files.data
+  // On GitHub the ticks are the account's own there: set on GitHub, read back with the files, and shown at once while
+  // the change is sent. Elsewhere they stay on this device.
+  const { invoke } = useHost()
+  // Choices belong to the files read they were made on: loading newer files shows what GitHub says of those.
+  const [sent, setSent] = useState<{ read: typeof data; choices: ReadonlyMap<string, boolean> }>({
+    read: data,
+    choices: new Map(),
+  })
+  const choices = sent.read === data ? sent.choices : NO_CHOICES
+  const onService = !!data && viewedOnService(data.files)
+  const isViewed = (file: PullRequestFile) => (onService ? viewedNow(file, choices) : viewedFiles.has(viewedKey(file)))
+  const choose = (path: string, viewed: boolean | null) =>
+    setSent((current) => {
+      const next = new Map(current.read === data ? current.choices : NO_CHOICES)
+      if (viewed === null) next.delete(path)
+      else next.set(path, viewed)
+      return { read: data, choices: next }
+    })
+  const setViewed = (file: PullRequestFile, viewed: boolean) => {
+    if (!onService) return markViewed(viewedKey(file), viewed)
+    choose(file.path, viewed)
+    invoke('forge.setFileViewed', taskId, repoId, url, file.path, viewed).catch((e: unknown) => {
+      // GitHub refused it: its own answer shows again.
+      choose(file.path, null)
+      setError(errorText(e))
+    })
+  }
   if (files.isPending) return <p className="m-0 text-caption text-muted-foreground">{t('Loading files…')}</p>
   if (files.isError) return <p className="m-0 text-caption text-bad">{errorText(files.error)}</p>
   if (!data?.files.length)
@@ -653,7 +688,7 @@ export function PullRequestFiles({
                   removedLines: file.deletions,
                 }))}
                 counts={counts}
-                viewedFiles={new Set()}
+                viewedFiles={new Set(list.filter(isViewed).map((file) => file.path))}
                 activeId={oneAtATime ? activeFile?.path : undefined}
                 onPick={pick}
               />
@@ -709,7 +744,7 @@ export function PullRequestFiles({
                       className={cn(
                         'h-auto min-w-0 flex-1 justify-start gap-2 rounded-none border-0 bg-transparent px-3 py-2 text-left font-normal hover:bg-hover',
                         open ? 'rounded-tl-(--radius-m)' : 'rounded-l-(--radius-m)',
-                        viewedFiles.has(viewedKey(file)) && 'opacity-70',
+                        isViewed(file) && 'opacity-70',
                       )}
                       aria-expanded={open}
                       onClick={() => toggle(file.path, index)}
@@ -731,9 +766,9 @@ export function PullRequestFiles({
                     </Button>
                     <label className="flex flex-none cursor-pointer items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
                       <Checkbox
-                        checked={viewedFiles.has(viewedKey(file))}
+                        checked={isViewed(file)}
                         onCheckedChange={(checked) => {
-                          markViewed(viewedKey(file), checked === true)
+                          setViewed(file, checked === true)
                           // A file just read folds away, so the next one is at the top.
                           if ((checked === true) === open) toggle(file.path, index)
                         }}

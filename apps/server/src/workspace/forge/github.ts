@@ -1389,6 +1389,7 @@ registerForgeAdapter({
   rerunChecks: pulls.rerunChecks,
   mergeQueueRemoval: pulls.mergeQueueRemoval,
   commitsBetween: pulls.commitsBetween,
+  setFileViewed: pulls.setFileViewed,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

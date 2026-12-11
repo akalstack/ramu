@@ -239,6 +239,11 @@ export interface PullRequestFile {
   patch: string | null
   /** The patch was cut at Ramu's limit. */
   truncated?: boolean
+  /**
+   * Whether the account marked it viewed on the service, where the service keeps that (GitHub). Absent elsewhere, where
+   * Ramu keeps the ticks itself. A file that changed since it was marked reads as not viewed.
+   */
+  viewed?: boolean
 }
 
 /** One step in a pull request's history, oldest first in its timeline. */

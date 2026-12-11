@@ -681,6 +681,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         return redacted(() => forge.pullRequestFiles(cwd, url))
       },
     },
+    'forge.setFileViewed': {
+      args: z.tuple([id, pullRequestRepo, prUrl, z.string().min(1).max(1000), z.boolean()]),
+      run: async (taskId: string, repoId: string, url: string, path: string, viewed: boolean) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        await redacted(() => forge.setFileViewed(cwd, url, path, viewed))
+      },
+    },
     'forge.newCommits': {
       args: z.tuple([id, pullRequestRepo, prUrl, z.string().regex(SHA), z.string().regex(SHA)]),
       run: async (taskId: string, repoId: string, url: string, since: string, head: string) => {

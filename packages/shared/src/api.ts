@@ -2107,6 +2107,8 @@ export interface RamuMethods extends ArtifactMethods {
     repoId: string,
     url: string,
   ): { files: import('./types').PullRequestFile[]; more: boolean; head?: string } | null
+  /** Marks a file viewed or not on the service, where it keeps that (GitHub); the person's own tick. */
+  'forge.setFileViewed'(taskId: string, repoId: string, url: string, path: string, viewed: boolean): void
   /** How many commits `head` is ahead of `since` on the pull request; null where the service cannot say. */
   'forge.newCommits'(taskId: string, repoId: string, url: string, since: string, head: string): number | null
   'forge.mergeOptions'(taskId: string, repoId: string, url: string): import('./types').MergeOptions
