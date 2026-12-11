@@ -458,3 +458,18 @@ it('asks idle work to give memory back when a start has to wait for it, and not 
   expect(queue.enter('b', () => {})).toBe(false)
   expect(makeRoom).toHaveBeenCalledOnce()
 })
+
+it('remembers how the line let a turn through, and forgets it for one the person pushed', () => {
+  let running = 0
+  const queue = new AdmissionQueue({ pressure: () => null, running: () => running, limit: () => 2 })
+  queue.enter('routine', () => {})
+  queue.enter('started', () => {}, undefined, 'delegated')
+  expect(queue.classOf('routine')).toBe('unattended')
+  expect(queue.classOf('started')).toBe('delegated')
+  expect(queue.classOf('mine')).toBeNull()
+  running = 2
+  queue.enter('pushed', () => {}, undefined, 'delegated')
+  queue.startNow('pushed')
+  expect(queue.classOf('pushed')).toBeNull()
+  queue.stop()
+})

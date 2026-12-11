@@ -29,7 +29,8 @@ import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/tes
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
-import { ResourceService } from './background/resources'
+import { ResourceService, readProcesses, readPrograms } from './background/resources'
+import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
@@ -1277,6 +1278,19 @@ const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return [...stopped]
 }
+/** The threads whose heavy commands stand still under pressure, for Resources. */
+const pausedThreads = () =>
+  [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
+    const hold = pauser!.holdOf(taskId)
+    if (!hold) return []
+    let title = 'Thread'
+    try {
+      title = workspace.getTask(taskId).title
+    } catch {
+      // A thread deleted while its command stood still keeps its line until the command is gone.
+    }
+    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+  })
 const resources: ResourceService = new ResourceService({
   roots: threadRoots,
   room: () => {
@@ -1288,6 +1302,7 @@ const resources: ResourceService = new ResourceService({
       automatic: chosenAgentLimit() === undefined,
       startedByPerson: admission.startedByPerson(workingThreads()),
       apps: commandQueue.apps(),
+      ...(pausedThreads().length ? { paused: pausedThreads() } : {}),
       unheld: [
         ...new Set(
           agents
@@ -1449,10 +1464,55 @@ agents.quickCheckCommand = async (taskId) => {
   const root = projectId ? workspace.listProjects().find((project) => project.id === projectId)?.root : null
   return root ? committedStackCommand(root, 'quickCheck').catch(() => null) : null
 }
+/**
+ * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
+ * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ */
+const pauser: PressurePauser | null =
+  process.platform === 'win32'
+    ? null
+    : new PressurePauser({
+        pressure: () => resources.pressure(),
+        work: async () => {
+          const holding = commandQueue.runningTasks()
+          if (!holding.size) return []
+          const roots = threadRoots().filter((root) => holding.has(root.taskId))
+          const [rows, programs] = await Promise.all([readProcesses(), readPrograms()])
+          return commandTrees(rows, roots, (pid) => programs.get(pid)).map((work) => ({
+            ...work,
+            // The person's own turn, or a thread they are looking at, is never paused.
+            priority: agents.list(work.taskId).some((session) => mobilePush.onScreen(session.id))
+              ? ('person' as const)
+              : (admission.classOf(work.taskId) ?? ('person' as const)),
+          }))
+        },
+        signal: (pid, signal) => {
+          try {
+            return process.kill(pid, signal)
+          } catch {
+            return false
+          }
+        },
+        changed: () => send('workspace:changed', {}),
+        notify: (paused) => {
+          const first = paused[0]!
+          void mobilePush
+            .deliverAlert({
+              id: `paused:${first.taskId}:${first.since}:${hostId}`,
+              kind: 'quiet',
+              body:
+                paused.length === 1
+                  ? 'Paused a heavy command because this host is busy. It resumes by itself.'
+                  : `Paused ${paused.length} heavy commands because this host is busy. They resume by themselves.`,
+            })
+            .catch(() => {})
+        },
+      })
 admissionReady = true
 computer.waitingChanged = () => send('workspace:changed', {})
 resources.checked = () => {
   admission.pump()
+  void pauser?.check().catch((error: unknown) => console.error('Pausing commands under pressure:', error))
   hostBrowser.setLowMemory(resources.pressure()?.memory === true)
 }
 resources.start()
@@ -2952,6 +3012,7 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices,
     noticeFixes,
+    pauser,
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
     threadForks,
@@ -2973,6 +3034,8 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
   clearInterval(tick)
+  // Nothing this service suspended may stay suspended once it is gone.
+  pauser?.stop()
   sessionWork.stop()
   threadWork.stop()
   clearInterval(failoverTick)

@@ -79,7 +79,9 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       run: (threadId: string) => {
         ctx.workspace.getTask(threadId)
         const commands = ctx.commandQueue?.startNow(threadId) ?? false
-        return { started: (ctx.admission?.startNow(threadId) ?? false) || commands }
+        // **Resume now** on a thread whose commands stand still under pressure is the same word from the person.
+        const resumed = ctx.pauser?.resumeNow(threadId) ?? false
+        return { started: (ctx.admission?.startNow(threadId) ?? false) || commands || resumed }
       },
     },
     // Deliver in the thread's header: along the project's committed deliver mode, or the one the person picked.

@@ -76,6 +76,21 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
         }
       : status
   }
+  if (hold.kind === 'room' && hold.paused)
+    return {
+      kind: 'waiting',
+      short: 'Paused · host busy',
+      full:
+        hold.paused.why === 'memory'
+          ? hold.paused.commands > 1
+            ? 'Paused {0} heavy commands · low on memory'
+            : 'Paused a heavy command · low on memory'
+          : hold.paused.commands > 1
+            ? 'Paused {0} heavy commands · processor busy'
+            : 'Paused a heavy command · processor busy',
+      values: { 0: hold.paused.commands },
+      next: 'It resumes by itself when the host has room, or choose Resume now.',
+    }
   if (hold.kind === 'room' && hold.why && hold.position) {
     const full = {
       agents: hold.next
@@ -155,14 +170,22 @@ export function limitedStartNote(
   ]
 }
 
+export type RoomAction = 'start' | 'continue' | 'resume'
+
+/** The words on a thread's start control, to translate. */
+export const roomActionLabel = (action: RoomAction): string =>
+  action === 'continue' ? 'Continue now' : action === 'resume' ? 'Resume now' : 'Start now'
+
 /**
  * What a thread's start control offers, from the same task its sidebar row reads: **Start now** while its first turn
- * or a heavy command waits for room, **Continue now** while a later turn does, and nothing once its agent is at work or waits on the
+ * or a heavy command waits for room, **Continue now** while a later turn does, **Resume now** while the host holds its commands suspended, and nothing once its agent is at work or waits on the
  * person, so a card or notice read before the thread started never offers to start it again.
  */
-export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'start' | 'continue' | null {
+export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): RoomAction | null {
   // Heavy commands wait while the agent works: Start now runs them at once.
   if (task?.hold?.kind === 'command') return 'start'
+  // Commands the host suspended under pressure: Resume now lets them go on, and they are not suspended again.
+  if (task?.hold?.kind === 'room' && task.hold.paused) return 'resume'
   if (task?.hold?.kind !== 'room' || task.status === 'running' || task.status === 'needs-input') return null
   return task.hold.next ? 'continue' : 'start'
 }

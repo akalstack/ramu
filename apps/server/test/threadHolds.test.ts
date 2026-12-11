@@ -29,3 +29,14 @@ it('says a thread waits for room to start until it has an agent, then for its ne
   ).toMatchObject({ next: true })
   expect(holdsWith([])('other')).toBeNull()
 })
+
+it('says a working thread is paused while the host holds its commands suspended', () => {
+  const paused = { commands: 1, why: 'memory' as const, since: 5 }
+  const holds = threadHolds({
+    admission: queue,
+    agents: { list: () => [{ id: 'main', state: 'running' }] } as unknown as HandlerContext['agents'],
+    pauser: { holdOf: (taskId: string) => (taskId === 'building' ? paused : null) } as HandlerContext['pauser'],
+  })
+  expect(holds('building')).toEqual({ kind: 'room', host: expect.any(String), paused })
+  expect(holds('other')).toBeNull()
+})

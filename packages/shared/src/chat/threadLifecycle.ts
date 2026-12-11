@@ -138,8 +138,8 @@ export function threadLifecycle(
       requests: task.inputSummary.count,
     })
   // Waiting its turn says more than working, and a start held for room is not finished or stopped.
-  if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running'))
-    return task.hold.kind === 'room' && !task.hold.next
+  if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running' || task.hold.paused))
+    return task.hold.kind === 'room' && !task.hold.next && !task.hold.paused
       ? with_('queued', { waiting: { on: 'room', hold: task.hold } })
       : waiting({ on: 'room', hold: task.hold })
   // Independent helper work keeps the thread working after its parent goes idle, before the stored status catches up.
@@ -222,6 +222,7 @@ export const DELIVERY_STEP_LABELS: Record<DeliveryStep, string> = {
 /** A hold's own words: its place in line for room, or the screen or app it waits for. */
 function holdChip(hold: ThreadHold): LifecycleChip {
   // The same words and place in line as the thread's status row, so a queued thread reads alike everywhere.
+  if (hold.kind === 'room' && hold.paused) return { label: 'Paused · host busy', tone: 'quiet' }
   if (hold.kind === 'room')
     return hold.position
       ? {

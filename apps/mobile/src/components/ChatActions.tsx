@@ -5,7 +5,7 @@ import { threadMenuActions, type ThreadMenuAction } from '@ramu/shared/chat/thre
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
-import { threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
+import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { runsBy } from '../runtime/groupRuns'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
@@ -495,7 +495,7 @@ export function ChatActionsSheet({
       ? [
           {
             icon: Play,
-            label: say(chat.hold.kind === 'room' && chat.hold.next ? 'Continue now' : 'Start now'),
+            label: say(roomActionLabel(roomAction(chat) ?? 'start')),
             onPress: () => void run(() => latest().invoke(chat.computerId, 'threads.startNow', chat.taskId)),
           },
           // As on the desktop: a thread's own start or next turn moves up the line, and a start can be cancelled

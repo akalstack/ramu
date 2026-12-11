@@ -73,6 +73,17 @@ export async function readProcesses(platform = process.platform, exec = run) {
   return parseProcessTable(String(stdout))
 }
 
+/** Each process's executable, on a host with `ps`: what tells a shell an agent ran a command in from its tool servers. */
+export async function readPrograms(exec = run): Promise<Map<number, string>> {
+  const { stdout } = await exec('/bin/ps', ['-axo', 'pid=,comm='], { timeout: 3000, maxBuffer: 8_000_000 })
+  const programs = new Map<number, string>()
+  for (const line of String(stdout).split('\n')) {
+    const match = /^\s*(\d+)\s+(.+)$/.exec(line)
+    if (match) programs.set(Number(match[1]), match[2]!.trim())
+  }
+  return programs
+}
+
 export interface ResourceSources {
   /** Everything still running that this service started and a thread owns. */
   roots(): ProcessRoot[]

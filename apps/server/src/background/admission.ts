@@ -146,7 +146,7 @@ export class AdmissionQueue {
   /** When the last start was let through while the host was loaded beyond its cores. */
   private lastLoaded = -Infinity
   /** Threads whose work running now the line let through; one the person started or pushed through is not here. */
-  private viaLine = new Set<string>()
+  private viaLine = new Map<string, AdmissionClass>()
 
   constructor(
     private readonly sources: AdmissionSources,
@@ -197,9 +197,9 @@ export class AdmissionQueue {
   }
 
   /** A start goes ahead; on a loaded host the next one waits its spacing. */
-  private admit(taskId: string, used: boolean, now: number) {
+  private admit(taskId: string, kind: AdmissionClass, used: boolean, now: number) {
     this.granted.set(taskId, { at: now, used })
-    this.viaLine.add(taskId)
+    this.viaLine.set(taskId, kind)
     if (this.loaded()) this.lastLoaded = now
   }
 
@@ -231,7 +231,7 @@ export class AdmissionQueue {
     // Nothing that goes before it waits: a delegated start passes the unattended ones that joined the line lately.
     const ahead = this.line.some((entry) => kind === 'unattended' || this.first(entry, now))
     if (!ahead && this.fits(kind, now)) {
-      this.admit(taskId, true, now)
+      this.admit(taskId, kind, true, now)
       return true
     }
     this.line.push({ taskId, wakes: [wake], valid, kind, since: now, order: order ?? lineOrder(now) })
@@ -356,6 +356,11 @@ export class AdmissionQueue {
     return working.filter((taskId) => !this.viaLine.has(taskId)).length
   }
 
+  /** How the line let a thread's turn through; null for a turn the person started or pushed through. */
+  classOf(taskId: string): AdmissionClass | null {
+    return this.viaLine.get(taskId) ?? null
+  }
+
   private prune() {
     const kept = this.line.filter((entry) => entry.valid())
     if (kept.length === this.line.length) return
@@ -371,7 +376,7 @@ export class AdmissionQueue {
     // A thread whose turn ended is no longer the line's: its next turn may be one the person starts.
     const working = this.sources.working?.()
     if (working)
-      for (const taskId of this.viaLine)
+      for (const taskId of this.viaLine.keys())
         if (!working.includes(taskId) && !this.granted.has(taskId)) this.viaLine.delete(taskId)
     this.prune()
     // Unattended work that has waited long moves up among the delegated starts.
@@ -380,7 +385,7 @@ export class AdmissionQueue {
     // In order: delegated starts first, then unattended ones, each class first come, first served.
     while (this.line.length && this.fits(this.line[0]!.kind, this.line[0]!.since)) {
       const entry = this.line.shift()!
-      this.admit(entry.taskId, false, now)
+      this.admit(entry.taskId, entry.kind, false, now)
       admitted.push(entry)
     }
     this.schedule()

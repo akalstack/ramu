@@ -138,6 +138,11 @@ export type ThreadHold =
       why?: 'agents' | 'memory' | 'processor' | 'disk'
       running?: number
       limit?: number
+      /**
+       * Its turn goes on, but the host stayed under pressure and suspended this many of its heavy commands; they resume
+       * by themselves once the host is calm. Set only then, and never with a place in line.
+       */
+      paused?: { commands: number; why: 'memory' | 'processor'; since: number }
     }
   /**
    * Heavy commands of this thread (installs, test suites, builds) waiting for room on the host, first in line first.

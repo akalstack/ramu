@@ -24,6 +24,7 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  PAUSED_REASONS,
   ROOM_WAIT_REASONS,
   roomBreakdown,
   roomSummary,
@@ -275,6 +276,20 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
         <p className="m-0 text-caption text-(--text-3)">
           {t('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
         </p>
+      )}
+      {!!room.paused?.length && (
+        <HostProvider hostId={hostId}>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {room.paused.map((entry) => (
+              <li key={entry.taskId} className="flex h-7 items-center gap-2 text-caption text-(--text-3)">
+                <StatusGlyph status="idle" size={12} label={null} />
+                <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
+                <span className="min-w-0 flex-none truncate">{t(PAUSED_REASONS[entry.why])}</span>
+                <StartNowButton taskId={entry.taskId} action="resume" />
+              </li>
+            ))}
+          </ul>
+        </HostProvider>
       )}
       {room.waiting.length > 0 && (
         <HostProvider hostId={hostId}>

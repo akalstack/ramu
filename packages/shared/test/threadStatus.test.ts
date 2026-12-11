@@ -7,6 +7,7 @@ import {
   statusKind,
   newerTaskSnapshot,
   roomAction,
+  roomActionLabel,
   statusTone,
   threadStatus,
   titleSourceNote,
@@ -266,6 +267,32 @@ describe('roomAction', () => {
     expect(next).toMatchObject({ full: 'Next turn waits for room on this Mac' })
     expect(next?.next).toContain('Continue now')
     expect(threadStatus(task({ status: 'running', hold: { kind: 'room', host: 'mac' } }), false)?.kind).toBe('working')
+  })
+})
+
+describe('commands paused under pressure', () => {
+  const hold: NonNullable<Task['hold']> = {
+    kind: 'room',
+    host: 'mac',
+    paused: { commands: 2, why: 'memory', since: 1 },
+  }
+  it('reads Paused · host busy with Resume now although the turn is still running', () => {
+    const status = threadStatus(task({ status: 'running', hold }), false)
+    expect(status).toMatchObject({
+      kind: 'waiting',
+      short: 'Paused · host busy',
+      full: 'Paused {0} heavy commands · low on memory',
+      values: { 0: 2 },
+    })
+    expect(status?.next).toContain('Resume now')
+    expect(roomAction({ status: 'running', hold })).toBe('resume')
+    expect(roomActionLabel('resume')).toBe('Resume now')
+  })
+  it('names one command and a busy processor', () => {
+    const one = { ...hold, paused: { commands: 1, why: 'processor' as const, since: 1 } }
+    expect(threadStatus(task({ status: 'running', hold: one }), false)?.full).toBe(
+      'Paused a heavy command · processor busy',
+    )
   })
 })
 

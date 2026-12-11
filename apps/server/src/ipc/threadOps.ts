@@ -27,13 +27,19 @@ export function threadHolds({
   admission,
   agents,
   commandQueue,
-}: Pick<HandlerContext, 'computer' | 'admission' | 'agents' | 'commandQueue'>) {
-  return threadHoldsWith({ computer, admission, commandQueue }, (taskId) => agents.list(taskId))
+  pauser,
+}: Pick<HandlerContext, 'computer' | 'admission' | 'agents' | 'commandQueue' | 'pauser'>) {
+  return threadHoldsWith({ computer, admission, commandQueue, pauser }, (taskId) => agents.list(taskId))
 }
 
 /** `threadHolds` for a list that already read every thread's sessions, so a waiting thread costs no read of its own. */
 function threadHoldsWith(
-  { computer, admission, commandQueue }: Pick<HandlerContext, 'computer' | 'admission' | 'commandQueue'>,
+  {
+    computer,
+    admission,
+    commandQueue,
+    pauser,
+  }: Pick<HandlerContext, 'computer' | 'admission' | 'commandQueue' | 'pauser'>,
   sessionsOf: (taskId: string) => AgentSessionInfo[],
 ) {
   const turns = computer?.holds() ?? new Map<string, ThreadHold>()
@@ -41,6 +47,9 @@ function threadHoldsWith(
   return (taskId: string): ThreadHold | null => {
     const turn = turns.get(taskId)
     if (turn) return turn
+    // Its turn goes on, but the command it waits on stands still: the row says so instead of "Working".
+    const paused = pauser?.holdOf(taskId)
+    if (paused) return { kind: 'room', host, paused }
     const command = commandQueue?.holdOf(taskId)
     if (command) return command
     const wait = admission?.waitOf(taskId)
@@ -81,6 +90,7 @@ export function threadOps({
   servers,
   admission,
   commandQueue,
+  pauser,
   ship,
   threads,
   lifecycleFacts,
@@ -173,7 +183,7 @@ export function threadOps({
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
     const sessionsOf = (taskId: string) => sessionsByTask.get(taskId) ?? []
-    const holdOf = threadHoldsWith({ computer, admission, commandQueue }, sessionsOf)
+    const holdOf = threadHoldsWith({ computer, admission, commandQueue, pauser }, sessionsOf)
     lifecycleFacts?.refresh(tasks, sessionsOf)
     return tasks.map((task) => {
       const sessions = sessionsByTask.get(task.id) ?? []

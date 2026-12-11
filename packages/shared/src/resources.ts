@@ -135,10 +135,18 @@ export interface HostRoom extends RoomCounts {
   apps?: { running: number; limit: number; waiting: number }
   /** The providers of agents at work whose heavy commands do not wait for room, by name; see `commandsHeld`. */
   unheld?: string[]
+  /** Threads whose heavy commands the host holds suspended because it stayed under pressure; they resume by themselves. */
+  paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor' }[]
   waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
 }
 
 /** Copy keys naming why a thread waits for room on a host, shared by desktop and phone. */
+/** Copy keys saying why a thread's heavy commands stand still, shared by desktop and phone. */
+export const PAUSED_REASONS: Record<'memory' | 'processor', string> = {
+  memory: 'Paused · low on memory',
+  processor: 'Paused · processor busy',
+}
+
 export const ROOM_WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
   agents: 'Every agent slot is in use',
   memory: 'The host is low on memory',
@@ -759,6 +767,16 @@ export function resourceReport(input: ResourceReportInput) {
               heavyCommands: room.heavyCommands,
               devServers: room.servers,
             },
+            ...(room.paused?.length
+              ? {
+                  pausedUnderPressure: room.paused.map((entry) => ({
+                    threadId: entry.taskId,
+                    title: entry.title,
+                    commands: entry.commands,
+                    why: entry.why,
+                  })),
+                }
+              : {}),
             waiting: waiting.map((entry) => ({
               threadId: entry.taskId,
               title: entry.title,

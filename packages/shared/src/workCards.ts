@@ -4,7 +4,7 @@
 import type { AgentStep } from './chat/agentActivity'
 import { toolKind } from './chat/agentTools'
 import type { Ordinal } from './i18n'
-import { holdStatus, roomAction } from './chat/threadStatus'
+import { holdStatus, roomAction, type RoomAction } from './chat/threadStatus'
 import type { QuickOutcome } from './chat/goalHistory'
 import type {
   AgentEvent,
@@ -907,7 +907,7 @@ export interface WorkSplitPartChip {
   title?: { text: string; values?: Record<string, string | number | Ordinal> }
   tone: 'neutral' | 'accent' | 'ok' | 'warn' | 'bad'
   /** Start now while its thread waits for room, the same control its sidebar row and card offer. */
-  startNow?: 'start' | 'continue'
+  startNow?: RoomAction
 }
 
 /**

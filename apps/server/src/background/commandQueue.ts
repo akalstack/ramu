@@ -118,6 +118,11 @@ export class CommandQueue {
   }
 
   /** App and browser launches running now, of how many may. */
+  /** The threads with a heavy command or an app launch running now. */
+  runningTasks(): Set<string> {
+    return new Set([...this.running.values()].map((slot) => slot.taskId))
+  }
+
   apps(): { running: number; limit: number; waiting: number } {
     return {
       running: this.runningOf(true),

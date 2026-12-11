@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Clock, Ellipsis, Play } from '@/icons'
-import { holdStatus, roomAction } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, roomAction, roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -29,19 +29,23 @@ export function StartNowButton({
   disabled,
 }: {
   taskId: string
-  action?: 'start' | 'continue'
+  action?: RoomAction
   disabled?: boolean
 }) {
   useLanguage()
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
-  const label = action === 'continue' ? t('Continue now') : t('Start now')
+  const label = t(roomActionLabel(action))
   return (
     <Button
       size="sm"
       variant="ghost"
       disabled={disabled || busy}
-      title={t('Starts it now, even though this host is busy.')}
+      title={
+        action === 'resume'
+          ? t('Lets its commands go on now, even though this host is busy.')
+          : t('Starts it now, even though this host is busy.')
+      }
       onClick={() => {
         setBusy(true)
         void invoke('threads.startNow', taskId)

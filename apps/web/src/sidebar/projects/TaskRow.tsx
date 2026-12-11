@@ -49,7 +49,13 @@ import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { ProjectIcon } from '../../components/project-icon'
-import { roomAction, statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import {
+  roomAction,
+  roomActionLabel,
+  statusKind,
+  threadStatus,
+  type ThreadStatus,
+} from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -393,7 +399,7 @@ export function TaskRow({
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
           disabled={unavailable}
-          aria-label={roomAction(task) === 'continue' ? t('Continue now') : t('Start now')}
+          aria-label={t(roomActionLabel(roomAction(task)!))}
           title={t('Starts it now, even though this host is busy.')}
           onClick={(e) => {
             e.stopPropagation()

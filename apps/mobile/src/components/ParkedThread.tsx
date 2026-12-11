@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { holdStatus, limitedStartNote, roomAction } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
 import { ArrowUp, ChevronsUp, CircleSlash, Clock, GitBranch, Hourglass, Pencil, Play, X } from '../icons'
@@ -251,7 +251,7 @@ export function WaitingChip({
             {action ? (
               <SheetOption
                 icon={Play}
-                title={say(action === 'continue' ? 'Continue now' : 'Start now')}
+                title={say(roomActionLabel(action))}
                 onPress={() => run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId))}
               />
             ) : null}

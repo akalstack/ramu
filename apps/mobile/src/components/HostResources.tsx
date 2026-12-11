@@ -11,6 +11,7 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  PAUSED_REASONS,
   ROOM_WAIT_REASONS,
   roomBreakdown,
   roomSummary,
@@ -25,7 +26,7 @@ import {
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { roomAction } from '@ramu/shared/chat/threadStatus'
+import { roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -392,6 +393,43 @@ function RoomMeter({
           {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
         </T>
       ) : null}
+      {room.paused?.length ? (
+        <View style={{ gap: space.xs }}>
+          {room.paused.map((entry) => (
+            <View
+              key={entry.taskId}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+            >
+              <StatusGlyph status="idle" size={10} label={null} />
+              <View style={{ flex: 1 }}>
+                <T size={font.control} numberOfLines={1}>
+                  {entry.title}
+                </T>
+                <T size={font.caption} tone="text2" numberOfLines={1}>
+                  {say(PAUSED_REASONS[entry.why])}
+                </T>
+              </View>
+              {canAct ? (
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  title={say('Resume now')}
+                  accessibilityLabel={`${say('Resume now')}, ${entry.title}`}
+                  busy={startingId === entry.taskId}
+                  onPress={() => {
+                    tap()
+                    setStartingId(entry.taskId)
+                    void store
+                      .invoke(hostId, 'threads.startNow', entry.taskId)
+                      .then(onStarted, failed)
+                      .finally(() => setStartingId(null))
+                  }}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
       {room.waiting.length ? (
         <View style={{ gap: space.xs }}>
           {room.waiting.slice(0, 5).map((entry) => {
@@ -399,7 +437,7 @@ function RoomMeter({
               (candidate) => candidate.computerId === hostId && candidate.taskId === entry.taskId,
             )
             const action = roomAction(chat) ?? 'start'
-            const label = say(action === 'continue' ? 'Continue now' : 'Start now')
+            const label = say(roomActionLabel(action))
             const busy = startingId === entry.taskId
             return (
               <View

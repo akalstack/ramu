@@ -77,6 +77,8 @@ export interface Services {
   admission?: import('../background/admission').AdmissionQueue
   /** Agents' heavy commands (installs, test suites, builds) waiting for room on the host. */
   commandQueue?: import('../background/commandQueue').CommandQueue
+  /** Suspends heavy commands while the host stays under pressure; absent where a process tree cannot be suspended. */
+  pauser?: import('../background/pressurePause').PressurePauser | null
   servers?: import('../background/servers').ServerService
   testDevices?: import('../testDevice/testDevices').TestDevices
   recordings?: import('../recording/recorder').Recordings

@@ -11171,4 +11171,14 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perintah {0} tidak ditahan: build dan tes yang dimulainya langsung berjalan.',
   'More is running than the limit allows, so threads agents start wait until there is room.':
     'Yang berjalan melebihi batas, jadi thread yang dimulai agen menunggu sampai ada tempat.',
+  'Paused · host busy': 'Dijeda · host sibuk',
+  'Paused {0} heavy commands · low on memory': '{0} perintah berat dijeda · memori hampir habis',
+  'Paused a heavy command · low on memory': 'Satu perintah berat dijeda · memori hampir habis',
+  'Paused {0} heavy commands · processor busy': '{0} perintah berat dijeda · prosesor sibuk',
+  'Paused a heavy command · processor busy': 'Satu perintah berat dijeda · prosesor sibuk',
+  'It resumes by itself when the host has room, or choose Resume now.': 'Berlanjut sendiri saat host punya ruang, atau pilih Lanjutkan sekarang.',
+  'Resume now': 'Lanjutkan sekarang',
+  'Lets its commands go on now, even though this host is busy.': 'Melanjutkan perintahnya sekarang, meskipun host ini sibuk.',
+  'Paused · low on memory': 'Dijeda · memori hampir habis',
+  'Paused · processor busy': 'Dijeda · prosesor sibuk',
 }
