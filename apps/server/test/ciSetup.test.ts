@@ -243,6 +243,8 @@ describe('Set up CI', () => {
       expect.stringContaining('Look up and use the latest stable versions'),
       undefined,
       [],
+      // Ramu wrote the setup request, so the thread shows it as Ramu's message.
+      expect.objectContaining({ kind: 'ramu', title: 'Set up checks for {0}' }),
     )
     expect(await applyPendingCiProtection(state, 'task-legacy', 'repo-1', here)).toEqual({ state: 'required' })
     expect(deleteTask).not.toHaveBeenCalled()

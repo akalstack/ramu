@@ -460,12 +460,17 @@ export class MessageDispatcher {
         if (!waiting.length) break
         // An answer to a question goes as its own message: joined to what the person typed next, their words would
         // read in the chat as part of the answer.
-        const other = waiting.findIndex((message, index) => index > 0 && parseAnswerMessage(message.text))
-        const batch = parseAnswerMessage(waiting[0]!.text)
-          ? [waiting[0]!]
-          : other < 0
-            ? waiting
-            : waiting.slice(0, other)
+        // A message someone else sent goes alone too, so the transcript shows each under who sent it: only the
+        // person's own messages are joined.
+        const other = waiting.findIndex(
+          (message, index) => index > 0 && (parseAnswerMessage(message.text) || !!message.from),
+        )
+        const batch =
+          parseAnswerMessage(waiting[0]!.text) || waiting[0]!.from
+            ? [waiting[0]!]
+            : other < 0
+              ? waiting
+              : waiting.slice(0, other)
         const codex = this.host.runners.get(id)
         const live = this.host.live.get(id)
         if (!codex && !live) break
@@ -496,7 +501,7 @@ export class MessageDispatcher {
           kind: 'user',
           text: combined.text,
           ...(combined.attachments.length ? { attachments: combined.attachments } : {}),
-          ...(batch.length === 1 && batch[0]!.from ? { from: batch[0]!.from } : {}),
+          ...(batch[0]!.from ? { from: batch[0]!.from } : {}),
           steered: true,
         })
         this.recordUpdates(id, updates)

@@ -110,10 +110,16 @@ export type TitleSource = 'prompt' | 'ai' | 'provider' | 'manual'
  * and settings can still change, and messages sent meanwhile wait with it; its agent reads them with the brief.
  */
 export interface ParkedThread {
+  /** The first message its agent reads once it starts. */
   prompt: string
+  /** Who wrote that first message: absent when the person did, so it shows as theirs. Older hosts leave it out. */
+  from?: import('./agent').MessageOrigin
   settings: AgentSettings
-  /** Messages it reads after its brief, oldest first. `from` names the thread whose agent sent one; the person's have none. */
-  messages: { text: string; at: number; from?: string }[]
+  /**
+   * Messages it reads after the first, oldest first. `from` names the thread whose agent sent one; `origin` says who
+   * sent it on hosts that keep it. The person's have neither.
+   */
+  messages: { text: string; at: number; from?: string; origin?: import('./agent').MessageOrigin }[]
   /** Room on its host, with its place in line while it is in line, or the thread it starts after. */
   waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string }
 }

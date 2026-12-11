@@ -204,9 +204,18 @@ it('opens a pull request in a thread at once and reads its description while the
     },
     'tasks.setup': { args: z.tuple([z.string()]), run: (taskId: string) => void calls.push(`setup:${taskId}`) },
     'agent.start': {
-      args: z.tuple([z.string(), z.string(), z.unknown().optional(), z.unknown().optional(), z.unknown().optional()]),
-      run: (taskId: string, prompt: string) => {
+      args: z.tuple([
+        z.string(),
+        z.string(),
+        z.unknown().optional(),
+        z.unknown().optional(),
+        z.unknown().optional(),
+        z.unknown().optional(),
+      ]),
+      run: (taskId: string, prompt: string, _settings?: unknown, _files?: unknown, _context?: unknown, from?: unknown) => {
         calls.push(`start:${taskId}:${prompt}`)
+        // Ramu wrote the first message from the pull request, so it opens the thread as Ramu's.
+        if (from) calls.push(`from:${(from as { kind: string; title: string }).kind}:${(from as { title: string }).title}`)
         return { id: 's' }
       },
     },
@@ -234,7 +243,12 @@ it('opens a pull request in a thread at once and reads its description while the
   expect(await handlers['thread.pendingStart']!.run('task-2')).toMatchObject({ prompt: 'Review', state: 'setting-up' })
   describe()
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(calls.slice(3)).toEqual(['setup:task-2', 'start:task-2:Review with body', 'link'])
+  expect(calls.slice(3)).toEqual([
+    'setup:task-2',
+    'start:task-2:Review with body',
+    'from:ramu:Review the pull request {0}',
+    'link',
+  ])
 })
 
 it('opens the thread already on a pull request instead of making another', async () => {
