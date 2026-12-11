@@ -57,7 +57,7 @@ it('offers the next waiting thread, with how many others wait, once the thread o
     { host: 'mac', taskId: 'held' },
   ])
   const html = render(shown, 'answered')
-  expect(html).toContain('Next waiting (3)')
+  expect(html).toContain('Next: 3 threads need you')
   expect(html).toContain('⌘↩')
   // Decide before Failed, across hosts: the question on the other host comes first.
   state.buttons[0]!.onClick!({} as never)
@@ -69,7 +69,7 @@ it('stays hidden while the thread on screen still waits, and when nothing else d
   expect(render(items({ questions: [question('mac', 'ask')] }), 'answered').length).toBeGreaterThan(0)
   expect(render(items({}), 'answered')).toBe('')
   // The same thread on another host is another thread.
-  expect(render(items({ questions: [question('studio', 'ask')] }), 'ask')).toContain('Next waiting (1)')
+  expect(render(items({ questions: [question('studio', 'ask')] }), 'ask')).toContain('Next: 1 thread needs you')
 })
 
 it('sends with ⌘Enter, then moves on; with nothing else waiting it leaves ⌘Enter to plain send', async () => {

@@ -15,12 +15,12 @@ import type { WorkspaceUiState } from '@ramu/shared/types'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { cachedData } from './dataQueries'
-import { openThread } from './navigation/openThread'
 import { deliverThread, threadDeliverable } from './workspace/deliverThread'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
+import { NEW_CHAT } from './workspace/workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
@@ -196,12 +196,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       id: 'chats.new',
       title: t('New chat'),
       category: t('Chats'),
-      run: () => {
-        void shell.invoke?.('chats.start').then(
-          ({ taskId }) => openThread(ws, taskId),
-          (error: unknown) => notifyError(errorText(error), t('Could not start a chat')),
-        )
-      },
+      // Its screen opens empty; the chat is made once its first message is sent.
+      run: () => ws.newTask(NEW_CHAT),
       when: () => !!shell.invoke && cachedData('channels.list')?.inAppChat !== false,
     },
     {
