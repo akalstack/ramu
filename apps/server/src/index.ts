@@ -29,7 +29,14 @@ import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/tes
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
-import { ResourceService, readHostMemory, readHostPower, readProcesses, readPrograms } from './background/resources'
+import {
+  ResourceService,
+  readHostMemory,
+  readHostPower,
+  readMemoryPressure,
+  readProcesses,
+  readPrograms,
+} from './background/resources'
 import { RoomLimiter } from './background/roomLimiter'
 import type { PeakStat } from '@ramu/shared/roomLimit'
 import type { AgentStep } from '@ramu/shared/chat/agentActivity'
@@ -1495,6 +1502,7 @@ const storage = new StorageService({
 resources.lowDisk = () => storage.lowDisk()
 const roomLimiter = (room.limiter = new RoomLimiter({
   memory: () => readHostMemory(),
+  memoryPressure: () => readMemoryPressure(),
   power: () => readHostPower(),
   totalBytes: totalmem,
   cores: availableParallelism,

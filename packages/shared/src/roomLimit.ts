@@ -1,5 +1,6 @@
-// How many agents and heavy commands a host takes right now on Automatic, worked out from what its work was measured to
-// use and from how the host is holding up. Pure, so the service only feeds it readings and tests need no host.
+// How many agents and heavy commands a host takes right now on Automatic. It starts from what the host's size allows
+// (a slot per 4 GB, no more than its cores), lowers that ceiling once its work was measured to need more, and backs off
+// only on real signs of strain. Pure, so the service only feeds it readings and tests need no host.
 
 const GB = 1024 ** 3
 const MB = 1024 ** 2
@@ -18,8 +19,8 @@ export interface RoomPeaks {
 
 /**
  * What each is assumed to hold before this host has measured its own: an agent with its tool servers about a gigabyte,
- * a build or test suite two, a simulator three. Deliberately on the high side, so an unmeasured host starts too few
- * rather than too many.
+ * a build or test suite two, a simulator three. Only for planning and the panel: the limits never start lower because
+ * of them, only because of a measurement (`trustedPeak`).
  */
 export const DEFAULT_PEAKS: RoomPeaks = { agentBytes: GB, heavyBytes: 2 * GB, deviceBytes: 3 * GB }
 
@@ -52,6 +53,12 @@ export function expectedPeak(stat: PeakStat | undefined, fallbackBytes: number):
   return Math.max(PEAK_FLOOR, bytes)
 }
 
+/** The largest of these peaks measured often enough to trust, or null while none is. */
+export function trustedPeak(stats: readonly (PeakStat | undefined)[]): number | null {
+  const known = stats.filter((stat): stat is PeakStat => !!stat && stat.samples >= PEAK_TRUSTED_SAMPLES)
+  return known.length ? Math.max(PEAK_FLOOR, ...known.map((stat) => stat.bytes)) : null
+}
+
 /** The largest expected peak among these measurements, or the default when none of them was measured. */
 export function largestPeak(stats: readonly (PeakStat | undefined)[], fallbackBytes: number): number {
   const known = stats.filter((stat): stat is PeakStat => !!stat)
@@ -82,9 +89,9 @@ export type LimitReason =
 
 /** How the host is holding up, read every few seconds. */
 export interface LimitSignals {
-  /** The host reads as low on memory. */
+  /** The host says its memory is under pressure: macOS's warn or critical level, elsewhere low memory twice running. */
   memory: boolean
-  /** How fast the host is writing memory out to swap, in bytes per second. */
+  /** How fast the host wrote memory out to swap over the last minute, in bytes per second. */
   swapBytesPerSecond: number
   /** The processor stayed saturated. */
   cpu: boolean
@@ -97,7 +104,11 @@ export const SWAP_STRAIN_BYTES_PER_SECOND = 8 * MB
 /** A pause of the service this long means every window and phone of the host waited. */
 export const PAUSE_STRAIN_MS = 1000
 
-/** Which sign of strain the host shows, the costliest first, or null while it is calm. */
+/**
+ * Which sign of strain the host shows, the costliest first, or null while it is calm. A busy processor counts for heavy
+ * commands only: the agent limit moves on memory, swap and the service's own pauses (`agentStrain`), since agents mostly
+ * wait on their model and busy processors are already held by the heavy line and the pauser.
+ */
 export function strain(
   signals: LimitSignals,
 ): Exclude<LimitReason, 'cores' | 'chosen' | 'top' | 'battery' | 'thermal'> | null {
@@ -106,6 +117,11 @@ export function strain(
   if (signals.pauseMs >= PAUSE_STRAIN_MS) return 'responsiveness'
   if (signals.cpu) return 'processor'
   return null
+}
+
+/** The strain that moves the agent limit: memory pressure, swapping or the service pausing. */
+export function agentStrain(signals: LimitSignals): ReturnType<typeof strain> {
+  return strain({ ...signals, cpu: false })
 }
 
 /** Where the limit was moved to, when, and the strain that last cut it. */
@@ -130,7 +146,7 @@ export const RAISE_AFTER_MS = 60_000
 export function nextLimit(state: LimitState, signals: LimitSignals, ceiling: number, now: number): LimitState {
   const top = Math.max(LIMIT_FLOOR, ceiling)
   const limit = Math.min(state.limit, top)
-  const why = strain(signals)
+  const why = agentStrain(signals)
   if (why) {
     if (now - state.changedAt < CUT_HOLD_MS && state.why) return { ...state, limit }
     const factor = why === 'memory' || why === 'swap' ? 0.5 : 0.75
@@ -145,32 +161,29 @@ export function nextLimit(state: LimitState, signals: LimitSignals, ceiling: num
 /** What the limit is worked out from. */
 export interface RoomReading {
   totalBytes: number
-  /** Memory available now, or null when the host could not be read. */
-  availableBytes: number | null
   cores: number
-  /** Agents at work now. */
-  agents: number
-  /** Memory agents already at work are still expected to grow by before they reach their peak. */
-  growingBytes: number
-  peaks: RoomPeaks
+  /** What one agent of the projects at work was measured to hold, once trusted; null until then. */
+  measuredAgentBytes: number | null
+}
+
+/** What the host's size allows before anything was measured: a slot per 4 GB, no more than its cores. */
+export function staticLimit(totalBytes: number, cores: number): { limit: number; reason: LimitReason } {
+  const byMemory = Math.floor(totalBytes / (4 * GB))
+  const limit = Math.max(LIMIT_FLOOR, Math.min(LIMIT_TOP, byMemory, cores))
+  return { limit, reason: byMemory <= limit ? 'memory' : cores <= limit ? 'cores' : 'top' }
 }
 
 /**
- * How many agents the host's memory takes: those at work, plus one for each expected peak that fits in what is
- * available once the reserve and what the running agents may still grow by are set aside.
+ * The most agents the host takes before strain is counted, with what holds it there: the static estimate, lowered once
+ * agents here were measured to hold more than fits the host beside its reserve. A measurement never raises it, and
+ * memory that is merely in use (caches, other apps, compressed pages) never lowers it: only pressure does, in
+ * `nextLimit`.
  */
-export function memorySlots(reading: RoomReading): number {
-  if (reading.availableBytes === null) return Math.floor(reading.totalBytes / (4 * GB))
-  const spare = reading.availableBytes - reserveBytes(reading.totalBytes) - reading.growingBytes
-  return reading.agents + Math.max(0, Math.floor(spare / Math.max(PEAK_FLOOR, reading.peaks.agentBytes)))
-}
-
-/** The most agents the host takes before strain is counted, with what holds it there. */
 export function limitCeiling(reading: RoomReading): { limit: number; reason: LimitReason } {
-  const byMemory = memorySlots(reading)
-  const limit = Math.max(LIMIT_FLOOR, Math.min(LIMIT_TOP, reading.cores, byMemory))
-  const reason: LimitReason = byMemory <= limit ? 'memory' : reading.cores <= limit ? 'cores' : 'top'
-  return { limit, reason }
+  const base = staticLimit(reading.totalBytes, reading.cores)
+  if (reading.measuredAgentBytes === null) return base
+  const measured = Math.floor((reading.totalBytes - reserveBytes(reading.totalBytes)) / reading.measuredAgentBytes)
+  return measured < base.limit ? { limit: Math.max(LIMIT_FLOOR, measured), reason: 'memory' } : base
 }
 
 /** The limit in force and why. */
@@ -194,31 +207,31 @@ export function roomLimit(reading: RoomReading, state: LimitState, chosen?: numb
 }
 
 /**
- * How many heavy commands run at once: a quarter of the cores, no more than fit in the memory available beside the
- * ones running, one while the host is strained, and never above the person's own limit. At least one always runs.
+ * How many heavy commands run at once: a quarter of the cores, fewer once this host's builds and tests were measured to
+ * need more memory than fits beside its reserve, one while the host is strained (a busy processor counts here), and
+ * never above the person's own limit. At least one always runs.
  */
 export function heavyLimit(
-  reading: Pick<RoomReading, 'totalBytes' | 'availableBytes' | 'cores' | 'peaks'> & { running: number },
+  reading: { totalBytes: number; cores: number; measuredHeavyBytes: number | null },
   strained: ReturnType<typeof strain>,
   chosen?: number | null,
 ): RoomLimit {
   const byCores = Math.max(1, Math.floor(reading.cores / 4))
   const byMemory =
-    reading.availableBytes === null
-      ? byCores
-      : reading.running +
-        Math.max(
-          0,
-          Math.floor(
-            (reading.availableBytes - reserveBytes(reading.totalBytes)) /
-              Math.max(PEAK_FLOOR, reading.peaks.heavyBytes),
-          ),
-        )
+    reading.measuredHeavyBytes === null
+      ? Infinity
+      : Math.floor((reading.totalBytes - reserveBytes(reading.totalBytes)) / reading.measuredHeavyBytes)
   let automatic: RoomLimit =
     byMemory < byCores ? { limit: Math.max(1, byMemory), reason: 'memory' } : { limit: byCores, reason: 'cores' }
   if (strained && automatic.limit > 1) automatic = { limit: 1, reason: strained }
   if (chosen != null && chosen <= automatic.limit) return { limit: chosen, reason: 'chosen' }
   return automatic
+}
+
+/** macOS's `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warn, 4 critical; null for anything else. */
+export function memoryPressureLevel(text: string): 'normal' | 'warn' | 'critical' | null {
+  const level = Number(text.trim())
+  return level === 1 ? 'normal' : level === 2 ? 'warn' : level === 4 ? 'critical' : null
 }
 
 /** Copy keys naming what holds the automatic limit where it is, shared by desktop and phone. */

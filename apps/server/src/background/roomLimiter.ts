@@ -12,6 +12,7 @@ import {
   nextLimit,
   roomLimit,
   strain,
+  trustedPeak,
   type LimitSignals,
   type HostPower,
   type LimitState,
@@ -25,13 +26,15 @@ import {
 export const LIMIT_TICK_MS = 10_000
 /** Every this many readings the processes are listed too, to learn what the work holds. */
 const LEARN_EVERY = 3
-/** An agent at work this long is taken to have reached its peak; before that its room is still set aside. */
-const GROWN_AFTER_MS = 2 * 60_000
+/** Swap growth is measured over this long, so one burst between two readings does not cut the limit. */
+const SWAP_WINDOW_MS = 60_000
 /** At most this many measurements are kept, the least recently seen dropped first. */
 const KEPT_PEAKS = 200
 
 export interface RoomLimiterSources {
   memory(): Promise<HostMemory | null>
+  /** The operating system's own memory pressure level where it says one (macOS); null elsewhere or when unread. */
+  memoryPressure?(): Promise<'normal' | 'warn' | 'critical' | null>
   totalBytes(): number
   cores(): number
   pressure(): HostPressure | null
@@ -70,11 +73,11 @@ interface Open {
  */
 export class RoomLimiter {
   private peaks: Record<string, PeakStat>
-  private memory: HostMemory | null = null
   private power: HostPower | null = null
   private state: LimitState | null = null
   private strained: ReturnType<typeof strain> = null
-  private swap: { bytes: number; at: number } | null = null
+  private swap: { bytes: number; at: number }[] = []
+  private level: 'normal' | 'warn' | 'critical' | null = null
   private readonly open = new Map<string, Open>()
   private readonly lastAgentBytes = new Map<string, number>()
   private ticks = 0
@@ -114,22 +117,16 @@ export class RoomLimiter {
     }
   }
 
+  /** The projects at work now, whose measurements count. */
+  private projectsAtWork(): string[] {
+    return [...new Set(this.sources.working().map((thread) => thread.projectId))]
+  }
+
   private reading(): RoomReading {
-    const at = this.now()
-    const peaks = this.expected()
-    let growingBytes = 0
-    for (const { taskId } of this.sources.working()) {
-      const open = this.open.get(`agent:${taskId}`)
-      if (open && at - open.since >= GROWN_AFTER_MS) continue
-      growingBytes += Math.max(0, peaks.agentBytes - (this.lastAgentBytes.get(taskId) ?? 0))
-    }
     return {
       totalBytes: this.sources.totalBytes(),
-      availableBytes: this.memory?.availableBytes ?? null,
       cores: this.sources.cores(),
-      agents: Math.ceil(this.sources.inUse()),
-      growingBytes,
-      peaks,
+      measuredAgentBytes: trustedPeak(this.projectsAtWork().map((project) => this.peaks[`agent:${project}`])),
     }
   }
 
@@ -166,13 +163,16 @@ export class RoomLimiter {
   }
 
   private heavyByMemory(chosen: number | null | undefined): RoomLimit {
+    const projects = this.projectsAtWork()
     return heavyLimit(
       {
         totalBytes: this.sources.totalBytes(),
-        availableBytes: this.memory?.availableBytes ?? null,
         cores: this.sources.cores(),
-        peaks: this.expected(),
-        running: this.sources.heavy().length,
+        measuredHeavyBytes: trustedPeak(
+          Object.entries(this.peaks)
+            .filter(([key]) => projects.some((project) => key.startsWith(`heavy:${project}:`)))
+            .map(([, stat]) => stat),
+        ),
       },
       this.strained,
       chosen,
@@ -187,13 +187,18 @@ export class RoomLimiter {
   private signals(memory: HostMemory | null, at: number): LimitSignals {
     let swapBytesPerSecond = 0
     if (memory?.swapOutBytes !== undefined) {
-      if (this.swap && at > this.swap.at)
-        swapBytesPerSecond = Math.max(0, ((memory.swapOutBytes - this.swap.bytes) * 1000) / (at - this.swap.at))
-      this.swap = { bytes: memory.swapOutBytes, at }
+      this.swap = [
+        ...this.swap.filter((sample) => at - sample.at <= SWAP_WINDOW_MS),
+        { bytes: memory.swapOutBytes, at },
+      ]
+      const first = this.swap[0]!
+      if (at > first.at)
+        swapBytesPerSecond = Math.max(0, ((memory.swapOutBytes - first.bytes) * 1000) / (at - first.at))
     }
     const pressure = this.sources.pressure()
     return {
-      memory: pressure?.memory ?? false,
+      // The system's own level where it has one: memory that is only in use (caches, compressed pages) is not pressure.
+      memory: this.level ? this.level !== 'normal' : (pressure?.memory ?? false),
       cpu: pressure?.cpu ?? false,
       swapBytesPerSecond,
       pauseMs: this.sources.pauseMs(),
@@ -209,7 +214,7 @@ export class RoomLimiter {
     try {
       const at = this.now()
       const memory = await this.sources.memory().catch(() => null)
-      this.memory = memory
+      this.level = (await this.sources.memoryPressure?.().catch(() => null)) ?? null
       this.power = (await this.sources.power?.().catch(() => null)) ?? null
       const signals = this.signals(memory, at)
       this.strained = strain(signals)

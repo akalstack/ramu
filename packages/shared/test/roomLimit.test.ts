@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   CUT_HOLD_MS,
-  DEFAULT_PEAKS,
   RAISE_AFTER_MS,
   commandClass,
   expectedPeak,
@@ -9,13 +8,15 @@ import {
   largestPeak,
   learnPeak,
   limitCeiling,
-  memorySlots,
+  memoryPressureLevel,
   parsePmset,
   powerCap,
   nextLimit,
   reserveBytes,
   roomLimit,
+  staticLimit,
   strain,
+  trustedPeak,
   type LimitSignals,
   type RoomReading,
 } from '../src/roomLimit'
@@ -24,11 +25,8 @@ const GB = 1024 ** 3
 const calm: LimitSignals = { memory: false, swapBytesPerSecond: 0, cpu: false, pauseMs: 0 }
 const reading = (over: Partial<RoomReading> = {}): RoomReading => ({
   totalBytes: 16 * GB,
-  availableBytes: 8 * GB,
   cores: 10,
-  agents: 0,
-  growingBytes: 0,
-  peaks: DEFAULT_PEAKS,
+  measuredAgentBytes: null,
   ...over,
 })
 
@@ -59,37 +57,50 @@ describe('learned peaks', () => {
   })
 })
 
-describe('memory slots', () => {
+describe('the ceiling', () => {
   it('keeps an eighth of the host free, between 1 and 4 GB', () => {
     expect(reserveBytes(4 * GB)).toBe(GB)
     expect(reserveBytes(16 * GB)).toBe(2 * GB)
     expect(reserveBytes(128 * GB)).toBe(4 * GB)
   })
 
-  it('counts the agents at work plus each peak that fits in what is spare', () => {
-    expect(memorySlots(reading())).toBe(6)
-    expect(memorySlots(reading({ agents: 3, availableBytes: 4.5 * GB }))).toBe(5)
-    // What agents that just started will still grow by is not spare.
-    expect(memorySlots(reading({ agents: 3, availableBytes: 4.5 * GB, growingBytes: 2 * GB }))).toBe(3)
-    expect(memorySlots(reading({ availableBytes: GB }))).toBe(0)
+  it('starts from a slot per 4 GB, no more than the cores, whatever memory is in use', () => {
+    expect(staticLimit(16 * GB, 10)).toEqual({ limit: 4, reason: 'memory' })
+    expect(staticLimit(64 * GB, 8)).toEqual({ limit: 8, reason: 'cores' })
+    expect(staticLimit(256 * GB, 64)).toEqual({ limit: 12, reason: 'top' })
+    expect(staticLimit(4 * GB, 4)).toEqual({ limit: 2, reason: 'memory' })
+    // The 16 GB Mac of the stress runs: four, as the fixed limit was, though little memory read as available.
+    expect(limitCeiling(reading())).toEqual({ limit: 4, reason: 'memory' })
   })
 
-  it('fits more agents once they were measured to be small', () => {
-    expect(memorySlots(reading({ peaks: { ...DEFAULT_PEAKS, agentBytes: 0.5 * GB } }))).toBe(12)
-  })
-
-  it('falls back to one for every 4 GB when memory cannot be read', () => {
-    expect(memorySlots(reading({ availableBytes: null }))).toBe(4)
-  })
-
-  it('names what holds the ceiling', () => {
-    expect(limitCeiling(reading())).toEqual({ limit: 6, reason: 'memory' })
-    expect(limitCeiling(reading({ cores: 4 }))).toEqual({ limit: 4, reason: 'cores' })
-    expect(limitCeiling(reading({ totalBytes: 128 * GB, availableBytes: 100 * GB, cores: 32 }))).toEqual({
-      limit: 12,
-      reason: 'top',
+  it('is lowered by a trusted measurement that does not fit, and never raised by one', () => {
+    expect(limitCeiling(reading({ measuredAgentBytes: 3.5 * GB }))).toEqual({ limit: 4, reason: 'memory' })
+    expect(limitCeiling(reading({ measuredAgentBytes: 5 * GB }))).toEqual({ limit: 2, reason: 'memory' })
+    expect(limitCeiling(reading({ measuredAgentBytes: 0.3 * GB }))).toEqual({ limit: 4, reason: 'memory' })
+    expect(limitCeiling(reading({ totalBytes: 64 * GB, cores: 8, measuredAgentBytes: 10 * GB }))).toEqual({
+      limit: 6,
+      reason: 'memory',
     })
-    expect(limitCeiling(reading({ availableBytes: GB }))).toEqual({ limit: 2, reason: 'memory' })
+  })
+
+  it('trusts a measurement only once it was seen three times', () => {
+    expect(trustedPeak([])).toBeNull()
+    expect(trustedPeak([{ bytes: 5 * GB, samples: 2 }, undefined])).toBeNull()
+    expect(
+      trustedPeak([
+        { bytes: GB, samples: 3 },
+        { bytes: 2 * GB, samples: 5 },
+      ]),
+    ).toBe(2 * GB)
+  })
+})
+
+describe('memory pressure level', () => {
+  it("reads macOS's level", () => {
+    expect(memoryPressureLevel('1\n')).toBe('normal')
+    expect(memoryPressureLevel('2')).toBe('warn')
+    expect(memoryPressureLevel('4')).toBe('critical')
+    expect(memoryPressureLevel('')).toBeNull()
   })
 })
 
@@ -104,10 +115,16 @@ describe('strain', () => {
 })
 
 describe('the limit over time', () => {
-  it('halves on memory strain, takes a quarter off for the processor, and never drops under two', () => {
+  it('halves on memory strain, takes a quarter off for service pauses, and never drops under two', () => {
     const start = { limit: 8, changedAt: 0, why: null }
     expect(nextLimit(start, { ...calm, memory: true }, 8, 1000)).toEqual({ limit: 4, changedAt: 1000, why: 'memory' })
-    expect(nextLimit(start, { ...calm, cpu: true }, 8, 1000)).toEqual({ limit: 6, changedAt: 1000, why: 'processor' })
+    expect(nextLimit(start, { ...calm, pauseMs: 1500 }, 8, 1000)).toEqual({
+      limit: 6,
+      changedAt: 1000,
+      why: 'responsiveness',
+    })
+    // A busy processor alone does not cut agents: the heavy line and the pauser hold what keeps it busy.
+    expect(nextLimit(start, { ...calm, cpu: true }, 8, 1000)).toEqual(start)
     expect(nextLimit({ limit: 2, changedAt: 0, why: null }, { ...calm, memory: true }, 8, 1000).limit).toBe(2)
   })
 
@@ -134,36 +151,31 @@ describe('the limit over time', () => {
 
 describe('the limit in force', () => {
   it('is the ceiling while calm and the cut limit, with its reason, after strain', () => {
-    expect(roomLimit(reading(), { limit: 6, changedAt: 0, why: null })).toEqual({ limit: 6, reason: 'memory' })
-    expect(roomLimit(reading(), { limit: 3, changedAt: 0, why: 'processor' })).toEqual({
-      limit: 3,
-      reason: 'processor',
-    })
+    expect(roomLimit(reading(), { limit: 4, changedAt: 0, why: null })).toEqual({ limit: 4, reason: 'memory' })
+    expect(roomLimit(reading(), { limit: 2, changedAt: 0, why: 'swap' })).toEqual({ limit: 2, reason: 'swap' })
   })
 
   it("never goes above the person's own limit, and still goes below it", () => {
-    expect(roomLimit(reading(), { limit: 6, changedAt: 0, why: null }, 4)).toEqual({ limit: 4, reason: 'chosen' })
-    expect(roomLimit(reading(), { limit: 6, changedAt: 0, why: null }, 10)).toEqual({ limit: 6, reason: 'memory' })
-    expect(roomLimit(reading(), { limit: 3, changedAt: 0, why: 'swap' }, 5)).toEqual({ limit: 3, reason: 'swap' })
+    expect(roomLimit(reading(), { limit: 4, changedAt: 0, why: null }, 3)).toEqual({ limit: 3, reason: 'chosen' })
+    expect(roomLimit(reading(), { limit: 4, changedAt: 0, why: null }, 10)).toEqual({ limit: 4, reason: 'memory' })
+    expect(roomLimit(reading(), { limit: 2, changedAt: 0, why: 'swap' }, 3)).toEqual({ limit: 2, reason: 'swap' })
   })
 })
 
 describe('heavy commands', () => {
-  const host = { totalBytes: 16 * GB, availableBytes: 8 * GB, cores: 10, peaks: DEFAULT_PEAKS, running: 0 }
+  const host = { totalBytes: 16 * GB, cores: 10, measuredHeavyBytes: null }
 
-  it('runs a quarter of the cores while memory allows', () => {
+  it('runs a quarter of the cores until they were measured, whatever memory is in use', () => {
     expect(heavyLimit(host, null)).toEqual({ limit: 2, reason: 'cores' })
-    expect(heavyLimit({ ...host, cores: 32, totalBytes: 64 * GB, availableBytes: 40 * GB }, null).limit).toBe(8)
+    expect(heavyLimit({ ...host, cores: 32, totalBytes: 64 * GB }, null).limit).toBe(8)
   })
 
-  it('runs fewer when their measured peak does not fit, and always one', () => {
-    expect(heavyLimit({ ...host, availableBytes: 4.5 * GB }, null)).toEqual({ limit: 1, reason: 'memory' })
-    expect(heavyLimit({ ...host, availableBytes: GB }, null)).toEqual({ limit: 1, reason: 'memory' })
-    // One already running took its memory, so it still counts.
-    expect(heavyLimit({ ...host, availableBytes: 4.5 * GB, running: 1 }, null)).toEqual({ limit: 2, reason: 'cores' })
+  it('runs fewer once their measured peak does not fit beside the reserve, and always one', () => {
+    expect(heavyLimit({ ...host, measuredHeavyBytes: 10 * GB }, null)).toEqual({ limit: 1, reason: 'memory' })
+    expect(heavyLimit({ ...host, measuredHeavyBytes: 2 * GB }, null)).toEqual({ limit: 2, reason: 'cores' })
   })
 
-  it('runs one at a time while the host is strained', () => {
+  it('runs one at a time while the host is strained, a busy processor included', () => {
     expect(heavyLimit(host, 'processor')).toEqual({ limit: 1, reason: 'processor' })
   })
 

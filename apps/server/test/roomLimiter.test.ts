@@ -55,39 +55,40 @@ const agent = (taskId: string, bytes: number, extra = 0): ThreadResources => ({
 })
 
 describe('RoomLimiter', () => {
-  it('gives as many agents as fit in the memory left after the reserve', async () => {
-    const { limiter, tick } = host()
+  it('starts from a slot per 4 GB, however little memory reads as available', async () => {
+    const { state, limiter, tick } = host()
+    state.memory = { totalBytes: 16 * GB, availableBytes: GB, swapOutBytes: 0 }
     await tick()
-    // 10 GB available less 2 GB kept free, at 1 GB an agent until this host has measured its own.
-    expect(limiter.agents()).toEqual({ limit: 8, reason: 'memory' })
+    // 16 GB and 10 cores: four agents, as the fixed limit gave, and a quarter of the cores for builds and tests.
+    expect(limiter.agents()).toEqual({ limit: 4, reason: 'memory' })
     expect(limiter.heavy()).toEqual({ limit: 2, reason: 'cores' })
   })
 
-  it('sets aside what agents that just started will still grow by', async () => {
-    const { state, limiter, tick } = host()
-    state.working = [
-      { taskId: 'a', projectId: 'p' },
-      { taskId: 'b', projectId: 'p' },
-    ]
-    state.threads = [agent('a', 0.2 * GB), agent('b', 0.2 * GB)]
-    state.memory = { totalBytes: 16 * GB, availableBytes: 5 * GB }
-    await tick()
-    // 3 GB spare, of which the two still expect 0.8 GB each: one more fits.
-    expect(limiter.agents().limit).toBe(3)
-  })
-
-  it('halves the limit when the host swaps hard and gives it back a slot a minute', async () => {
-    const { state, limiter, tick } = host()
-    await tick()
-    expect(limiter.agents().limit).toBe(8)
-    state.memory = { totalBytes: 16 * GB, availableBytes: 10 * GB, swapOutBytes: 1 * GB }
-    await tick()
-    expect(limiter.agents()).toEqual({ limit: 4, reason: 'swap' })
-    expect(limiter.heavy()).toEqual({ limit: 1, reason: 'swap' })
+  it('lowers the ceiling once agents here were measured to need more, never on one measurement', async () => {
+    const peaks: Record<string, PeakStat> = { 'agent:p': { bytes: 5 * GB, samples: 2 } }
+    const { state, limiter, tick } = host({ load: () => peaks })
+    state.working = [{ taskId: 'a', projectId: 'p' }]
     await tick()
     expect(limiter.agents().limit).toBe(4)
+    const trusted = host({ load: () => ({ 'agent:p': { bytes: 5 * GB, samples: 3 } }) })
+    trusted.state.working = [{ taskId: 'a', projectId: 'p' }]
+    await trusted.tick()
+    // 14 GB beside the reserve holds two 5 GB agents.
+    expect(trusted.limiter.agents()).toEqual({ limit: 2, reason: 'memory' })
+  })
+
+  it('halves the limit when the host swaps hard over a minute and gives it back a slot a minute', async () => {
+    const { state, limiter, tick } = host()
+    await tick()
+    expect(limiter.agents().limit).toBe(4)
+    state.memory = { totalBytes: 16 * GB, availableBytes: 10 * GB, swapOutBytes: 1 * GB }
+    await tick()
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'swap' })
+    expect(limiter.heavy()).toEqual({ limit: 1, reason: 'swap' })
+    await tick()
+    expect(limiter.agents().limit).toBe(2)
     await tick(60_000)
-    expect(limiter.agents()).toEqual({ limit: 5, reason: 'swap' })
+    expect(limiter.agents()).toEqual({ limit: 3, reason: 'swap' })
     expect(limiter.heavy().limit).toBe(2)
   })
 
@@ -96,7 +97,20 @@ describe('RoomLimiter', () => {
     await tick()
     state.pauseMs = 1400
     await tick()
-    expect(limiter.agents()).toEqual({ limit: 6, reason: 'responsiveness' })
+    expect(limiter.agents()).toEqual({ limit: 3, reason: 'responsiveness' })
+  })
+
+  it('cuts agents on the system memory pressure level, not on memory merely in use, and not for a busy processor', async () => {
+    let level: 'normal' | 'warn' | 'critical' = 'normal'
+    const { state, limiter, tick } = host({ memoryPressure: async () => level })
+    state.low = true
+    state.busy = true
+    await tick()
+    expect(limiter.agents()).toEqual({ limit: 4, reason: 'memory' })
+    expect(limiter.heavy()).toEqual({ limit: 1, reason: 'processor' })
+    level = 'warn'
+    await tick()
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'memory' })
   })
 
   it("keeps the person's limit as a ceiling and still goes under it", async () => {
@@ -104,12 +118,10 @@ describe('RoomLimiter', () => {
     state.chosen = 3
     await tick()
     expect(limiter.agents()).toEqual({ limit: 3, reason: 'chosen' })
-    expect(limiter.automaticAgents().limit).toBe(8)
+    expect(limiter.automaticAgents().limit).toBe(4)
     state.low = true
     await tick()
-    state.low = false
-    state.chosen = 6
-    expect(limiter.agents()).toEqual({ limit: 4, reason: 'memory' })
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'memory' })
   })
 
   it("learns a project's agent and heavy command from the most each held", async () => {
@@ -152,13 +164,13 @@ describe('RoomLimiter power', () => {
   it('caps agents and heavy commands on battery, under a chosen limit too', async () => {
     let battery = true
     const { state, limiter, tick } = host({ power: async () => ({ battery }) })
-    state.chosen = 5
+    state.chosen = 3
     await tick()
     expect(limiter.agents()).toEqual({ limit: 2, reason: 'battery' })
     expect(limiter.heavy()).toEqual({ limit: 1, reason: 'battery' })
     battery = false
     await tick()
-    expect(limiter.agents()).toEqual({ limit: 5, reason: 'chosen' })
+    expect(limiter.agents()).toEqual({ limit: 3, reason: 'chosen' })
     expect(limiter.heavy()).toEqual({ limit: 2, reason: 'cores' })
   })
 })

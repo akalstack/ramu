@@ -4,7 +4,7 @@ import { availableParallelism, cpus, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import type { LowDisk } from '@ramu/shared/storage'
-import { parsePmset, type HostPower } from '@ramu/shared/roomLimit'
+import { memoryPressureLevel, parsePmset, type HostPower } from '@ramu/shared/roomLimit'
 import {
   attributeProcesses,
   automaticAgentLimit,
@@ -53,6 +53,20 @@ export async function readHostMemory(platform = process.platform): Promise<HostM
     // A failed reading hides the figures; it must never read as zero.
   }
   return null
+}
+
+/**
+ * The system's own memory pressure level, which macOS keeps in `kern.memorystatus_vm_pressure_level` (1 normal, 2 warn,
+ * 4 critical): unlike free memory it does not count caches and compressed pages as trouble. Null elsewhere.
+ */
+export async function readMemoryPressure(platform = process.platform): Promise<'normal' | 'warn' | 'critical' | null> {
+  if (platform !== 'darwin') return null
+  try {
+    const { stdout } = await run('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { timeout: 2000 })
+    return memoryPressureLevel(String(stdout))
+  } catch {
+    return null
+  }
 }
 
 /**
