@@ -113,7 +113,16 @@ Files listed in `deliver.generated` are rebuilt by their command after every bat
 
 **Full suite before main**, in the project's delivery settings, picks where the suite runs: **On this host**, **On CI** or **Automatic** (CI while this host is busy). `deliver.fullSuite` in `ramu.json` sets the same; your choice wins. On CI the lander pushes a temporary `ramu-land/<commit>` branch and waits up to 90 minutes for its checks. CI only verifies; the lander still moves main.
 
-The header shows **Running → Verified → Delivered** and one button for the next action. While waiting, the thread shows its place, such as **In line to deliver · 2nd**.
+The header shows **Running → Verified → Delivered** and one button for the next action. When a thread finishes with work to land, a **Ready to deliver** card at the end of the conversation sums it up (files changed, checks, where it goes) with **Deliver** too. Both Deliver buttons use the project's mode; their menu offers **Land on main**, **Land on main and push** and **Open pull request** for this one delivery.
+
+The moment you press Deliver, the **Delivering** card appears where the Ready card was, and the header says where it stands (**Delivering · 2nd in line**, **Delivering · waiting for CI**); pressing it brings the card into view. Each step reads in plain words with how long it took ("Installed dependencies and ran checks · 1m"); open a step to see its command and full output. While it runs you can:
+
+- **Stop** it before main moves. The branch and its commits stay as they were, and **Deliver again** picks it up later. Once it has landed, **Revert** makes one revert commit on main instead (pushed when the landing was), after you confirm; work that landed after it stays.
+- **Land without waiting for CI** or **Land without checks**, after a confirm that names the risk. The card, the report and the merge commit record the skip. A thread that commits after a skip gets its checks again. Merging main and resolving conflicts can't be skipped.
+- **Move to front** of the line, or open the **Deliver queue** (from the card, or **Pull requests** while threads wait) to reorder or remove threads per repository.
+- Open the **CI run** while it waits for CI.
+
+When a step fails, the card shows **Fix with agent**: the thread's agent gets the failed step's output, fixes it on the branch, commits, and the delivery rejoins the line in the same card. **Retry** tries again as it is, and a failed check also offers **Land without checks**. Threads Ramu delivers by itself (when the project ships every finished thread) still go back to their agent for fixes on their own; `deliver.autoFix` in `ramu.json` does that once for every delivery. Ramu sends a system notification when a delivery lands or fails while the app is in the background.
 
 ### Agents and pull requests
 
