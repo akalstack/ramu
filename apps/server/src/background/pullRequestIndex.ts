@@ -29,6 +29,7 @@ import {
   listRepositoryPullRequests,
 } from '../workspace/forge'
 import type { InvolvedPullRequest } from '../workspace/forge/adapter'
+import { bitbucketRepositoryOf, parseBitbucketRemote } from '../workspace/forge/bitbucket'
 import { azureRepositoryOf } from '../workspace/forge/azure'
 import { standInCheckout } from '../workspace/forge/standIn'
 import { currentBranch } from '../workspace/git'
@@ -383,8 +384,8 @@ export class PullRequestIndex {
   private elsewhere: { at: number; rows: InvolvedPullRequest[] } | null = null
   private searchingElsewhere: Promise<{ at: number; rows: InvolvedPullRequest[] }> | null = null
 
-  private searchElsewhere(organizations: string[]) {
-    this.searchingElsewhere ??= listInvolvedElsewhere(organizations)
+  private searchElsewhere(organizations: string[], bitbucketRepositories: string[]) {
+    this.searchingElsewhere ??= listInvolvedElsewhere(organizations, bitbucketRepositories)
       .then((rows) => (this.elsewhere = { at: Date.now(), rows }))
       .finally(() => (this.searchingElsewhere = null))
     return this.searchingElsewhere
@@ -480,8 +481,25 @@ export class PullRequestIndex {
             return root ? ((await azureRepositoryOf(root))?.organization ?? null) : null
           }),
       )
+      // Bitbucket is searched in the workspaces of the repositories Ramu knows when its token may not list them.
+      const bitbucket = await Promise.all(
+        listed
+          .filter((entry) => entry.service === 'bitbucket')
+          .map(async (entry) => {
+            const root = repositories.find(({ repo }) => repo.id === entry.repoId)?.repo.root
+            const repo = root ? await bitbucketRepositoryOf(root).catch(() => null) : null
+            return repo ? `${repo.workspace}/${repo.slug}` : null
+          }),
+      )
+      const outside = [...this.elsewhereRemotes.values()].flatMap((remote) => {
+        const repo = parseBitbucketRemote(remote)
+        return repo ? [`${repo.workspace}/${repo.slug}`] : []
+      })
       try {
-        search = await this.searchElsewhere(organizations.filter((name): name is string => !!name))
+        search = await this.searchElsewhere(
+          organizations.filter((name): name is string => !!name),
+          [...bitbucket.filter((name): name is string => !!name), ...outside],
+        )
       } catch (error) {
         console.error('Pull requests elsewhere:', error)
         return []

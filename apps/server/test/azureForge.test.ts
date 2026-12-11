@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { forgetRecentPeople } from '../src/workspace/forge/problems'
 import {
   azureApi,
   azureMergeOptions,
@@ -965,4 +966,80 @@ it('extracts viewer review time and post-review commits, replies and re-requests
   })
   // When no review timestamp is found in threads, reviewedAt is omitted so callers fall back safely.
   expect(azureViewerReview([], 'u-bo', 'approve')).toEqual({ verdict: 'approve', current: true })
+})
+
+const azureMembersRefused = (team: Response) =>
+  fakeAzure((method, path) => {
+    if (path === '/_apis/projects/Web%20App') return team.clone()
+    if (method === 'POST' && path === '/_apis/IdentityPicker/Identities') return team.clone()
+    if (path === '/git/repositories/site/pullrequests?searchCriteria.status=all&$top=50')
+      return json({
+        value: [
+          {
+            pullRequestId: 9,
+            creationDate: '2026-12-10T10:00:00Z',
+            createdBy: { id: 'u-kim', displayName: 'Kim Lee', uniqueName: 'kim@acme.dev' },
+            reviewers: [{ id: 'g-1', displayName: 'Web Team', isContainer: true, vote: 0 }],
+          },
+          {
+            pullRequestId: 8,
+            creationDate: '2026-11-01T10:00:00Z',
+            closedDate: '2026-11-02T10:00:00Z',
+            createdBy: { id: 'u-old', displayName: 'Old Hand' },
+            reviewers: [{ id: 'u-ana', displayName: 'Ana', vote: 10 }],
+          },
+        ],
+      })
+    if (method === 'GET' && path === pr)
+      return json({
+        pullRequestId: 7,
+        title: 'Login',
+        status: 'active',
+        sourceRefName: 'refs/heads/fix/login',
+        targetRefName: 'refs/heads/main',
+        createdBy: { id: 'u-ana', displayName: 'Ana' },
+        reviewers: [],
+      })
+    return undefined
+  })
+
+it('names the missing scope when the token may not read the team, and offers the latest pull requests’ people', async () => {
+  forgetRecentPeople()
+  const fake = azureMembersRefused(new Response('', { status: 401 }))
+  try {
+    const found = await forgeAdapter('azure').pullRequestCandidates(fake.dir, prUrl)
+    expect(found.problems).toEqual([
+      {
+        kind: 'missing-permission',
+        host: 'azure',
+        scope: 'Project and Team (Read)',
+        what: 'people',
+        place: 'Web App',
+        origin: 'acme',
+      },
+    ])
+    expect(found.peopleFrom).toBe('recent-pull-requests')
+    // Newest first, never the pull request's author (Ana) or a team.
+    expect(found.reviewers).toEqual([{ login: 'Kim Lee', name: 'kim@acme.dev' }, { login: 'Old Hand' }])
+    // Typing searches the same people when the directory refuses too, and someone found there can be asked.
+    expect(await forgeAdapter('azure').searchPeople!(fake.dir, prUrl, 'kim')).toEqual([
+      { login: 'Kim Lee', name: 'kim@acme.dev' },
+    ])
+    await forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['Kim Lee'])
+    expect(fake.calls.at(-1)?.slice(0, 3)).toEqual(['PUT', `${pr}/reviewers/u-kim?api-version=7.1`, { vote: 0 }])
+  } finally {
+    fake.done()
+  }
+})
+
+it('offers Retry, not a missing permission, when Azure DevOps fails to send the team', async () => {
+  forgetRecentPeople()
+  const fake = azureMembersRefused(new Response('', { status: 500 }))
+  try {
+    const found = await forgeAdapter('azure').pullRequestCandidates(fake.dir, prUrl)
+    expect(found.problems).toEqual([{ kind: 'unavailable', host: 'azure', what: 'people' }])
+    expect(found.reviewers.map((person) => person.login)).toEqual(['Kim Lee', 'Old Hand'])
+  } finally {
+    fake.done()
+  }
 })

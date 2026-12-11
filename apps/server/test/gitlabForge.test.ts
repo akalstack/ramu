@@ -2,10 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { HostCredentialStore } from '../src/credentials/store'
 import { GitlabCredentials, configureGitlabCredentials } from '../src/workspace/forge/gitlabCredentials'
 import { FILES_PAGE, PATCH_LIMIT, forgeAdapter } from '../src/workspace/forge/adapter'
+import { forgetRecentPeople } from '../src/workspace/forge/problems'
 import {
   approvedBySomeone,
   diffLine,
@@ -1128,4 +1129,79 @@ it('extracts viewer review time and post-review commits, replies and re-requests
   ).toEqual({ verdict: 'approve', current: true, reviewedAt: t('2026-11-01T10:00:00Z') })
   // When discussions have no timestamp for the viewer's approval, reviewedAt is omitted for safe fallback.
   expect(gitlabViewerReview([], 'me', { approvedBy: ['me'] })).toEqual({ verdict: 'approve', current: true })
+})
+
+describe('when the token may not list the project’s members', () => {
+  beforeEach(() => forgetRecentPeople())
+  const answering = (members: Response) =>
+    fakeGitlab((method, path) => {
+      if (path === '/members/all?per_page=100') return members.clone()
+      if (path.startsWith('/members/all?query=')) return members.clone()
+      if (path === '/labels?per_page=100') return json([{ name: 'bug', color: '#d73a4a' }])
+      if (path.startsWith('/milestones')) return json([])
+      if (path.startsWith('/merge_requests?state=all&order_by=updated_at&sort=desc&per_page=50'))
+        return json([
+          {
+            updated_at: '2026-12-10T10:00:00Z',
+            author: { id: 2, username: 'kim', name: 'Kim Lee' },
+            reviewers: [{ id: 3, username: 'bo' }],
+            assignees: [],
+          },
+          {
+            updated_at: '2026-11-01T10:00:00Z',
+            author: { id: 4, username: 'old' },
+            reviewers: [{ id: 5, username: 'release_bot', bot: true }],
+          },
+        ])
+      if (path === '/merge_requests/4') return json({ iid: 4, author: { id: 3, username: 'bo' }, reviewers: [] })
+      return undefined
+    })
+
+  it('names the missing scope, keeps the lists it could read and offers the latest merge requests’ people', async () => {
+    const fake = answering(new Response('{"error":"insufficient_scope"}', { status: 403 }))
+    try {
+      const found = await forgeAdapter('gitlab').pullRequestCandidates(fake.dir, mrUrl)
+      expect(found.problems).toEqual([
+        {
+          kind: 'missing-permission',
+          host: 'gitlab',
+          scope: 'api',
+          what: 'people',
+          place: 'a/b',
+          origin: 'gitlab.com',
+        },
+      ])
+      expect(found.peopleFrom).toBe('recent-pull-requests')
+      // The merge request's author (bo) can be assigned but not asked to review; bots are left out.
+      expect(found.reviewers.map((person) => person.login)).toEqual(['kim', 'old'])
+      expect(found.assignees?.map((person) => person.login)).toEqual(['kim', 'bo', 'old'])
+      expect(found.labels).toEqual([{ name: 'bug', color: 'd73a4a' }])
+      expect(await forgeAdapter('gitlab').searchPeople!(fake.dir, mrUrl, 'lee')).toEqual([
+        { login: 'kim', name: 'Kim Lee' },
+      ])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it('offers Retry, not a missing permission, when GitLab fails', async () => {
+    const fake = answering(new Response('', { status: 503 }))
+    try {
+      const found = await forgeAdapter('gitlab').pullRequestCandidates(fake.dir, mrUrl)
+      expect(found.problems).toEqual([{ kind: 'unavailable', host: 'gitlab', what: 'people' }])
+    } finally {
+      fake.done()
+    }
+  })
+})
+
+it('says which scopes Ramu uses that a personal access token lacks', async () => {
+  const env = { GLAB_CONFIG_DIR: '/nonexistent', XDG_CONFIG_HOME: '/nonexistent', GITLAB_TOKEN: 'glpat-env' }
+  const fetch = vi.fn(async (url: string) =>
+    url.endsWith('/personal_access_tokens/self')
+      ? json({ scopes: ['read_api', 'read_repository'] })
+      : json({ username: 'kim' }),
+  )
+  const checked = await gitlabSummary(true, { env, hasCli: false, fetch: fetch as unknown as typeof globalThis.fetch })
+  expect(checked.accounts[0]).toMatchObject({ login: 'kim', state: 'ok', missingScopes: ['api'] })
 })

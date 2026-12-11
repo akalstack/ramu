@@ -1,7 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   bitbucketApi,
   bitbucketMergeOptions,
+  bitbucketSummary,
   bitbucketViewerReview,
   parseBitbucketRemote,
   parseComments,
@@ -29,6 +30,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { bitbucketCredential } from '../src/workspace/forge/bitbucketCredentials'
 import { adapterForOrigin } from '../src/workspace/forge/route'
+import { forgetRecentPeople } from '../src/workspace/forge/problems'
 
 it('reads workspace and repository from every bitbucket.org remote form, and nothing else', () => {
   const expected = { workspace: 'acme', slug: 'app' }
@@ -874,5 +876,209 @@ it('extracts viewer review time and post-review commits, replies and re-requests
     verdict: 'comment',
     current: true,
     reviewedAt: t('2026-11-01T09:50:00Z'),
+  })
+})
+
+describe('when the token may not list the workspace’s members', () => {
+  beforeEach(() => forgetRecentPeople())
+  const recentPullRequests = {
+    values: [
+      {
+        ...listRow,
+        id: 9,
+        updated_on: '2026-12-10T10:00:00Z',
+        author: { uuid: '{kim}', nickname: 'kim', display_name: 'Kim Lee' },
+        reviewers: [],
+        participants: [
+          { role: 'REVIEWER', user: { uuid: '{bo}', nickname: 'bo' }, participated_on: '2026-12-10T11:00:00Z' },
+          { role: 'PARTICIPANT', user: { uuid: '{ci}', nickname: 'ci', type: 'app_user' } },
+        ],
+      },
+      {
+        ...listRow,
+        id: 8,
+        updated_on: '2026-11-01T10:00:00Z',
+        author: { uuid: '{old}', nickname: 'old' },
+        reviewers: [{ uuid: '{ana}', nickname: 'ana' }],
+        participants: [],
+      },
+    ],
+  }
+  const answering = (members: Response) =>
+    fakeBitbucket((method, path) => {
+      if (path === 'https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=100') return members.clone()
+      if (path.startsWith('/pullrequests?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED&sort=-updated_on'))
+        return new Response(JSON.stringify(recentPullRequests))
+      if (path === '/effective-default-reviewers?pagelen=100') return new Response(JSON.stringify({ values: [] }))
+      if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
+      if (path.startsWith('/pullrequests/3/comments')) return new Response(JSON.stringify({ values: [] }))
+      return undefined
+    })
+
+  it('names the missing scope and offers the latest pull requests’ people, newest first', async () => {
+    const fake = answering(new Response('', { status: 403 }))
+    try {
+      const found = await forgeAdapter('bitbucket').pullRequestCandidates(fake.dir, prUrl)
+      expect(found.problems).toEqual([
+        {
+          kind: 'missing-permission',
+          host: 'bitbucket',
+          scope: 'read:workspace:bitbucket',
+          what: 'people',
+          place: 'acme',
+        },
+      ])
+      expect(found.peopleFrom).toBe('recent-pull-requests')
+      // The pull request's own reviewer first, then the recent people by when they took part; never its author (ana
+      // wrote this one) or an app.
+      expect(found.reviewers.map((person) => person.login)).toEqual(['bo', 'kim', 'old'])
+      // Typing searches the same people, and someone found there can be asked.
+      expect(await forgeAdapter('bitbucket').searchPeople!(fake.dir, prUrl, 'kim')).toEqual([
+        { login: 'kim', name: 'Kim Lee' },
+      ])
+      await forgeAdapter('bitbucket').requestReviews(fake.dir, prUrl, ['kim'])
+      expect(fake.calls.at(-1)).toEqual([
+        'PUT',
+        '/pullrequests/3',
+        { title: 'Add search', reviewers: [{ uuid: '{bo}' }, { uuid: '{kim}' }] },
+      ])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it('offers Retry, not a missing permission, when Bitbucket fails', async () => {
+    const fake = answering(new Response('', { status: 502 }))
+    try {
+      const found = await forgeAdapter('bitbucket').pullRequestCandidates(fake.dir, prUrl)
+      expect(found.problems).toEqual([{ kind: 'unavailable', host: 'bitbucket', what: 'people' }])
+      expect(found.reviewers.map((person) => person.login)).toEqual(['bo', 'kim', 'old'])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it('says why checks are missing instead of showing none', async () => {
+    const fake = fakeBitbucket((method, path) => {
+      if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
+      if (path.startsWith('/pullrequests/3/statuses')) return new Response('', { status: 403 })
+      return undefined
+    })
+    try {
+      const status = await forgeAdapter('bitbucket').pullRequestStatus(fake.dir, prUrl)
+      expect(status.pullRequest?.problems).toEqual([
+        { kind: 'missing-permission', host: 'bitbucket', scope: 'read:pipeline:bitbucket', what: 'checks' },
+      ])
+    } finally {
+      fake.done()
+    }
+  })
+})
+
+/** The body Bitbucket sends with a 403 for a token that lacks a scope. */
+const lacksScope = (required: string[], granted: string[]) =>
+  new Response(
+    JSON.stringify({
+      type: 'error',
+      error: { message: 'Your credentials lack one or more required privilege scopes.', detail: { required, granted } },
+    }),
+    { status: 403 },
+  )
+const GRANTED = ['read:user:bitbucket', 'read:repository:bitbucket', 'read:pullrequest:bitbucket']
+
+it('reads the missing scope from Bitbucket’s own 403 body', async () => {
+  forgetRecentPeople()
+  const fake = fakeBitbucket((method, path) => {
+    if (path === 'https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=100')
+      return lacksScope(['read:workspace:bitbucket'], GRANTED)
+    // A scope the table would not guess for default reviewers, to show the body wins.
+    if (path === '/effective-default-reviewers?pagelen=100') return lacksScope(['read:project:bitbucket'], GRANTED)
+    if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
+    if (path.startsWith('/pullrequests/3/comments')) return new Response(JSON.stringify({ values: [] }))
+    return undefined
+  })
+  try {
+    const found = await forgeAdapter('bitbucket').pullRequestCandidates(fake.dir, prUrl)
+    expect(found.problems).toEqual(
+      expect.arrayContaining([
+        { kind: 'missing-permission', host: 'bitbucket', scope: 'read:project:bitbucket', what: 'default-reviewers' },
+        {
+          kind: 'missing-permission',
+          host: 'bitbucket',
+          scope: 'read:workspace:bitbucket',
+          what: 'people',
+          place: 'acme',
+        },
+      ]),
+    )
+  } finally {
+    fake.done()
+  }
+})
+
+describe('checking a connected Bitbucket token’s scopes', () => {
+  const saved = { list: () => [], recordLogin: () => {} }
+  const checking = (answer: (path: string) => Response | undefined) => {
+    vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'workspace-token')
+    const paths: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const path = url.replace('https://api.bitbucket.org/2.0', '')
+        paths.push(path)
+        return answer(path) ?? new Response(JSON.stringify({ values: [] }))
+      }),
+    )
+    return paths
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('takes every missing scope from what a refused workspace read says the token holds', async () => {
+    checking((path) =>
+      path === '/user'
+        ? new Response(JSON.stringify({ uuid: '{me}', nickname: 'me' }))
+        : path === '/user/workspaces?pagelen=1'
+          ? lacksScope(['read:workspace:bitbucket'], GRANTED)
+          : undefined,
+    )
+    const summary = await bitbucketSummary(true, saved, { BITBUCKET_ACCESS_TOKEN: 'workspace-token' })
+    expect(summary).toMatchObject({ login: 'me', state: 'ok' })
+    expect(summary.missingScopes).toEqual([
+      'write:repository:bitbucket',
+      'write:pullrequest:bitbucket',
+      'read:workspace:bitbucket',
+      'read:pipeline:bitbucket',
+      'write:pipeline:bitbucket',
+      'read:issue:bitbucket',
+    ])
+  })
+
+  it('probes repositories and pull requests in the first workspace it can see', async () => {
+    const paths = checking((path) => {
+      if (path === '/user') return new Response(JSON.stringify({ uuid: '{me}', nickname: 'me' }))
+      if (path === '/user/workspaces?pagelen=1')
+        return new Response(JSON.stringify({ values: [{ workspace: { slug: 'acme' } }] }))
+      if (path.startsWith('/workspaces/acme/pullrequests/'))
+        return lacksScope(['read:pullrequest:bitbucket'], ['read:user:bitbucket', 'read:workspace:bitbucket'])
+      return undefined
+    })
+    const summary = await bitbucketSummary(true, saved, { BITBUCKET_ACCESS_TOKEN: 'workspace-token' })
+    expect(paths).toContain('/repositories/acme?pagelen=1')
+    expect(paths).toContain('/workspaces/acme/pullrequests/%7Bme%7D?pagelen=1')
+    expect(summary.missingScopes).toContain('read:pullrequest:bitbucket')
+    expect(summary.missingScopes).not.toContain('read:workspace:bitbucket')
+  })
+
+  it('reports nothing missing when the old endpoint is simply gone', async () => {
+    checking((path) =>
+      path === '/user'
+        ? new Response(JSON.stringify({ uuid: '{me}', nickname: 'me' }))
+        : new Response('{"type":"error","error":{"message":"There is no API hosted at this URL"}}', { status: 404 }),
+    )
+    const summary = await bitbucketSummary(true, saved, { BITBUCKET_ACCESS_TOKEN: 'workspace-token' })
+    expect(summary.missingScopes).toBeUndefined()
   })
 })
