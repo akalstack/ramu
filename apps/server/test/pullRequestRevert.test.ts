@@ -178,7 +178,10 @@ describe('reverting a merged pull request', () => {
     run(cwd, 'commit', '-qam', 'Add four (!7)')
     run(cwd, 'push', '-q', 'origin', 'main')
     const sha = run(cwd, 'rev-parse', 'HEAD')
-    const nativeRevert = vi.fn(async () => ({ url: 'https://gitlab.com/g/p/-/merge_requests/9', number: 9 }))
+    const nativeRevert = vi.fn(async (_cwd: string, _merged: MergedPullRequest, _input: { branch: string }) => ({
+      url: 'https://gitlab.com/g/p/-/merge_requests/9',
+      number: 9,
+    }))
     const gitlab = host(merged(sha), { id: 'gitlab', nativeRevert } as Partial<ForgeAdapter>)
 
     expect(await revertPullRequest(cwd, URL_7, gitlab.adapter)).toMatchObject({

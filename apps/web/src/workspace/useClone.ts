@@ -38,7 +38,7 @@ export function useClone(host: string) {
         void invoke('folders.cloneProgress', id).then(
           (outcome) => {
             const notice = cloneFallbackNotice(outcome)
-            if (notice) notify(t(notice))
+            if (notice) notify.add({ type: 'info', title: t(notice) })
           },
           () => {},
         )
