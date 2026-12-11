@@ -25,6 +25,9 @@ import type {
   PullRequestFeedbackKind,
   PullRequestHandoff,
   PullRequestInput,
+  PullRequestStack,
+  PullRequestStackOperation,
+  PullRequestStackView,
   PullRequestSummary,
   ReviewVerdict,
   SendRepliesInput,
@@ -36,6 +39,15 @@ import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import * as forge from '../../workspace/forge'
 import { pullRequestLink } from '../../workspace/forge/githubPulls'
 import { revertPullRequest, type RevertOutcome } from '../../workspace/forge/revert'
+import {
+  mergeStack,
+  rebaseStack,
+  stackOperations,
+  staleLayers,
+  type StackRebaseOutcome,
+} from '../../workspace/forge/stack'
+import { adapterFor } from '../../workspace/forge/route'
+import { pullRequestStack, stackMergeable } from '@ramu/shared/pullRequestStacks'
 import { gitlabApi, gitlabSummary } from '../../workspace/forge/gitlab'
 import { bitbucketApi, bitbucketSummary } from '../../workspace/forge/bitbucket'
 import { azureSummary, verifyAzureToken } from '../../workspace/forge/azure'
@@ -356,6 +368,39 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         `No ${place ? FORGE_NAMES[place.service] : 'GitHub'} account here lists ${repository}. Refresh the pull requests and try again.`,
       )
     return root
+  }
+
+  /**
+   * The stack `url` belongs to, read from the repository's list (`force` reads the service again, as a rebase or merge
+   * needs). The checkout's default branch, where known, is the trunk no stack layer can be.
+   */
+  const readStack = async (cwd: string, repoId: string, url: string, force: boolean) => {
+    const list = ctx.pullRequestIndex
+      ? await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed: true, force })
+      : await forge.listPullRequests(cwd, { includeClosed: true })
+    const trunk = outsideRepository(repoId)
+      ? null
+      : ((await git.commitBranchInfo(cwd).catch(() => null))?.defaultBranch ?? null)
+    return pullRequestStack(list.pullRequests, url, trunk)
+  }
+  // Which layers a rebase would move is read with Git after a fetch, so a stack opened again soon reads it once.
+  const staleRead = new Map<string, { at: number; stale: Promise<number[]> }>()
+  const staleOf = (cwd: string, repoId: string, stack: PullRequestStack) => {
+    const key = [
+      repoId,
+      ...stack.layers.map((layer) => `${layer.number}:${layer.state}:${layer.headCommit ?? ''}`),
+    ].join('\n')
+    const kept = staleRead.get(key)
+    if (kept && Date.now() - kept.at < 30_000) return kept.stale
+    const stale = staleLayers(cwd, stack).catch(() => [])
+    staleRead.set(key, { at: Date.now(), stale })
+    for (const [entry, value] of staleRead) if (Date.now() - value.at > 30_000) staleRead.delete(entry)
+    return stale
+  }
+  const stackChanged = (repoId: string) => {
+    staleRead.clear()
+    ctx.pullRequestIndex?.invalidate(repoId)
+    void ctx.pullRequestIndex?.tick()
   }
 
   return {
@@ -870,6 +915,99 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           void ctx.pullRequestIndex?.tick()
         }
         return outcome
+      },
+    },
+    'forge.pullRequestStack': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string): Promise<PullRequestStackView> => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        const stack = await redacted(() => readStack(cwd, repoId, url, false))
+        const operation = stackOperations.of(repoId, url)
+        if (!stack) return { stack: null, stale: [], operation }
+        // A repository no project holds has no checkout to read its branches with.
+        const stale = outsideRepository(repoId) ? [] : await staleOf(cwd, repoId, stack)
+        return { stack, stale, operation }
+      },
+    },
+    'forge.rebaseStack': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string): Promise<StackRebaseOutcome> => {
+        // The layers are rebased with Git in a checkout of the repository itself.
+        if (outsideRepository(repoId)) throw new Error('Clone this repository as a project to rebase its stacks.')
+        const cwd = gitCwdOf(taskId, repoId)
+        await guardForge(ctx, taskId, cwd, 'Rebasing this stack')
+        const stack = await redacted(() => readStack(cwd, repoId, url, true))
+        if (!stack) throw new Error('This pull request is not part of a stack.')
+        const adapter = await adapterFor(cwd)
+        const { progress, end } = stackOperations.begin(repoId, 'rebase', stack)
+        try {
+          const outcome = await redacted(() => rebaseStack(cwd, stack, adapter, progress))
+          if (outcome.kind === 'rebased') end('done')
+          else if (outcome.kind === 'conflicts')
+            end('failed', {
+              reason: {
+                text: '#{0} conflicts with the layer below in {1} files.',
+                values: { '0': String(outcome.number), '1': String(outcome.files.length) },
+              },
+            })
+          else end('failed', { problem: outcome.problem })
+          return outcome
+        } catch (error) {
+          end('failed', {
+            reason: { text: 'The stack rebase stopped: {0}', values: { '0': forgeAccounts.describe(error) } },
+          })
+          throw error
+        } finally {
+          stackChanged(repoId)
+        }
+      },
+    },
+    'forge.mergeStack': {
+      args: z.tuple([id, pullRequestRepo, prUrl, z.enum(['merge', 'squash', 'rebase']).nullable()]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+        method: 'merge' | 'squash' | 'rebase' | null,
+      ): Promise<PullRequestStackOperation> => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        await guardForge(ctx, taskId, cwd, 'Merging this stack')
+        const stack = await redacted(() => readStack(cwd, repoId, url, true))
+        if (!stack) throw new Error('This pull request is not part of a stack.')
+        if (!stackMergeable(stack))
+          throw new Error(
+            stack.layers[0]?.state !== 'open'
+              ? 'A layer of this stack sits on a merged one. Rebase the stack first.'
+              : 'Merge stack needs two or more open layers, none of them drafts, on a base that is not missing.',
+          )
+        const adapter = await adapterFor(cwd)
+        const { operation, progress, end } = stackOperations.begin(repoId, 'merge', stack)
+        // Merging waits on checks for minutes; it runs on here, and the strip and the agents read its steps.
+        void mergeStack(
+          cwd,
+          stack,
+          adapter,
+          (number, step) => {
+            progress(number, step)
+            if (step === 'done') stackChanged(repoId)
+          },
+          { method },
+        )
+          .then(
+            (outcome) =>
+              outcome.kind === 'merged'
+                ? end('done')
+                : end('failed', {
+                    ...(outcome.reason ? { reason: outcome.reason } : {}),
+                    ...(outcome.problem ? { problem: outcome.problem } : {}),
+                  }),
+            (error: unknown) =>
+              end('failed', {
+                reason: { text: 'The stack merge stopped: {0}', values: { '0': forgeAccounts.describe(error) } },
+              }),
+          )
+          .finally(() => stackChanged(repoId))
+        return operation
       },
     },
     'forge.updateBranch': {

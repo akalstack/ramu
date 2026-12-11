@@ -260,6 +260,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'resources_status',
       'pull_request_list',
       'pull_request_view',
+      'pull_request_stack',
       'pull_request_threads',
       'pull_request_state',
       'pull_request_link',
@@ -320,7 +321,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'undo',
     label: 'Open pull requests',
     detail: 'Only when the project’s finish line is a pull request; otherwise only when the person asks.',
-    tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert'],
+    tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
   },
   {
     id: 'archive',
@@ -353,7 +354,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'ask',
     label: 'Merges outside Ship',
     detail: 'Merging a pull request the project’s finish line does not land.',
-    tools: ['pull_request_merge'],
+    tools: ['pull_request_merge', 'pull_request_stack_merge'],
   },
   {
     id: 'publishing',

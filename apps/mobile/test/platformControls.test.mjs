@@ -14951,6 +14951,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '@ramu/shared/pullRequests': pullRequests,
     '@ramu/shared/pullRequestAccess': access,
     '@ramu/shared/pullRequestViews': sharedModule('pullRequestViews'),
+    '@ramu/shared/pullRequestStacks': sharedModule('pullRequestStacks'),
     '../runtime/pullRequestList': list,
     '@ramu/shared/pullRequestPages': sharedModule('pullRequestPages'),
     '../runtime/pullRequestPages': {

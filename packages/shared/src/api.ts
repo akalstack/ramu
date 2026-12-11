@@ -1513,6 +1513,17 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     settings?: AgentSettings,
   ): import('./types').PullRequestRevert
+  /**
+   * Rebases a stack (see `forge.rebaseStack`); a layer that conflicts starts a thread in `projectId` on its branch, named
+   * in the answer, to resolve the conflicts and push it.
+   */
+  'thread.beginStackRebase'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    projectId: string,
+    settings?: AgentSettings,
+  ): import('./types').PullRequestStackRebase
   /** A thread `thread.begin` made whose agent has not started yet; null once it runs, or for any other thread. */
   'thread.pendingStart'(taskId: string): PendingThreadStart | null
   /** Tries a failed start again: sets the thread up where it needs it and starts its agent with the first message. */
@@ -2220,6 +2231,28 @@ export interface RamuMethods extends ArtifactMethods {
    * come back instead of a pull request; `thread.beginRevert` also hands conflicts to a new thread.
    */
   'forge.revertPullRequest'(taskId: string, repoId: string, url: string): import('./types').PullRequestRevert
+  /**
+   * The stack `url` belongs to (pull requests whose base is another's head branch, bottom first), the open layers a
+   * rebase would move, and the stack rebase or merge running or lately run on it.
+   */
+  'forge.pullRequestStack'(taskId: string, repoId: string, url: string): import('./types').PullRequestStackView
+  /**
+   * Rebases each open layer of `url`'s stack onto the one below in a throwaway worktree and force-pushes it with a
+   * lease; a layer on a merged one moves onto its base and is retargeted. Stops at the first conflict, naming its files;
+   * `thread.beginStackRebase` also hands them to a new thread. Its steps are read with `forge.pullRequestStack`.
+   */
+  'forge.rebaseStack'(taskId: string, repoId: string, url: string): import('./types').PullRequestStackRebase
+  /**
+   * Starts merging `url`'s stack bottom-up and answers at once: each layer above the first is retargeted once the one
+   * below merged, waits for its checks or the merge queue, then merges with `method` (the repository's first allowed
+   * one when null). It stops at the first failure; its steps are read with `forge.pullRequestStack`.
+   */
+  'forge.mergeStack'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    method: import('./types').MergeMethod | null,
+  ): import('./types').PullRequestStackOperation
   'forge.reviewThreads'(taskId: string, repoId: string, url: string): import('./types').PullRequestThread[]
   /** A comment author's picture as a data URL, fetched by the host from a known avatar host; null otherwise. */
   'forge.avatar'(url: string): string | null
