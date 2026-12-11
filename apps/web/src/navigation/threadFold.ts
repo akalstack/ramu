@@ -3,6 +3,9 @@ import { chatThreadGroups, type ChatThreadTask } from '@ramu/shared/chat/chatThr
 /** How many threads each part of a sidebar thread list shows before the rest wait behind Show more. */
 export const CHAT_THREADS_SHOWN = 5
 
+/** Under a chat the list is one level in and shares the sidebar with the chats, so it shows fewer before Show more. */
+export const NESTED_THREADS_SHOWN = 3
+
 /** What a sidebar thread list shows: its live work, and its done threads behind one quiet row. */
 export interface ChatThreadList<T> {
   /** Needs you, then running, then finished and not yet done, as far as they show. */
@@ -29,28 +32,37 @@ export interface ChatThreadList<T> {
  */
 export function chatThreadList<T extends ChatThreadTask>(
   threads: readonly T[],
-  state: { query: string; selected: string | null; moreLive: boolean; doneOpen: boolean; moreDone: boolean },
+  state: {
+    query: string
+    selected: string | null
+    moreLive: boolean
+    doneOpen: boolean
+    moreDone: boolean
+    /** How many of each part show at rest. */
+    shown?: number
+  },
 ): ChatThreadList<T> {
+  const limit = state.shown ?? CHAT_THREADS_SHOWN
   const own = threads.filter((task) => task.status !== 'archived')
   const live = chatThreadGroups(own).flatMap((group) => group.threads)
   const isLive = new Set(live.map((task) => task.id))
   const done = own.filter((task) => !isLive.has(task.id)).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const filtering = !!state.query.trim()
   const shows = (list: readonly T[], more: boolean) =>
-    more || filtering || list.slice(CHAT_THREADS_SHOWN).some((task) => task.id === state.selected)
+    more || filtering || list.slice(limit).some((task) => task.id === state.selected)
   const allLive = shows(live, state.moreLive)
   const doneOpen = done.length > 0 && (state.doneOpen || filtering || done.some((task) => task.id === state.selected))
   const allDone = shows(done, state.moreDone)
-  const liveHidden = allLive ? 0 : Math.max(0, live.length - CHAT_THREADS_SHOWN)
-  const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - CHAT_THREADS_SHOWN)
+  const liveHidden = allLive ? 0 : Math.max(0, live.length - limit)
+  const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - limit)
   return {
-    live: liveHidden ? live.slice(0, CHAT_THREADS_SHOWN) : live,
+    live: liveHidden ? live.slice(0, limit) : live,
     liveHidden,
-    liveFolds: state.moreLive && !filtering && live.length > CHAT_THREADS_SHOWN,
+    liveFolds: state.moreLive && !filtering && live.length > limit,
     doneCount: done.length,
     doneOpen,
-    done: !doneOpen ? [] : doneHidden ? done.slice(0, CHAT_THREADS_SHOWN) : done,
+    done: !doneOpen ? [] : doneHidden ? done.slice(0, limit) : done,
     doneHidden,
-    doneFolds: doneOpen && state.moreDone && !filtering && done.length > CHAT_THREADS_SHOWN,
+    doneFolds: doneOpen && state.moreDone && !filtering && done.length > limit,
   }
 }

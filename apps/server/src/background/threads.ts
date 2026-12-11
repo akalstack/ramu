@@ -6142,7 +6142,7 @@ With continue (the default), a thread with no project moves into this project wh
   /**
    * Once a thread's final report has reached the thread that started or follows it, finished work leaves the open
    * list. Delivered work (new commits on its own branch, all pushed, or a pull request open or merged) moves to Done,
-   * with an Undo card where the report arrived. A throwaway thread (a read-only review or advisor, or a `checkWith`
+   * with an Undo card where the report arrived, unless the project lands work through Deliver and it has not landed. A throwaway thread (a read-only review or advisor, or a `checkWith`
    * run) is done and archived, unless its checkout holds work not yet on the remote. Pinned or kept threads, and ones
    * still running commands, servers, helpers, tabs or computer use, are left for the person and cleanup.
    */
@@ -6163,6 +6163,9 @@ With continue (the default), a thread with no project moves into this project wh
     // A read-only thread cannot have changed its checkout; a shared one's changes are someone else's.
     const unsaved = readOnly ? [] : await this.unsavedWork(taskId)
     if (!throwaway && (unsaved.length || !(await this.delivered(task)))) return
+    // Where work lands through Deliver, committed work is not delivered until it lands: it stays open, ready to deliver
+    // or in line, and Deliver moves it to Done once it lands.
+    if (await this.ship?.doneHold(taskId).catch(() => null)) return
     await this.invoke('tasks.done', [taskId, true])
     if (throwaway && !unsaved.length) {
       await this.invoke('tasks.archive', [taskId, true])

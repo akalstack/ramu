@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { showsStateWord, splitBranch, threadRowFact } from '../src/chat/threadRowFact'
+import {
+  deliveryRowWord,
+  derivedBranch,
+  showsHost,
+  showsStateWord,
+  threadRowFact,
+  threadRowStatus,
+} from '../src/chat/threadRowFact'
 
 const pr = { number: 231 }
 
@@ -10,16 +17,6 @@ it('shows the pull request first, then the branch, then nothing', () => {
   expect(threadRowFact({})).toBeNull()
 })
 
-it('cuts a branch in the middle, keeping its distinctive end whole', () => {
-  expect(splitBranch('feat/login-redirect')).toEqual({ head: 'feat/', tail: 'login-redirect' })
-  expect(splitBranch('main')).toEqual({ head: '', tail: 'main' })
-  const long = 'ramu/remove-main-chat-and-topics-threads-orchestration'
-  const { head, tail } = splitBranch(long)
-  expect(head + tail).toBe(long)
-  expect(tail).toBe('-orchestration')
-  expect(tail).toHaveLength(14)
-})
-
 it('gives a row a state word only while there is something to say', () => {
   for (const kind of ['working', 'approval', 'input', 'failed', 'waiting', 'limit'])
     expect(showsStateWord({ kind })).toBe(true)
@@ -27,4 +24,43 @@ it('gives a row a state word only while there is something to say', () => {
   expect(showsStateWord({ kind: 'finished' })).toBe(false)
   expect(showsStateWord(null)).toBe(false)
   expect(showsStateWord(undefined)).toBe(false)
+})
+
+it('leaves out the branch Ramu named after the thread, and shows one the person chose or main', () => {
+  expect(threadRowFact({ branch: 'ramu/fix-login-redirect', title: 'Fix login redirect' })).toBeNull()
+  // Renamed since: still Ramu's own shape.
+  expect(threadRowFact({ branch: 'ramu/start', title: 'Choose the database' })).toBeNull()
+  expect(threadRowFact({ branch: 'ramu/fix-login-redirect-2', title: 'Fix login redirect' })).toBeNull()
+  // A prefix of the person's own still names the branch after the title.
+  expect(threadRowFact({ branch: 'ahmad/fix-login-redirect', title: 'Fix login redirect' })).toBeNull()
+  expect(threadRowFact({ branch: 'main', title: 'Fix login redirect' })).toEqual({ kind: 'branch', branch: 'main' })
+  expect(threadRowFact({ branch: 'feat/payments-v2', title: 'Fix login redirect' })).toEqual({
+    kind: 'branch',
+    branch: 'feat/payments-v2',
+  })
+  expect(threadRowFact({ branch: 'ramu/Custom_Name', title: 'Fix login redirect' })).toEqual({
+    kind: 'branch',
+    branch: 'ramu/Custom_Name',
+  })
+  expect(derivedBranch('fix-login-redirect', 'Fix login redirect')).toBe(false)
+})
+
+it('picks exactly one status word: asking the person, then delivery, then the state, then the pull request', () => {
+  const landing = { position: 1, state: 'landing' as const, step: 'ci' as const }
+  expect(threadRowStatus({ state: { asks: false }, delivery: landing, pullRequest: true })).toBe('delivery')
+  expect(threadRowStatus({ state: { asks: true }, delivery: landing })).toBe('state')
+  expect(threadRowStatus({ state: { asks: false }, pullRequest: true })).toBe('state')
+  expect(threadRowStatus({ pullRequest: true })).toBe('pull-request')
+  expect(threadRowStatus({})).toBeNull()
+  expect(deliveryRowWord(landing)).toMatchObject({ text: 'Delivering', full: 'Delivering · waiting for CI' })
+  expect(deliveryRowWord({ position: 2, state: 'queued' })).toMatchObject({
+    text: 'In line to deliver · {2}',
+    values: { 2: { ordinal: 2 } },
+  })
+})
+
+it('names the host on rows only when there is more than one', () => {
+  expect(showsHost(0)).toBe(false)
+  expect(showsHost(1)).toBe(false)
+  expect(showsHost(2)).toBe(true)
 })

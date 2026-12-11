@@ -24,8 +24,9 @@ vi.stubGlobal(
   },
 )
 
-const { setThreadFilters, showThreads } = await import('../src/sidebar/threadFilters')
-const current = async () => JSON.parse(state.stored.get('ramu:thread-filters')!)
+const { filteredHost, setThreadFilters, showThreads } = await import('../src/sidebar/threadFilters')
+// The window keeps the rest of the filter; the host is the device's.
+const current = async () => ({ ...JSON.parse(state.stored.get('ramu:thread-filters')!), host: filteredHost() })
 
 beforeEach(() => {
   state.sections = []
@@ -42,4 +43,13 @@ it('opens the sidebar list narrowed as Settings and the command menu ask', async
   showThreads({ project: 'ramu', host: 'mini' })
   expect(await current()).toEqual({ show: 'all', project: 'ramu', host: 'mini', identity: null })
   expect(state.sections).toEqual(['threads', 'threads'])
+})
+
+it('keeps the host the device narrows to when the list opens for something else, and leaves it out of the window', async () => {
+  setThreadFilters({ host: 'mini' })
+  showThreads({ archived: true })
+  expect(await current()).toEqual({ show: 'archived', project: null, host: 'mini', identity: null })
+  expect(JSON.parse(state.stored.get('ramu:thread-filters')!)).not.toHaveProperty('host')
+  setThreadFilters({ host: null })
+  expect(filteredHost()).toBeNull()
 })
