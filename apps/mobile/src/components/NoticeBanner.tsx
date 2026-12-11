@@ -28,10 +28,15 @@ const SHOW_MS = 5000
 const SHOW_MS_INPUT = 9000
 /** How far up a slow drag must take the notice before letting go puts it away; a flick needs less. */
 const SWIPE_AWAY = 40
+/** The navigation bar's height: the notice drops in under it, so the screen's title and back button stay in reach. */
+const NAV_BAR = 44
+/** The ✕: a circle, reaching the 44pt touch target with slop. */
+const CLOSE = 32
 
 /**
- * The in-app notification, shown over every screen like the desktop's update toast. It slides in from the top,
- * leaves by itself after a few seconds, and is skipped when you are already looking at that chat.
+ * The in-app notification, shown over every screen like the desktop's update toast. It slides in under the navigation
+ * bar, leaves by itself after a few seconds or with a swipe up, and is skipped when you are already looking at that
+ * chat. Its two lines take the banner corner and its ✕ is a circle.
  */
 export function NoticeBanner() {
   const say = useSay()
@@ -122,11 +127,11 @@ export function NoticeBanner() {
       <Reanimated.View
         pointerEvents="box-none"
         style={[
-          { position: 'absolute', zIndex: 100, top: insets.top + space.s, left: space.m, right: space.m },
+          { position: 'absolute', zIndex: 100, top: insets.top + NAV_BAR + space.xs, left: space.m, right: space.m },
           slideStyle,
         ]}
       >
-        <Glass floating radius={radius.l}>
+        <Glass floating radius={radius.banner}>
           <View
             style={{
               flexDirection: 'row',
@@ -163,14 +168,15 @@ export function NoticeBanner() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={say('Move to activity')}
-              hitSlop={12}
+              hitSlop={(44 - CLOSE) / 2}
               onPress={park}
               style={({ pressed }) => ({
-                width: 32,
-                height: 32,
+                width: CLOSE,
+                height: CLOSE,
+                borderRadius: radius.control,
                 alignItems: 'center',
                 justifyContent: 'center',
-                opacity: pressed ? 0.6 : 1,
+                backgroundColor: pressed ? c.pressed : 'transparent',
               })}
             >
               <X size={15} color={c.text2} />

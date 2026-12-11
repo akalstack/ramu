@@ -6,11 +6,11 @@ import { useSay } from '../i18n'
 import { IconButton } from './ui'
 
 /** Every drawn search field's height: a button's, as the desktop's search field is. */
-export const SEARCH_HEIGHT = control.height.default
+const SEARCH_HEIGHT = control.height.default
 
 /**
  * The app's one drawn search field (lists, sheets, the web's stand-in for the native bar): the field fill with no
- * border and the 8pt control corner, a button's height, body words and a 16pt mark, the same on every screen.
+ * border and the capsule of every control, a button's height, body words and a 16pt mark, the same on every screen.
  */
 export function ListSearch({
   value,
@@ -48,7 +48,7 @@ export function ListSearch({
           height: SEARCH_HEIGHT,
           paddingLeft: space.m,
           paddingRight: value ? 2 : space.m,
-          borderRadius: radius.s,
+          borderRadius: radius.control,
           backgroundColor: c.fill,
         },
         style,

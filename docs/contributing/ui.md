@@ -17,7 +17,7 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
 - **Colour has a job.** Violet is for running and the primary action. Amber is only for what needs the person. A pull request's stage is one coloured word, coloured only while it needs someone.
 - **Lists over cards.** Cards are for live things (a running thread, an approval); static content is a plain list with hairlines.
 - **Where it runs is visible** on every live strip, thread header, approval and phone section.
-- **Chips** are 28px with an 8px corner and caption text; a chip's filters, pickers and fields change only their fill on hover.
+- **Chips** are 28px capsules with caption text; a chip's filters, pickers and fields change only their fill on hover.
 - **Toasts:** at most two at once; newer ones wait.
 - **Icons:** emoji for things the person names, line icons for Ramu's own places and actions.
 - **Tokens** (type scale, spacing, radii and colour roles for light and dark) live in `packages/shared/src/tokens.ts`; `ui.css` and `styles.css` map them for the desktop.
@@ -64,7 +64,8 @@ Pick a button's variant by its role and its size by where it sits. Don't restyle
 | `icon-sm` | 28 | — | — | 16 | — |
 | `icon-xs` | 24 | — | — | 14 | — |
 
-- Every button has the 8px corner. Only the message box's own controls are pills.
+- Controls are round. A button, chip, one-line field or select with words is a capsule; an icon-only button is a circle. Both come from the `--radius-control` token (desktop) and `radius.control` (phone), so focus and hover rings follow the shape. Rows, full-width buttons, cards, panels, menus, dialogs, multi-line fields and the message box keep their corner.
+- Toasts and banners: a one-line toast is a capsule, a longer one has a 24px corner, and its ✕ is a circle.
 - An icon-only button needs an `aria-label` (the types require it). The label is also its tooltip unless it sets a `title`.
 - Tooltips are the `title` attribute, which `TitleTooltips` draws as Ramu's one tooltip (`lib/titleTip.ts` decides when); never add a second tooltip mechanism or let the system's native tip show beside it, and never set a `title` that only repeats visible text. Give a control with visible text a `title` only when it adds something: a shortcut, why it is disabled, or details the control does not show. Truncating text (a row title, a path, a branch, a chip) may carry its own text as its `title`: the tip shows only while the text is cut off. `Row` does this for a text title, so pass `tooltip` only for details the row does not show.
 - A disabled button with a `title` stays focusable so its tooltip can say why. A working button stays disabled in place, and its label ends in "…" (Saving…).
@@ -76,7 +77,7 @@ Fields line up with the buttons beside them: a 32px field sits next to an `lg` o
 
 | Control | Look |
 | --- | --- |
-| `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 10px sides, `--field` fill, no outline, 8px corner, control text, placeholder in `--text-3`. |
+| `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 12px sides, `--field` fill, no outline, a capsule (`inline` and `Textarea` keep the 8px corner), control text, placeholder in `--text-3`. |
 | `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. |
 | Focus, error, disabled | Focus draws the neutral `--line-2` edge with no glow. `aria-invalid` draws the `--bad` edge. Disabled fades to 40%. |
 | `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the chips' fill. |

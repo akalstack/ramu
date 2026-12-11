@@ -149,7 +149,7 @@ it('draws each role from theme tokens: one accent primary, a quiet secondary, a 
   expect(destructive).not.toContain('dark:bg-destructive/20')
   for (const variant of ['default', 'secondary', 'ghost', 'destructive'] as const) {
     const list = classesOf({ variant })
-    expect(list).toContain('rounded-(--radius-s)')
+    expect(list).toContain('rounded-(--radius-control)')
     expect(list).toContain('focus-visible:ring-3')
     expect(list).toContain('font-medium')
   }
@@ -178,8 +178,16 @@ it('gives every size a fixed height, sides, label and icon size', () => {
     const list = classesOf({ size: size as keyof typeof icons, 'aria-label': 'Close' })
     expect(list).toContain(box)
     expect(list).toContain('p-0')
-    expect(list).toContain('rounded-(--radius-s)')
+    // Icon-only is a circle: the same round token on a square box.
+    expect(list).toContain('rounded-(--radius-control)')
   }
+})
+
+it('keeps the row corner on a full-width button, which lays out as a row', () => {
+  const row = classesOf({ variant: 'ghost', className: 'w-full min-w-0' })
+  expect(row).toContain('rounded-(--radius-s)')
+  expect(row).not.toContain('rounded-(--radius-control)')
+  expect(classesOf({ variant: 'ghost', className: 'max-w-full' })).toContain('rounded-(--radius-control)')
 })
 
 it('names an icon-only button, and shows that name as its tooltip unless it has its own', () => {

@@ -7,12 +7,20 @@ const classesOf = (html: string) => html.match(/class="([^"]*)"/)![1]!.split(' '
 
 it('sizes a field to line up with the buttons beside it, and lets an inline rename keep its row', () => {
   const field = classesOf(renderToStaticMarkup(createElement(Input, { 'aria-label': 'Name' })))
-  expect(field).toEqual(expect.arrayContaining(['h-8!', 'min-h-8!', 'px-2.5', 'rounded-(--radius-s)', 'bg-(--field)']))
+  // A one-line field is a capsule like the buttons beside it.
+  expect(field).toEqual(
+    expect.arrayContaining(['h-8!', 'min-h-8!', 'px-3', 'rounded-(--radius-control)!', 'bg-(--field)']),
+  )
   const small = classesOf(renderToStaticMarkup(createElement(Input, { size: 'sm', 'aria-label': 'Filter' })))
-  expect(small).toEqual(expect.arrayContaining(['h-7!', 'min-h-7!']))
+  expect(small).toEqual(expect.arrayContaining(['h-7!', 'min-h-7!', 'rounded-(--radius-control)!']))
   const inline = renderToStaticMarkup(createElement(Input, { size: 'inline', 'aria-label': 'Rename' }))
   expect(inline).toContain('data-size="inline"')
   expect(classesOf(inline).some((name) => /^(min-)?h-.*!$/.test(name))).toBe(false)
+  // A rename inside a row and a field of several lines keep the 8px corner.
+  expect(classesOf(inline)).toContain('rounded-(--radius-s)')
+  const notes = classesOf(renderToStaticMarkup(createElement(Textarea, { 'aria-label': 'Notes' })))
+  expect(notes).toContain('rounded-(--radius-s)')
+  expect(notes.some((name) => name.includes('radius-control'))).toBe(false)
 })
 
 it('marks focus with the neutral edge and an invalid field with the error edge, without a glow', () => {

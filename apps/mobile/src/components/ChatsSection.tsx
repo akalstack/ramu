@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import type { ConversationGroup } from '@ramu/shared/chat/conversations'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
-import { MessagesSquare, MoreHorizontal, Plus, Power } from '../icons'
+import { MessagesSquare, Plus, Power } from '../icons'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
@@ -83,7 +83,8 @@ function useStartChat() {
 
 /**
  * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
- * the person or works. "+" starts a chat; More (or a long press) offers turning chats off on that host.
+ * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers turning chats
+ * off on that host, which is rare enough not to need a button of its own.
  */
 export function ChatsHead({
   host,
@@ -113,6 +114,10 @@ export function ChatsHead({
         accessibilityState={{ expanded: !folded }}
         onPress={() => store.setDraft(CHATS_FOLDED_KEY, folded ? '0' : '1')}
         onLongPress={() => setMenu(true)}
+        accessibilityActions={[{ name: 'turnOff', label: say('Turn off chat in Ramu') }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === 'turnOff') setMenu(true)
+        }}
         style={({ pressed }) => ({
           flex: 1,
           flexDirection: 'row',
@@ -141,7 +146,6 @@ export function ChatsHead({
         ) : null}
       </Pressable>
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={() => start(host)} />
-      <IconButton icon={MoreHorizontal} size={32} label={say('Chats actions')} onPress={() => setMenu(true)} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
         <SheetGroup>
           <SheetOption icon={Power} title={say('Turn off chat in Ramu')} onPress={turnOff} />

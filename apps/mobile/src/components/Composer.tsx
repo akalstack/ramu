@@ -1906,7 +1906,6 @@ export function Composer({
                 label={say('Attach')}
                 size={COMPOSER_CHIP}
                 tone="text2"
-                round
                 onPress={() => setMenu('actions')}
               />
               <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} access />
@@ -1922,7 +1921,6 @@ export function Composer({
               hint={say('Puts it in the message box to change before sending.')}
               size={COMPOSER_CHIP}
               tone="text2"
-              round
               onPress={() => {
                 edit(predicted)
                 textInput.current?.focus()

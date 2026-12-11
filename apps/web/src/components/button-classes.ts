@@ -11,12 +11,12 @@ export const GHOST_BUTTON_CLASS =
 export const GHOST_ICON_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)`
 
 /**
- * A chip (docs/contributing/ui.md): 28px, an 8px corner, caption text in the second text colour and a hairline drawn inside. Chosen
+ * A chip (docs/contributing/ui.md): 28px, a capsule, caption text in the second text colour and a hairline drawn inside. Chosen
  * or open, it takes the quiet fill instead of the hairline, as the composer's model chip does. Filters, choices and
  * small labels all use it, so they read as one family.
  */
 export const CHIP_CLASS =
-  'chip inline-flex h-7 min-h-7 flex-none items-center gap-1.5 rounded-(--radius-chip) border-transparent bg-hover px-2.5 text-[length:var(--font-control)] font-normal whitespace-nowrap text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground aria-pressed:bg-(--selected) aria-pressed:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground'
+  'chip inline-flex h-7 min-h-7 flex-none items-center gap-1.5 rounded-(--radius-control) border-transparent bg-hover px-3 text-[length:var(--font-control)] font-normal whitespace-nowrap text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground aria-pressed:bg-(--selected) aria-pressed:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground'
 
 /** The quiet button with caption-size text, for chat toolbars and cards. */
 export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption`

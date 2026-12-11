@@ -10757,7 +10757,7 @@ for (const os of ['ios', 'android']) {
         theme.control.height.lg,
         'a glass button is as tall as a large button',
       )
-      assert.equal(surface.props.radius, theme.radius.s)
+      assert.equal(surface.props.radius, theme.radius.control, 'a glass button is a capsule, like every button')
     } else {
       assert.equal(glass.props.size, 'lg', 'Android draws the large shared button')
     }
@@ -11907,23 +11907,20 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
-  // New thread stands alone on iOS: Search sits under the title and Settings lives under More.
+  // Search and New thread sit in the header on iOS, so the list starts under the title; Settings lives under More.
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
-    ['New thread'],
+    ['Search threads', 'New thread'],
   )
+  buttons[1].props.onPress()
   buttons[0].props.onPress()
-  assert.deepEqual(pushed, ['/new'])
-  // Resources now lives under More → Resources, so Search follows the Threads title directly with no HostLine above it.
+  assert.deepEqual(pushed, ['/new', '/search'])
+  // No search field or HostLine sits between the title and the list.
   const listHeader = nodes(find(tree, screen.PageLegendList).props.ListHeaderComponent)
   assert.equal(
-    listHeader.find((node) => node.type?.name === 'HostLine'),
+    listHeader.find((node) => node.type?.name === 'HostLine' || node.type?.name === 'SearchEntry'),
     undefined,
   )
-  const search = listHeader.find((node) => node.type?.name === 'SearchEntry')
-  assert.equal(search.props.label, 'Search threads')
-  search.props.onPress()
-  assert.deepEqual(pushed, ['/new', '/search'])
   assert.ok(!nodes(native).some((node) => node.type === 'ToolbarView'))
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
   assert.equal(find(native, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')

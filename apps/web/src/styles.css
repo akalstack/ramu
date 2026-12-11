@@ -83,8 +83,10 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  /* Radii: kbd 4, chip, field, menu item and button 8, row 10, pane, strip and approval 12, large surfaces 20, composer
-     24. Only the composer's own controls (model, access, attachments, its tray chips) and counts and dots are pills. */
+  /* Radii: kbd 4, badge, menu item and multi-line field 8, row 10, pane, strip and approval 12, large surfaces 20,
+     composer and multi-line toasts 24. Controls are round: a button, chip, one-line field or select with words is a
+     capsule and an icon-only button a circle (--radius-control); rows, cards, panels, menus and dialogs keep their
+     corner. Focus rings follow the control's shape. */
   --radius-xs: 4px;
   --radius-chip: 8px;
   --radius-s: 8px;
@@ -93,6 +95,7 @@
   --radius-l: 20px;
   --radius-xl: 24px;
   --radius-full: 999px;
+  --radius-control: 999px;
   /* Row heights: navigation, content lists. A row never grows; long text ends in an ellipsis. */
   --row-nav: 30px;
   --row-content: 36px;
@@ -918,7 +921,8 @@ body {
 }
 
 /* ── Design system pass: one scale for fields, buttons, switches and pills ──────────────────────
-   Fields 32px, buttons 28px, radius 8px (12px panels), filled without outlines, a neutral edge only on focus. */
+   Fields 32px, buttons 28px, one-line fields round (multi-line 8px, panels 12px), filled without outlines, a neutral
+   edge only on focus. */
 :is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   :is(
     input:not([type='checkbox'], [type='radio'], [data-slot='input-group-control'], [data-slot='command-input']),
@@ -931,7 +935,7 @@ body {
   @apply p-[0_10px];
   @apply [background:var(--field)];
   @apply [border:1px_solid_transparent];
-  @apply rounded-(--radius-s);
+  @apply rounded-(--radius-control);
   @apply [font:inherit];
   @apply text-control;
   @apply leading-[20px];
@@ -1603,7 +1607,7 @@ button.ghost.danger-text {
   @apply [-webkit-backdrop-filter:var(--float-blur)];
   @apply [backdrop-filter:var(--float-blur)];
   @apply [border-color:transparent];
-  @apply rounded-(--radius-m);
+  @apply rounded-(--radius-xl);
   @apply [box-shadow:var(--shadow-float),_var(--float-highlight)];
   @apply text-foreground;
   @apply select-text;
@@ -1611,6 +1615,19 @@ button.ghost.danger-text {
 [data-slot='toast-content'] {
   @apply p-[14px_14px_14px_16px];
   @apply items-center;
+}
+/* A one-line toast (a title, no description or actions) is a capsule; a longer one keeps the 24px corner. */
+[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar'])) {
+  @apply rounded-(--radius-control);
+}
+[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar']))
+  [data-slot='toast-content'] {
+  @apply p-[8px_8px_8px_16px];
+}
+[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar']))
+  :is([data-slot='toast-icon'], [data-slot='toast-close']) {
+  @apply self-center;
+  @apply mt-0;
 }
 [data-slot='toast-icon'] {
   @apply self-start;
@@ -1632,6 +1649,7 @@ button.ghost.danger-text {
 }
 [data-slot='toast-close'] {
   @apply [background:transparent];
+  @apply rounded-(--radius-control);
   @apply text-muted-foreground;
 }
 [data-slot='toast-close']:hover:not(:disabled) {
