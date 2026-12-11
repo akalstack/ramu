@@ -1,13 +1,10 @@
 import { useState } from 'react'
+import { reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
 import {
   CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
-  Copy,
   ExternalLink,
   Eye,
   GitFork,
@@ -30,16 +27,13 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportAsk,
-  reportCheckSummary,
   reportCommit,
-  reportChecks,
   reportDelivery,
   reportPictures,
   reportShow,
   reportState,
   reportWords,
   shortReport,
-  type ReportCheck,
   type ReportLive,
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
@@ -65,7 +59,7 @@ import { parentThreadId } from '@ramu/shared/workThreads'
 import { stopReporting } from '../../../workspace/stopReporting'
 import { CardActions, CardBody, CardFold, CardHeader, CardLine, TranscriptCard } from '../../../chat/TranscriptCard'
 import { openReview, useReviews } from '../../../git/reviews'
-import { copyText, invoke as openOnThisComputer } from '../../../ipc'
+import { invoke as openOnThisComputer } from '../../../ipc'
 import { deliverThread, threadDeliverable } from '../../../workspace/deliverThread'
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
@@ -307,6 +301,12 @@ export function StartedThreadsActions({
     return task && !task.doneAt && task.status !== 'archived'
   })
   if (!undone && !open.length) return null
+  // Stop is for threads with something to stop: one at work, asking, or waiting on its host. A thread that finished its
+  // turn has nothing left for it.
+  const stoppable = open.some((thread) => {
+    const task = ws.task(thread.taskId)
+    return !!task && (task.status === 'running' || task.status === 'needs-input' || !!task.hold)
+  })
   const act = (undo: boolean) => {
     if (!canWrite()) return
     setBusy(true)
@@ -324,7 +324,7 @@ export function StartedThreadsActions({
     <span className="px-2 text-caption text-muted-foreground">{t('Undone')}</span>
   ) : (
     <>
-      {stop && (
+      {stop && stoppable && (
         <Button variant="ghost" size="xs" disabled={busy || viewOnly} onClick={() => act(false)}>
           <Square data-icon="inline-start" />
           {t('Stop')}
@@ -436,7 +436,8 @@ function ThreadReports({
   const { also, ...first } = report
   if (!also?.length) return <ThreadReportRow report={first} at={at} answered={answered} />
   const all = [first, ...also]
-  const label = t('Updates from {0} threads', { '0': all.length })
+  const headline = reportsHeadline(all)
+  const label = t(headline.text, headline.values)
   return (
     <div className="my-2 flex min-w-0 flex-col gap-1.5" role="group" aria-label={label} data-thread-reports="">
       <span className="px-1 text-caption text-muted-foreground">{label}</span>
@@ -450,21 +451,11 @@ function ThreadReports({
 /** Words longer than this, or on more lines, are clamped. */
 const LONG_WORDS = 240
 
-const CHECK_ICON: Record<ReportCheck['verdict'], typeof CircleCheck> = {
-  passed: CircleCheck,
-  failed: CircleX,
-  running: LoaderCircle,
-  stale: CircleAlert,
-  masked: CircleHelp,
-  'no-tests': CircleAlert,
-}
-
 /**
  * A thread's report as a thread card, the same card its start drew: the thread's status glyph, title and state word,
- * its branch and the time; then where its work stands, how its checks went and why it stopped, one line each; its own
- * words, clamped. The next step leads the action row (Deliver, Review request or Answer), then Open diff and Open
- * thread, with Show more at the end opening the words, each check and its notes. A report the chat already answered,
- * or one of a batch, folds to its header until opened.
+ * its branch and the time; then where its work stands and why it stopped, one line each; its own words, clamped. The
+ * next step leads the action row (Deliver, Review request or Answer), then Open diff and Open thread, with Show more at
+ * the end opening the words. A report the chat already answered, or one of a batch, folds to its header until opened.
  */
 function ThreadReportRow({
   report,
@@ -493,11 +484,8 @@ function ThreadReportRow({
   const state = REPORT_STATES[stateKey]
   const where = reportDelivery(report, t, live)
   const commit = reportCommit(report)
-  const checks = reportChecks(report, t)
-  const summary = reportCheckSummary(report, t)
   const words = reportWords(report)
   const short = shortReport(report, t)
-  const notes = report.unobserved?.length ? short.notes.slice(-report.unobserved.length) : []
   const pullRequest = short.link?.kind === 'url' ? short.link : null
   const pictures = show === 'line' && !open ? [] : reportPictures(report)
   const review = local ? reviews.findLast((entry) => entry.taskId === report.taskId) : undefined
@@ -505,7 +493,7 @@ function ThreadReportRow({
   const folded = show === 'line' && !open
   const message = words.message ?? ''
   const longMessage = message.length > LONG_WORDS || message.split('\n').length > 3
-  const expandable = folded || longMessage || checks.length > 0 || notes.length > 0
+  const expandable = folded || longMessage
   const title = t(report.midWork ? '{0} stopped mid-work' : REPORT_TITLES[report.outcome], { '0': report.title })
   const ask = reportAsk(report, live)
   const deliver = () => {
@@ -562,15 +550,6 @@ function ThreadReportRow({
               )}
             </CardLine>
           )}
-          {summary && (
-            <CardLine
-              icon={summary.tone === 'bad' ? <CircleX /> : summary.tone === 'good' ? <CircleCheck /> : <CircleHelp />}
-              tone={summary.tone}
-              data-report-checks=""
-            >
-              <span className="min-w-0 truncate">{summary.text}</span>
-            </CardLine>
-          )}
           {words.reason && (
             <div
               className={`flex min-w-0 items-start gap-2 text-caption ${report.outcome === 'failed' ? 'text-bad' : 'text-need'}`}
@@ -606,36 +585,10 @@ function ThreadReportRow({
               ))}
             </div>
           )}
-          {open && checks.length > 0 && (
-            <ul className="m-0 flex list-none flex-col p-0" aria-label={t('Checks')} data-report-check-rows="">
-              {checks.map((check) => (
-                <CheckRow key={check.command} check={check} />
-              ))}
-            </ul>
-          )}
-          {open && notes.length > 0 && (
-            <ul className="m-0 list-none p-0 pl-6 text-caption text-need" aria-label={t('Notes')}>
-              {notes.map((note) => (
-                <li key={note} className="[overflow-wrap:anywhere]">
-                  {note}
-                </li>
-              ))}
-            </ul>
-          )}
         </CardBody>
       )}
       {(deliverable || (ask && task) || task || review || expandable) && (
-        <CardActions
-          more={
-            expandable
-              ? {
-                  open,
-                  onToggle: () => setOpen(!open),
-                  ...(notes.length ? { label: t('Show more · {0} notes', { 0: notes.length }) } : {}),
-                }
-              : undefined
-          }
-        >
+        <CardActions more={expandable ? { open, onToggle: () => setOpen(!open) } : undefined}>
           {ask && task && (
             <Button
               variant="secondary"
@@ -680,37 +633,6 @@ function ThreadReportRow({
         </CardActions>
       )}
     </TranscriptCard>
-  )
-}
-
-/** One check when the card is open: its mark, short name and time, the full command on hover and copied with a click. */
-function CheckRow({ check }: { check: ReportCheck }) {
-  const Icon = CHECK_ICON[check.verdict]
-  return (
-    <li className="group/check flex min-h-6 min-w-0 items-center gap-2 text-caption" data-check-verdict={check.verdict}>
-      <Icon
-        size={13}
-        className={`flex-none ${TONE[check.tone]}${check.verdict === 'running' ? ' spin [animation:spin_0.9s_linear_infinite]' : ''}`}
-        aria-label={check.status}
-      />
-      <span className="min-w-0 truncate text-foreground" title={check.command}>
-        {check.label}
-      </span>
-      {check.verdict !== 'passed' && check.verdict !== 'failed' && (
-        <span className="flex-none text-muted-foreground">{check.status}</span>
-      )}
-      {check.duration && <span className="ml-auto flex-none text-muted-foreground tabular-nums">{check.duration}</span>}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={`${check.duration ? '' : 'ml-auto '}flex-none text-muted-foreground opacity-0 group-hover/check:opacity-100 focus-visible:opacity-100`}
-        aria-label={t('Copy command: {0}', { 0: check.command })}
-        title={check.command}
-        onClick={() => void copyText(check.command)}
-      >
-        <Copy size={12} />
-      </Button>
-    </li>
   )
 }
 

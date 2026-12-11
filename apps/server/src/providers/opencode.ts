@@ -1,3 +1,4 @@
+import { whenRoom, type CommandGate } from '../agent/commandGate'
 import type { TurnTokens } from '@ramu/shared/types'
 import { streamShare } from '../agent/streamShare'
 import { runnable } from './windowsCommand'
@@ -613,10 +614,23 @@ export class OpenCodeSession implements AgentRunner {
 
   replyPermission(id: string, allow: boolean): void {
     if (!this.permissions.delete(id)) throw new Error('That request is no longer pending')
-    void this.client?.permission
-      .reply({ sessionID: this.sessionId, requestID: id, decision: allow ? 'once' : 'reject' } as never)
-      .catch(() => {})
+    const command = this.commands.get(id)
+    this.commands.delete(id)
+    const answer = () =>
+      void this.client?.permission
+        .reply({ sessionID: this.sessionId, requestID: id, decision: allow ? 'once' : 'reject' } as never)
+        .catch(() => {})
+    // OpenCode names no call with its request, so a heavy command's room frees when the turn ends.
+    if (allow) whenRoom(this.gate, command, undefined, answer)
+    else answer()
     this.resolved(id, allow ? 'allowed' : 'denied')
+  }
+
+  /** The shell command each pending permission request is for. */
+  private readonly commands = new Map<string, string>()
+  private gate?: CommandGate
+  setCommandGate(gate: CommandGate): void {
+    this.gate = gate
   }
 
   replyQuestion(id: string, answers: Record<string, string>): void {
@@ -755,6 +769,13 @@ export class OpenCodeSession implements AgentRunner {
       case 'session.execution.interrupted':
         return this.turn?.done({ interrupted: true })
       case 'permission.asked': {
+        const shellCommand =
+          ['bash', 'Bash', 'shell', 'command'].includes(d.action) &&
+          d.resources?.length === 1 &&
+          typeof d.resources[0] === 'string' &&
+          d.resources[0] !== '*'
+            ? (d.resources[0] as string)
+            : undefined
         // OpenCode --auto approves asks once; explicit denies never reach this event.
         // Forms/questions remain interactive. Auto and full access approve too.
         if (
@@ -765,16 +786,20 @@ export class OpenCodeSession implements AgentRunner {
           (!!this.connection &&
             (({ server, tool }) => mcpCallSkipsCard(this.settings.access, server, tool))(openCodeMcpCall(d.action)))
         ) {
-          void this.client?.permission
-            .reply({
-              sessionID: this.sessionId,
-              requestID: d.id,
-              decision: this.readOnly ? 'reject' : 'once',
-            } as never)
-            .catch(() => {})
+          const answer = () =>
+            void this.client?.permission
+              .reply({
+                sessionID: this.sessionId,
+                requestID: d.id,
+                decision: this.readOnly ? 'reject' : 'once',
+              } as never)
+              .catch(() => {})
+          if (this.readOnly) answer()
+          else whenRoom(this.gate, shellCommand, undefined, answer)
           return
         }
         this.permissions.add(d.id)
+        if (shellCommand) this.commands.set(d.id, shellCommand)
         this.emit({
           kind: 'permission-request',
           requestId: d.id,
@@ -784,10 +809,7 @@ export class OpenCodeSession implements AgentRunner {
           ...(d.resources?.length && !d.resources.includes('*')
             ? {
                 approvalKey: permissionKey(d.action, d.resources),
-                approvalCommand:
-                  ['bash', 'Bash', 'shell', 'command'].includes(d.action) && d.resources.length === 1
-                    ? d.resources[0]
-                    : undefined,
+                approvalCommand: shellCommand,
               }
             : {}),
         })

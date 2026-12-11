@@ -972,6 +972,10 @@ export interface RamuMethods extends ArtifactMethods {
   'servers.list'(taskId?: string): import('./servers').ThreadServer[]
   /** Stops one of the thread's servers; refused for anything it did not start. */
   'servers.stop'(taskId: string, pid: number, port: number): void
+  /** Processes threads' work left running after whatever started them exited, apart from the servers listed above. */
+  'servers.leftovers'(): import('./servers').ThreadLeftover[]
+  /** Stops one of those leftovers; refused for anything that is not one right now. A container passes 0 and its id. */
+  'servers.stopLeftover'(pid: number, container?: string): void
   /** Host memory and the low-memory state, without reading the process table. */
   'resources.host'(): import('./resources').HostResources
   /** What Ramu holds on this host's disk, from the last background measurement; a stale one starts a new one. */
@@ -1461,6 +1465,12 @@ export interface RamuMethods extends ArtifactMethods {
   'thread.retryStart'(taskId: string): void
   /** Starts one thread in a project on this host for a person on another host's New thread box, at the project's default checkout. */
   'threads.startInProject'(
+    input: { projectId: string; title: string; prompt: string },
+    settings: AgentSettings,
+  ): StartedThread
+  /** Start a thread from this, on a reply in a chat: a thread in the picked project that reports back to the chat. */
+  'threads.startFromChat'(
+    chatSessionId: string,
     input: { projectId: string; title: string; prompt: string },
     settings: AgentSettings,
   ): StartedThread

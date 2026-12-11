@@ -2,7 +2,7 @@
 // row (a thread Ramu owns, one Needs you item and one notice), and a recap in that thread once the address answers again. The host can only vouch for time it was
 // awake and online, so a sleep between checks, or a check the host could not make, is reported as unknown.
 import { eachLimited } from '../../eachLimited'
-import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
+import { askedMessage, ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { randomUUID } from 'node:crypto'
 import type { UptimeCheck, UptimeFailure, UptimeStatus } from '@ramu/shared/types/deploy'
 import type { ProjectWake } from './wake'
@@ -261,7 +261,7 @@ export class UptimeWatches {
     const sent = await this.wake.send(
       incident.sessionId,
       'The person asked you to fix it. If the latest production deploy is the likely cause, roll back to the previous deploy now; the rollback asks the person on its card like any production deploy. Otherwise make the smallest fix on a new branch, check it, and open a pull request. Say in one line what you are doing.',
-      ramuMessage('Fix it'),
+      askedMessage('Fix it'),
       () => this.save(projectId, { ...this.record(projectId), incident: asked }),
     )
     if (!sent) throw new Error('The incident thread can no longer take a message. Open it and ask there.')

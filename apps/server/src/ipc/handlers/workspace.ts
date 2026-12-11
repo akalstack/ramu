@@ -254,6 +254,22 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return threads.startInProject(input, settings)
       },
     },
+    'threads.startFromChat': {
+      args: z.tuple([
+        id,
+        z.object({ projectId: id, title: z.string().min(1).max(200), prompt: z.string().min(1).max(100_000) }),
+        agentSettings,
+      ]),
+      run: async (
+        chatSessionId: string,
+        input: { projectId: string; title: string; prompt: string },
+        settings: AgentSettings,
+      ) => {
+        if (!threads) throw new Error('Starting threads is unavailable on this host.')
+        await agents.validateSettings(settings)
+        return threads.startFromChat(chatSessionId, input, settings)
+      },
+    },
     'threads.continuationPackage': {
       args: z.tuple([id]),
       run: (taskId: string) => continuations().continuationPackage(taskId),

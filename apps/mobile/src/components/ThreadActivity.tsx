@@ -59,8 +59,7 @@ export function ThreadActivity({
    */
   onShowRequest?: () => boolean
   /**
-   * Opens the thread's one place for its goal, checks and changes, as the desktop's goal chip opens its inspector, and
-   * says whether it did. Without it the goal opens in this row's own sheet.
+   * Opens the thread's goal sheet, as the desktop's goal strip opens its details, and says whether it did. Without it the goal opens in this row's own sheet.
    */
   onShowGoal?: () => boolean
   /** Takes a queued message back into the composer to change it. */
@@ -158,6 +157,7 @@ export function ThreadActivity({
   const folded = ordered.length > MAX_PILLS ? ordered.length - (MAX_PILLS - 1) : 0
   // The working line before these pills says what the agent is doing, compaction included.
   const kinds: (ActivityKind | 'more')[] = folded ? [...ordered.slice(0, MAX_PILLS - 1), 'more'] : ordered
+  const goalNeedsYou = goalChip?.status === 'needs-you'
   const pill = (kind: ActivityKind | 'more') => (
     <ActivityPill
       key={kind}
@@ -167,13 +167,16 @@ export function ThreadActivity({
       label={kind === 'more' ? say('{0} more', { 0: folded }) : label(kind)}
       count={kind === 'queue' ? queued.length : undefined}
       state={
-        kind === 'input' || (kind === 'helpers' && waitingAgents)
+        kind === 'input' || (kind === 'helpers' && waitingAgents) || (kind === 'goal' && goalNeedsYou)
           ? 'needs-you'
           : kind === 'helpers' && runningAgents
             ? 'live'
             : undefined
       }
-      tone={kind === 'connection' ? 'off' : kind === 'provider' ? 'attention' : 'quiet'}
+      // A goal waiting on the person wears the same amber as anything else that does.
+      tone={
+        kind === 'connection' ? 'off' : kind === 'provider' || (kind === 'goal' && goalNeedsYou) ? 'attention' : 'quiet'
+      }
       emphasis={kind === primaryKind}
       onPress={() => {
         if (kind === 'input' && onShowRequest?.()) return

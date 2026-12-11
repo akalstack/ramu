@@ -175,7 +175,7 @@ test('a failed verification, a stall and the completion evidence get their own l
     goalEvent(
       goal({
         status: 'completed',
-        evidence: { checks: [{ name: 'pnpm test', passed: true }], changedFiles: ['src/login.ts'] },
+        evidence: { changedFiles: ['src/login.ts'] },
       }),
     ),
   ])

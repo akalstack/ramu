@@ -13,6 +13,7 @@ import type { SelectionTransition } from './selectionTransition'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { providerAdapter } from './adapters'
 import { createInterface } from 'node:readline'
+import { whenRoom, type CommandGate } from '../agent/commandGate'
 import { AcpEvents, nativeShell } from './acpEvents'
 import type {
   AgentEvent,
@@ -485,6 +486,10 @@ class AcpSession implements AgentRunner {
   setTerminals(host: AcpTerminalHost): void {
     this.terminals = host
   }
+  private gate?: CommandGate
+  setCommandGate(gate: CommandGate): void {
+    this.gate = gate
+  }
   async mcpStatus() {
     return configuredMcpStatus(this.scope, this.connection, this.mcpHttp)
   }
@@ -865,11 +870,22 @@ class AcpSession implements AgentRunner {
     const option =
       (m.params.options ?? []).find((o: Wire) => o.kind === (allow ? 'allow_once' : 'reject_once')) ??
       (m.params.options ?? []).find((o: Wire) => o.kind === (allow ? 'allow_always' : 'reject_always'))
-    this.resolve(
-      id,
-      { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } },
-      allow ? 'allowed' : 'denied',
-    )
+    const answer = () =>
+      this.resolve(
+        id,
+        { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } },
+        allow ? 'allowed' : 'denied',
+      )
+    // A heavy command the agent asked to run waits for room before it is allowed, whoever allows it.
+    const call = m.params.toolCall
+    if (allow && this.gate && call?.rawInput && this.pending.has(id))
+      whenRoom(
+        this.gate,
+        nativeShell(call.rawInput, undefined)?.command,
+        typeof call.toolCallId === 'string' ? call.toolCallId : undefined,
+        () => this.pending.has(id) && answer(),
+      )
+    else answer()
   }
   replyQuestion(id: string, answers: Record<string, string>): void {
     const m = this.pending.get(id)

@@ -34,6 +34,7 @@ import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
+import { commandGate } from './commandGate'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
@@ -55,7 +56,7 @@ import { accountEnvironment } from './projectSetup'
 import type { AdvisorService } from './advisorService'
 import type { ContextUsageTracker } from './contextUsage'
 import type { MessageDispatcher } from './messageDispatcher'
-import { takesGoals, type GoalManager } from './goalManager'
+import type { GoalManager } from './goalManager'
 import type { ProviderWaits } from './providerWait'
 import type { ClaudeStreamPump } from './claudeStreamPump'
 import type { SessionRecorder } from './sessionRecorder'
@@ -88,7 +89,14 @@ export interface SessionProcessHost
     Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering'>,
     Pick<
       GoalManager,
-      'controlGoal' | 'getGoal' | 'goalPreferences' | 'nativeReport' | 'processEnding' | 'saveGoal' | 'setGoal'
+      | 'controlGoal'
+      | 'getGoal'
+      | 'goalPreferences'
+      | 'nativeReport'
+      | 'offersGoals'
+      | 'processEnding'
+      | 'saveGoal'
+      | 'setGoal'
     >,
     Pick<ProviderWaits, 'clearProviderWait' | 'waitForGoalProvider'>,
     Pick<ClaudeStreamPump, 'pump'>,
@@ -226,7 +234,7 @@ export class SessionProcess {
     this.guidanceLost.delete(id)
     const goal = this.host.getGoal(id)
     const policy =
-      takesGoals(this.host.get(id)) && (this.launchSettings(id).goalMode !== 'manual' || goal)
+      this.host.offersGoals(id) && (this.launchSettings(id).goalMode !== 'manual' || goal)
         ? goalInstructions(
             { ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode },
             goal,
@@ -460,7 +468,9 @@ export class SessionProcess {
     forkAt?: string,
   ): void {
     const s = this.host.get(id)
-    const explicitGoal = takesGoals(s) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
+    // In a chat the words reach the agent as they are, and it starts a thread with that goal.
+    const explicitGoal =
+      this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.connectionFor(s)
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
@@ -496,7 +506,7 @@ export class SessionProcess {
     const pins = this.currentSettings(id)
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
-      takesGoals(s) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
+      this.host.offersGoals(id) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
         ? goalInstructions(
             { ...this.host.goalPreferences(), mode: pins.goalMode },
             this.host.getGoal(id),
@@ -524,7 +534,8 @@ export class SessionProcess {
         advisor: pins.advisor,
         secrets: !s.parentId,
         pullRequests: !s.parentId,
-        done: !s.parentId,
+        // A chat has no work of its own to mark done.
+        done: !s.parentId && !isConversationThread(this.db, s.taskId),
         goal,
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
@@ -561,12 +572,17 @@ export class SessionProcess {
     const readOnly = isReadOnlyThread(this.db, s.taskId)
     if (this.host.usesRunner(s.provider)) {
       let runner: AgentRunner
+      const queue = readOnly ? undefined : this.host.commandQueue()
+      const gate = queue
+        ? commandGate(queue, { taskId: s.taskId, sessionId: id }, () => projectHeavyCommands(s.cwd))
+        : undefined
       try {
         runner = this.host.runnerFactory(s.provider)(
           s,
           s.settings,
           (event, limit) => {
             if (this.host.runners.get(id) !== runner) return
+            if (event.kind === 'tool-result' && !event.running) gate?.ended(event.toolUseId)
             if (event.kind === 'usage') {
               this.host.usage()?.update(event.readings)
               return
@@ -610,6 +626,7 @@ export class SessionProcess {
           readOnly,
         )
         if (connection) runner.setTools?.(connection)
+        if (gate) runner.setCommandGate?.(gate)
         runner.goal?.onReport((report) => {
           if (this.host.runners.get(id) === runner) this.host.nativeReport(id, runner, report)
         })

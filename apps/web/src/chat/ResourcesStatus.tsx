@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   Bot,
   Briefcase,
@@ -24,8 +24,12 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  PAUSED_REASONS,
   ROOM_WAIT_REASONS,
   roomBreakdown,
+  roomLineValues,
+  roomLines,
+  roomSummary,
   stopItemCall,
   stopThreadResources,
   threadActivity,
@@ -218,16 +222,15 @@ function ResourceMeter({
  */
 function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; tasks: readonly Task[] }) {
   const breakdown = roomBreakdown(room)
+  const summary = roomSummary(room)
   return (
     <div className="flex flex-col gap-1.5">
       <ResourceMeter
         icon={<Layers />}
         title={t('Room for agents')}
         total={breakdown.total}
-        headline={t('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
-        note={
-          room.automatic ? t('The host sets this limit from its memory, cores and load.') : t('You chose this limit.')
-        }
+        headline={t(summary.headline, summary.values)}
+        note={t(summary.note)}
         {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
         parts={[
           {
@@ -260,6 +263,41 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           },
         ]}
       />
+      {roomLines(room).map((line) => (
+        <p key={line.key} className="m-0 text-caption text-(--text-3)">
+          {t(line.text, roomLineValues(line, t))}
+        </p>
+      ))}
+      {room.apps && room.apps.running + room.apps.waiting > 0 && (
+        <p className="m-0 text-caption text-(--text-3)">
+          {room.apps.waiting
+            ? t('Apps and browsers: {0} of {1} open · {2} waiting', {
+                0: room.apps.running,
+                1: room.apps.limit,
+                2: room.apps.waiting,
+              })
+            : t('Apps and browsers: {0} of {1} open', { 0: room.apps.running, 1: room.apps.limit })}
+        </p>
+      )}
+      {!!room.unheld?.length && (
+        <p className="m-0 text-caption text-(--text-3)">
+          {t('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
+        </p>
+      )}
+      {!!room.paused?.length && (
+        <HostProvider hostId={hostId}>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {room.paused.map((entry) => (
+              <li key={entry.taskId} className="flex h-7 items-center gap-2 text-caption text-(--text-3)">
+                <StatusGlyph status="idle" size={12} label={null} />
+                <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
+                <span className="min-w-0 flex-none truncate">{t(PAUSED_REASONS[entry.why])}</span>
+                <StartNowButton taskId={entry.taskId} action="resume" />
+              </li>
+            ))}
+          </ul>
+        </HostProvider>
+      )}
       {room.waiting.length > 0 && (
         <HostProvider hostId={hostId}>
           <ol className="m-0 flex list-none flex-col p-0">
@@ -426,6 +464,62 @@ function StopButton({ label, onClick }: { label: string; onClick: () => void }) 
     <Button variant="ghost" size="icon-xs" className="flex-none" aria-label={label} title={label} onClick={onClick}>
       <Square size={11} />
     </Button>
+  )
+}
+
+/**
+ * Apps, browsers and jobs a thread's work left running after whatever started them exited, each with Stop. Ramu closes
+ * a thread's apps and browsers when its turn ends, so what shows here is what that missed or what is not an app. A
+ * host that does not report them shows nothing.
+ */
+function Leftovers({ hostId, tasks }: { hostId: string; tasks: readonly Task[] }) {
+  const query = useQuery({
+    queryKey: ['servers', hostId, 'leftovers'],
+    queryFn: () => invokeOn(hostId, 'servers.leftovers'),
+    refetchInterval: POLL_MS,
+    retry: false,
+  })
+  const leftovers = query.data ?? []
+  if (!leftovers.length) return null
+  return (
+    <div className="mt-1 flex flex-col">
+      <h3 className="m-0 flex h-7 items-baseline gap-1.5 text-caption font-semibold text-(--text-3)">
+        {t('Left running after its thread moved on')}
+        <span className="font-normal tabular-nums">{leftovers.length}</span>
+      </h3>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {leftovers.map((entry) => {
+          const title = tasks.find((task) => task.id === entry.taskId)?.title
+          return (
+            <li key={entry.container ?? entry.pid} className="flex h-9 items-center gap-2 pr-1.5 pl-2">
+              <span className="w-4 flex-none" />
+              <span className="min-w-0 flex-1 truncate text-control text-foreground">
+                {entry.detail ? `${t(entry.name)} ${entry.detail}` : t(entry.name)}
+                <span className="ml-1.5 text-caption text-(--text-3)">{title ?? t('Its thread is gone')}</span>
+              </span>
+              {entry.rssBytes ? (
+                <span className="flex-none text-caption text-(--text-3) tabular-nums">
+                  {memorySize(entry.rssBytes)}
+                </span>
+              ) : null}
+              <StopButton
+                label={t('Stop {0}', { 0: t(entry.name) })}
+                onClick={() =>
+                  void (
+                    entry.container
+                      ? anyHost(hostId, 'servers.stopLeftover', 0, entry.container)
+                      : anyHost(hostId, 'servers.stopLeftover', entry.pid)
+                  ).then(
+                    () => void query.refetch(),
+                    (error) => notifyError(errorText(error)),
+                  )
+                }
+              />
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
@@ -810,6 +904,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
                 {t('No thread is running anything')}
               </p>
             )}
+            <Leftovers hostId={active.id} tasks={tasks} />
             <div className="mt-1 flex h-9 items-center gap-2 pr-1.5 pl-2">
               <span className="flex w-4 flex-none justify-center">
                 <RamuGlyph size={13} className="text-foreground" />

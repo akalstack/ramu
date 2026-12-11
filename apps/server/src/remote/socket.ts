@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks'
 import { ServerResponse, type IncomingMessage, type Server } from 'node:http'
 import type { Socket } from 'node:net'
 import { randomBytes } from 'node:crypto'
@@ -61,6 +62,11 @@ export interface SocketOptions {
   log?: (message: string) => void
   /** Called as each call starts; the returned function as it ends. */
   track?: (method: string) => () => void
+  /**
+   * Told how long a call kept the service from doing anything else, in milliseconds: the part of it that ran before it
+   * first waited, and writing out its answer. That is what makes every other window wait.
+   */
+  held?: (what: string, ms: number) => void
   /** How long a dropped connection's events are kept for it to come back and take them. */
   resumeGraceMs?: number
   /** The most recent events kept per connection for a replay, in count and in bytes. */
@@ -143,6 +149,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
   const maxBuffered = options.maxBuffered ?? 8 * 1024 * 1024
   const log = options.log ?? (() => {})
   const track = options.track ?? (() => () => {})
+  const tookLoop = options.held ?? (() => {})
   const resumeGraceMs = options.resumeGraceMs ?? 45_000
   const resumeEvents = options.resumeEvents ?? 1000
   const resumeBytes = options.resumeBytes ?? 512 * 1024
@@ -533,11 +540,19 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         }
         inFlight++
         const done = track(frame.method)
-        void host
-          .invoke(taker, { method: frame.method, args: frame.args, operationKey: frame.operationKey }, req)
+        const began = performance.now()
+        const call = host.invoke(
+          taker,
+          { method: frame.method, args: frame.args, operationKey: frame.operationKey },
+          req,
+        )
+        tookLoop(frame.method, performance.now() - began)
+        void call
           .then((result) => {
             if (result.ok) {
+              const writing = performance.now()
               send({ t: 'result', id: frame.id, value: result.value }, frame.method)
+              tookLoop(`${frame.method} answer`, performance.now() - writing)
               result.after?.()
             } else
               send({

@@ -19,6 +19,8 @@ export interface AdmissionSources {
   loadPerCore?(): number | null
   /** A start has to wait for memory: idle work gives back what it holds before the start waits long. */
   makeRoom?(): void
+  /** The threads whose own agent starts or works on a turn now, so the line knows which of its starts are over. */
+  working?(): readonly string[]
 }
 
 /**
@@ -32,10 +34,20 @@ export function agentsAtWork(
   sessions: readonly Pick<AgentSessionInfo, 'parentId' | 'state' | 'taskId'>[],
   inConversation: (taskId: string) => boolean,
 ): number {
-  return sessions.filter(
-    (session) =>
-      !session.parentId && ['starting', 'running'].includes(session.state) && !inConversation(session.taskId),
-  ).length
+  return threadsAtWork(sessions, inConversation).length
+}
+
+/** The threads of the agents `agentsAtWork` counts, one entry for each agent. */
+export function threadsAtWork(
+  sessions: readonly Pick<AgentSessionInfo, 'parentId' | 'state' | 'taskId'>[],
+  inConversation: (taskId: string) => boolean,
+): string[] {
+  return sessions
+    .filter(
+      (session) =>
+        !session.parentId && ['starting', 'running'].includes(session.state) && !inConversation(session.taskId),
+    )
+    .map((session) => session.taskId)
 }
 
 /**
@@ -45,11 +57,13 @@ export function agentsAtWork(
 export type Admitted = 'room' | 'start-now'
 
 /**
- * `requested`: a turn answering the person's latest message asked for it, so it goes ahead of unattended work and only
- * low memory holds it. `unattended`: nobody asked just now (a routine, a goal continuation, a watcher's follow-up), so
- * the agent limit and a saturated processor hold it too.
+ * `delegated`: an agent starts a thread for the person, in a turn answering their latest message. It counts against
+ * the agent limit like any other start, so one message that leads to eight threads runs as many as the host allows and
+ * the rest wait in line; it goes ahead of unattended work, and a busy processor or a nearly full disk does not hold it.
+ * `unattended`: nobody asked just now (a routine, a goal continuation, a watcher's follow-up), so those hold it too.
+ * A turn the person starts themselves (Send in a thread, New thread, Start on a card) never comes through the line.
  */
-export type AdmissionClass = 'requested' | 'unattended'
+export type AdmissionClass = 'delegated' | 'unattended'
 
 /** A start that waits for room, and the callers to tell when its turn comes. */
 interface Entry {
@@ -89,8 +103,11 @@ export function lineOrder(now = Date.now()): number {
   return (lastOrder = Math.max(lastOrder + 1, now))
 }
 
-/** Requested starts first, then unattended ones, each in its kept order. */
-const rank = (a: Entry, b: Entry) => (a.kind === b.kind ? a.order - b.order : a.kind === 'requested' ? -1 : 1)
+/**
+ * Unattended work that has waited this long takes its place among the delegated starts, by when it joined: a person
+ * who keeps asking for threads would otherwise keep a routine or a goal waiting for as long as they work.
+ */
+export const OVERTAKEN_MS = 15 * 60_000
 
 /** A turn given room is held for its caller this long, then given to the next in line if nobody took it. */
 const GRANT_MS = 2 * 60_000
@@ -116,10 +133,10 @@ export const LOADED_SPACING_MS = 60_000
  * Admission for turns nobody started in that moment (routine runs, threads a watcher or an agent starts on its own,
  * parts of a split that follow the ones they need, goal continuations), and for threads an agent starts because the
  * person just asked: while the host is under pressure or already runs as much as it may, they wait here instead of
- * starting, and each starts by itself once there is room. Requested starts go first and only low memory holds them;
- * within each class, first come, first served. While the load is above the cores, every start, requested or not, leaves
- * the line one at a time, `LOADED_SPACING_MS` apart. Turns a person starts themselves never come through here. **Start now**
- * lets one through at once.
+ * starting, and each starts by itself once there is room. Delegated starts go first; within each class, first come,
+ * first served, so the threads of one request start in the order they were asked for. While the load is above the
+ * cores, every start leaves the line one at a time, `LOADED_SPACING_MS` apart. Turns a person starts themselves never
+ * come through here, which is how more can run than the limit. **Start now** lets one through at once.
  */
 export class AdmissionQueue {
   private line: Entry[] = []
@@ -128,6 +145,8 @@ export class AdmissionQueue {
   private timer?: ReturnType<typeof setInterval>
   /** When the last start was let through while the host was loaded beyond its cores. */
   private lastLoaded = -Infinity
+  /** Threads whose work running now the line let through; one the person started or pushed through is not here. */
+  private viaLine = new Map<string, AdmissionClass>()
 
   constructor(
     private readonly sources: AdmissionSources,
@@ -152,21 +171,35 @@ export class AdmissionQueue {
     return !!this.sources.pressure() || this.loaded()
   }
 
+  /** Delegated starts go first, with unattended ones that have waited long among them; each in its kept order. */
+  private first(entry: Entry, now = this.now()): boolean {
+    return entry.kind === 'delegated' || now - entry.since >= OVERTAKEN_MS
+  }
+
+  private sort() {
+    const now = this.now()
+    this.line.sort((a, b) => {
+      const [aFirst, bFirst] = [this.first(a, now), this.first(b, now)]
+      return aFirst === bFirst ? a.order - b.order : aFirst ? -1 : 1
+    })
+  }
+
   /** Whether a start of this class, waiting since `since`, may go now. */
   private fits(kind: AdmissionClass, since: number): boolean {
     const pressure = this.sources.pressure()
     if (pressure?.memory) return false
     if (this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS) return false
-    if (kind === 'requested') return true
+    if (this.running() >= this.sources.limit()) return false
+    if (kind === 'delegated') return true
     // A nearly full disk holds work nobody asked for just now: one more install or build could fill it.
     if (pressure?.disk) return false
-    if (this.running() >= this.sources.limit()) return false
     return !pressure?.cpu || this.now() - since >= PROCESSOR_WAIT_MS
   }
 
   /** A start goes ahead; on a loaded host the next one waits its spacing. */
-  private admit(taskId: string, used: boolean, now: number) {
+  private admit(taskId: string, kind: AdmissionClass, used: boolean, now: number) {
     this.granted.set(taskId, { at: now, used })
+    this.viaLine.set(taskId, kind)
     if (this.loaded()) this.lastLoaded = now
   }
 
@@ -195,16 +228,14 @@ export class AdmissionQueue {
     }
     this.prune()
     const now = this.now()
-    // Nothing of its class or above waits ahead of it: a requested start passes unattended ones already in line.
-    const ahead = this.line.some((entry) => kind === 'unattended' || entry.kind === 'requested')
+    // Nothing that goes before it waits: a delegated start passes the unattended ones that joined the line lately.
+    const ahead = this.line.some((entry) => kind === 'unattended' || this.first(entry, now))
     if (!ahead && this.fits(kind, now)) {
-      this.admit(taskId, true, now)
+      this.admit(taskId, kind, true, now)
       return true
     }
-    const entry: Entry = { taskId, wakes: [wake], valid, kind, since: now, order: order ?? lineOrder(now) }
-    const at = this.line.findIndex((other) => rank(entry, other) < 0)
-    if (at < 0) this.line.push(entry)
-    else this.line.splice(at, 0, entry)
+    this.line.push({ taskId, wakes: [wake], valid, kind, since: now, order: order ?? lineOrder(now) })
+    this.sort()
     if (this.sources.pressure()?.memory) this.sources.makeRoom?.()
     this.changed()
     this.schedule()
@@ -241,15 +272,16 @@ export class AdmissionQueue {
     if (index < 0) return false
     const [entry] = this.line.splice(index, 1)
     this.granted.set(taskId, { at: this.now(), used: false })
+    this.viaLine.delete(taskId)
     this.changed()
     for (const wake of entry!.wakes) wake('start-now')
     return true
   }
 
   /**
-   * The person moves a waiting start one place up, or to the front of the starts of its class (a start the person asked
-   * for always stays ahead of unattended work). Returns its new order for the caller to keep, or null when it does not
-   * wait or is already first.
+   * The person moves a waiting start one place up, or to the front of the starts of its class (a thread an agent
+   * started for the person stays ahead of unattended work). Returns its new order for the caller to keep, or null when
+   * it does not wait or is already first.
    */
   move(taskId: string, to: 'up' | 'front'): number | null {
     this.prune()
@@ -260,7 +292,7 @@ export class AdmissionQueue {
     if (at === 0) return null
     // Up goes between the two ahead of it, so nothing else changes place.
     entry.order = to === 'front' || at === 1 ? peers[0]!.order - 1 : (peers[at - 2]!.order + peers[at - 1]!.order) / 2
-    this.line.sort(rank)
+    this.sort()
     this.changed()
     return entry.order
   }
@@ -286,20 +318,16 @@ export class AdmissionQueue {
     const pressure = this.sources.pressure()
     const running = this.running()
     const limit = this.sources.limit()
-    // A full host says so first, for unattended work: it is the reason the person can change, in Settings.
+    // A full host says so first: it is the reason the person can change, in Settings.
     const spaced = this.loaded() && this.now() - this.lastLoaded < LOADED_SPACING_MS
     const why =
-      entry.kind === 'requested'
-        ? pressure?.memory || !spaced
+      running >= limit || (!pressure && !spaced)
+        ? 'agents'
+        : pressure?.memory
           ? 'memory'
-          : 'processor'
-        : running >= limit || (!pressure && !spaced)
-          ? 'agents'
-          : pressure?.memory
-            ? 'memory'
-            : pressure?.disk
-              ? 'disk'
-              : 'processor'
+          : pressure?.disk && entry.kind === 'unattended'
+            ? 'disk'
+            : 'processor'
     const ahead = this.line.slice(0, index).filter((other) => other.valid()).length
     // Heavy commands and dev servers weigh half an agent each; the card counts whole agents.
     return { position: ahead + 1, why, running: Math.floor(running), limit }
@@ -320,6 +348,19 @@ export class AdmissionQueue {
     return this.line.map((entry) => entry.taskId)
   }
 
+  /**
+   * How many of the agents at work the line did not let through: turns the person started themselves, and starts they
+   * pushed through with Start now. They are why more can run than the limit allows.
+   */
+  startedByPerson(working: readonly string[]): number {
+    return working.filter((taskId) => !this.viaLine.has(taskId)).length
+  }
+
+  /** How the line let a thread's turn through; null for a turn the person started or pushed through. */
+  classOf(taskId: string): AdmissionClass | null {
+    return this.viaLine.get(taskId) ?? null
+  }
+
   private prune() {
     const kept = this.line.filter((entry) => entry.valid())
     if (kept.length === this.line.length) return
@@ -332,12 +373,19 @@ export class AdmissionQueue {
     const now = this.now()
     for (const [taskId, grant] of this.granted)
       if (now - grant.at >= (grant.used ? STARTING_MS : GRANT_MS)) this.granted.delete(taskId)
+    // A thread whose turn ended is no longer the line's: its next turn may be one the person starts.
+    const working = this.sources.working?.()
+    if (working)
+      for (const taskId of this.viaLine.keys())
+        if (!working.includes(taskId) && !this.granted.has(taskId)) this.viaLine.delete(taskId)
     this.prune()
+    // Unattended work that has waited long moves up among the delegated starts.
+    this.sort()
     const admitted: Entry[] = []
-    // In order: requested starts first, then unattended ones, each class first come, first served.
+    // In order: delegated starts first, then unattended ones, each class first come, first served.
     while (this.line.length && this.fits(this.line[0]!.kind, this.line[0]!.since)) {
       const entry = this.line.shift()!
-      this.admit(entry.taskId, false, now)
+      this.admit(entry.taskId, entry.kind, false, now)
       admitted.push(entry)
     }
     this.schedule()

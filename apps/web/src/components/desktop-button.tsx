@@ -57,7 +57,8 @@ const LINK =
  * | `icon-sm`     | 28     | —     | —              | 16   | —   |
  * | `icon-xs`     | 24     | —     | —              | 14   | —   |
  *
- * Every button has the 8px corner; only the message box's own controls are pills. Icon sizes pair with the text size
+ * Every button is round: a capsule with words, a circle when it is icon-only (`--radius-control`). A full-width button
+ * is a row and keeps the 8px row corner, as does the `tree` variant. Icon sizes pair with the text size
  * of the same height. An icon-only button must have an `aria-label`, which also becomes its tooltip unless it sets a
  * `title`. A button that is working stays in place, disabled, with its label ending in "…" (Saving…).
  */
@@ -109,6 +110,11 @@ function stillOnPress(className: unknown) {
     : 'active:not-aria-[haspopup]:translate-y-0'
 }
 
+/** A full-width button lays out as a row (a disclosure, a list entry), so it keeps the row corner instead of a capsule. */
+function isRow(className: unknown) {
+  return typeof className === 'string' && /(^|\s)w-full(\s|$)/.test(className)
+}
+
 type NativeProps = ComponentProps<typeof NativeButton>
 type IconSize = 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
 type ButtonProps =
@@ -134,7 +140,8 @@ export function Button({ className, size, variant: asked = 'secondary', ...props
       variant={variant}
       size={size}
       className={cn(
-        'rounded-(--radius-s) text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
+        variant === 'tree' || isRow(className) ? 'rounded-(--radius-s)' : 'rounded-(--radius-control)',
+        'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
         stillOnPress(className),
         variant === 'tree' ? 'font-normal' : 'font-medium',
         variant !== 'tree' &&

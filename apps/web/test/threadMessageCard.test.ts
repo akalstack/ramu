@@ -64,46 +64,47 @@ const finished: Extract<MessageOrigin, { kind: 'thread-report' }> = {
   commit: '4d7899f03abc',
   pushed: false,
   delivery: 'local',
-  checks: [
-    { command: 'pnpm --filter @ramu/web test', verdict: 'passed', label: 'web tests', durationMs: 42_000 },
-    { command: 'pnpm typecheck', verdict: 'passed', label: 'typecheck', durationMs: 9_000 },
-  ],
 }
+
+/** A report as a host from before the checks list was dropped sent it: each run it saw, and what it did not see. */
+const withHistory = {
+  ...finished,
+  checks: [
+    { command: 'pnpm --filter @ramu/shared typecheck', verdict: 'failed', label: 'shared typecheck' },
+    { command: 'pnpm --filter @ramu/web test', verdict: 'passed', label: 'web tests', durationMs: 42_000 },
+  ],
+  unobserved: [{ kind: 'check', text: 'prettier --check' }],
+} as typeof finished
 
 beforeEach(() => {
   ui.open = false
   ui.tasks = [sidebar()]
 })
 
-it('folds a report to its title and branch, one state word, where it stands with its commit, and a checks summary', () => {
+it('folds a report to its title and branch, one state word and where it stands with its commit', () => {
   const html = render(finished)
   expect(html).toContain('aria-label="Group the sidebar finished"')
   expect(html).toMatch(/data-report-state="">Done</)
   expect(html).toContain('>4d7899f<')
   expect(html).toMatch(/<header.*ramu\/group-the-sidebar.*<\/header>/)
   expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
-  expect(html).toMatch(/data-report-checks="">.*2 checks passed/)
   expect(html).toContain('Grouped by project.')
-  // Folded, the checks are summed up rather than listed, and no command shows.
-  expect(html).not.toContain('data-report-check-rows')
-  expect(html).not.toContain('pnpm --filter')
-  // One expand control.
-  expect(html.match(/Show more/g)).toHaveLength(1)
 })
 
-it('opens to each check as a row with its short name and time, its full command only on hover and copy', () => {
-  ui.open = true
-  const html = render({
-    ...finished,
-    checks: [...finished.checks!, { command: 'pnpm lint | tail -3', verdict: 'masked' }],
-  })
-  expect(html).toContain('data-report-check-rows')
-  expect(html).toMatch(/title="pnpm --filter @ramu\/web test">web tests</)
-  expect(html).toContain('>42s<')
-  expect(html).toMatch(/title="pnpm lint \| tail -3">lint</)
-  expect(html).toContain('Status unknown')
-  expect(html).toContain('aria-label="Copy command: pnpm typecheck"')
-  expect(html).toContain('Show less')
+it('shows no check history, open or folded, even for a report that carries one', () => {
+  for (const open of [false, true]) {
+    ui.open = open
+    const html = render(withHistory)
+    // A finished thread with an early failed run is done, not failed, and lists neither run nor claim.
+    expect(html).toMatch(/data-report-state="">Done</)
+    expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
+    expect(html).not.toContain('data-report-checks')
+    expect(html).not.toContain('data-report-check-rows')
+    expect(html).not.toContain('typecheck')
+    expect(html).not.toContain('web tests')
+    expect(html).not.toContain('did not see')
+    expect(html).not.toContain('checks failed')
+  }
 })
 
 it('says every state with the sidebar’s glyph and one state word in the same place', () => {
@@ -133,7 +134,6 @@ it('offers Review request for an approval, nothing once the thread no longer wai
     pushed: false,
     landed: 'origin/main',
     delivery: undefined,
-    checks: [{ command: 'npx vitest run test/morningBrief.test.ts', verdict: 'running' as const }],
     lifecycle: { state: 'waiting' as const, waiting: { on: 'person' as const, why: 'approval' as const, requests: 1 } },
   }
   ui.tasks = [
@@ -151,8 +151,6 @@ it('offers Review request for an approval, nothing once the thread no longer wai
   expect(html).not.toContain('>Answer<')
   expect(html).not.toContain('On main')
   expect(html).not.toContain('65d5afb')
-  expect(html).toContain('tests still running')
-  expect(html).not.toContain('not known')
   // The approval was answered and the thread works again: the card says so and asks nothing.
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
   const working = render(waiting)

@@ -18,7 +18,21 @@ export const FONT_WEIGHTS = { regular: '400', medium: '500', semibold: '600' } a
 export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const
 
 /** The desktop's ladder (apps/web/src/styles.css): chips 8, rows 10, panes 12, cards and sheets 20, the composer 24. */
-export const RADIUS = { kbd: 4, chip: 8, row: 10, pane: 12, card: 20, composer: 24, full: 999 } as const
+/**
+ * Corners. `control` rounds every control to a capsule (with words) or a circle (icon only); `banner` is a phone
+ * banner or toast that runs to two lines (the desktop's longer toasts take `composer`).
+ */
+export const RADIUS = {
+  kbd: 4,
+  chip: 8,
+  row: 10,
+  pane: 12,
+  card: 20,
+  banner: 22,
+  composer: 24,
+  full: 999,
+  control: 999,
+} as const
 
 /** Row heights: sidebar and other navigation, content lists, and a phone list row. */
 export const ROW_HEIGHT = { nav: 30, content: 36, phone: 60 } as const

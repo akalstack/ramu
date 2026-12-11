@@ -108,7 +108,7 @@ it('counts the agents at work, and knows a thread with an agent, exactly as the 
   const whole = svc
     .all()
     .filter((entry) => !entry.parentId && ['starting', 'running'].includes(entry.state))
-    .map(({ taskId, state }) => ({ taskId, state, parentId: null }))
+    .map(({ id, taskId, state }) => ({ id, taskId, state, parentId: null }))
   const byTask = (a: { taskId: string }, b: { taskId: string }) => a.taskId.localeCompare(b.taskId)
   expect(svc.atWork().sort(byTask)).toEqual(whole.sort(byTask))
   expect(

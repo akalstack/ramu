@@ -709,6 +709,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? {
               ...c,
               status: value,
+              // A new status starts without the busy mark: only a connected host that stopped answering carries it.
+              busy: undefined,
               // Phone-side connection copy is English; a host's own message passes through unchanged.
               error: error && translate(ref.current.language, error),
               lastSeen: value === 'online' ? Date.now() : c.lastSeen,
@@ -1715,6 +1717,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /** When each host's connection was last live, so a short outage reads as reconnecting rather than offline. */
+  const lastLive = useRef(new Map<string, number>())
   const reconnectTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   /** Saves a host this phone just paired with, by code or by request, and connects to it. */
@@ -1967,6 +1971,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         },
         connection.controller.signal,
+        (late) => {
+          if (!current()) return
+          change((s) => ({
+            ...s,
+            computers: s.computers.map((c) =>
+              c.id === computer.id && c.status === 'online' && !!c.busy !== late
+                ? { ...c, busy: late || undefined }
+                : c,
+            ),
+          }))
+        },
       )
     } catch (error) {
       const wasLive = !!connection.live
@@ -1981,7 +1996,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         status(computer.id, 'appOutdated', error.message)
         return
       }
-      status(computer.id, failureStatus(wasLive), error instanceof Error ? error.message : 'Host unreachable')
+      if (wasLive) lastLive.current.set(computer.id, Date.now())
+      const liveAt = lastLive.current.get(computer.id)
+      status(
+        computer.id,
+        failureStatus(wasLive, liveAt === undefined ? undefined : Date.now() - liveAt),
+        error instanceof Error ? error.message : 'Host unreachable',
+      )
       // Retire this generation now, so late history reads cannot hold up or overwrite the next connection.
       connection.controller.abort()
       connection.client.close()

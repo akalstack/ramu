@@ -25,8 +25,18 @@ export function protocolStatus(protocol: unknown): 'online' | 'hostOutdated' | '
   return match === 'same' ? 'online' : match === 'older-host' ? 'hostOutdated' : 'appOutdated'
 }
 
-/** The status after a failed attempt: a link that was just live is reconnecting, not yet offline. */
-export const failureStatus = (wasLive: boolean): ComputerStatus => (wasLive ? 'connecting' : 'offline')
+/**
+ * A host whose connection dropped is shown reconnecting this long before it is shown offline: a busy host can leave a
+ * connection attempt unanswered for a while, and a host that is slow is not a host that is gone.
+ */
+export const OFFLINE_AFTER_MS = 30_000
+
+/**
+ * The status after a failed attempt: a link that was just live, or was live within `OFFLINE_AFTER_MS`, is
+ * reconnecting, not yet offline. `sinceLiveMs` is how long ago the link was last live; absent when it never was.
+ */
+export const failureStatus = (wasLive: boolean, sinceLiveMs?: number): ComputerStatus =>
+  wasLive || (sinceLiveMs !== undefined && sinceLiveMs < OFFLINE_AFTER_MS) ? 'connecting' : 'offline'
 
 /**
  * Whether a host with no usable connection is about to have one. A host shown online keeps that status while the app

@@ -41,6 +41,12 @@ export const ramuMessage = (title: string, values?: Record<string, string>) => (
   ...(values ? { values } : {}),
 })
 
+/** The same for a message that is part of something asked of the thread just now, which a stopped thread still takes. */
+export const askedMessage = (title: string, values?: Record<string, string>) => ({
+  ...ramuMessage(title, values),
+  asked: true as const,
+})
+
 /** The whole message as the agent read it, its appended context as plain paragraphs, for the person to look into. */
 export const agentReadable = (text: string): string =>
   text

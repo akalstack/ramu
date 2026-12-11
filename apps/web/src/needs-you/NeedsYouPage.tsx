@@ -372,9 +372,9 @@ function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: b
       // Selectable while its host is away, so its detail reads with the actions waiting for the host.
       title={item.online ? undefined : t('Its host is offline; act on it once it reconnects')}
       className={cn(
-        'relative min-h-0 flex-col items-stretch gap-0.5 rounded-(--radius-row) py-2 pr-3 pl-3',
-        selected &&
-          'bg-(--selected) before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary',
+        // Selection is the row's background alone; the keyboard's focus ring follows its rounded shape.
+        'min-h-0 flex-col items-stretch gap-0.5 rounded-(--radius-row) py-2 pr-3 pl-3',
+        selected && 'bg-(--selected)',
       )}
       onClick={onSelect}
       onDoubleClick={item.open}

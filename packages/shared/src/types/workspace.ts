@@ -138,6 +138,11 @@ export type ThreadHold =
       why?: 'agents' | 'memory' | 'processor' | 'disk'
       running?: number
       limit?: number
+      /**
+       * Its turn goes on, but the host stayed under pressure and suspended this many of its heavy commands; they resume
+       * by themselves once the host is calm. Set only then, and never with a place in line.
+       */
+      paused?: { commands: number; why: 'memory' | 'processor'; since: number }
     }
   /**
    * Heavy commands of this thread (installs, test suites, builds) waiting for room on the host, first in line first.
@@ -148,6 +153,8 @@ export type ThreadHold =
       commands: QueuedCommand[]
       running: number
       limit: number
+      /** It waits in the line for app and browser launches, which `running` and `limit` then count. */
+      app?: boolean
     }
 
 /** One heavy command waiting its turn. `toolUseId` is the agent's call that runs it, when the provider names one. */
@@ -243,6 +250,8 @@ export interface Task {
   followedBy?: { taskId: string; title: string }[]
   /** The follow-ups this thread waits on, oldest first; empty when it waits on none. */
   followUps?: ChatFollowUp[]
+  /** Follow-ups that fired lately, shown ticked in the checklist under the chat. */
+  followUpsDone?: FiredFollowUp[]
   /**
    * The thread this one reports its outcome to (the chat or thread that started or follows it), while that one is still
    * live to take the report. Its finish and failure reach the person through that chat, not on their own. Absent
@@ -265,9 +274,20 @@ export interface Task {
 export interface ChatFollowUp {
   id: string
   note: string
+  /** A few words for the person, such as "Verify on main, then push"; the note is the agent's own instruction. */
+  label?: string
   threadIds: string[]
   reported: string[]
   createdAt: number
+}
+
+/** A follow-up that fired, kept while the checklist it belongs to is still worth showing. */
+export interface FiredFollowUp {
+  id: string
+  label: string
+  threadIds: string[]
+  createdAt: number
+  firedAt: number
 }
 
 /** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */

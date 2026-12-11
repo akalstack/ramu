@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentActivityLabel, steerWaitLine, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
+import { agentActivityLabel, currentStep, steerWaitLine, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
 import { awaitedCommands, holdsTurn, turnWorkEnd } from '../src/chat/helperPresentation'
 import type { AgentEvent } from '../src/types'
 
@@ -217,12 +217,39 @@ describe('the running turn clock', () => {
 })
 
 describe('steerWaitLine', () => {
-  it('names the running call a steer waits on, and falls back to the call in general', () => {
+  it('says when a steer is sent in plain words, keeping the running call for a tooltip', () => {
     expect(steerWaitLine({ label: 'Running tests', detail: 'vitest' })).toEqual({
-      text: 'Steering · sends after {0}',
-      values: { 0: 'vitest' },
+      text: 'Sends after the current step',
+      detail: 'vitest',
     })
-    expect(steerWaitLine({ label: 'Working' })).toEqual({ text: 'Steering · sends after the current tool call' })
-    expect(steerWaitLine(null)).toEqual({ text: 'Steering · sends after the current tool call' })
+    expect(steerWaitLine({ label: 'Working' })).toEqual({ text: 'Sends after the current step' })
+    expect(steerWaitLine(null)).toEqual({ text: 'Sends after the current step' })
+  })
+
+  it('counts the messages that wait as one', () => {
+    expect(steerWaitLine(null, 3)).toEqual({
+      text: '{0} messages · send after the current step',
+      values: { 0: '3' },
+    })
+  })
+})
+
+describe('a step that only waits on remote work', () => {
+  it('says what it waits on and since when', () => {
+    const events: AgentEvent[] = [
+      { kind: 'user', text: 'ship it' },
+      { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'gh run watch 77 --exit-status', at: 5000 },
+    ]
+    expect(currentStep('running', events)).toMatchObject({ remote: { kind: 'ci', since: 5000 } })
+  })
+
+  it('is not set for a command that works on the host, or once the call ended', () => {
+    const local: AgentEvent[] = [{ kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'pnpm test' }]
+    expect(currentStep('running', local)?.remote).toBeUndefined()
+    const ended: AgentEvent[] = [
+      { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'gh run watch 77' },
+      { kind: 'tool-result', toolUseId: 'a', isError: false, summary: '' },
+    ]
+    expect(currentStep('running', ended)?.remote).toBeUndefined()
   })
 })

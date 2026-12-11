@@ -162,10 +162,7 @@ it('shows the verification command and its result, and leaves out the completion
     status: 'completed',
     verify: 'pnpm test',
     check: { ...failedCheck(), ok: true, code: 0, output: 'ok' },
-    evidence: {
-      checks: [{ name: 'pnpm test', passed: true, output: 'ok' }],
-      changedFiles: ['src/login.ts', 'test/login.test.ts'],
-    },
+    evidence: { changedFiles: ['src/login.ts', 'test/login.test.ts'] },
   })
   expect(goalFacts(done)).toMatchObject({
     verify: 'pnpm test',

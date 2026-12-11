@@ -5,8 +5,12 @@ import { PHONE_TYPE, RADIUS, SPACE, TYPE_SCALE } from '@ramu/shared/tokens'
 export const radius = {
   xs: RADIUS.kbd,
   chip: RADIUS.chip,
-  /** Every button, field, chip and menu row: the desktop's one 8pt control corner. */
+  /** Badges, menu rows, code and multi-line fields: the desktop's 8pt corner. */
   s: RADIUS.chip,
+  /** Every control: a button, chip or one-line field is a capsule, an icon-only button a circle. */
+  control: RADIUS.control,
+  /** A banner or toast that runs to two lines; a one-line toast is a capsule (`control`). */
+  banner: RADIUS.banner,
   /** List rows and the tiles inside them. */
   row: RADIUS.row,
   /** Small panes: tiles and code. */
@@ -59,6 +63,11 @@ export const control = {
   gap: { sm: SPACE[1], default: 6, lg: 6 },
   /** The desktop's dimmed disabled control. */
   disabledOpacity: 0.4,
+  /**
+   * The controls floating in one row above the message box (Scroll to latest, Catching up, Next): one height, the send
+   * button's, so the circle and the capsules beside it line up.
+   */
+  floating: 34,
 } as const
 
 /** Hit slop that brings a control of this height up to the touch target. */

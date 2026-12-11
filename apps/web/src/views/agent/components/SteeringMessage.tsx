@@ -20,6 +20,7 @@ type Act = (fn: () => Promise<unknown>) => Promise<void>
 export function SteeringMessage({
   sessionId,
   message,
+  parts = [message],
   readOnly,
   editing,
   act,
@@ -30,6 +31,8 @@ export function SteeringMessage({
 }: {
   sessionId: string
   message: QueuedMessage
+  /** The queue's own messages this one stands for, when several from one sender wait as one. */
+  parts?: QueuedMessage[]
   readOnly: boolean
   /** Open in the message box, held on the host until it is saved or cancelled. */
   editing: boolean
@@ -50,8 +53,11 @@ export function SteeringMessage({
   const text = answers ? '' : visibleText(message.text)
   const remove = () => {
     onRemoved?.()
-    void act(() => invoke('agent.removeQueued', sessionId, message.id))
+    void act(() => Promise.all(parts.map((part) => invoke('agent.removeQueued', sessionId, part.id))))
   }
+  const several = parts.length > 1
+  const line = steerWaitLine(step, parts.length)
+  const waiting = !editing && !message.held && !message.sending
   return (
     // The sent message's own layout, its footer line included, so when the turn takes it the message drawn in its place
     // is the same height and nothing under it moves. It carries on the rise the copy shown while sending began.
@@ -62,17 +68,17 @@ export function SteeringMessage({
       note={answers && <AnsweredNote requestId={answers.requestId} body={answers.body} />}
     >
       <MessageActions latest className="mt-0.5 mr-1 gap-1 text-caption">
-        <span className={`min-w-0 truncate ${editing ? 'text-primary' : ''}`}>
+        <span
+          className={`min-w-0 truncate ${editing ? 'text-primary' : ''}`}
+          title={waiting && line.detail ? translate('Waiting for {0}', { 0: line.detail }) : undefined}
+        >
           {editing
             ? translate('Open in the message box')
             : message.held
               ? translate('Held while editing')
               : message.sending
                 ? translate('Sending…')
-                : (() => {
-                    const line = steerWaitLine(step)
-                    return translate(line.text, line.values)
-                  })()}
+                : translate(line.text, line.values)}
         </span>
         {!readOnly && !editing && !answers && !message.sending && (
           <>
@@ -92,8 +98,8 @@ export function SteeringMessage({
               variant="ghost"
               size="icon-xs"
               className={ICON_BUTTON_CLASS}
-              aria-label={translate('Edit steering message')}
-              title={translate('Edit')}
+              aria-label={several ? translate('Edit the latest message') : translate('Edit steering message')}
+              title={several ? translate('Edit the latest message') : translate('Edit')}
               onClick={onEdit}
             >
               <Pencil size={13} />
@@ -102,8 +108,8 @@ export function SteeringMessage({
               variant="ghost"
               size="icon-xs"
               className={ICON_BUTTON_CLASS}
-              aria-label={translate('Remove steering message')}
-              title={translate('Remove')}
+              aria-label={several ? translate('Remove these messages') : translate('Remove steering message')}
+              title={several ? translate('Remove these messages') : translate('Remove')}
               onClick={remove}
             >
               <Trash2 size={13} />

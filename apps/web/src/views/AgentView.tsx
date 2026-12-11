@@ -50,7 +50,8 @@ import {
 } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
-import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
+import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
+import { GoalStrip, useStripGoal } from '../chat/GoalStrip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
 import { FollowUpsSection } from '../ramu/FollowUps'
 import { waitsOnThreads } from '@ramu/shared/chat/goalHistory'
@@ -130,7 +131,11 @@ import {
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
+import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
+import { StartThreadDialog } from './agent/components/StartThreadDialog'
+import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
 import { QueuedMessages } from './agent/components/QueuedMessages'
@@ -138,6 +143,7 @@ import { QueuedOpening } from './agent/components/QueuedOpening'
 import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
 import { useHeldSteers } from './agent/hooks/useHeldSteers'
+import { steerGroups } from '@ramu/shared/chat/steerGroups'
 import { COMPOSER_DOCK_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
@@ -178,8 +184,8 @@ import {
 } from './agent/lib/unsentSubmissions'
 
 /** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
-/** Device preference: whether threads show the inspector on the right. */
-const INSPECTOR_KEY = 'ramu:thread-inspector'
+/** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
+const GOAL_OPEN_KEY = 'ramu:thread-inspector'
 
 const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
 
@@ -411,21 +417,22 @@ export const AgentView = memo(function AgentView({
   // A thread that waits on threads it started shows its follow-ups beside its goal.
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   const followUps = thread?.followUps ?? []
-  // The inspector (Goal, Checks, Changes) starts closed and then stays as the person left it, on this device.
-  const [inspectorOpen, setInspectorOpen] = useState(() => localStorage.getItem(INSPECTOR_KEY) === 'open')
-  const toggleInspector = useCallback((open?: boolean) => {
-    setInspectorOpen((current) => {
-      const next = open ?? !current
-      localStorage.setItem(INSPECTOR_KEY, next ? 'open' : 'closed')
-      return next
+  const followUpsDone = thread?.followUpsDone ?? []
+  // The goal strip under the header: an open goal, or one that just completed, for a moment.
+  const stripGoal = useStripGoal(goal, !!threadDoneAt)
+  // Its details start folded and then stay as the person left them, on this device.
+  const [goalOpen, setGoalOpen] = useState(() => localStorage.getItem(GOAL_OPEN_KEY) === 'open')
+  const toggleGoal = useCallback(() => {
+    setGoalOpen((current) => {
+      localStorage.setItem(GOAL_OPEN_KEY, current ? 'closed' : 'open')
+      return !current
     })
   }, [])
   useEffect(() => {
     if (!visible) return
-    const toggle = () => toggleInspector()
-    window.addEventListener('ramu:toggle-inspector', toggle)
-    return () => window.removeEventListener('ramu:toggle-inspector', toggle)
-  }, [visible, toggleInspector])
+    window.addEventListener('ramu:toggle-inspector', toggleGoal)
+    return () => window.removeEventListener('ramu:toggle-inspector', toggleGoal)
+  }, [visible, toggleGoal])
   const reviewChanges = useReviewChanges(view.sessionId, session?.taskId)
   useReviewShortcut(reviewChanges, visible)
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])
@@ -546,7 +553,11 @@ export const AgentView = memo(function AgentView({
       ? openingShown.status
       : activityLabel && translate(activityLabel)
   const turns = model.turns
-  const heldSteers = useHeldSteers(steering, sourceEvents)
+  // Several steers in a row from one sender wait as one item, as the host sends them as one message.
+  const steerShown = steerGroups(steering)
+  const steers = steerShown.map((group) => group.message)
+  const steerParts = new Map(steerShown.map((group) => [group.message.id, group.parts]))
+  const heldSteers = useHeldSteers(steers, sourceEvents)
   // Read only while a steer waits, so a turn with none skips the walk back over its calls on every update.
   const steerStep = heldSteers.steers.length ? currentStep(session?.state, events) : null
   // The answer is in and nothing was sent since: the host reports the thread idle a moment later, and a status line
@@ -717,6 +728,38 @@ export const AgentView = memo(function AgentView({
     setError,
   })
   const threadFork = useThreadFork(session)
+  // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
+  const inChat = !!thread && isConversation(thread)
+  const [startFrom, setStartFrom] = useState<{ text: string; seq?: number } | null>(null)
+  const [startingThread, setStartingThread] = useState(false)
+  const [startThreadError, setStartThreadError] = useState<string | null>(null)
+  const startThreadFrom = async (projectId: string) => {
+    if (!session || !startFrom) return
+    setStartingThread(true)
+    setStartThreadError(null)
+    try {
+      const started = await invoke(
+        'threads.startFromChat',
+        session.id,
+        {
+          projectId,
+          title: followUpLabel({ note: startFrom.text }),
+          prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${startFrom.text}`,
+        },
+        session.settings,
+      )
+      setStartFrom(null)
+      await ws.refresh()
+      notify.add({
+        title: translate('Thread started'),
+        actionProps: { children: translate('Open thread'), onClick: () => ws.openTask(started.taskId) },
+      })
+    } catch (error) {
+      setStartThreadError(errorText(error))
+    } finally {
+      setStartingThread(false)
+    }
+  }
   const attached = pendingComments(reviews, view.sessionId)
   // Editing keeps history and offers a provider-independent file restore before resending.
   /** Sends a pending settings change to the host before the message that follows it. */
@@ -784,6 +827,11 @@ export const AgentView = memo(function AgentView({
     else if (action === 'quote-new') quoteIntoNewChat(text)
     else if (action === 'fork') {
       if (seq !== undefined && !viewOnly) void threadFork.forkFromReply(seq)
+    } else if (action === 'start-thread') {
+      if (!viewOnly) {
+        setStartThreadError(null)
+        setStartFrom({ text, ...(seq !== undefined ? { seq } : {}) })
+      }
     } else setOpenAside({ quote: text, from })
   }
   useEffect(() => {
@@ -1165,6 +1213,7 @@ export const AgentView = memo(function AgentView({
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
     canFork: !viewOnly && !hostOffline && !!session && !session.parentId,
+    chat: inChat,
   })
   useTurnFolds(chatKey, turns, transcript, eventSequences)
 
@@ -1250,11 +1299,13 @@ export const AgentView = memo(function AgentView({
         <SteeringMessage
           sessionId={view.sessionId}
           message={message}
+          parts={steerParts.get(message.id)}
           // One the queue already let go of is only waiting for its message to show.
-          readOnly={viewOnly || !steering.includes(message)}
+          readOnly={viewOnly || !steers.includes(message)}
           editing={queuedEdit.edit?.id === message.id}
           act={act}
-          onEdit={() => queuedEdit.start(message, 'steer')}
+          // Of several waiting as one, the latest opens: held, it leaves the others as they are.
+          onEdit={() => queuedEdit.start(steerParts.get(message.id)?.at(-1) ?? message, 'steer')}
           onSendNow={() => sendQueued(message.id, true)}
           onRemoved={() => heldSteers.forget(message.id)}
           step={steerStep}
@@ -1438,9 +1489,7 @@ export const AgentView = memo(function AgentView({
               mergeTarget={threadFork.mergeTarget?.title}
               onMergeBack={threadFork.openMerge}
               forking={threadFork.forking}
-              inspectorOpen={inspectorOpen}
-              onToggleInspector={() => toggleInspector()}
-              goal={liveGoal && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />}
+              chat={inChat}
               latestRequest={
                 events.findLast(
                   (event): event is Extract<typeof event, { kind: 'user' }> =>
@@ -1448,6 +1497,19 @@ export const AgentView = memo(function AgentView({
                 )?.text
               }
             />
+            {stripGoal && (
+              <GoalStrip
+                goal={stripGoal}
+                open={goalOpen}
+                onToggle={toggleGoal}
+                waitingOnThreads={goalWaitsOnThreads}
+                readOnly={viewOnly}
+                onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
+                onVerify={(command) => void act(() => invoke('agent.goal.verify', view.sessionId, command))}
+                onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
+                onQuickCheck={(on) => void act(() => invoke('agent.goal.quick', view.sessionId, on))}
+              />
+            )}
             <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
               <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
                 {mcpOpen && (
@@ -1484,6 +1546,23 @@ export const AgentView = memo(function AgentView({
                     canUseWorktree={canUseWorktree}
                     onCancel={() => setConfirmContinue(false)}
                     onConfirm={(worktree) => void continueInNewChat(worktree)}
+                  />
+                )}
+                {startFrom && (
+                  <StartThreadDialog
+                    busy={startingThread}
+                    error={startThreadError}
+                    onCancel={() => setStartFrom(null)}
+                    onStart={(projectId) => void startThreadFrom(projectId)}
+                    onFork={
+                      startFrom.seq === undefined
+                        ? undefined
+                        : () => {
+                            const seq = startFrom.seq!
+                            setStartFrom(null)
+                            void threadFork.forkFromReply(seq)
+                          }
+                    }
                   />
                 )}
                 {threadFork.merging && threadFork.mergeTarget && (
@@ -1649,6 +1728,7 @@ export const AgentView = memo(function AgentView({
                     providerWait ||
                     liveGoal ||
                     followUps.length > 0 ||
+                    followUpsDone.length > 0 ||
                     trayQueued.length > 0 ||
                     trayPending.length > 0 ||
                     (!!session && trayAgents.length > 0) ||
@@ -1687,7 +1767,9 @@ export const AgentView = memo(function AgentView({
                         {/* Live work and the queue are chips in one row; what needs the person stays a full row above. The goal
                         leads: it lasts the whole thread, so it keeps its place while servers and terminals come and go. */}
                         <TrayStack>
-                          {followUps.length > 0 && <FollowUpsSection followUps={followUps} readOnly={viewOnly} />}
+                          {(followUps.length > 0 || followUpsDone.length > 0) && (
+                            <FollowUpsSection followUps={followUps} done={followUpsDone} readOnly={viewOnly} />
+                          )}
                           {session && trayAgents.length > 0 && (
                             <AgentsSection
                               agents={tasks}
@@ -1957,20 +2039,6 @@ export const AgentView = memo(function AgentView({
                   />
                 )}
               </div>
-              {inspectorOpen && !panelOpen && (
-                <ThreadInspector
-                  sessionId={view.sessionId}
-                  taskId={session?.taskId}
-                  goal={goal}
-                  waitingOnThreads={goalWaitsOnThreads}
-                  readOnly={viewOnly}
-                  onGoalControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
-                  onGoalVerify={(command) => void act(() => invoke('agent.goal.verify', view.sessionId, command))}
-                  onGoalLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
-                  onGoalQuickCheck={(on) => void act(() => invoke('agent.goal.quick', view.sessionId, on))}
-                  onClose={() => toggleInspector(false)}
-                />
-              )}
             </div>
           </div>
         </RunCommandProvider>

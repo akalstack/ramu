@@ -1,6 +1,7 @@
 import { KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
+import { remoteWait, type RemoteKind } from '@ramu/shared/heavyCommands'
 import type { AgentEvent, AgentSessionState } from '../types'
 import type { TurnCall } from './turnHeadline'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from '@ramu/shared/chat/turnResult'
@@ -235,6 +236,11 @@ export interface AgentStep {
   label: string
   /** The command, file or query of the running tool. */
   detail?: string
+  /**
+   * The running call only waits on work elsewhere (CI, an Expo build, a deploy, an upload), since `since`: the thread
+   * reads as waiting for it and holds no agent slot on its host.
+   */
+  remote?: { kind: RemoteKind; since?: number }
 }
 
 export function currentStep(state: AgentSessionState | undefined, events: readonly AgentEvent[]): AgentStep | null {
@@ -252,7 +258,12 @@ export function currentStep(state: AgentSessionState | undefined, events: readon
     } else if (event.kind === 'tool-use') {
       if (!finished.has(event.toolUseId)) {
         const { label, detail } = stepLabel(event, true)
-        return { label, ...(detail ? { detail } : {}) }
+        const remote = toolKind(event) === 'execute' && detail ? remoteWait(detail) : null
+        return {
+          label,
+          ...(detail ? { detail } : {}),
+          ...(remote ? { remote: { kind: remote, ...(event.at ? { since: event.at } : {}) } } : {}),
+        }
       }
       sawTextOrTool = true
     } else if (event.kind === 'thinking') {
@@ -294,13 +305,19 @@ export function isTurnThinking(events: readonly AgentEvent[]): boolean {
 }
 
 /**
- * The line under a steer waiting for the running turn: the call it waits on by name (the command or file), so the
- * person can tell whether **Send now** is worth stopping it for.
+ * The line under a steer waiting for the running turn, in plain words, with how many messages wait as one. `detail`
+ * names the call it waits on (the command or file) for a tooltip: beside the message it read as part of what was sent.
  */
-export function steerWaitLine(step: AgentStep | null | undefined): { text: string; values?: Record<string, string> } {
-  return step?.detail
-    ? { text: 'Steering · sends after {0}', values: { 0: step.detail } }
-    : { text: 'Steering · sends after the current tool call' }
+export function steerWaitLine(
+  step: AgentStep | null | undefined,
+  count = 1,
+): { text: string; values?: Record<string, string>; detail?: string } {
+  return {
+    ...(count > 1
+      ? { text: '{0} messages · send after the current step', values: { 0: String(count) } }
+      : { text: 'Sends after the current step' }),
+    ...(step?.detail ? { detail: step.detail } : {}),
+  }
 }
 
 /** A provider's tool call as a turn call: the file it touched, or the command, query or URL it acted on. */

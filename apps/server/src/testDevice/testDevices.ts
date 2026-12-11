@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { StaleRead } from '../background/staleRead'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -436,7 +437,22 @@ export class TestDevices {
     }
   }
 
-  async status(): Promise<TestDeviceStatus> {
+  /**
+   * The status reads Simlock several times, which on a busy host has taken over a minute. A reading that is late gives
+   * the last one, so Settings never waits on it; anything that changes what it says clears it.
+   */
+  private readonly lastStatus = new StaleRead(() => this.readStatus(), { freshMs: 2000, lateMs: 3000 })
+
+  status(): Promise<TestDeviceStatus> {
+    return this.lastStatus.get()
+  }
+
+  /** Something changed what the status says (a choice, a device opened or stopped): the next read is a new one. */
+  statusChanged(): void {
+    this.lastStatus.clear()
+  }
+
+  private async readStatus(): Promise<TestDeviceStatus> {
     // Turned off, reading the status leaves Simlock alone: other Ramus on this computer may be using it.
     if (this.enabled()) await this.syncChoices().catch(() => {})
     const installed = simlockInstalled()
@@ -610,6 +626,7 @@ export class TestDevices {
       }
       this.measure(held)
       this.held.set(taskId, held)
+      this.statusChanged()
       this.leaseDevice.set(lease.id, lease.deviceId)
       void this.findProcess(held)
       this.follow()
@@ -734,6 +751,7 @@ export class TestDevices {
 
   private detach(device: Held) {
     this.held.delete(device.taskId)
+    this.statusChanged()
     this.leaseDevice.delete(device.leaseId)
     this.options.released?.(device.taskId)
     device.video?.stop()

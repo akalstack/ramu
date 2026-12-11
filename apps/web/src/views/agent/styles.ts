@@ -15,10 +15,17 @@ export const CARET_CLASS =
   "caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] motion-reduce:transition-none"
 
 /**
+ * A status accent down an element's leading edge: a straight bar drawn inside it, so it stays a bar where the element
+ * has rounded corners (a border would bend with them). Give it the tone with `before:bg-…`.
+ */
+const STATUS_EDGE_CLASS =
+  "relative before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:content-['']"
+
+/**
  * A failed call or a group's failure line: the failed tone down its leading edge, so a failure stands out in a column
  * of quiet rows before anyone reads it.
  */
-export const TOOL_FAILED_EDGE_CLASS = 'border-l-2 border-l-bad pl-2'
+export const TOOL_FAILED_EDGE_CLASS = `${STATUS_EDGE_CLASS} before:bg-bad`
 
 /** Leading icon of a tool row. */
 export const TOOL_ICON_CLASS = 'tool-icon flex-none text-muted-foreground'

@@ -148,7 +148,7 @@ export function NativeMarkdown({
       borderWidth: StyleSheet.hairlineWidth,
     }
     const dark = scheme === 'dark'
-    // The desktop's inline code and reference corner (--pele-radius), between the 4pt key and the 8pt control.
+    // The desktop's inline code and reference corner (--pele-radius), between the 4pt key and the 8pt badge.
     const pill = { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, maxWidth: 260 }
     // A file or skill reads as a link with its icon, with no fill, as the desktop draws it; only a quote is a filled chip.
     const reference = { ...pill, paddingHorizontal: 0 }

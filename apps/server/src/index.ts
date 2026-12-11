@@ -29,11 +29,28 @@ import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/tes
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
-import { ResourceService } from './background/resources'
+import {
+  ResourceService,
+  readHostMemory,
+  readHostPower,
+  readMemoryPressure,
+  readProcesses,
+  readPrograms,
+} from './background/resources'
+import { RoomLimiter } from './background/roomLimiter'
+import type { PeakStat } from '@ramu/shared/roomLimit'
+import type { AgentStep } from '@ramu/shared/chat/agentActivity'
+import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
-import { AdmissionQueue, agentsAtWork } from './background/admission'
+import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
-import { automaticHeavyLimit, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
+import {
+  appLaunchLimit,
+  automaticHeavyLimit,
+  commandsHeld,
+  heavyCommand,
+  longRunningCommand,
+} from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import {
   installedRuntime as installedAppRuntime,
@@ -41,7 +58,13 @@ import {
   type PreparedRestart,
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
-import { automaticAgentLimit, roomInUse, type ProcessRoot, type RoomCounts } from '@ramu/shared/resources'
+import {
+  automaticAgentLimit,
+  roomInUse,
+  type HostRoom,
+  type ProcessRoot,
+  type RoomCounts,
+} from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -906,11 +929,14 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
 }
 let admissionReady = false
 // Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
+const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce
+// The limit keeper is made below, once the resources it reads exist.
+const room: { limiter?: RoomLimiter } = {}
 const commandQueue = new CommandQueue(
-  () =>
-    workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce ??
-    automaticHeavyLimit(availableParallelism()),
+  () => room.limiter?.heavy().limit ?? chosenHeavyLimit() ?? automaticHeavyLimit(availableParallelism()),
   () => send('workspace:changed', {}),
+  Date.now,
+  () => appLaunchLimit(totalmem()),
 )
 // Its host is read lazily: the agent service and the terminals are made below.
 const commandWakes = new CommandWakes({
@@ -967,6 +993,11 @@ const agents = new AgentService(
         ({ agentId }) => !!agentId && agents.task(sessionId, agentId)?.status === 'running',
       )
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandQueue.leave(sessionId)
+    // A turn that ended or was stopped leaves no desktop app or browser open behind it.
+    if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state))
+      try {
+        closeAppsSoon(agents.get(sessionId).taskId)
+      } catch {}
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {
@@ -1218,6 +1249,35 @@ const threadRoots = (): ProcessRoot[] => {
   ]
 }
 const servers = new ServerService(threadRoots)
+// Containers are told apart by the worktree they were started from; a project's own checkout is the person's.
+servers.worktrees = () => workspace.threadWorktrees()
+// A leftover names the session that started it; the session's thread is read from the host's records, which outlive
+// this service's memory of what it started.
+servers.taskOf = (owner) =>
+  (db.prepare('SELECT task_id AS taskId FROM agent_sessions WHERE id = ?').get(owner) as { taskId: string } | undefined)
+    ?.taskId ?? null
+/** Threads whose turn just ended, whose leftover apps and browsers are closed together a moment later. */
+const closingApps = new Set<string>()
+let closingAppsTimer: ReturnType<typeof setTimeout> | undefined
+const closeAppsSoon = (taskId: string) => {
+  closingApps.add(taskId)
+  // One read of the process table for every turn that ended in these few seconds.
+  closingAppsTimer ??= setTimeout(() => {
+    closingAppsTimer = undefined
+    const taskIds = [...closingApps]
+    closingApps.clear()
+    void (async () => {
+      for (const id of taskIds) {
+        // A thread working again, or still running a background command, may be using what it opened.
+        const busy = agents
+          .list(id)
+          .some((session) => ['starting', 'running'].includes(session.state) || agents.hasRunningTasks(session.id))
+        if (!busy) await servers.closeApps(id).catch(() => 0)
+      }
+    })()
+  }, 5000)
+  closingAppsTimer.unref?.()
+}
 // Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
 // thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
 const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
@@ -1237,6 +1297,19 @@ const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return [...stopped]
 }
+/** The threads whose heavy commands stand still under pressure, for Resources. */
+const pausedThreads = () =>
+  [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
+    const hold = pauser!.holdOf(taskId)
+    if (!hold) return []
+    let title = 'Thread'
+    try {
+      title = workspace.getTask(taskId).title
+    } catch {
+      // A thread deleted while its command stood still keeps its line until the command is gone.
+    }
+    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+  })
 const resources: ResourceService = new ResourceService({
   roots: threadRoots,
   room: () => {
@@ -1246,6 +1319,23 @@ const resources: ResourceService = new ResourceService({
       used: roomInUse(counts),
       limit: agentLimit(),
       automatic: chosenAgentLimit() === undefined,
+      ...roomReasons(),
+      startedByPerson: admission.startedByPerson(workingThreads()),
+      apps: commandQueue.apps(),
+      ...(pausedThreads().length ? { paused: pausedThreads() } : {}),
+      unheld: [
+        ...new Set(
+          agents
+            .all()
+            .filter(
+              (session) =>
+                !session.parentId &&
+                ['starting', 'running'].includes(session.state) &&
+                !commandsHeld(session.provider, session.settings.access),
+            )
+            .map((session) => providerName(session.provider)),
+        ),
+      ],
       waiting: admission.queued().flatMap((taskId) => {
         const wait = admission.waitOf(taskId)
         if (!wait) return []
@@ -1294,17 +1384,62 @@ const resources: ResourceService = new ResourceService({
  * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
  * use.
  */
+/**
+ * Threads whose turn stands on a call that only waits on work elsewhere (CI, a cloud build, a deploy): they hold no
+ * agent slot. Read from each working session's newest calls, and kept a moment since the line asks often.
+ */
+let remoteRead: { at: number; value: Map<string, NonNullable<AgentStep['remote']>> } | null = null
+const remoteWaits = () => {
+  if (remoteRead && Date.now() - remoteRead.at < 2000) return remoteRead.value
+  const value = new Map<string, NonNullable<AgentStep['remote']>>()
+  for (const session of agents.atWork()) {
+    if (session.state !== 'running') continue
+    const remote = agents.currentStep(session.id, session.state)?.remote
+    if (remote) value.set(session.taskId, remote)
+  }
+  remoteRead = { at: Date.now(), value }
+  return value
+}
+const workingThreads = () => {
+  const remote = remoteWaits()
+  return threadsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId)).filter(
+    (taskId) => !remote.has(taskId),
+  )
+}
 const roomCounts = (): RoomCounts => ({
-  agents: agentsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId)),
+  agents: workingThreads().length,
   devices: new Set(testDevices.processes().map((device) => device.id)).size,
   heavyCommands: commandQueue.runningCount(),
   // Heavy ones are already counted by the queue; what never ends holds its room until it is stopped.
   servers: terminals.liveBackgroundCommands().filter((command) => longRunningCommand(command) && !heavyCommand(command))
     .length,
 })
+/** Why the limits stand where they do, the threads waiting on remote work, and what the limit plans with. */
+const roomReasons = (): Partial<HostRoom> => {
+  const roomLimiter = room.limiter
+  if (!roomLimiter) return {}
+  const chosen = chosenAgentLimit()
+  const limit = roomLimiter.agents()
+  const remote = [...remoteWaits()].flatMap(([taskId, wait]) => {
+    try {
+      return [{ taskId, title: workspace.getTask(taskId).title, ...wait }]
+    } catch {
+      return []
+    }
+  })
+  return {
+    reason: limit.reason,
+    ...(chosen != null && limit.limit < chosen ? { chosen } : {}),
+    heavyLimit: roomLimiter.heavy(),
+    peaks: roomLimiter.expected(),
+    ...(remote.length ? { remote } : {}),
+  }
+}
 const chosenAgentLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce
 const agentLimit = () =>
-  chosenAgentLimit() ?? automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
+  room.limiter?.agents().limit ??
+  chosenAgentLimit() ??
+  automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
 /** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
 const removeKeptWorktree = async (repoRoot: string, cwd: string) => {
   await git(repoRoot, ['worktree', 'remove', '--force', '--', cwd])
@@ -1365,6 +1500,35 @@ const storage = new StorageService({
   changed: () => send('workspace:changed', {}),
 })
 resources.lowDisk = () => storage.lowDisk()
+const roomLimiter = (room.limiter = new RoomLimiter({
+  memory: () => readHostMemory(),
+  memoryPressure: () => readMemoryPressure(),
+  power: () => readHostPower(),
+  totalBytes: totalmem,
+  cores: availableParallelism,
+  pressure: () => resources.pressure(),
+  pauseMs: () => resources.responsiveness()?.maxMs ?? 0,
+  threads: async () => (await resources.snapshot()).threads,
+  working: () =>
+    workingThreads().flatMap((taskId) => {
+      try {
+        return [{ taskId, projectId: workspace.getTask(taskId).projectId }]
+      } catch {
+        return []
+      }
+    }),
+  waiting: () => admission.queued().length > 0,
+  inUse: () => roomInUse(roomCounts()),
+  heavy: () => commandQueue.runningCommands(),
+  chosenAgents: chosenAgentLimit,
+  chosenHeavy: chosenHeavyLimit,
+  load: () => workspace.getAppState<Record<string, PeakStat>>('room-peaks', {}),
+  save: (peaks) => workspace.setAppState('room-peaks', peaks),
+}))
+resources.automaticLimits = () => ({
+  agents: roomLimiter.automaticAgents().limit,
+  heavyCommands: roomLimiter.automaticHeavy().limit,
+})
 const admission: AdmissionQueue = new AdmissionQueue(
   {
     pressure: () => {
@@ -1376,6 +1540,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     limit: agentLimit,
     loadPerCore: () => resources.busyLoadPerCore(),
     makeRoom: () => void resources.makeRoom(),
+    working: workingThreads,
   },
   () => send('workspace:changed', {}),
 )
@@ -1392,13 +1557,59 @@ agents.quickCheckCommand = async (taskId) => {
   const root = projectId ? workspace.listProjects().find((project) => project.id === projectId)?.root : null
   return root ? committedStackCommand(root, 'quickCheck').catch(() => null) : null
 }
+/**
+ * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
+ * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ */
+const pauser: PressurePauser | null =
+  process.platform === 'win32'
+    ? null
+    : new PressurePauser({
+        pressure: () => resources.pausePressure(),
+        work: async () => {
+          const holding = commandQueue.runningTasks()
+          if (!holding.size) return []
+          const roots = threadRoots().filter((root) => holding.has(root.taskId))
+          const [rows, programs] = await Promise.all([readProcesses(), readPrograms()])
+          return commandTrees(rows, roots, (pid) => programs.get(pid)).map((work) => ({
+            ...work,
+            // The person's own turn, or a thread they are looking at, is never paused.
+            priority: agents.list(work.taskId).some((session) => mobilePush.onScreen(session.id))
+              ? ('person' as const)
+              : (admission.classOf(work.taskId) ?? ('person' as const)),
+          }))
+        },
+        signal: (pid, signal) => {
+          try {
+            return process.kill(pid, signal)
+          } catch {
+            return false
+          }
+        },
+        changed: () => send('workspace:changed', {}),
+        notify: (paused) => {
+          const first = paused[0]!
+          void mobilePush
+            .deliverAlert({
+              id: `paused:${first.taskId}:${first.since}:${hostId}`,
+              kind: 'quiet',
+              body:
+                paused.length === 1
+                  ? 'Paused a heavy command because this host is busy. It resumes by itself.'
+                  : `Paused ${paused.length} heavy commands because this host is busy. They resume by themselves.`,
+            })
+            .catch(() => {})
+        },
+      })
 admissionReady = true
 computer.waitingChanged = () => send('workspace:changed', {})
 resources.checked = () => {
   admission.pump()
+  void pauser?.check().catch((error: unknown) => console.error('Pausing commands under pressure:', error))
   hostBrowser.setLowMemory(resources.pressure()?.memory === true)
 }
 resources.start()
+roomLimiter.start()
 storage.start()
 const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
@@ -2895,6 +3106,7 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices,
     noticeFixes,
+    pauser,
     notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
     threadForks,
@@ -2916,6 +3128,8 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
   clearInterval(tick)
+  // Nothing this service suspended may stay suspended once it is gone.
+  pauser?.stop()
   sessionWork.stop()
   threadWork.stop()
   clearInterval(failoverTick)
@@ -3578,7 +3792,8 @@ const mcpHttp = createServer(async (req, res) => {
   )
   externalSkills.register(server, agents, source.id)
   pullRequestWatches.register(server, source.id)
-  if (!source.parentId) registerShipTools(server, ship, source.id)
+  // A chat has no branch of its own to ship; the threads it starts ship theirs.
+  if (!source.parentId && !isConversationThread(db, source.taskId)) registerShipTools(server, ship, source.id)
   registerPullRequestTools(
     server,
     source.id,
@@ -3654,7 +3869,8 @@ const mcpHttp = createServer(async (req, res) => {
   learning.register(server, source.id, launched.crossThreadRecall)
   // With async questions off, Claude and Codex ask through their own blocking question tools instead.
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
-  if (!source.parentId) registerGoalTools(server, agents, source.id)
+  // A chat hands work to threads and their goals; it keeps its goal tools only while it still has a goal of its own.
+  if (agents.offersGoals(source.id)) registerGoalTools(server, agents, source.id)
   if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
@@ -4104,9 +4320,11 @@ const runningCalls = new RunningCalls()
 const socketOptions = {
   log: (message: string) => console.error(message),
   track: (method: string) => runningCalls.start(method),
+  held: (what: string, ms: number) => runningCalls.held(what, ms),
 }
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
+resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {

@@ -336,6 +336,8 @@ export class AgentService {
       pump: (...a) => parts.pump.pump(...a),
       questionStatus: (...a) => parts.requests.questionStatus(...a),
       queuePaused: (...a) => parts.store.queuePaused(...a),
+      stoppedByPerson: (id: string) => this.stoppedByPerson(id),
+      threadArchived: (...a) => parts.store.threadArchived(...a),
       queued: (...a) => parts.store.queued(...a),
       threadDone: (...a) => parts.store.threadDone(...a),
       record: (...a) => parts.recorder.record(...a),
@@ -378,6 +380,7 @@ export class AgentService {
       clearContext: (...a) => parts.contexts.clearContext(...a),
       noteRequest: (...a) => parts.contexts.noteRequest(...a),
       setContext: (...a) => parts.contexts.setContext(...a),
+      offersGoals: (...a) => parts.goals.offersGoals(...a),
       setGoal: (...a) => parts.goals.setGoal(...a),
       setVerify: (...a) => parts.goals.setVerify(...a),
       setState: (...a) => parts.recorder.setState(...a),
@@ -712,6 +715,10 @@ export class AgentService {
   /** The latest goal of a session for list views; cheap to call for every thread. */
   goalOf(...args: Parameters<GoalManager['goalOf']>) {
     return this.parts.goals.goalOf(...args)
+  }
+
+  offersGoals(...args: Parameters<GoalManager['offersGoals']>) {
+    return this.parts.goals.offersGoals(...args)
   }
 
   getGoal(...args: Parameters<GoalManager['getGoal']>) {
@@ -1168,6 +1175,14 @@ export class AgentService {
     return this.parts.dispatcher.submit(...args)
   }
 
+  submitGathered(...args: Parameters<MessageDispatcher['submitGathered']>) {
+    return this.parts.dispatcher.submitGathered(...args)
+  }
+
+  gatherReports(...args: Parameters<MessageDispatcher['gather']>) {
+    return this.parts.dispatcher.gather(...args)
+  }
+
   enqueueBackground(...args: Parameters<MessageDispatcher['enqueueBackground']>) {
     return this.parts.dispatcher.enqueueBackground(...args)
   }
@@ -1406,6 +1421,11 @@ export class AgentService {
         (provider, modelId) => providerAdapter(provider).native?.subagentModel?.(modelId) ?? null,
       ),
     }
+  }
+
+  /** Whether the session still has a helper or a background command running, after its turn ended. */
+  hasRunningTasks(...args: Parameters<SessionStore['hasRunningTasks']>) {
+    return !!this.parts.store.hasRunningTasks(...args)
   }
 
   task(...args: Parameters<SessionStore['task']>) {

@@ -1,10 +1,10 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { GitBranch, MessageCircleDashed, Quote, SquarePen } from '@/icons'
+import { GitBranch, MessageCircleDashed, MessageSquarePlus, Quote, SquarePen } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { ICON_BUTTON_CLASS } from '../styles'
 
-export type MessageAction = 'quote' | 'aside' | 'quote-new' | 'fork'
+export type MessageAction = 'quote' | 'aside' | 'quote-new' | 'fork' | 'start-thread'
 export const MESSAGE_ACTION_EVENT = 'ramu:message-action'
 export interface MessageActionDetail {
   action: MessageAction
@@ -77,6 +77,34 @@ export function ForkFromHereButton({ seq }: { seq: number }) {
       }
     >
       <GitBranch />
+    </Button>
+  )
+}
+
+/**
+ * **Start a thread from this** on a reply in a chat: the person picks a project, and a thread starts there with the
+ * reply as its brief and reports back to the chat. A chat has no branch to fork; its dialog still offers Fork chat.
+ */
+export function StartThreadButton({ seq, text }: { seq: number; text: string }) {
+  useLanguage()
+  const label = translate('Start a thread from this')
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className={`${ICON_BUTTON_CLASS} copy-btn`}
+      aria-label={label}
+      title={label}
+      onClick={(event) =>
+        event.currentTarget.dispatchEvent(
+          new CustomEvent<MessageActionDetail>(MESSAGE_ACTION_EVENT, {
+            bubbles: true,
+            detail: { action: 'start-thread', text: text.slice(0, 20_000), from: 'assistant', seq },
+          }),
+        )
+      }
+    >
+      <MessageSquarePlus />
     </Button>
   )
 }

@@ -9,16 +9,13 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportAsk,
-  reportCheckSummary,
   reportCommit,
-  reportChecks,
   reportDelivery,
   reportPictures,
   reportShow,
   reportState,
   reportWords,
   shortReport,
-  type ReportCheck,
   type ReportLive,
 } from '@ramu/shared/chat/threadReport'
 import { nextAction, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -108,9 +105,6 @@ import {
   Play,
   CirclePause,
   CircleAlert,
-  CircleX,
-  CircleHelp,
-  Clock,
   AppWindow,
   FolderOpen,
   ListTree,
@@ -157,14 +151,22 @@ import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
-import { toolFailureLine } from '@ramu/shared/chat/toolFailure'
+import { reportsHeadline } from '@ramu/shared/chat/threadReports'
+import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
 import { endedOnError, reportAnswered } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { TurnDiff } from './TurnDiff'
-import { STOP_STARTED_MAX, followsStarted, openStartedIds, reportsBack, startedLive } from '../runtime/startedThreads'
+import {
+  STOP_STARTED_MAX,
+  anyStoppable,
+  followsStarted,
+  openStartedIds,
+  reportsBack,
+  startedLive,
+} from '../runtime/startedThreads'
 import { accountName } from '@ramu/shared/providers/providers'
 import {
   providerNames,
@@ -433,6 +435,8 @@ interface MessageMenuActions {
   aside(text: string, from: 'user' | 'assistant'): void
   /** Fork from here: a new thread from the reply at this event number. */
   fork?(seq: number): void
+  /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
+  startThread?(text: string): void
   /** Scrolls the chat to a row, such as a document's newest version. */
   goTo(itemId: string): void
   /** Leads a quote back to where it was said, before the row that quotes it. */
@@ -448,6 +452,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   const latest = useRef(actions)
   latest.current = actions
   const { readOnly } = actions
+  const startsThreads = !!actions.startThread
   const menu = useMemo<MessageMenuActions>(
     () => ({
       readOnly,
@@ -457,10 +462,11 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       undo: (seq) => latest.current.undo(seq),
       aside: (text, from) => latest.current.aside(text, from),
       fork: (seq) => latest.current.fork?.(seq),
+      startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
       goTo: (itemId) => latest.current.goTo(itemId),
       showQuote: (quote, before) => latest.current.showQuote(quote, before),
     }),
-    [readOnly],
+    [readOnly, startsThreads],
   )
   return <MessageMenu.Provider value={menu}>{children}</MessageMenu.Provider>
 }
@@ -528,10 +534,14 @@ export function MessageActions({
                 ] as [string, () => void][])
               : []),
             ...(!menu.readOnly && from === 'assistant' && seq !== undefined
-              ? ([[say('Fork from here'), () => !latestMenu.current?.readOnly && latestMenu.current?.fork?.(seq)]] as [
-                  string,
-                  () => void,
-                ][])
+              ? ([
+                  menu.startThread
+                    ? [
+                        say('Start a thread from this'),
+                        () => !latestMenu.current?.readOnly && latestMenu.current?.startThread?.(text),
+                      ]
+                    : [say('Fork from here'), () => !latestMenu.current?.readOnly && latestMenu.current?.fork?.(seq)],
+                ] as [string, () => void][])
               : []),
           ] as [string, () => void][])
         : []),
@@ -1341,7 +1351,9 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
             </T>
           ) : (
             <>
-              <CardAction label={say('Stop')} onPress={() => act(false)} busy={busy} />
+              {anyStoppable(threads, store.chats, chat.computerId) ? (
+                <CardAction label={say('Stop')} onPress={() => act(false)} busy={busy} />
+              ) : null}
               <CardAction label={say('Undo')} onPress={confirmUndo} busy={busy} />
             </>
           )}
@@ -1379,10 +1391,11 @@ function ThreadMessageCards({
   if (from.kind !== 'thread-report' || !from.also?.length)
     return <ThreadMessageCard from={from} chat={chat} answered={answered} at={at} />
   const { also, ...first } = from
+  const headline = reportsHeadline([first, ...also])
   return (
     <View style={{ marginVertical: space.s, gap: space.s }}>
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.xs }}>
-        {say('Updates from {0} threads', { '0': also.length + 1 })}
+        {say(headline.text, headline.values)}
       </T>
       {[first, ...also].map((report) => (
         <ThreadMessageCard key={report.taskId} from={report} chat={chat} answered={answered} at={at} grouped />
@@ -1467,15 +1480,6 @@ function MessageCard({
   )
 }
 
-const CHECK_ICONS: Record<ReportCheck['verdict'], LucideIcon> = {
-  passed: CircleCheck,
-  failed: CircleX,
-  running: Clock,
-  stale: CircleAlert,
-  masked: CircleHelp,
-  'no-tests': CircleAlert,
-}
-
 /** The thread's words longer than this, or on more lines, show clamped until Show more. */
 const LONG_REPORT_WORDS = 240
 
@@ -1521,17 +1525,14 @@ function ThreadReportCard({
   const state = REPORT_STATES[stateKey]
   const where = reportDelivery(report, say, live)
   const commit = reportCommit(report)
-  const checks = reportChecks(report, say)
-  const summary = reportCheckSummary(report, say)
   const words = reportWords(report)
   const short = shortReport(report, say)
-  const notes = report.unobserved?.length ? short.notes.slice(-report.unobserved.length) : []
   const pullRequest = short.link?.kind === 'url' ? short.link : null
   const folded = show === 'line' && !open
   const pictures = folded ? [] : reportPictures(report)
   const message = words.message ?? ''
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
-  const expandable = folded || longMessage || checks.length > 0 || notes.length > 0
+  const expandable = folded || longMessage
   const deliverable =
     !!lifecycle &&
     !!thread &&
@@ -1597,22 +1598,6 @@ function ThreadReportCard({
               </T>
             </Pressable>
           ) : null}
-          {summary ? (
-            <CardLine
-              icon={
-                summary.tone === 'bad' ? (
-                  <CircleX size={13} color={c.bad} />
-                ) : summary.tone === 'good' ? (
-                  <CircleCheck size={13} color={c.ok} />
-                ) : (
-                  <CircleHelp size={13} color={c.text2} />
-                )
-              }
-              tone={cardTone(summary.tone)}
-            >
-              {summary.text}
-            </CardLine>
-          ) : null}
           {words.reason ? (
             <View accessibilityRole="alert">
               <CardLine
@@ -1643,57 +1628,9 @@ function ThreadReportCard({
               ))}
             </View>
           ) : null}
-          <Collapse open={open}>
-            <View style={{ gap: 2 }}>
-              {checks.map((check) => {
-                const Icon = CHECK_ICONS[check.verdict]
-                return (
-                  <Pressable
-                    key={check.command}
-                    onLongPress={() => void copyText(check.command)}
-                    accessibilityLabel={`${check.label}: ${check.status}`}
-                    accessibilityHint={say('Long press to copy the command')}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-                  >
-                    <View style={{ width: 16, alignItems: 'center' }}>
-                      <Icon size={13} color={c[cardTone(check.tone)]} />
-                    </View>
-                    <T size={font.caption} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-                      {check.label}
-                    </T>
-                    {check.verdict !== 'passed' && check.verdict !== 'failed' ? (
-                      <T size={font.caption} tone="text2">
-                        {check.status}
-                      </T>
-                    ) : null}
-                    {check.duration ? (
-                      <T size={font.caption} tone="text2">
-                        {check.duration}
-                      </T>
-                    ) : null}
-                  </Pressable>
-                )
-              })}
-              {notes.map((note) => (
-                <T key={note} size={font.caption} tone="need" style={{ paddingLeft: 16 + space.s }}>
-                  {note}
-                </T>
-              ))}
-            </View>
-          </Collapse>
         </CardBody>
       ) : null}
-      <CardActions
-        more={
-          expandable
-            ? {
-                open,
-                onToggle: () => setOpen((value) => !value),
-                ...(notes.length ? { label: say('Show more · {0} notes', { 0: notes.length }) } : {}),
-              }
-            : undefined
-        }
-      >
+      <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
         {deliverable ? <CardAction label={say('Deliver')} onPress={deliver} tone="accent" busy={delivering} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
@@ -2547,7 +2484,14 @@ function ToolFailureLines({ output }: { output: string | undefined }) {
   const line = toolFailureLine(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} mono tone="bad" numberOfLines={2} style={{ marginLeft: 22, marginBottom: 4 }}>
+    // A refusal said in the person's words reads as words; what a command printed stays in the terminal's face.
+    <T
+      size={font.caption}
+      mono={knownToolFailure(output, say) === null}
+      tone="bad"
+      numberOfLines={2}
+      style={{ marginLeft: 22, marginBottom: 4 }}
+    >
       {line}
     </T>
   )

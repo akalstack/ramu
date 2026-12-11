@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { availableParallelism, cpus, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import type { LowDisk } from '@ramu/shared/storage'
+import { memoryPressureLevel, parsePmset, type HostPower } from '@ramu/shared/roomLimit'
 import {
   attributeProcesses,
   automaticAgentLimit,
@@ -55,6 +56,51 @@ export async function readHostMemory(platform = process.platform): Promise<HostM
 }
 
 /**
+ * The system's own memory pressure level, which macOS keeps in `kern.memorystatus_vm_pressure_level` (1 normal, 2 warn,
+ * 4 critical): unlike free memory it does not count caches and compressed pages as trouble. Null elsewhere.
+ */
+export async function readMemoryPressure(platform = process.platform): Promise<'normal' | 'warn' | 'critical' | null> {
+  if (platform !== 'darwin') return null
+  try {
+    const { stdout } = await run('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { timeout: 2000 })
+    return memoryPressureLevel(String(stdout))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether the host runs on battery and how far it throttles its processor. macOS says both through `pmset`; Linux says
+ * whether mains power is connected; elsewhere it is not read.
+ */
+export async function readHostPower(platform = process.platform): Promise<HostPower | null> {
+  try {
+    if (platform === 'darwin') {
+      const [batt, therm] = await Promise.all([
+        run('/usr/bin/pmset', ['-g', 'batt'], { timeout: 2000 }),
+        run('/usr/bin/pmset', ['-g', 'therm'], { timeout: 2000 }),
+      ])
+      return parsePmset(String(batt.stdout), String(therm.stdout))
+    }
+    if (platform === 'linux') {
+      const supplies = await readdir('/sys/class/power_supply').catch(() => [] as string[])
+      let mains: boolean | null = null
+      for (const supply of supplies) {
+        const type = (await readFile(`/sys/class/power_supply/${supply}/type`, 'utf8').catch(() => '')).trim()
+        if (type !== 'Mains') continue
+        const online = (await readFile(`/sys/class/power_supply/${supply}/online`, 'utf8').catch(() => '')).trim()
+        mains = (mains ?? false) || online === '1'
+      }
+      // A machine with no mains supply listed is a desktop or a server: never on battery.
+      return mains === null ? null : { battery: !mains }
+    }
+  } catch {
+    // An unreadable power source is not a battery.
+  }
+  return null
+}
+
+/**
  * Windows has no `ps`: CIM lists each process's id, parent and working set, printed in `ps`'s column order so one
  * parser reads both. It has no instant CPU share, so CPU reads 0 there.
  */
@@ -71,6 +117,17 @@ export async function readProcesses(platform = process.platform, exec = run) {
         })
       : await exec('/bin/ps', ['-axo', 'pid=,ppid=,rss=,pcpu='], { timeout: 3000, maxBuffer: 8_000_000 })
   return parseProcessTable(String(stdout))
+}
+
+/** Each process's executable, on a host with `ps`: what tells a shell an agent ran a command in from its tool servers. */
+export async function readPrograms(exec = run): Promise<Map<number, string>> {
+  const { stdout } = await exec('/bin/ps', ['-axo', 'pid=,comm='], { timeout: 3000, maxBuffer: 8_000_000 })
+  const programs = new Map<number, string>()
+  for (const line of String(stdout).split('\n')) {
+    const match = /^\s*(\d+)\s+(.+)$/.exec(line)
+    if (match) programs.set(Number(match[1]), match[2]!.trim())
+  }
+  return programs
 }
 
 export interface ResourceSources {
@@ -220,6 +277,25 @@ export class ResourceService {
   /** How promptly the service has answered lately, from its loop watch. */
   responsiveness: () => ServiceResponsiveness | null = () => null
 
+  /** What Automatic lets run now, from the limit keeper; the fixed rule stands in until it is set. */
+  automaticLimits: () => { agents: number; heavyCommands: number } = () => ({
+    agents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
+    heavyCommands: automaticHeavyLimit(availableParallelism()),
+  })
+
+  /** Whether the service itself kept pausing over the last minute, from its loop watch. */
+  servicePaused: () => boolean = () => false
+
+  /**
+   * The pressure that suspends the least important threads' heavy commands: the host's, and a service that keeps
+   * pausing counted like a saturated processor, since the builds that hold it up are what standing still relieves.
+   */
+  pausePressure(): HostPressure | null {
+    const pressure = this.pressure()
+    if (!this.servicePaused()) return pressure
+    return { memory: pressure?.memory ?? false, cpu: true, ...(pressure?.disk ? { disk: true } : {}) }
+  }
+
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */
   testDevices: ('ios' | 'android')[] = []
 
@@ -234,8 +310,8 @@ export class ResourceService {
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
       ...this.responsive(),
-      automaticAgents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
-      automaticHeavyCommands: automaticHeavyLimit(availableParallelism()),
+      automaticAgents: this.automaticLimits().agents,
+      automaticHeavyCommands: this.automaticLimits().heavyCommands,
     }
   }
 

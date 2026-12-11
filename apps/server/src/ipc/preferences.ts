@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { cleanOverrides } from '@ramu/shared/autonomy'
+import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { DEFAULT_STARTED_THREAD_RULES } from '@ramu/shared/startedThreads'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
 import { intelligenceSchema } from '../intelligence'
@@ -254,6 +255,7 @@ export const appPreferences = z.object({
   keepAwake: z.boolean().default(false),
   agentsAtOnce: z.number().int().min(1).max(32).nullable().default(null),
   heavyCommandsAtOnce: z.number().int().min(1).max(32).nullable().default(null),
+  reportsTogetherSeconds: z.number().int().min(0).max(600).default(DEFAULT_REPORTS_TOGETHER_SECONDS),
   testDevices: z
     .object({
       iosModel: z.string().trim().min(1).max(120).nullable().default(null),

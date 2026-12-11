@@ -26,6 +26,7 @@ import {
   Plus,
   SquarePen,
   WifiOff,
+  Hourglass,
   Unlink,
   X,
   Archive,
@@ -53,7 +54,6 @@ import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { HostChip } from './HostChip'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
-import { SEARCH_HEIGHT } from './ListSearch'
 import { useBulkThreadActions } from './BulkThreadActions'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
@@ -481,6 +481,7 @@ export function WorkThreads() {
           earlierRuns={row.earlierRuns}
           depth={row.depth}
           queued={queued.get(row.chat.id)}
+          oneHost={!merged}
           selectable
         />
       ) : row.kind === 'done' ? (
@@ -610,18 +611,27 @@ export function WorkThreads() {
           scrollEdge
           collapsed={edge.scrolled}
           title={say('Threads')}
-          // New thread stands alone on the right; Search sits under the title. Android starts a thread from the
-          // floating button, as Material apps do.
+          // Search and New thread sit on the right, so the list starts under the title. Android starts a thread from
+          // the floating button, as Material apps do.
           right={
-            Platform.OS === 'android' ? undefined : (
+            <>
               <HeaderButton
-                actionId="new-thread"
-                icon={Plus}
-                label={t.newChat}
-                systemIcon="plus"
-                onPress={() => router.push('/new')}
+                actionId="search"
+                icon={Search}
+                label={t.search}
+                systemIcon="magnifyingglass"
+                onPress={() => router.push('/search')}
               />
-            )
+              {Platform.OS === 'android' ? null : (
+                <HeaderButton
+                  actionId="new-thread"
+                  icon={Plus}
+                  label={t.newChat}
+                  systemIcon="plus"
+                  onPress={() => router.push('/new')}
+                />
+              )}
+            </>
           }
         />
       )}
@@ -634,8 +644,9 @@ export function WorkThreads() {
         getItemType={(row) => row.kind}
         estimatedItemSize={60}
         contentInsetAdjustmentBehavior="automatic"
-        // Room below the last row for Android's floating New thread button.
-        contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl }}
+        // Room below the last row: for Android's floating New thread button, and on iOS the same clearance above the
+        // floating tab bar as the other tabs' lists, so the last row never ends under the bar's glass.
+        contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={edge.onScroll}
@@ -644,8 +655,26 @@ export function WorkThreads() {
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Threads')}</LargeTitle>
-            <SearchEntry label={t.search} onPress={() => router.push('/search')} />
             <WorkPinned />
+            {!merged && pc?.status === 'online' && pc.busy ? (
+              <View
+                accessibilityRole="text"
+                style={{
+                  margin: space.l,
+                  marginBottom: 0,
+                  padding: space.m,
+                  borderRadius: radius.m,
+                  backgroundColor: c.fill,
+                  flexDirection: 'row',
+                  gap: space.m,
+                }}
+              >
+                <Hourglass size={16} color={c.text2} />
+                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+                  {say('Host busy · catching up. This is what it last sent; it answers again by itself.')}
+                </T>
+              </View>
+            ) : null}
             {!merged && pc?.status === 'offline' ? (
               <View
                 style={{
@@ -816,35 +845,5 @@ export function WorkThreads() {
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
       )}
     </Screen>
-  )
-}
-
-/** Search every host's threads: drawn as the app's search field, opening the search page where typing happens. */
-function SearchEntry({ label, onPress }: { label: string; onPress: () => void }) {
-  const { c } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="search"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.s,
-        marginHorizontal: space.l,
-        marginTop: space.xs,
-        marginBottom: space.s,
-        height: SEARCH_HEIGHT,
-        paddingHorizontal: space.m,
-        borderRadius: radius.s,
-        backgroundColor: c.fill,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <Search size={16} color={c.text2} />
-      <T size={font.body} tone="text3" numberOfLines={1}>
-        {label}
-      </T>
-    </Pressable>
   )
 }

@@ -1,8 +1,9 @@
 import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
+import { messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
 import type { AgentEvent, AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
-import { combineQueued, userEvent, withUpdates } from './inputQueue'
+import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { WRITING_STATES } from './constants'
 import { currentBranch } from '../workspace/git'
@@ -44,13 +45,17 @@ const takesUpdates = (message: { text: string }) => !message.text.trimStart().st
 /** What MessageDispatcher needs from the rest of the service. */
 export interface MessageDispatcherHost
   extends
-    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'setGoal' | 'setVerify'>,
+    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'offersGoals' | 'setGoal' | 'setVerify'>,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'activeTools' | 'record'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
+  /** The session rests after a turn the person stopped. */
+  stoppedByPerson(id: string): boolean
+  /** The session's thread is archived. */
+  threadArchived?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
   threadCommand?(id: string, text: string): boolean
 }
@@ -72,7 +77,7 @@ export class MessageDispatcher {
   readonly steering = new Set<string>()
 
   /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
-  private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[] }>()
+  private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[]; brief?: string }>()
 
   workspaceReservations = new Set<string>()
 
@@ -293,11 +298,63 @@ export class MessageDispatcher {
     const queued = this.host
       .queued(id)
       .filter((entry) => !about || entry.about !== about || entry.held || entry.sending)
-    if (this.host.threadDone(id)) return this.updateQueue(id, [...queued, message], true)
+    const decision = this.decide(id, false, from, false)
+    if (decision === 'drop') return
+    if (decision === 'hold') return this.updateQueue(id, [...queued, message], true)
     this.updateQueue(id, [...queued, message])
     this.workspaceQueue.add(id)
     this.wakeWorkspaceQueue()
     if (!update && !this.host.queuePaused(id)) void this.steerBackground(id, message.id)
+  }
+
+  /** Threads holding finished reports that go out together, and the timer that sends them. */
+  private readonly gathering = new Map<string, ReturnType<typeof setTimeout>>()
+
+  /**
+   * A finished thread's report to the thread that started or follows it. It asks for nothing at once, so it waits in
+   * the queue for `delayMs` and goes with whatever else arrives meanwhile, as one turn: other finished reports, a
+   * report that needs the person (which wakes the thread at once and takes these along), or the person's own message.
+   * A thread at work gets it when its turn ends, as any update. Several read as one digest of their `brief` lines.
+   */
+  submitGathered(id: string, text: string, from: MessageOrigin, brief: string, delayMs: number): Delivery {
+    const session = this.host.get(id)
+    const decision = this.decide(id, false, from, false)
+    if (decision === 'drop') return 'queued'
+    const message: QueuedMessage = { id: randomUUID(), text, mode: 'queue', from, joins: true, brief }
+    if (decision === 'hold') {
+      this.updateQueue(id, [...this.host.queued(id), message], true)
+      return 'queued'
+    }
+    this.updateQueue(id, [...this.host.queued(id), message])
+    if (!WRITING_STATES.includes(session.state)) this.gather(id, delayMs)
+    return 'queued'
+  }
+
+  /** Sends the reports gathered for a thread once `delayMs` has passed; one timer a thread, set by its first report. */
+  gather(id: string, delayMs: number): void {
+    if (this.gathering.has(id) || !this.host.queued(id).some((message) => message.brief)) return
+    const timer = setTimeout(
+      () => {
+        this.gathering.delete(id)
+        void this.dispatchQueued(id)
+      },
+      Math.max(0, delayMs),
+    )
+    timer.unref?.()
+    this.gathering.set(id, timer)
+  }
+
+  /** Whether a message may reach the thread in the state it is in; see `messageDecision`. */
+  private decide(id: string, fromUser: boolean, from: MessageOrigin | undefined, review: boolean): MessageDecision {
+    const source = messageSource(fromUser, from, review)
+    if (source === 'person') return 'deliver'
+    return messageDecision(source, {
+      done: this.host.threadDone(id),
+      archived: this.host.threadArchived?.(id) ?? false,
+      paused: this.host.queuePaused(id),
+      stopped: this.host.stoppedByPerson(id),
+      writing: WRITING_STATES.includes(this.host.get(id).state),
+    })
   }
 
   /** Steers a background message into the running turn once its checkout is on its branch; otherwise it stays queued. */
@@ -392,8 +449,11 @@ export class MessageDispatcher {
       ...(from ? { from } : {}),
       ...(update ? { joins: true as const } : {}),
     })
-    // A done thread takes no turn the person did not start; other agents' messages wait in a paused queue.
-    if (!fromUser && !reviewId && this.host.threadDone(id)) {
+    // A thread the person finished, put away, stopped or paused takes no turn they did not start or ask for: the
+    // message waits in the paused queue, and their next message there sends it along.
+    const decision = this.decide(id, fromUser, from, !!reviewId)
+    if (decision === 'drop') return 'queued'
+    if (decision === 'hold') {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
       return 'queued'
     }
@@ -606,8 +666,19 @@ export class MessageDispatcher {
       .filter((entry) => entry.id !== message.id && joins(entry) && !entry.held && !this.sendingMessages.has(entry.id))
   }
 
+  /**
+   * Records the updates that went along with a message. Several threads' reports are one entry, so the person reads
+   * one card for the batch: the first report's origin carries the others, and its text is what the agent read.
+   */
   private recordUpdates(id: string, updates: QueuedMessage[]): void {
-    for (const update of updates)
+    const { reports, rest } = splitReports(updates)
+    if (reports.length > 1)
+      this.host.record(id, {
+        ...userEvent(reportsText(reports), [], reportsOrigin(reports)),
+        steered: true,
+        joined: true,
+      } as AgentEvent)
+    for (const update of reports.length > 1 ? rest : updates)
       this.host.record(id, { ...userEvent(update.text, [], update.from), steered: true, joined: true } as AgentEvent)
   }
 
@@ -616,7 +687,15 @@ export class MessageDispatcher {
     const joining = this.joining.get(id)
     this.joining.delete(id)
     const updates = joining?.sent === sent ? joining.updates : []
-    this.host.record(id, userEvent(updates.length ? joining!.text : sent, attachments, from))
+    const text = updates.length ? joining!.text : sent
+    const { reports, rest } = splitReports(updates)
+    // A report that went out with other reports behind it is one card with them.
+    if (from?.kind === 'thread-report' && reports.length) {
+      const all = [{ text, from, ...(joining?.brief ? { brief: joining.brief } : {}) }, ...reports]
+      this.host.record(id, userEvent(reportsText(all), attachments, reportsOrigin(all)))
+      return this.recordUpdates(id, rest)
+    }
+    this.host.record(id, userEvent(text, attachments, from))
     this.recordUpdates(id, updates)
   }
 
@@ -630,7 +709,7 @@ export class MessageDispatcher {
         id,
         this.host.queued(id).filter((entry) => !taken.has(entry.id)),
       )
-      this.joining.set(id, { sent, text: message.text, updates })
+      this.joining.set(id, { sent, text: message.text, updates, ...(message.brief ? { brief: message.brief } : {}) })
     }
     try {
       await this.sendMessage(id, {
@@ -706,6 +785,8 @@ export class MessageDispatcher {
     const match = /^\/goal(?:\s+([\s\S]*))?$/.exec(text.split('\n\n<ramu-context>')[0]!.trim())
     if (!match) return false
     const arg = match[1]?.trim()
+    // A chat takes no goal: its agent reads the words as a message, and starts a thread with that goal.
+    if (!this.host.get(id).parentId && !this.host.offersGoals(id)) return false
     if (attachments.length && (!arg || ['pause', 'resume', 'clear'].includes(arg)))
       throw new Error('Goal controls cannot include attachments.')
     if (!arg) {

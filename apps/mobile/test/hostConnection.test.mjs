@@ -5,6 +5,7 @@ import {
   connectionGate,
   connectionPending,
   failureStatus,
+  OFFLINE_AFTER_MS,
   mayConnect,
   protocolStatus,
   restoredStatus,
@@ -33,6 +34,12 @@ test('background retries of an offline host keep it offline instead of flickerin
 test('a dropped live link shows Connecting for its quick retry; a failed attempt shows Offline', () => {
   assert.equal(failureStatus(true), 'connecting')
   assert.equal(failureStatus(false), 'offline')
+})
+
+test('a host that was live within half a minute keeps reconnecting; only a sustained outage reads offline', () => {
+  assert.equal(failureStatus(false, 5_000), 'connecting')
+  assert.equal(failureStatus(false, OFFLINE_AFTER_MS - 1), 'connecting')
+  assert.equal(failureStatus(false, OFFLINE_AFTER_MS), 'offline')
 })
 
 test('only a host shown online or connecting is worth waiting for', () => {

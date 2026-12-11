@@ -3,6 +3,7 @@ import { APP_AUTO_UPDATE } from '@ramu/shared/updates'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
 import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
+import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 
 /** One choice of a row with a fixed list. `label` is an English copy key, translated where it is drawn. */
 export interface SettingsCatalogOption {
@@ -596,6 +597,15 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Builds, installs and full test runs take turns so the computer stays responsive. Your own commands never wait.',
     words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8])],
+    advanced: true,
+  },
+  {
+    section: 'system',
+    title: 'Gather thread reports',
+    path: 'reportsTogetherSeconds',
+    help: 'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
+    words: 'thread reports batch digest together wake parent chat finished follow up notify once',
+    options: [...REPORTS_TOGETHER_CHOICES],
     advanced: true,
   },
   { section: 'system', title: 'Background service', words: 'daemon login startup running in background' },

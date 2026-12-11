@@ -66,10 +66,15 @@ export function LiveCardView({ host, card, onChanged }: { host: string; card: Li
         gap: space.s,
         borderRadius: radius.m,
         backgroundColor: c.fill,
-        borderLeftWidth: health === 'down' ? 2 : 0,
-        borderLeftColor: c.bad,
       }}
     >
+      {/* A straight bar inside the card's leading edge: a border would bend round its corners. */}
+      {health === 'down' ? (
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, top: radius.m, bottom: radius.m, width: 2, backgroundColor: c.bad }}
+        />
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Rocket size={16} color={tone} />
         <View style={{ flex: 1, minWidth: 0 }}>

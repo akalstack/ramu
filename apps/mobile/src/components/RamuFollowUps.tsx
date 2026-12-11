@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Hourglass, X } from '../icons'
+import { followUpChecklists } from '@ramu/shared/chat/followUps'
+import { Circle, CircleCheck, Hourglass, X } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { ActivityPill } from './ActivityPill'
-import { Card, Divider, IconButton, Sheet, tap } from './ui'
+import { Card, Divider, IconButton, Sheet, T, tap } from './ui'
 import { ActivityItem } from './ActivitySheets'
 
 /**
@@ -21,8 +22,11 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
   const [open, setOpen] = useState(false)
   const [cancelling, setCancelling] = useState<string | null>(null)
   const chats = store.chats.filter((chat) => chat.computerId === computerId)
-  const followUps = chats.find((chat) => chat.taskId === taskId)?.followUps ?? []
-  if (!followUps.length) return null
+  const chat = chats.find((candidate) => candidate.taskId === taskId)
+  const followUps = chat?.followUps ?? []
+  const lists = followUpChecklists(followUps, chat?.followUpsDone ?? [])
+  if (!lists.length) return null
+  const titleOf = (id: string) => chats.find((candidate) => candidate.taskId === id)?.title || say('a thread')
   const cancel = (id: string) => {
     tap()
     setCancelling(id)
@@ -37,38 +41,46 @@ export function RamuFollowUps({ computerId, taskId }: { computerId: string; task
       <ActivityPill icon={Hourglass} label={say('Follow-ups')} count={followUps.length} onPress={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title={say('Follow-ups')}>
         <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
-          <Card>
-            {followUps.map((followUp, index) => {
-              const waiting = followUp.threadIds
-                .filter((id) => !followUp.reported.includes(id))
-                .map((id) => chats.find((chat) => chat.taskId === id)?.title || say('a thread'))
-              const detail = `${say('Waiting for {0}', { 0: waiting.join(', ') })}${
-                followUp.reported.length > 0
-                  ? ` · ${say('{0} of {1} reported', { 0: followUp.reported.length, 1: followUp.threadIds.length })}`
-                  : ''
-              }`
-              return (
-                <View key={followUp.id}>
-                  {index ? <Divider inset={space.l + 18 + space.m} /> : null}
-                  <ActivityItem
-                    lead={<Hourglass size={16} color={c.text2} />}
-                    title={followUp.note}
-                    titleLines={2}
-                    detail={detail}
-                    actions={
-                      <IconButton
-                        icon={X}
-                        label={say('Cancel follow-up')}
-                        size={32}
-                        disabled={cancelling !== null || !store.isOnline(computerId)}
-                        onPress={() => cancel(followUp.id)}
-                      />
-                    }
-                  />
-                </View>
-              )
-            })}
-          </Card>
+          {lists.map((list) => (
+            <View key={list.key} style={{ gap: space.xs, marginBottom: space.m }}>
+              <T size={font.caption} tone="text2" numberOfLines={2}>
+                {list.waitingFor.length
+                  ? `${say('Waiting for {0}', { 0: list.waitingFor.map(titleOf).join(', ') })}${
+                      list.waitingFor.length < list.threadIds.length
+                        ? ` · ${say('{0} of {1} reported', {
+                            0: list.threadIds.length - list.waitingFor.length,
+                            1: list.threadIds.length,
+                          })}`
+                        : ''
+                    }`
+                  : say('Every thread reported')}
+              </T>
+              <Card>
+                {list.steps.map((step, index) => (
+                  <View key={step.id}>
+                    {index ? <Divider inset={space.l + 18 + space.m} /> : null}
+                    <ActivityItem
+                      lead={step.done ? <CircleCheck size={16} color={c.ok} /> : <Circle size={16} color={c.text2} />}
+                      title={step.label}
+                      titleLines={2}
+                      detail={step.done ? say('Done') : null}
+                      actions={
+                        step.done ? null : (
+                          <IconButton
+                            icon={X}
+                            label={say('Cancel follow-up')}
+                            size={32}
+                            disabled={cancelling !== null || !store.isOnline(computerId)}
+                            onPress={() => cancel(step.id)}
+                          />
+                        )
+                      }
+                    />
+                  </View>
+                ))}
+              </Card>
+            </View>
+          ))}
         </View>
       </Sheet>
     </>

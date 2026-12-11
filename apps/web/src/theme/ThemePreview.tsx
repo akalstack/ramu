@@ -77,7 +77,7 @@ const SAMPLE_GOAL: ChatGoal = {
   reason: '',
   updatedAt: 0,
   check: { command: 'pnpm test', ok: true, output: '', at: 0 },
-  evidence: { checks: [{ name: 'pnpm test', passed: true }], changedFiles: ['app.ts'] },
+  evidence: { changedFiles: ['app.ts'] },
 }
 
 /** Production selection/disclosure controls, with local state only. */

@@ -1,6 +1,6 @@
 # Goals
 
-A goal keeps a thread working toward an objective across turns, even when the provider changes.
+A goal keeps a thread working toward an objective across turns, even when the provider changes. Goals belong to threads: a [chat](channels.md) takes none. Ask a chat for a goal, or send it `/goal`, and it starts a thread with that goal and leaves itself a [follow-up](working-with-agents.md#follow-ups) for when the thread reports. A chat that already had a goal keeps it until it is completed or cleared.
 
 ```text
 /goal Implement login and test authentication

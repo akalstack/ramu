@@ -53,7 +53,7 @@ let locationsAsked: { name: string; parent: string }[]
 let pickedParent: string | null
 let projectsFolder: string
 let createdIn: string[]
-let submitted: { id: string; text: string; mode: string; from?: MessageOrigin }[]
+let submitted: { id: string; text: string; mode: string; from?: MessageOrigin; brief?: string }[]
 let recorded: { id: string; threads: unknown[] }[]
 let archiveCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
 let doneCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
@@ -251,6 +251,12 @@ beforeEach(async () => {
         return sessions.get(id)?.state !== 'running' ? 'started' : mode === 'steer' ? 'steered' : 'queued'
       },
     ),
+    // A finished report gathered for its starting thread reads here as the queued update it becomes.
+    submitGathered: (id: string, text: string, from: MessageOrigin, brief: string) => {
+      submitted.push({ id, text, mode: 'queue', from, brief })
+      return 'queued'
+    },
+    gatherReports: () => {},
     analyze: vi.fn(async () => ({ message: '{"projectIds":[],"reason":""}' })),
     validateSettings: vi.fn(async (settings: AgentSettings) => {
       if (settings.provider === 'cursor') throw new Error('Not installed here')
@@ -372,6 +378,34 @@ const callerIn = async (project: Project, access: AgentSettings['access'] = 'ful
   const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode: 'current' })
   return { task, session: session('caller', task.id, { access }) }
 }
+
+describe('a chat', () => {
+  it('gets no tool that works on a thread’s own branch, and marks done or delivers only threads it names', async () => {
+    const { task } = await callerIn(api)
+    const asThread = tools('caller')
+    expect(asThread.registered).toHaveProperty('thread_continue_in_worktree')
+    inConversation(task.id)
+    const asChat = tools('caller')
+    expect(asChat.registered).not.toHaveProperty('thread_continue_in_worktree')
+    expect(asChat.registered).not.toHaveProperty('review_before_pull_request')
+    for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board', 'follow_up'])
+      expect(asChat.registered, kept).toHaveProperty(kept)
+    await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a chat, not a thread')
+    await expect(asChat.call('thread_deliver', {})).rejects.toThrow(/This is a chat, not a thread|cannot deliver/)
+  })
+})
+
+describe('Start a thread from this', () => {
+  it('starts a thread in the picked project that reports back to the chat, and only from a chat', async () => {
+    const { task } = await callerIn(api)
+    const input = { projectId: web.id, title: 'Fix the date picker', prompt: 'The date picker shows the wrong month.' }
+    await expect(service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)).rejects.toThrow('Only a chat')
+    inConversation(task.id)
+    const started = await service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)
+    expect(ws.getTask(started.taskId)).toMatchObject({ projectId: web.id, title: 'Fix the date picker' })
+    expect(service.related(task.id)).toContainEqual({ taskId: started.taskId, relation: 'started' })
+  })
+})
 
 describe('waiting for room', () => {
   it('holds threads Ramu starts while the host is under pressure, in order, with Start now and after a restart', async () => {
@@ -566,24 +600,33 @@ describe('starts the person asked for', () => {
     return admission
   }
 
-  it('starts a thread at once when the caller’s turn answers the person’s latest message, however busy the host', async () => {
-    const admission = full()
+  it('starts a thread the person just asked for past a busy processor, and makes it wait at the agent limit with its place', async () => {
+    // Three agents at work on a host that allows four, and the processor saturated: room for one more.
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: false, cpu: true }),
+      running: () => 3,
+      limit: () => 4,
+    })
+    service.admission = admission
     await callerIn(api)
     personTurn = { seq: 3, first: false }
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Fix the waiting for room feature' }],
+      threads: [{ prompt: 'Fix the waiting for room feature' }, { prompt: 'Explain the resources panel' }],
     })
     expect(out.started[0].note).toBeUndefined()
-    expect(calls).toContain('agent.start')
-    expect(admission.queued()).toEqual([])
+    expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
+    // The second one is told to the caller as waiting, with its place in line and why.
+    expect(admission.queued()).toEqual([out.started[1].threadId])
+    expect(out.started[1].note).toContain('Tell the person it is waiting and its place in line')
+    expect(out.started[1].note).toContain('1st in line, because 4 of 4 agents already run here')
     admission.stop()
   })
 
-  it('holds a requested thread only while memory is low, ahead of unattended work, and says when it started', async () => {
+  it('holds a requested thread while memory is low, ahead of unattended work, and says when it started', async () => {
     let memory = true
     const admission = new AdmissionQueue({
       pressure: () => ({ memory, cpu: true }),
-      running: () => 4,
+      running: () => 3,
       limit: () => 4,
     })
     service.admission = admission
@@ -621,7 +664,13 @@ describe('starts the person asked for', () => {
   })
 
   it('holds starts from the brief a thread was started with, which nobody wrote just now', async () => {
-    const admission = full()
+    // A saturated processor with room for more agents: it holds unattended work, not what the person just asked for.
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: false, cpu: true }),
+      running: () => 1,
+      limit: () => 4,
+    })
+    service.admission = admission
     const { task } = await callerIn(api)
     db.prepare(
       'INSERT INTO thread_links (id, group_id, source_task_id, source_session_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -1645,68 +1694,43 @@ describe('related threads', () => {
     expect(submitted[0]!.text).toContain('Its work is handed to you, not delivered')
   })
 
-  it('reports each check with its result, short name, exit code and time', async () => {
+  it('spends no turn of the starting thread on a thread the person stopped', async () => {
+    await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    await service.tick()
+    sessions.get('started-1')!.state = 'stopped'
+    await service.tick()
+    await service.tick()
+    // Nothing is needed of the starting thread: the stopped thread's row says so.
+    expect(submitted).toEqual([])
+  })
+
+  it('says of a thread’s checks only how the quick check last came out, never the runs along the way', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = sessions.get('started-1')!
     child.state = 'idle'
     db.exec('PRAGMA foreign_keys = OFF')
-    const record = [
-      {
-        kind: 'tool-use',
-        toolUseId: 'a',
-        name: 'Bash',
-        summary: '',
-        input: '{"command":"pnpm --filter @ramu/web test"}',
-        at: 1_000,
-      },
-      {
-        kind: 'tool-result',
-        toolUseId: 'a',
-        isError: false,
-        summary: '',
-        content: [{ type: 'text', text: 'Tests  4 passed (4)' }],
-        at: 13_000,
-      },
-      {
-        kind: 'tool-use',
-        toolUseId: 'b',
-        name: 'Bash',
-        summary: '',
-        input: '{"command":"pnpm typecheck | tail -3"}',
-        at: 14_000,
-      },
-      {
-        kind: 'tool-result',
-        toolUseId: 'b',
-        isError: false,
-        summary: '',
-        content: [{ type: 'text', text: 'error TS2322: nope' }],
-        at: 15_000,
-      },
-      { kind: 'text', text: 'Done.' },
-    ] as AgentEvent[]
-    // The report's last message is read from the record; its checks from the agent's events.
+    // An early failure and a later pass of the same check: history that only misled on the report.
+    const run = (id: string, isError: boolean) =>
+      [
+        { kind: 'tool-use', toolUseId: id, name: 'Bash', summary: '', input: '{"command":"pnpm typecheck"}' },
+        { kind: 'tool-result', toolUseId: id, isError, summary: '', content: [{ type: 'text', text: '' }] },
+      ] as AgentEvent[]
+    const record = [...run('a', true), ...run('b', false), { kind: 'text', text: 'Done.' }] as AgentEvent[]
     record.forEach((event, index) =>
       db
         .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
         .run(child.id, index + 1, JSON.stringify(event)),
     )
     events.set(child.id, record)
+    sessionGoals.set(child.id, { quick: { command: 'pnpm typecheck', ok: true, output: '', at: 1 } } as never)
     await service.tick()
     await service.tick()
-    expect(submitted[0]!.from).toMatchObject({
-      checks: [
-        {
-          command: 'pnpm --filter @ramu/web test',
-          verdict: 'passed',
-          label: 'web tests',
-          exitCode: 0,
-          durationMs: 12_000,
-        },
-        { command: 'pnpm typecheck', verdict: 'failed', label: 'typecheck', durationMs: 1_000 },
-      ],
-    })
+    expect(submitted[0]!.from).not.toHaveProperty('checks')
+    expect(submitted[0]!.from).not.toHaveProperty('unobserved')
+    expect(submitted[0]!.text).toContain('checks passed')
+    expect(submitted[0]!.text).not.toContain('pnpm typecheck')
   })
 
   /** The thread's agent finishes with `text` as its last message, as the host records it. */
@@ -1834,7 +1858,7 @@ describe('related threads', () => {
     expect(brief).toContain('the person did not write it')
   })
 
-  it('sends one final report with the checks the thread ran when it finishes and is then stopped', async () => {
+  it('sends one final report when the thread finishes and is then stopped', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = sessions.get('started-1')!
@@ -1850,8 +1874,9 @@ describe('related threads', () => {
     )
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.from).toMatchObject({ checks: [{ command: 'pnpm test', verdict: 'passed' }] })
-    expect(submitted[0]!.text).toContain('checks: pnpm test passed')
+    // The runs along the way are not reported, and with no quick check seen the report says nothing of checks.
+    expect(submitted[0]!.from).not.toHaveProperty('checks')
+    expect(submitted[0]!.text).not.toContain('checks')
     // Marking it done ends it again as interrupted, with the same last words: that is not news.
     child.state = 'restored'
     await service.tick()
@@ -2944,7 +2969,8 @@ describe('work cards', () => {
     } as AgentEvent)
     const answer = await reader.read(taskId)
     expect(cardReads.filter((id) => id === sessionId)).toHaveLength(2)
-    expect('card' in answer && answer.card.checks.map((check) => check.verdict)).toEqual(['running'])
+    // The checks it ran are not listed: the card sends the list empty, for devices that still read it.
+    expect('card' in answer && answer.card.checks).toEqual([])
   })
 
   it('“CI is red on main in ramu, fix it” shows a card for a thread in the right project, from host state', async () => {
@@ -2976,13 +3002,10 @@ describe('work cards', () => {
       identity: { name: 'Work' },
       host: 'studio',
       files: [],
-      checks: [{ command: 'pnpm test', verdict: 'masked' }],
+      // Neither the checks it ran nor what its report claimed is listed.
+      checks: [],
       changeable: true,
-      // The report claims a file and a passing test the host never saw.
-      unobserved: [
-        { kind: 'file', text: 'src/ci.ts' },
-        { kind: 'check', text: 'pnpm test' },
-      ],
+      unobserved: [],
     })
   })
 
@@ -3684,6 +3707,8 @@ describe('a thread with a goal that ends its turn mid-work', () => {
   it('leaves a thread without a goal as it was', async () => {
     await ended('Installing dependencies now…', { goal: false })
     expect(submitted.at(-1)!.text).toContain('it finished')
+    // A finished report is gathered with the others, and carries the one line a digest of them shows.
+    expect(submitted.at(-1)!.brief).toMatch(/^".+" \(threadId .+\): finished/)
   })
 })
 

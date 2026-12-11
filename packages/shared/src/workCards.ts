@@ -4,14 +4,13 @@
 import type { AgentStep } from './chat/agentActivity'
 import { toolKind } from './chat/agentTools'
 import type { Ordinal } from './i18n'
-import { holdStatus, roomAction } from './chat/threadStatus'
+import { holdStatus, roomAction, type RoomAction } from './chat/threadStatus'
 import type { QuickOutcome } from './chat/goalHistory'
 import type {
   AgentEvent,
   AgentSettings,
   ChangeReview,
   ChatGoal,
-  GoalEvidence,
   Task,
   TaskPullRequest,
   TaskStatus,
@@ -42,25 +41,12 @@ export interface WorkCheck {
   /** The command as it ran, one line. */
   command: string
   verdict: WorkCheckVerdict
-  /** A short English name for it ("typecheck", "web tests", "desktop smoke"); absent from older hosts. */
-  label?: string
-  /** The exit code the host saw of the check's own, when it saw one. */
-  exitCode?: number
-  /** How long the run took, in milliseconds, when its start and end were both timed. */
-  durationMs?: number
 }
 
 export interface WorkCardFile {
   repoName: string
   path: string
   status: 'added' | 'modified' | 'deleted'
-}
-
-/** Something the thread's report says that the host did not observe. */
-export interface WorkCardClaim {
-  kind: 'file' | 'check'
-  /** The file or check as the report names it. */
-  text: string
 }
 
 /** Who a card's thread works for, with a routine named, as the card says it. */
@@ -90,12 +76,13 @@ export interface WorkCard {
   /** What the main agent is doing now, as one line ("Running" + "pnpm test"); null when it is not working. */
   step?: AgentStep | null
   files: WorkCardFile[]
-  checks: WorkCheck[]
+  /** Always empty: a card no longer lists the checks a thread ran. Sent for devices that still read the list. */
+  checks: []
   pullRequest: TaskPullRequest | null
   /** The thread's latest production deploy request: still asked, allowed or declined. */
   deploy: 'asked' | 'allowed' | 'declined' | null
-  /** Claims in the thread's report the host did not observe. */
-  unobserved: WorkCardClaim[]
+  /** Always empty, as `checks` is. */
+  unobserved: []
   /** Approvals and questions the thread waits on. */
   waiting: ThreadInputSummary | null
   /** Project, model and access can still change: the thread has not changed files and is not archived. */
@@ -166,47 +153,6 @@ export const THREAD_CARD_LABELS: Record<Exclude<ThreadCardAction, 'start' | 'wai
   review: 'Ready for review',
 }
 
-/** Each check verdict's words, as English translation keys, the same on the desktop and the phone. */
-export const WORK_CHECK_LABELS: Record<WorkCheckVerdict, string> = {
-  passed: 'Passed',
-  failed: 'Failed',
-  running: 'Running',
-  stale: 'Ran before the last edit',
-  masked: 'Status unknown',
-  'no-tests': 'No tests ran',
-}
-
-/** How many checks came out each way, as English translation keys with the count as `{0}`. */
-const CHECK_COUNT_LABELS: Record<WorkCheckVerdict, string> = {
-  failed: '{0} failed',
-  running: '{0} running',
-  passed: '{0} passed',
-  stale: '{0} before the last edit',
-  'no-tests': '{0} ran no tests',
-  masked: '{0} status unknown',
-}
-
-/**
- * The card's one line about checks: each verdict with its count, failures first. A check whose status was hidden is
- * counted last and quietly, since it says nothing either way.
- */
-export function checkSummary(
-  checks: readonly WorkCheck[],
-): { verdict: WorkCheckVerdict; label: string; count: number }[] {
-  return (Object.keys(CHECK_COUNT_LABELS) as WorkCheckVerdict[])
-    .map((verdict) => ({
-      verdict,
-      label: CHECK_COUNT_LABELS[verdict],
-      count: checks.filter((check) => check.verdict === verdict).length,
-    }))
-    .filter((part) => part.count > 0)
-}
-
-/** The most checks a card lists when opened; the thread's own view has them all. */
-export const CHECKS_SHOWN = 4
-/** Default visible check rows in the thread inspector before expanding. */
-export const INSPECTOR_CHECKS_SHOWN = 5
-
 /** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
 export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {
   active: 'Working toward it',
@@ -222,12 +168,6 @@ export const WORK_DEPLOY_LABELS: Record<NonNullable<WorkCard['deploy']>, string>
   allowed: 'Production deploy allowed',
   declined: 'Production deploy declined',
 }
-
-/** The line marking a claim the host did not see, as an English translation key with the claim as `{0}`. */
-export const claimLine = (claim: WorkCardClaim) =>
-  claim.kind === 'file'
-    ? 'Reported {0} changed; Ramu did not see it change'
-    : 'Reported {0} passed; Ramu did not see it pass'
 
 /** What `threads.card` answers: the card, or where a thread started on another host lives. */
 export type WorkCardAnswer =
@@ -622,7 +562,7 @@ export function checkCallCommand(event: Extract<AgentEvent, { kind: 'tool-use' }
  * thread's sessions' events in order; edits by its helpers count, since they change the same files.
  */
 export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
-  const calls = new Map<string, { command: string; at: number; startedAt?: number }>()
+  const calls = new Map<string, { command: string; at: number }>()
   const results = new Map<string, { index: number; event: Extract<AgentEvent, { kind: 'tool-result' }> }>()
   let lastEdit = -1
   events.forEach((event, index) => {
@@ -631,7 +571,7 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
       if (kind === 'edit' || kind === 'delete' || kind === 'move') lastEdit = index
       else {
         const command = checkCallCommand(event)
-        if (command) calls.set(event.toolUseId, { command, at: index, ...(event.at ? { startedAt: event.at } : {}) })
+        if (command) calls.set(event.toolUseId, { command, at: index })
       }
     } else if (event.kind === 'tool-result') {
       if (calls.has(event.toolUseId)) results.set(event.toolUseId, { index, event })
@@ -657,23 +597,12 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
               : call.at < lastEdit
                 ? 'stale'
                 : 'passed'
-    const exitCode =
-      verdict === 'failed' && result?.event.isError
-        ? exitCodeOf(output)
-        : verdict === 'passed' && !masked
-          ? 0
-          : undefined
-    const endedAt = result && !result.event.running ? result.event.at : undefined
-    const durationMs = call.startedAt && endedAt && endedAt >= call.startedAt ? endedAt - call.startedAt : undefined
     // A run is named by its checks, so the same check run again in another command line replaces it.
     const command = oneLine(checkName(call.command))
     latest.delete(command)
     latest.set(command, {
       command,
       verdict,
-      label: checkShortLabel(command),
-      ...(exitCode !== undefined ? { exitCode } : {}),
-      ...(durationMs !== undefined ? { durationMs } : {}),
       at: call.at,
     })
   }
@@ -687,12 +616,6 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
         !runs.some((later) => later.at > run.at && later.verdict === 'passed' && later.command === run.command),
     )
     .map(({ at: _at, ...check }) => check)
-}
-
-/** The exit code a failed shell call's result names on its first lines ("Exit code 1"), when it names one. */
-function exitCodeOf(output: string): number | undefined {
-  const match = /\b(?:exit code|exited with code|exit status)[:\s]+(\d{1,3})\b/i.exec(output.slice(0, 400))
-  return match ? Number(match[1]) : undefined
 }
 
 /** Lines a test runner, compiler or package manager prints only when a check failed. */
@@ -737,61 +660,6 @@ export function printedOutcome(output: string): 'passed' | 'failed' | null {
   return PRINTED_SUCCESS.some((pattern) => pattern.test(output)) ? 'passed' : null
 }
 
-/** What kind of check a word runs, as the English name a short label uses. */
-function checkKind(word: string): string | null {
-  const base = word.toLowerCase().split(':')[0]!
-  if (/^(test|tests|vitest|jest|pytest|spec|rspec|mocha|phpunit|ctest)$/.test(base)) return 'tests'
-  if (base === 'e2e' || base === 'playwright') return 'e2e tests'
-  if (/^(typecheck|type-check|tsc|mypy|pyright)$/.test(base)) return 'typecheck'
-  if (/^(lint|eslint|ruff|clippy|vet|knip)$/.test(base)) return 'lint'
-  if (base === 'build' || base === 'xcodebuild') return 'build'
-  if (base === 'check' || base === 'verify') return base
-  return null
-}
-
-/** Flags that name the package a check runs in. */
-const PACKAGE_FLAGS = new Set(['--filter', '-F', '--workspace', '-w', '-p', '--package'])
-
-/**
- * A check's short name, from its command: what it runs and, for one package of a workspace, which ("web tests",
- * "server typecheck"), or a script's own name after its colon ("desktop smoke" for `test:desktop-smoke`). The full
- * command stays beside it; null when nothing in it names a check.
- */
-export function checkLabelParts(command: string): { kind: string; scope?: string; script?: string }[] {
-  return parseShell(command)
-    .filter(isCheck)
-    .flatMap((segment) => {
-      const words = commandWords(segment)
-      const name = words[0]!.text.replace(/^.*\//, '')
-      let scope: string | undefined
-      let found: string | null = null
-      let script: string | undefined
-      words.slice(1).forEach((word, at, rest) => {
-        const text = word.text
-        const flag = /^(--filter|--workspace|--package)=(.+)$/.exec(text)
-        const value = flag ? flag[2] : PACKAGE_FLAGS.has(text) ? rest[at + 1]?.text : undefined
-        // A filter naming one package names it; a glob or a changed-since filter names a set, which the label leaves out.
-        if (value && /^@?[\w.-]+(?:\/[\w.-]+)?$/.test(value)) scope = value.replace(/^@[\w.-]+\//, '').replace(/^@/, '')
-        if (found || word.quoted || text.startsWith('-')) return
-        const kind = checkKind(text)
-        if (!kind) return
-        found = kind
-        const suffix = text.split(':').slice(1).join(':')
-        if (suffix) script = suffix.replace(/[-_:]+/g, ' ').trim()
-      })
-      const kind = found ?? checkKind(name)
-      if (!kind) return []
-      return [{ kind, ...(scope ? { scope } : {}), ...(script ? { script } : {}) }]
-    })
-}
-
-/** A check's short name in English, as `WorkCheck.label` keeps it; the full command when nothing shorter names it. */
-export function checkShortLabel(command: string): string {
-  const parts = checkLabelParts(command)
-  if (!parts.length) return command
-  return parts.map((part) => [part.scope, part.script ?? part.kind].filter(Boolean).join(' ')).join(' + ')
-}
-
 const DOUBTFUL = new Set<WorkCheckVerdict>(['masked', 'no-tests', 'stale'])
 
 /** The files a thread's Changes hold now: each file's latest change, leaving out turns that were undone or failed. */
@@ -813,48 +681,6 @@ export function changedFiles(reviews: readonly Pick<ChangeReview, 'state' | 'und
     }
   }
   return [...files.values()].sort((a, b) => a.repoName.localeCompare(b.repoName) || a.path.localeCompare(b.path))
-}
-
-const normalize = (text: string) => oneLine(text).toLowerCase()
-
-/** Whether a path the report names is one of the files the host saw change, in any form the agent may write it. */
-function sawFile(claimed: string, files: readonly WorkCardFile[]): boolean {
-  const bare = claimed.trim().replace(/^\.\//, '').replace(/\/+$/, '')
-  return files.some(
-    (file) =>
-      bare === file.path ||
-      bare === `${file.repoName}/${file.path}` ||
-      bare.endsWith(`/${file.path}`) ||
-      file.path.startsWith(`${bare}/`),
-  )
-}
-
-/**
- * Claims in the thread's report that the host did not observe: a file it says it changed that is neither in Changes nor
- * among the files `seen` changed in its checkout (a script or a command edits files outside Changes), and a check it
- * says passed with no passing run of that command on the card.
- */
-export function unobservedClaims(
-  report: Pick<GoalEvidence, 'checks' | 'changedFiles'> | null | undefined,
-  changes: readonly WorkCardFile[],
-  checks: readonly WorkCheck[],
-  seen: readonly string[] = [],
-): WorkCardClaim[] {
-  if (!report) return []
-  const files = [...changes, ...seen.map((path): WorkCardFile => ({ repoName: '', path, status: 'modified' }))]
-  const passing = checks.filter((check) => check.verdict === 'passed').map((check) => normalize(check.command))
-  return [
-    ...report.changedFiles
-      .filter((path) => path.trim() && !sawFile(path, files))
-      .map((path): WorkCardClaim => ({ kind: 'file', text: path })),
-    ...report.checks
-      .filter((check) => check.passed)
-      .filter((check) => {
-        const name = normalize(check.name)
-        return !passing.some((command) => command.includes(name) || name.includes(command))
-      })
-      .map((check): WorkCardClaim => ({ kind: 'check', text: check.name })),
-  ]
 }
 
 /** The thread's latest production deploy request and how it was answered. */
@@ -907,7 +733,7 @@ export interface WorkSplitPartChip {
   title?: { text: string; values?: Record<string, string | number | Ordinal> }
   tone: 'neutral' | 'accent' | 'ok' | 'warn' | 'bad'
   /** Start now while its thread waits for room, the same control its sidebar row and card offer. */
-  startNow?: 'start' | 'continue'
+  startNow?: RoomAction
 }
 
 /**
@@ -1114,44 +940,4 @@ export function cardGlyph(
   if (card.working || card.state === 'running') return 'running'
   if (card.state === 'ready-for-review' || card.goal?.status === 'completed') return 'done'
   return 'idle'
-}
-
-const INSPECTOR_VERDICT_ORDER: Record<WorkCheckVerdict, number> = {
-  failed: 0,
-  running: 1,
-  'no-tests': 2,
-  passed: 3,
-  stale: 4,
-  masked: 5,
-}
-
-/**
- * Checks for the thread inspector: drops non-checks and normalizes raw command lines (for older hosts that did not
- * parse shells), deduplicates keeping the latest run, and orders failures and active runs ahead of stale or masked runs.
- */
-export function inspectorChecks(checks: readonly WorkCheck[]): WorkCheck[] {
-  const latest = new Map<string, WorkCheck & { order: number }>()
-  checks.forEach((check, order) => {
-    if (!runsCheck(check.command)) return
-    const command = oneLine(checkName(check.command))
-    if (!command) return
-    latest.delete(command)
-    latest.set(command, { command, verdict: check.verdict, order })
-  })
-  return [...latest.values()]
-    .sort((a, b) => INSPECTOR_VERDICT_ORDER[a.verdict] - INSPECTOR_VERDICT_ORDER[b.verdict] || b.order - a.order)
-    .map(({ command, verdict }) => ({ command, verdict }))
-}
-
-/**
- * How far the strip's hairline reaches, 0 to 1: a reached goal or a finished thread is full, a goal with a turn limit
- * shows its turns against it, and otherwise the checks that passed out of those it ran. Null when nothing measures it,
- * so the hairline stays empty rather than pretending.
- */
-export function cardProgress(card: Pick<WorkCard, 'state' | 'checks' | 'goal'>): number | null {
-  if (card.goal?.status === 'completed' || card.state === 'ready-for-review') return 1
-  if (card.goal?.limit && card.goal.turns !== undefined) return Math.min(1, card.goal.turns / card.goal.limit)
-  const counted = card.checks.filter((check) => check.verdict !== 'masked')
-  if (!counted.length) return null
-  return counted.filter((check) => check.verdict === 'passed').length / counted.length
 }

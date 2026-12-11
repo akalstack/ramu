@@ -959,7 +959,7 @@ export function GlassButton({
       style={[{ opacity: disabled ? control.disabledOpacity : 1 }, style]}
     >
       <Glass
-        radius={radius.s}
+        radius={radius.control}
         interactive
         tint={primary ? c.primary : undefined}
         style={{

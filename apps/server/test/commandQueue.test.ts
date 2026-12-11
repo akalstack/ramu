@@ -201,3 +201,56 @@ describe('heavyCommandHooks', () => {
     expect(await hasRoom(queue)).toBe(true)
   })
 })
+
+describe('app and browser launches', () => {
+  const owner = (taskId: string, command: string) => ({ taskId, sessionId: `s-${taskId}`, command })
+
+  it('wait in a line of their own, one at a time, beside the heavy commands', async () => {
+    const queue = new CommandQueue(
+      () => 2,
+      () => {},
+      Date.now,
+      () => 1,
+    )
+    const order: string[] = []
+    const run = (taskId: string, command: string) =>
+      queue.acquire(owner(taskId, command)).then((room) => {
+        order.push(taskId)
+        return room
+      })
+    const smoke = await run('a', 'pnpm test:desktop-smoke')
+    // A second app launch waits although heavy commands have room; builds still start beside the open app.
+    void run('b', 'node /tmp/ramu-shots/launch.mjs')
+    const build = await run('c', 'pnpm build')
+    await run('d', 'pnpm test')
+    void run('e', 'pnpm install')
+    await Promise.resolve()
+    expect(order).toEqual(['a', 'c', 'd'])
+    expect(queue.apps()).toEqual({ running: 1, limit: 1, waiting: 1 })
+    expect(queue.holdOf('b')).toMatchObject({ app: true, running: 1, limit: 1, commands: [{ ahead: 0 }] })
+    expect(queue.holdOf('e')).toMatchObject({ running: 2, limit: 2, commands: [{ ahead: 0 }] })
+    expect(queue.holdOf('e')).not.toHaveProperty('app')
+    // A build ending lets the install in, not the app launch.
+    queue.release(build.id)
+    await Promise.resolve()
+    expect(order).toEqual(['a', 'c', 'd', 'e'])
+    // The app closing lets the next launch in.
+    queue.release(smoke.id)
+    await Promise.resolve()
+    expect(order).toEqual(['a', 'c', 'd', 'e', 'b'])
+    expect(queue.apps()).toEqual({ running: 1, limit: 1, waiting: 0 })
+  })
+
+  it('give their place back when the thread’s turn ends or its session stops', async () => {
+    const queue = new CommandQueue(() => 2)
+    await queue.acquire(owner('a', 'npx playwright test'))
+    const waiting = queue.acquire(owner('b', 'npx electron .'))
+    let started = false
+    void waiting.then(() => (started = true))
+    queue.turnEnded('s-a', () => false)
+    await Promise.resolve()
+    expect(started).toBe(true)
+    queue.leave('s-b')
+    expect(queue.apps().running).toBe(0)
+  })
+})

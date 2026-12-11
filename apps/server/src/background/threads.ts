@@ -1,4 +1,6 @@
 import { translate } from '@ramu/shared/i18n'
+import { reportKind } from '@ramu/shared/chat/threadReports'
+import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { createHash, randomUUID } from 'node:crypto'
@@ -73,7 +75,6 @@ import {
   startedThreadRules,
 } from '@ramu/shared/startedThreads'
 import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import type { WorkCardAnswer, WorkCardClaim } from '@ramu/shared/workCards'
 import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
@@ -83,7 +84,7 @@ import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
-import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
+import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import {
@@ -100,8 +101,8 @@ import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } fr
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
-import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
+import { FOLLOW_UP_LABEL_MAX } from '@ramu/shared/chat/followUps'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
 import { agentSettings } from '../ipc/schemas'
 import {
@@ -440,7 +441,7 @@ interface HeldMessage {
 }
 
 const WAITING_FOR_ROOM =
-  'Its start waits for room on this host, which is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card. thread_message reaches it with its brief; do not start it again or check on it.'
+  'Its start waits for room on this host, which runs as many agents as it may or is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card or row. Tell the person it is waiting and its place in line. thread_message reaches it with its brief; do not start it again or check on it.'
 
 /** Why Ramu picked a started thread's model, and the model and effort it starts on, for its row on the card. */
 const routed = (entry: Planned, settings: AgentSettings) => {
@@ -464,7 +465,7 @@ interface SkillRun {
 
 /** What the starter of a race does once every racer has reported. */
 const RACE_FOLLOW_UP =
-  'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports give their checks. Land the best one (deliver it, or merge its branch as the project delivers), mark the others done with thread_update, and tell the person in a few lines which won and why.'
+  'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports say how the project’s quick check last came out. Land the best one (deliver it, or merge its branch as the project delivers), mark the others done with thread_update, and tell the person in a few lines which won and why.'
 
 /** How far back a new start's usage estimate looks at the threads agents started here. */
 const TYPICAL_WINDOW_MS = 30 * 24 * 3_600_000
@@ -565,6 +566,10 @@ const DONE_ACTION: ThreadAction = {
   person: 'the person marks it done there',
 }
 
+/** What a chat is told when it asks to deliver or mark done itself. */
+const CHAT_HAS_NO_WORK = (verb: string) =>
+  `This is a chat, not a thread: it has no work of its own to ${verb}. Pass the threadId of the thread you mean.`
+
 const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. In a project that lands work on main through Deliver, delivered means landed on main: pushing the thread's own branch is not delivering it, and Ramu moves a thread to Done itself once it lands, so a thread there in line or with work main lacks is not marked done. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true; pass force only when the person asked.`
 
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (landed, pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); this thread then follows it, its reports come back here, and the person can stop that from the thread. The thread sees the message as from an agent, not from the person. threadId takes the thread's id, a unique start of it, or its exact title.
@@ -591,7 +596,7 @@ const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it
 interface RoomStart {
   args: unknown[]
   goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith' | 'quickCheck'>
-  /** A turn answering the person asked for it: it goes ahead of unattended work and only low memory holds it. */
+  /** A turn answering the person asked for it: it waits for room like any start, ahead of unattended work. */
   requested?: true
   /** Started after another thread: waits while that thread works, then catches up with its branch's latest commit. */
   after?: { taskId: string; ref: string }
@@ -881,7 +886,7 @@ export class ThreadService {
         taskId,
         (admitted) => this.launchWaiting(taskId, admitted),
         () => this.wantsRoom(taskId),
-        waiting.requested ? 'requested' : 'unattended',
+        waiting.requested ? 'delegated' : 'unattended',
         waiting.order,
       )
     )
@@ -1319,8 +1324,11 @@ export class ThreadService {
     const result = (work: () => unknown) => this.result(work)
     // A helper gets no tool that starts an agent (see refuseInHelper).
     const helper = isHelperThread(this.db, session.taskId)
+    // A chat has no project, branch or worktree of its own: what reviews, moves or ships a thread's own work is left
+    // out there, and it marks done or delivers only the threads it names.
+    const chat = isConversationThread(this.db, session.taskId)
     // The person turned reviews and the advisor on themselves, so they run even where agents may not start threads.
-    if (this.reviewPreferences().enabled && !helper)
+    if (this.reviewPreferences().enabled && !helper && !chat)
       server.registerTool(
         'review_before_pull_request',
         {
@@ -1380,9 +1388,16 @@ export class ThreadService {
         'follow_up',
         {
           description:
-            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups and can cancel them.',
+            'Wake yourself with a note once each of these threads has sent its final report (finished, failed or stopped; a thread waiting for the person has not). The report that completes the set carries the note, so you wake once, with every outcome in, and then act on it: check their commits are on main, merge or push, summarise for the person. Use this instead of sleeping, polling or calling thread_status in a loop: nothing runs on a timer, and you need not wait or check in meanwhile, so end your turn. The threads must report to you: ones you started, or ones you follow after messaging them with thread_message. thread_start takes the same note as followUp for the threads it starts. The person sees pending follow-ups as a checklist under the chat, each by its label, and can cancel them; follow-ups on the same threads are one list in the order you left them.',
           inputSchema: {
             threadIds: z.array(z.string().min(1).max(100)).min(1).max(FOLLOW_UP_THREADS_MAX),
+            label: z
+              .string()
+              .trim()
+              .min(1)
+              .max(FOLLOW_UP_LABEL_MAX)
+              .optional()
+              .describe('A few words for the person, such as "Verify on main, then push". The note stays yours.'),
             note: z
               .string()
               .min(1)
@@ -1390,7 +1405,7 @@ export class ThreadService {
               .describe('What to do once they have all reported, such as "verify each commit is on main, then push".'),
           },
         },
-        ({ threadIds, note }) => this.result(() => this.addFollowUp(sessionId, note, threadIds), true),
+        ({ threadIds, note, label }) => this.result(() => this.addFollowUp(sessionId, note, threadIds, label), true),
       )
       server.registerTool(
         'follow_up_cancel',
@@ -1529,7 +1544,11 @@ export class ThreadService {
             ),
         },
       },
-      ({ threadId, force }) => this.result(() => this.doneThread(sessionId, threadId, force === true), true),
+      ({ threadId, force }) =>
+        this.result(() => {
+          if (chat && !threadId) throw new Error(CHAT_HAS_NO_WORK('mark done'))
+          return this.doneThread(sessionId, threadId, force === true)
+        }, true),
     )
     server.registerTool(
       'thread_reopen',
@@ -1869,31 +1888,33 @@ With continue (the default), a thread with no project moves into this project wh
           return { cardId, withdrawn: true }
         }),
     )
-    server.registerTool(
-      'thread_continue_in_worktree',
-      {
-        description:
-          "When the person asks to move this work into its own worktree or off their checkout: starts a linked thread on a new branch that opens with this conversation and this checkout's uncommitted changes, new files included. This thread and its checkout are left as they are. Call it last, then tell the person the work continues there and stop.",
-        inputSchema: {},
-      },
-      (_input, extra) =>
-        result(async () => {
-          const caller = this.agents.get(sessionId)
-          const task = this.workspace.getTask(caller.taskId)
-          if (caller.settings.access !== 'full') {
-            const allowed = await this.agents.requestPermission(
-              sessionId,
-              'continuing in a new worktree',
-              `Start a thread on a new branch of this project with this conversation and a copy of the uncommitted changes in "${task.title}".`,
-              extra.signal,
-            )
-            if (!allowed) return { started: false, message: 'The person chose to stay in this checkout. Do not retry.' }
-          }
-          const started = await this.continueInWorktree(sessionId)
-          this.agents.threadsStarted(sessionId, [started])
-          return { started: true, threadId: started.taskId, title: started.title }
-        }),
-    )
+    if (!chat)
+      server.registerTool(
+        'thread_continue_in_worktree',
+        {
+          description:
+            "When the person asks to move this work into its own worktree or off their checkout: starts a linked thread on a new branch that opens with this conversation and this checkout's uncommitted changes, new files included. This thread and its checkout are left as they are. Call it last, then tell the person the work continues there and stop.",
+          inputSchema: {},
+        },
+        (_input, extra) =>
+          result(async () => {
+            const caller = this.agents.get(sessionId)
+            const task = this.workspace.getTask(caller.taskId)
+            if (caller.settings.access !== 'full') {
+              const allowed = await this.agents.requestPermission(
+                sessionId,
+                'continuing in a new worktree',
+                `Start a thread on a new branch of this project with this conversation and a copy of the uncommitted changes in "${task.title}".`,
+                extra.signal,
+              )
+              if (!allowed)
+                return { started: false, message: 'The person chose to stay in this checkout. Do not retry.' }
+            }
+            const started = await this.continueInWorktree(sessionId)
+            this.agents.threadsStarted(sessionId, [started])
+            return { started: true, threadId: started.taskId, title: started.title }
+          }),
+      )
     server.registerTool(
       'thread_status',
       {
@@ -1997,6 +2018,7 @@ With continue (the default), a thread with no project moves into this project wh
       ({ threadId, mode }) =>
         result(async () => {
           if (!this.ship) throw new Error('This host cannot deliver threads.')
+          if (chat && !threadId) throw new Error(CHAT_HAS_NO_WORK('deliver'))
           const { caller, task, own } = this.archivable(sessionId, threadId, DELIVER_ACTION)
           const by: DeliveryRequester = own
             ? 'thread'
@@ -2772,7 +2794,7 @@ With continue (the default), a thread with no project moves into this project wh
           [],
           undefined,
           false,
-          ramuMessage('Delivery did not start'),
+          askedMessage('Delivery did not start'),
         )
         .catch((sendError: unknown) => console.error(`A thread's delivery did not start: ${messageOf(sendError)}`))
     }
@@ -3342,6 +3364,33 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
+   * **Start a thread from this** on a reply in one of the person's chats: a thread in the project they picked, with the
+   * reply as its brief. The person started it, so it never waits for room; it nests under the chat and reports back
+   * there, as the threads the chat's own agent starts do.
+   */
+  async startFromChat(
+    chatSessionId: string,
+    input: { projectId: string; title: string; prompt: string },
+    settings: AgentSettings,
+  ): Promise<StartedThread> {
+    const chat = this.agents.get(chatSessionId)
+    if (chat.parentId || !isConversationThread(this.db, chat.taskId))
+      throw new Error('Only a chat starts a thread from one of its replies.')
+    const planned = await this.plan(
+      [{ prompt: input.prompt, title: input.title, project: input.projectId }],
+      null,
+      settings,
+    )
+    const [started] = await this.start(planned, {
+      source: { taskId: chat.taskId, sessionId: chat.id },
+      settings,
+      depth: this.depthOf(chat.taskId) + 1,
+    })
+    if (!started) throw new Error('The thread did not start.')
+    return started
+  }
+
+  /**
    * A thread the host itself starts in Ramu's name, such as the look into a live app that went down: listed as started by
    * Ramu, and no thread is woken by its reports. Work on a subject an earlier one of these threads covers continues that
    * thread when the shared reuse rule says it still fits. A retry with the same `requestId` finds the thread it started.
@@ -3379,7 +3428,7 @@ With continue (the default), a thread with no project moves into this project wh
       )
       const target = decision.reuse ? this.latestSession(match.taskId) : undefined
       if (target) {
-        await this.agents.submit(target.id, request.prompt, 'queue', [], undefined, false, ramuMessage(request.title))
+        await this.agents.submit(target.id, request.prompt, 'queue', [], undefined, false, askedMessage(request.title))
         this.changed()
         return { taskId: match.taskId, sessionId: target.id, continued: true }
       }
@@ -5011,7 +5060,7 @@ With continue (the default), a thread with no project moves into this project wh
           continue
         }
         const valid = () => this.wantsRoom(task.id)
-        const kind = options.requested ? 'requested' : 'unattended'
+        const kind = options.requested ? 'delegated' : 'unattended'
         if (options.room === 'wait') await this.admission?.wait(task.id, undefined, valid, kind)
         if (
           options.room === 'later' &&
@@ -5183,8 +5232,9 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * Whether the caller's turn running now answers a message the person wrote in the last half hour: what it starts is
-   * the person's own request, which neither the agent limit nor a busy processor holds. A turn nobody started in that
-   * moment (a goal continuation, a report, a routine, the brief a thread or routine was started with) waits its turn.
+   * the person's own request, which waits for room ahead of unattended work and is not held by a busy processor. A turn
+   * nobody started in that moment (a goal continuation, a report, a routine, the brief a thread or routine was started
+   * with) starts unattended work.
    */
   private answersPerson(sessionId: string, taskId: string): boolean {
     const message = this.agents.personMessageThisTurn(sessionId, Date.now() - PERSON_TURN_MS)
@@ -5947,6 +5997,14 @@ With continue (the default), a thread with no project moves into this project wh
     else void this.tick().catch((error: unknown) => console.error('Thread report:', error))
   }
 
+  private regathered = false
+
+  /** How long a finished thread's report waits for the others, from the host's setting; 0 sends each at once. */
+  private gatherMs(): number {
+    const seconds = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).reportsTogetherSeconds
+    return (typeof seconds === 'number' ? Math.min(600, Math.max(0, seconds)) : DEFAULT_REPORTS_TOGETHER_SECONDS) * 1000
+  }
+
   /** Each link's thread as it stood when last checked, so an unchanged one is not looked into again. */
   private readonly checkedLinks = new Map<string, string>()
   /** Tells each starting thread once about every finished, failed, stopped or waiting thread it started. */
@@ -5988,6 +6046,17 @@ With continue (the default), a thread with no project moves into this project wh
           .prepare('UPDATE thread_followers SET reported = ? WHERE follower_task_id = ? AND target_task_id = ?')
           .run(signature, row.follower_task_id, row.target_task_id),
     }))
+    // Reports gathered before a restart lost their timer with it: each thread still holding some gets a new one.
+    if (!this.regathered) {
+      this.regathered = true
+      for (const row of [...links, ...follows]) {
+        try {
+          this.agents.gatherReports(row.source().id, this.gatherMs())
+        } catch {
+          // The starting thread is gone; nothing waits for it.
+        }
+      }
+    }
     // A chat that both started a thread and follows it gets its report once, through whichever row comes first.
     const reporting = new Set<string>()
     for (const row of [...links, ...follows]) {
@@ -6045,6 +6114,7 @@ With continue (the default), a thread with no project moves into this project wh
       reporting.add(pair)
       const title = this.workspace.getTask(row.targetTaskId).title
       const delivery = await this.delivery(row.targetTaskId)
+      const checked = this.quickChecked(row.targetTaskId)
       const summary = await this.reportSummary(row.targetTaskId)
       const completion = FINAL.has(outcome.status) ? await this.completionLine(row.targetTaskId) : ''
       const due = FINAL.has(outcome.status)
@@ -6060,7 +6130,7 @@ With continue (the default), a thread with no project moves into this project wh
               : REPORTS[outcome.status as ThreadReportOutcome]
         }.`,
         outcome.error && outcome.error !== NOT_STARTED ? said : '',
-        deliveryLine(delivery),
+        deliveryLine(delivery, checked),
         // Ramu does not deliver a thread that reports back, so its finished work waits on this thread.
         outcome.status === 'completed' &&
         (delivery.delivery === 'local' || delivery.delivery === 'pushed') &&
@@ -6100,9 +6170,33 @@ With continue (the default), a thread with no project moves into this project wh
       // A helper's final answer is what the asking agent waits for: it goes into the turn running now rather than
       // waiting as an update for the next one, and starts a turn when the agent is idle, as any report does.
       const answer = FINAL.has(outcome.status) && isHelperThread(this.db, row.targetTaskId)
-      await this.agents
-        .submit(source.id, text, answer ? 'steer' : 'queue', [], undefined, false, from, !answer)
-        .catch((error) => console.error('Thread report:', error))
+      // A finished thread asks nothing of the one that started it right now: its report waits a little for the others,
+      // so a chat that started five threads is woken once with all five. One that needs the person, failed, stopped,
+      // answers a helper's question or makes a follow-up due goes at once and takes the waiting ones along.
+      const kind = reportKind(status)
+      // Nothing is needed of the starting thread when the person stopped this one themselves: its row says so, and
+      // no turn is spent on it. A follow-up it completes still fires, and an agent waiting on a helper still hears.
+      if (kind === 'status' && !due.length && !answer) continue
+      const gatherMs = kind === 'result' && !answer && !due.length ? this.gatherMs() : 0
+      try {
+        if (gatherMs)
+          this.agents.submitGathered(
+            source.id,
+            text,
+            from,
+            reportBrief(
+              title,
+              row.targetTaskId,
+              { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
+              summary.lifecycle,
+              checked,
+            ),
+            gatherMs,
+          )
+        else await this.agents.submit(source.id, text, answer ? 'steer' : 'queue', [], undefined, false, from, !answer)
+      } catch (error) {
+        console.error('Thread report:', error)
+      }
       if (outcome.status === 'completed')
         await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>
           console.error('Thread report:', error),
@@ -6112,31 +6206,22 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * What the report's short form is built from, beside the thread's own words: its lifecycle state, with checks and
-   * pushes read now rather than from the list's last look, and what its report claimed that Ramu did not observe.
+   * pushes read now rather than from the list's last look.
    */
-  private async reportSummary(taskId: string): Promise<Pick<ThreadReportOrigin, 'lifecycle' | 'unobserved'>> {
-    let lifecycle: ThreadLifecycle | undefined
+  private async reportSummary(taskId: string): Promise<Pick<ThreadReportOrigin, 'lifecycle'>> {
     try {
       const tasks = (await this.invoke('tasks.list', [{ recentDone: 0, keep: [taskId] }])) as Task[]
       const task = tasks.find((entry) => entry.id === taskId)
-      if (task) {
-        const mains = this.agents.list(taskId).filter((session) => !session.parentId)
-        const facts = this.lifecycleFacts
-          ? await this.lifecycleFacts.observe(task, mains).catch(() => task.lifecycle)
-          : task.lifecycle
-        lifecycle = threadLifecycle(task, task.goalState, facts)
-      }
+      if (!task) return {}
+      const mains = this.agents.list(taskId).filter((session) => !session.parentId)
+      const facts = this.lifecycleFacts
+        ? await this.lifecycleFacts.observe(task, mains).catch(() => task.lifecycle)
+        : task.lifecycle
+      return { lifecycle: threadLifecycle(task, task.goalState, facts) }
     } catch {
       // The list cannot be read now; the report goes without its state.
+      return {}
     }
-    let unobserved: WorkCardClaim[] = []
-    try {
-      const answer = (await this.invoke('threads.card', [taskId])) as WorkCardAnswer
-      if ('card' in answer) unobserved = answer.card.unobserved
-    } catch {
-      // No card on this host: nothing to compare the report with.
-    }
-    return { ...(lifecycle ? { lifecycle } : {}), ...(unobserved.length ? { unobserved } : {}) }
   }
 
   /**
@@ -6210,7 +6295,7 @@ With continue (the default), a thread with no project moves into this project wh
    * started or follows. A thread that already sent its final report and has not started working again counts as
    * reported.
    */
-  private addFollowUp(sessionId: string, note: string, named: string[]) {
+  private addFollowUp(sessionId: string, note: string, named: string[], label?: string) {
     const chatTaskId = this.agents.get(sessionId).taskId
     const threadIds = named.map((id) => this.resolveThread(chatTaskId, id))
     const reported: string[] = []
@@ -6231,7 +6316,7 @@ With continue (the default), a thread with no project moves into this project wh
       const settled = !!target && threadOutcome(this.db, this.agents, target.id).status !== 'running'
       if (status && FINAL.has(status) && settled) reported.push(threadId)
     }
-    const followUp = this.followUps.add(chatTaskId, note, threadIds, reported)
+    const followUp = this.followUps.add(chatTaskId, note, threadIds, reported, label)
     return {
       id: followUp.id,
       waitingFor: followUp.threadIds.filter((id) => !followUp.reported.includes(id)),
@@ -6241,16 +6326,11 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * What a report says the thread delivered: its branch, its head commit and where that stands against its base on the
-   * remote, and its checks. A branch with no commits of its own reports nothing committed, never its base's commit.
+   * remote. A branch with no commits of its own reports nothing committed, never its base's commit.
    */
   private async delivery(taskId: string): Promise<Delivery> {
     const place = this.threadPlace(taskId)
     const facts = await this.checkoutFacts(taskId)
-    const events = this.agents
-      .list(taskId)
-      .filter((session) => !session.parentId)
-      .flatMap((session) => this.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null))
-    const checks = observedChecks(events)
     const own = facts.head ? await this.ownCommits(taskId) : null
     const landed = facts.head && own !== 0 ? await this.landedOn(taskId) : null
     const ramuLanded = facts.head && own !== 0 ? this.deliveries?.landedOn(taskId) : null
@@ -6270,8 +6350,20 @@ With continue (the default), a thread with no project moves into this project wh
       ...(facts.pushed !== undefined && own !== 0 ? { pushed: facts.pushed } : {}),
       ...(landed ? { landed } : ramuLanded ? { landed: `origin/${ramuLanded.branch}` } : {}),
       ...(delivery ? { delivery } : {}),
-      ...(checks.length ? { checks } : {}),
     }
+  }
+
+  /**
+   * How the project's quick check last came out for the thread, when Ramu ran it after the thread's latest turn that
+   * changed files: the one thing a report says about checks. Null when it never ran, or was left out under load.
+   */
+  private quickChecked(taskId: string): 'passed' | 'failed' | null {
+    const main = this.agents
+      .list(taskId)
+      .filter((session) => !session.parentId)
+      .at(-1)
+    const quick = main ? this.agents.getGoal(main.id)?.quick : undefined
+    return quick && !quick.skipped ? (quick.ok ? 'passed' : 'failed') : null
   }
 
   /**
@@ -6623,8 +6715,11 @@ function sameReport(saved: string, next: string): boolean {
 
 type Delivery = Pick<
   Extract<MessageOrigin, { kind: 'thread-report' }>,
-  'branch' | 'commit' | 'pushed' | 'landed' | 'checks' | 'delivery'
+  'branch' | 'commit' | 'pushed' | 'landed' | 'delivery'
 >
+
+/** How the project's quick check last came out, as Ramu saw it; null when it did not see one. */
+type Checked = 'passed' | 'failed' | null
 
 /**
  * The delivery state with what the thread's lifecycle adds to Git's reading: its place in the line to land, or its pull
@@ -6657,13 +6752,49 @@ function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
         ? `pull request ${delivered.url}${delivered.via === 'merged' ? ', merged' : ''}`
         : `commit ${delivered.commit ?? ''} is on the remote`
     }.`
-  if (lifecycle.state === 'verified')
-    return `Ramu saw its checks pass after the last change: ${lifecycle.verified?.checks.join(', ')}.`
+  if (lifecycle.state === 'verified') return 'Ramu saw its checks pass after the last change.'
   return ''
 }
 
-/** The report line an agent reads about what the thread delivered. */
-function deliveryLine({ branch, commit, pushed, landed, checks, delivery }: Delivery): string {
+/**
+ * A finished thread's report as the one line a digest of several shows: its title, where its work is, whether its
+ * checks passed, and whether it waits to be delivered.
+ */
+export function reportBrief(
+  title: string,
+  taskId: string,
+  { branch, commit, pushed, landed, delivery }: Delivery,
+  lifecycle: ThreadLifecycle | undefined,
+  checked: Checked = null,
+): string {
+  const delivered = lifecycle?.state === 'delivered' || delivery === 'landed'
+  const parts = [
+    'finished',
+    branch ? `branch ${branch}` : '',
+    delivery === 'none'
+      ? 'nothing committed'
+      : commit
+        ? `commit ${commit.slice(0, 7)}${landed ? ` on ${landed.replace(/^[^/]+\//, '')}` : pushed ? ', pushed' : ''}`
+        : '',
+    checked ? `checks ${checked}` : '',
+    delivered
+      ? 'delivered'
+      : delivery === 'queued'
+        ? 'in line to land'
+        : delivery === 'pull-request'
+          ? 'pull request open'
+          : delivery === 'local' || delivery === 'pushed'
+            ? 'ready to deliver'
+            : '',
+  ].filter(Boolean)
+  return `"${title}" (threadId ${taskId}): ${parts.join(' · ')}`
+}
+
+/**
+ * The report line an agent reads about what the thread delivered. Of its checks it says only how the project's quick
+ * check last came out: the runs along the way, an early failure beside a later pass, told the reader nothing.
+ */
+function deliveryLine({ branch, commit, pushed, landed, delivery }: Delivery, checked: Checked): string {
   const parts = [
     branch ? `Branch ${branch}` : '',
     delivery === 'none'
@@ -6673,9 +6804,7 @@ function deliveryLine({ branch, commit, pushed, landed, checks, delivery }: Deli
           ? `landed on ${landed.replace(/^[^/]+\//, '')} as ${commit.slice(0, 7)}`
           : `commit ${commit}${pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
         : '',
-    checks?.length
-      ? `checks: ${checks.map((check) => `${check.command} ${check.verdict === 'masked' ? 'status unknown' : check.verdict}`).join('; ')}`
-      : '',
+    checked ? `checks ${checked}` : '',
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')}.` : ''
 }

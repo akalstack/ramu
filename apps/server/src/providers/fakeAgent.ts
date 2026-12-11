@@ -1,6 +1,7 @@
 import { permissionKey } from '../agent/permissionApprovals'
 // Test-only stand-in for the Claude Agent SDK, enabled with RAMU_FAKE_AGENT=1. It exercises the
 // same event, permission and transcript paths as the real adapter without spending model usage.
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { elicitationRequest, elicitationContent } from '../agent/elicitation'
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -371,6 +372,94 @@ async function* pacedTurn(delay: number): AsyncGenerator<SDKMessage, void> {
   yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
 }
 
+/** A process that holds `megabytes` of memory it has touched and keeps `cores` busy for `seconds`. */
+const LOAD_SCRIPT = `
+const [megabytes, cores, seconds] = process.argv.slice(1).map(Number)
+const held = []
+for (let i = 0; i < megabytes; i += 16) held.push(Buffer.alloc(16 * 1024 * 1024, 1))
+const until = Date.now() + seconds * 1000
+if (cores > 0) {
+  const { Worker } = require('node:worker_threads')
+  for (let i = 1; i < cores; i += 1)
+    new Worker('const until = ' + until + '; while (Date.now() < until) {}', { eval: true })
+  while (Date.now() < until) {}
+} else setTimeout(() => {}, seconds * 1000)
+`
+
+/** Runs the hooks Claude runs around a Bash call, in order; true when a PreToolUse hook denied the call. */
+async function bashHooks(
+  options: Options,
+  event: 'PreToolUse' | 'PostToolUse',
+  id: string,
+  input: Record<string, unknown>,
+): Promise<boolean> {
+  let denied = false
+  for (const matcher of options.hooks?.[event] ?? [])
+    if (!matcher.matcher || new RegExp(`^(?:${matcher.matcher})$`).test('Bash'))
+      for (const hook of matcher.hooks) {
+        const output = await hook(
+          { hook_event_name: event, tool_name: 'Bash', tool_input: input, tool_use_id: id, tool_response: {} } as never,
+          id,
+          { signal: options.abortController?.signal ?? new AbortController().signal },
+        )
+        const decision = (output as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput
+          ?.permissionDecision
+        if (decision === 'deny') denied = true
+      }
+  return denied
+}
+
+/**
+ * A turn that puts real load on the host, for the stress harness: `[load mem=600 cpu=2 secs=20 cmd="pnpm test"]` runs
+ * `cmd` as a Bash call through the same hooks Claude's calls go through (so a heavy one waits for room), while a real
+ * process holds that much memory and keeps that many cores busy. `turns=3` repeats it.
+ */
+async function* loadTurn(options: Options, spec: string): AsyncGenerator<SDKMessage, void> {
+  const number = (name: string, fallback: number) => Number(new RegExp(`${name}=([\\d.]+)`).exec(spec)?.[1] ?? fallback)
+  const command = /cmd="([^"]*)"/.exec(spec)?.[1] ?? 'pnpm test'
+  const signal = options.abortController?.signal
+  for (let turn = 0; turn < number('turns', 1) && !signal?.aborted; turn += 1) {
+    const id = `load-${randomUUID()}`
+    const input = { command }
+    yield msg({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { content: [{ type: 'tool_use', id, name: 'Bash', input }] },
+    })
+    const denied = await bashHooks(options, 'PreToolUse', id, input)
+    if (!denied)
+      await new Promise<void>((resolve) => {
+        const child = spawn(
+          process.execPath,
+          ['-e', LOAD_SCRIPT, String(number('mem', 200)), String(number('cpu', 1)), String(number('secs', 10))],
+          { cwd: options.cwd, stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } },
+        )
+        const stop = () => child.kill('SIGKILL')
+        signal?.addEventListener('abort', stop, { once: true })
+        child.on('exit', () => {
+          signal?.removeEventListener('abort', stop)
+          resolve()
+        })
+        child.on('error', () => resolve())
+      })
+    await bashHooks(options, 'PostToolUse', id, input)
+    yield msg({
+      type: 'user',
+      parent_tool_use_id: null,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: id, content: denied ? 'Stopped while waiting.' : 'ok' }],
+      },
+    })
+  }
+  yield msg({
+    type: 'assistant',
+    parent_tool_use_id: null,
+    message: { content: [{ type: 'text', text: 'Load finished.' }] },
+  })
+  yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+}
+
 /**
  * A turn that reasons as it works, for the transcript's thought rows: two thoughts back to back, a call, a thought
  * between calls, a long command that keeps running a while, then the reply.
@@ -685,6 +774,12 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
             },
           },
         })
+      }
+      // A tool call's own arguments may carry a load spec for the thread it starts; that one is not this turn's.
+      const load = /\[load([^\]]*)\]/.exec(text.replace(/<tool-call>[\s\S]*?<\/tool-call>/g, ''))
+      if (load) {
+        yield* loadTurn(options, load[1]!)
+        continue
       }
       if (text.includes('[slow]')) {
         // A long main turn, so the chat stays working (RAMU_FAKE_AGENT_DELAY ms).

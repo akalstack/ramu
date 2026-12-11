@@ -6,18 +6,25 @@ import {
   attributeServers,
   buildDaemon,
   cpuSeconds,
+  leftoverKind,
   ownerFromEnvironment,
+  parseDockerMemory,
   parseListening,
   parseSs,
   processOwners,
   serverUrl,
+  threadContainers,
+  type InspectedContainer,
   type ListeningSocket,
+  type ThreadLeftover,
   type ThreadServer,
 } from '@ramu/shared/servers'
 import { readProcesses } from './resources'
 import { stopProcess } from '../ramuDaemons'
 
 const run = promisify(execFile)
+/** A list in progress this long is answered with the last one. */
+const LATE_MS = 1500
 const FRESH_MS = 1500
 const WEB_CACHE_MS = 15_000
 const STOP_WAIT_MS = 3000
@@ -115,6 +122,8 @@ async function readDaemons(): Promise<RunningDaemon[]> {
 export interface LeftoverProcess {
   pid: number
   owner: string
+  /** Its command line, with the environment after it where the platform prints both together. */
+  command?: string
 }
 
 /**
@@ -130,7 +139,9 @@ async function readLeftovers(): Promise<LeftoverProcess[]> {
       const stat = await readFile(`/proc/${name}/stat`, 'utf8').catch(() => '')
       if (/\)\s+\S+\s+(\d+)/.exec(stat)?.[1] !== '1') continue
       const owner = ownerFromEnvironment(await readFile(`/proc/${name}/environ`, 'utf8').catch(() => ''))
-      if (owner) found.push({ pid: Number(name), owner })
+      if (!owner) continue
+      const command = (await readFile(`/proc/${name}/cmdline`, 'utf8').catch(() => '')).replace(/\0/g, ' ').trim()
+      found.push({ pid: Number(name), owner, command })
     }
     return found
   }
@@ -142,9 +153,48 @@ async function readLeftovers(): Promise<LeftoverProcess[]> {
   for (const line of stdout.split('\n')) {
     const match = /^\s*(\d+)\s+1\s+(.*)$/.exec(line)
     const owner = match && ownerFromEnvironment(match[2]!)
-    if (match && owner) found.push({ pid: Number(match[1]), owner })
+    if (match && owner) found.push({ pid: Number(match[1]), owner, command: match[2]! })
   }
   return found
+}
+
+/**
+ * Every running container as `docker inspect` describes it, or none where Docker is not installed or not running.
+ * Only read while a thread has a worktree, and bounded in time, since a Docker that is starting can take long to answer.
+ */
+async function readContainers(): Promise<InspectedContainer[]> {
+  const ids = await run('docker', ['ps', '-q', '--no-trunc'], { timeout: 3000 })
+    .then(({ stdout }) => stdout.split('\n').filter((id) => /^[0-9a-f]{12,64}$/.test(id)))
+    .catch(() => [] as string[])
+  if (!ids.length) return []
+  const { stdout } = await run('docker', ['inspect', ...ids.slice(0, 100)], {
+    timeout: 5000,
+    maxBuffer: 32_000_000,
+  }).catch(() => ({ stdout: '[]' }))
+  try {
+    return JSON.parse(stdout) as InspectedContainer[]
+  } catch {
+    return []
+  }
+}
+
+/** The memory each of these containers holds, in bytes; a container that cannot be read is left out. */
+async function readContainerMemory(ids: string[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map()
+  const { stdout } = await run('docker', ['stats', '--no-stream', '--format', '{{.ID}} {{.MemUsage}}', ...ids], {
+    timeout: 5000,
+  }).catch(() => ({ stdout: '' }))
+  const short = parseDockerMemory(stdout)
+  return new Map(
+    ids.flatMap((id) => {
+      const bytes = [...short].find(([key]) => id.startsWith(key))?.[1]
+      return bytes === undefined ? [] : [[id, bytes] as const]
+    }),
+  )
+}
+
+async function stopContainer(id: string): Promise<void> {
+  await run('docker', ['stop', '--time', '10', id], { timeout: 20_000 })
 }
 
 /** CPU seconds each of these processes has used; one that has exited is left out. */
@@ -186,6 +236,20 @@ export async function answersHttp(server: Pick<ThreadServer, 'port' | 'host'>): 
   }
 }
 
+export interface ServerSources {
+  listening: typeof readListening
+  processes: typeof readProcesses
+  detached: typeof readDetached
+  answersHttp: typeof answersHttp
+  daemons: typeof readDaemons
+  cpuTimes: typeof readCpuTimes
+  leftovers: typeof readLeftovers
+  containers?: typeof readContainers
+  containerMemory?: typeof readContainerMemory
+  stopContainer?: typeof stopContainer
+  sampleMs: number
+}
+
 /**
  * The servers threads started, read on demand: `lsof` runs only while someone is looking. Owners that ended are kept
  * for the session, so a server that outlived its terminal still shows under the thread that started it.
@@ -198,7 +262,7 @@ export class ServerService {
 
   constructor(
     private readonly roots: () => ProcessRoot[],
-    private readonly sources = {
+    private readonly sources: ServerSources = {
       listening: readListening,
       processes: readProcesses,
       detached: readDetached,
@@ -206,9 +270,113 @@ export class ServerService {
       daemons: readDaemons,
       cpuTimes: readCpuTimes,
       leftovers: readLeftovers,
+      containers: readContainers,
+      containerMemory: readContainerMemory,
+      stopContainer,
       sampleMs: SAMPLE_MS,
-    },
+    } as ServerSources,
   ) {}
+
+  /**
+   * The thread of a session or terminal that named itself in a process's environment, from the host's own records:
+   * what this service remembers is lost when it restarts, and a leftover outlives that.
+   */
+  taskOf?: (owner: string) => string | null
+
+  private threadOf(owner: string): string | null {
+    return this.ended.get(owner)?.taskId ?? this.taskOf?.(owner) ?? null
+  }
+
+  /**
+   * Everything a thread's work left running after its starter exited, apart from the servers `list` already shows:
+   * for Resources, with Stop. A leftover whose thread is gone is still listed, under no thread.
+   */
+  async leftovers(): Promise<ThreadLeftover[]> {
+    this.remember(this.roots())
+    const agents = new Set(
+      this.roots()
+        .filter((root) => root.item.kind === 'agent')
+        .map((root) => root.pid),
+    )
+    const listening = new Set((await this.list()).map((server) => server.pid))
+    const found = (await this.sources.leftovers()).filter(
+      (entry) => entry.pid !== process.pid && !agents.has(entry.pid) && !listening.has(entry.pid),
+    )
+    // Each leftover with everything it started: an emulator or a browser is many processes.
+    const rows = found.length ? await this.sources.processes().catch(() => []) : []
+    const owners = processOwners(
+      rows,
+      found.map((entry) => ({
+        pid: entry.pid,
+        taskId: '',
+        item: { kind: 'command', id: String(entry.pid), name: '' },
+      })),
+    )
+    const bytes = new Map<number, number>()
+    for (const row of rows) {
+      const owner = owners.get(row.pid)
+      if (owner) bytes.set(owner.pid, (bytes.get(owner.pid) ?? 0) + row.rssBytes)
+    }
+    const processes: ThreadLeftover[] = found.map((entry) => ({
+      pid: entry.pid,
+      taskId: this.threadOf(entry.owner),
+      ...leftoverKind(entry.command ?? ''),
+      ...(bytes.has(entry.pid) ? { rssBytes: bytes.get(entry.pid)! } : {}),
+    }))
+    return [...processes, ...(await this.containers())]
+  }
+
+  /** The worktrees of the host's threads, for telling which containers a thread started. */
+  worktrees?: () => { taskId: string; path: string }[]
+
+  /** Containers started from a thread's worktree, with the memory each holds. */
+  private async containers(): Promise<ThreadLeftover[]> {
+    const worktrees = this.worktrees?.() ?? []
+    if (!worktrees.length || !this.sources.containers) return []
+    const found = threadContainers(await this.sources.containers().catch(() => []), worktrees)
+    if (!found.length) return []
+    const memory = (await this.sources.containerMemory?.(found.map((entry) => entry.id)).catch(() => null)) ?? new Map()
+    return found.map((entry) => ({
+      pid: 0,
+      taskId: entry.taskId,
+      name: 'Container',
+      ...(entry.name ? { detail: entry.name } : {}),
+      app: false,
+      container: entry.id,
+      ...(memory.has(entry.id) ? { rssBytes: memory.get(entry.id)! } : {}),
+    }))
+  }
+
+  /** Stops a container a thread started; refused for one that is not attributed to a thread right now. */
+  async stopContainer(id: string, taskId?: string): Promise<void> {
+    const found = (await this.containers()).find(
+      (entry) => entry.container === id && (taskId === undefined || entry.taskId === taskId),
+    )
+    if (!found || !this.sources.stopContainer)
+      throw new Error('That container has already stopped, or it is not one a thread started.')
+    await this.sources.stopContainer(id)
+  }
+
+  /** Stops one leftover the panel listed; never a process that is not one right now. */
+  async stopLeftover(pid: number, container?: string): Promise<void> {
+    if (container) return this.stopContainer(container)
+    if (pid <= 0 || !(await this.leftovers()).some((entry) => entry.pid === pid))
+      throw new Error('That process has already stopped, or it is not one a thread left running.')
+    await terminate(pid)
+    this.cached = null
+  }
+
+  /**
+   * Closes the desktop apps and browsers a thread's work left open, as when its turn ends or it is stopped: a built
+   * app or a browser from a screenshot run holds most of a gigabyte and nothing else closes it. Dev servers and other
+   * jobs stay, since the person may be using them; `release` ends those when the thread is done.
+   */
+  async closeApps(taskId: string): Promise<number> {
+    const apps = (await this.leftovers()).filter((entry) => entry.taskId === taskId && entry.app)
+    for (const entry of apps) await terminate(entry.pid)
+    if (apps.length) this.cached = null
+    return apps.length
+  }
 
   /** CPU each daemon had used when it was last looked at, so work done between two looks is seen. */
   private readonly cpuSeen = new Map<number, number>()
@@ -258,12 +426,22 @@ export class ServerService {
   }
 
   async list(taskId?: string): Promise<ThreadServer[]> {
-    const all =
-      this.cached && Date.now() - this.cached.at < FRESH_MS
-        ? this.cached.value
-        : await (this.reading ??= this.read().finally(() => {
-            this.reading = null
-          }))
+    const last = this.cached
+    let all: ThreadServer[]
+    if (last && Date.now() - last.at < FRESH_MS) all = last.value
+    else {
+      const reading = (this.reading ??= this.read().finally(() => {
+        this.reading = null
+      }))
+      // Listing ports and processes takes seconds on a busy host. A window drawing its list gets the last one rather
+      // than wait; stopping and releasing clear it first, so they always act on a new one.
+      all = last
+        ? await Promise.race([
+            reading.catch(() => last.value),
+            new Promise<ThreadServer[]>((resolve) => setTimeout(() => resolve(last.value), LATE_MS).unref()),
+          ])
+        : await reading
+    }
     return taskId ? all.filter((server) => server.taskId === taskId) : all
   }
 
@@ -298,15 +476,22 @@ export class ServerService {
         .filter((root) => root.item.kind === 'agent')
         .map((root) => root.pid),
     )
-    const leftovers = owners.size
-      ? (await this.sources.leftovers()).filter(
-          (entry) =>
-            owners.has(entry.owner) && entry.pid !== process.pid && !agents.has(entry.pid) && !pids.includes(entry.pid),
-        )
-      : []
+    const leftovers = (await this.sources.leftovers()).filter(
+      (entry) =>
+        (owners.has(entry.owner) || this.threadOf(entry.owner) === taskId) &&
+        entry.pid !== process.pid &&
+        !agents.has(entry.pid) &&
+        !pids.includes(entry.pid),
+    )
     for (const entry of leftovers) await terminate(entry.pid)
+    // The thread is done, so the containers it started from its worktree go with it.
+    const containers = (await this.containers().catch(() => [])).filter((entry) => entry.taskId === taskId)
+    for (const entry of containers)
+      await this.sources
+        .stopContainer?.(entry.container!)
+        .catch((error: unknown) => console.error('Stopping a container a finished thread started:', error))
     this.cached = null
-    return pids.length + stopped + leftovers.length
+    return pids.length + stopped + leftovers.length + containers.length
   }
 
   private async read(): Promise<ThreadServer[]> {

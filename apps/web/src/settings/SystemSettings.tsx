@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
+import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import type { AppPreferences } from '@ramu/shared/types'
 import { BackgroundControls } from './BackgroundControls'
 import { t } from '../i18n'
@@ -84,6 +85,21 @@ export function SystemSettings({
               ...[1, 2, 3, 4, 6, 8].map((count) => ({ value: String(count), label: String(count) })),
             ]}
             onChange={(value) => onChange({ ...draft, heavyCommandsAtOnce: value === 'auto' ? null : Number(value) })}
+          />
+        </SettingsRow>
+        <SettingsRow setting="reportsTogetherSeconds">
+          <SettingsLabel
+            title={t('Gather thread reports')}
+            help={t(
+              'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
+            )}
+          />
+          <Dropdown
+            label={t('Gather thread reports')}
+            value={String(draft.reportsTogetherSeconds)}
+            disabled={busy}
+            options={REPORTS_TOGETHER_CHOICES.map(({ value, label }) => ({ value: String(value), label: t(label) }))}
+            onChange={(value) => onChange({ ...draft, reportsTogetherSeconds: Number(value) })}
           />
         </SettingsRow>
       </SettingsAdvanced>

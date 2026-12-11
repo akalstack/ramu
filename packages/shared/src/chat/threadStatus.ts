@@ -4,6 +4,8 @@ import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/work
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
+import type { AgentStep } from './agentActivity'
+import type { RemoteKind } from '../heavyCommands'
 import {
   DELIVERY_STEP_LABELS,
   threadLifecycle,
@@ -42,13 +44,17 @@ export interface ThreadStatus {
  * value slots a thread waiting for room uses (`{2}` the place, `{0}` of `{1}` running). `ahead` counts the commands
  * before it.
  */
-export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number): ThreadStatus {
+export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number, app = false): ThreadStatus {
   return {
     kind: 'waiting',
     short: 'Waiting for room · {2}',
-    full: 'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running',
+    full: app
+      ? 'Waiting for room to run {3} · {2} in line · {0} of {1} app or browser launches running'
+      : 'Waiting for room to run {3} · {2} in line · {0} of {1} heavy commands running',
     values: { 0: running, 1: limit, 2: ordinal(command.ahead + 1), 3: commandLine(command.command, 60) },
-    next: 'It runs by itself when a heavy command ends, or choose Start now.',
+    next: app
+      ? 'It runs by itself when the app or browser another thread launched closes, or choose Start now.'
+      : 'It runs by itself when a heavy command ends, or choose Start now.',
   }
 }
 
@@ -56,14 +62,14 @@ export function queuedCommandStatus(command: QueuedCommand, running: number, lim
 export function queuedCall(hold: ThreadHold | null | undefined, toolUseId: string): ThreadStatus | null {
   if (hold?.kind !== 'command') return null
   const command = hold.commands.find((entry) => entry.toolUseId === toolUseId)
-  return command ? queuedCommandStatus(command, hold.running, hold.limit) : null
+  return command ? queuedCommandStatus(command, hold.running, hold.limit, hold.app) : null
 }
 
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
   if (hold.kind === 'command') {
     const first = hold.commands[0]!
-    const status = queuedCommandStatus(first, hold.running, hold.limit)
+    const status = queuedCommandStatus(first, hold.running, hold.limit, hold.app)
     return hold.commands.length > 1
       ? {
           ...status,
@@ -72,6 +78,21 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
         }
       : status
   }
+  if (hold.kind === 'room' && hold.paused)
+    return {
+      kind: 'waiting',
+      short: 'Paused · host busy',
+      full:
+        hold.paused.why === 'memory'
+          ? hold.paused.commands > 1
+            ? 'Paused {0} heavy commands · low on memory'
+            : 'Paused a heavy command · low on memory'
+          : hold.paused.commands > 1
+            ? 'Paused {0} heavy commands · processor busy'
+            : 'Paused a heavy command · processor busy',
+      values: { 0: hold.paused.commands },
+      next: 'It resumes by itself when the host has room, or choose Resume now.',
+    }
   if (hold.kind === 'room' && hold.why && hold.position) {
     const full = {
       agents: hold.next
@@ -151,14 +172,22 @@ export function limitedStartNote(
   ]
 }
 
+export type RoomAction = 'start' | 'continue' | 'resume'
+
+/** The words on a thread's start control, to translate. */
+export const roomActionLabel = (action: RoomAction): string =>
+  action === 'continue' ? 'Continue now' : action === 'resume' ? 'Resume now' : 'Start now'
+
 /**
  * What a thread's start control offers, from the same task its sidebar row reads: **Start now** while its first turn
- * or a heavy command waits for room, **Continue now** while a later turn does, and nothing once its agent is at work or waits on the
+ * or a heavy command waits for room, **Continue now** while a later turn does, **Resume now** while the host holds its commands suspended, and nothing once its agent is at work or waits on the
  * person, so a card or notice read before the thread started never offers to start it again.
  */
-export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): 'start' | 'continue' | null {
+export function roomAction(task: Pick<Task, 'status' | 'hold'> | undefined): RoomAction | null {
   // Heavy commands wait while the agent works: Start now runs them at once.
   if (task?.hold?.kind === 'command') return 'start'
+  // Commands the host suspended under pressure: Resume now lets them go on, and they are not suspended again.
+  if (task?.hold?.kind === 'room' && task.hold.paused) return 'resume'
   if (task?.hold?.kind !== 'room' || task.status === 'running' || task.status === 'needs-input') return null
   return task.hold.next ? 'continue' : 'start'
 }
@@ -232,6 +261,39 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
   }
 }
 
+/** Copy keys for a thread whose turn only waits on work elsewhere; `{0}` is how long it has waited. */
+export const REMOTE_WAITS: Record<RemoteKind, { short: string; timed: string; full: string }> = {
+  ci: {
+    short: 'Waiting for CI',
+    timed: 'Waiting for CI · {0}',
+    full: 'Waiting for CI to finish. It holds no agent slot.',
+  },
+  eas: {
+    short: 'Waiting for EAS build',
+    timed: 'Waiting for EAS build · {0}',
+    full: 'Waiting for the EAS build to finish. It holds no agent slot.',
+  },
+  deploy: {
+    short: 'Waiting for deploy',
+    timed: 'Waiting for deploy · {0}',
+    full: 'Waiting for the deploy to finish. It holds no agent slot.',
+  },
+  upload: {
+    short: 'Waiting for upload',
+    timed: 'Waiting for upload · {0}',
+    full: 'Waiting for the upload to finish. It holds no agent slot.',
+  },
+}
+
+/** "Waiting for CI · 3m": what a thread says while its turn stands on a call that only waits on remote work. */
+export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now = Date.now()): ThreadStatus {
+  const copy = REMOTE_WAITS[remote.kind]
+  const minutes = remote.since ? Math.floor((now - remote.since) / 60_000) : 0
+  if (minutes < 1) return { kind: 'waiting', short: copy.short, full: copy.full }
+  const waited = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`
+  return { kind: 'waiting', short: copy.timed, full: copy.full, values: { 0: waited } }
+}
+
 /**
  * The one status a thread row, its popover and its accessible name agree on: a view of the thread's lifecycle state
  * (`threadLifecycle`) plus whether its result was viewed. Live input comes first, then a wait on the host, live work,
@@ -239,7 +301,12 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
  * nothing needs saying and the row shows its age. A host that is not connected shows last-known state, so callers
  * qualify it rather than hiding it.
  */
-export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLike | null): ThreadStatus | null {
+export function threadStatus(
+  task: LifecycleTask & Pick<Task, 'step'>,
+  unread: boolean,
+  goal?: GoalLike | null,
+  now = Date.now(),
+): ThreadStatus | null {
   const lifecycle = threadLifecycle(task, goal)
   const finished: ThreadStatus | null = unread
     ? { kind: 'finished', short: 'Finished', full: 'Finished, not viewed yet' }
@@ -259,6 +326,7 @@ export function threadStatus(task: LifecycleTask, unread: boolean, goal?: GoalLi
           next: 'Send a message to continue where it stopped.',
         }
       if (lifecycle.outcome === 'finished') return finished
+      if (task.step?.remote) return remoteWaitStatus(task.step.remote, now)
       if (lifecycle.goal === 'verifying') return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
       if (lifecycle.goal === 'active') return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
       return { kind: 'working', short: 'Working', full: 'Agent working' }

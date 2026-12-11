@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { followsStarted, openStartedIds, reportsBack, startedLive } from '../src/runtime/startedThreads.ts'
+import {
+  anyStoppable,
+  followsStarted,
+  openStartedIds,
+  reportsBack,
+  startedLive,
+} from '../src/runtime/startedThreads.ts'
 
 const chats = [
   { computerId: 'h', taskId: 'a', status: 'running', doneAt: null, followedBy: [{ taskId: 'starter', title: 'S' }] },
@@ -38,4 +44,16 @@ test("Don't report back is offered only while a started thread reports to a thre
   assert.equal(reportsBack({ startedFrom: { groupId: 'g', taskId: null, title: null } }), false)
   assert.equal(reportsBack({ startedFrom: { groupId: 'g', taskId: 'far', title: 'S', host: 'Laptop' } }), false)
   assert.equal(reportsBack(undefined), false)
+})
+
+test('Stop is offered only while a started thread has something to stop', () => {
+  const live = (status, extra = {}) => [{ computerId: 'h', taskId: 'a', status, doneAt: null, ...extra }]
+  const threads = [{ taskId: 'a', title: 'A' }]
+  assert.equal(anyStoppable(threads, live('running'), 'h'), true)
+  assert.equal(anyStoppable(threads, live('needs-input'), 'h'), true)
+  assert.equal(anyStoppable(threads, live('idle', { hold: { kind: 'room', host: 'Mac' } }), 'h'), true)
+  // A thread that finished its turn, or is done, has nothing to stop.
+  assert.equal(anyStoppable(threads, live('idle'), 'h'), false)
+  assert.equal(anyStoppable(threads, live('ready-for-review'), 'h'), false)
+  assert.equal(anyStoppable(threads, live('running', { doneAt: 5 }), 'h'), false)
 })

@@ -31,6 +31,7 @@ export const nativeSocketFactory: SocketFactory = (url, headers, handlers) => {
 interface Listener {
   event(channel: string, payload: unknown): void
   state?(state: string): void
+  late?(late: boolean): void
 }
 interface Entry {
   socket: RuntimeSocket
@@ -77,6 +78,9 @@ export function socketFor(address: string, token: string): HostSocket {
       },
       onState: (state) => {
         for (const listener of [...listeners]) listener.state?.(state)
+      },
+      onLate: (late) => {
+        for (const listener of [...listeners]) listener.late?.(late)
       },
       // Terminal output is acknowledged as it is handled; a slow phone is told to fetch the gap instead of buffering it.
       flowControl: true,

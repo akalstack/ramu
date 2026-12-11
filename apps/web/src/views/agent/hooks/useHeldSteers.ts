@@ -31,9 +31,13 @@ export function useHeldSteers(
   }
   for (const [id, entry] of leaving.current) {
     const text = visibleText(entry.message.text)
-    const arrived = events
-      .slice(entry.since)
-      .some((event) => event.kind === 'user' && !event.agentId && visibleText(event.text) === text)
+    const arrived = events.slice(entry.since).some(
+      (event) =>
+        event.kind === 'user' &&
+        !event.agentId &&
+        // One of several sent as one message arrived as part of it.
+        (visibleText(event.text) === text || (!!event.steered && visibleText(event.text).includes(text))),
+    )
     if (arrived || now - entry.at >= HANDOVER_MS) leaving.current.delete(id)
   }
   const waiting = leaving.current.size

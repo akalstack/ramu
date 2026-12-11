@@ -7,7 +7,7 @@ import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { font, radius, space, useTheme } from '../theme'
+import { control, font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 import { Shimmer } from './Motion'
 import { Glass } from './Glass'
@@ -170,15 +170,32 @@ export function WorkingLine({
  * content, so nothing moves when it comes and goes. Quieter than the turn's status: nothing is wrong and nothing needs
  * the person, so it neither shimmers nor takes the accent.
  */
-export function SyncLine({ what = 'messages' }: { what?: 'messages' | 'threads' }) {
+export function SyncLine({ what = 'messages', quiet = false }: { what?: 'messages' | 'threads'; quiet?: boolean }) {
   const language = useAppLanguage()
   const { c } = useTheme()
   const label =
     what === 'threads'
       ? translate(language, 'Catching up on threads…')
       : translate(language, 'Catching up on messages…')
+  // Under a header: the page's own background and caption text, a line rather than a control.
+  if (quiet)
+    return (
+      <View
+        pointerEvents="none"
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={label}
+        accessibilityLiveRegion="polite"
+        style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.xs }}
+      >
+        <Spinner size="small" color={c.text3} style={{ transform: [{ scale: 0.6 }] }} />
+        <T size={font.caption} tone="text3" numberOfLines={1}>
+          {label}
+        </T>
+      </View>
+    )
   return (
-    <View pointerEvents="none" style={{ alignItems: 'center' }}>
+    <View pointerEvents="none" style={{ alignItems: 'center', flexShrink: 1 }}>
       {/* The composer's glass, so it reads as part of the controls floating over the conversation. */}
       <Glass floating radius={radius.full}>
         <View
@@ -186,10 +203,16 @@ export function SyncLine({ what = 'messages' }: { what?: 'messages' | 'threads' 
           accessibilityRole="text"
           accessibilityLabel={label}
           accessibilityLiveRegion="polite"
-          style={{ height: 32, flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m }}
+          style={{
+            height: control.floating,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.s,
+            paddingHorizontal: space.m,
+          }}
         >
           <Spinner size="small" color={c.text2} style={{ transform: [{ scale: 0.75 }] }} />
-          <T size={font.control} tone="text2" numberOfLines={1}>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
             {label}
           </T>
         </View>

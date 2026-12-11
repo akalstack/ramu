@@ -81,6 +81,7 @@ export function EventRow({
   repeats,
   thought,
   forkSeq,
+  inChat,
 }: {
   event: AgentEvent
   sessionId: string
@@ -116,6 +117,8 @@ export function EventRow({
   thought?: string
   /** A reply's event number, where it offers Fork from here. */
   forkSeq?: number
+  /** The reply is in a chat, which starts threads from it rather than forking. */
+  inChat?: boolean
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -275,6 +278,7 @@ export function EventRow({
           taskId={taskId}
           sessionId={sessionId}
           forkSeq={forkSeq}
+          inChat={inChat}
         />
       )
     case 'turn-diff':

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import { roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
 import { Input, Textarea } from '@/components/desktop-input'
@@ -64,7 +65,7 @@ function usePartChip(part: WorkSplitPart) {
 }
 
 /** Start now for a part whose thread waits for room, beside its Stop and Open as on its own work card. */
-function StartNow({ taskId, how, size }: { taskId: string; how: 'start' | 'continue'; size: 'xs' | 'sm' }) {
+function StartNow({ taskId, how, size }: { taskId: string; how: RoomAction; size: 'xs' | 'sm' }) {
   const host = useHost()
   return (
     <Button
@@ -78,7 +79,7 @@ function StartNow({ taskId, how, size }: { taskId: string; how: 'start' | 'conti
       }
     >
       <Play data-icon="inline-start" />
-      {how === 'continue' ? t('Continue now') : t('Start now')}
+      {t(roomActionLabel(how))}
     </Button>
   )
 }

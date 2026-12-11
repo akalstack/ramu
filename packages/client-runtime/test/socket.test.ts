@@ -439,3 +439,34 @@ it('with text deltas asks for them, hands each streamed reply on whole, and star
   expect(opened[1]!.headers['x-ramu-resume']).toBe('new')
   socket.close()
 })
+
+it('tells a host that stopped answering from one that is only running a long call', async () => {
+  vi.useFakeTimers()
+  try {
+    const late: boolean[] = []
+    const { socket, opened, host } = make({ onLate: (value) => late.push(value) })
+    socket.start()
+    host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
+    const call = socket.invoke('tasks.list', [])
+    const pings = () => opened[0]!.sent.filter((text) => text.includes('"ping"')).length
+    // Silence for three seconds with a call unanswered: the host is asked whether it still answers.
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(pings()).toBe(1)
+    // It answers the ping, so the call is only long.
+    host(0, { t: 'pong' })
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(late).toEqual([])
+    // Silent again, and this time the ping goes unanswered too: the host is busy, not gone.
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(pings()).toBe(2)
+    expect(late).toEqual([true])
+    expect(socket.state).toBe('ready')
+    host(0, { t: 'result', id: 1, value: [] })
+    await call
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(late).toEqual([true, false])
+    socket.close()
+  } finally {
+    vi.useRealTimers()
+  }
+})

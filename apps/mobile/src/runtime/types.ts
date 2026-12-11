@@ -24,6 +24,11 @@ export interface Computer {
   /** The Ramu release the host runs, as it last reported it on connecting. */
   version?: string
   status: ComputerStatus
+  /**
+   * Connected, but the host has stopped answering for now (it is busy, not gone): what it last sent stays on screen
+   * and it catches up by itself. Only ever set while `status` is online.
+   */
+  busy?: boolean
   lastSeen: number
   error?: string
   /** This phone's role on the host, as the host last reported it. Absent means full access. Advisory: the host enforces it. */

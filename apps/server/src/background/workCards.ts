@@ -10,8 +10,6 @@ import {
   cardOwner,
   changedFiles,
   deployState,
-  observedChecks,
-  unobservedClaims,
   type WorkCard,
   type WorkCardAnswer,
 } from '@ramu/shared/workCards'
@@ -30,7 +28,7 @@ export interface WorkCardHost {
     'list' | 'eventsOfKinds' | 'eventsStamp' | 'currentStep' | 'getGoal' | 'goalPreferences' | 'configure'
   >
   reviews: Pick<ReviewService, 'list'>
-  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'checkoutFiles' | 'parked'>
+  threads: Pick<ThreadService, 'movedTo' | 'remoteThread' | 'moveToProject' | 'editParked' | 'parked'>
   identity: (projectId: string) => Identity | null
   routineName: (routineId: string) => string
   pullRequest: (task: Task) => TaskPullRequest | null
@@ -43,8 +41,8 @@ export interface WorkCardHost {
 
 const WORKING = new Set(['starting', 'running'])
 
-/** The only kinds a card reads: checks from tool calls and their results, and production deploy approvals. */
-const CARD_KINDS = ['tool-use', 'tool-result', 'permission-request', 'request-resolved'] as const
+/** The only kinds a card reads: production deploy approvals and their answers. */
+const CARD_KINDS = ['permission-request', 'request-resolved'] as const
 /** Sessions whose card events are kept between reads; a card is read every few seconds while its thread works. */
 const KEPT_SESSIONS = 64
 
@@ -92,14 +90,10 @@ export class WorkCards {
     const events = mains.flatMap((session) => this.cardEvents(session.id))
     // Each session lists its turns newest first; the card folds them oldest first.
     const files = changedFiles(sessions.flatMap((session) => this.host.reviews.list(session.id).reverse()))
-    const checks = observedChecks(events)
     const goal = latest ? this.host.agents.getGoal(latest.id) : null
     const working = !!latest && WORKING.has(latest.state)
     const project = this.host.workspace.listProjects().find((entry) => entry.id === task.projectId)
     const identity = task.projectId === NO_PROJECT ? null : this.host.identity(task.projectId)
-    // Files a command or script changed are not in Changes, but the checkout shows them; a report naming one is right.
-    const evidence = goal?.evidence ?? goal?.claim?.evidence
-    const seen = evidence?.changedFiles.length ? await this.host.threads.checkoutFiles(taskId) : []
     // A thread whose agent has not started says from the start what it will run with and what it waits for.
     const parked = latest ? null : this.host.threads.parked(taskId)
     return {
@@ -115,10 +109,10 @@ export class WorkCards {
       working,
       step: working && latest ? this.host.agents.currentStep(latest.id, latest.state) : null,
       files,
-      checks,
+      checks: [],
       pullRequest: this.host.pullRequest(task),
       deploy: deployState(events),
-      unobserved: unobservedClaims(evidence, files, checks, seen),
+      unobserved: [],
       waiting: mergeInputSummaries(sessions.map((session) => session.inputSummary)),
       changeable: cardChangeable(task, files),
       goal: goal

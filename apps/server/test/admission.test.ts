@@ -1,6 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { HostPressure } from '@ramu/shared/resources'
-import { AdmissionQueue, agentsAtWork, LOADED_SPACING_MS, PROCESSOR_WAIT_MS } from '../src/background/admission'
+import {
+  AdmissionQueue,
+  agentsAtWork,
+  LOADED_SPACING_MS,
+  OVERTAKEN_MS,
+  PROCESSOR_WAIT_MS,
+  threadsAtWork,
+} from '../src/background/admission'
 
 const queues: AdmissionQueue[] = []
 afterEach(() => {
@@ -16,6 +23,7 @@ function host(
     limit: options.limit ?? 4,
     loadPerCore: options.loadPerCore ?? 0.5,
     clock: 0,
+    working: [] as string[],
   }
   const changed = vi.fn()
   const queue = new AdmissionQueue(
@@ -24,6 +32,7 @@ function host(
       running: () => state.running,
       limit: () => state.limit,
       loadPerCore: () => state.loadPerCore,
+      working: () => state.working,
     },
     changed,
     () => state.clock,
@@ -180,30 +189,136 @@ it('never counts Ramu’s chat, helpers or resting agents against the limit', ()
   expect(queue.enter('d', () => {})).toBe(true)
 })
 
-it('puts starts the person asked for ahead of unattended ones, first come first served within each', () => {
+it('puts threads an agent started for the person ahead of unattended ones, first come first served within each', () => {
   const { state, queue } = host({ pressure: low, limit: 4 })
   queue.enter('routine', () => {})
-  queue.enter('asked-1', () => {}, undefined, 'requested')
+  queue.enter('asked-1', () => {}, undefined, 'delegated')
   queue.enter('goal', () => {})
-  queue.enter('asked-2', () => {}, undefined, 'requested')
+  queue.enter('asked-2', () => {}, undefined, 'delegated')
   expect(queue.queued()).toEqual(['asked-1', 'asked-2', 'routine', 'goal'])
-  // Only low memory holds a requested start, and it says so.
   expect(queue.waitOf('asked-2')).toMatchObject({ position: 2, why: 'memory' })
+  // Memory is back with room for two: the delegated threads take it, in order, and the rest still wait.
   state.pressure = null
-  state.running = 4
+  state.running = 2
   queue.pump()
-  // Memory is back: both requested starts go although four agents run; the routine and the goal still wait.
   expect(queue.queued()).toEqual(['routine', 'goal'])
 })
 
-it('lets a requested start through a full host and a busy processor, but not low memory', () => {
-  const { state, queue } = host({ pressure: { memory: false, cpu: true }, running: 4, limit: 4 })
+it('holds a delegated start at the agent limit and starts a chat’s batch in the order it was asked for', () => {
+  // One message leads an agent to start five threads on a host that allows three and already runs one.
+  const { state, queue } = host({ running: 1, limit: 3 })
+  const started: string[] = []
+  const batch = ['one', 'two', 'three', 'four', 'five']
+  for (const taskId of batch) {
+    const go = () => {
+      if (queue.enter(taskId, go, undefined, 'delegated')) started.push(taskId)
+    }
+    go()
+  }
+  expect(started).toEqual(['one', 'two'])
+  expect(queue.queued()).toEqual(['three', 'four', 'five'])
+  expect(queue.waitOf('four')).toEqual({ position: 2, why: 'agents', running: 3, limit: 3 })
+  // Still full: nothing more starts, however often the line is checked.
+  state.running = 3
+  state.clock += 60_000
+  queue.pump()
+  expect(started).toEqual(['one', 'two'])
+  // One agent finishes: the next in the batch starts, and only that one.
+  state.running = 2
+  queue.pump()
+  expect(started).toEqual(['one', 'two', 'three'])
+  expect(queue.waitOf('five')).toMatchObject({ position: 2, why: 'agents' })
+})
+
+it('lets a delegated start past a busy processor and a nearly full disk, but not a full host or low memory', () => {
+  const { state, queue } = host({ pressure: { memory: false, cpu: true, disk: true }, running: 3, limit: 4 })
   expect(queue.enter('routine', () => {})).toBe(false)
   // It passes the routine waiting ahead of it.
-  expect(queue.enter('asked', () => {}, undefined, 'requested')).toBe(true)
+  expect(queue.enter('asked', () => {}, undefined, 'delegated')).toBe(true)
+  // The host is now full, with the start just let through.
+  expect(queue.enter('asked-next', () => {}, undefined, 'delegated')).toBe(false)
+  expect(queue.waitOf('asked-next')).toMatchObject({ position: 1, why: 'agents' })
+  queue.leave('asked-next')
+  queue.leave('asked')
   state.pressure = low
-  expect(queue.enter('asked-later', () => {}, undefined, 'requested')).toBe(false)
+  expect(queue.enter('asked-later', () => {}, undefined, 'delegated')).toBe(false)
   expect(queue.waitOf('asked-later')).toMatchObject({ position: 1, why: 'memory' })
+})
+
+it('lets Start now push a delegated thread through a full host, leaving the others in their places', () => {
+  const { queue } = host({ running: 3, limit: 3 })
+  const how: string[] = []
+  for (const taskId of ['a', 'b', 'c'])
+    queue.enter(taskId, (admitted) => how.push(`${taskId}:${admitted}`), undefined, 'delegated')
+  expect(queue.startNow('b')).toBe(true)
+  expect(how).toEqual(['b:start-now'])
+  // The caller asks again and is let through although the host is full.
+  expect(queue.enter('b', () => {}, undefined, 'delegated')).toBe(true)
+  expect(queue.queued()).toEqual(['a', 'c'])
+  expect(queue.waitOf('c')).toMatchObject({ position: 2, why: 'agents' })
+})
+
+it('moves unattended work that has waited long among the delegated starts, so new requests cannot starve it', () => {
+  const { state, queue } = host({ running: 3, limit: 3 })
+  queue.enter('routine', () => {})
+  state.clock += 60_000
+  queue.enter('asked-early', () => {}, undefined, 'delegated')
+  expect(queue.queued()).toEqual(['asked-early', 'routine'])
+  // A quarter of an hour on, the routine goes by when it joined: ahead of the request made after it, and of new ones.
+  state.clock = OVERTAKEN_MS
+  queue.pump()
+  expect(queue.queued()).toEqual(['routine', 'asked-early'])
+  queue.enter('asked-late', () => {}, undefined, 'delegated')
+  expect(queue.queued()).toEqual(['routine', 'asked-early', 'asked-late'])
+  // With room, a new request still waits behind it rather than passing it.
+  state.running = 2
+  expect(queue.enter('asked-now', () => {}, undefined, 'delegated')).toBe(false)
+  queue.pump()
+  expect(queue.queued()).toEqual(['asked-early', 'asked-late', 'asked-now'])
+})
+
+it('counts the agents the person started themselves or pushed through, not the ones the line let in', () => {
+  const { state, queue } = host({ running: 0, limit: 2 })
+  // Two threads an agent started got room; a third waits. The person works in three threads of their own.
+  for (const taskId of ['a', 'b', 'c']) queue.enter(taskId, () => {}, undefined, 'delegated')
+  state.working = ['a', 'b', 'mine-1', 'mine-2', 'mine-3']
+  state.running = 5
+  expect(queue.startedByPerson(state.working)).toBe(3)
+  // Start now on the third is the person's doing too.
+  queue.startNow('c')
+  queue.enter('c', () => {}, undefined, 'delegated')
+  state.working = [...state.working, 'c']
+  expect(queue.startedByPerson(state.working)).toBe(4)
+  // A thread the line let in finishes its turn, and the person then writes to it: that turn is theirs.
+  state.working = state.working.filter((taskId) => taskId !== 'a')
+  state.clock += 60_000
+  queue.pump()
+  state.working = [...state.working, 'a']
+  expect(queue.startedByPerson(state.working)).toBe(5)
+})
+
+it('gives no room to a thread that finished its turn and reported back, or that rests between a goal’s turns', () => {
+  const chat = () => false
+  const sessions = [
+    // Finished and reported: its agent rests until the next message.
+    { taskId: 'reported', parentId: null, state: 'idle' },
+    // A goal between continuations: the next turn asks the line for room again.
+    { taskId: 'goal', parentId: null, state: 'idle' },
+    // Its own agent rests while a helper it started still runs.
+    { taskId: 'helpers', parentId: null, state: 'idle' },
+    { taskId: 'helpers', parentId: 'main', state: 'running' },
+    { taskId: 'stopped', parentId: null, state: 'stopped' },
+    { taskId: 'failed', parentId: null, state: 'failed' },
+    { taskId: 'working', parentId: null, state: 'running' },
+  ] as const
+  expect(threadsAtWork(sessions, chat)).toEqual(['working'])
+  const queue = new AdmissionQueue({
+    pressure: () => null,
+    running: () => agentsAtWork(sessions, chat),
+    limit: () => 2,
+  })
+  queues.push(queue)
+  expect(queue.enter('next', () => {}, undefined, 'delegated')).toBe(true)
 })
 
 it('lets a start held only by a busy processor go after twenty minutes, never one held by memory or a full host', () => {
@@ -239,10 +354,10 @@ it('tells a woken start whether the line gave it room or the person chose Start 
   expect(how).toEqual(['b:start-now', 'a:room'])
 })
 
-it('moves a waiting start up or to the front of its class, keeping requested starts ahead, and puts one back by its order', () => {
+it('moves a waiting start up or to the front of its class, keeping delegated starts ahead, and puts one back by its order', () => {
   const { queue, changed } = host({ pressure: low })
   for (const taskId of ['a', 'b', 'c', 'd']) queue.enter(taskId, () => {})
-  queue.enter('asked', () => {}, undefined, 'requested')
+  queue.enter('asked', () => {}, undefined, 'delegated')
   expect(queue.queued()).toEqual(['asked', 'a', 'b', 'c', 'd'])
   changed.mockClear()
   // Up passes only the one ahead of it.
@@ -289,12 +404,13 @@ it('releases a loaded host’s line one start at a time, spaced, even once a bus
 
 it('spaces starts the person asked for while the load is above the cores, and lets them all through once it is not', () => {
   const { state, queue } = host({ loadPerCore: 2 })
-  expect(queue.enter('first', () => {}, undefined, 'requested')).toBe(true)
-  expect(queue.enter('second', () => {}, undefined, 'requested')).toBe(false)
+  expect(queue.enter('first', () => {}, undefined, 'delegated')).toBe(true)
+  expect(queue.enter('second', () => {}, undefined, 'delegated')).toBe(false)
+  expect(queue.waitOf('second')).toMatchObject({ why: 'processor' })
   state.loadPerCore = 0.8
   queue.pump()
   expect(queue.queued()).toEqual([])
-  expect(queue.enter('third', () => {}, undefined, 'requested')).toBe(true)
+  expect(queue.enter('third', () => {}, undefined, 'delegated')).toBe(true)
 })
 
 it('says how many more agents could start here after the line, and none under pressure', () => {
@@ -313,11 +429,11 @@ it('says how many more agents could start here after the line, and none under pr
   expect(queue.spare()).toBe(0)
 })
 
-it('holds unattended starts while the disk is nearly full, but lets requested ones through', () => {
+it('holds unattended starts while the disk is nearly full, but lets delegated ones through', () => {
   const { queue, state } = host({ pressure: { memory: false, cpu: false, disk: true } })
   expect(queue.enter('routine', () => {}, undefined, 'unattended')).toBe(false)
   expect(queue.waitOf('routine')?.why).toBe('disk')
-  expect(queue.enter('asked', () => {}, undefined, 'requested')).toBe(true)
+  expect(queue.enter('asked', () => {}, undefined, 'delegated')).toBe(true)
   expect(queue.spare()).toBe(0)
   expect(queue.heavyLoad()).toBe(true)
   state.pressure = null
@@ -335,10 +451,25 @@ it('asks idle work to give memory back when a start has to wait for it, and not 
     makeRoom,
   })
   queues.push(queue)
-  expect(queue.enter('a', () => {}, undefined, 'requested')).toBe(false)
+  expect(queue.enter('a', () => {}, undefined, 'delegated')).toBe(false)
   expect(makeRoom).toHaveBeenCalledOnce()
   state.pressure = null
   // Waiting for an agent slot frees nothing: those agents are working.
   expect(queue.enter('b', () => {})).toBe(false)
   expect(makeRoom).toHaveBeenCalledOnce()
+})
+
+it('remembers how the line let a turn through, and forgets it for one the person pushed', () => {
+  let running = 0
+  const queue = new AdmissionQueue({ pressure: () => null, running: () => running, limit: () => 2 })
+  queue.enter('routine', () => {})
+  queue.enter('started', () => {}, undefined, 'delegated')
+  expect(queue.classOf('routine')).toBe('unattended')
+  expect(queue.classOf('started')).toBe('delegated')
+  expect(queue.classOf('mine')).toBeNull()
+  running = 2
+  queue.enter('pushed', () => {}, undefined, 'delegated')
+  queue.startNow('pushed')
+  expect(queue.classOf('pushed')).toBeNull()
+  queue.stop()
 })

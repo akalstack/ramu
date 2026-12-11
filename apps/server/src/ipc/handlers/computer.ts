@@ -139,6 +139,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async (enabled: boolean) => {
         workspace.setAppState('test-devices:enabled', enabled)
         if (!enabled) await testDevices?.stopAll()
+        testDevices?.statusChanged()
       },
     },
     /** Gives a thread's device back, or ends its wait for one; its agent may not open another in this run. */
@@ -166,7 +167,10 @@ export const registerComputerHandlers: RegisterHandlers = ({
           .partial()
           .strict(),
       ]),
-      run: (change: Partial<AppPreferences['testDevices']>) => saveTestDevicePreferences(change),
+      run: (change: Partial<AppPreferences['testDevices']>) => {
+        testDevices?.statusChanged()
+        return saveTestDevicePreferences(change)
+      },
     },
     // Runs npm on the host and starts a daemon there; viewers cannot call it, and a full-access device such as a paired
     // phone can, as it can open a terminal there.
@@ -175,6 +179,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async (taskId: string) => {
         if (!testDevices) throw new Error('Test devices are unavailable on this host.')
         await testDevices.saveStartingPoint(taskId)
+        testDevices.statusChanged()
       },
     },
     'testDevices.removeStartingPoint': {
@@ -182,6 +187,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async (projectId: string, platform: 'ios' | 'android') => {
         if (!testDevices) throw new Error('Test devices are unavailable on this host.')
         await testDevices.removeStartingPoint(projectId, platform)
+        testDevices.statusChanged()
       },
     },
     'testDevices.setUp': {
@@ -194,6 +200,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
           await testDevices.setUp()
         } finally {
           settingUp = false
+          testDevices.statusChanged()
         }
       },
     },

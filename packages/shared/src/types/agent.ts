@@ -1,7 +1,6 @@
 import type { ChatGoal } from './goal'
 import type { Routine } from './routine'
 import type { UsageReading } from './usage'
-import type { WorkCheck } from '../workCards'
 import type { OutwardAction } from '../outwardActions'
 
 export type AgentProvider = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'antigravity'
@@ -390,14 +389,10 @@ export interface ThreadReportOrigin {
   landed?: string
   /** Where its committed work stands, read from Git when it reported; absent from older hosts. */
   delivery?: ReportDelivery
-  /** The checks it ran, newest run of each, as the host observed their exit codes. */
-  checks?: WorkCheck[]
   /** The follow-up notes this report completed: every thread they waited for has now reported. */
   followUps?: string[]
   /** Where the thread is in its run as the report went out: verified, delivered with its link, or how it ended. */
   lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
-  /** What its report claimed that Ramu did not observe: a file it did not see change, a check it did not see pass. */
-  unobserved?: import('../workCards').WorkCardClaim[]
 }
 
 /**
@@ -445,6 +440,11 @@ export type MessageOrigin =
       detail?: string
       /** It carries on the turn before (the commands that turn waited on ended), so that turn's clock keeps running. */
       continues?: true
+      /**
+       * It is part of something asked of this thread just now (Deliver, a fix the person chose), or upkeep that changes
+       * nothing for them, so it reaches a thread the person stopped or paused; what Ramu only noticed waits there.
+       */
+      asked?: true
     }
 
 export interface QueuedMessage {
@@ -460,6 +460,11 @@ export interface QueuedMessage {
    * agent: it goes along with the next message, or with the other updates once the agent is free.
    */
   joins?: true
+  /**
+   * A finished thread's report in one line. When several reports go to the agent together it reads these lines as one
+   * digest in place of each report's full text.
+   */
+  brief?: string
   /** Background feedback must still belong to the checked-out branch when it is sent. */
   checkout?: { cwd: string; branch: string }
   /**

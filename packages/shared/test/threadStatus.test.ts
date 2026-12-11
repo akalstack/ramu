@@ -7,6 +7,7 @@ import {
   statusKind,
   newerTaskSnapshot,
   roomAction,
+  roomActionLabel,
   statusTone,
   threadStatus,
   titleSourceNote,
@@ -269,6 +270,32 @@ describe('roomAction', () => {
   })
 })
 
+describe('commands paused under pressure', () => {
+  const hold: NonNullable<Task['hold']> = {
+    kind: 'room',
+    host: 'mac',
+    paused: { commands: 2, why: 'memory', since: 1 },
+  }
+  it('reads Paused · host busy with Resume now although the turn is still running', () => {
+    const status = threadStatus(task({ status: 'running', hold }), false)
+    expect(status).toMatchObject({
+      kind: 'waiting',
+      short: 'Paused · host busy',
+      full: 'Paused {0} heavy commands · low on memory',
+      values: { 0: 2 },
+    })
+    expect(status?.next).toContain('Resume now')
+    expect(roomAction({ status: 'running', hold })).toBe('resume')
+    expect(roomActionLabel('resume')).toBe('Resume now')
+  })
+  it('names one command and a busy processor', () => {
+    const one = { ...hold, paused: { commands: 1, why: 'processor' as const, since: 1 } }
+    expect(threadStatus(task({ status: 'running', hold: one }), false)?.full).toBe(
+      'Paused a heavy command · processor busy',
+    )
+  })
+})
+
 describe('heavy commands waiting for room', () => {
   const hold: NonNullable<Task['hold']> = {
     kind: 'command',
@@ -294,6 +321,17 @@ describe('heavy commands waiting for room', () => {
       'Waiting for room to run pnpm install · 1st in line · 2 of 2 heavy commands running',
     )
     expect(translate('id', first.short, first.values)).toBe('Menunggu tempat · ke-1')
+    // An app or browser launch names its own line.
+    const launch = holdStatus({
+      kind: 'command',
+      commands: [{ id: 'q', command: 'pnpm test:desktop-smoke', ahead: 1 }],
+      running: 1,
+      limit: 1,
+      app: true,
+    })
+    expect(translate('en', launch.full, launch.values)).toBe(
+      'Waiting for room to run pnpm test:desktop-smoke · 2nd in line · 1 of 1 app or browser launches running',
+    )
   })
 
   it('still asks for the person’s answer first', () => {
@@ -329,5 +367,24 @@ describe('limitedStartNote', () => {
     expect(words(parts, 'id')).toBe(
       'Batas mingguan Claude tercapai. Jika masih begitu saat ada ruang, thread ini menunggu reset. Pilih model lain di bawah untuk mulai dengan model itu.',
     )
+  })
+})
+
+describe('a thread waiting on remote work', () => {
+  const waiting = (since?: number) =>
+    task({
+      status: 'running',
+      executionState: 'running',
+      step: { label: 'Running', detail: 'gh run watch 7', remote: { kind: 'ci', ...(since ? { since } : {}) } },
+    })
+
+  it('says what it waits for and for how long, not Working', () => {
+    expect(threadStatus(waiting(1000), false, null, 1000 + 3 * 60_000)).toMatchObject({
+      kind: 'waiting',
+      short: 'Waiting for CI · {0}',
+      values: { 0: '3m' },
+    })
+    expect(threadStatus(waiting(1000), false, null, 1000 + 75 * 60_000)?.values).toEqual({ 0: '1h 15m' })
+    expect(threadStatus(waiting(), false, null, 5000)).toMatchObject({ kind: 'waiting', short: 'Waiting for CI' })
   })
 })

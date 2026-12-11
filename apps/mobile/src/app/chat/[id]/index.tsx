@@ -42,7 +42,7 @@ import {
   BookmarkCheck,
   ArrowUpRight,
 } from '../../../icons'
-import { font, radius, space, useTheme } from '../../../theme'
+import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
 import { useInDetailPane } from '../../../components/paneContext'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
@@ -104,6 +104,9 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
 import {
   CancelPendingSettings,
@@ -120,7 +123,7 @@ import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
-import { ThreadInspector } from '../../../components/ThreadInspector'
+import { ThreadGoal } from '../../../components/ThreadGoal'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
@@ -131,6 +134,7 @@ import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../componen
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { SteeringAnswers, SteeringFooter, isSteeringAnswers } from '../../../components/SteeringBubble'
+import { steerGroups } from '@ramu/shared/chat/steerGroups'
 import { useQueuedEdit } from '../../../components/queuedEdit'
 import { confirmClearGoal } from '../../../components/confirmClearGoal'
 import { QueuedOpening } from '../../../components/QueuedOpening'
@@ -266,9 +270,11 @@ function ChatView({
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)
+  // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
+  const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
-  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [goalOpen, setGoalOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
@@ -300,6 +306,7 @@ function ChatView({
   const aliases = useRef(new Map<string, string>())
   const handedOver = useRef<{ id: string; text: string }[]>([])
   const steeringShown = useRef<QueuedMessage[]>([])
+  const steerParts = useRef(new Map<string, QueuedMessage[]>())
   // The keys the list showed last render, so a row that replaces others can keep one of their keys.
   const shownKeys = useRef<string[]>([])
   // When a message from here last reached the host, by this phone's clock, and whether one was still on its way.
@@ -992,9 +999,11 @@ function ChatView({
             <SteeringFooter
               chatId={chat!.id}
               message={steer}
+              parts={steerParts.current.get(steer.id)}
               readOnly={viewOnly || offline}
               editing={queuedEdit.edit?.id === steer.id}
-              onEdit={() => queuedEdit.open(steer)}
+              // Of several waiting as one, the latest opens: held, it leaves the others as they are.
+              onEdit={() => queuedEdit.open(steerParts.current.get(steer.id)?.at(-1) ?? steer)}
               step={chat!.step}
             />
           ) : undefined
@@ -1064,7 +1073,16 @@ function ChatView({
     : threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
   // A running thread already shows it works at the end of the chat, so the header marks only what needs a look.
   const headerKind = headerStatus ? statusKind(headerStatus) : null
-  const headerGlyph = headerKind && headerKind !== 'running' ? <StatusGlyph status={headerKind} size={11} /> : null
+  // The mark always comes with its word: a glyph alone under the title read as a stray red dot.
+  const headerGlyph =
+    headerStatus && headerKind && headerKind !== 'running' ? (
+      <>
+        <StatusGlyph status={headerKind} size={11} />
+        <T size={font.caption} tone="text2" numberOfLines={1}>
+          {`${tr(headerStatus.short, headerStatus.values)} ·`}
+        </T>
+      </>
+    ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
   const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name
@@ -1152,7 +1170,10 @@ function ChatView({
   // A message on its way is a row of the list, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
-  const steering = (chat.queue ?? []).filter((message) => message.mode === 'steer')
+  // Several steers in a row from one sender wait as one row, as the host sends them as one message.
+  const steerShown = steerGroups((chat.queue ?? []).filter((message) => message.mode === 'steer'))
+  const steering = steerShown.map((group) => group.message)
+  steerParts.current = new Map(steerShown.map((group) => [group.message.id, group.parts]))
   const steers = steering.map((message) => ({ id: message.id, text: visibleText(message.text) }))
   // A row already on screen keeps its key: renaming it would lose its measured height and move the text.
   const drawn = new Set(shownKeys.current)
@@ -1283,6 +1304,27 @@ function ChatView({
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${started.taskId}` } })
       return tr('Forked into {0}', { 0: started.title })
     })
+  const startThreadFrom = (projectId: string) => {
+    const text = startFrom
+    setStartFrom(null)
+    return act(async () => {
+      if (!chat.sessionId || !chat.settings || !text || viewerNow()) return null
+      const host = chat.computerId
+      const started = await store.invoke(
+        host,
+        'threads.startFromChat',
+        chat.sessionId,
+        {
+          projectId,
+          title: followUpLabel({ note: text }),
+          prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${text}`,
+        },
+        chat.settings,
+      )
+      await store.refresh(host)
+      return tr('Started {0}', { 0: started.title })
+    })
+  }
   // This thread is a fork: Merge back sends its latest reply to the thread it came from.
   const forkSourceId =
     forkedFrom(chat.startedFrom) && !chat.startedFrom?.host ? (chat.startedFrom?.taskId ?? null) : null
@@ -1370,9 +1412,16 @@ function ChatView({
   // never lengthen the menu.
   const say_ = (text: string) => translate(shown.language, text)
   const hostName = computer?.name ?? tr('Host unavailable')
-  const hostStatus =
-    computer?.status === 'online' ? tr('Online') : computer?.status === 'connecting' ? tr('Connecting…') : tr('Offline')
-  const hostOnline = computer?.status === 'online'
+  const hostBusy = computer?.status === 'online' && !!computer.busy
+  const hostStatus = hostBusy
+    ? tr('Host busy · catching up')
+    : computer?.status === 'online'
+      ? tr('Online')
+      : computer?.status === 'connecting'
+        ? tr('Connecting…')
+        : tr('Offline')
+  // A busy host is named in the header like one that is not reachable, since work waits on it either way.
+  const hostOnline = computer?.status === 'online' && !hostBusy
   const submenus: Record<string, import('../../../components/Screen').HeaderMenuAction['submenu']> = {
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
@@ -1586,9 +1635,9 @@ function ChatView({
                   </T>
                   {hostOnline ? null : (
                     <>
-                      <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                      <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
                       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                        {hostName}
+                        {hostBusy ? hostStatus : hostName}
                       </T>
                     </>
                   )}
@@ -1763,7 +1812,7 @@ function ChatView({
               ) : null
             }
           />
-          <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+          <ThreadGoal chat={chat} open={goalOpen} onClose={() => setGoalOpen(false)} />
           <ApprovalSheet
             chat={chat}
             open={approving}
@@ -1787,6 +1836,8 @@ function ChatView({
               readOnly: viewOnly,
               showQuote: findQuote,
               fork: (seq) => void forkFromReply(seq),
+              // A chat has no branch to fork: its replies start threads in a project instead.
+              ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {
                 const index = pageRows.findIndex((row) => row.id === itemId)
                 if (index < 0) return
@@ -2078,6 +2129,13 @@ function ChatView({
                     />
                   </RevealOpened.Provider>
                 </ImageGalleryProvider>
+                {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
+                    conversation does not move when it goes. */}
+                {syncShown ? (
+                  <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
+                    <SyncLine quiet />
+                  </View>
+                ) : null}
                 {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
                 <OpeningCover visible={!revealed} color={c.window} top={0} bottom={composerHeight} />
                 {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
@@ -2147,9 +2205,9 @@ function ChatView({
                             <ThreadActivity
                               inlineStatus
                               onShowRequest={showRequest}
-                              // The goal, its checks and the changes share one sheet, as the desktop's inspector.
+                              // The goal chip opens the goal's own sheet.
                               onShowGoal={() => {
-                                setInspectorOpen(true)
+                                setGoalOpen(true)
                                 return true
                               }}
                               // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
@@ -2376,74 +2434,61 @@ function ChatView({
                       />
                     )}
                   </ComposerDock>
-                  {chat.taskId && !chat.pending ? (
-                    // At the trailing edge above the message box, over Scroll to latest and Catching up when they show.
-                    <NextWaitingPill
-                      host={chat.computerId}
-                      taskId={chat.taskId}
-                      goRef={nextWaitingGo}
-                      style={{
-                        position: 'absolute',
-                        right: space.m,
-                        bottom: composerHeight + space.s + (away ? 34 + space.s : 0) + (syncShown ? 32 + space.s : 0),
-                      }}
-                    />
-                  ) : null}
-                  {/* Floats just above the message box, where Scroll to latest does, and over it when that shows, so
-                      the transcript never moves for it. */}
-                  {syncShown ? (
-                    <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        alignItems: 'center',
-                        bottom: composerHeight + space.s + (away ? 34 + space.s : 0),
-                      }}
-                    >
-                      <SyncLine />
-                    </View>
-                  ) : null}
-                  <Presence
-                    visible={away}
-                    fade={false}
-                    // While the agent works it turns into a spinner, so a reader scrolled up still sees the turn is running.
+                  {/* One centered row floating just above the message box: Scroll to latest and Next, one height, so
+                      neither stacks over the other and the transcript never moves for them. */}
+                  <View
+                    pointerEvents="box-none"
                     style={{
                       position: 'absolute',
-                      alignSelf: 'center',
+                      left: space.m,
+                      right: space.m,
                       bottom: composerHeight + space.s,
+                      flexDirection: 'row',
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      gap: space.s,
                     }}
                   >
-                    <NativePressable
-                      accessibilityRole="button"
-                      accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
-                      // The send button's size, so the two round controls match; the slop keeps the target at 44 points.
-                      hitSlop={5}
-                      onPress={() => {
-                        tap()
-                        setAway(false)
-                        toEnd(true)
-                      }}
-                    >
-                      {({ pressed }) => (
-                        <PressGrow pressed={pressed}>
-                          {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
-                          <Glass
-                            floating
-                            radius={radius.full}
-                            style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-                          >
-                            {running ? (
-                              <LoadingDots color={c.text} />
-                            ) : (
-                              <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
-                            )}
-                          </Glass>
-                        </PressGrow>
-                      )}
-                    </NativePressable>
-                  </Presence>
+                    <Presence visible={away} fade={false}>
+                      <NativePressable
+                        accessibilityRole="button"
+                        accessibilityLabel={running ? tr('Agent is working. Scroll to latest') : tr('Scroll to latest')}
+                        // The send button's size, so the round controls match; the slop keeps the target at 44 points.
+                        hitSlop={slopFor(control.floating)}
+                        onPress={() => {
+                          tap()
+                          setAway(false)
+                          toEnd(true)
+                        }}
+                      >
+                        {({ pressed }) => (
+                          <PressGrow pressed={pressed}>
+                            {/* Not interactive glass: its press bulge balloons a button this small over the transcript. */}
+                            <Glass
+                              floating
+                              radius={radius.full}
+                              style={{
+                                width: control.floating,
+                                height: control.floating,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {running ? (
+                                // While the agent works it is a spinner, so a reader scrolled up still sees the turn runs.
+                                <LoadingDots color={c.text} />
+                              ) : (
+                                <ArrowDown size={18} color={c.text} strokeWidth={2.4} />
+                              )}
+                            </Glass>
+                          </PressGrow>
+                        )}
+                      </NativePressable>
+                    </Presence>
+                    {chat.taskId && !chat.pending ? (
+                      <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                    ) : null}
+                  </View>
                 </KeyboardLift>
               </CancelPendingSettings.Provider>
             </OpenThreadViewer.Provider>
@@ -2483,6 +2528,12 @@ function ChatView({
             open={tool === 'device'}
             onClose={() => setTool(null)}
             device
+          />
+          <StartThreadSheet
+            open={startFrom !== null}
+            projects={store.projects.filter((project) => project.computerId === chat.computerId)}
+            onClose={() => setStartFrom(null)}
+            onPick={(projectId) => void startThreadFrom(projectId)}
           />
           <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
             {(

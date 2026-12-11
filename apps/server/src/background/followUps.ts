@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import type { ChatFollowUp } from '@ramu/shared/types'
+import { FOLLOW_UP_LABEL_MAX, followUpLabel } from '@ramu/shared/chat/followUps'
+import type { ChatFollowUp, FiredFollowUp } from '@ramu/shared/types'
 import type { Db } from '../db'
 
 /** The most follow-ups one chat keeps waiting at once, and the threads one may wait for. */
 const FOLLOW_UPS_MAX = 20
 export const FOLLOW_UP_THREADS_MAX = 20
 export const FOLLOW_UP_NOTE_MAX = 2000
+/** A fired follow-up stays ticked in its checklist this long, then goes. */
+const FIRED_KEPT_MS = 60 * 60_000
 
 interface Row {
   id: string
@@ -14,11 +17,13 @@ interface Row {
   thread_ids: string
   reported: string
   created_at: number
+  label: string | null
 }
 
 const followUpOf = (row: Row): ChatFollowUp => ({
   id: row.id,
   note: row.note,
+  ...(row.label ? { label: row.label } : {}),
   threadIds: JSON.parse(row.thread_ids) as string[],
   reported: JSON.parse(row.reported) as string[],
   createdAt: row.created_at,
@@ -43,9 +48,42 @@ export class FollowUps {
     ).map(followUpOf)
   }
 
+  /** The follow-ups that fired lately, oldest first: they stay ticked in the chat's checklist for a while. */
+  done(taskId: string, now = Date.now()): FiredFollowUp[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT id, label, thread_ids, created_at, fired_at FROM chat_follow_ups_done WHERE task_id = ? AND fired_at > ? ORDER BY created_at, rowid',
+        )
+        .all(taskId, now - FIRED_KEPT_MS) as unknown as {
+        id: string
+        label: string
+        thread_ids: string
+        created_at: number
+        fired_at: number
+      }[]
+    ).map((row) => ({
+      id: row.id,
+      label: row.label,
+      threadIds: JSON.parse(row.thread_ids) as string[],
+      createdAt: row.created_at,
+      firedAt: row.fired_at,
+    }))
+  }
+
+  private fired(taskId: string, followUp: ChatFollowUp, now = Date.now()): void {
+    this.db.prepare('DELETE FROM chat_follow_ups_done WHERE fired_at <= ?').run(now - FIRED_KEPT_MS)
+    this.db
+      .prepare(
+        'INSERT OR REPLACE INTO chat_follow_ups_done (id, task_id, label, thread_ids, created_at, fired_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(followUp.id, taskId, followUpLabel(followUp), JSON.stringify(followUp.threadIds), followUp.createdAt, now)
+  }
+
   /** `reported` names the threads whose final report this chat already has, so they count from the start. */
-  add(taskId: string, note: string, threadIds: string[], reported: string[]): ChatFollowUp {
+  add(taskId: string, note: string, threadIds: string[], reported: string[], label?: string): ChatFollowUp {
     const text = note.trim()
+    const short = label?.trim().slice(0, FOLLOW_UP_LABEL_MAX)
     if (!text) throw new Error('Write the note the follow-up wakes you with.')
     if (text.length > FOLLOW_UP_NOTE_MAX) throw new Error(`Keep the note under ${FOLLOW_UP_NOTE_MAX} characters.`)
     const threads = [...new Set(threadIds)]
@@ -57,18 +95,29 @@ export class FollowUps {
     const done = threads.filter((id) => reported.includes(id))
     if (done.length === threads.length)
       throw new Error('Each of these threads has already sent its final report. Act on the reports now.')
+    // A new plan in a chat with nothing left waiting replaces the ticked steps of the last one.
+    if (!this.list(taskId).length) this.db.prepare('DELETE FROM chat_follow_ups_done WHERE task_id = ?').run(taskId)
     const followUp: ChatFollowUp = {
       id: randomUUID(),
       note: text,
+      ...(short ? { label: short } : {}),
       threadIds: threads,
       reported: done,
       createdAt: Date.now(),
     }
     this.db
       .prepare(
-        'INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO chat_follow_ups (id, task_id, note, thread_ids, reported, created_at, label) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(followUp.id, taskId, followUp.note, JSON.stringify(threads), JSON.stringify(done), followUp.createdAt)
+      .run(
+        followUp.id,
+        taskId,
+        followUp.note,
+        JSON.stringify(threads),
+        JSON.stringify(done),
+        followUp.createdAt,
+        short ?? null,
+      )
     this.changed()
     return followUp
   }
@@ -95,6 +144,7 @@ export class FollowUps {
       const reported = [...new Set([...followUp.reported, threadId])]
       if (followUp.threadIds.every((id) => reported.includes(id) || gone(id))) {
         this.db.prepare('DELETE FROM chat_follow_ups WHERE id = ?').run(followUp.id)
+        this.fired(taskId, followUp)
         due.push({ ...followUp, reported })
       } else
         this.db
@@ -130,6 +180,7 @@ export class FollowUps {
         continue
       }
       this.db.prepare('DELETE FROM chat_follow_ups WHERE id = ?').run(followUp.id)
+      if (threadIds.length) this.fired(taskId, { ...followUp, threadIds })
       if (threadIds.length) due.push({ ...followUp, threadIds, reported })
       else cancelled.push(followUp)
     }

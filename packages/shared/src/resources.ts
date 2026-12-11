@@ -2,10 +2,16 @@
 import { redactSecrets } from './secrets'
 import type { AgentProvider } from './types/agent'
 import { processOwners, serverUrl, type ThreadServer } from './servers'
+import { LIMIT_REASONS } from './roomLimit'
 
 export interface HostMemory {
   totalBytes: number
   availableBytes: number
+  /**
+   * Memory written out to swap so far, a figure that only grows while the host swaps: the difference between two
+   * readings is how hard the host is pushing work out of memory. Absent where the platform reports none.
+   */
+  swapOutBytes?: number
 }
 
 export interface ResourceItem {
@@ -126,10 +132,36 @@ export interface HostRoom extends RoomCounts {
   used: number
   limit: number
   automatic: boolean
+  /**
+   * How many of the agents at work the person started themselves or pushed through with Start now: those never wait
+   * for room, so they are why more can run than the limit. Absent from a host that does not report it.
+   */
+  startedByPerson?: number
+  /** App and browser launches agents started: how many run of how many may, and how many wait their turn. */
+  apps?: { running: number; limit: number; waiting: number }
+  /** The providers of agents at work whose heavy commands do not wait for room, by name; see `commandsHeld`. */
+  unheld?: string[]
+  /** What holds the limit where it is, and the person's own limit while the host runs fewer than that. */
+  reason?: import('./roomLimit').LimitReason
+  chosen?: number
+  /** How many heavy commands may run at once now, and what holds that. */
+  heavyLimit?: { limit: number; reason: import('./roomLimit').LimitReason }
+  /** Threads whose turn only waits on work elsewhere (CI, a cloud build): they hold no agent slot. */
+  remote?: { taskId: string; title: string; kind: import('./heavyCommands').RemoteKind; since?: number }[]
+  /** What an agent, a heavy command and a test device were measured to hold here, in bytes, which the limit plans with. */
+  peaks?: import('./roomLimit').RoomPeaks
+  /** Threads whose heavy commands the host holds suspended because it stayed under pressure; they resume by themselves. */
+  paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor' }[]
   waiting: { taskId: string; title: string; position: number; why: 'agents' | 'memory' | 'processor' | 'disk' }[]
 }
 
 /** Copy keys naming why a thread waits for room on a host, shared by desktop and phone. */
+/** Copy keys saying why a thread's heavy commands stand still, shared by desktop and phone. */
+export const PAUSED_REASONS: Record<'memory' | 'processor', string> = {
+  memory: 'Paused · low on memory',
+  processor: 'Paused · processor busy',
+}
+
 export const ROOM_WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
   agents: 'Every agent slot is in use',
   memory: 'The host is low on memory',
@@ -149,6 +181,99 @@ export function roomBreakdown(
     heavy: room.heavyCommands / 2,
     servers: room.servers / 2,
   }
+}
+
+/**
+ * The room meter's headline and the line under it, as copy keys with their values. While more runs than the limit it
+ * says how many agents run, the limit and how many of them the person started, since a bare "8.5 of 3" reads as the
+ * limit not working.
+ */
+export function roomSummary(room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'automatic' | 'startedByPerson'>): {
+  headline: string
+  note: string
+  values: Record<number, string | number>
+  over: boolean
+} {
+  const values = { 0: Math.round(room.used * 10) / 10, 1: room.limit, 2: room.agents, 3: room.startedByPerson ?? 0 }
+  const chosen = room.automatic ? 'The host sets this limit from its memory, cores and load.' : 'You chose this limit.'
+  if (room.used <= room.limit) return { headline: '{0} of {1}', note: chosen, values, over: false }
+  if (room.agents > room.limit && values[3] > 0)
+    return {
+      headline: '{2} agents running · limit {1} · {3} you started yourself',
+      note: 'Threads you start yourself or push with Start now start right away. Threads agents start wait for room.',
+      values,
+      over: true,
+    }
+  return {
+    headline: '{0} in use · limit {1}',
+    note: 'More is running than the limit allows, so threads agents start wait until there is room.',
+    values,
+    over: true,
+  }
+}
+
+/** One line under the room meter: a copy key, its values, and which of those are copy keys themselves. */
+export interface RoomLine {
+  key: 'limit' | 'heavy' | 'remote' | 'peaks'
+  text: string
+  values: Record<number, string | number>
+  /** The value slots holding a copy key, to translate before filling in. */
+  keys?: number[]
+}
+
+/**
+ * What the room meter says under its bar about limits that move by themselves: the agent limit now and what holds it
+ * ("Automatic · now 3 (memory)"), the same for heavy commands, how many threads wait on remote work without taking
+ * room, and what the host plans for an agent and a heavy command from what it measured. Empty from a host that does
+ * not report these.
+ */
+export function roomLines(
+  room: Pick<HostRoom, 'limit' | 'automatic' | 'reason' | 'chosen' | 'heavyLimit' | 'remote' | 'peaks'>,
+): RoomLine[] {
+  const lines: RoomLine[] = []
+  if (room.reason && room.reason !== 'chosen')
+    lines.push(
+      room.chosen !== undefined
+        ? {
+            key: 'limit',
+            text: 'Your limit is {0} · now {1} ({2})',
+            values: { 0: room.chosen, 1: room.limit, 2: LIMIT_REASONS[room.reason] },
+            keys: [2],
+          }
+        : {
+            key: 'limit',
+            text: 'Automatic · now {0} ({1})',
+            values: { 0: room.limit, 1: LIMIT_REASONS[room.reason] },
+            keys: [1],
+          },
+    )
+  if (room.heavyLimit)
+    lines.push({
+      key: 'heavy',
+      text: 'Builds and tests: {0} at once ({1})',
+      values: { 0: room.heavyLimit.limit, 1: LIMIT_REASONS[room.heavyLimit.reason] },
+      keys: [1],
+    })
+  if (room.remote?.length)
+    lines.push({
+      key: 'remote',
+      text: 'Waiting on CI or a cloud build, taking no room: {0}',
+      values: { 0: room.remote.length },
+    })
+  if (room.peaks)
+    lines.push({
+      key: 'peaks',
+      text: 'Plans for {0} GB an agent and {1} GB a build or test run, from what ran here.',
+      values: { 0: gigabytes(room.peaks.agentBytes), 1: gigabytes(room.peaks.heavyBytes) },
+    })
+  return lines
+}
+
+/** A room line's values with the copy keys among them translated. */
+export function roomLineValues(line: RoomLine, translate: (key: string) => string): Record<number, string | number> {
+  const values = { ...line.values }
+  for (const slot of line.keys ?? []) values[slot] = translate(String(values[slot]))
+  return values
 }
 
 /** CPU in use across all cores above this share, twice in a row, counts as a saturated processor. */
@@ -302,7 +427,10 @@ export function parseMeminfo(text: string): HostMemory | null {
   const value = (key: string) => Number(new RegExp(`^${key}:\\s+(\\d+) kB`, 'm').exec(text)?.[1] ?? 0) * 1024
   const totalBytes = value('MemTotal')
   const availableBytes = value('MemAvailable')
-  return totalBytes && availableBytes ? { totalBytes, availableBytes } : null
+  if (!totalBytes || !availableBytes) return null
+  // Linux counts swap in use rather than written; growth between two readings still means it is swapping out.
+  const swapTotal = value('SwapTotal')
+  return { totalBytes, availableBytes, ...(swapTotal ? { swapOutBytes: swapTotal - value('SwapFree') } : {}) }
 }
 
 /**
@@ -322,7 +450,12 @@ export function parseVmStat(text: string, totalBytes: number): HostMemory | null
   const compressed = pages('Pages occupied by compressor') ?? 0
   if (!pageSize || !totalBytes || anonymous === null || wired === null) return null
   const used = (Math.max(0, anonymous - purgeable) + wired + compressed) * pageSize
-  return { totalBytes, availableBytes: Math.max(0, totalBytes - Math.min(used, totalBytes)) }
+  const swapouts = pages('Swapouts')
+  return {
+    totalBytes,
+    availableBytes: Math.max(0, totalBytes - Math.min(used, totalBytes)),
+    ...(swapouts === null ? {} : { swapOutBytes: swapouts * pageSize }),
+  }
 }
 
 const GB = 1024 ** 3
@@ -712,12 +845,25 @@ export function resourceReport(input: ResourceReportInput) {
             used: room.used,
             limit: room.limit,
             automatic: room.automatic,
+            ...(room.startedByPerson !== undefined ? { startedByPerson: room.startedByPerson } : {}),
+            ...(room.unheld?.length ? { commandsNotHeld: room.unheld } : {}),
+            ...(room.apps ? { appLaunches: room.apps } : {}),
             takenBy: {
               agents: room.agents,
               testDevices: room.devices,
               heavyCommands: room.heavyCommands,
               devServers: room.servers,
             },
+            ...(room.paused?.length
+              ? {
+                  pausedUnderPressure: room.paused.map((entry) => ({
+                    threadId: entry.taskId,
+                    title: entry.title,
+                    commands: entry.commands,
+                    why: entry.why,
+                  })),
+                }
+              : {}),
             waiting: waiting.map((entry) => ({
               threadId: entry.taskId,
               title: entry.title,

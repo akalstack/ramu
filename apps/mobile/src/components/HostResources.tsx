@@ -11,8 +11,12 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  PAUSED_REASONS,
   ROOM_WAIT_REASONS,
   roomBreakdown,
+  roomLineValues,
+  roomLines,
+  roomSummary,
   stopItemCall,
   stopThreadResources,
   threadActivity,
@@ -24,9 +28,9 @@ import {
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { roomAction } from '@ramu/shared/chat/threadStatus'
+import { roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import type { ThreadServer } from '@ramu/shared/servers'
+import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { failed } from '../runtime/feedback'
 import { useSay } from '../i18n'
@@ -335,17 +339,14 @@ function RoomMeter({
   const store = useStore()
   const [startingId, setStartingId] = useState<string | null>(null)
   const breakdown = roomBreakdown(room)
+  const summary = roomSummary(room)
   return (
     <View style={{ gap: space.s }}>
       <Meter
         title={say('Room for agents')}
-        headline={say('{0} of {1}', { 0: breakdown.used, 1: room.limit })}
+        headline={say(summary.headline, summary.values)}
         warning={room.waiting.length ? say('{0} waiting', { 0: room.waiting.length }) : undefined}
-        note={
-          room.automatic
-            ? say('The host sets this limit from its memory, cores and load.')
-            : say('You chose this limit.')
-        }
+        note={say(summary.note)}
         total={breakdown.total}
         parts={[
           {
@@ -378,6 +379,64 @@ function RoomMeter({
           },
         ]}
       />
+      {roomLines(room).map((line) => (
+        <T key={line.key} size={font.caption} tone="text2">
+          {say(line.text, roomLineValues(line, say))}
+        </T>
+      ))}
+      {room.apps && room.apps.running + room.apps.waiting > 0 ? (
+        <T size={font.caption} tone="text2">
+          {room.apps.waiting
+            ? say('Apps and browsers: {0} of {1} open · {2} waiting', {
+                0: room.apps.running,
+                1: room.apps.limit,
+                2: room.apps.waiting,
+              })
+            : say('Apps and browsers: {0} of {1} open', { 0: room.apps.running, 1: room.apps.limit })}
+        </T>
+      ) : null}
+      {room.unheld?.length ? (
+        <T size={font.caption} tone="text2">
+          {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
+        </T>
+      ) : null}
+      {room.paused?.length ? (
+        <View style={{ gap: space.xs }}>
+          {room.paused.map((entry) => (
+            <View
+              key={entry.taskId}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+            >
+              <StatusGlyph status="idle" size={10} label={null} />
+              <View style={{ flex: 1 }}>
+                <T size={font.control} numberOfLines={1}>
+                  {entry.title}
+                </T>
+                <T size={font.caption} tone="text2" numberOfLines={1}>
+                  {say(PAUSED_REASONS[entry.why])}
+                </T>
+              </View>
+              {canAct ? (
+                <Button
+                  kind="secondary"
+                  size="sm"
+                  title={say('Resume now')}
+                  accessibilityLabel={`${say('Resume now')}, ${entry.title}`}
+                  busy={startingId === entry.taskId}
+                  onPress={() => {
+                    tap()
+                    setStartingId(entry.taskId)
+                    void store
+                      .invoke(hostId, 'threads.startNow', entry.taskId)
+                      .then(onStarted, failed)
+                      .finally(() => setStartingId(null))
+                  }}
+                />
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
       {room.waiting.length ? (
         <View style={{ gap: space.xs }}>
           {room.waiting.slice(0, 5).map((entry) => {
@@ -385,7 +444,7 @@ function RoomMeter({
               (candidate) => candidate.computerId === hostId && candidate.taskId === entry.taskId,
             )
             const action = roomAction(chat) ?? 'start'
-            const label = say(action === 'continue' ? 'Continue now' : 'Start now')
+            const label = say(roomActionLabel(action))
             const busy = startingId === entry.taskId
             return (
               <View
@@ -663,6 +722,81 @@ function ThreadRow({
  * thread's next message. Servers and terminals keep running: they may be in use. One inline action beside the list's
  * heading, as on the desktop.
  */
+/**
+ * Apps, browsers and jobs a thread's work left running after whatever started them exited, each with Stop. A host that
+ * does not report them shows nothing.
+ */
+function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const store = useStore()
+  const [leftovers, setLeftovers] = useState<ThreadLeftover[]>([])
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    let live = true
+    const read = () =>
+      store.invoke(hostId, 'servers.leftovers').then(
+        (list) => live && setLeftovers(list),
+        () => live && setLeftovers([]),
+      )
+    void read()
+    const timer = setInterval(() => void read(), POLL_MS)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [hostId, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
+  return leftovers.map((entry) => {
+    const title = store.chats.find((chat) => chat.computerId === hostId && chat.taskId === entry.taskId)?.title
+    const name = entry.detail ? `${say(entry.name)} ${entry.detail}` : say(entry.name)
+    return (
+      <View
+        key={entry.container ?? entry.pid}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.m,
+          paddingVertical: space.s,
+          paddingHorizontal: space.m,
+          borderTopWidth: 0.5,
+          borderTopColor: c.line,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <T size={font.control} numberOfLines={1}>
+            {name}
+          </T>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
+            {[
+              say('Left running'),
+              title ?? say('Its thread is gone'),
+              entry.rssBytes ? memorySize(entry.rssBytes) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </T>
+        </View>
+        {canAct ? (
+          <IconButton
+            icon={Square}
+            size={30}
+            tone="text2"
+            label={say('Stop {0}', { 0: name })}
+            onPress={() => {
+              tap()
+              void (
+                entry.container
+                  ? store.invoke(hostId, 'servers.stopLeftover', 0, entry.container)
+                  : store.invoke(hostId, 'servers.stopLeftover', entry.pid)
+              ).then(() => setRound((value) => value + 1), failed)
+            }}
+          />
+        ) : null}
+      </View>
+    )
+  })
+}
+
 function StopIdleAgents({
   hostId,
   threads,
@@ -856,6 +990,7 @@ export function HostResources({
             {say('No thread is running anything')}
           </T>
         ) : null}
+        <Leftovers hostId={id} canAct={canAct} />
         <View
           accessible
           style={{

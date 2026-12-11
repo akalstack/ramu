@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { clipText } from '@ramu/shared/text'
 import { providerName } from '@ramu/shared/providers/providers'
-import { NO_PROJECT, type AgentEvent, type AgentSessionInfo, type AgentSettings, type Task } from '@ramu/shared/types'
+import { NO_PROJECT, type AgentSessionInfo, type AgentSettings, type Task } from '@ramu/shared/types'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 import type { NativeFork } from '../agent/sessionStarter'
@@ -11,7 +11,7 @@ import { RequestReplay } from '../agent/requestReplay'
 import { agentSettings } from '../ipc/schemas'
 import { providerAdapter } from '../providers/adapters'
 import type { Workspace } from '../workspace/workspace'
-import { nativeFork } from './threadForks'
+import { FORK_KINDS, nativeFork } from './threadForks'
 import { BRIEF, MAX_DEPTH, type ThreadService } from './threads'
 
 /**
@@ -32,7 +32,7 @@ const WORKING = new Set(['starting', 'running', 'needs-input'])
 /** What delegating needs from the rest of the host. */
 export interface DelegationHost {
   db: Db
-  agents: Pick<AgentService, 'get' | 'list' | 'events' | 'context' | 'threadsStarted'>
+  agents: Pick<AgentService, 'get' | 'list' | 'rowsOfKinds' | 'context' | 'threadsStarted'>
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
   threads: Pick<
     ThreadService,
@@ -236,10 +236,11 @@ export class Delegation {
   ): NativeFork | null {
     if (callerTask.projectId === NO_PROJECT || settings.provider !== caller.settings.provider) return null
     if (!forkFits(this.host.agents.context(caller.id)?.used)) return null
-    const events: readonly AgentEvent[] = this.host.agents.events(caller.id)
-    const at = events.findLastIndex((event) => event.kind === 'text' && !event.agentId && !!event.text.trim())
-    if (at < 0) return null
-    return nativeFork(caller, events, at + 1, forkedBrief(task, writes))
+    // Every delegate call comes through here, so only the replies and session starts are read, not the transcript.
+    const rows = this.host.agents.rowsOfKinds(caller.id, FORK_KINDS)
+    const reply = rows.findLast(({ event }) => event.kind === 'text' && !event.agentId && !!event.text.trim())
+    if (!reply) return null
+    return nativeFork(caller, rows, reply.seq, forkedBrief(task, writes))
   }
 }
 

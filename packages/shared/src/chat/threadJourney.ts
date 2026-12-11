@@ -163,17 +163,12 @@ export function threadJourney(input: JourneyInput): ThreadJourney | null {
           state: state === 'current' && lifecycle.outcome === 'failed' ? 'failed' : state,
         }
       case 'verify': {
-        const checks = lifecycle.verified?.checks ?? []
         if (state === 'done' && !lifecycle.verified) return { id, label: 'Verified', state: 'skipped' }
         return {
           id,
           label: 'Verified',
           state,
-          ...(state === 'current'
-            ? { note: { label: 'Verifying goal' } }
-            : checks.length
-              ? { note: { label: 'Checks passed: {0}', values: { 0: checks.slice(0, 3).join(', ') } } }
-              : {}),
+          ...(state === 'current' ? { note: { label: 'Verifying goal' } } : {}),
         }
       }
       case 'deliver': {

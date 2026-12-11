@@ -91,6 +91,8 @@ type ChatRowProps = {
   queued?: { count: number; attention: boolean }
   /** How deep it sits under the threads that started it, as the desktop indents it. */
   depth?: number
+  /** The list shows one host's threads, so its rows don't each repeat that host's name. */
+  oneHost?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -99,6 +101,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
   a.depth === b.depth &&
+  a.oneHost === b.oneHost &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -117,6 +120,7 @@ export const ChatRow = memo(function ChatRow({
   earlierRuns,
   queued,
   depth = 0,
+  oneHost,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -202,10 +206,10 @@ export const ChatRow = memo(function ChatRow({
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
-  // Where it runs: the project, then the host when there are several. A host that cannot be reached says so beside its
-  // name.
+  // Where it runs: the project, then the host when the list mixes several. A host that cannot be reached says so
+  // beside its name.
   const hostName = useStoreValue(({ computers }) =>
-    showsHost(computers.length) ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
+    showsHost(computers.length) && !oneHost ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
   )
   // A chat app's conversation thread, outside any project, is named by its app.
   const projectName =
