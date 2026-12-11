@@ -123,6 +123,14 @@ import {
 import { InteractiveAttachmentChip } from '../interactive/InteractiveAttachmentChip'
 import { TerminalAttachmentChip } from '../chat/TerminalAttachmentChip'
 import { TERMINAL_CONTEXT_EVENT, terminalDraftKey, type TerminalContextDetail } from '../chat/terminalToChat'
+import { ELEMENT_CONTEXT_EVENT, elementDraftKey, type ElementContextDetail } from '../chat/elementToChat'
+import { ElementAttachmentChip } from '../chat/ElementAttachmentChip'
+import {
+  addElementAttachment,
+  elementAttachmentBlock,
+  isElementAttachmentList,
+  type ElementAttachment,
+} from '@ramu/shared/chat/elementContext'
 import {
   addTerminalAttachment,
   isTerminalAttachmentList,
@@ -880,6 +888,26 @@ export const AgentView = memo(function AgentView({
     return () => window.removeEventListener(TERMINAL_CONTEXT_EVENT, receive)
   }, [host.id, view.sessionId, viewOnly, setTerminalAttachments])
 
+  /** Elements picked in this thread's browser wait as chips; their pictures go out as image attachments. */
+  const [elementAttachments, setElementAttachments] = useJsonDraft<ElementAttachment[]>(
+    elementDraftKey(view.sessionId),
+    host.id,
+    [],
+    isElementAttachmentList,
+    (items) => items.length === 0,
+  )
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<ElementContextDetail>).detail
+      if (viewOnly || detail?.host !== host.id || detail.session !== view.sessionId || detail.taken) return
+      detail.taken = true
+      setElementAttachments((current) => addElementAttachment(current, detail.attachment))
+      requestAnimationFrame(() => focusComposer(root.current, Number.MAX_SAFE_INTEGER))
+    }
+    window.addEventListener(ELEMENT_CONTEXT_EVENT, receive)
+    return () => window.removeEventListener(ELEMENT_CONTEXT_EVENT, receive)
+  }, [host.id, view.sessionId, viewOnly, setElementAttachments])
+
   const queuedEdit = useQueuedEdit({
     sessionId: view.sessionId,
     // A message kept on this device (offline, or a send that failed) is edited where it is, like one the host queued.
@@ -947,19 +975,31 @@ export const AgentView = memo(function AgentView({
       return
     }
     const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(submitted.trim())
-    return side && !attachments.length && !attached.length && !contentAttachments.length && !terminalAttachments.length
+    return side &&
+      !attachments.length &&
+      !attached.length &&
+      !contentAttachments.length &&
+      !terminalAttachments.length &&
+      !elementAttachments.length
       ? askAside(side[1]!.trim())
       : sendToAgent(mode, context)
   }
   const sendToAgent = (mode: 'queue' | 'steer', context: FileContext[]) =>
     act(async () => {
       const { text: submitted, consume } = takeDraft()
-      const submittedFiles = attachments
+      const submittedElements = elementAttachments
+      const submittedFiles = [
+        ...attachments,
+        ...submittedElements.flatMap((item) =>
+          item.image && !attachments.some((file) => file.id === item.image!.id) ? [item.image] : [],
+        ),
+      ]
       const submittedContent = contentAttachments
       const submittedTerminal = terminalAttachments
       const hidden = [
         submittedContent.length ? interactiveAttachmentBlock(submittedContent) : '',
         submittedTerminal.length ? terminalAttachmentBlock(submittedTerminal) : '',
+        submittedElements.length ? elementAttachmentBlock(submittedElements) : '',
       ]
         .filter(Boolean)
         .join('\n')
@@ -967,6 +1007,7 @@ export const AgentView = memo(function AgentView({
       const clearContent = () => {
         setContentAttachments((current) => current.filter((item) => !submittedContent.includes(item)))
         setTerminalAttachments((current) => current.filter((item) => !submittedTerminal.includes(item)))
+        setElementAttachments((current) => current.filter((item) => !submittedElements.includes(item)))
       }
       // Review comments live on the host, so a message carrying them waits for the connection rather than the outbox.
       if (hostOffline && attached.length)
@@ -1876,7 +1917,9 @@ export const AgentView = memo(function AgentView({
                             },
                           }}
                           nextMessages={nextMessages}
-                          allowEmpty={attached.length > 0 || terminalAttachments.length > 0}
+                          allowEmpty={
+                            attached.length > 0 || terminalAttachments.length > 0 || elementAttachments.length > 0
+                          }
                           chips={
                             <>
                               {queuedEdit.edit && (
@@ -1909,6 +1952,15 @@ export const AgentView = memo(function AgentView({
                                   attachment={attachment}
                                   onRemove={() =>
                                     setTerminalAttachments((current) => current.filter((item) => item !== attachment))
+                                  }
+                                />
+                              ))}
+                              {elementAttachments.map((attachment) => (
+                                <ElementAttachmentChip
+                                  key={attachment.id}
+                                  element={attachment}
+                                  onRemove={() =>
+                                    setElementAttachments((current) => current.filter((item) => item !== attachment))
                                   }
                                 />
                               ))}

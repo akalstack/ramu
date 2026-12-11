@@ -2,6 +2,8 @@ import { z } from 'zod'
 import type { RoutineInput } from '@ramu/shared/types'
 import { routineSchema, ruleSchema, previewOccurrences } from '../../background/routines'
 import { WebhookSetup } from '../../background/webhookSetup'
+import { projectCheckRepositories } from '../../background/checkTriggers'
+import { commitBranchInfo } from '../../workspace/git'
 import { id } from '../schemas'
 import { cursorArg, limitArg } from '../../paging'
 import type { RegisterHandlers } from '../types'
@@ -106,6 +108,18 @@ export const registerRoutineHandlers: RegisterHandlers = ({
     'routines.projectGithubRepos': {
       args: z.tuple([id]),
       run: (projectId: string) => setup.projectRepos(projectId),
+    },
+    // What a "Check failed" trigger can watch, with each default branch for the editor to prefill.
+    'routines.checkRepos': {
+      args: z.tuple([id]),
+      run: async (projectId: string) =>
+        Promise.all(
+          (await projectCheckRepositories(workspace, projectId)).map(async (repo) => ({
+            repo: repo.repo,
+            host: repo.host,
+            defaultBranch: (await commitBranchInfo(repo.root).catch(() => null))?.defaultBranch ?? null,
+          })),
+        ),
     },
     'routines.connectGithub': {
       args: z.tuple([id, id]),

@@ -35,7 +35,16 @@ async function setup(
               ? { tab: { id: '33333333-3333-4333-8333-333333333333' } }
               : message.command.kind === 'screenshot'
                 ? { mimeType: 'image/jpeg', data: 'AA==', width: 1, height: 1 }
-                : { accepted: true },
+                : message.command.kind === 'pick'
+                  ? // The person picks on the second ask.
+                    messages.filter((sent) => sent.command.kind === 'pick').length < 2
+                    ? { status: 'waiting' }
+                    : {
+                        status: 'picked',
+                        element: { selector: '#save', label: '<button#save>' },
+                        image: { mimeType: 'image/jpeg', data: 'AA==', width: 1, height: 1 },
+                      }
+                  : { accepted: true },
       ),
     )
     return true
@@ -282,6 +291,21 @@ it('returns a browser screenshot through MCP image content and keeps named profi
   })
   await client.callTool({ name: 'browser_open', arguments: { url: 'https://a.test', profileId: 'work-identity' } })
   expect(messages[1]!.command).toMatchObject({ kind: 'open', profileId: 'work-identity' })
+})
+
+it('presents the tab, waits for the person to pick, and returns the element with its picture', async () => {
+  const { client, messages } = await setup()
+  const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
+  const picked = await client.callTool({ name: 'browser_pick', arguments: { tabId, prompt: 'the Save button' } })
+  expect(picked.content).toEqual([
+    {
+      type: 'text',
+      text: JSON.stringify({ status: 'picked', element: { selector: '#save', label: '<button#save>' } }),
+    },
+    { type: 'image', mimeType: 'image/jpeg', data: 'AA==' },
+  ])
+  expect(messages.map((message) => message.command.kind)).toEqual(['present', 'pick', 'pick', 'pick-cancel'])
+  expect(messages[1]!.command).toMatchObject({ kind: 'pick', tabId, prompt: 'the Save button' })
 })
 
 it('bounds extended actions before dispatch and never accepts arbitrary keys or filesystem selectors', async () => {

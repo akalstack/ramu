@@ -36,7 +36,7 @@ import {
   type ForgeRemote,
 } from '@ramu/shared/forgeRemote'
 import type { ForgeAccountStore } from '../forgeAccounts'
-import { registerForgeAdapter } from './adapter'
+import { registerForgeAdapter, type CiRun } from './adapter'
 import { findExecutable } from '../../providers/providerBinaries'
 import { branchExists, commitBranchInfo, currentBranch, git, headOid, publishRemote } from '../git'
 import {
@@ -53,7 +53,7 @@ import {
 } from './githubApi'
 import { forgeProblem, problemSentence } from './problems'
 import * as pulls from './githubPulls'
-import { brokenBranchPrompt } from './buildLogs'
+import { brokenBranchPrompt, FAILED_STEPS } from './buildLogs'
 import { sealedBox } from './sealedBox'
 
 export class ForgeError extends Error {
@@ -1153,6 +1153,12 @@ interface RawWorkflowRun {
   id: number
   status?: string
   conclusion?: string | null
+  name?: string
+  head_sha?: string
+  html_url?: string
+  run_attempt?: number
+  created_at?: string
+  updated_at?: string
 }
 
 interface RawWorkflowJob {
@@ -1164,6 +1170,7 @@ interface RawWorkflowJob {
   created_at?: string
   started_at?: string | null
   steps?: unknown[]
+  html_url?: string
 }
 
 /** A GitHub Actions job in the shape every host's jobs are read in; `message` is its first annotation. */
@@ -1188,33 +1195,90 @@ const workflowRuns = async (cwd: string, owner: string, repo: string, sha: strin
     )
   )?.workflow_runs ?? []
 
+const runJobsRaw = async (cwd: string, base: string, runId: number) =>
+  (await githubRest<{ jobs?: RawWorkflowJob[] } | null>(cwd, 'GET', `${base}/actions/runs/${runId}/jobs?per_page=100`))
+    ?.jobs ?? []
+
+/** One workflow run's jobs, with the annotation that says why a job that ended badly never started. */
+async function runJobs(cwd: string, base: string, runId: number): Promise<CiJob[]> {
+  const jobs: CiJob[] = []
+  for (const job of await runJobsRaw(cwd, base, runId)) {
+    // Only a job that ended badly has words worth reading; a job's check run shares its id.
+    const failed = job.status === 'completed' && job.conclusion !== 'success' && job.conclusion !== 'skipped'
+    const annotations = failed
+      ? await githubRest<{ message?: string }[] | null>(cwd, 'GET', `${base}/check-runs/${job.id}/annotations`).catch(
+          () => null,
+        )
+      : null
+    jobs.push(githubCiJob(job, annotations?.find((annotation) => annotation.message)?.message))
+  }
+  return jobs
+}
+
 /** The Actions jobs that ran (or wait to run) on one commit, with the annotation that says why a job never started. */
 export async function ciJobs(cwd: string, sha: string): Promise<{ host: string; jobs: CiJob[] }> {
   const remote = await forgeRemoteOf(cwd)
   if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
   const base = `/repos/${remote.owner}/${remote.repo}`
   const jobs: CiJob[] = []
-  for (const run of await workflowRuns(cwd, remote.owner, remote.repo, sha)) {
-    const listed =
-      (
-        await githubRest<{ jobs?: RawWorkflowJob[] } | null>(
-          cwd,
-          'GET',
-          `${base}/actions/runs/${run.id}/jobs?per_page=100`,
-        )
-      )?.jobs ?? []
-    for (const job of listed) {
-      // Only a job that ended badly has words worth reading; a job's check run shares its id.
-      const failed = job.status === 'completed' && job.conclusion !== 'success' && job.conclusion !== 'skipped'
-      const annotations = failed
-        ? await githubRest<{ message?: string }[] | null>(cwd, 'GET', `${base}/check-runs/${job.id}/annotations`).catch(
-            () => null,
-          )
-        : null
-      jobs.push(githubCiJob(job, annotations?.find((annotation) => annotation.message)?.message))
-    }
-  }
+  for (const run of await workflowRuns(cwd, remote.owner, remote.repo, sha))
+    jobs.push(...(await runJobs(cwd, base, run.id)))
   return { host: 'GitHub', jobs }
+}
+
+/** Whether a finished run or job passed, or was left out on purpose. */
+const passed = (conclusion: string | null | undefined) =>
+  conclusion === 'success' || conclusion === 'skipped' || conclusion === 'neutral'
+
+/** A workflow run in the shape every host's runs are read in; `jobs` are read only for a finished run that failed. */
+export function githubCiRun(run: RawWorkflowRun, jobs: CiJob[] = []): CiRun {
+  const status = run.status === 'in_progress' ? 'running' : run.status === 'completed' ? 'completed' : 'queued'
+  const at = Date.parse((status === 'completed' ? run.updated_at : run.created_at) ?? run.created_at ?? '') || 0
+  return {
+    // A rerun keeps the run's number and adds an attempt: each attempt fails or passes on its own.
+    id: `${run.id}:${run.run_attempt ?? 1}`,
+    name: run.name ?? `Run ${run.id}`,
+    sha: run.head_sha ?? '',
+    url: run.html_url ?? null,
+    status,
+    conclusion: status === 'completed' ? (run.conclusion?.toLowerCase() ?? null) : null,
+    at,
+    jobs,
+  }
+}
+
+/** The newest workflow runs on a branch, with the jobs of each finished run that did not pass. */
+export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[]> {
+  const remote = await forgeRemoteOf(cwd)
+  if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
+  const base = `/repos/${remote.owner}/${remote.repo}`
+  const runs =
+    (
+      await githubRest<{ workflow_runs?: RawWorkflowRun[] } | null>(
+        cwd,
+        'GET',
+        `${base}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=10`,
+      )
+    )?.workflow_runs ?? []
+  const read: CiRun[] = []
+  for (const run of runs.slice(0, 10)) {
+    const failed = run.status === 'completed' && !passed(run.conclusion)
+    read.push(githubCiRun(run, failed ? await runJobs(cwd, base, run.id) : []))
+  }
+  return read
+}
+
+/** The end of each failed job's log in one workflow run, through the same reader a failing pull request uses. */
+export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
+  const remote = await forgeRemoteOf(cwd)
+  if (!remote) throw new ForgeError('This repository has no GitHub remote.', 'no-remote')
+  const runId = Number(run.id.split(':')[0])
+  if (!Number.isSafeInteger(runId)) return []
+  const failed = (await runJobsRaw(cwd, `/repos/${remote.owner}/${remote.repo}`, runId))
+    .filter((job) => job.status === 'completed' && !passed(job.conclusion) && job.conclusion !== 'cancelled')
+    .slice(0, FAILED_STEPS)
+    .map((job): ForgeCheck => ({ name: job.name ?? String(job.id), state: 'failure', url: job.html_url ?? null }))
+  return failedCheckSections(cwd, failed)
 }
 
 /**
@@ -1511,6 +1575,8 @@ registerForgeAdapter({
   commitChecks,
   commitChecksFeedback,
   ciJobs,
+  branchCiRuns,
+  ciRunLogs,
   retryCi,
   productionAddress,
   listIssues,

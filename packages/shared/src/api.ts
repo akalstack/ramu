@@ -671,6 +671,18 @@ export interface RamuMethods extends ArtifactMethods {
   'browser.hide'(hostId: string, threadId: string, tabId: string): void
   /** A small picture of a tab for a live view; reading it changes nothing. Null while the page cannot be captured. */
   'browser.preview'(hostId: string, threadId: string, tabId: string): import('./browserBridge').BrowserScreenshot | null
+  /**
+   * The person picks an element in the tab: hover shows its box, a click picks it, Escape cancels. Null when nothing
+   * was picked; `forAgent` when it answered an agent's request and went to that agent.
+   */
+  'browser.pick'(
+    hostId: string,
+    threadId: string,
+    tabId: string,
+  ): (import('./browserPick').BrowserPickResult & { forAgent?: true }) | null
+  'browser.cancelPick'(hostId: string, threadId: string, tabId: string): void
+  /** Says no to an agent's request to pick an element in this tab. */
+  'browser.declinePick'(hostId: string, threadId: string, tabId: string): void
   'browser.takeControl'(hostId: string, threadId: string, tabId: string): BrowserTabInfo
   /** The desktop resolves the active run from the execution server; the renderer never supplies a run identity. */
   'browser.giveControl'(hostId: string, threadId: string, tabId: string): BrowserTabInfo
@@ -1269,6 +1281,8 @@ export interface RamuMethods extends ArtifactMethods {
   'routines.githubRepos'(id: string): { repoId: string; name: string; slug: string }[]
   /** A project's repositories on GitHub; a routine there can start from new issues and pull requests. */
   'routines.projectGithubRepos'(projectId: string): { repoId: string; name: string; slug: string }[]
+  /** A project's repositories on a Git host whose CI a "Check failed" routine reads, with their default branches. */
+  'routines.checkRepos'(projectId: string): import('./checkTriggers').CheckRepository[]
   /** Creates the webhook on that repository with the routine's HTTPS address, secret and events. */
   'routines.connectGithub'(id: string, repoId: string): Routine
   /** Each routine's standby, the linked hosts a routine can move to, and the copies this host keeps as a standby. */

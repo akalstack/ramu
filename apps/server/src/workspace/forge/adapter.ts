@@ -44,6 +44,26 @@ export interface InvolvedPullRequest {
   pr: PullRequestSummary
 }
 
+/**
+ * One CI run on a branch (a GitHub workflow run, a GitLab or Bitbucket pipeline, an Azure build), in the same shape for
+ * every host, for the "Check failed" routine trigger.
+ */
+export interface CiRun {
+  /** The host's id for the run, unique in its repository. A GitHub rerun is a new attempt with an id of its own. */
+  id: string
+  /** The workflow, pipeline or build definition's name. */
+  name: string
+  sha: string
+  url: string | null
+  status: import('@ramu/shared/ciOutage').CiJob['status']
+  /** Lowercase, in GitHub's words (`success`, `failure`, `cancelled`…); null until it is completed. */
+  conclusion: string | null
+  /** When it finished, or when it was queued while it has not. */
+  at: number
+  /** Its jobs; read only for a completed run that did not pass, empty otherwise. */
+  jobs: import('@ramu/shared/ciOutage').CiJob[]
+}
+
 /** The hosting services with an adapter. */
 export type ForgeProviderId = import('@ramu/shared/types').ForgeService
 
@@ -72,6 +92,13 @@ export interface ForgeAdapter {
    * failed; `host` names the service on the card. Absent where the service does not say.
    */
   ciJobs?(cwd: string, sha: string): Promise<{ host: string; jobs: import('@ramu/shared/ciOutage').CiJob[] }>
+  /**
+   * The newest CI runs on `branch`, newest first and at most ten, with the jobs of each completed run that did not pass.
+   * Absent where the service has no CI Ramu reads.
+   */
+  branchCiRuns?(cwd: string, branch: string): Promise<CiRun[]>
+  /** The end of each failed job's log in one run from `branchCiRuns`, bounded, as fenced sections. */
+  ciRunLogs?(cwd: string, run: CiRun): Promise<string[]>
   /** Runs a commit's CI again after the host failed to run it. */
   retryCi?(cwd: string, sha: string): Promise<void>
   /** The live address of the newest successful production deployment the service recorded; null when it has none. */

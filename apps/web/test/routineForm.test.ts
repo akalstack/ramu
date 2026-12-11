@@ -201,8 +201,29 @@ describe('new issue and pull request routines', () => {
       true,
     )
     expect(
-      triggerChoices(false).filter((choice) => !choice.disabled && !choice.value.startsWith('connector:')),
+      triggerChoices(false).filter(
+        (choice) => !choice.disabled && !choice.value.startsWith('connector:') && choice.value !== 'checks',
+      ),
     ).toHaveLength(RULE_KINDS.length)
+  })
+  it('offer "When a check fails" whatever the host, and describe it by its branches', () => {
+    expect(triggerChoices(false).find((choice) => choice.value === 'checks')).toEqual({
+      value: 'checks',
+      label: 'When a check fails',
+      disabled: false,
+    })
+    const say = (text: string, values: Record<string, unknown> = {}) =>
+      text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]))
+    expect(describeRule({ kind: 'checks', targets: [], myPullRequests: true }, say, String)).toBe(
+      'When a check fails on the default branch or my pull requests',
+    )
+    expect(
+      describeRule(
+        { kind: 'checks', targets: [{ repo: 'acme/app', branch: 'release' }], myPullRequests: false },
+        say,
+        String,
+      ),
+    ).toBe('When a check fails on acme/app@release')
   })
   it("offer connector events, and keep a custom timing listed only while it is the routine's", () => {
     expect(triggerChoices(true).map((choice) => choice.value)).toContain('connector:issue-assigned')

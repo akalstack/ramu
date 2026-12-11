@@ -15,6 +15,7 @@ import { SettingsAdvanced } from '@/components/settings-row'
 import {
   ArrowRightLeft,
   CalendarClock,
+  CircleX,
   ChevronDown,
   ChevronRight,
   Laptop,
@@ -82,6 +83,8 @@ import {
   triggerValue,
 } from './routineForm'
 import { ForgeTriggerFields } from './ForgeTriggerFields'
+import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
+import { CHECK_STARTER, checkRule } from '@ramu/shared/checkTriggers'
 import { ConnectorFields, ReminderTiming, RoutineScope, TriggerPresets, useTriggerStates } from './RoutineOptions'
 import { applyPreset, asksWhichTimes, connectorRule, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
@@ -464,6 +467,8 @@ function RoutineRow({
           <Webhook size={15} />
         ) : lead === 'forge' ? (
           <BrandIcon brand="github" />
+        ) : lead === 'checks' ? (
+          <CircleX size={15} />
         ) : (
           <CalendarClock size={15} />
         )
@@ -519,6 +524,7 @@ function RoutineDetail({
   const viewOnly = useViewOnly()
   const webhook = s.rule.kind === 'webhook'
   const forge = s.rule.kind === 'forge'
+  const checks = s.rule.kind === 'checks'
   const timed = !untimedRule(s.rule)
   const wait = isWait(s)
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
@@ -570,13 +576,13 @@ function RoutineDetail({
     s.readOnly ? t('read only') : t('read and write'),
   ].filter(Boolean)
   const sourceOpen = !!s.sourceTaskId && ws.tasks.some((task) => task.id === s.sourceTaskId)
-  const zone = webhook || forge || s.timezone === systemTimezone() ? null : s.timezone
+  const zone = webhook || forge || checks || s.timezone === systemTimezone() ? null : s.timezone
   return (
     <article className="routine-card flex flex-col gap-4" aria-label={s.name}>
       <header className="flex flex-col gap-2">
         <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-(--text-3) [&_svg]:size-[13px]">
-          {webhook ? <Webhook /> : forge ? <BrandIcon brand="github" /> : <CalendarClock />}
-          <span>{webhook ? t('On request') : forge ? t('On GitHub') : t('Schedule')}</span>
+          {webhook ? <Webhook /> : forge ? <BrandIcon brand="github" /> : checks ? <CircleX /> : <CalendarClock />}
+          <span>{webhook ? t('On request') : forge ? t('On GitHub') : checks ? t('On CI') : t('Schedule')}</span>
           <Sep />
           <span className="min-w-0 truncate">{project}</span>
           {isolated && (
@@ -744,6 +750,17 @@ function RoutineDetail({
             <Fact label={t('Missed runs')}>
               <span className="text-muted-foreground">
                 {s.missedPolicy === 'skip' ? t('Skip missed occurrences') : t('Run the latest missed occurrence once')}
+              </span>
+            </Fact>
+          )}
+          {checks && (
+            <Fact label={t('CI')}>
+              <span
+                className={
+                  s.checkStatus && s.checkStatus.state !== 'watching' ? 'text-(--bad)' : 'text-muted-foreground'
+                }
+              >
+                {s.checkStatus ? checkStatusLine(s.checkStatus) : t('Looks at CI within a few minutes.')}
               </span>
             </Fact>
           )}
@@ -1292,6 +1309,11 @@ function RoutineEditor({
                   setRule(connectorRule(kind.slice('connector:'.length) as ConnectorEvent))
                   return
                 }
+                if (kind === 'checks') {
+                  setRule(checkRule())
+                  fillFromPreset(t(CHECK_STARTER.name), CHECK_STARTER.prompt)
+                  return
+                }
                 if (kind.startsWith('forge:')) {
                   const event = kind.slice('forge:'.length) as ForgeEvent
                   setRule(forgeRule(event))
@@ -1363,6 +1385,20 @@ function RoutineEditor({
         {rule.kind === 'webhook' && <WebhookFields rule={rule} onRule={setRule} onPreset={fillFromPreset} />}
         {rule.kind === 'forge' && (
           <ForgeTriggerFields key={rule.event} rule={rule} onRule={setRule} repos={repoSlugs} />
+        )}
+        {rule.kind === 'checks' && input.projectId !== NO_PROJECT && (
+          <CheckTriggerFields
+            hostId={runsOn}
+            projectId={input.projectId}
+            rule={rule}
+            onRule={setRule}
+            status={routine?.rule.kind === 'checks' ? routine.checkStatus : undefined}
+          />
+        )}
+        {rule.kind === 'checks' && input.projectId === NO_PROJECT && (
+          <p className="routine-wide col-span-full m-0 small text-caption text-bad" role="alert">
+            {t('Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.')}
+          </p>
         )}
         {rule.kind === 'connector' && (
           <ConnectorFields hostId={runsOn} rule={rule} states={triggerStates} onRule={setRule} />
@@ -1505,7 +1541,8 @@ function RoutineEditor({
                 steps: input.steps,
                 untimed,
               }) ||
-              (rule.kind === 'forge' && !repoSlugs?.length)
+              (rule.kind === 'forge' && !repoSlugs?.length) ||
+              (rule.kind === 'checks' && input.projectId === NO_PROJECT)
             }
             onClick={() => void save()}
           >
@@ -1528,7 +1565,7 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
         <span className="muted text-muted-foreground small text-caption block block">
           {routine.rule.kind === 'webhook'
             ? t('When a request arrives')
-            : routine.rule.kind === 'forge'
+            : routine.rule.kind === 'forge' || routine.rule.kind === 'checks'
               ? describeRule(routine.rule, t, String)
               : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
         </span>

@@ -1,7 +1,9 @@
-// What a sent message carried besides the words the person typed: terminal output, artifacts it asked about and
-// review comments. The desktop and the phone both read them back from the text as sent, to show them under it.
+// What a sent message carried besides the words the person typed: terminal output, picked page elements, artifacts it
+// asked about and review comments. The desktop and the phone both read them back from the text as sent, to show them under it.
 import { sentInteractiveAttachments } from '../interactive'
 import { sentTerminalAttachments, type TerminalAttachment } from './terminalContext'
+import { sentElementAttachments } from './elementContext'
+import type { PickedElement } from '../browserPick'
 
 /** A review comment a sent message carried, read back from its hidden payload. */
 export interface SentReviewComment {
@@ -46,6 +48,7 @@ export interface SentContext {
   comments: SentReviewComment[]
   artifacts: { id: string; version: number; title: string }[]
   terminal: Omit<TerminalAttachment, 'id'>[]
+  elements: PickedElement[]
 }
 
 /** Everything besides the typed words that a sent message carried. */
@@ -54,8 +57,12 @@ export function sentContext(text: string): SentContext {
     comments: sentReviewComments(text),
     artifacts: sentInteractiveAttachments(text),
     terminal: sentTerminalAttachments(text),
+    elements: sentElementAttachments(text),
   }
 }
 
 export const hasSentContext = (context: SentContext) =>
-  context.comments.length > 0 || context.artifacts.length > 0 || context.terminal.length > 0
+  context.comments.length > 0 ||
+  context.artifacts.length > 0 ||
+  context.terminal.length > 0 ||
+  context.elements.length > 0

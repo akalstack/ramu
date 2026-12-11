@@ -22,6 +22,7 @@ import {
 } from '@ramu/shared/webhooks'
 import { FORGE_EVENTS } from '@ramu/shared/forgeTriggers'
 import { CONNECTOR_EVENTS, describeConnector } from '@ramu/shared/routineTriggers'
+import { describeChecks } from '@ramu/shared/checkTriggers'
 
 // The pure parts of the routine editor and list on the Routines page: defaults, how a rule changes with its kind, and when saving is allowed.
 
@@ -64,6 +65,7 @@ export function triggerChoices(
       label: CONNECTOR_EVENTS[event].label,
       disabled: false,
     })),
+    { value: 'checks', label: 'When a check fails', disabled: false },
   ]
 }
 const FORGE_LABELS = {
@@ -233,6 +235,7 @@ export function routineNextLabel(routine: Routine, say: Say, locale: string, now
   if (routine.state === 'completed') return say('Completed')
   if (routine.rule.kind === 'webhook') return say('On request')
   if (routine.rule.kind === 'forge') return say('On GitHub')
+  if (routine.rule.kind === 'checks') return say('On CI')
   return routine.nextRunAt === null
     ? say('No upcoming run')
     : shortRunTime(routine.nextRunAt, routine.timezone, say, locale, now)
@@ -257,11 +260,12 @@ export const RUN_LABELS: Record<RoutineRun['status'], string> = {
 export function routineLead(
   routine: Pick<Routine, 'rule'>,
   lastRun: Pick<RoutineRun, 'status'> | undefined,
-): 'running' | 'needs-you' | 'webhook' | 'forge' | 'schedule' {
+): 'running' | 'needs-you' | 'webhook' | 'forge' | 'checks' | 'schedule' {
   if (lastRun?.status === 'running') return 'running'
   if (lastRun?.status === 'needs-input') return 'needs-you'
   if (routine.rule.kind === 'webhook') return 'webhook'
   if (routine.rule.kind === 'forge') return 'forge'
+  if (routine.rule.kind === 'checks') return 'checks'
   return 'schedule'
 }
 
@@ -284,6 +288,8 @@ export function describeRule(rule: RoutineRule, say: Say, dayName: (day: number)
       return say(FORGE_LABELS[rule.event])
     case 'connector':
       return describeConnector(rule, say)
+    case 'checks':
+      return describeChecks(rule, say)
     case 'daily':
       return say('Every day at {time}', { time: rule.time })
     case 'monthly':

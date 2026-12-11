@@ -3,6 +3,7 @@ import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webh
 import { connectorRule, describeConnector } from '@ramu/shared/routineTriggers'
 import { stepText } from '@ramu/shared/routineSteps'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
+import { checkRule, describeChecks } from '@ramu/shared/checkTriggers'
 import { describeTiming, type Say } from '@ramu/shared/timingWords'
 
 // Describing, validating and building routines for the phone. No React Native in here, so it is unit tested.
@@ -52,6 +53,7 @@ export const RULE_LABELS: Record<RoutineRule['kind'], Record<Lang, string>> = {
   forge: { en: 'New on GitHub', id: 'Baru di GitHub' },
   timing: { en: 'Custom', id: 'Kustom' },
   connector: { en: 'From a connector', id: 'Dari konektor' },
+  checks: { en: 'Check failed', id: 'Pemeriksaan gagal' },
 }
 
 /** The new issue and pull request triggers, offered beside the clock for a project with a repository on GitHub. */
@@ -150,6 +152,8 @@ export function describeRule(rule: RoutineRule, lang: Lang = 'en', timezone?: st
       return FORGE_LABELS[rule.event][lang]
     case 'connector':
       return describeConnector(rule, say)
+    case 'checks':
+      return describeChecks(rule, say)
   }
 }
 
@@ -249,6 +253,8 @@ export function ruleOfKind(kind: RoutineRule['kind'], previous: RoutineRule, now
       return forgeRule('issue-opened')
     case 'connector':
       return connectorRule('issue-assigned')
+    case 'checks':
+      return checkRule()
   }
 }
 
@@ -271,12 +277,17 @@ export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang 
   const { rule } = input
   if (rule.kind === 'forge' && input.projectId === NO_PROJECT)
     return id ? 'Pilih proyek yang repositorinya ada di GitHub.' : 'Choose a project whose repository is on GitHub.'
+  if (rule.kind === 'checks' && input.projectId === NO_PROJECT)
+    return id
+      ? 'Pilih proyek yang repositorinya ada di GitHub, GitLab, Bitbucket, atau Azure DevOps.'
+      : 'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.'
   if (
     rule.kind !== 'once' &&
     rule.kind !== 'interval' &&
     rule.kind !== 'webhook' &&
     rule.kind !== 'forge' &&
     rule.kind !== 'connector' &&
+    rule.kind !== 'checks' &&
     rule.kind !== 'timing' &&
     !parseTime(rule.time)
   )

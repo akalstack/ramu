@@ -29,7 +29,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { forgeAdapter, type InvolvedPullRequest } from './forge/adapter'
+import { forgeAdapter, type CiRun, type InvolvedPullRequest } from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
 import { problemSentence } from './forge/problems'
@@ -161,6 +161,16 @@ export async function followsCommitChecks(cwd: string): Promise<boolean> {
 export async function ciJobs(cwd: string, sha: string) {
   const adapter = await adapterFor(cwd)
   return adapter.ciJobs ? adapter.ciJobs(cwd, sha) : null
+}
+/** The newest CI runs on a branch of the checkout's repository, or null where its service's CI is not read. */
+export async function branchCiRuns(cwd: string, branch: string): Promise<CiRun[] | null> {
+  const adapter = await adapterFor(cwd)
+  return adapter.branchCiRuns ? adapter.branchCiRuns(cwd, branch) : null
+}
+/** The end of each failed job's log in one run `branchCiRuns` read. */
+export async function ciRunLogs(cwd: string, run: CiRun): Promise<string[]> {
+  const adapter = await adapterFor(cwd)
+  return adapter.ciRunLogs ? adapter.ciRunLogs(cwd, run) : []
 }
 /** Runs a commit's CI again; false where the service cannot be asked to. */
 export async function retryCi(cwd: string, sha: string): Promise<boolean> {

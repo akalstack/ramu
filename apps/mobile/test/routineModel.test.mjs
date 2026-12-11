@@ -160,6 +160,17 @@ test('a new issue or pull request routine needs a project and no time', () => {
   assert.equal(ruleOfKind('forge', { kind: 'daily', time: '09:00' }).event, 'issue-opened')
 })
 
+test('a "Check failed" routine needs a project and no time, and says which branches it watches', () => {
+  const rule = { kind: 'checks', targets: [], myPullRequests: true }
+  assert.equal(describeRule(rule), 'When a check fails on the default branch or my pull requests')
+  assert.equal(
+    validateInput({ ...valid(), rule }),
+    'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.',
+  )
+  assert.equal(validateInput({ ...valid(), projectId: 'p1', rule }), null)
+  assert.deepEqual(ruleOfKind('checks', { kind: 'daily', time: '09:00' }), rule)
+})
+
 test('a routine opened from a thread is named after it and sends each run into it', () => {
   const settings = { provider: 'claude-code', model: 'opus', effort: null, access: 'full', autoFallback: true }
   const input = threadInput(settings, { taskId: 't1', title: 'Release checks', projectId: 'p1', workspaceId: 'w1' })

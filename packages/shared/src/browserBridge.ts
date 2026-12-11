@@ -158,6 +158,9 @@ export type BrowserBridgeCommand =
   | { kind: 'navigate'; tabId: string; url: string }
   | (Exclude<BrowserPageAction, { kind: 'upload' }> & { tabId: string })
   | { kind: 'screenshot'; tabId: string }
+  /** Asks the person to pick an element and waits up to `waitMs`; ask again while the answer is `waiting`. */
+  | { kind: 'pick'; tabId: string; prompt: string; waitMs: number }
+  | { kind: 'pick-cancel'; tabId: string }
   | { kind: 'record-frame'; tabId: string; after: number }
   | { kind: 'diagnostics'; tabId: string }
   | { kind: 'dialog'; tabId: string }

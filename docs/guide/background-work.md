@@ -143,6 +143,19 @@ In a project with a repository on GitHub, a routine can start from new issues or
 
 An agent can set one up with `routine_create`, using the rule `{ kind: 'forge', event: 'issue-opened' }` or `'pull-request-opened'`, with optional `labels`, `skipOwn` and `skipDrafts`.
 
+### When a check fails
+
+In a project with a repository on GitHub, GitLab, Bitbucket or Azure DevOps, a routine can start from a failed CI run without a webhook. Choose **When a check fails** as its frequency on the desktop, or **Check failed** under **Start from a trigger** on the desktop or the phone. Its name and first prompt (find the cause and fix it on a new branch, without pushing) fill in where you haven't written your own.
+
+- **Branches:** by default it watches every repository's default branch and the branches of your own open pull requests there. **Branches to watch** lists each repository with its default branch to untick, takes other branches by name (20 at most), and has **Also the branches of my open pull requests**.
+- **How it reads CI:** the host reads the newest runs on each branch with the account Ramu already uses for the repository: GitHub Actions workflow runs, GitLab pipelines, Bitbucket Pipelines and Azure Pipelines builds. A branch is read every two minutes while its runs change, and less often (up to every 15 minutes) while they don't. Reads wait while the computer is under memory or processor pressure.
+- **What runs:** each run that fails after the routine is saved starts one run, once. The host remembers the runs it handled, so a restart, a pause or a move to the standby host doesn't start one again. Runs that finished before the routine was saved, or while it was paused, never do. A GitHub rerun is a new attempt and can start its own run. A run that was cancelled or passed starts nothing.
+- **Outages are not failures:** a run whose jobs no runner picked up, or that the CI host could not start, starts nothing. If the CI host later runs it and it fails, it starts a run then.
+- **The run:** its prompt is the routine's prompt followed by the repository, branch, run, link, commit, the names of the failed jobs and the end of their logs (about 8,000 characters), fenced as untrusted data the agent is told not to follow.
+- **Status:** the routine's page shows **CI**: the branches it watches, or why it is not reading. A refused permission names the token scope that is missing; Ramu stops asking for an hour, or until you save the routine. When the Git host rate-limits, Ramu reads that host less often for 15 minutes to an hour. Other failed reads back off up to 30 minutes.
+
+An agent can set one up with `routine_create`, using the rule `{ kind: 'checks' }`. `targets: [{ repo: 'owner/repo', branch: 'release' }]` keeps it to those branches (`branch: null` is the repository's default branch), and `myPullRequests: false` leaves pull requests out.
+
 ### Triggers from connectors
 
 **Start from a trigger** in the editor, on the desktop and the phone, sets up a routine from a ready-made trigger, filling its name and first prompt where you haven't written your own. A trigger whose connector isn't connected on the routine's host shows what it needs with **Set up**, which opens **Customize → Connectors** (on the phone, **More → Customize**).

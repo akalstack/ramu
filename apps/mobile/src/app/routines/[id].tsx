@@ -23,6 +23,7 @@ import { Nothing } from '../../components/NeedsYouParts'
 import { useRoutineCommands } from '../../components/RoutineRow'
 import { Button, Divider, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
+import { useCheckStatusLine } from '../../components/CheckRuleFields'
 import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSetup'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
@@ -73,6 +74,7 @@ function Detail({
   changed: unknown
 }) {
   const say = useSay()
+  const checkStatus = useCheckStatusLine()
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
@@ -120,6 +122,11 @@ function Detail({
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <Fact label={t.prompt}>{routine.prompt}</Fact>
           <Fact label={t.repeat}>{describeRule(routine.rule, lang, routine.timezone, say)}</Fact>
+          {routine.rule.kind === 'checks' ? (
+            <Fact label={say('CI')}>
+              {routine.checkStatus ? checkStatus(routine.checkStatus) : say('Looks at CI within a few minutes.')}
+            </Fact>
+          ) : null}
           <Fact label={t.upcoming}>
             {wait ? waitLabel(routine, say, lang === 'id' ? 'id-ID' : 'en-US') : nextRunText(routine, lang)}
           </Fact>

@@ -162,6 +162,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'browser_reload',
       'browser_snapshot',
       'browser_screenshot',
+      'browser_pick',
       'browser_click',
       'browser_type',
       'browser_press',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw, X } from '@/icons'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, MousePointerClick, Plus, RotateCw, X } from '@/icons'
 import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -26,6 +26,8 @@ import { useSearchEngine } from './searchEngine'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
+import { sendElementToChat } from '../chat/elementToChat'
+import type { ElementAttachment } from '@ramu/shared/chat/elementContext'
 
 /** A person controls the tab from this computer, rather than from another of their devices. */
 const mine = (tab: BrowserTabInfo | null | undefined) => tab?.controller === 'human' && tab.controlledHere !== false
@@ -91,7 +93,8 @@ export function LocalBrowserView({
   visible: boolean
 }) {
   useLanguage()
-  const host = useHost().id
+  const executionHost = useHost()
+  const host = executionHost.id
   const ws = useWorkspace()
   const scope = `${host}:${taskId}:${view.id}`
   const latestScope = useRef(scope)
@@ -450,6 +453,60 @@ export function LocalBrowserView({
     if (next) setTab(next)
   }
 
+  const [pickingHere, setPickingHere] = useState(false)
+  const picking = pickingHere || !!tab?.picking
+  const [pickNotice, setPickNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pickNotice) return
+    const timer = setTimeout(() => setPickNotice(null), BLOCKED_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [pickNotice])
+  const cancelPick = useCallback(() => {
+    if (tabId) void ramu.invoke('browser.cancelPick', host, taskId, tabId).catch(() => {})
+  }, [host, taskId, tabId])
+  // The page keeps focus with the app, so Escape reaches this window rather than the page while picking.
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') cancelPick()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picking, cancelPick])
+  /** Picks an element in the page; it joins this thread's message box, or goes to the agent that asked for it. */
+  const pick = async () => {
+    if (!tabId) return
+    if (picking) return cancelPick()
+    const source = scope
+    setPickNotice(null)
+    setError(null)
+    setPickingHere(true)
+    try {
+      const picked = await ramu.invoke('browser.pick', host, taskId, tabId)
+      if (!picked || latestScope.current !== source) return
+      if (picked.forAgent) return setPickNotice(t('Sent to the agent.'))
+      const image = picked.image
+        ? await executionHost
+            .invoke('attachments.add', `${picked.element.tag}-element.jpg`, picked.image.data)
+            .catch(() => undefined)
+        : undefined
+      const attachment: ElementAttachment = { ...picked.element, id: crypto.randomUUID(), ...(image ? { image } : {}) }
+      const state = ws.taskUi[taskId]
+      const chats = (state?.views ?? []).flatMap((entry) => (entry.kind === 'agent' ? [entry] : []))
+      const chat = chats.find((entry) => entry.id === state?.activeAgentViewId) ?? chats.at(-1)
+      if (!chat) return setError(t("Open this thread's chat, then pick the element again."))
+      if (!sendElementToChat(host, chat.sessionId, attachment)) ws.activateView(taskId, chat.id)
+      setPickNotice(t('Added to the message box.'))
+    } catch (reason) {
+      if (latestScope.current === source) fail(reason)
+    } finally {
+      if (latestScope.current === source) setPickingHere(false)
+    }
+  }
+  const declinePick = () => {
+    if (tabId) void run(() => ramu.invoke('browser.declinePick', host, taskId, tabId))
+  }
+
   const answerDialog = async (accept: boolean) => {
     if (!websiteDialog || !tabId || dialogBusy) return
     const source = scope,
@@ -602,6 +659,20 @@ export function LocalBrowserView({
           className="min-w-0 flex-1"
         />
         <BrowserDownloads key={`${host}:${taskId}`} host={host} taskId={taskId} tabId={tabId} human={usable(tab)} />
+        {tab && (
+          <Button
+            type="button"
+            variant={picking ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            aria-label={picking ? t('Stop picking') : t('Pick element')}
+            title={picking ? t('Stop picking') : t('Pick element')}
+            aria-pressed={picking}
+            disabled={busy || tab.crashed || !!tab.resting}
+            onClick={() => void pick()}
+          >
+            <MousePointerClick size={14} className={picking ? 'text-primary' : undefined} />
+          </Button>
+        )}
         {/* A free tab needs no step: using it makes it yours. Taking over is for a page the agent or another device holds. */}
         {tab && !tab.free && (!mine(tab) || tab.paused) && (
           <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void take()}>
@@ -643,6 +714,36 @@ export function LocalBrowserView({
           </Button>
         )}
       </form>
+      {tab?.pickRequest && !picking && (
+        <div
+          role="alert"
+          className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-(--line) bg-accent px-3 py-1.5 text-caption text-accent-foreground"
+        >
+          <span className="min-w-0 flex-1">{t('The agent asks you to pick: {0}', { 0: tab.pickRequest })}</span>
+          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={declinePick}>
+            {t('Not now')}
+          </Button>
+          <Button type="button" size="sm" disabled={busy} onClick={() => void pick()}>
+            <MousePointerClick size={14} />
+            {t('Pick element')}
+          </Button>
+        </div>
+      )}
+      {(picking || pickNotice) && (
+        <div
+          role="status"
+          className="flex flex-none items-center gap-2 border-b border-(--line) px-3 py-1 text-caption text-muted-foreground"
+        >
+          <span className="min-w-0 flex-1">
+            {picking ? t('Point at an element to see its box, then click it. Esc cancels.') : pickNotice}
+          </span>
+          {picking && (
+            <Button type="button" size="xs" variant="secondary" onClick={cancelPick}>
+              {t('Cancel')}
+            </Button>
+          )}
+        </div>
+      )}
       {blockedNotice && !error && !listError && !tab?.crashed ? (
         <div
           role="alert"

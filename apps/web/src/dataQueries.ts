@@ -43,6 +43,7 @@ const extraDataQueries = new Set<string>([
   'routines.runsPage',
   'routines.preview',
   'routines.projectGithubRepos',
+  'routines.checkRepos',
   'tasks.plan',
   'tasks.agentDefaults',
   'tasks.bindings',

@@ -21,13 +21,16 @@ import {
   serviceOf,
   updateRepoHook,
   viewerLogin,
+  branchCiRuns,
+  ciRunLogs,
+  listPullRequests as listForgePullRequests,
 } from './workspace/forge'
 import { terminalThreadRequest } from './background/threads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import { currentBranch, git } from './workspace/git'
+import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import {
   ResourceService,
@@ -292,6 +295,7 @@ import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
+import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
 import { assignedIssues, ConnectorTriggers } from './background/connectorTriggers'
 import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
@@ -2000,6 +2004,22 @@ const forgeTriggers = new ForgeTriggers(routines, {
   opened: (repo, event) => listOpened(repo.root, repo.slug, event === 'issue-opened' ? 'issues' : 'pulls'),
   viewer: async (repo) => pullRequestIndex.viewer(repo.repoId) ?? viewerLogin(repo.root),
 })
+// "Check failed" routines read CI through the same adapters Deliver uses, and wait while the host is under pressure.
+const checkTriggers = new CheckTriggers(routines, {
+  repositories: (projectId) => projectCheckRepositories(workspace, projectId),
+  defaultBranch: async (repo) => (await commitBranchInfo(repo.root)).defaultBranch,
+  myBranches: async (repo) => {
+    const list = await listForgePullRequests(repo.root, { includeClosed: false })
+    const me = list.viewer?.toLowerCase()
+    if (!me) return []
+    return list.pullRequests
+      .filter((pr) => pr.state === 'open' && !pr.fork && pr.author?.toLowerCase() === me)
+      .map((pr) => pr.headBranch)
+  },
+  runs: (repo, branch) => branchCiRuns(repo.root, branch),
+  logs: (repo, run) => ciRunLogs(repo.root, run),
+  busy: () => admission.heavyLoad(),
+})
 const pullRequestDrafts = new PullRequestDrafts(
   workspace,
   agents,
@@ -3262,6 +3282,7 @@ async function stop(intentional = false, exitCode = 0, restart?: PreparedRestart
   phoneForwards.closeAll()
   await forgeTriggers.stop()
   await connectorTriggers.stop()
+  await checkTriggers.stop()
   await routines.stop()
   await pullRequestWatches.stop()
   await ship.stop()
@@ -4043,7 +4064,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -4816,6 +4837,7 @@ const tick = setInterval(() => {
   void holidays.refresh().catch(() => {})
   void forgeTriggers.tick().catch(console.error)
   void connectorTriggers.tick().catch(console.error)
+  void checkTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
   void ship.tick().catch(console.error)
   void uptime.tick().catch(console.error)
