@@ -3,6 +3,7 @@ import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
+import { PullRequestViewsMenu } from './PullRequestViews'
 import { useQueries } from '@tanstack/react-query'
 import {
   Check,
@@ -696,6 +697,25 @@ export function PullRequestsPage() {
         }
         actions={
           <>
+            <PullRequestViewsMenu
+              hostId={activeHost}
+              current={{
+                filter: state === 'closed' ? 'closed' : openFilter,
+                repo: repoKey,
+                search,
+                sort: prefs.sort,
+                grouping: prefs.grouping,
+                hideDrafts: prefs.hideDrafts,
+              }}
+              onApply={(view) => {
+                setState(view.filter === 'closed' ? 'closed' : 'open')
+                if (view.filter !== 'closed') setOpenFilter(view.filter)
+                setRepoKey(view.repo)
+                setSearch(view.search)
+                updatePrefs({ sort: view.sort, grouping: view.grouping, hideDrafts: view.hideDrafts })
+                setSelected(null)
+              }}
+            />
             <DeliverQueueButton />
             {updatedAt > 0 && (
               <span className="truncate text-caption text-(--text-3)" title={new Date(updatedAt).toLocaleString()}>

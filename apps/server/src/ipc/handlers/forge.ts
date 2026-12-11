@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { applyPendingCiProtection, noteCreatedRepository } from '../../workspace/ci/setup'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { guardForge } from '../identityGuard'
@@ -7,6 +8,7 @@ import { z } from 'zod'
 import { avatarDataUrl } from '../../workspace/forge/avatars'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentSettings } from '@ramu/shared/types'
 import { ReviewGuides } from '../../background/reviewGuides'
+import { deletePullRequestView, parsePullRequestViews, savePullRequestView } from '@ramu/shared/pullRequestViews'
 import { FORGE_NAMES, inOutsidePlace, outsidePlace, outsideRepository } from '@ramu/shared/pullRequests'
 import { unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import type {
@@ -190,6 +192,18 @@ const sendRepliesInput = z.object({
   edits: z
     .array(z.object({ threadId: z.string().min(1).max(300), outcome: replyOutcome, reply: z.string().max(8_000) }))
     .max(200),
+})
+/** The Pull requests list's saved views, kept on the host for every device signed in to it. */
+const VIEWS_KEY = 'pull-request-views'
+const pullRequestViewInput = z.object({
+  id: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(200),
+  filter: z.enum(['open', 'needs-you', 'mine', 'review', 'closed']),
+  repo: z.string().max(500),
+  search: z.string().max(200),
+  sort: z.enum(['updated', 'readiness', 'oldest']),
+  grouping: z.enum(['needs', 'repo', 'none']),
+  hideDrafts: z.boolean(),
 })
 /** A commit id as the services give them. */
 const SHA = /^[0-9a-f]{7,64}$/i
@@ -681,6 +695,32 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
         return redacted(() => forge.pullRequestFiles(cwd, url))
+      },
+    },
+    'forge.pullRequestViews': {
+      args: z.tuple([]),
+      run: () => parsePullRequestViews(workspace.getAppState<unknown>(VIEWS_KEY, [])),
+    },
+    'forge.savePullRequestView': {
+      args: z.tuple([pullRequestViewInput]),
+      run: (view: z.infer<typeof pullRequestViewInput>) => {
+        const views = savePullRequestView(parsePullRequestViews(workspace.getAppState<unknown>(VIEWS_KEY, [])), {
+          ...view,
+          id: view.id ?? randomUUID(),
+        })
+        workspace.setAppState(VIEWS_KEY, views)
+        return views
+      },
+    },
+    'forge.deletePullRequestView': {
+      args: z.tuple([z.string().min(1).max(100)]),
+      run: (viewId: string) => {
+        const views = deletePullRequestView(
+          parsePullRequestViews(workspace.getAppState<unknown>(VIEWS_KEY, [])),
+          viewId,
+        )
+        workspace.setAppState(VIEWS_KEY, views)
+        return views
       },
     },
     'forge.reviewGuide': {

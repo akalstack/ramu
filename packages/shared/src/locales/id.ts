@@ -1465,6 +1465,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New commits': 'Commit baru',
   Load: 'Muat',
   Guide: 'Panduan',
+  'Saved views': 'Tampilan tersimpan',
+  Views: 'Tampilan',
+  'Save current view…': 'Simpan tampilan ini…',
+  'Rename “{0}”…': 'Ganti nama “{0}”…',
+  'Delete “{0}”': 'Hapus “{0}”',
+  'Rename view': 'Ganti nama tampilan',
+  'Save view': 'Simpan tampilan',
+  'View name': 'Nama tampilan',
+  'Keeps the filter, repository, search, sort, grouping and drafts choice, for every device on this host.':
+    'Menyimpan filter, repositori, pencarian, urutan, pengelompokan, dan pilihan draf, untuk setiap perangkat di host ini.',
   'The guide could not be read.': 'Panduan tidak bisa dibaca.',
   'Review guide': 'Panduan review',
   'An agent reads the diff and writes a tour: what the pull request does, the files to read closely first and why, and the mechanical changes last.':

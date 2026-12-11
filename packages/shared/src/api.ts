@@ -2107,6 +2107,16 @@ export interface RamuMethods extends ArtifactMethods {
     repoId: string,
     url: string,
   ): { files: import('./types').PullRequestFile[]; more: boolean; head?: string } | null
+  /** The Pull requests list's saved views on this host, shared by every device signed in to it. */
+  'forge.pullRequestViews'(): import('./pullRequestViews').PullRequestSavedView[]
+  /**
+   * Saves a view (a new one without an id, or renames or updates one by id); a view with the same name is replaced.
+   * Returns every view.
+   */
+  'forge.savePullRequestView'(
+    view: Omit<import('./pullRequestViews').PullRequestSavedView, 'id'> & { id?: string },
+  ): import('./pullRequestViews').PullRequestSavedView[]
+  'forge.deletePullRequestView'(viewId: string): import('./pullRequestViews').PullRequestSavedView[]
   /** The review guide kept for the pull request, for whichever head it was written at; null when none was written. */
   'forge.reviewGuide'(taskId: string, repoId: string, url: string): import('./reviewGuide').ReviewGuide | null
   /**
