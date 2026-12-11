@@ -15,6 +15,7 @@ describe('the one thread menu', () => {
       'follow',
       'done',
       'archive',
+      'report-problem',
       'delete',
     ])
     expect(threadMenuActions({ ...facts, workspace: true, tabOpen: true, conversation: true })).toEqual([
@@ -30,6 +31,7 @@ describe('the one thread menu', () => {
       'done',
       'archive',
       'close',
+      'report-problem',
       'delete',
     ])
   })

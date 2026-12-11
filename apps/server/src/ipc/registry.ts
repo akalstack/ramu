@@ -43,6 +43,7 @@ import { registerChannelHandlers } from './handlers/channels'
 import { registerWorkspaceHandlers } from './handlers/workspace'
 import { registerCleanupHandlers } from './handlers/cleanup'
 import { registerGoneQuietHandlers } from './handlers/goneQuiet'
+import { registerProblemHandlers } from './handlers/problems'
 import type { HandlerContext, MethodTable } from './types'
 import { HOST_EXPORT_FORMATS, type HostExportFormat } from '@ramu/shared/interactiveExport'
 import { withoutAssetBytes } from '@ramu/shared/interactive'
@@ -124,6 +125,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerAccountHandlers(ctx),
     registerRuleHandlers(ctx),
     registerSettingsHandlers(ctx),
+    registerProblemHandlers(ctx),
     registerProviderHandlers(ctx),
     registerMcpConnectorHandlers(ctx),
     registerProjectSetupHandlers(ctx),

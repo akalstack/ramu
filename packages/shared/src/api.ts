@@ -605,6 +605,10 @@ export interface RamuMethods extends ArtifactMethods {
   'app.openExternal'(url: string): void
   /** Opens the macOS Privacy & Security page where the person grants Ramu a permission it needs. */
   'app.openPrivacySettings'(pane: PrivacyPane): void
+  /** A picture of this window, for a problem report. Local desktop only. */
+  'app.captureWindow'(): { data: string; type: 'image/jpeg' }
+  /** This desktop app's version, which a problem report keeps beside the host's. */
+  'app.version'(): string
   /** Integrated browser tabs of this computer's desktop app; every call names the host and thread it is for. */
   'browser.profiles.list'(hostId: string): BrowserProfileCatalog
   'browser.profiles.importSources'(hostId: string): import('./types/browser').BrowserImportSource[]
@@ -689,6 +693,21 @@ export interface RamuMethods extends ArtifactMethods {
   'diagnostics.export'(): string
   'diagnostics.clear'(): void
   'diagnostics.nativeEvent'(kind: 'renderer-crash' | 'desktop-crash'): void
+  /** The problem log, newest first. Owner devices only: entries name threads and hold the host's diagnostics. */
+  'problems.list'(): import('./problems').ProblemSummary[]
+  'problems.read'(id: string): import('./problems').Problem
+  /** The screenshot sent with a report, or null without one. */
+  'problems.screenshot'(id: string): { data: string; type: 'image/png' | 'image/jpeg' } | null
+  /** Report a problem: the note, with this host's diagnostics read now and kept beside it. Never uploaded. */
+  'problems.report'(input: import('./problems').ProblemReportInput): import('./problems').ProblemSummary
+  /** An uncaught error in an app, counted on the open entry with the same stack. */
+  'problems.crash'(input: import('./problems').ProblemCrashInput): import('./problems').ProblemSummary
+  /** Open or Fixed; `fixedIn` is the commit or link that fixed it. */
+  'problems.setStatus'(
+    id: string,
+    status: import('./problems').ProblemStatus,
+    fixedIn?: string,
+  ): import('./problems').ProblemSummary
   /** Anonymous usage sharing: whether this build can send, whether the person turned it on, and the last send. */
   'telemetry.status'(): { available: boolean; enabled: boolean; lastSentAt: number | null }
   /** The exact JSON the next send would post, for "Show what's sent". */
@@ -2568,7 +2587,7 @@ export type PushEvents = {
   'settings:changed': AppPreferences
   'settings:models': ModelPreferences
   'activity:changed': BackgroundActivity[]
-  'menu:action': { action: 'settings' | 'check-updates' }
+  'menu:action': { action: 'settings' | 'check-updates' | 'report-problem' }
   /** A swipe asked to go back or forward through what was opened in this window. */
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */

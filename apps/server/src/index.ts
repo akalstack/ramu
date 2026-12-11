@@ -61,6 +61,7 @@ import {
 import { ServerService } from './background/servers'
 import {
   automaticAgentLimit,
+  memorySize,
   roomInUse,
   type HostRoom,
   type ProcessRoot,
@@ -74,6 +75,8 @@ import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
 import { providerAdapter } from './providers/adapters'
 import { claudeConfigHome } from './providers/adapters/claude-code'
 import { LocalDiagnostics } from './background/diagnostics'
+import { ProblemLog } from './background/problems'
+import { PROBLEMS_GUIDE, registerProblemTools } from './background/problemTools'
 import { TelemetryService } from './background/telemetry'
 import { telemetryKey } from '@ramu/shared/telemetry'
 import {
@@ -1634,6 +1637,90 @@ const notices = new NeedsYouNotices(
 )
 const diagnostics = new LocalDiagnostics(workspace)
 process.on('uncaughtExceptionMonitor', (error) => diagnostics.record('service-crash', error))
+const RUNNING_STATES = new Set(['starting', 'running', 'needs-input'])
+const threadTitleOf = (taskId: string) => {
+  try {
+    return workspace.getTask(taskId).title
+  } catch {
+    return undefined
+  }
+}
+const problems = new ProblemLog({
+  dir: join(userData, 'problems'),
+  logPath: join(userData, 'background.log'),
+  versions: () => ({
+    server: serviceVersion,
+    serverBuild: serviceBuild,
+    platform: process.platform,
+    arch: process.arch,
+  }),
+  threadTitle: threadTitleOf,
+  // Each reader runs when a report is made, long after every service here has started.
+  readers: {
+    resources: () => resourceTools.diagnostic(),
+    disk: async () => {
+      const snapshot = await storage.snapshot()
+      return {
+        disk: snapshot.disk
+          ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
+          : null,
+        low: snapshot.low,
+        critical: snapshot.critical,
+        ramu: memorySize(snapshot.ramuBytes),
+        byKind: Object.fromEntries(
+          Object.entries(snapshot.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)]),
+        ),
+        measuredAt: snapshot.measuredAt ? new Date(snapshot.measuredAt).toISOString() : null,
+        biggest: snapshot.items.slice(0, 20).map((item) => ({
+          kind: item.category,
+          label: item.label,
+          size: memorySize(item.bytes),
+          ...(item.taskId ? { threadId: item.taskId } : {}),
+        })),
+      }
+    },
+    thread: (taskId) => {
+      const task = workspace.getTask(taskId)
+      const sessions = agents.list(taskId)
+      const main = sessions.find((session) => !session.parentId) ?? sessions[0]
+      // The transcript's end only: a long thread's whole transcript is read synchronously and would stall the service.
+      const tail = main ? agents.tail(main.id, 200, 400_000).events : []
+      const lastPrompt = tail.findLastIndex((row) => row.event.kind === 'user')
+      return {
+        task,
+        sessions: sessions.map((session) => ({
+          id: session.id,
+          state: session.state,
+          provider: session.provider,
+          model: session.settings.model,
+          ...(session.parentId ? { parentId: session.parentId } : {}),
+          createdAt: new Date(session.createdAt).toISOString(),
+        })),
+        goal: main ? agents.getGoal(main.id) : null,
+        lastTurn: (lastPrompt >= 0 ? tail.slice(lastPrompt) : tail).slice(-80),
+      }
+    },
+    runningThreads: () =>
+      agents
+        .all()
+        .filter((session) => RUNNING_STATES.has(session.state))
+        .map((session) => ({
+          threadId: session.taskId,
+          title: threadTitleOf(session.taskId),
+          state: session.state,
+          provider: session.provider,
+          ...(session.parentId ? { helper: true } : {}),
+        })),
+    landing: () => ship.deliveryQueues(),
+    queuedCommands: () => ({
+      running: commandQueue.runningCommands(),
+      waiting: commandQueue.waiting(),
+      apps: commandQueue.apps(),
+    }),
+  },
+})
+problems.watchConsole()
+process.on('uncaughtExceptionMonitor', (error) => problems.serviceCrash(error))
 const telemetry = new TelemetryService({
   getAppState: (key, fallback) => workspace.getAppState(key, fallback),
   setAppState: (key, value) => workspace.setAppState(key, value),
@@ -3122,6 +3209,7 @@ const dispatcher = createDispatcher(
     externalSkills,
     autonomyActivity,
     diagnostics,
+    problems,
     telemetry,
     rules,
     ruleFiles,
@@ -3727,8 +3815,10 @@ const mcpHttp = createServer(async (req, res) => {
     'test-device': TEST_DEVICE_GUIDE,
     threads: THREADS_GUIDE,
     resources: RESOURCES_TOOL_GUIDE,
+    problems: PROBLEMS_GUIDE,
     ...(delivery ? { delivery } : {}),
   })
+  registerProblemTools(server, problems)
   registerInteractiveTools(server, interactive, source.id, {
     pages,
     ai: pageAi,

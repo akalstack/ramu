@@ -106,7 +106,9 @@ it('serves a guide on demand, listed even when other tools are deferred, and onl
   registerToolGuides(registry.server, { artifacts: 'The artifact guide', computer: 'The computer guide' })
   const listed = registry.search('tool_guide')[0]!
   // One description for every session, so it stays in the provider's prompt cache.
-  expect(listed.description).toContain('artifacts, browser, computer, test-device, threads, resources, delivery')
+  expect(listed.description).toContain(
+    'artifacts, browser, computer, test-device, threads, resources, problems, delivery',
+  )
   const extra = {}
   expect(await registry.invoke('tool_guide', { topic: 'artifacts' }, extra)).toEqual({
     content: [{ type: 'text', text: 'The artifact guide' }],

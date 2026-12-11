@@ -1,3 +1,4 @@
+import { installCrashReports } from './problems/reportProblem'
 import { LiveWindowView } from './liveView/LiveView'
 import { chatMotionVariables } from '@ramu/shared/chat/presentation'
 import { proseVariables } from '@ramu/shared/prose'
@@ -121,6 +122,7 @@ window.addEventListener('unhandledrejection', (event) => {
     console.warn('A call to an offline host was dropped:', errorText(event.reason))
   }
 })
+installCrashReports()
 
 const query = new URLSearchParams(location.search)
 const artifactWindow = { host: query.get('host'), artifact: query.get('artifact') }

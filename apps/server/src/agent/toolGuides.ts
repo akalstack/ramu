@@ -1,7 +1,16 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
-const TOPICS = ['artifacts', 'browser', 'computer', 'test-device', 'threads', 'resources', 'delivery'] as const
+const TOPICS = [
+  'artifacts',
+  'browser',
+  'computer',
+  'test-device',
+  'threads',
+  'resources',
+  'problems',
+  'delivery',
+] as const
 type GuideTopic = (typeof TOPICS)[number]
 
 /**

@@ -16,6 +16,7 @@ import { REPO, SITE, bugReportUrl, releaseNotesUrl } from './aboutLinks'
 import { SETTINGS_FORM_CLASS, type DraftSetter } from './constants'
 import { useSettingsInvoke } from './SettingsScope'
 import { ToggleRow } from './ToggleRow'
+import { ProblemsSettings } from './ProblemsSettings'
 import { ShowAccountNamesRow } from './accountNames'
 import { USAGE_SHARING_HELP, USAGE_SHARING_TITLE, UsageSharingPreview, useUsageSharingAvailable } from './UsageSharing'
 
@@ -145,8 +146,10 @@ export function AboutSettings({
         />
         <LinkRow
           icon={<Bug size={14} />}
-          title={t('Report a problem')}
-          help={t('Opens an issue with this version and system filled in. Copy diagnostics below to attach them.')}
+          title={t('Open an issue')}
+          help={t(
+            'Opens an issue on GitHub with this version and system filled in. Copy diagnostics below to attach them.',
+          )}
           url={bugReportUrl(version, platform)}
         />
         <LinkRow
@@ -167,6 +170,7 @@ export function AboutSettings({
       <ShowAccountNamesRow />
 
       <SettingsGroupTitle className="mt-4">{t('Diagnostics')}</SettingsGroupTitle>
+      <ProblemsSettings invoke={invoke} />
       <ToggleRow
         draft={draft}
         onChange={onChange}

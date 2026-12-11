@@ -1,0 +1,213 @@
+import { redactSecrets } from './secrets'
+
+/**
+ * The problem log: every moment a person had to work around Ramu (a stuck thread, a wrong limit, a crash), kept on the
+ * host with what Ramu knew at the time, so an agent can read it and fix it the same day. Nothing here is uploaded.
+ */
+export const PROBLEM_CATEGORIES = [
+  'stuck-thread',
+  'wrong-limit',
+  'unexpected-prompt',
+  'disk',
+  'lost-report',
+  'crash',
+  'slow',
+  'other',
+] as const
+export type ProblemCategory = (typeof PROBLEM_CATEGORIES)[number]
+
+/** English labels; clients show them through `t()`. */
+export const PROBLEM_CATEGORY_LABEL: Record<ProblemCategory, string> = {
+  'stuck-thread': 'Stuck thread',
+  'wrong-limit': 'Wrong limit',
+  'unexpected-prompt': 'Unexpected prompt',
+  disk: 'Disk',
+  'lost-report': 'Lost report',
+  crash: 'Crash',
+  slow: 'Slow',
+  other: 'Other',
+}
+
+export type ProblemStatus = 'open' | 'fixed'
+/** Who added the entry: the person, or one of the crash catchers. */
+export type ProblemSource = 'person' | 'server' | 'renderer' | 'desktop' | 'phone'
+
+/** The app that sends a report or a crash, so its version is kept beside the host's. */
+export interface ProblemClient {
+  kind: 'desktop' | 'phone'
+  version: string
+  build?: string
+  platform?: string
+}
+
+export const PROBLEM_NOTE_MAX = 500
+/** A screenshot's base64 PNG or JPEG, at most this many characters (about 6 MB of image). */
+export const PROBLEM_SCREENSHOT_MAX = 8_000_000
+export const PROBLEM_STACK_MAX = 20_000
+
+export interface ProblemReportInput {
+  note: string
+  category: ProblemCategory
+  threadId?: string
+  /** Base64 image, without a data: prefix. */
+  screenshot?: { data: string; type: 'image/png' | 'image/jpeg' }
+  client: ProblemClient
+}
+
+export interface ProblemCrashInput {
+  source: Exclude<ProblemSource, 'person' | 'server'>
+  message: string
+  stack: string
+  client: ProblemClient
+}
+
+export interface ProblemSummary {
+  id: string
+  /** When it was first reported. */
+  at: number
+  /** When it last happened: a repeated crash moves this, not `at`. */
+  lastAt: number
+  category: ProblemCategory
+  note: string
+  status: ProblemStatus
+  source: ProblemSource
+  /** How many times it happened; a crash with the same stack counts here instead of adding an entry. */
+  count: number
+  threadId?: string
+  threadTitle?: string
+  screenshot: boolean
+  fixedAt?: number
+  /** A commit hash or a link to the change that fixed it. */
+  fixedIn?: string
+  /** A crash's stack hash, which a repeat is matched by. */
+  stackHash?: string
+}
+
+export interface ProblemVersions {
+  server: string
+  serverBuild: string
+  client?: ProblemClient
+  platform: string
+  arch: string
+}
+
+/** What Ramu knew when the problem was reported. Every string in it has passed `redactDiagnostics`. */
+export interface ProblemDiagnostics {
+  collectedAt: number
+  versions: ProblemVersions
+  /** The end of the service's log, oldest first. */
+  log: string[]
+  /** Errors the service printed lately, oldest first. */
+  errors: { at: number; text: string }[]
+  stack?: string
+  /** Each section is what its reader returned, or `{ error }` when it failed: one broken reader never loses the rest. */
+  resources?: unknown
+  disk?: unknown
+  thread?: unknown
+  runningThreads?: unknown
+  landing?: unknown
+  queuedCommands?: unknown
+}
+
+export interface Problem extends ProblemSummary {
+  diagnostics: ProblemDiagnostics
+}
+
+/** Redacts secrets in every string of a JSON-like value, keys included, the way terminal output is redacted for agents. */
+export function redactDiagnostics<T>(value: T): T {
+  const walk = (item: unknown, depth: number): unknown => {
+    if (typeof item === 'string') return redactSecrets(item)
+    if (!item || typeof item !== 'object' || depth > 30) return item
+    if (Array.isArray(item)) return item.map((entry) => walk(entry, depth + 1))
+    return Object.fromEntries(Object.entries(item).map(([key, entry]) => [redactSecrets(key), walk(entry, depth + 1)]))
+  }
+  return walk(value, 0) as T
+}
+
+/**
+ * The part of a stack that names where it failed, the same across runs: line and column numbers, query strings and the
+ * folder a build was installed in are left out, so one bug in two builds or two installs counts as one.
+ */
+export function normalizeStack(stack: string): string {
+  return stack
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('at ') || /@/.test(line))
+    .slice(0, 8)
+    .map((line) =>
+      line
+        .replace(/\?[^\s):]*/g, '')
+        .replace(/:\d+(?::\d+)?/g, '')
+        .replace(/(?:file:\/\/|https?:\/\/[^/\s]+)?(?:\/[^\s/():]+)*\/([^\s/():]+)/g, '$1')
+        // A bundler's content hash in a chunk's name changes with every build.
+        .replace(/-[A-Za-z0-9_]{8,}(\.[cm]?js)/g, '$1'),
+    )
+    .join('\n')
+}
+
+/** A short hash of the error's name, message head and normalized stack: the same crash hashes the same everywhere. */
+export function stackHash(message: string, stack: string): string {
+  const head = message
+    .split('\n')[0]!
+    .replace(/\d+/g, 'N')
+    .replace(/(['"`]).*?\1/g, '$1…$1')
+    .slice(0, 200)
+  const text = `${head}\n${normalizeStack(stack)}`
+  // FNV-1a, twice with different seeds for 64 bits: no crypto module on the phone, and collisions only merge counts.
+  const fnv = (seed: number) => {
+    let hash = seed
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i)
+      hash = Math.imul(hash, 16777619)
+    }
+    return (hash >>> 0).toString(16).padStart(8, '0')
+  }
+  return fnv(0x811c9dc5) + fnv(0x01000193)
+}
+
+/** Newest first by when it last happened, open ones ahead of fixed ones on the same moment. */
+export function sortProblems<T extends Pick<ProblemSummary, 'lastAt' | 'status'>>(problems: readonly T[]): T[] {
+  return [...problems].sort((a, b) => b.lastAt - a.lastAt || (a.status === 'open' ? -1 : 1))
+}
+
+const json = (value: unknown, limit = 6000) => {
+  const text = JSON.stringify(value, null, 2) ?? 'null'
+  return text.length > limit ? `${text.slice(0, limit)}\n… (cut; problem_read has the rest)` : text
+}
+
+/** The markdown brief "Copy for an agent" gives: what happened, where, and the evidence, ready to paste into a thread. */
+export function problemBrief(problem: Problem): string {
+  const d = problem.diagnostics
+  const when = new Date(problem.at).toISOString()
+  const lines = [
+    `# Ramu problem: ${PROBLEM_CATEGORY_LABEL[problem.category]}`,
+    '',
+    `> ${problem.note.replace(/\n/g, '\n> ')}`,
+    '',
+    `- Reported: ${when}${problem.count > 1 ? ` (happened ${problem.count} times, last ${new Date(problem.lastAt).toISOString()})` : ''}`,
+    `- Source: ${problem.source}`,
+    `- Status: ${problem.status}${problem.fixedIn ? ` (fixed in ${problem.fixedIn})` : ''}`,
+    `- Problem id: ${problem.id} (read it in full with the problem_read tool)`,
+    ...(problem.threadId ? [`- Thread: ${problem.threadTitle ?? ''} (${problem.threadId})`] : []),
+    `- Versions: server ${d.versions.server} (${d.versions.serverBuild}), ${d.versions.platform}/${d.versions.arch}${
+      d.versions.client
+        ? `, ${d.versions.client.kind} ${d.versions.client.version}${d.versions.client.build ? ` build ${d.versions.client.build}` : ''}`
+        : ''
+    }`,
+    '',
+    'Find the cause in the Ramu repository and fix it. Add a test that fails without the fix.',
+  ]
+  const section = (title: string, body: string, lang = '') =>
+    lines.push('', `## ${title}`, '', '```' + lang, body, '```')
+  if (d.stack) section('Stack', d.stack)
+  if (d.thread !== undefined) section('Thread', json(d.thread), 'json')
+  if (d.errors.length)
+    section('Recent errors', d.errors.map((e) => `${new Date(e.at).toISOString()} ${e.text}`).join('\n'))
+  if (d.resources !== undefined) section('Resources', json(d.resources), 'json')
+  if (d.queuedCommands !== undefined) section('Queued commands', json(d.queuedCommands, 2000), 'json')
+  if (d.disk !== undefined) section('Disk', json(d.disk, 3000), 'json')
+  if (d.runningThreads !== undefined) section('Running threads', json(d.runningThreads, 3000), 'json')
+  if (d.landing !== undefined) section('Landing line', json(d.landing, 3000), 'json')
+  if (d.log.length) section('Service log (last 80 lines)', d.log.slice(-80).join('\n'))
+  return lines.join('\n')
+}
