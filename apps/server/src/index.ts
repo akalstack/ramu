@@ -45,6 +45,7 @@ import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CommandQueue } from './background/commandQueue'
 import {
+  appLaunch,
   appLaunchLimit,
   automaticHeavyLimit,
   commandsHeld,
@@ -1984,12 +1985,16 @@ const ship = new ShipService(
     },
     landerDir: (repoId, repoRoot) => workspace.landerDir(repoId, repoRoot),
     heavy: async (taskId, command, work) => {
-      // The lander's full suite takes its turn with agents' installs, suites and builds rather than piling on.
-      const room = await commandQueue.acquire({ taskId, sessionId: `lander:${taskId}`, command })
+      // The lander's full suite takes its turn with agents' installs, suites and builds rather than piling on. It also
+      // holds the line for app and browser launches (Electron, Playwright, perf runs), so none of those starts beside
+      // it: a suite sharing the host with them fails on timing, not on the change.
+      const owner = { taskId, sessionId: `lander:${taskId}`, command }
+      const rooms = [await commandQueue.acquire(owner)]
       try {
+        if (!appLaunch(command)) rooms.push(await commandQueue.acquire(owner, undefined, 'app'))
         return await work()
       } finally {
-        commandQueue.release(room.id)
+        for (const room of rooms) commandQueue.release(room.id)
       }
     },
     busy: () => admission.heavyLoad(),

@@ -136,6 +136,45 @@ describe('landing a batch', () => {
     expect(readFileSync(join(root, 'readme.md'), 'utf8')).toBe('main says\n')
   })
 
+  it('keeps the batch in line, blaming no branch, when its suite could not be run at all', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n'), await thread('web', 'bad.txt', 'bad\n')]
+    const reason =
+      'GitHub has run none of CI’s jobs after 3 retries, so the batch waits in line and tries again shortly.'
+    const results = await land(branches, {
+      suite: async (_cwd, oid) => {
+        suites.push(oid)
+        return { ok: false, command: 'CI', output: '', wait: reason }
+      },
+    })
+    expect(suites).toHaveLength(1)
+    for (const id of ['api', 'web']) expect(results.get(id)).toEqual({ kind: 'wait', reason })
+  })
+
+  it('stops bisecting when a run in it could not be run, so no branch takes the host’s blame', async () => {
+    const branches = [await thread('api', 'api.ts', 'api\n'), await thread('web', 'bad.txt', 'bad\n')]
+    const results = await land(branches, {
+      suite: async (_cwd, oid) => {
+        suites.push(oid)
+        return suites.length === 1
+          ? { ok: false, command: 'pnpm check', output: 'FAIL' }
+          : { ok: false, command: 'CI', output: '', wait: 'no runners' }
+      },
+    })
+    for (const id of ['api', 'web']) expect(results.get(id)).toEqual({ kind: 'wait', reason: 'no runners' })
+  })
+
+  it('passes the main it merged the batch onto to the suite, for the tests related to the change', async () => {
+    const bases: string[] = []
+    const before = await rev(root, 'main')
+    await land([await thread('api', 'api.ts', 'api\n')], {
+      suite: async (_cwd, _oid, _checks, base) => {
+        bases.push(base)
+        return { ok: true, command: '', output: '' }
+      },
+    })
+    expect(bases).toEqual([before])
+  })
+
   it('reruns only the quick check when main moved under a verified batch without touching its files', async () => {
     const branches = [await thread('api', 'api.ts', 'api\n'), await thread('web', 'web.ts', 'web\n')]
     const other = join(dir, 'elsewhere')

@@ -31,6 +31,20 @@ const settled = async <T>(promise: Promise<T>) => {
 }
 
 describe('CommandQueue', () => {
+  it('lets a caller hold a place in the app line for a command that is not an app launch', async () => {
+    const queue = new CommandQueue(() => 2)
+    const suite = await queue.acquire(owner('lander'))
+    const apps = await queue.acquire(owner('lander'), undefined, 'app')
+    expect(apps.how).toBe('free')
+    // An Electron or perf run waits until the suite gives its app place back; other heavy work still has room.
+    const perf = queue.acquire({ ...owner('agent'), command: 'pnpm perf:check' })
+    expect(await settled(perf)).toBe(false)
+    expect((await queue.acquire(owner('other'))).how).toBe('free')
+    queue.release(apps.id)
+    expect((await perf).how).toBe('room')
+    queue.release(suite.id)
+  })
+
   it('runs up to the limit at once and lets the rest through first come, first served', async () => {
     const queue = new CommandQueue(() => 1)
     const first = await queue.acquire(owner('a'))

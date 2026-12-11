@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { DELIVERY_TITLES, checksStage, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import type { DeliveryAction } from '@ramu/shared/ship'
@@ -29,6 +30,7 @@ export function DeliveryCard({
   const { c } = useTheme()
   const say = useSay()
   const store = useStore()
+  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const outcome = deliveryOutcome(entries)
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
@@ -88,9 +90,35 @@ export function DeliveryCard({
               {say(line.label, line.values)}
             </T>
           </View>
+          {line.links?.length && computerId ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginLeft: 13 + space.s }}>
+              {line.links.map((link) => (
+                <T
+                  key={link.taskId}
+                  size={font.caption}
+                  tone="accent"
+                  numberOfLines={1}
+                  accessibilityRole="link"
+                  accessibilityHint={say('Open thread')}
+                  onPress={() =>
+                    router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, link.taskId) } })
+                  }
+                >
+                  {link.title}
+                </T>
+              ))}
+            </View>
+          ) : line.links?.length ? (
+            <T size={font.caption} tone="text3" numberOfLines={3} style={{ marginLeft: 13 + space.s }}>
+              {line.links.map((link) => link.title).join('\n')}
+            </T>
+          ) : null}
           {line.detail ? (
             <T size={font.caption} tone="text3" mono numberOfLines={12} style={{ marginLeft: 13 + space.s }} copyable>
-              {line.detail}
+              {line.detail
+                .split('\n')
+                .map((part) => say(part))
+                .join('\n')}
             </T>
           ) : null}
         </View>

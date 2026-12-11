@@ -43,7 +43,8 @@ import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
 import { DeliveryQueueDialog } from '../../../live/DeliveryQueueDialog'
 import { useHost } from '../../../workspace/HostProvider'
-import { useHostTask } from '../../../workspace/workspace'
+import { useHostTask, useWorkspace } from '../../../workspace/workspace'
+import { openThread } from '../../../navigation/openThread'
 import { deliveryAction } from '../../../workspace/deliverThread'
 import { ChecksSetup } from './ChecksSetup'
 
@@ -258,6 +259,7 @@ function StepLine({
   onSkip: (skip: DeliverySkip) => void
   onRetry?: () => void
 }) {
+  const ws = useWorkspace()
   const [open, setOpen] = useState(line.state === 'failed' && !!line.output)
   const time =
     line.state === 'live' ? stepDuration(now - line.at) : line.ms !== undefined ? stepDuration(line.ms) : null
@@ -331,9 +333,30 @@ function StepLine({
           </Button>
         )}
       </span>
+      {line.links?.length ? (
+        <span className="mt-0.5 ml-5 flex min-w-0 flex-wrap gap-x-3" data-delivery-links>
+          {line.links.map((link) => (
+            <Button
+              key={link.taskId}
+              type="button"
+              variant="link"
+              size="xs"
+              className="h-auto max-w-full min-w-0 px-0 text-caption"
+              title={t('Open thread')}
+              onClick={() => openThread(ws, link.taskId)}
+            >
+              <span className="truncate">{link.title}</span>
+            </Button>
+          ))}
+        </span>
+      ) : null}
       {line.detail && (
         <pre className="m-0 mt-1 ml-5 max-h-40 overflow-auto whitespace-pre-wrap break-words text-caption text-muted-foreground">
-          {line.detail}
+          {/* Each line is a sentence to translate or a file name, which stays as it is. */}
+          {line.detail
+            .split('\n')
+            .map((part) => t(part))
+            .join('\n')}
         </pre>
       )}
       {open && line.output && (
