@@ -43,6 +43,8 @@ import {
   requirePipeline,
   setGitlabVariables,
   gitlabVariableNames,
+  mergedPullRequest as gitlabMergedPullRequest,
+  nativeRevert as gitlabNativeRevert,
 } from '../src/workspace/forge/gitlab'
 
 it('reports the latest attempt of each pipeline job, and allowed failures do not fail the merge request', () => {
@@ -1204,4 +1206,93 @@ it('says which scopes Ramu uses that a personal access token lacks', async () =>
   )
   const checked = await gitlabSummary(true, { env, hasCli: false, fetch: fetch as unknown as typeof globalThis.fetch })
   expect(checked.accounts[0]).toMatchObject({ login: 'kim', state: 'ok', missingScopes: ['api'] })
+})
+
+describe('reverting a merged merge request', () => {
+  const merged = {
+    iid: 4,
+    title: 'Add search',
+    web_url: mrUrl,
+    state: 'merged',
+    sha: 'head',
+    target_branch: 'main',
+    source_branch: 'search',
+    merge_commit_sha: 'm3rge',
+    squash_commit_sha: null,
+  }
+
+  it('reads the merge commit, and the commits of a fast-forward merge oldest first', async () => {
+    const fake = fakeGitlab((_method, path) => {
+      if (path === '/merge_requests/4') return json({ ...merged, merge_commit_sha: null })
+      if (path.startsWith('/merge_requests/4/commits')) return json([{ title: 'Second' }, { title: 'First' }])
+      return undefined
+    })
+    try {
+      expect(await gitlabMergedPullRequest(fake.dir, mrUrl)).toEqual({
+        number: 4,
+        title: 'Add search',
+        url: mrUrl,
+        baseBranch: 'main',
+        mergeCommit: 'head',
+        commitTitles: ['First', 'Second'],
+      })
+    } finally {
+      fake.done()
+    }
+  })
+
+  it('reverts on GitLab: a branch from the target, the commit reverted onto it, and a merge request', async () => {
+    const fake = fakeGitlab((method, path) => {
+      if (method === 'POST' && path === '/merge_requests')
+        return json({ iid: 9, web_url: 'https://gitlab.com/a/b/-/merge_requests/9' })
+      return undefined
+    })
+    try {
+      const input = { branch: 'revert-4', title: 'Revert “Add search”', body: `Reverts ${mrUrl}` }
+      const opened = await gitlabNativeRevert(
+        fake.dir,
+        { number: 4, title: 'Add search', url: mrUrl, baseBranch: 'main', mergeCommit: 'm3rge', commitTitles: [] },
+        input,
+      )
+      expect(opened).toEqual({ url: 'https://gitlab.com/a/b/-/merge_requests/9', number: 9 })
+      expect(fake.calls).toEqual([
+        ['POST', '/repository/branches', { branch: 'revert-4', ref: 'main' }],
+        ['POST', '/repository/commits/m3rge/revert', { branch: 'revert-4' }],
+        [
+          'POST',
+          '/merge_requests',
+          {
+            source_branch: 'revert-4',
+            target_branch: 'main',
+            title: input.title,
+            description: input.body,
+            remove_source_branch: true,
+          },
+        ],
+      ])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it('removes its branch and leaves a revert GitLab cannot apply to the local one', async () => {
+    const fake = fakeGitlab((method, path) =>
+      method === 'POST' && path.endsWith('/revert')
+        ? new Response(JSON.stringify({ message: 'Sorry, we cannot revert this commit automatically.' }), {
+            status: 400,
+          })
+        : undefined,
+    )
+    try {
+      const result = await gitlabNativeRevert(
+        fake.dir,
+        { number: 4, title: 'Add search', url: mrUrl, baseBranch: 'main', mergeCommit: 'm3rge', commitTitles: [] },
+        { branch: 'revert-4', title: 't', body: 'b' },
+      )
+      expect(result).toBeNull()
+      expect(fake.calls.at(-1)).toEqual(['DELETE', '/repository/branches/revert-4', undefined])
+    } finally {
+      fake.done()
+    }
+  })
 })

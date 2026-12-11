@@ -17,6 +17,7 @@ import type {
   IssueSummary,
   MergeMethod,
   MergeOptions,
+  MergedPullRequest,
   PublishRepositoryInput,
   PullRequestAction,
   PullRequestFile,
@@ -1070,6 +1071,35 @@ function idOf(url: string): number {
   return Number(match[1])
 }
 
+/**
+ * What a completed pull request put on its target: Azure DevOps's last merge commit, which is the merge commit, the
+ * squashed commit or the last rebased one. Only a rebase completion lists the commits, whose titles tell that run.
+ */
+export async function mergedPullRequest(cwd: string, url: string): Promise<MergedPullRequest> {
+  const a = await access(cwd)
+  const pr = await repoApi<
+    RawPullRequest & { lastMergeCommit?: { commitId?: string }; completionOptions?: { mergeStrategy?: string } }
+  >(a, `/pullrequests/${idOf(url)}`)
+  const mergeCommit = pr.lastMergeCommit?.commitId
+  if (pr.status !== 'completed' || !mergeCommit)
+    throw new Error('This pull request is not completed, so there is nothing to revert.')
+  const commits =
+    pr.completionOptions?.mergeStrategy === 'rebase'
+      ? await repoApi<{ value?: { comment?: string }[] }>(a, `/pullrequests/${pr.pullRequestId}/commits?$top=100`)
+          .then((page) => page.value ?? [])
+          .catch(() => [])
+      : []
+  return {
+    number: pr.pullRequestId,
+    title: pr.title,
+    url: `${webBase(a.repo)}/pullrequest/${pr.pullRequestId}`,
+    baseBranch: branchOf(pr.targetRefName),
+    mergeCommit,
+    // Azure DevOps lists a pull request's commits newest first.
+    commitTitles: commits.map((commit) => (commit.comment ?? '').split('\n')[0]!.trim()).reverse(),
+  }
+}
+
 const readPullRequest = (a: Access, url: string) => repoApi<RawListPullRequest>(a, `/pullrequests/${idOf(url)}`)
 
 /** The "Limit merge types" branch policy; its type id is the same in every organization. */
@@ -1882,6 +1912,7 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 
 registerForgeAdapter({
   id: 'azure',
+  mergedPullRequest,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

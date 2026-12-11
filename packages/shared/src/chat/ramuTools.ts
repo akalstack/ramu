@@ -126,6 +126,7 @@ const KNOWN = new Set([
   'pull_request_react',
   'pull_request_reply',
   'pull_request_rerun_checks',
+  'pull_request_revert',
   'pull_request_resolve',
   'pull_request_review',
   'pull_request_reviewers',
@@ -392,6 +393,8 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Asked to merge pull request', 'Asking to merge pull request', 'review')
     case 'pull_request_state':
       return reply('Asked to change pull request state', 'Asking to change pull request state', 'review')
+    case 'pull_request_revert':
+      return reply('Reverted pull request', 'Reverting pull request', 'review', text(args.pullRequest))
     case 'pull_request_rerun_checks':
       return reply('Reran failed checks', 'Rerunning failed checks', 'review')
     case 'review_drafts':

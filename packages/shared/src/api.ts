@@ -1339,7 +1339,13 @@ export interface RamuMethods extends ArtifactMethods {
   /** Clones into a new folder. A client-chosen `cloneId` lets progress be read and the clone cancelled. */
   'folders.clone'(parent: string, name: string, url: string, cloneId?: string): string
   /** How far a running clone has got; null when it is not running (finished, cancelled or unknown). */
-  'folders.cloneProgress'(cloneId: string): { phase: string; percent: number | null; running: boolean } | null
+  'folders.cloneProgress'(cloneId: string): {
+    phase: string
+    percent: number | null
+    running: boolean
+    transport?: 'ssh' | 'https'
+    fellBack?: boolean
+  } | null
   /** Stops a running clone and removes the folder it was filling. */
   'folders.cancelClone'(cloneId: string): boolean
   'folders.addProject'(path: string): { project: Project; repositories: Repository[] }
@@ -1459,6 +1465,17 @@ export interface RamuMethods extends ArtifactMethods {
     projectId: string,
     settings?: AgentSettings,
   ): { task: Task } | { existing: string }
+  /**
+   * Reverts a merged pull request (see `forge.revertPullRequest`); a revert that conflicts starts a thread in `projectId`
+   * on the revert's branch, named in the answer, to resolve the conflicts and open the pull request.
+   */
+  'thread.beginRevert'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    projectId: string,
+    settings?: AgentSettings,
+  ): import('./types').PullRequestRevert
   /** A thread `thread.begin` made whose agent has not started yet; null once it runs, or for any other thread. */
   'thread.pendingStart'(taskId: string): PendingThreadStart | null
   /** Tries a failed start again: sets the thread up where it needs it and starts its agent with the first message. */
@@ -2107,6 +2124,12 @@ export interface RamuMethods extends ArtifactMethods {
     url: string,
     action: import('./types').PullRequestAction,
   ): void
+  /**
+   * Opens a pull request reverting a merged one, titled `Revert “<title>”` and linking back: the service's own revert
+   * where it has one, otherwise `git revert` on a new branch from the base, pushed. Conflicts and missing permissions
+   * come back instead of a pull request; `thread.beginRevert` also hands conflicts to a new thread.
+   */
+  'forge.revertPullRequest'(taskId: string, repoId: string, url: string): import('./types').PullRequestRevert
   'forge.reviewThreads'(taskId: string, repoId: string, url: string): import('./types').PullRequestThread[]
   /** A comment author's picture as a data URL, fetched by the host from a known avatar host; null otherwise. */
   'forge.avatar'(url: string): string | null

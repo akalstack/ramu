@@ -17,6 +17,7 @@ import type {
   IssueSummary,
   MergeMethod,
   MergeOptions,
+  MergedPullRequest,
   PublishRepositoryInput,
   PullRequestAction,
   PullRequestFile,
@@ -1167,6 +1168,33 @@ function idOf(url: string): number {
 
 const readPullRequest = (a: Access, url: string) => repoApi<RawListPullRequest>(a, `/pullrequests/${idOf(url)}`)
 
+/**
+ * What a merged pull request put on its destination: Bitbucket's merge commit, which is the squashed commit or, for a
+ * fast-forward, the source's head; the commit titles tell a run of fast-forwarded commits.
+ */
+export async function mergedPullRequest(cwd: string, url: string): Promise<MergedPullRequest> {
+  const a = await access(cwd)
+  const pr = await repoApi<RawListPullRequest & { merge_commit?: { hash?: string } | null }>(
+    a,
+    `/pullrequests/${idOf(url)}`,
+  )
+  const mergeCommit = pr.merge_commit?.hash
+  if (pr.state !== 'MERGED' || !mergeCommit)
+    throw new Error('This pull request is not merged, so there is nothing to revert.')
+  const commits = await repoApi<{ values?: { message?: string }[] }>(a, `/pullrequests/${pr.id}/commits?pagelen=100`)
+    .then((page) => page.values ?? [])
+    .catch(() => [])
+  return {
+    number: pr.id,
+    title: pr.title,
+    url: pr.links.html.href,
+    baseBranch: pr.destination.branch.name,
+    mergeCommit,
+    // Bitbucket lists a pull request's commits newest first.
+    commitTitles: commits.map((commit) => (commit.message ?? '').split('\n')[0]!.trim()).reverse(),
+  }
+}
+
 const STRATEGY: Record<MergeMethod, string> = { merge: 'merge_commit', squash: 'squash', rebase: 'fast_forward' }
 
 /** What a merge needs, from the target branch's allowed strategies, the build statuses and the diff's conflicts. */
@@ -1926,6 +1954,7 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 
 registerForgeAdapter({
   id: 'bitbucket',
+  mergedPullRequest,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

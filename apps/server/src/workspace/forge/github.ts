@@ -1354,6 +1354,7 @@ registerForgeAdapter({
   listPullRequests: pulls.listPullRequests,
   mergeOptions: pulls.mergeOptions,
   pullRequestAction: pulls.pullRequestAction,
+  mergedPullRequest: pulls.mergedPullRequest,
   pullRequestBody: view.pullRequestBody,
   pullRequestFiles: pulls.pullRequestFiles,
   pullRequestTimeline: view.pullRequestTimeline,

@@ -48,6 +48,7 @@ Actions on a pull request:
 - **Review with agent** (someone else's pull request) checks it out and asks an agent to review it without changing files. The drafted review waits for you to edit and **Post review**; asking for changes or running it again updates the draft.
 - **Ready for review**, **Close** and **Reopen** (Bitbucket can't reopen a declined pull request).
 - **Update branch** merges the base in. With conflicts, **Resolve conflicts** merges in the thread working on it ([Conflicts](#conflicts)).
+- **Revert** (merged pull requests) opens a pull request titled “Revert “*title*”” that links back, on a new branch from the base: GitLab reverts it itself; on GitHub, Bitbucket and Azure DevOps Ramu runs `git revert` (a merge commit against its first parent, the squashed commit, or a rebase merge's commits) in a temporary worktree and pushes. A revert that conflicts with later work starts a thread on that branch with the conflicted files to finish it; a permission your token lacks is named instead.
 - **Merge…** offers the methods the repository allows and says what still blocks the merge. **Merge when ready…**, a merge queue and **Merge automatically once required checks pass** are offered where the service supports them.
 - **Comments**, **Reply**, **Reply and resolve**, **Resolve** and **Reopen**, reactions, and editing or deleting your own comments.
 - **Reviewers**, **Assignees**, **Labels** and **Milestone**, each a searchable list read from the service.
@@ -131,7 +132,7 @@ When a step fails, the card shows **Fix with agent**: the thread's agent gets th
 
 ### Agents and pull requests
 
-Ask in a thread ("approve #42 and say thanks", "reply to Ana that it's fixed", "merge it when checks pass") and the agent uses Ramu's pull request tools, the same on all four services: `pull_request_list`, `_view`, `_threads`, `_open`, `_comment`, `_reply`, `_review`, `_resolve`, `_edit_comment`, `_react`, `_reviewers`, `_update`, `_merge`, `_state` and `_rerun_checks`. Reply rounds you check first use `review_reply`, `draft_review` and `review_drafts`. A pull request is named by its link, its number, or nothing for the one linked to the thread.
+Ask in a thread ("approve #42 and say thanks", "reply to Ana that it's fixed", "merge it when checks pass") and the agent uses Ramu's pull request tools, the same on all four services: `pull_request_list`, `_view`, `_threads`, `_open`, `_comment`, `_reply`, `_review`, `_resolve`, `_edit_comment`, `_react`, `_reviewers`, `_update`, `_merge`, `_state`, `_revert` and `_rerun_checks`. Reply rounds you check first use `review_reply`, `draft_review` and `review_drafts`. A pull request is named by its link, its number, or nothing for the one linked to the thread.
 
 Everything the agent writes is public and in your name, so:
 

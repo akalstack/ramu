@@ -3829,6 +3829,10 @@ const mcpHttp = createServer(async (req, res) => {
         ) as Promise<
           ForgeStatus & { setupError?: string; ciProtection?: import('@ramu/shared/ciWorkflow').CiProtection }
         >,
+      revert: (taskId, repoId, url, projectId, settings) =>
+        dispatcher.invoke('thread.beginRevert', [taskId, repoId, url, projectId, settings]) as Promise<
+          import('@ramu/shared/types').PullRequestRevert
+        >,
     },
   )
   threads.register(server, source.id)

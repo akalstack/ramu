@@ -4,6 +4,7 @@ import type {
   ForgeFeature,
   ForgeProblem,
   MergeRules,
+  MergedPullRequest,
   PullRequestFile,
   MergeMethod,
   MergeOptions,
@@ -1555,4 +1556,38 @@ export async function pullRequestFiles(cwd: string, url: string): Promise<{ file
     ...boundedPatch(typeof file.patch === 'string' ? file.patch : null),
   }))
   return { files, more: files.length >= FILES_PAGE }
+}
+
+interface RawMergedPull {
+  number: number
+  title: string
+  html_url: string
+  merged: boolean
+  merge_commit_sha: string | null
+  commits?: number
+  base: { ref: string }
+}
+
+/**
+ * What a merged pull request put on its base. GitHub reports the merge commit, the squashed commit or the last rebased
+ * one alike as `merge_commit_sha`; the commit titles are read only when there are several to tell a rebase merge by.
+ */
+export async function mergedPullRequest(cwd: string, url: string): Promise<MergedPullRequest> {
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const base = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}`
+  const raw = await githubRest<RawMergedPull>(cwd, 'GET', base)
+  if (!raw.merged || !raw.merge_commit_sha)
+    throw new Error('This pull request is not merged, so there is nothing to revert.')
+  const commits =
+    (raw.commits ?? 1) > 1
+      ? await githubRest<{ commit: { message: string } }[]>(cwd, 'GET', `${base}/commits?per_page=100`).catch(() => [])
+      : []
+  return {
+    number: raw.number,
+    title: raw.title,
+    url: raw.html_url,
+    baseBranch: raw.base.ref,
+    mergeCommit: raw.merge_commit_sha,
+    commitTitles: commits.map((entry) => entry.commit.message.split('\n')[0]!.trim()),
+  }
 }

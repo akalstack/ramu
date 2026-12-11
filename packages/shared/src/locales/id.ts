@@ -8612,6 +8612,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This file is empty.': 'File ini kosong.',
   'Listed pull requests': 'Menampilkan daftar pull request',
   'Opened pull request': 'Membuat pull request',
+  'Reverted pull request': 'Pull request dikembalikan',
+  'Reverting pull request': 'Mengembalikan pull request',
   'Listed threads': 'Menampilkan daftar thread',
   'Listing threads': 'Menampilkan daftar thread',
   'Listing pull requests': 'Menampilkan daftar pull request',
@@ -11378,6 +11380,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Moved into the new project {0}': 'Dipindahkan ke proyek baru {0}',
   'Review the pull request {0}': 'Tinjau pull request {0}',
   'Work on the pull request {0}': 'Kerjakan pull request {0}',
+  'Finish the revert {0}': 'Selesaikan revert {0}',
+  'Reverting…': 'Mengembalikan…',
+  'Opens a pull request that reverts this one, on a new branch from {0}':
+    'Membuka pull request yang mengembalikan yang ini, di branch baru dari {0}',
+  'Opened the revert #{0}.': 'Revert #{0} sudah dibuka.',
+  'The revert conflicts in {0}. A new thread resolves it and opens the pull request.':
+    'Revert bentrok di {0}. Thread baru menyelesaikannya lalu membuka pull request.',
+  'The revert conflicts in {0} files. A new thread resolves them and opens the pull request.':
+    'Revert bentrok di {0} file. Thread baru menyelesaikannya lalu membuka pull request.',
   'Set up checks for {0}': 'Siapkan pemeriksaan untuk {0}',
   'You stopped the helper {0}': 'Kamu menghentikan helper {0}',
   'Report from {0}': 'Laporan dari {0}',

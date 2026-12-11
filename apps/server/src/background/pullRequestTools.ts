@@ -18,7 +18,9 @@ import {
 } from '@ramu/shared/pullRequestRoles'
 import type { CiProtection } from '@ramu/shared/ciWorkflow'
 import type {
+  AgentSettings,
   ForgeStatus,
+  PullRequestRevert,
   PullRequestDraft,
   PullRequestInput,
   PullRequestReaction,
@@ -86,6 +88,14 @@ export interface PullRequestOpener {
     repoId: string,
     input: PullRequestInput,
   ): Promise<ForgeStatus & { setupError?: string; ciProtection?: CiProtection }>
+  /** Reverts a merged pull request, handing a conflicted revert to a new thread (`thread.beginRevert`). */
+  revert?(
+    taskId: string,
+    repoId: string,
+    url: string,
+    projectId: string,
+    settings: AgentSettings,
+  ): Promise<PullRequestRevert>
 }
 
 /** The pull request tools of one thread; the authenticated MCP connection supplies the session. */
@@ -269,6 +279,59 @@ export function registerPullRequestTools(
           }
         }),
     )
+  if (opener?.revert) {
+    const revert = opener.revert
+    server.registerTool(
+      'pull_request_revert',
+      {
+        description:
+          'Opens a pull request that reverts a merged one, the way Revert does on Ramu’s pull request page: titled “Revert “<title>”” with a link back, on a new branch from its base. GitLab reverts it itself; elsewhere Ramu runs git revert (a merge commit against its first parent, a squashed commit, or a rebase merge’s commits) and pushes. Use it instead of reverting by hand. A revert that conflicts starts a new thread on its branch, given the conflicted files, to finish it; a permission the account lacks comes back named, so tell the person which. Outside Full access the person approves first; if they decline, do not retry.',
+        inputSchema: { pullRequest: reference.unwrap().describe('The merged pull request’s link or number.') },
+      },
+      ({ pullRequest }, extra) =>
+        result(async () => {
+          const session = agents.get(sessionId)
+          const place = await writes.place(sessionId, pullRequest)
+          const repoName =
+            workspace.listBindings(session.taskId).find((binding) => binding.repoId === place.repoId)?.repoName ??
+            place.repoId
+          if (session.settings.access !== 'full') {
+            const allowed = await agents.requestPermission(
+              sessionId,
+              'reverting a pull request',
+              `A new branch from its base reverts #${place.number} “${place.title}” and is opened as a pull request in ${repoName}.`,
+              extra.signal,
+              {
+                brief: {
+                  question: { text: 'Open a pull request reverting this one?' },
+                  subject: place.title,
+                  facts: [{ kind: 'repo', text: repoName }],
+                },
+              },
+            )
+            if (!allowed) return { reverted: false, message: 'The person chose not to revert it. Do not retry.' }
+          }
+          const projectId = workspace.getTask(session.taskId).projectId
+          const outcome = await revert(session.taskId, place.repoId, place.url, projectId, session.settings)
+          if (outcome.kind === 'opened')
+            return {
+              ...outcome,
+              note: 'Opened. It is a new pull request; link it with pull_request_link to follow it.',
+            }
+          if (outcome.kind === 'conflicts')
+            return {
+              ...outcome,
+              note: outcome.taskId
+                ? 'The revert conflicts; a new thread on its branch resolves the files and opens the pull request. Do not revert it again.'
+                : 'The revert conflicts in these files.',
+            }
+          return {
+            ...outcome,
+            note: `Nothing was opened: the ${outcome.problem.host} account is missing ${outcome.problem.scope}. Tell the person.`,
+          }
+        }),
+    )
+  }
   const linked = () => {
     const task = workspace.getTask(agents.get(sessionId).taskId)
     return index.linksOf(task).map((pr) => ({ number: pr.number, title: pr.title, url: pr.url, stage: pr.stage }))
