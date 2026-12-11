@@ -109,6 +109,9 @@ const CI_TIMEOUT = 90 * 60_000
 const CI_NO_CHECKS = 5 * 60_000
 /** How often a run waiting long in the host's queue is looked at for an outage; each look reads every job. */
 const OUTAGE_LOOK = 5 * 60_000
+/** How long a flaky test's retry waits for the host's load to settle, and how often it looks. */
+const RETRY_SETTLE = 5 * 60_000
+const RETRY_SETTLE_POLL = 15_000
 /** Tests a repository's deliveries found flaky, by repository. */
 const FLAKY = 'delivery-flaky:'
 /** Landings that ran CI first, whose CI on main Ramu follows to hand a failure back. */
@@ -1707,6 +1710,8 @@ export class ShipService implements ShipRounds {
     timeoutMs?: number,
     /** The repository the check runs for, to keep the tests it finds flaky. */
     repoId?: string,
+    /** The caller already holds the host's room for heavy commands, so a retry runs in it. */
+    held = false,
   ): Promise<CheckRun> {
     const skippable = taskIds.some((taskId) => this.steps.get(taskId) === 'checking')
     const skipped = () => skippable && control.skipped.has('checks')
@@ -1717,7 +1722,7 @@ export class ShipService implements ShipRounds {
       return await this.tracked(
         taskIds,
         command,
-        () => this.retrying(cwd, command, timeoutMs, signal, repoId),
+        () => this.retrying(taskIds[0] ?? '', cwd, command, timeoutMs, signal, repoId, held),
         () => skipped() || control.stop.signal.aborted,
       ).then((result) => (skipped() ? { ok: true, output: '' } : result))
     } finally {
@@ -1731,23 +1736,37 @@ export class ShipService implements ShipRounds {
    * tests as flaky for the repository, so a flake does not send work back to its thread.
    */
   private async retrying(
+    taskId: string,
     cwd: string,
     command: string,
     timeoutMs: number | undefined,
     signal: AbortSignal,
-    repoId?: string,
+    repoId: string | undefined,
+    held: boolean,
   ): Promise<CheckRun> {
     const first = await this.runCheck(cwd, command, timeoutMs, signal)
     if (first.ok || signal.aborted) return first
-    const flaky = await retryFlaky({
-      cwd,
-      command,
-      output: first.output,
-      run: (where, rerun) => this.runCheck(where, rerun, timeoutMs, signal),
-    }).catch(() => null)
+    // A test that failed because the host was crowded would fail again in the same crowd: the retry takes the host's
+    // room for heavy commands, so no suite, build or app launch runs beside it, and waits for the load to settle.
+    const again = async () => {
+      await this.settled(signal)
+      return retryFlaky({
+        cwd,
+        command,
+        output: first.output,
+        run: (where, rerun) => this.runCheck(where, rerun, timeoutMs, signal),
+      })
+    }
+    const flaky = await (held || !this.host.heavy ? again() : this.host.heavy(taskId, command, again)).catch(() => null)
     if (!flaky || signal.aborted) return first
     if (repoId) this.recordFlaky(repoId, flaky.length ? flaky : [command], !flaky.length)
     return { ok: true, output: first.output, flaky }
+  }
+
+  /** Waits while the host is under pressure, at most `RETRY_SETTLE` and less when `signal` aborts. */
+  private async settled(signal: AbortSignal): Promise<void> {
+    const until = Date.now() + RETRY_SETTLE
+    while (this.host.busy?.() && Date.now() < until && !signal.aborted) await pause(RETRY_SETTLE_POLL, signal)
   }
 
   private recordFlaky(repoId: string, names: string[], whole: boolean): void {
@@ -2019,7 +2038,7 @@ export class ShipService implements ShipRounds {
     const passed = { ok: true, command: '', output: '' }
     for (const { cwd, command } of runs) {
       if (control.skipped.has('checks') || control.stop.signal.aborted) return passed
-      const run = () => this.check(input.taskIds, control, cwd, command, SUITE_TIMEOUT, input.repoId)
+      const run = () => this.check(input.taskIds, control, cwd, command, SUITE_TIMEOUT, input.repoId, !!this.host.heavy)
       const result = this.host.heavy ? await this.host.heavy(input.taskIds[0] ?? '', command, run) : await run()
       if (!result.ok) return { ok: false, command, output: redact(result.output) }
     }

@@ -1192,6 +1192,40 @@ describe('delivering every finished thread', () => {
       ])
     })
 
+    it('retries a check outside the heavy line in that line, once the host’s load has settled', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+      try {
+        const order: string[] = []
+        let busy = 2
+        const hooks = (ship as unknown as { host: Record<string, unknown> }).host
+        hooks.busy = () => {
+          order.push('busy?')
+          return busy-- > 0
+        }
+        hooks.heavy = async (_taskId: string, command: string, work: () => Promise<unknown>) => {
+          order.push(`heavy ${command}`)
+          return work()
+        }
+        let calls = 0
+        host().runCheck = async (_cwd: string, command: string) => {
+          order.push(`run ${command}`)
+          return ++calls === 1 ? { ok: false, output: 'ℹ fail 1' } : { ok: true, output: '' }
+        }
+        vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+          // The quick check runs outside the suite's heavy room.
+          const result = await input.run('/lander', 'pnpm test')
+          return batch({ session: result.ok ? landedAs('abc') : { kind: 'checks', command: 'pnpm test', output: '' } })
+        })
+        await ship.deliver('task')
+        await vi.advanceTimersByTimeAsync(60_000)
+        await settle()
+        expect(order).toEqual(['run pnpm test', 'heavy pnpm test', 'busy?', 'busy?', 'busy?', 'run pnpm test'])
+        expect(noted().at(-1)).toMatchObject({ step: 'landed' })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('hands back a test that fails again on retry, and a failure that is not a test, without retrying it', async () => {
       const runs: string[] = []
       host().runCheck = async (_cwd: string, command: string) => {

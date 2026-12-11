@@ -71,13 +71,14 @@ export class CommandQueue {
   /**
    * Room for one heavy command: at once while fewer than the limit run and nobody waits, otherwise once its turn comes.
    * Rejects when `signal` aborts (the turn was stopped), and the command leaves the line. The caller gives the room back
-   * with `release`, `runsAsTask` or `runsAsTerminal`.
+   * with `release`, `runsAsTask` or `runsAsTerminal`. `lane` puts it in the app or heavy line whatever it runs.
    */
-  acquire(owner: CommandOwner, signal?: AbortSignal): Promise<CommandRoom> {
+  acquire(owner: CommandOwner, signal?: AbortSignal, lane?: 'app' | 'heavy'): Promise<CommandRoom> {
     const id = randomUUID()
     const since = this.now()
     if (signal?.aborted) return Promise.reject(new Error('Stopped waiting for room.'))
-    const app = appLaunch(owner.command)
+    // The lane is the command's own unless the caller holds a place in the other line on purpose.
+    const app = lane ? lane === 'app' : appLaunch(owner.command)
     if (!this.line.some((entry) => entry.app === app) && this.runningOf(app) < this.limitOf(app)) {
       this.running.set(id, { ...owner, id, app, until: { kind: 'call' } })
       return Promise.resolve({ id, how: 'free', waitedMs: 0, aheadAtStart: 0 })
