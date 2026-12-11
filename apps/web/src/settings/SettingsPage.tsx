@@ -50,7 +50,7 @@ import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
 import { revealFound } from '../lib/revealFound'
-import { showThreads } from '../sidebar/threadFilters'
+import { showArchivedThreads } from '../work/showArchivedThreads'
 
 export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
 
@@ -150,7 +150,7 @@ export function SettingsPage({
     setQuery('')
     // Unsaved changes keep Settings open beneath the view rather than discarding them.
     if (!changes) onClose()
-    showThreads({ archived: true })
+    showArchivedThreads()
   }
   /**
    * Scrolls to the row with this title and highlights it. A section can still be loading its host settings, so the row is

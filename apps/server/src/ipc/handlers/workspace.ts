@@ -1,3 +1,4 @@
+import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
 import { generateBranchName } from '../../workspace/branchNaming'
 import { currentBranch } from '../../workspace/git'
@@ -45,6 +46,12 @@ const threadListOptions = z
   .object({ recentDone: z.number().int().min(0).max(500), keep: z.array(id).max(2000).optional() })
   .strict()
 const doneCursorSchema = z.object({ doneAt: z.number().int().nonnegative(), id }).strict()
+const archivedCursorSchema = z.object({ archivedAt: z.number().int().nonnegative(), id }).strict()
+const archivedBySchema = z.union([
+  z.object({ kind: z.literal('person') }).strict(),
+  z.object({ kind: z.literal('ramu') }).strict(),
+  z.object({ kind: z.literal('thread'), taskId: id, title: z.string().max(200) }).strict(),
+])
 
 const namingIntent = z.object({
   strategy: z.enum(['fixed', 'semantic', 'custom']),
@@ -439,6 +446,21 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return { tasks: tasks.sort(doneOrder), remaining }
       },
     },
+    'tasks.archived': {
+      args: z.union([
+        z.tuple([archivedCursorSchema.nullable(), z.number().int().min(0).max(50)]),
+        z.tuple([archivedCursorSchema.nullable(), z.number().int().min(0).max(50), z.string().max(200)]),
+      ]),
+      run: async (cursor: ArchivedCursor | null, limit: number, query = '') => {
+        let remaining = 0
+        const tasks = await threadSummaries((all) => {
+          const read = archivedThreadsPage(all, cursor, limit, query)
+          remaining = read.remaining
+          return read.page
+        })
+        return { tasks: tasks.sort(archivedOrder), remaining }
+      },
+    },
     'tasks.workspaceOptions': {
       args: z.tuple([id]),
       run: async (projectId: string) => {
@@ -619,11 +641,11 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
     'tasks.doneImpact': { args: z.tuple([id]), run: doneImpact },
     'tasks.archive': {
-      args: z.tuple([id, z.boolean()]),
-      run: (t: string, archived: boolean) => {
+      args: z.union([z.tuple([id, z.boolean()]), z.tuple([id, z.boolean(), archivedBySchema])]),
+      run: (t: string, archived: boolean, by?: ArchivedBy) => {
         // Undo on the card of a thread that archives itself after its turn keeps it open instead.
         if (!archived) threads?.cancelArchive(t)
-        return setArchived(t, archived)
+        return setArchived(t, archived, by)
       },
     },
     'tasks.delete': {

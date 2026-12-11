@@ -2088,7 +2088,7 @@ const ship = new ShipService(
     archiveDelivered: async (taskId) => {
       // A thread the person pinned stays where they put it.
       if (workspace.getTask(taskId).pinnedAt) return
-      await origin.run({ network: false }, () => dispatcher.invoke('tasks.archive', [taskId, true]))
+      await origin.run({ network: false }, () => dispatcher.invoke('tasks.archive', [taskId, true, { kind: 'ramu' }]))
       if (!(await workspace.releaseDeliveredWorktrees(taskId, removeDelivered))) return
       // Its worktree is gone, so its agent reads the project's checkout from now on.
       for (const session of agents.list(taskId))

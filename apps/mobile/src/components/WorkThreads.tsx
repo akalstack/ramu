@@ -10,7 +10,8 @@ import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { BackHandler, Platform, Pressable, RefreshControl, ScrollView as HScroll, StyleSheet, View } from 'react-native'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import {
   MessagesSquare,
   Search,
@@ -166,20 +167,11 @@ export function WorkThreads() {
   }
   const [loadingOlder, setLoadingOlder] = useState(false)
 
-  type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed' | 'archived'
-  // Settings links here with `filter=archived` to show archived threads.
-  const { filter: linked } = useLocalSearchParams<{ filter?: string }>()
-  const linkedFilter = (value: string | undefined): StatusFilter => (value === 'archived' ? value : 'all')
-  const [filter, setFilter] = useState<StatusFilter>(() => linkedFilter(linked))
+  type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed'
+  const [filter, setFilter] = useState<StatusFilter>('all')
   // Folded sections and sections showing all their threads, by key.
   // Done starts folded, as on the desktop: it stays reachable without crowding the threads.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set([DONE_KEY]))
-  // The tab stays mounted, so a link followed while it is open is applied here rather than on mount.
-  const [seenLink, setSeenLink] = useState(linked)
-  if (linked !== seenLink) {
-    setSeenLink(linked)
-    if (linked) setFilter(linkedFilter(linked))
-  }
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: typeof setCollapsed, key: string) => {
     // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
@@ -192,7 +184,11 @@ export function WorkThreads() {
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
-  const onHosts = useMemo(() => chats.filter((x) => merged || x.computerId === selected), [chats, selected, merged])
+  // Archived threads are never listed here: the Archived threads page has them.
+  const onHosts = useMemo(
+    () => chats.filter((x) => !isArchivedThread(x) && (merged || x.computerId === selected)),
+    [chats, selected, merged],
+  )
   const projectList = useMemo(() => projectChoices(onHosts, projects), [onHosts, projects])
   // A project no longer listed (its threads gone, or another host picked) stops narrowing the list.
   const shownProject = project !== null && projectList.includes(project) ? project : null
@@ -201,13 +197,7 @@ export function WorkThreads() {
     [onHosts, projects, shownProject],
   )
   const mine = useMemo(() => {
-    return scoped
-      .filter((x) =>
-        filter === 'archived'
-          ? x.status === 'archived'
-          : x.status !== 'archived' && (filter === 'all' || x.status === filter),
-      )
-      .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+    return scoped.filter((x) => filter === 'all' || x.status === filter).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   }, [scoped, filter])
   const filtering = filter !== 'all'
   const sync = threadsSync(
@@ -262,29 +252,24 @@ export function WorkThreads() {
       row.kind === 'chats-group' && row.group.kind === 'chat-app' ? [row.group.host] : [],
     ),
   )
-  // A thread marked done leaves its project (and Pinned) for one Done section at the bottom; archived ones list as they are.
-  const { open, done } = useMemo(
-    () => (filter === 'archived' ? { open: chatsPart.rest, done: [] } : splitDone(chatsPart.rest)),
-    [chatsPart.rest, filter],
-  )
+  // A thread marked done leaves its project (and Pinned) for one Done section at the bottom.
+  const { open, done } = useMemo(() => splitDone(chatsPart.rest), [chatsPart.rest])
   // Hosts that hold back older finished threads; the Done section counts them and reads them a page at a time.
   const olderDone = useMemo(
     () =>
-      filter === 'archived'
-        ? []
-        : (merged ? store.computers.map((computer) => computer.id) : [selected])
-            .map((id) => ({ id, count: store.doneRemaining[id] ?? 0 }))
-            .filter((host) => host.count > 0),
-    [filter, merged, store.computers, store.doneRemaining, selected],
+      (merged ? store.computers.map((computer) => computer.id) : [selected])
+        .map((id) => ({ id, count: store.doneRemaining[id] ?? 0 }))
+        .filter((host) => host.count > 0),
+    [merged, store.computers, store.doneRemaining, selected],
   )
   const { pinned, unpinned } = useMemo(() => {
-    const isPinned = (x: Chat) => x.pinnedAt !== null && filter !== 'archived'
+    const isPinned = (x: Chat) => x.pinnedAt !== null
     return {
       pinned: open.filter(isPinned).sort((a, b) => b.pinnedAt! - a.pinnedAt!),
       unpinned: open.filter((x) => !isPinned(x)),
     }
-  }, [open, filter])
-  const live = scoped.filter((x) => x.status !== 'archived')
+  }, [open])
+  const live = scoped
   // Each status lists only threads not marked done, so it counts only those: a failed thread marked done is dealt with.
   const unfinished = live.filter((x) => !x.doneAt)
   const counted = (status: StatusFilter) => unfinished.filter((x) => x.status === status).length
@@ -293,7 +278,6 @@ export function WorkThreads() {
     { key: 'running', label: t.homeRunning, count: counted('running') },
     { key: 'needs-input', label: t.homeWaiting, count: counted('needs-input') },
     { key: 'failed', label: t.homeFailed, count: counted('failed') },
-    { key: 'archived', label: t.homeArchived, count: scoped.filter((x) => x.status === 'archived').length },
   ]
   // Only the filters that would list something, without counts: the sections below already show what each holds.
   const filterChips = chips.filter((chip) => chip.key === 'all' || chip.key === filter || chip.count > 0)

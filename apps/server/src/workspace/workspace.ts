@@ -1,5 +1,6 @@
 // Project / task / binding model. Every surface (editor, diff, terminal, agent)
 // takes its working directory from a RepositoryBinding, never from the repo root.
+import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { StaleRead } from '../background/staleRead'
@@ -63,6 +64,7 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
     OR EXISTS (SELECT 1 FROM app_state a WHERE a.key = 'channel-conversation-thread:' || ${taskId})))`
 
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
+  t.archived_at AS archivedAt, t.archived_by AS archivedBy,
   COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
     FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
     WHERE s.task_id = t.id AND s.parent_session_id IS NULL
@@ -118,9 +120,10 @@ function taskOf(
     followUps?: unknown
     followUpsDone?: unknown
     reportsTo?: unknown
+    archivedBy?: unknown
   },
 ): Task {
-  const { startedFrom, channel, kept, followedBy, followUps, followUpsDone, reportsTo, ...rest } = row
+  const { startedFrom, channel, kept, followedBy, followUps, followUpsDone, reportsTo, archivedBy, ...rest } = row
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const waiting = typeof followUps === 'string' ? (JSON.parse(followUps) as Task['followUps']) : undefined
   const task: Task = {
@@ -130,6 +133,7 @@ function taskOf(
     // was cancelled or fired.
     followUps: waiting ?? [],
     followUpsDone: typeof followUpsDone === 'string' ? (JSON.parse(followUpsDone) as Task['followUpsDone']) : [],
+    archivedBy: typeof archivedBy === 'string' ? (JSON.parse(archivedBy) as ArchivedBy) : null,
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
     ...(typeof channel === 'string'
       ? { channel: { ...(JSON.parse(channel) as TaskChannel), ...(kept ? { kept: true as const } : {}) } }
@@ -801,11 +805,13 @@ export class Workspace {
       )
   }
 
-  /** Archiving hides a task; files, branches and worktrees stay exactly as they are. */
-  setArchived(id: string, archived: boolean): Task {
+  /** Archiving hides a task; files, branches and worktrees stay exactly as they are. `by` says who archived it. */
+  setArchived(id: string, archived: boolean, by: ArchivedBy = { kind: 'person' }): Task {
     if (archived) this.keepConversation(id)
     this.setTaskStatus(id, archived ? 'archived' : 'idle')
-    this.db.prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run(archived ? Date.now() : null, id)
+    this.db
+      .prepare('UPDATE tasks SET archived_at = ?, archived_by = ? WHERE id = ?')
+      .run(archived ? Date.now() : null, archived ? JSON.stringify(by) : null, id)
     return this.getTask(id)
   }
 

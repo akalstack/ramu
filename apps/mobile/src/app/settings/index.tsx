@@ -49,9 +49,7 @@ export default function SettingsMenu() {
   // Usage and limits is its own screen, shared with plan usage.
   const open = (section: SettingsSection, target?: string) => router.push(settingsHref(section, target))
   const choose = (hit: SearchHit) =>
-    'view' in hit
-      ? router.navigate({ pathname: '/work', params: { filter: 'archived' } })
-      : open(hit.section, hit.page ? undefined : hit.title)
+    'view' in hit ? router.push('/archived') : open(hit.section, hit.page ? undefined : hit.title)
   const summary = (section: SettingsSection) => {
     const parts = settings && sectionSummary(section, settings)
     return parts ? parts.map((part) => say(part)).join(' · ') : undefined

@@ -178,6 +178,12 @@ const MIGRATIONS: Migration[] = [
     if (!columns.some((column) => column.name === 'label')) db.exec('ALTER TABLE chat_follow_ups ADD COLUMN label TEXT')
     db.exec(CHAT_FOLLOW_UPS_DONE)
   },
+  // Who archived each thread (the person, a thread's agent or Ramu), for the bar an archived thread opens with.
+  (db) => {
+    const columns = db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'archived_by'))
+      db.exec('ALTER TABLE tasks ADD COLUMN archived_by TEXT')
+  },
 ]
 
 /**
@@ -265,7 +271,8 @@ CREATE TABLE tasks (
     title_needs_refinement INTEGER NOT NULL DEFAULT 0,
     title_refinement_attempted INTEGER NOT NULL DEFAULT 0,
     opened_at INTEGER,
-    archived_at INTEGER
+    archived_at INTEGER,
+    archived_by TEXT
   );
 
 CREATE TABLE agent_events (

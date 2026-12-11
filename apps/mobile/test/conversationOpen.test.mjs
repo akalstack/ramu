@@ -43,7 +43,9 @@ test('a thread the phone does not hold is loading until its host has listed its 
   assert.equal(missingThread('connecting', undefined), 'loading')
   assert.equal(missingThread('online', undefined), 'loading')
   assert.equal(missingThread('offline', undefined), 'offline')
-  assert.equal(missingThread('online', 'read'), 'missing')
+  // Read and not listed: it is read on its own before anything says it is gone.
+  assert.equal(missingThread('online', 'read'), 'loading')
+  assert.equal(missingThread('online', 'read', 'deleted'), 'deleted')
   assert.equal(missingThread(undefined, undefined), 'missing')
 })
 

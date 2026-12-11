@@ -31,7 +31,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspacesOf } from '../workspace/workspace'
 import { useOpenPullRequestRows, showPullRequest } from '../git/PullRequestsPage'
 import { openThread } from '../navigation/openThread'
-import { showThreads } from '../sidebar/threadFilters'
+import { showArchivedThreads } from '../work/showArchivedThreads'
 import { contentSource } from './contentSource'
 import { createPaletteEngine, type PaletteSnapshot } from './engine'
 import { buildRows, firstRevealed, moveSelection, resolveSelection, type PaletteRow } from './rows'
@@ -128,7 +128,7 @@ export function Palette({
       settingsSource(
         (section, title) =>
           window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section, target: title } })),
-        () => showThreads({ archived: true }),
+        showArchivedThreads,
       ),
       actionsSource(commands, remember),
     ]

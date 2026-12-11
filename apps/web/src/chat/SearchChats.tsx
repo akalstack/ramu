@@ -11,6 +11,10 @@ import { timeAgo } from '../Menu'
 import { SearchInput } from '../SearchInput'
 import { useWorkspace } from '../workspace/workspace'
 import { ProviderIcon } from '../models/ProviderIcon'
+import { Checkbox } from '@/components/desktop-checkbox'
+import { InlineAction } from '@/components/inline-action'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
+import { showArchivedThreads } from '../work/showArchivedThreads'
 
 /** Case-insensitive matches of `query` in `text`, wrapped in <mark>. */
 function marked(text: string, query: string): ReactNode {
@@ -43,6 +47,8 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [query, setQuery] = useState('')
+  // Archived threads are in no list; they join the results only when asked.
+  const [includeArchived, setIncludeArchived] = useState(false)
   const [hits, setHits] = useState<ChatSearchHit[]>([])
   const [loading, setLoading] = useState(false)
   const [selected, setSelected] = useState(0)
@@ -112,23 +118,24 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
 
   const tasks = useMemo(() => new Map(ws.tasks.map((task) => [task.id, task])), [ws.tasks])
   const chats: Result[] = useMemo(() => {
-    const live = ws.tasks.filter((task) => task.status !== 'archived')
     const found = needle
-      ? searchableChats(ws.tasks).filter((task) => task.title.toLowerCase().includes(needle))
-      : [...live].sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, 8)
+      ? searchableChats(ws.tasks, includeArchived).filter((task) => task.title.toLowerCase().includes(needle))
+      : searchableChats(ws.tasks)
+          .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+          .slice(0, 8)
     return found.slice(0, 20).map((task) => ({ key: `chat:${task.id}`, task }))
-  }, [ws.tasks, needle])
+  }, [ws.tasks, needle, includeArchived])
   // At most three matches per chat, so one long conversation doesn't bury the rest.
   const messages: Result[] = useMemo(() => {
     const perTask = new Map<string, number>()
     return hits.flatMap((hit) => {
       const task = tasks.get(hit.taskId),
         count = perTask.get(hit.taskId) ?? 0
-      if (!task || count >= 3) return []
+      if (!task || count >= 3 || (!includeArchived && isArchivedThread(task))) return []
       perTask.set(hit.taskId, count + 1)
       return [{ key: `message:${hit.sessionId}:${hit.seq}`, task, hit }]
     })
-  }, [hits, tasks])
+  }, [hits, tasks, includeArchived])
   const results = [...chats, ...messages]
   useEffect(() => setSelected(0), [needle])
   // Moving onto the last row, or scrolling near the end, reads the next page of message hits.
@@ -152,7 +159,9 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
 
   const row = (result: Result, index: number) => {
     const { task, hit } = result
-    const where = [projectName(task), timeAgo(task.lastActiveAt)].filter(Boolean).join(' · ')
+    const where = [projectName(task), isArchivedThread(task) ? t('Archived') : undefined, timeAgo(task.lastActiveAt)]
+      .filter(Boolean)
+      .join(' · ')
     const lead = task.providers?.at(-1)
     return (
       <div
@@ -234,6 +243,21 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
               }
             }}
           />
+          <div className="flex items-center justify-between gap-2 pt-2 text-caption text-muted-foreground">
+            <label className="flex items-center gap-2">
+              <Checkbox checked={includeArchived} onCheckedChange={(checked) => setIncludeArchived(checked === true)} />
+              {t('Include archived')}
+            </label>
+            <InlineAction
+              tone="muted"
+              onClick={() => {
+                onClose()
+                showArchivedThreads()
+              }}
+            >
+              {t('Archived threads')}
+            </InlineAction>
+          </div>
         </div>
         <div
           className="chat-search-results flex-1 min-h-0 overflow-y-auto p-[0_6px_6px]"

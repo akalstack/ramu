@@ -52,7 +52,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
       return null
     },
     markDone: (taskId) => void setDone(taskId, true),
-    archive: setArchived,
+    archive: (taskId, archived) => void setArchived(taskId, archived, { kind: 'ramu' }),
     remove: async (taskId, discardChanges) => {
       await deleteThread(
         taskId,

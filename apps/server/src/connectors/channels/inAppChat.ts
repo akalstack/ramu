@@ -36,7 +36,7 @@ export class InAppChat {
     this.on = enabled
     if (enabled) return
     const open = openInAppChats(this.db)
-    for (const taskId of open) this.workspace.setArchived(taskId, true)
+    for (const taskId of open) this.workspace.setArchived(taskId, true, { kind: 'ramu' })
     if (open.length) this.changed()
   }
 

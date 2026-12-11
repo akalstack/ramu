@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { findThread } from '../src/navigation/findThread'
+import { deletedThreadText, findThread } from '../src/navigation/findThread'
 
 const task = (id: string) => ({ id, title: id }) as Task
 
@@ -24,4 +24,19 @@ it('says a thread is gone only when the host does not have it either', async () 
   const store = { task: () => undefined, showTask: vi.fn() }
   expect(await findThread(store, vi.fn(async () => []) as never, 'deleted')).toBe(false)
   expect(store.showTask).not.toHaveBeenCalled()
+})
+
+it('opens a thread an agent archived even when the window does not hold it, never saying it is gone', async () => {
+  const archived = {
+    ...task('archived'),
+    status: 'archived',
+    archivedBy: { kind: 'thread', taskId: 'lead', title: 'Lead' },
+  }
+  const store = { task: () => undefined, showTask: vi.fn() }
+  expect(await findThread(store, vi.fn(async () => [archived]) as never, 'archived')).toBe(true)
+  expect(store.showTask).toHaveBeenCalledWith(archived)
+})
+
+it('says a thread that is gone was deleted', () => {
+  expect(deletedThreadText()).toBe('This thread was deleted.')
 })

@@ -1,3 +1,4 @@
+import { archivedByText } from '../work/archivedThreads'
 import { useViewOnly } from '../composer/useViewOnly'
 import { deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
 import { settlePendingDelivery, threadDeliverable, usePendingDelivery } from '../workspace/deliverThread'
@@ -1817,7 +1818,9 @@ export const AgentView = memo(function AgentView({
                       // An archived thread takes no messages; it is unarchived first, which is offered here.
                       <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-m) bg-card px-4 py-3 text-control shadow-[inset_0_0_0_1px_var(--line)]">
                         <Archive size={16} className="text-muted-foreground" />
-                        <span className="flex-1 text-muted-foreground">{translate('This thread is archived.')}</span>
+                        <span className="flex-1 text-muted-foreground">
+                          {archivedByText(thread?.archivedBy, (taskId) => ws.task(taskId)?.title)}
+                        </span>
                         <Button
                           size="sm"
                           variant="secondary"

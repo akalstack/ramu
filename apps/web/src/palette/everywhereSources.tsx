@@ -44,7 +44,7 @@ const threadGlyph = (task: Task) => {
   return status ? statusKind(status) : task.doneAt ? 'done' : 'idle'
 }
 
-/** Threads on every connected host by title, live ones before archived, each with its status and host; each opens on its own host. */
+/** Threads on every connected host by title, each with its status and host; each opens on its own host. Archived ones are on their own page. */
 export function everyHostThreadsSource(
   hosts: readonly SearchedHost[],
   open: (host: string, taskId: string) => void,
@@ -68,11 +68,7 @@ export function everyHostThreadsSource(
           label: entry.task.title,
           hits: found.hits.get(entry),
           detail:
-            [
-              entry.host.projects.find((project) => project.id === entry.task.projectId)?.name,
-              entry.host.name,
-              entry.task.status === 'archived' ? t('Archived') : undefined,
-            ]
+            [entry.host.projects.find((project) => project.id === entry.task.projectId)?.name, entry.host.name]
               .filter(Boolean)
               .join(' · ') || undefined,
           run: () => open(entry.host.id, entry.task.id),

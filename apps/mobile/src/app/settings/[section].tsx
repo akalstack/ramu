@@ -15,7 +15,7 @@ import { newerVersion } from '@ramu/shared/version'
 import { Alert, Platform, View } from 'react-native'
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import Constants from 'expo-constants'
-import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
+import { Archive, Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
 import { font, space, useTheme, type Appearance, type TextSize } from '../../theme'
 import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
@@ -35,7 +35,8 @@ import { SettingScroll } from '../../components/SettingHighlight'
 import { PlanUsageReading, PlanUsageSummary } from '../../components/PlanUsage'
 import { useAccountLabel } from '../../runtime/accountNames'
 import { ShowAccountNamesRow } from '../../components/AccountNamesToggle'
-import { Card, ConnectionDot, Divider, Row, SectionLabel, T } from '../../components/ui'
+import { Card, ConnectionDot, Divider, InsetGroup, Row, SectionLabel, T } from '../../components/ui'
+import { GroupRow } from '../../components/ListRow'
 import { SettingsHeader } from '../../components/SettingsChrome'
 import { RulesSettings } from '../../components/RulesSettings'
 import { MemoryList } from '../../components/AgentSetupSettings'
@@ -144,6 +145,22 @@ function AppearancePage() {
       </Card>
       <VoiceSettings />
     </>
+  )
+}
+
+/** Settings › Threads › Archived threads: the one place archived threads are listed. */
+function ArchivedThreadsLink() {
+  const say = useSay()
+  const router = useRouter()
+  return (
+    <InsetGroup style={{ marginBottom: space.l }}>
+      <GroupRow
+        icon={Archive}
+        title={say('Archived threads')}
+        detail={say('Open, unarchive or delete them')}
+        onPress={() => router.push('/archived')}
+      />
+    </InsetGroup>
   )
 }
 
@@ -555,6 +572,7 @@ export default function SettingsSectionPage() {
         ) : null}
         {id === 'account' ? <Usage computer={selected} /> : null}
         {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
+        {id === 'threads' ? <ArchivedThreadsLink /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}

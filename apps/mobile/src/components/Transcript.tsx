@@ -354,14 +354,10 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
       },
       openFile: (href: string) => void latest.current.openLink(href),
       openUrl: (url: string) => void openLink(url),
-      openThread: (threadId: string) => {
-        const store = latestStore()
-        if (!store.chats.some((entry) => entry.computerId === computerId && entry.taskId === threadId)) {
-          showError(translate(store.language, 'This thread is no longer available.'))
-          return
-        }
-        router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, threadId) } })
-      },
+      // A thread the phone does not hold (archived, or finished long ago) is read from its host as it opens; only one
+      // the host no longer has says it was deleted.
+      openThread: (threadId: string) =>
+        router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(computerId, threadId) } }),
       // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
       openPullRequest: (url: string) => {
         const store = latestStore()

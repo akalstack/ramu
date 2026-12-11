@@ -87,7 +87,7 @@ export function SidebarChats({
   hosts: readonly string[]
   /** The host on screen, where "+" starts a chat when it keeps them. */
   preferred: string
-  /** Filtering or listing archived threads: no Start a chat row, and a line saying so when no chat matches. */
+  /** Filtering: no Start a chat row, and a line saying so when no chat matches. */
   quiet: boolean
   /** Draws a list of rows: each chat, then the threads reporting to it one level in. */
   rows: (rows: { task: Task; depth: number }[]) => ReactNode

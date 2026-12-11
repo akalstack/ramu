@@ -1517,7 +1517,17 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.rename'(taskId: string, title: string): Task
   /** AI-written title. An automatic call leaves a title the user typed alone; `force` replaces it. */
   'tasks.generateTitle'(taskId: string, settings: AgentSettings, force?: boolean): Task
-  'tasks.archive'(taskId: string, archived: boolean): Task
+  /**
+   * `by` names who archived it when that is not the person: a thread's agent or Ramu on its own. Only the host's own
+   * calls set it.
+   */
+  'tasks.archive'(taskId: string, archived: boolean, by?: import('./archivedThreads').ArchivedBy): Task
+  /** Archived threads, newest first, a page at a time after `cursor`; `query` keeps those whose title holds it. */
+  'tasks.archived'(
+    cursor: import('./archivedThreads').ArchivedCursor | null,
+    limit: number,
+    query?: string,
+  ): { tasks: Task[]; remaining: number }
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. */
   'tasks.done'(taskId: string, done: boolean, stopTurn?: boolean): Task

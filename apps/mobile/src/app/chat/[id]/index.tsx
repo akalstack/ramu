@@ -9,6 +9,8 @@ import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
 import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
+import { useThreadLookup } from '../../../runtime/useThreadLookup'
+import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
@@ -273,6 +275,18 @@ function ChatView({
     const host = s.computers.find((computer) => computer.id === hostId)
     return { status: host?.status, name: host?.name, read: s.threadReads?.[hostId] }
   })
+  // An archived thread, or one finished long ago, is not in the list the phone reads: it is read from its host here.
+  const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
+  // Who archived it, named by the archiving thread's current title when the phone holds that thread.
+  const archivedBy = useStoreValue((s) =>
+    chat?.status === 'archived'
+      ? archivedByText(
+          chat.archivedBy,
+          (taskId) => s.chats.find((entry) => entry.computerId === chat.computerId && entry.taskId === taskId)?.title,
+          tr,
+        )
+      : null,
+  )
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)
@@ -1065,11 +1079,21 @@ function ChatView({
       chat?.sessionId && chat.items?.length && store.isOnline(chat.computerId) && shown.syncing ? 'syncing' : null,
     ) !== null
   if (!chat) {
-    const missing = missingThread(listedOn.status, listedOn.read)
+    const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (
       <Screen>
-        <Header title={missing === 'missing' ? tr('Thread not found') : (listedOn.name ?? '')} />
-        {missing === 'missing' ? null : <ConversationState state={missing} hostName={listedOn.name ?? ''} />}
+        <Header
+          title={
+            missing === 'deleted'
+              ? tr('This thread was deleted')
+              : missing === 'missing'
+                ? tr('Thread not found')
+                : (listedOn.name ?? '')
+          }
+        />
+        {missing === 'missing' || missing === 'deleted' ? null : (
+          <ConversationState state={missing} hostName={listedOn.name ?? ''} />
+        )}
       </Screen>
     )
   }
@@ -2179,8 +2203,8 @@ function ChatView({
                         }}
                       >
                         <Archive size={18} color={c.text2} />
-                        <T tone="text2" style={{ flex: 1 }}>
-                          {tr('This thread is archived.')}
+                        <T tone="text2" style={{ flex: 1 }} accessibilityRole="text">
+                          {archivedBy ?? tr('This thread is archived.')}
                         </T>
                         <Button
                           kind="secondary"

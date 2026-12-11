@@ -1,3 +1,4 @@
+import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { z } from 'zod'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
@@ -296,9 +297,9 @@ export function threadOps({
    * started, after the answer; opening them again leases anew. Unarchiving a thread that is not archived leaves its
    * state alone.
    */
-  const setArchived = (taskId: string, archived: boolean) => {
+  const setArchived = (taskId: string, archived: boolean, by?: ArchivedBy) => {
     if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
-    const task = workspace.setArchived(taskId, archived)
+    const task = workspace.setArchived(taskId, archived, by)
     if (!archived) threads?.rejoin(taskId)
     if (archived) {
       admission?.leave(taskId)

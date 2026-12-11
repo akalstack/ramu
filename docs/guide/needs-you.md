@@ -14,7 +14,7 @@ Beside the places, **Threads** counts running threads on every host, **Needs you
 
 **Threads** is one list of every host's threads, with or without a project:
 
-- Chips filter by state (**Active**, **Done**, **Archived** or **All threads**), project, identity and host.
+- Chips filter by state (**Active**, **Done** or **All threads**), project, identity and host. Archived threads are never listed here; see [Archived threads](working-with-agents.md#archived-threads).
 - Active threads group as **Pinned**, **Needs you**, **Working**, **Ready for review** and **Idle**, newest first, with **Done** folded at the bottom.
 - A thread started by another thread sits under it.
 - Hover a row to see who started it and which agents worked in it.
@@ -54,7 +54,7 @@ When it can't tell, it asks, offering **New project**, **No project** and the ma
 
 With no thread open, **Threads** shows an overview for the hosts in its filter: [Live apps](deploy.md#the-live-card), pull requests waiting on you, and how many threads are working, waiting and failed per host or project. Threads started while their host was away show **Starts when … is back**.
 
-**Done** and **Archived** list 25 threads a page, newest first.
+**Done** lists 25 threads a page, newest first.
 
 **Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), **Routines** ([Background work](background-work.md#routines)) and **Docs** ([Artifacts](artifacts.md)) are their own places.
 

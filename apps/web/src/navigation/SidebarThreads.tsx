@@ -4,6 +4,7 @@ import type { Computer, Project, Task } from '@ramu/shared/types'
 import { chatsLayout, chatsSection, groupRows, isUnwrittenChat, withTheirChats } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import { Row } from '@/components/list-row'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { useLoadState } from '../lib/useLoadState'
@@ -43,7 +44,6 @@ const SHOW_LABELS: Record<ThreadShow, string> = {
   all: 'All threads',
   'needs-you': 'Needs you',
   running: 'Running',
-  archived: 'Archived',
 }
 
 /** Whether a thread matches the sidebar's filter by its title, project or chat app; everything does while it is empty. */
@@ -92,7 +92,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
     ),
   })
   const items: MenuEntry[] = [
-    ...(['all', 'needs-you', 'running', 'archived'] as const).map((key) => ({
+    ...(['all', 'needs-you', 'running'] as const).map((key) => ({
       key,
       label: t(SHOW_LABELS[key]),
       selected: show === key,
@@ -216,7 +216,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           </>
         }
       />
-      {show !== 'archived' && <WorkLive sources={sources} project={null} />}
+      <WorkLive sources={sources} project={null} />
     </div>
   )
 }
@@ -271,12 +271,13 @@ function ThreadList({
   const listed: Task[] = []
   for (const source of sources) {
     const kept = withTheirChats(
-      source.tasks.filter((task) => (task.status === 'archived') === (show === 'archived')),
+      // Archived threads list nowhere here; the Archived threads page holds them.
+      source.tasks.filter((task) => !isArchivedThread(task)),
       (task) =>
         matches(task, source.projects, query) &&
         (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
         (!identity || identityOf(source.host, task) === identity) &&
-        (show === 'all' || show === 'archived' || workGroup(task, task.goalState) === show),
+        (show === 'all' || workGroup(task, task.goalState) === show),
     )
     for (const task of kept) {
       sourceOf.set(task.id, source)

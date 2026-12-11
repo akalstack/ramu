@@ -264,7 +264,7 @@ describe('turns read from their own table', () => {
     const before = periods.map((since) => transcriptCostRows(old, since))
     old.close()
     const db = openDb(path)
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2014 })
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2015 })
     expect(periods.map((since) => storedCostRows(db, since))).toEqual(before)
     expectSame(db)
     // The same rows a new profile's triggers write.

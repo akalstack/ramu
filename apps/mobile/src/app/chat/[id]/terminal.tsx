@@ -1,5 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useChat, useStore } from '../../../runtime/store'
+import { useChat, useStore, useStoreFields } from '../../../runtime/store'
+import { missingThread } from '../../../runtime/conversationOpen'
+import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { composerDraftKey } from '../../../runtime/composerDrafts'
 import { terminalDraftKey, withScreen } from '../../../runtime/terminalChat'
 import { TerminalScreen, terminalCtx } from '../../../components/TerminalScreen'
@@ -13,12 +15,27 @@ export default function ChatTerminal() {
   const chat = useChat(id)
   const store = useStore()
   const router = useRouter()
-  if (!chat?.taskId)
+  const listedOn = useStoreFields((s) => {
+    const hostId = id.slice(0, Math.max(0, id.indexOf(':')))
+    return { status: s.computers.find((computer) => computer.id === hostId)?.status, read: s.threadReads?.[hostId] }
+  })
+  const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
+  if (!chat?.taskId) {
+    const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (
       <Screen>
-        <Header title={say('Thread not found')} />
+        <Header
+          title={
+            missing === 'deleted'
+              ? say('This thread was deleted')
+              : missing === 'missing'
+                ? say('Thread not found')
+                : ''
+          }
+        />
       </Screen>
     )
+  }
   return (
     <TerminalScreen
       computerId={chat.computerId}

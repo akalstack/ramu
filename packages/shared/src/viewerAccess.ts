@@ -63,6 +63,7 @@ const viewerMethods = new Set([
   'repos.list',
   'tasks.list',
   'tasks.olderDone',
+  'tasks.archived',
   'tasks.get',
   'tasks.bindings',
   'workspaces.list',
