@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentEvent,
+  AgentModel,
   AgentSessionInfo,
   AgentSettings,
   PullRequestChecksState,
@@ -16,7 +17,7 @@ import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
-import { ThreadService } from '../src/background/threads'
+import { ThreadService, hostThreadRequest } from '../src/background/threads'
 import { WorkSplits } from '../src/background/workSplits'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentHostService } from '../src/remote/agentHosts'
@@ -42,6 +43,10 @@ let shown: { id: string; splitId: string }[]
 let interrupted: string[]
 let analyzed: number
 let starts: number
+/** The goals given to started threads, by session, on either host. */
+let goals: { id: string; goal: string; quickCheck?: false }[]
+/** The models signed in on the laptop. */
+let models: AgentModel[]
 // The fake forge: each thread's pull request and the checks on it.
 let pulls: Record<string, TaskPullRequest>
 let forgeChecks: Record<string, PullRequestChecksState>
@@ -140,6 +145,8 @@ beforeEach(async () => {
   interrupted = []
   analyzed = 0
   starts = 0
+  goals = []
+  models = []
   pulls = {}
   forgeChecks = {}
   origins = {}
@@ -168,7 +175,12 @@ beforeEach(async () => {
     launchSettings: () => ({ advisor: false }),
     isRecoveryPending: () => false,
     requestPermission: async () => true,
-    catalog: async () => [],
+    catalog: async () => (models.length ? [{ provider: models[0]!.provider, models }] : []),
+    goalPreferences: () => ({ mode: 'auto' }),
+    setGoal: (id: string, goal: string) => goals.push({ id, goal }),
+    setGoalQuickCheck: (id: string, on: boolean) => {
+      if (!on) goals.find((entry) => entry.id === id)!.quickCheck = false
+    },
     threadsStarted: () => {},
     workSplitShown: (id: string, splitId: string) => shown.push({ id, splitId }),
     interrupt: vi.fn(async (id: string) => {
@@ -695,6 +707,176 @@ describe('requests across projects', () => {
     expect(brief.indexOf(branch(footer))).toBeLessThan(brief.indexOf(branch(header)))
     expect(brief).toContain('Do not push and do not open a pull request')
     await expect(tools('chat')('branches_combine', { threadIds: [header, chat.id] })).rejects.toThrow(/one project/)
+  })
+
+  it('gives each part its goal when its thread starts, by Start all or later by itself, and shows it on its row', async () => {
+    await ramuChat()
+    const out = await tools('chat')('thread_start', {
+      ...etaRequest,
+      threads: [
+        { ...etaRequest.threads[0], goal: 'GET /orders/{id} returns deliveryEta and the API tests pass' },
+        { ...etaRequest.threads[1], goal: 'The order page shows the ETA', quickCheck: false },
+        etaRequest.threads[2],
+      ],
+    })
+    expect(out.parts[0]).toMatchObject({
+      id: 'api',
+      goal: 'GET /orders/{id} returns deliveryEta and the API tests pass',
+    })
+    const { splitId } = out
+    expect(splits.read(splitId).parts.map((part) => part.goal)).toEqual([
+      'GET /orders/{id} returns deliveryEta and the API tests pass',
+      'The order page shows the ETA',
+      null,
+    ])
+    expect(goals).toEqual([])
+
+    await splits.act(splitId, { kind: 'start' })
+    const apiPart = partOf(splitId, 'api')
+    expect(goals).toEqual([
+      { id: apiPart.sessionId, goal: 'GET /orders/{id} returns deliveryEta and the API tests pass' },
+    ])
+    expect(briefOf(apiPart.taskId!)).toContain('This thread already has its Ramu goal')
+
+    // The web part starts by itself once the api part reached its checkpoint, with its own goal.
+    commitAndPush(apiPart.taskId!, { 'openapi.yaml': 'paths:\n  /orders/{id}:\n    get:\n      deliveryEta: string\n' })
+    ran(apiPart.sessionId!, 'pnpm test')
+    await splits.tick()
+    const webPart = partOf(splitId, 'web')
+    expect(webPart.state).toBe('running')
+    expect(goals).toContainEqual({ id: webPart.sessionId, goal: 'The order page shows the ETA', quickCheck: false })
+    // A part with no goal gets none.
+    expect(goals.map((entry) => entry.id)).not.toContain(partOf(splitId, 'mobile').sessionId)
+    expect(briefOf(partOf(splitId, 'mobile').taskId!)).not.toContain('Ramu goal')
+  })
+
+  it('sends a part’s goal and access to the linked host it runs on', async () => {
+    await ramuChat()
+    const { splitId } = await tools('chat')('thread_start', {
+      ...etaRequest,
+      threads: [
+        etaRequest.threads[0],
+        {
+          ...etaRequest.threads[2],
+          host: 'phone-host',
+          needs: [],
+          goal: 'The order screen shows the ETA',
+          access: 'edits',
+        },
+      ],
+    })
+    expect(partOf(splitId, 'mobile')).toMatchObject({ goal: 'The order screen shows the ETA', access: 'edits' })
+    await splits.act(splitId, { kind: 'start' })
+    const onPhone = partOf(splitId, 'mobile').taskId!
+    const started = sessions.get(sessionOf(onPhone))!
+    expect(started.settings.access).toBe('edits')
+    expect(goals).toContainEqual({ id: started.id, goal: 'The order screen shows the ETA' })
+    // A host on an earlier release drops the goal field, so the brief says it too.
+    expect(briefOf(onPhone)).toContain('The finish line for this part: The order screen shows the ETA')
+    // The phone host keeps the goal when it checks what the laptop sent.
+    const sent = { prompt: 'x', project: 'mobile', goal: 'Done', checkWith: 'test', quickCheck: false }
+    expect(
+      hostThreadRequest.parse({
+        thread: sent,
+        depth: 1,
+        access: 'edits',
+        settings: DEFAULT_AGENT_SETTINGS,
+        from: { host: 'laptop', thread: 'Ramu', request: '' },
+      }).thread,
+    ).toEqual(sent)
+  })
+
+  it('honours a part’s own access, model and effort over the call’s, and refuses what it cannot run', async () => {
+    await ramuChat()
+    models = [
+      {
+        provider: 'claude-code',
+        id: 'claude-small',
+        name: 'Small',
+        efforts: ['low', 'high'],
+        defaultEffort: 'low',
+        isDefault: false,
+      },
+    ]
+    const start = tools('chat')
+    const out = await start('thread_start', {
+      ...etaRequest,
+      access: 'auto',
+      threads: [
+        { ...etaRequest.threads[0], access: 'edits', model: 'small', effort: 'high' },
+        { ...etaRequest.threads[1], needs: [] },
+        { ...etaRequest.threads[2], needs: [], model: 'small' },
+      ],
+    })
+    expect(out.parts.map((part: Record<string, unknown>) => [part.access, part.model, part.effort])).toEqual([
+      ['edits', 'small', 'high'],
+      ['auto', undefined, undefined],
+      ['auto', 'small', undefined],
+    ])
+    const { splitId } = out
+    expect(partOf(splitId, 'api')).toMatchObject({ access: 'edits', model: 'small', effort: 'high' })
+    expect(partOf(splitId, 'web')).toMatchObject({ access: 'auto', model: null, effort: null })
+    await splits.act(splitId, { kind: 'start' })
+    const settingsOf = (id: string) => sessions.get(partOf(splitId, id).sessionId!)!.settings
+    expect(settingsOf('api')).toMatchObject({ access: 'edits', model: 'claude-small', effort: 'high' })
+    // The call's access with this thread's model.
+    expect(settingsOf('web')).toMatchObject({ access: 'auto', model: DEFAULT_AGENT_SETTINGS.model })
+    expect(settingsOf('mobile')).toMatchObject({ access: 'auto', model: 'claude-small', effort: 'low' })
+
+    // Nothing is dropped without a word: a model or effort this host lacks, and more access than this thread has.
+    const part = (extra: Record<string, unknown>) => ({
+      ...etaRequest,
+      threads: [{ ...etaRequest.threads[0], ...extra }, etaRequest.threads[1]],
+    })
+    await expect(start('thread_start', part({ model: 'huge' }))).rejects.toThrow(/Name a model from: small/)
+    await expect(start('thread_start', part({ model: 'small', effort: 'max' }))).rejects.toThrow(/Effort max/)
+    const chat = sessions.get('chat')!
+    sessions.set('chat', { ...chat, settings: { ...chat.settings, access: 'edits' } } as AgentSessionInfo)
+    await expect(start('thread_start', part({ access: 'full' }))).rejects.toThrow(
+      /The part "api" cannot have more access than this thread/,
+    )
+    await expect(start('thread_start', { ...etaRequest, access: 'auto' })).rejects.toThrow(
+      /more access than this thread/,
+    )
+    // Outside parts, a thread's own access, model or effort is refused, not ignored.
+    await expect(
+      start('thread_start', { threads: [{ prompt: 'Fix the order page.', project: 'web', access: 'edits' }] }),
+    ).rejects.toThrow(/access on one thread is only for parts with ids/)
+  })
+
+  it('refuses only the keys that replace a part’s own worktree, naming them, and a host for the whole call', async () => {
+    await ramuChat()
+    const start = tools('chat')
+    const part = (extra: Record<string, unknown>) => ({
+      ...etaRequest,
+      threads: [{ ...etaRequest.threads[0], goal: 'The API tests pass', ...extra }, etaRequest.threads[1]],
+    })
+    for (const [key, value] of Object.entries({
+      checkout: 'current',
+      branch: 'eta',
+      bringChanges: true,
+      readOnly: true,
+      subject: 'pr:491',
+    })) {
+      const refusal = await start('thread_start', part({ [key]: value })).then(
+        () => '',
+        (error: Error) => error.message,
+      )
+      expect(refusal).toContain(`leave out ${key} for the part "api"`)
+      expect(refusal).toContain('new worktree and branch of its own')
+      expect(refusal).not.toMatch(/goal|checkWith|quickCheck/)
+    }
+    await expect(start('thread_start', part({ checkout: 'worktree', subject: 'pr:491' }))).rejects.toThrow(
+      /leave out checkout, subject for the part "api"/,
+    )
+    await expect(start('thread_start', { ...etaRequest, host: 'phone-host' })).rejects.toThrow(
+      /give a part its host instead/,
+    )
+    // checkWith and quickCheck belong to a goal.
+    await expect(start('thread_start', part({ goal: undefined, checkWith: 'test' }))).rejects.toThrow(
+      /give the part "api" a goal/,
+    )
+    expect(shown).toEqual([])
   })
 
   it('refuses parts that need each other in a circle or an unknown part', async () => {
