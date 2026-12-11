@@ -820,6 +820,11 @@ type AgentEventBody =
       waiting?: boolean
       reason?: string
     }
+  /**
+   * The host was asleep (the Mac slept, or the service was suspended) from `from` to `to` while this thread worked, had
+   * an active goal or waited to try again. Its work continues by itself on waking; this keeps the gap on the record.
+   */
+  | { kind: 'host-slept'; from: number; to: number }
   | {
       kind: 'recovery'
       state: 'resumed'

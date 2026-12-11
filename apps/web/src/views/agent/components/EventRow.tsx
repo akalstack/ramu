@@ -19,6 +19,7 @@ import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard
 import { DeliveryCard } from './DeliveryCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
+import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
@@ -124,6 +125,18 @@ export function EventRow({
   useLanguage()
   const { invoke } = useHost()
   switch (e.kind) {
+    case 'host-slept':
+      return (
+        <div className={CONVERSATION_SEPARATOR_CLASS} role="status" data-host-slept="">
+          <span className="inline-flex items-center gap-2">
+            <RotateCcw size={14} aria-hidden="true" />
+            {translate('The host slept {0}–{1} · work went on when it woke', {
+              '0': resumeTime(e.from),
+              '1': resumeTime(e.to),
+            })}
+          </span>
+        </div>
+      )
     case 'recovery':
       return (
         <div className={CONVERSATION_SEPARATOR_CLASS} role="status">

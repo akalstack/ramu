@@ -54,6 +54,8 @@ import { MessageDispatcher } from './agent/messageDispatcher'
 import { GoalManager } from './agent/goalManager'
 import { nativeGoalDriver } from './agent/nativeFeatures'
 import { ProviderWaits } from './agent/providerWait'
+import { WRITING_STATES } from './agent/constants'
+import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { UserRequests } from './agent/userRequests'
 import { CatalogService } from './agent/catalogService'
 import { FallbackRouter } from './agent/fallbackRouter'
@@ -608,6 +610,31 @@ export class AgentService {
   /** A thread this one started waited for room and has now started by itself: one line, which wakes nobody. */
   threadStartedLater(sessionId: string, thread: { taskId: string; title: string }): void {
     this.record(sessionId, { kind: 'thread-room-started', ...thread })
+  }
+
+  /**
+   * The host slept from `from` to `to`: each thread that was working, had an active goal or waited to try again gets
+   * the gap on its record, and goal and wait timers are re-armed so whatever fell due while asleep goes now.
+   */
+  hostSlept(from: number, to: number): string[] {
+    if (this.shutdown) return []
+    const touched: string[] = []
+    for (const { id } of this.db.prepare('SELECT id FROM agent_sessions WHERE parent_session_id IS NULL').all() as {
+      id: string
+    }[]) {
+      let session: AgentSessionInfo
+      try {
+        session = this.get(id)
+      } catch {
+        continue
+      }
+      const goal = this.getGoal(id)
+      if (!WRITING_STATES.includes(session.state) && !(goal && goalContinues(goal)) && !this.providerWait(id)) continue
+      this.record(id, { kind: 'host-slept', from, to })
+      touched.push(id)
+    }
+    this.goalsSettingsChanged()
+    return touched
   }
 
   /** Threads this thread's agent started appear in it as one card that opens each of them. */

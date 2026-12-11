@@ -11424,4 +11424,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connection lost': 'Koneksi terputus',
   'trying again by itself, every few minutes': 'mencoba lagi sendiri, setiap beberapa menit',
   'Connection lost · trying again by itself': 'Koneksi terputus · mencoba lagi sendiri',
+  'The host slept {0}–{1} · work went on when it woke': 'Host tertidur {0}–{1} · pekerjaan berlanjut saat bangun',
 }

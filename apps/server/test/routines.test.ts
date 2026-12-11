@@ -201,8 +201,15 @@ describe('durable dispatch', () => {
     const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-01T00:00:00Z'))
     await Promise.all([service.tick(at('2026-10-10T03:00:00Z')), service.tick(at('2026-10-10T03:00:00Z'))])
     expect(start).toHaveBeenCalledTimes(1)
-    expect(service.runs(s.id)).toHaveLength(1)
-    expect(service.runs(s.id)[0]?.dueAt).toBe(at('2026-10-10T02:00:00Z'))
+    // The latest time runs; the nine before it, while the host was off, are one missed run on the record.
+    const runs = service.runs(s.id)
+    expect(runs.find((run) => run.status !== 'missed')?.dueAt).toBe(at('2026-10-10T02:00:00Z'))
+    expect(runs.filter((run) => run.status === 'missed')).toEqual([
+      expect.objectContaining({
+        dueAt: at('2026-10-01T02:00:00Z'),
+        error: expect.stringContaining('Missed 9 times'),
+      }),
+    ])
     expect(service.get(s.id).nextRunAt).toBe(at('2026-10-11T02:00:00Z'))
   })
   it('runs again after the thread of a run still marked running is deleted', async () => {
@@ -525,6 +532,8 @@ describe('repeated failure', () => {
     expect(
       service
         .runs(s.id)
+        // The hours before the first run, when nothing ran, are one missed run on the record; it breaks no streak.
+        .filter((r) => r.status !== 'missed')
         .sort((a, b) => a.dueAt - b.dueAt)
         .map((r) => r.status),
     ).toEqual(['failed', 'completed', 'failed', 'cancelled', 'failed'])

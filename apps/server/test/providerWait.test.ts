@@ -867,3 +867,24 @@ describe('a dropped connection overnight', () => {
     expect(waitOf(svc, s.id)).toBeNull()
   })
 })
+
+describe('the host sleeping', () => {
+  it('records the gap on a thread that waits or has a goal, not on an idle one, and re-arms its wait', async () => {
+    script.limit = true
+    const svc = make()
+    const waiting = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, waiting.id))
+    script.limit = false
+    const idle = svc.start('t2', scopeOf(cwd), 'other', stay)
+    await until(() => svc.get(idle.id).state === 'idle')
+    const touched = svc.hostSlept(1_000, 2_000)
+    expect(touched).toEqual([waiting.id])
+    expect(svc.events(waiting.id).filter((e) => e.kind === 'host-slept')).toEqual([
+      expect.objectContaining({ kind: 'host-slept', from: 1_000, to: 2_000 }),
+    ])
+    expect(svc.events(idle.id).some((e) => e.kind === 'host-slept')).toBe(false)
+    // Its wait fell due while the host slept: re-armed on waking, it continues now.
+    expire(svc, waiting.id)
+    await until(() => !waitOf(svc, waiting.id) && starts.length === 3)
+  })
+})

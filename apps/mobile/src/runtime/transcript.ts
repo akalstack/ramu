@@ -40,6 +40,14 @@ export function limitNoteTitle(wait: Pick<ProviderWaitState, 'retryAt' | 'guesse
   return limitNote(wait).title
 }
 
+/** A time of day, with its day when that is not today, as a note says when something happened. */
+function clockTime(at: number): string {
+  const date = new Date(at)
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
 function limitNote(wait: Pick<ProviderWaitState, 'retryAt' | 'guessed' | 'network'>) {
   if (wait.network) return noteTitle('Connection lost · trying again by itself')
   if (wait.guessed) return noteTitle('Limit reached · resuming automatically')
@@ -251,6 +259,16 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       })
     else if (e.kind === 'thread-room-started')
       items.push({ kind: 'note', id, ...noteTitle('“{0}” started.', { 0: e.title }) })
+    else if (e.kind === 'host-slept')
+      items.push({
+        kind: 'note',
+        id,
+        icon: 'recovery',
+        ...noteTitle('The host slept {0}–{1} · work went on when it woke', {
+          0: clockTime(e.from),
+          1: clockTime(e.to),
+        }),
+      })
     else if (e.kind === 'user')
       items.push({
         kind: 'user',
