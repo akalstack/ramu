@@ -12125,7 +12125,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
   const tree = render()
   // Open threads are one list across projects and hosts, newest first, with no section for each state; projects are
   // picked in New thread, as on the desktop.
-  assert.deepEqual(rows(tree), ['label:Open threads', 'asked', 'mine', 'home', 'busy'])
+  assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'home', 'busy'])
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)
@@ -12135,7 +12135,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     ['Only Work', 'Only Home'],
   )
   drafts = { 'pref-device:identityView': 'only:w' }
-  assert.deepEqual(rows(render()), ['label:Open threads', 'asked', 'mine'])
+  assert.deepEqual(rows(render()), ['label:Threads', 'asked', 'mine'])
   hooks.dispose()
 })
 

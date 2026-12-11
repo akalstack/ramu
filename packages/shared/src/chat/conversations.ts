@@ -91,6 +91,22 @@ export function chatsSection<T extends ListedTask>(
   return { groups: [...inApp.values(), ...apps.values()], rest }
 }
 
+/**
+ * What a narrowed list keeps of one host's threads: every match, and the chat a match reports to even when the chat
+ * itself does not match, so a thread a chat started stays under that chat instead of moving to the threads below.
+ * `tasks` are the host's threads that may list at all (archived ones apart), so a chat that is gone brings nothing back.
+ */
+export function withTheirChats<T extends ListedTask>(tasks: readonly T[], matches: (task: T) => boolean): T[] {
+  const matched = new Set<T>()
+  const wanted = new Set<string>()
+  for (const task of tasks)
+    if (matches(task)) {
+      matched.add(task)
+      if (task.reportsTo) wanted.add(task.reportsTo)
+    }
+  return tasks.filter((task) => matched.has(task) || (wanted.has(task.id) && isConversation(task)))
+}
+
 /** What a thread needs, as `workGroup` (`@ramu/shared/workGroups`) reads it. */
 type Need = 'needs-you' | 'running' | 'waiting' | 'landing' | 'idle'
 

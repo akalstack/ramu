@@ -7,6 +7,7 @@ import {
   groupRows,
   isConversation,
   isInAppChat,
+  withTheirChats,
 } from '../src/chat/conversations'
 import { isQuietReply } from '../src/chat/quietReply'
 import { NO_PROJECT, type Task } from '../src/types/workspace'
@@ -64,6 +65,36 @@ describe('chatsSection', () => {
       ['asked', 1],
     ])
     expect(ids(rest)).toEqual(['review', 'remote'])
+  })
+})
+
+describe('withTheirChats', () => {
+  const titled = (words: string) => (task: Listed) => task.id.includes(words)
+
+  it('keeps the chat a matching thread reports to, so the thread stays under it and not in the threads below', () => {
+    const tasks = [chat('plan'), thread('fix-login', { reportsTo: 'plan' }), thread('fix-own'), chat('ideas')]
+    const kept = withTheirChats(tasks, titled('fix'))
+    expect(ids(kept)).toEqual(['plan', 'fix-login', 'fix-own'])
+    const { groups, rest } = chatsSection(kept, (task) => task.host)
+    expect(ids(groups[0]!.work.plan!)).toEqual(['fix-login'])
+    expect(ids(rest)).toEqual(['fix-own'])
+  })
+
+  it('keeps a matching chat without its threads that do not match, and nothing when nothing matches', () => {
+    const tasks = [chat('plan'), thread('fix', { reportsTo: 'plan' }), thread('own')]
+    expect(ids(withTheirChats(tasks, titled('plan')))).toEqual(['plan'])
+    expect(withTheirChats(tasks, () => false)).toEqual([])
+    expect(withTheirChats(tasks, () => true)).toEqual(tasks)
+  })
+
+  it('leaves a thread among the threads when its chat is gone or it reports to a thread', () => {
+    // The chat was deleted or archived, so the host's listed threads no longer hold it.
+    const orphan = withTheirChats([thread('fix', { reportsTo: 'gone' }), thread('lead')], titled('fix'))
+    expect(ids(orphan)).toEqual(['fix'])
+    expect(ids(chatsSection(orphan, (task) => task.host).rest)).toEqual(['fix'])
+    // A thread another thread started does not bring that thread back into a narrowed list.
+    const tasks = [thread('lead'), thread('fix', { reportsTo: 'lead' })]
+    expect(ids(withTheirChats(tasks, titled('fix')))).toEqual(['fix'])
   })
 })
 

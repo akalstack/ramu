@@ -886,7 +886,7 @@ function Shell() {
       }}
       onNewThread={newThread}
       onSearch={searchEverywhere}
-      threads={<SidebarThreads />}
+      threads={<SidebarThreads onNewThread={newThread} />}
       footer={
         <HostsFooter
           collapsed

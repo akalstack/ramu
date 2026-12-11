@@ -1,12 +1,13 @@
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { cn } from 'cn'
 import type { Computer, Project, Task } from '@ramu/shared/types'
-import { chatsLayout, chatsSection, groupRows, isUnwrittenChat } from '@ramu/shared/chat/conversations'
+import { chatsLayout, chatsSection, groupRows, isUnwrittenChat, withTheirChats } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
 import { Row } from '@/components/list-row'
 import { SearchField } from '@/components/search-field'
 import { ListFilter } from '@/icons'
+import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 import { openThread } from './openThread'
@@ -26,6 +27,7 @@ import { ramuHosts } from './hostGroups'
 import { chatThreadList, NESTED_THREADS_SHOWN } from './threadFold'
 import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
 import { deviceStorage } from '../deviceStorage'
+import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { WorkLive } from '../live/WorkLive'
@@ -51,13 +53,13 @@ const matches = (task: Task, projects: Project[], query: string) => {
 }
 
 /**
- * The sidebar's threads as one list across every paired host, with no group per host: Chats first (the person's chats
- * in the app, then each linked chat app's conversations under that app's name), then live work and done ones behind
- * one row. With several hosts each row names
- * its host. The field filters by title or project, and the button beside it narrows to what needs the person or runs,
- * or to one host.
+ * The sidebar's two sections across every paired host, with no group per host. Chats: the person's chats in the app,
+ * then each linked chat app's conversations under that app's name, each with the threads it started under it. Threads:
+ * the project work no listed chat started, live work first and done ones behind one row. A thread is in one section
+ * only. With several hosts each row names its host. The field filters both sections by title or project, and the
+ * button beside it narrows to what needs the person or runs, or to one host.
  */
-export function SidebarThreads() {
+export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const hosts = ramuHosts(computers, ownHostId())
@@ -159,7 +161,7 @@ export function SidebarThreads() {
       : []),
   ]
   return (
-    <div className="flex flex-col gap-0.5" aria-label={t('Threads')} role="group">
+    <div className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1 pb-1.5">
         <SearchField
           value={query}
@@ -181,14 +183,6 @@ export function SidebarThreads() {
           icon={<ListFilter size={15} />}
         />
       </div>
-      {/* Threads started here while a host was away; each starts there once it is back. */}
-      {/* Threads sent from New thread that their host is still making. */}
-      {sources.map((source) => (
-        <SendingThreadRow key={source.host} hostId={source.host} />
-      ))}
-      {sources.map((source) => (
-        <PendingThreadsSection key={source.host} hostId={source.host} />
-      ))}
       <ThreadList
         sources={sources}
         many={many}
@@ -197,6 +191,19 @@ export function SidebarThreads() {
         project={onlyProject}
         identity={onlyIdentity}
         identityOf={identityOf}
+        onNewThread={onNewThread}
+        waiting={
+          <>
+            {/* Threads sent from New thread that their host is still making. */}
+            {sources.map((source) => (
+              <SendingThreadRow key={source.host} hostId={source.host} />
+            ))}
+            {/* Threads started here while a host was away; each starts there once it is back. */}
+            {sources.map((source) => (
+              <PendingThreadsSection key={source.host} hostId={source.host} />
+            ))}
+          </>
+        }
       />
       {show !== 'archived' && <WorkLive sources={sources} project={null} />}
     </div>
@@ -220,7 +227,7 @@ function filterName(
 /** A host's name, and that it is offline when it is. */
 const hostTitle = (host: Computer) => (host.status === 'offline' ? t('{0} · offline', { 0: host.name }) : host.name)
 
-/** Chats, then every shown host's other threads in one list. */
+/** The Chats section, then every shown host's other threads under Threads. */
 function ThreadList({
   sources,
   many,
@@ -229,6 +236,8 @@ function ThreadList({
   project,
   identity,
   identityOf,
+  onNewThread,
+  waiting,
 }: {
   sources: HostThreads[]
   many: boolean
@@ -238,6 +247,9 @@ function ThreadList({
   identity: string | null
   /** The identity a thread acts as on its host, by name; null where the host has one identity. */
   identityOf: (host: string, task: Task) => string | null
+  onNewThread: () => void
+  /** Threads on their way to a host, which lead the Threads section. */
+  waiting: ReactNode
 }) {
   useLanguage()
   const host = useHost()
@@ -246,22 +258,24 @@ function ThreadList({
   const selected = showsThread(ws.ui, !!ws.composing) ? ws.ui.activeTaskId : null
   const sourceOf = new Map<string, HostThreads>()
   const listed: Task[] = []
-  for (const source of sources)
-    for (const task of source.tasks)
-      if (
-        (task.status === 'archived') === (show === 'archived') &&
+  for (const source of sources) {
+    const kept = withTheirChats(
+      source.tasks.filter((task) => (task.status === 'archived') === (show === 'archived')),
+      (task) =>
         matches(task, source.projects, query) &&
         (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
         (!identity || identityOf(source.host, task) === identity) &&
-        (show === 'all' || show === 'archived' || workGroup(task, task.goalState) === show)
-      ) {
-        sourceOf.set(task.id, source)
-        listed.push(task)
-      }
+        (show === 'all' || show === 'archived' || workGroup(task, task.goalState) === show),
+    )
+    for (const task of kept) {
+      sourceOf.set(task.id, source)
+      listed.push(task)
+    }
+  }
   const hosts = sources.map((source) => source.host)
   const inAppOn = useInAppChatHosts(hosts)
   const chats = chatsSection(listed, (task) => sourceOf.get(task.id)!.host)
-  // A host with chats in the app off hides its chats there; they and the threads reporting to them list below.
+  // A host with chats in the app off hides its chats there; they and the threads reporting to them list under Threads.
   const inChats = new Set(
     chatsLayout(chats.groups, hosts, inAppOn, host.id).groups.flatMap((group) =>
       groupRows(group).map((row) => row.task.id),
@@ -277,6 +291,7 @@ function ThreadList({
     const owner = sourceOf.get(task.id)?.host
     if (owner) openOn(owner, task.id)
   })
+  const quiet = show !== 'all' || !!query.trim() || !!project || !!identity
   const props = {
     sourceOf,
     many,
@@ -292,10 +307,18 @@ function ThreadList({
         // Narrowed to one host, its list starts new chats there.
         preferred={hosts.includes(host.id) ? host.id : (hosts[0] ?? host.id)}
         many={many}
-        quiet={show !== 'all' || !!query.trim() || !!project || !!identity}
+        quiet={quiet}
         rows={(rows) => <ChatRows rows={rows} filtering={!!query.trim()} {...props} />}
       />
-      <ThreadRows tasks={rest} {...props} />
+      <SidebarThreadsSection
+        tasks={rest}
+        quiet={quiet}
+        newThreadLabel={`${t('New thread')} (${formatKeys('mod+n')})`}
+        onNewThread={onNewThread}
+      >
+        {waiting}
+        <ThreadRows tasks={rest} {...props} />
+      </SidebarThreadsSection>
     </>
   )
 }

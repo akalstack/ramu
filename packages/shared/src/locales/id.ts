@@ -1084,7 +1084,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Memory and learning': 'Memori dan pembelajaran',
   'Hosts and phones': 'Host dan ponsel',
   'Chat apps': 'Aplikasi chat',
-  'Open threads': 'Thread terbuka',
   'Linked chat apps': 'Aplikasi chat yang ditautkan',
   'Link a chat app': 'Tautkan aplikasi chat',
   'Loading chat apps…': 'Memuat aplikasi chat…',
@@ -11307,4 +11306,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ask Ramu anything': 'Tanya Ramu apa saja',
   'Next: 1 thread needs you': 'Berikutnya: 1 thread perlu tindakanmu',
   'Next: {0} threads need you': 'Berikutnya: {0} thread perlu tindakanmu',
+  'A thread is working': 'Ada thread yang sedang berjalan',
+  'No chats match these filters': 'Tidak ada obrolan yang cocok dengan filter ini',
 }
