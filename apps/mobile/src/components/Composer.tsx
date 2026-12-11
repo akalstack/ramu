@@ -35,6 +35,7 @@ import {
 } from '../runtime/pickedFiles'
 import { toBase64 } from '@ramu/shared/accountCrypto'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
+import { useHardwareSendKeys } from '../runtime/hardwareKeys'
 import { MenuView } from '@react-native-menu/menu'
 import { markdownRuns, type MarkdownMark } from '@ramu/shared/chat/markdownRuns'
 import { editShown, shownDraft, type ShownAtom } from '../runtime/inlineQuotes'
@@ -909,6 +910,7 @@ export function Composer({
   onMcp,
   extraContent,
   onClearing,
+  onSendNext,
   onFindQuote,
   nextMessages,
   textOnly,
@@ -980,6 +982,8 @@ export function Composer({
    * up and then down while the box measures its new height.
    */
   onClearing?: (shrinkBy: number) => void
+  /** Opens the next thread waiting on the person, after Command-Enter sends from a hardware keyboard. */
+  onSendNext?: () => void
 }) {
   const textInput = useRef<import('react-native').TextInputInstance>(null)
   // The field's drawn height now, and with nothing typed: what Send is about to take away.
@@ -1592,6 +1596,7 @@ export function Composer({
       }
       // Destination clarification is still composing; the reviewed draft and its attachments come back.
       if (accepted === false) await putBack()
+      return accepted !== false
     } catch (error) {
       Alert.alert(say('Could not send'), error instanceof Error ? error.message : String(error))
     } finally {
@@ -1600,8 +1605,9 @@ export function Composer({
     }
   }
 
+  const choosing = running && has && !offline && !limited && !viewOnly && !busy && !uploading && !dictating
   const holdToChoose = sendChoice(
-    running && has && !offline && !limited && !viewOnly && !busy && !uploading && !dictating,
+    choosing,
     mode,
     {
       queue: t.queue,
@@ -1616,6 +1622,16 @@ export function Composer({
       void submit(chosen)
     },
   )
+  // A hardware keyboard sends as on the desktop: Enter is Send, and Command-Enter reaches a working agent the other way
+  // (queue or steer), or otherwise sends and opens the next thread waiting.
+  useHardwareSendKeys(textInput, (key) => {
+    if (!ready || viewOnly || busy || uploading || dictating) return
+    if (key === 'alternate' && choosing) return void submit(mode === 'queue' ? 'steer' : 'queue')
+    if (key === 'alternate' && has) return void submit().then((sent) => (sent ? onSendNext?.() : undefined))
+    if (has || !predicted) return void submit()
+    setSendingPrediction(predicted)
+    edit(predicted)
+  })
   return (
     <ComposerSurface>
       {header || (routeChat && !limited && (nextRoute.chip || near)) ? (

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type RefObject } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -19,16 +19,18 @@ const HEIGHT = 32
 /**
  * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
  * that needs them, across hosts, in Needs you's order, with how many wait. It floats, so the transcript never moves
- * for it.
+ * for it. `goRef` holds the step to the next one, so a hardware keyboard's Command-Enter can send and move on.
  */
 export function NextWaitingPill({
   host,
   taskId,
   style,
+  goRef,
 }: {
   host: string
   taskId: string
   style?: StyleProp<ViewStyle>
+  goRef?: RefObject<(() => void) | null>
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -41,7 +43,15 @@ export function NextWaitingPill({
   const at = order.findIndex((entry) => entry.host === host && entry.taskId === taskId)
   if (at >= 0) last.current = at
   const { waits, others, next } = nextWaiting(order, { host, taskId }, last.current)
-  if (waits || !next) return null
+  // Replaced rather than pushed, so Back still returns to where the person came from, not through each one.
+  const go = next
+    ? () =>
+        router.replace(
+          threadRoute(latest().resolveChat(next.host, next.taskId), from === 'needs-you' ? 'needs-you' : 'threads'),
+        )
+    : null
+  if (goRef) goRef.current = go
+  if (waits || !go) return null
   const label = say('Next waiting ({0})', { 0: others })
   return (
     <View style={style}>
@@ -51,10 +61,7 @@ export function NextWaitingPill({
         hitSlop={slopFor(HEIGHT)}
         onPress={() => {
           tap()
-          // Replaced rather than pushed, so Back still returns to where the person came from, not through each one.
-          router.replace(
-            threadRoute(latest().resolveChat(next.host, next.taskId), from === 'needs-you' ? 'needs-you' : 'threads'),
-          )
+          go()
         }}
       >
         {({ pressed }) => (

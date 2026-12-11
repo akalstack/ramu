@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["RamuKeysModule"]
+  },
+  "android": {
+    "modules": ["dev.ramu.keys.RamuKeysModule"]
+  }
+}

@@ -382,6 +382,8 @@ function ChatView({
     setComposerHeight(height)
     endInset.set(height + FEED_END_GAP)
   }
+  // The step to the next thread waiting, kept by its pill, for a hardware keyboard's Command-Enter.
+  const nextWaitingGo = useRef<(() => void) | null>(null)
   // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
   // measured itself, which moved the conversation up for the new message and then down for the smaller box.
   const onComposerClearing = (shrinkBy: number) => {
@@ -2078,6 +2080,7 @@ function ChatView({
                     ) : (
                       <Composer
                         onClearing={onComposerClearing}
+                        onSendNext={() => nextWaitingGo.current?.()}
                         activity={
                           <>
                             {startSwitch ? (
@@ -2327,6 +2330,7 @@ function ChatView({
                     <NextWaitingPill
                       host={chat.computerId}
                       taskId={chat.taskId}
+                      goRef={nextWaitingGo}
                       style={{
                         position: 'absolute',
                         right: space.m,

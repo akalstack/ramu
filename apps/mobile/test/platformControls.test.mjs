@@ -255,6 +255,7 @@ function load(file, os, given = {}, globals = {}) {
     './AttachmentTextSheet': { AttachmentTextSheet: 'AttachmentTextSheet' },
     // The system paste needs the native module; the composer's other behaviour does not.
     '../runtime/paste': { usePastedFiles() {} },
+    '../runtime/hardwareKeys': { useHardwareSendKeys() {} },
     '../runtime/threadSelection': threadSelectionStub,
     './BulkThreadActions': { useBulkThreadActions: () => ({ writable: () => false }) },
     'expo-glass-effect': {
@@ -3174,6 +3175,95 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 }
+
+test('a hardware keyboard sends from the message box: Enter sends, and Command-Enter moves on or reaches a working agent the other way', async () => {
+  const hooks = hookHarness()
+  let key,
+    nexts = 0
+  const sends = []
+  const store = {
+    selected: 'a',
+    language: 'en',
+    computers: [{ id: 'a', status: 'online' }],
+    projects: [{ id: 'a:p', computerId: 'a' }],
+    chats: [{ id: 'a:chat', taskId: 'task', computerId: 'a', projectId: 'a:p' }],
+    missingMethods: {},
+    appPreferences: {},
+    drafts: { 'a:chat:task': 'First' },
+    isOnline: () => true,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      store.drafts[key] = value
+    },
+    clearComposerDraft: () => true,
+  }
+  const { Composer } = load('components/Composer.tsx', 'ios', {
+    react: hooks.react,
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    '@ramu/shared/chat/composerDraft': {
+      composerDraft: (text) => ({ chips: [], segments: [{ kind: 'text', source: text }] }),
+      atomTyping: () => null,
+    },
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({}) },
+    '../runtime/goalVerify': { canEditVerify: () => false },
+    './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
+    '../runtime/hardwareKeys': {
+      useHardwareSendKeys: (_input, onKey) => {
+        key = onKey
+      },
+    },
+  })
+  let accept = true
+  const props = {
+    computerId: 'a',
+    taskId: 'task',
+    draftKey: 'a:chat:task',
+    running: false,
+    model: { provider: 'claude-code', model: 'opus' },
+    onModel() {},
+    onSend: async (text, mode) => {
+      sends.push([text, mode])
+      return accept ? undefined : false
+    },
+    onSendNext: () => nexts++,
+  }
+  const render = () => hooks.render(() => Composer(props))
+  const press = async (which, draft) => {
+    nodes(render())
+      .find((node) => node.props?.multiline && node.props.onChangeText)
+      .props.onChangeText(draft)
+    render()
+    key(which)
+    await settle()
+    render()
+  }
+  await press('send', 'First')
+  assert.deepEqual(sends.pop(), ['First', 'send'])
+  assert.equal(nexts, 0)
+  // Command-Enter sends and opens the next thread waiting, as on the desktop.
+  await press('alternate', 'Second')
+  assert.deepEqual(sends.pop(), ['Second', 'send'])
+  assert.equal(nexts, 1)
+  // While the agent works, Command-Enter reaches it the other way from the default, and stays here.
+  props.running = true
+  await press('send', 'Default')
+  const [, chosen] = sends.pop()
+  await press('alternate', 'Other')
+  const [, other] = sends.pop()
+  assert.deepEqual(new Set([chosen, other]), new Set(['queue', 'steer']))
+  assert.equal(nexts, 1)
+  // An empty box sends nothing from the keyboard.
+  await press('send', '')
+  assert.equal(sends.length, 0)
+  // A send held back (a destination still to choose) stays on this thread.
+  props.running = false
+  accept = false
+  await press('alternate', 'Held')
+  assert.deepEqual(sends.pop(), ['Held', 'send'])
+  assert.equal(nexts, 1)
+  hooks.dispose()
+})
 
 test('returning from Explorer updates only the mounted composer’s context, and a file added during a send stays for the next message', async () => {
   const hooks = hookHarness()
