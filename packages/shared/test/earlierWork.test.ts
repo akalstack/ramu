@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { turnStartedAt } from '../src/chat/agentActivity'
 import { foldChatTurn } from '../src/chat/chatFolding'
-import { leaveOutWork, MAX_WORK_ROWS, openWork, workSpans, type Row } from '../src/chat/earlierWork'
+import {
+  earlierWorkRow,
+  foldEdge,
+  leaveOutWork,
+  MAX_WHOLE_TURN,
+  MAX_WORK_ROWS,
+  openWork,
+  WHOLE_ROWS,
+  workSpans,
+  type EarlierWork,
+  type Row,
+} from '../src/chat/earlierWork'
+import { compactTools, summarizeTools, type SummaryTool } from '../src/chat/toolSummary'
 import type { AgentEvent } from '../src/types'
 
 const call = (toolUseId: string, extra = {}) =>
@@ -147,5 +159,91 @@ describe('a marker in its turn', () => {
     expect(turnStartedAt([asked, result, marker(2, later), { ...more, at: later + 1000 } as AgentEvent])).toBe(later)
     // Picked up soon after, it carries the same turn on.
     expect(turnStartedAt([asked, result, marker(2, 6000), { ...more, at: 7000 } as AgentEvent])).toBe(1000)
+  })
+})
+
+const words = (text: string, values?: Record<string, string | number>) =>
+  text.replace(/\{(\w+)\}/g, (_, key: string) => String(values?.[key] ?? `{${key}}`))
+const markerIn = (rows: Row[]) => rows.find((row) => row.event.kind === 'earlier-work')!.event as EarlierWork
+
+describe('where earlier work stops', () => {
+  const head = WHOLE_ROWS + 500
+  const edge = head - WHOLE_ROWS
+
+  it('moves back to the start of the turn the newest rows begin in', () => {
+    expect(foldEdge(head, edge - 40)).toBe(edge - 41)
+  })
+
+  it('stays where it is when the newest rows begin a turn', () => {
+    expect(foldEdge(head, edge + 1)).toBe(edge)
+  })
+
+  it('keeps a whole thread of one turn whole, unless that turn is too long to keep', () => {
+    expect(foldEdge(head, undefined)).toBe(0)
+    expect(foldEdge(WHOLE_ROWS + MAX_WHOLE_TURN + 10, 1)).toBe(MAX_WHOLE_TURN + 10)
+  })
+
+  it('folds nothing in a short thread', () => {
+    expect(foldEdge(WHOLE_ROWS - 1, 1)).toBe(0)
+  })
+})
+
+describe('the summary a marker carries', () => {
+  it('reads as the folded group of the same calls, and wears its mark', () => {
+    const rows = rowsOf(
+      { kind: 'user', text: 'Go' } as AgentEvent,
+      call('a', { summary: 'pnpm test', toolKind: 'execute' }),
+      done('a'),
+      call('b', {
+        name: 'Read',
+        summary: 'src/a.ts',
+        input: JSON.stringify({ file_path: 'src/a.ts', text: 'x'.repeat(5000) }),
+      }),
+      done('b'),
+      call('c', { name: 'Read', summary: 'src/b.ts' }),
+      done('c'),
+      call('d', { name: 'Edit', summary: 'src/b.ts', input: '{"file_path":"src/b.ts"}' }),
+      done('d'),
+      say('Done'),
+    )
+    const marker = markerIn(leaveOutWork(rows, 10, none))
+    expect(earlierWorkRow(marker, words)).toEqual({
+      icon: 'edit',
+      title: 'Ran pnpm test, Read 2 files, Edited b.ts',
+      thought: false,
+    })
+    // Only one call of each part is sent, and none of the input it does not need.
+    expect(marker.tools).toHaveLength(3)
+    expect(JSON.stringify(marker).length).toBeLessThan(400)
+  })
+
+  it('stands for thoughts alone with the start of the first', () => {
+    const rows = rowsOf(
+      { kind: 'user', text: 'Go' } as AgentEvent,
+      { kind: 'thinking', text: 'Weigh it first. Then act.' } as AgentEvent,
+      say('Done'),
+    )
+    expect(earlierWorkRow(markerIn(leaveOutWork(rows, 3, none)), words)).toMatchObject({
+      icon: 'think',
+      title: 'Thought · Weigh it first.',
+      thought: true,
+    })
+  })
+
+  it('still names its steps from a host that sent no summary', () => {
+    expect(earlierWorkRow({ kind: 'earlier-work', from: 1, to: 4, steps: 3 }, words).title).toBe('3 earlier steps')
+  })
+
+  it('compacts calls without changing the line they read as', () => {
+    const tools: SummaryTool[] = [
+      { name: 'Bash', running: false, subject: 'pnpm lint', title: 'Lint' },
+      { name: 'Bash', running: false, subject: 'pnpm test' },
+      { name: 'Read', running: false, input: '{"file_path":"/x/y.ts"}' },
+      { name: 'WebSearch', running: false, subject: 'q' },
+      { name: 'mcp__linear__get_issue', running: false },
+      { name: 'mcp__linear__get_issue', running: false },
+    ]
+    expect(summarizeTools(compactTools(tools), words)).toBe(summarizeTools(tools, words))
+    expect(summarizeTools(compactTools(tools.slice(2)), words)).toBe(summarizeTools(tools.slice(2), words))
   })
 })

@@ -29,6 +29,30 @@ const VIEW_IMAGE = /(?:^|[_.])view_image$/i
 /** Whether a tool is the one that looks at a picture, whatever server it comes from. */
 export const isViewImageTool = (name: string) => VIEW_IMAGE.test(name)
 
+/** Prefer the actual source filename, including its extension, over provider-generated prose. */
+export function toolImageName(tool: {
+  input?: string
+  summary: string
+  locations?: readonly { path: string }[]
+}): string | undefined {
+  for (const text of [tool.input, tool.summary]) {
+    if (!text) continue
+    try {
+      const input = JSON.parse(text)
+      const path = input.path ?? input.file_path ?? input.filePath ?? input.image_path
+      if (typeof path === 'string' && path.trim()) return basename(path)
+    } catch {
+      if (/\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?|svg)$/i.test(text.trim())) return basename(text.trim())
+    }
+  }
+  const path = tool.locations?.[0]?.path
+  return path ? basename(path) : undefined
+}
+
+function basename(path: string): string {
+  return path.split(/[\\/]/).pop() || path
+}
+
 /**
  * The mark for a tool call. A failed call wears the failed glyph in place of its tool's, as a thread or a check does.
  * Ramu's own tools wear its mark, so the agent using Ramu reads apart from the agent using the machine. A call that

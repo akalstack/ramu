@@ -1,3 +1,5 @@
+import type { SummaryTool } from '../chat/toolSummary'
+import type { WorkRowIcon } from '../chat/workRow'
 import type { ChatGoal } from './goal'
 import type { Routine } from './routine'
 import type { UsageReading } from './usage'
@@ -754,9 +756,20 @@ type AgentEventBody =
   | { kind: 'thinking'; text: string; messageId?: string }
   /**
    * Never recorded: stands for the work in rows `from` to `to` of a long thread, which is read when opened (see
-   * `earlierWork`). `steps` counts its calls; with none it is thoughts alone.
+   * `earlierWork`). `steps` counts its calls; with none it is thoughts alone. It reads as a folded group of those calls
+   * does: `tools` is what its summary line says (see `compactTools`) and `mark` its icon, or with no calls `thought` is
+   * the start of its first thought. A host from before these were sent leaves them out.
    */
-  | { kind: 'earlier-work'; from: number; to: number; steps: number; endedAt?: number }
+  | {
+      kind: 'earlier-work'
+      from: number
+      to: number
+      steps: number
+      endedAt?: number
+      tools?: SummaryTool[]
+      mark?: WorkRowIcon
+      thought?: string
+    }
   | ({ kind: 'elicitation' } & AgentElicitation)
   | {
       kind: 'question'
