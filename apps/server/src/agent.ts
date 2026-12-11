@@ -243,6 +243,7 @@ export class AgentService {
       },
       canSteer: (...a) => parts.dispatcher.canSteer(...a),
       cancelWaiters: (...a) => parts.requests.cancelWaiters(...a),
+      holdsDetached: (...a) => parts.requests.holdsDetached(...a),
       requestPermission: (...a) => parts.requests.requestPermission(...a),
       get capturing() {
         return parts.dispatcher.capturing
@@ -838,6 +839,10 @@ export class AgentService {
   }
   requestPermission(...args: Parameters<UserRequests['requestPermission']>) {
     return this.parts.requests.requestPermission(...args)
+  }
+  /** The thread is being deleted: its cards expire, even those that outlive a process. */
+  expireRequests(id: string): void {
+    this.parts.requests.expireAll(id)
   }
 
   askRoutineApproval(...args: Parameters<UserRequests['askRoutineApproval']>) {

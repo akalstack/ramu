@@ -5,10 +5,14 @@ import type { Db } from '../src/db'
 import type { AgentEvent, AgentSessionState } from '@ramu/shared/types'
 function setup() {
   let state: AgentSessionState = 'running'
+  let exists = true
   const events: AgentEvent[] = []
   const runnerReply = vi.fn()
   const host = {
-    get: () => ({ state, settings: { access: 'edits' } }),
+    get: () => {
+      if (!exists) throw new Error('Unknown agent session')
+      return { state, settings: { access: 'edits' } }
+    },
     requestEvents: () => events.filter((event) => REQUEST_KINDS.includes(event.kind)),
     record: (_id: string, event: AgentEvent) => events.push(event),
     setState: (_id: string, next: AgentSessionState) => {
@@ -22,7 +26,15 @@ function setup() {
   const requestId = () =>
     (events.findLast((e) => e.kind === 'permission-request') as Extract<AgentEvent, { kind: 'permission-request' }>)
       .requestId
-  return { requests, events, runnerReply, requestId, state: () => state }
+  return {
+    requests,
+    events,
+    runnerReply,
+    requestId,
+    state: () => state,
+    setState: (next: AgentSessionState) => (state = next),
+    remove: () => (exists = false),
+  }
 }
 it('uses the existing once-only approval UI without forwarding app permissions to the provider runner', async () => {
   const s = setup()
@@ -42,7 +54,7 @@ it('uses the existing once-only approval UI without forwarding app permissions t
   expect(s.runnerReply).not.toHaveBeenCalled()
   expect(() => s.requests.replyPermission('session', s.requestId(), true)).toThrow('already closed')
 })
-it('resolves denial and cancels the approval on run stop or transport abort', async () => {
+it('resolves denial, cancels the approval on transport abort and expires it when the run stops', async () => {
   const s = setup()
   const denied = s.requests.requestPermission('session', 'Browser', 'Read a page')
   s.requests.replyPermission('session', s.requestId(), false)
@@ -53,7 +65,50 @@ it('resolves denial and cancels the approval on run stop or transport abort', as
   await expect(aborted).rejects.toThrow('cancelled')
   const stopped = s.requests.requestPermission('session', 'Browser', 'Read a page')
   s.requests.cancelWaiters('session')
-  await expect(stopped).rejects.toThrow('cancelled')
+  await expect(stopped).rejects.toThrow('expired')
+  expect(s.events.at(-1)).toMatchObject({ kind: 'request-resolved', outcome: 'expired' })
+})
+it('asks in a chat resting between turns, as in a turn Ramu started, and refuses only a session that is gone', async () => {
+  const s = setup()
+  for (const state of ['idle', 'stopped', 'restored'] as const) {
+    s.setState(state)
+    const asked = s.requests.requestPermission('session', 'thread_start', 'Start a thread')
+    // A resting chat stays at rest while the card waits.
+    expect(s.state()).toBe(state)
+    s.requests.replyPermission('session', s.requestId(), true)
+    expect(await asked).toBe(true)
+  }
+  s.remove()
+  await expect(s.requests.requestPermission('session', 'thread_start', 'Start a thread')).rejects.toThrow(
+    'no longer active',
+  )
+})
+it('keeps a card nobody waits on through a process stop and any wait, and expires it only with its session', async () => {
+  vi.useFakeTimers()
+  try {
+    const s = setup()
+    const shown = vi.fn()
+    const later = s.requests.requestPermission('session', 'thread_start', 'Start a thread', undefined, {
+      onShown: shown,
+    })
+    expect(shown).toHaveBeenCalledWith(s.requestId())
+    expect(s.requests.holdsDetached(s.requestId())).toBe(true)
+    // The provider's process stops or restarts: the card needs only Ramu, so it stays.
+    s.requests.cancelWaiters('session')
+    // No clock ends it, however long the person takes.
+    await vi.advanceTimersByTimeAsync(5 * 60 * 60_000)
+    expect(s.events.some((event) => event.kind === 'request-resolved')).toBe(false)
+    s.requests.replyPermission('session', s.requestId(), true)
+    expect(await later).toBe(true)
+    const gone = s.requests.requestPermission('session', 'thread_start', 'Start a thread', undefined, {
+      onShown: vi.fn(),
+    })
+    s.requests.expireAll('session')
+    await expect(gone).rejects.toThrow('expired')
+    expect(s.events.at(-1)).toMatchObject({ kind: 'request-resolved', outcome: 'expired' })
+  } finally {
+    vi.useRealTimers()
+  }
 })
 it('offers Always allow for an MCP tool that asks, which switches the tool to Allow instead of saving a rule', async () => {
   const s = setup()

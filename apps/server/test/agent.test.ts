@@ -2445,6 +2445,21 @@ describe('busy agent messages', () => {
     expect(restored.queued(session.id).map((m) => m.text)).toEqual(['keep me'])
   })
 
+  it('expires an approval card left open across a restart, whose answer nobody could receive', async () => {
+    const { service, session } = setup()
+    void service
+      .requestPermission(session.id, 'thread_start', 'Start a thread', undefined, { onShown: () => {} })
+      .catch(() => {})
+    const asked = service.events(session.id).findLast((e) => e.kind === 'permission-request')!
+    const restored = new AgentService(db, () => {}, fakeQuery([]))
+    restored.markRestoredOnBoot()
+    expect(restored.events(session.id).findLast((e) => e.kind === 'request-resolved')).toMatchObject({
+      requestId: (asked as { requestId: string }).requestId,
+      outcome: 'expired',
+    })
+    service.stopAll()
+  })
+
   it('does not record rejected steering as a user message', async () => {
     const { service, session, steer } = setup()
     steer.mockRejectedValueOnce(new Error('turn mismatch'))

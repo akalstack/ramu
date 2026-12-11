@@ -115,8 +115,23 @@ export class UserRequests {
   secretFiles: SecretFiles | undefined
   private appPermissions = new Map<
     string,
-    { sessionId: string; finish: (allow: boolean, cancelled?: boolean) => void; options: PermissionOptions }
+    { sessionId: string; finish: (allow: boolean, ended?: 'cancelled' | 'expired') => void; options: PermissionOptions }
   >()
+  private exists(id: string): boolean {
+    try {
+      this.host.get(id)
+      return true
+    } catch {
+      return false
+    }
+  }
+  /**
+   * Whether Ramu still waits on this card for a caller that did not wait for it (`onShown`). Such a card needs only
+   * Ramu, not the provider's process, so it outlives a process that stops or restarts.
+   */
+  holdsDetached(requestId: string): boolean {
+    return !!this.appPermissions.get(requestId)?.options.onShown
+  }
   /** Threads that allowed production deploys for themselves; kept in memory, so a restart asks again. */
   private productionAllowed = new Set<string>()
   /**
@@ -165,7 +180,9 @@ export class UserRequests {
     signal?: AbortSignal,
     options: PermissionOptions = {},
   ): Promise<boolean> {
-    if (signal?.aborted || this.host.shutdown() || !['starting', 'running'].includes(this.host.get(id).state))
+    // A chat resting between turns still makes tool calls in a turn Ramu started (a report, a follow-up), so what matters
+    // is that the session exists and the service is not stopping, not the state it was last in.
+    if (signal?.aborted || this.host.shutdown() || !this.exists(id))
       return Promise.reject(new Error('This permission request is no longer active.'))
     if (options.productionDeploy && this.deploysFreely(id)) return Promise.resolve(true)
     const requestId = randomUUID()
@@ -190,14 +207,15 @@ export class UserRequests {
       return Promise.resolve(true)
     }
     return new Promise((resolve, reject) => {
-      const abort = () => finish(false, true)
-      const finish = (allow: boolean, cancelled = false) => {
+      const abort = () => finish(false, 'cancelled')
+      const finish = (allow: boolean, ended?: 'cancelled' | 'expired') => {
         if (!this.appPermissions.delete(requestId)) return
         signal?.removeEventListener('abort', abort)
+        const cancelled = !!ended
         this.host.record(id, {
           kind: 'request-resolved',
           requestId,
-          outcome: cancelled ? 'cancelled' : allow ? 'allowed' : 'denied',
+          outcome: ended ?? (allow ? 'allowed' : 'denied'),
         })
         if (
           this.host.get(id).state === 'needs-input' &&
@@ -206,7 +224,8 @@ export class UserRequests {
           !this.host.live.get(id)?.pending.size
         )
           this.host.setState(id, 'running')
-        if (cancelled) reject(new Error('Permission request was cancelled.'))
+        if (ended === 'expired') reject(new Error('This permission request expired: its session is gone.'))
+        else if (cancelled) reject(new Error('Permission request was cancelled.'))
         else resolve(allow)
       }
       this.appPermissions.set(requestId, { sessionId: id, finish, options })
@@ -224,8 +243,9 @@ export class UserRequests {
         ...(options.hostLink ? { hostLink: { ...options.hostLink } } : {}),
         ...(options.brief ? { brief: options.brief } : {}),
       })
-      // An agent that goes on while the card waits is still working.
-      if (!options.onShown) this.host.setState(id, 'needs-input')
+      // An agent that goes on while the card waits is still working, and one resting between turns stays at rest.
+      if (!options.onShown && ['starting', 'running'].includes(this.host.get(id).state))
+        this.host.setState(id, 'needs-input')
       signal?.addEventListener('abort', abort, { once: true })
       if (signal?.aborted) abort()
       else options.onShown?.(requestId)
@@ -1089,11 +1109,19 @@ export class UserRequests {
 
   /** Cancels every wait on this chat's questions. */
   cancelWaiters(id: string): void {
+    // A card nobody waits on in the provider's process stays until the person answers it or the session is deleted.
     for (const permission of [...this.appPermissions.values()])
-      if (permission.sessionId === id) permission.finish(false, true)
+      if (permission.sessionId === id && !permission.options.onShown) permission.finish(false, 'expired')
     for (const secret of [...this.secretWaiters.values()])
       if (secret.sessionId === id) secret.finish({ status: 'cancelled' })
     for (const [key, callbacks] of this.questionWaiters)
       if (key.startsWith(`${id}:`)) for (const cancel of [...callbacks]) cancel(true)
+  }
+
+  /** The session is deleted: even the cards that outlive its process expire, and their callers hear so. */
+  expireAll(id: string): void {
+    for (const permission of [...this.appPermissions.values()])
+      if (permission.sessionId === id) permission.finish(false, 'expired')
+    this.cancelWaiters(id)
   }
 }

@@ -57,6 +57,7 @@ import { signalKey } from '../providers/modelSignals'
 import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
+import type { PermissionOptions } from '../agent/userRequests'
 import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
 import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
@@ -405,6 +406,8 @@ export interface StartOptions {
   requested?: true
   /** The brief is the person's own conversation carried over (Continue on another host), so it shows as theirs. */
   personsBrief?: true
+  /** Each thread waits for the person to approve its start on a card; see `releaseApproved`. */
+  held?: true
 }
 
 /** How recent the person's message must be for a turn's starts to count as their own request. */
@@ -424,6 +427,34 @@ interface CheckoutFacts {
   moreFiles?: number
 }
 
+/** How long a start from one thread with the same title or brief returns the thread it already started. */
+const DUPLICATE_MS = 24 * 60 * 60_000
+
+/** The starts a thread made in the last day, kept per starting thread so a retry after a restart still finds them. */
+const RECENT_STARTS = 'thread-starts:'
+
+interface RecentStart {
+  taskId: string
+  /** The title the agent gave it, lowercased; absent when it had none. */
+  title?: string
+  hash: string
+  at: number
+}
+
+/** A brief's fingerprint, the same whatever its spacing. */
+const briefHash = (prompt: string) =>
+  createHash('sha256').update(prompt.trim().replace(/\s+/g, ' ')).digest('hex').slice(0, 32)
+
+const ALREADY_STARTED =
+  'A thread this one started in the last day with the same title or brief is still open, so it was not started again: existing names it. Send what is new to it with thread_message; to start another anyway, pass notDuplicateOf with its threadId.'
+
+/** What a tool that asked the person on a card returns at once, instead of waiting for their answer. */
+interface PendingApproval {
+  pending: 'approval'
+  cardId: string
+  message: string
+}
+
 /** A part of a pending card as thread_list names it: `card:<cardId>:<partId>`. */
 const CARD_PART = /^card:([^:]+):([a-z0-9][a-z0-9-]{0,39})$/
 
@@ -441,6 +472,9 @@ interface HeldMessage {
   origin: Extract<MessageOrigin, { kind: 'thread-message' }>
   at: number
 }
+
+const WAITING_FOR_APPROVAL =
+  'It waits for the person to approve its start on the card in this thread: its agent starts by itself once they allow it, and you get a message with their answer. Do not start it again or check on it.'
 
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which runs as many agents as it may or is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card or row. Tell the person it is waiting and its place in line. thread_message reaches it with its brief; do not start it again or check on it.'
@@ -608,6 +642,8 @@ interface RoomStart {
   messages?: ParkedMessage[]
   /** Its place in the line for room, kept so a restart or an Undo puts it back there; see `AdmissionQueue.move`. */
   order?: number
+  /** Waits for the person's answer on the card in the thread that started it; see `startThreads`. */
+  approval?: true
 }
 
 interface ParkedMessage {
@@ -814,7 +850,7 @@ const thread = z.object({
     .max(200)
     .optional()
     .describe(
-      'After thread_start returned overlap: the threadId of the running thread you compared this with and found to be different work. It starts without being checked against that thread.',
+      'After thread_start returned overlap or existing: the threadId of the thread you compared this with and found to be different work. It starts without being checked against that thread.',
     ),
   askPerson: z
     .boolean()
@@ -896,6 +932,7 @@ export class ThreadService {
       this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       return
     }
+    if (waiting.approval) return
     if (waiting.after && !this.released(waiting.after.taskId)) return
     if (
       this.admission &&
@@ -1076,7 +1113,141 @@ export class ThreadService {
     const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
       key: string
     }[]
-    for (const { key } of rows) this.launchWaiting(key.slice(ROOM_START.length))
+    for (const { key } of rows) {
+      const taskId = key.slice(ROOM_START.length)
+      // The card it waited on lived in the stopped process; the thread that asked hears nothing more, and may retry.
+      if (this.workspace.getAppState<RoomStart | null>(key, null)?.approval) void this.dropUnapproved([taskId])
+      else this.launchWaiting(taskId)
+    }
+  }
+
+  /** Whether a thread waits for the person to approve its start. */
+  awaitsApproval(taskId: string): boolean {
+    return (
+      !!this.workspace.getAppState<RoomStart | null>(`${ROOM_START}${taskId}`, null)?.approval && this.wantsRoom(taskId)
+    )
+  }
+
+  private recentStarts(parentTaskId: string, now = Date.now()): RecentStart[] {
+    return this.workspace
+      .getAppState<RecentStart[]>(`${RECENT_STARTS}${parentTaskId}`, [])
+      .filter((entry) => now - entry.at < DUPLICATE_MS)
+  }
+
+  /** An open thread this one started in the last day with the same title or brief, unless the agent said it differs. */
+  private startedBefore(
+    parentTaskId: string,
+    entry: Pick<ThreadRequest, 'prompt' | 'title' | 'notDuplicateOf'>,
+  ): { threadId: string; title: string; why: string } | null {
+    const hash = briefHash(entry.prompt)
+    const title = entry.title?.trim().toLowerCase()
+    for (const seen of this.recentStarts(parentTaskId).reverse()) {
+      if (seen.taskId === entry.notDuplicateOf) continue
+      const sameBrief = seen.hash === hash
+      if (!sameBrief && !(title && seen.title === title)) continue
+      let task: Task
+      try {
+        task = this.workspace.getTask(seen.taskId)
+      } catch {
+        continue
+      }
+      if (task.doneAt || task.status === 'archived') continue
+      return {
+        threadId: task.id,
+        title: task.title,
+        why: `Started from this thread ${sameBrief ? 'with the same brief' : 'with the same title'} at ${new Date(seen.at).toISOString()}.`,
+      }
+    }
+    return null
+  }
+
+  private rememberStarts(parentTaskId: string, planned: readonly Planned[], started: readonly StartedThread[]): void {
+    const now = Date.now()
+    const added = started.flatMap((entry, index): RecentStart[] => {
+      const asked = planned[index]
+      if (!entry.taskId || entry.error || !asked) return []
+      const title = asked.title?.trim().toLowerCase()
+      return [{ taskId: entry.taskId, hash: briefHash(asked.prompt), at: now, ...(title ? { title } : {}) }]
+    })
+    if (added.length)
+      this.workspace.setAppState(`${RECENT_STARTS}${parentTaskId}`, [
+        ...this.recentStarts(parentTaskId, now).slice(-200),
+        ...added,
+      ])
+  }
+
+  /** Asks the person to start threads that are made and wait on the card; see `askLater`. */
+  private async askToStart(
+    sessionId: string,
+    planned: readonly Planned[],
+    started: readonly StartedThread[],
+    settings: AgentSettings,
+    alreadyStarted: number | null,
+  ): Promise<{ answer: boolean } | { pending: PendingApproval & { threadIds: string[] } }> {
+    const made = started.filter((entry) => entry.taskId && !entry.error)
+    const ids = made.map((entry) => entry.taskId)
+    const names = made.map((entry) => `"${entry.title}" (${entry.taskId})`).join(', ')
+    const asked = await this.askLater(
+      sessionId,
+      alreadyStarted !== null
+        ? `starting ${planned.length} more thread${planned.length === 1 ? '' : 's'} for this request, which already started ${alreadyStarted}`
+        : planned.length === 1
+          ? `starting a thread in ${planned[0]!.projectName}`
+          : `starting ${planned.length} threads`,
+      planned.map(describe).join('\n\n'),
+      {
+        brief: threadStartBrief(
+          planned.map((entry) => ({
+            ...entry,
+            project: entry.projectName,
+            checkout: entry.readOnly ? 'current' : entry.mode,
+          })),
+          { ...(await this.modelNamed(settings)), provider: settings.provider, access: settings.access },
+        ),
+      },
+      {
+        tool: 'thread_start',
+        allowed: async () => {
+          this.releaseApproved(ids)
+          return `These threads start now, each in the line for room: ${names}.`
+        },
+        declined: async () => {
+          await this.dropUnapproved(ids)
+          return `The person chose not to start these threads: ${names}. They were marked done without starting. Do not retry.`
+        },
+        expired: () => void this.dropUnapproved(ids),
+      },
+    )
+    if ('pending' in asked) return { pending: { ...asked.pending, threadIds: ids } }
+    if (asked.answer) this.releaseApproved(ids)
+    else await this.dropUnapproved(ids)
+    return asked
+  }
+
+  /** Approved starts go ahead, each in the line for room like any other start. */
+  private releaseApproved(taskIds: readonly string[]): void {
+    for (const taskId of taskIds) {
+      const key = `${ROOM_START}${taskId}`
+      const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
+      if (!waiting?.approval) continue
+      const { approval: _approval, ...start } = waiting
+      this.workspace.setAppState(key, start)
+      this.launchWaiting(taskId)
+    }
+    this.changed()
+  }
+
+  /** Starts the person declined, or whose card expired, are marked done without starting, as Cancel does. */
+  private async dropUnapproved(taskIds: readonly string[]): Promise<void> {
+    for (const taskId of taskIds) {
+      const key = `${ROOM_START}${taskId}`
+      if (!this.workspace.getAppState<RoomStart | null>(key, null)?.approval) continue
+      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+      await this.invoke('tasks.done', [taskId, true, true]).catch((error: unknown) =>
+        console.error(`A thread whose start was not approved stays open: ${messageOf(error)}`),
+      )
+    }
+    this.changed()
   }
 
   private async launch(
@@ -1320,14 +1491,28 @@ export class ThreadService {
     const hosts = this.remote?.hosts.list() ?? []
     const added = hosts.length ? ` (linked: ${hosts.map((host) => host.name).join(', ')})` : ''
     if (ask && this.remote) {
-      const allowed = await this.agents.requestPermission(
+      const remote = this.remote
+      const declined = `The person chose not to link ${named}. Do not retry.`
+      // Only the person can link a host, from their device; the call does not wait for them.
+      const asked = await this.askLater(
         ask.sessionId,
         `linking ${named}`,
         `Agents here cannot start threads on ${named} yet${added}. Link it so they can: ${named} is asked to allow it unless it already does. Outside Full access, every thread they start there asks you first.`,
-        ask.signal,
         { hostLink: { name: named } },
+        {
+          tool: `linking ${named}`,
+          allowed: async () =>
+            remote.hosts.find(named)
+              ? `${named} is linked now. Make the call that needed it again.`
+              : `${named} is still not linked. The person can link it under Settings → Hosts and phones → Linked hosts.`,
+          declined: () => declined,
+        },
       )
-      if (!allowed) throw new Error(`The person chose not to link ${named}. Do not retry.`)
+      if ('pending' in asked)
+        throw new Error(
+          `${named} is not linked yet. The person was asked to link it on a card in this thread (card ${asked.pending.cardId}); nothing ran. Their answer arrives as a message: end your turn, and once ${named} is linked, make this call again.`,
+        )
+      if (!asked.answer) throw new Error(declined)
       const linked = this.remote.hosts.find(named)
       if (linked) return linked
       throw new Error(
@@ -1337,6 +1522,77 @@ export class ThreadService {
     throw new Error(
       `"${named}" is not a host this host's agents can use${added}. The person links it under Settings → Hosts and phones → Linked hosts, or runs \`ramu pair\` on that host and \`ramu hosts add <address> <code> --name ${named}\` here. Only the person can link a host.`,
     )
+  }
+
+  /**
+   * Asks the person on a card without holding the tool call: once the card shows, the call returns `pending` and the
+   * agent goes on. The answer reaches the agent as a message, which wakes a chat resting between turns as a follow-up
+   * does: on Allow, `allowed` runs and its result is sent; on Decline, `declined` says so. The card waits on no clock; it
+   * expires only with its thread or the host's process, and `expired` then undoes what waited on it.
+   */
+  private async askLater(
+    sessionId: string,
+    what: string,
+    detail: string,
+    options: Omit<PermissionOptions, 'onShown'>,
+    then: {
+      tool: string
+      allowed: () => Promise<string>
+      declined: () => Promise<string> | string
+      expired?: () => void
+    },
+  ): Promise<{ answer: boolean } | { pending: PendingApproval }> {
+    let shown!: (cardId: string) => void
+    const card = new Promise<string>((resolve) => (shown = resolve))
+    const answer = this.agents.requestPermission(sessionId, what, detail, undefined, { ...options, onShown: shown })
+    // Rejections are caught here too: once the card shows, the answer is handled below and must not go unhandled.
+    const first = await Promise.race([
+      answer.then(
+        (allowed) => ({ allowed }),
+        (error: unknown) => ({ error }),
+      ),
+      card.then((cardId) => ({ cardId })),
+    ])
+    if ('error' in first) throw first.error
+    if ('allowed' in first) return { answer: first.allowed }
+    const { cardId } = first
+    const from = (title: string, text: string): MessageOrigin => ({
+      kind: 'ramu',
+      title,
+      values: { '0': then.tool },
+      detail: clipText(text, 4000),
+    })
+    void answer.then(
+      async (allowed) => {
+        if (!allowed) {
+          const text = await then.declined()
+          this.agents.deliverUpdate(sessionId, `${text} (card ${cardId})`, from('{0} was declined', text))
+          return
+        }
+        try {
+          const text = await then.allowed()
+          this.agents.deliverUpdate(
+            sessionId,
+            `The person approved ${then.tool}, which you called earlier (card ${cardId}). It ran once; do not call it again.\n\n${text}`,
+            from('{0} ran after approval', text),
+          )
+        } catch (error) {
+          this.agents.deliverUpdate(
+            sessionId,
+            `The person approved ${then.tool}, which you called earlier (card ${cardId}), but it did not finish: ${messageOf(error)}`,
+            from('{0} did not run', messageOf(error)),
+          )
+        }
+      },
+      () => then.expired?.(),
+    )
+    return {
+      pending: {
+        pending: 'approval',
+        cardId,
+        message: `Waiting for the person to approve this on the card in this thread (card ${cardId}). Nothing ran yet and nothing waits on a clock. Carry on with work that does not depend on it, or end your turn: their answer arrives as a message and wakes you. Do not call it again.`,
+      },
+    }
   }
 
   private readonly replays = new RequestReplay<unknown>()
@@ -1408,7 +1664,7 @@ export class ThreadService {
       'thread_list',
       {
         description:
-          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
+          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the project’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one project by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
         inputSchema: {
           project: z.string().min(1).max(200).optional(),
           state: z.enum(['active', 'done']).optional(),
@@ -1676,7 +1932,7 @@ export class ThreadService {
       'project_add',
       {
         description:
-          "Add a project to this host when the person asks to work on a repository that is not one yet: url clones it beside their other repositories, path registers a folder already on this host. A project that already has that remote is reused, not cloned again. Then start work there with thread_start. Uses the host's own Git credentials; never put a password or token in the URL.",
+          "Add a project to this host when the person asks to work on a repository that is not one yet: url clones it beside their other repositories, path registers a folder already on this host. A project that already has that remote is reused, not cloned again. Then start work there with thread_start. Outside Full access the person approves it on a card: the call returns pending at once and the result arrives as a message. Uses the host's own Git credentials; never put a password or token in the URL.",
         inputSchema: {
           url: z.string().min(1).max(2000).optional(),
           path: z.string().min(1).max(4096).optional(),
@@ -1691,32 +1947,41 @@ export class ThreadService {
       },
       ({ requestId, ...input }, extra) =>
         this.once(sessionId, 'project_add', requestId, async () => {
-          const caller = this.agents.get(sessionId)
-          if (caller.settings.access !== 'full') {
-            const allowed = await this.agents.requestPermission(
-              sessionId,
-              'adding a project',
-              input.url
-                ? `Clone ${input.url} into ${input.parent ?? this.workspace.newProjectParent()} and add it as a project.`
-                : `Add ${input.path} as a project.`,
-              extra.signal,
-            )
-            if (!allowed) return { added: false, message: 'The person chose not to add this project. Do not retry.' }
+          const add = async (signal?: AbortSignal) => {
+            const project = await this.addProject(input)
+            const delivery = project.added
+              ? await this.chooseDelivery(sessionId, project.projectId, signal).catch(() => null)
+              : null
+            return {
+              ...project,
+              ...(delivery ? { delivery } : {}),
+              note: `Start work there with thread_start and project "${project.name}".`,
+            }
           }
-          const project = await this.addProject(input)
-          const delivery = project.added ? await this.chooseDelivery(sessionId, project.projectId, extra.signal) : null
-          return {
-            ...project,
-            ...(delivery ? { delivery } : {}),
-            note: `Start work there with thread_start and project "${project.name}".`,
-          }
+          if (this.agents.get(sessionId).settings.access === 'full') return add(extra.signal)
+          const asked = await this.askLater(
+            sessionId,
+            'adding a project',
+            input.url
+              ? `Clone ${input.url} into ${input.parent ?? this.workspace.newProjectParent()} and add it as a project.`
+              : `Add ${input.path} as a project.`,
+            {},
+            {
+              tool: 'project_add',
+              allowed: async () => JSON.stringify(await add()),
+              declined: () => 'The person chose not to add this project. Do not retry.',
+            },
+          )
+          if ('pending' in asked) return asked.pending
+          if (!asked.answer) return { added: false, message: 'The person chose not to add this project. Do not retry.' }
+          return add(extra.signal)
         }),
     )
     if (!helper)
       server.registerTool(
         'project_create',
         {
-          description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location first; if they decline, do not retry.
+          description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
 Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
 With continue (the default), a thread with no project moves into this project when the turn ends; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief and call ship with finishLine "live" once the app builds.`,
           inputSchema: {
@@ -1820,9 +2085,12 @@ With continue (the default), a thread with no project moves into this project wh
             )
             const out = skilled.skills.length ? { ...started, skills: skilled.skills } : started
             if (!followUp || host) return out
-            const ids = out.started.flatMap((entry) =>
-              'taskId' in entry && entry.taskId && !('error' in entry && entry.error) ? [entry.taskId] : [],
-            )
+            const ids = [
+              ...out.started.flatMap((entry) =>
+                'taskId' in entry && entry.taskId && !('error' in entry && entry.error) ? [entry.taskId] : [],
+              ),
+              ...('existing' in out && out.existing ? out.existing.map((entry) => entry.threadId) : []),
+            ]
             return ids.length ? { ...out, followUp: this.addFollowUp(sessionId, followUp, ids) } : out
           }),
       )
@@ -1937,26 +2205,37 @@ With continue (the default), a thread with no project moves into this project wh
         'thread_continue_in_worktree',
         {
           description:
-            "When the person asks to move this work into its own worktree or off their checkout: starts a linked thread on a new branch that opens with this conversation and this checkout's uncommitted changes, new files included. This thread and its checkout are left as they are. Call it last, then tell the person the work continues there and stop.",
+            "When the person asks to move this work into its own worktree or off their checkout: starts a linked thread on a new branch that opens with this conversation and this checkout's uncommitted changes, new files included. This thread and its checkout are left as they are. Call it last, then tell the person the work continues there and stop. Outside Full access it may return pending: the person approves on a card and the outcome arrives as a message.",
           inputSchema: {},
         },
-        (_input, extra) =>
+        (_input) =>
           result(async () => {
             const caller = this.agents.get(sessionId)
             const task = this.workspace.getTask(caller.taskId)
-            if (caller.settings.access !== 'full') {
-              const allowed = await this.agents.requestPermission(
-                sessionId,
-                'continuing in a new worktree',
-                `Start a thread on a new branch of this project with this conversation and a copy of the uncommitted changes in "${task.title}".`,
-                extra.signal,
-              )
-              if (!allowed)
-                return { started: false, message: 'The person chose to stay in this checkout. Do not retry.' }
+            const move = async () => {
+              const started = await this.continueInWorktree(sessionId)
+              this.agents.threadsStarted(sessionId, [started])
+              return { started: true, threadId: started.taskId, title: started.title }
             }
-            const started = await this.continueInWorktree(sessionId)
-            this.agents.threadsStarted(sessionId, [started])
-            return { started: true, threadId: started.taskId, title: started.title }
+            if (caller.settings.access === 'full') return move()
+            const asked = await this.askLater(
+              sessionId,
+              'continuing in a new worktree',
+              `Start a thread on a new branch of this project with this conversation and a copy of the uncommitted changes in "${task.title}".`,
+              {},
+              {
+                tool: 'thread_continue_in_worktree',
+                allowed: async () => {
+                  const moved = await move()
+                  return `The work continues in "${moved.title}" (${moved.threadId}). Tell the person and stop.`
+                },
+                declined: () => 'The person chose to stay in this checkout. Do not retry.',
+              },
+            )
+            if ('pending' in asked) return asked.pending
+            if (!asked.answer)
+              return { started: false, message: 'The person chose to stay in this checkout. Do not retry.' }
+            return move()
           }),
       )
     server.registerTool(
@@ -2871,6 +3150,7 @@ With continue (the default), a thread with no project moves into this project wh
       throw new Error('bringChanges works only on this host: uncommitted changes never leave it.')
     if (threads.some((entry) => !entry.project?.trim()))
       throw new Error(`Name the project on ${host.name} for every thread (project_list with host lists them).`)
+    const go = () => this.startRemoteNow(sessionId, caller, callerTask, host, threads, settings, depth, choice)
     // Full access starts them at once, as the person chose that mode for this thread.
     if (caller.settings.access !== 'full') {
       // Hosts are compared by Git author email: a thread that commits as you@acme.com here should not quietly commit
@@ -2902,7 +3182,7 @@ With continue (the default), a thread with no project moves into this project wh
           }),
         ),
       ]
-      const allowed = await this.agents.requestPermission(
+      const asked = await this.askLater(
         sessionId,
         threads.length === 1
           ? `starting a thread on ${host.name}`
@@ -2919,7 +3199,6 @@ With continue (the default), a thread with no project moves into this project wh
               `${entry.title?.trim() || titleOf(entry.prompt)} · ${entry.project} on ${host.name}\n${clipText(maskSensitive(redactKnownSecrets(entry.prompt)), 600)}`,
           ),
         ].join('\n\n'),
-        signal,
         {
           brief: (() => {
             const brief = threadStartBrief(threads, {
@@ -2932,10 +3211,30 @@ With continue (the default), a thread with no project moves into this project wh
             return warnings.length ? { ...brief, summary: [...warnings, brief.summary].join('\n\n') } : brief
           })(),
         },
+        {
+          tool: 'thread_start',
+          allowed: async () => JSON.stringify(await go()),
+          declined: () => 'The person chose not to start these threads. Do not retry.',
+        },
       )
-      if (!allowed)
+      if ('pending' in asked) return { started: [], ...asked.pending }
+      if (!asked.answer)
         return { started: [], declined: true, message: 'The person chose not to start these threads. Do not retry.' }
     }
+    return go()
+  }
+
+  /** Starts approved threads on another paired host; see `startRemote`. */
+  private async startRemoteNow(
+    sessionId: string,
+    caller: AgentSessionInfo,
+    callerTask: Task,
+    host: { id: string; name: string },
+    threads: ThreadRequest[],
+    settings: AgentSettings,
+    depth: number,
+    choice: Pick<RemoteRequest, 'model' | 'effort'>,
+  ) {
     const request = this.agents
       .eventsOfKinds(caller.id, ['user'])
       .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
@@ -3855,22 +4154,42 @@ With continue (the default), a thread with no project moves into this project wh
     },
     signal?: AbortSignal,
   ) {
-    const caller = this.agents.get(sessionId)
-    // Full access asks once per host, until the person has said where their projects go; other modes always ask.
+    // Full access creates it where projects usually go, or where the agent said; other modes ask on a card, which also
+    // lets the person pick the folder, and the call returns while it waits.
     const usual = this.workspace.newProjectParent()
     const location = { name: input.name, parent: input.parent ?? usual }
-    if (caller.settings.access !== 'full' || (!input.parent && !this.workspace.chosenProjectParent())) {
-      const allowed = await this.agents.requestPermission(
-        sessionId,
-        `creating the project ${input.name}`,
-        `Create the empty folder ${input.name} and add it as a project. The agent will scaffold it from the brief.`,
-        signal,
-        { projectLocation: location },
-      )
-      if (!allowed) return { created: false, message: 'The person chose not to create this project. Do not retry.' }
-      // What the person approved or picked is where their next project goes too.
-      this.workspace.rememberProjectParent(location.parent)
-    }
+    if (this.agents.get(sessionId).settings.access === 'full')
+      return this.makeProject(sessionId, input, location, signal)
+    const declined = 'The person chose not to create this project. Do not retry.'
+    const asked = await this.askLater(
+      sessionId,
+      `creating the project ${input.name}`,
+      `Create the empty folder ${input.name} and add it as a project. The agent will scaffold it from the brief.`,
+      { projectLocation: location },
+      {
+        tool: 'project_create',
+        allowed: async () => {
+          this.workspace.rememberProjectParent(location.parent)
+          return JSON.stringify(await this.makeProject(sessionId, input, location))
+        },
+        declined: () => declined,
+      },
+    )
+    if ('pending' in asked) return asked.pending
+    if (!asked.answer) return { created: false, message: declined }
+    // What the person approved or picked is where their next project goes too.
+    this.workspace.rememberProjectParent(location.parent)
+    return this.makeProject(sessionId, input, location, signal)
+  }
+
+  private async makeProject(
+    sessionId: string,
+    input: { name: string; brief: string; continue?: boolean },
+    location: { name: string; parent: string },
+    signal?: AbortSignal,
+  ) {
+    const caller = this.agents.get(sessionId)
+    const usual = this.workspace.newProjectParent()
     // The usual place may be a ~/Projects that does not exist yet; it is made only now that the project is wanted.
     const parent = location.parent === usual ? this.workspace.newProjectParent(true) : location.parent
     const folder = await createProjectFolder(
@@ -3882,7 +4201,7 @@ With continue (the default), a thread with no project moves into this project wh
     const { project } = (await this.invoke('folders.addProject', [folder.path])) as {
       project: { id: string; name: string }
     }
-    const delivery = await this.chooseDelivery(sessionId, project.id, signal)
+    const delivery = await this.chooseDelivery(sessionId, project.id, signal).catch(() => null)
     const created = {
       projectId: project.id,
       name: project.name,
@@ -4691,9 +5010,10 @@ With continue (the default), a thread with no project moves into this project wh
       throw new Error(
         'This thread was itself started by a thread that an agent started, so it cannot start more. Ask the person to start it.',
       )
+    // A repeated start that returns the thread it already made starts nothing, so it is no sign of a loop.
     this.guardStarts(
       sessionId,
-      threads.map((entry) => entry.prompt),
+      threads.filter((entry) => !this.startedBefore(caller.taskId, entry)).map((entry) => entry.prompt),
       'This thread',
     )
     const callerTask = this.workspace.getTask(caller.taskId)
@@ -4728,11 +5048,20 @@ With continue (the default), a thread with no project moves into this project wh
     // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
     const continued: { threadId: string; why: string }[] = []
     const fresh: Planned[] = []
+    // A start this thread already made with the same title or brief in the last day is that thread, as a retried
+    // requestId is: a call that timed out on the agent's side and is made again starts nothing twice.
+    const existing: { threadId: string; title: string; why: string }[] = []
     for (const entry of all) {
+      const same = this.startedBefore(caller.taskId, entry)
+      if (same) {
+        existing.push(same)
+        continue
+      }
       const into = entry.subject ? await this.continueSubject(callerTask, entry, settings) : null
       if (into) continued.push(into)
       else fresh.push(entry)
     }
+    const again = existing.length ? { existing, existingNote: ALREADY_STARTED } : {}
     // A running thread whose declared scope or changed files overlap the new thread's scope is named for the agent;
     // titles and briefs are never compared. Only askPerson puts it on a card for the person.
     const matches = this.splits ? await this.splits.runningMatches(fresh) : []
@@ -4758,11 +5087,14 @@ With continue (the default), a thread with no project moves into this project wh
       return {
         started: [],
         ...native,
+        ...again,
         ...(continued.length ? { continued } : {}),
         ...(matched ? { matched } : {}),
         note: matched
           ? 'The person sees a card with Reply, which sends it to that thread, and Start anyway. Change it with card_update or withdraw it with card_cancel while they have not acted.'
-          : 'Sent to the thread already working on that subject; it reports back here.',
+          : continued.length
+            ? 'Sent to the thread already working on that subject; it reports back here.'
+            : ALREADY_STARTED,
         next: 'End your turn and do not poll.',
       }
     const request = this.requestKey(sessionId)
@@ -4771,34 +5103,9 @@ With continue (the default), a thread with no project moves into this project wh
     const perRequest =
       this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsPerRequest ?? 12
     const overBudget = perRequest > 0 && already + planned.length > perRequest
-    if (!this.preApproved(caller, planned) || overBudget) {
-      const allowed = await this.agents.requestPermission(
-        sessionId,
-        overBudget
-          ? `starting ${planned.length} more thread${planned.length === 1 ? '' : 's'} for this request, which already started ${already}`
-          : planned.length === 1
-            ? `starting a thread in ${planned[0]!.projectName}`
-            : `starting ${planned.length} threads`,
-        planned.map(describe).join('\n\n'),
-        signal,
-        {
-          brief: threadStartBrief(
-            planned.map((entry) => ({
-              ...entry,
-              project: entry.projectName,
-              checkout: entry.readOnly ? 'current' : entry.mode,
-            })),
-            { ...(await this.modelNamed(settings)), provider: settings.provider, access: settings.access },
-          ),
-        },
-      )
-      if (!allowed)
-        return {
-          started: [],
-          declined: true,
-          message: 'The person chose not to start these threads. Do not retry.',
-        }
-    }
+    // Full access never asks: the person chose it for this thread, and the host's room for agents is the only brake.
+    // Elsewhere the threads are made at once and wait on the card, so the call never waits for the person.
+    const waitsForPerson = caller.settings.access !== 'full' && (!this.preApproved(caller, planned) || overBudget)
     this.requestStarts.set(sessionId, { request, threads: already + planned.length })
     // Without reportBack the threads are the person's own work: unlinked from this thread, as if they started them.
     const started = await this.start(planned, {
@@ -4808,7 +5115,19 @@ With continue (the default), a thread with no project moves into this project wh
       depth: reportBack ? depth : 0,
       room: 'later',
       ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
+      ...(waitsForPerson ? { held: true as const } : {}),
     })
+    this.rememberStarts(caller.taskId, planned, started)
+    const approval = waitsForPerson
+      ? await this.askToStart(sessionId, planned, started, settings, overBudget ? already : null)
+      : null
+    if (approval && 'answer' in approval && !approval.answer)
+      return {
+        started: [],
+        ...again,
+        declined: true,
+        message: 'The person chose not to start these threads. Do not retry.',
+      }
     const typical = this.typicalUsage()
     if (typical)
       for (const entry of started)
@@ -4854,6 +5173,8 @@ With continue (the default), a thread with no project moves into this project wh
         }
       }),
       ...native,
+      ...again,
+      ...(approval && 'pending' in approval ? approval.pending : {}),
       ...(continued.length ? { continued } : {}),
       ...(matched ? { matched } : {}),
       ...(typical
@@ -5137,6 +5458,17 @@ With continue (the default), a thread with no project moves into this project wh
             : {}),
           ...(options.requested ? { requested: true as const } : {}),
           order: lineOrder(),
+        }
+        if (options.held) {
+          this.workspace.setAppState(`${ROOM_START}${task.id}`, { ...start, approval: true })
+          started.push({
+            taskId: task.id,
+            title,
+            projectName: entry.projectName,
+            note: WAITING_FOR_APPROVAL,
+            ...routed(entry, options.settings),
+          })
+          continue
         }
         if (start.after && !this.released(start.after.taskId)) {
           // It has no agent until the other thread's work is delivered; then it starts on that work.
@@ -5773,6 +6105,11 @@ With continue (the default), a thread with no project moves into this project wh
   /** Why a thread with no agent yet has not started. */
   private waitingFor(taskId: string): ThreadWaiting | null {
     const parked = this.workspace.getAppState<RoomStart | null>(`${ROOM_START}${taskId}`, null)
+    if (parked?.approval)
+      return {
+        reason: 'approval',
+        detail: 'Waiting for the person to approve its start on the card in the thread that started it.',
+      }
     if (parked?.after) {
       const title = this.lookupTitle(parked.after.taskId)
       return {
