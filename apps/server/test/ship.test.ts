@@ -6,7 +6,14 @@ import type { AgentService } from '../src/agent'
 import { registerShipTools, ShipService, workingDayAfter } from '../src/background/ship'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
-import { pullRequestStatus } from '../src/workspace/forge'
+import {
+  ciJobs,
+  commitChecks,
+  commitChecksFeedback,
+  followsCommitChecks,
+  pullRequestStatus,
+  retryCi,
+} from '../src/workspace/forge'
 import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../src/workspace/projectConfig'
 import { hasWork } from '../src/background/delivery'
 import { landBatch, revertLanding } from '../src/background/lander'
@@ -21,7 +28,14 @@ vi.mock('../src/workspace/git', () => ({
   headOid: vi.fn(),
   push: vi.fn(),
 }))
-vi.mock('../src/workspace/forge', () => ({ pullRequestStatus: vi.fn() }))
+vi.mock('../src/workspace/forge', () => ({
+  pullRequestStatus: vi.fn(),
+  commitChecks: vi.fn(),
+  commitChecksFeedback: vi.fn(),
+  ciJobs: vi.fn(),
+  retryCi: vi.fn(),
+  followsCommitChecks: vi.fn(),
+}))
 vi.mock('../src/workspace/projectConfig', () => ({
   committedShipConfig: vi.fn(),
   committedStackCommand: vi.fn(),
@@ -1067,7 +1081,7 @@ describe('delivering every finished thread', () => {
       let suite!: Promise<unknown>
       vi.mocked(landBatch).mockImplementationOnce(async (input) => {
         input.onStep?.(['session'], 'checking')
-        suite = input.suite('/lander', 'abc', ['pnpm test'])
+        suite = input.suite('/lander', 'abc', ['pnpm test'], 'base')
         const result = (await suite) as { ok: boolean }
         return batch({ session: result.ok ? landedAs('abc') : { kind: 'checks', command: 'pnpm test', output: '' } })
       })
@@ -1082,6 +1096,118 @@ describe('delivering every finished thread', () => {
       expect(noted().some((entry) => entry.step === 'check' && !entry.ok)).toBe(false)
       expect(noted().at(-1)).toMatchObject({ step: 'landed', skipped: ['checks'] })
       expect(texts().at(-1)).toContain('without its checks')
+    })
+
+    describe('CI first', () => {
+      let runs: string[]
+      beforeEach(() => {
+        ship.setFullSuite('project', 'auto')
+        vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push', checks: ['pnpm install', 'pnpm check'] })
+        vi.mocked(committedStackCommand).mockImplementation(async (_root, kind) =>
+          kind === 'quickCheck' ? 'pnpm typecheck' : null,
+        )
+        // The repository's CI runs on every push.
+        vi.mocked(git).mockImplementation(async (_cwd, args) =>
+          args[0] === 'ls-tree' ? '.github/workflows/ci.yml\n' : args[0] === 'show' ? 'on:\n  push:\n' : '',
+        )
+        vi.mocked(followsCommitChecks).mockResolvedValue(true)
+        runs = []
+        host().runCheck = async (_cwd: string, command: string) => {
+          runs.push(command)
+          return { ok: true, output: '' }
+        }
+        vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+          input.onStep?.(['session'], 'checking')
+          const result = await input.suite('/lander', 'abc', input.checks, 'base')
+          return batch({
+            session: result.ok
+              ? landedAs('abc1234567', { pushed: true })
+              : { kind: 'checks', command: result.command, output: '' },
+          })
+        })
+      })
+
+      it('lands after the installs and the quick check, then hands a failure of CI on main back to the thread', async () => {
+        await ship.deliver('task')
+        await settle()
+        expect(runs).toEqual(['pnpm install', 'pnpm typecheck'])
+        expect(noted().at(-1)).toMatchObject({ step: 'landed', ciAfter: true })
+        expect(texts().at(-1)).toContain('CI now runs the full suite on main')
+
+        vi.mocked(commitChecks).mockResolvedValue([{ name: 'Check (ubuntu)', state: 'pending', url: 'https://ci/1' }])
+        await ship.pollNow()
+        expect(noted().at(-1)).toMatchObject({ step: 'main-ci', state: 'running', url: 'https://ci/1' })
+
+        vi.mocked(commitChecks).mockResolvedValue([{ name: 'Check (ubuntu)', state: 'failure', url: 'https://ci/1' }])
+        vi.mocked(ciJobs).mockResolvedValue({
+          host: 'GitHub',
+          jobs: [{ name: 'Check (ubuntu)', status: 'completed', conclusion: 'failure', started: true, queuedAt: 0 }],
+        })
+        vi.mocked(commitChecksFeedback).mockResolvedValue('The failing logs')
+        await ship.pollNow()
+        await settle()
+        expect(noted().at(-1)).toMatchObject({ step: 'main-ci', state: 'failed', command: 'Check (ubuntu)' })
+        expect(texts().at(-1)).toContain('The failing logs')
+        expect(texts().at(-1)).toContain('CI then ran the full suite on main')
+        expect(retryCi).not.toHaveBeenCalled()
+      })
+
+      it('runs CI on main again when no runner took its jobs, and says it waits on the host', async () => {
+        await ship.deliver('task')
+        await settle()
+        vi.mocked(commitChecks).mockResolvedValue([{ name: 'Check (macos-15)', state: 'failure', url: null }])
+        vi.mocked(ciJobs).mockResolvedValue({
+          host: 'GitHub',
+          jobs: [{ name: 'Check (macos-15)', status: 'completed', conclusion: 'failure', started: false, queuedAt: 0 }],
+        })
+        const handed = texts().length
+        await ship.pollNow()
+        expect(retryCi).toHaveBeenCalledWith('/repo', 'abc1234567')
+        expect(noted().at(-1)).toMatchObject({ step: 'main-ci', state: 'outage', host: 'GitHub', attempt: 1 })
+        expect(texts()).toHaveLength(handed)
+      })
+    })
+
+    it('lands when only a flaky test failed and passed on retry, and keeps it in the project’s flaky list', async () => {
+      const runs: string[] = []
+      host().runCheck = async (_cwd: string, command: string) => {
+        runs.push(command)
+        return runs.length === 1 ? { ok: false, output: 'ℹ tests 40\nℹ pass 39\nℹ fail 1' } : { ok: true, output: '' }
+      }
+      vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+        input.onStep?.(['session'], 'checking')
+        const result = await input.suite('/lander', 'abc', ['pnpm test'], 'base')
+        return batch({ session: result.ok ? landedAs('abc') : { kind: 'checks', command: 'pnpm test', output: '' } })
+      })
+      await ship.deliver('task')
+      await settle()
+      // No file was named, so the whole command ran once more.
+      expect(runs).toEqual(['pnpm test', 'pnpm test'])
+      expect(noted()).toContainEqual(
+        expect.objectContaining({ step: 'check', command: 'pnpm test', ok: true, flaky: [] }),
+      )
+      expect(noted().at(-1)).toMatchObject({ step: 'landed' })
+      expect((await ship.projectStatus('project')).flakyTests).toEqual([
+        expect.objectContaining({ name: 'pnpm test', whole: true, count: 1, repo: 'shop' }),
+      ])
+    })
+
+    it('hands back a test that fails again on retry, and a failure that is not a test, without retrying it', async () => {
+      const runs: string[] = []
+      host().runCheck = async (_cwd: string, command: string) => {
+        runs.push(command)
+        return { ok: false, output: command === 'pnpm test' ? 'ℹ fail 1' : 'error TS2322' }
+      }
+      vi.mocked(landBatch).mockImplementationOnce(async (input) => {
+        input.onStep?.(['session'], 'checking')
+        const result = await input.suite('/lander', 'abc', ['pnpm typecheck'], 'base')
+        return batch({ session: result.ok ? landedAs('abc') : { kind: 'checks', command: result.command, output: '' } })
+      })
+      await ship.deliver('task')
+      await settle()
+      expect(runs).toEqual(['pnpm typecheck'])
+      expect(noted().at(-1)).toMatchObject({ step: 'returned', reason: 'checks' })
+      expect((await ship.projectStatus('project')).flakyTests).toEqual([])
     })
 
     it('lands a thread skipped in line without its checks, noting it in the merge', async () => {

@@ -9,11 +9,13 @@ import {
   type ShipOptions,
 } from '@ramu/shared/ship'
 import { fullSuiteChoices, type FullSuitePlace } from '@ramu/shared/landing'
+import { FLAKY_SHOWN, flakyTestRow } from '@ramu/shared/flakyTests'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
+import { timeAgo } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { ChoiceField, FinishLineField } from './FinishLineField'
 
@@ -174,6 +176,27 @@ export function ShipSection({ projectId }: { projectId: string }) {
             >
               <p className="m-0">{suite.help}</p>
             </ChoiceField>
+          )}
+          {status.finishLine === 'main' && !!status.flakyTests?.length && (
+            <div className="flex flex-col gap-1" aria-label={t('Flaky tests')}>
+              <span className="text-control">{t('Flaky tests')}</span>
+              <p className="m-0 text-caption text-muted-foreground">
+                {t('Failed while landing, then passed when Ramu ran them again, so the work landed.')}
+              </p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {status.flakyTests.slice(0, FLAKY_SHOWN).map((test) => {
+                  const row = flakyTestRow(test, t, timeAgo)
+                  return (
+                    <li key={`${test.repo}\0${test.name}`} className="flex min-w-0 flex-col">
+                      <span className="truncate font-mono text-caption" title={row.title}>
+                        {row.title}
+                      </span>
+                      <span className="text-caption text-muted-foreground">{row.meta}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
           )}
         </>
       )}

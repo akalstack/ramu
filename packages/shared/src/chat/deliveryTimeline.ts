@@ -1,5 +1,5 @@
 import type { ChecksProposal } from '../checkSetup'
-import type { DeliveryEntry, DeliveryRequester, DeliverySkip } from '../ship'
+import type { DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread } from '../ship'
 import type { AgentEvent } from '../types/agent'
 
 export type DeliveryEvent = Extract<AgentEvent, { kind: 'delivery' }>
@@ -97,6 +97,8 @@ export interface DeliveryLine {
   url?: string
   /** The step this line stands for, so its card offers the right actions. */
   step: DeliveryEntry['step']
+  /** Other threads the line names, for the card to link: the batch it lands with, or the thread bisecting blamed. */
+  links?: DeliveryThread[]
 }
 
 const REQUESTED: Record<DeliveryRequester, string> = {
@@ -199,11 +201,14 @@ type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLin
  * between the steps without ending the one under way.
  */
 export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
-  const entries = joinCi(given)
+  const entries = joinMainCi(joinCi(given))
   const lines: DeliveryLine[] = []
   const steps = entries.filter((entry) => !ASIDES.has(entry.step))
   const current = steps.at(-1)
-  const running = !!current && !ENDS.has(current.step)
+  const running =
+    !!current &&
+    !ENDS.has(current.step) &&
+    !(current.step === 'main-ci' && current.state !== 'running' && current.state !== 'outage')
   entries.forEach((entry, index) => {
     const next = entries.slice(index + 1).find((candidate) => !ASIDES.has(candidate.step))
     // A check's start, and the wait for CI, fold into the line that says how it ended.
@@ -265,6 +270,7 @@ function joinCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
   for (const entry of entries) {
     if (entry.step === 'ci' && wait) {
       if (entry.url) wait.url = entry.url
+      if (entry.outage) wait.outage = entry.outage
       continue
     }
     if (entry.step === 'ci') {
@@ -275,6 +281,27 @@ function joinCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
     if (!ASIDES.has(entry.step)) wait = null
     joined.push(entry)
   }
+  return joined
+}
+
+/** CI on main after a landing reads as one line, where it started, saying how it stands now. */
+function joinMainCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
+  const joined: DeliveryEntry[] = []
+  let line: Extract<DeliveryEntry, { step: 'main-ci' }> | null = null
+  for (const entry of entries) {
+    if (entry.step !== 'main-ci') {
+      joined.push(entry)
+      continue
+    }
+    if (!line) {
+      line = { ...entry }
+      joined.push(line)
+      continue
+    }
+    Object.assign(line, { ...entry, at: line.at, url: entry.url ?? line.url })
+  }
+  // The line moves to the end, so it is what the card shows under way while CI runs.
+  if (line && joined.at(-1) !== line) joined.push(...joined.splice(joined.indexOf(line), 1))
   return joined
 }
 
@@ -299,6 +326,57 @@ function startOf(entries: readonly DeliveryEntry[], index: number): number | und
   return entry.step === 'check' ? undefined : entry.at
 }
 
+const CI_AFTER = 'Only the quick check and the tests for what changed ran first; CI runs the full suite on main now.'
+const OUTAGE_DETAIL = 'The Git host ran none of its jobs, so Ramu retries the run. This is not a failure of the change.'
+
+/** A command as a line names it: short enough for one line, the full one in its output. */
+const clipCommand = (command: string) => (command.length > 60 ? `${command.slice(0, 59)}…` : command)
+
+/** A check that failed only in its tests and passed when they ran again: it landed, and the tests count as flaky. */
+function flakyLine(flaky: readonly string[]): Draft {
+  if (!flaky.length) return { label: 'Passed on retry: a flaky check', state: 'warning' }
+  return {
+    label: flaky.length === 1 ? 'Passed on retry: 1 flaky test' : 'Passed on retry: {0} flaky tests',
+    ...(flaky.length > 1 ? { values: { 0: flaky.length } } : {}),
+    state: 'warning',
+    detail: files(flaky),
+  }
+}
+
+function mainCiLine(entry: Extract<DeliveryEntry, { step: 'main-ci' }>, live: boolean): Draft {
+  const url = entry.url ? { url: entry.url } : {}
+  switch (entry.state) {
+    case 'running':
+      return { label: live ? 'CI is running the full suite on main' : 'CI ran the full suite on main', ...url }
+    case 'outage':
+      return {
+        label: 'Waiting for {0} runners on main',
+        values: { 0: entry.host ?? 'CI' },
+        detail: OUTAGE_DETAIL,
+        ...url,
+      }
+    case 'stalled':
+      return {
+        label: entry.host
+          ? '{0} ran none of CI’s jobs on main, so Ramu stopped following it'
+          : 'CI did not finish on main, so Ramu stopped following it',
+        ...(entry.host ? { values: { 0: entry.host } } : {}),
+        state: 'warning',
+        ...url,
+      }
+    case 'passed':
+      return { label: 'CI passed on main', ...url }
+    case 'failed':
+      return {
+        label: entry.command ? 'CI failed on main: {0}' : 'CI failed on main',
+        ...(entry.command ? { values: { 0: entry.command } } : {}),
+        state: 'failed',
+        detail: 'Handed to the thread to fix; Revert takes the landing back.',
+        ...url,
+      }
+  }
+}
+
 function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
   switch (entry.step) {
     case 'requested':
@@ -309,27 +387,29 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       return entry.position > 1
         ? { label: entry.again ? 'Back in line · {0} ahead' : 'In line · {0} ahead', values: { 0: entry.position - 1 } }
         : { label: entry.again ? 'Back in line · next' : 'In line · next' }
-    case 'merging':
-      return entry.with?.length
-        ? {
-            label:
-              entry.with.length === 1
-                ? live
-                  ? 'Merging main, with 1 other thread'
-                  : 'Merged main, with 1 other thread'
-                : live
-                  ? 'Merging main, with {0} other threads'
-                  : 'Merged main, with {0} other threads',
-            values: { 0: entry.with.length },
-            detail: entry.with.join('\n'),
-          }
-        : { label: live ? 'Merging main into the branch' : 'Merged main into the branch' }
+    case 'merging': {
+      const count = entry.others?.length ?? entry.with?.length ?? 0
+      if (!count) return { label: live ? 'Merging main into the branch' : 'Merged main into the branch' }
+      return {
+        label: count === 1 ? 'Landing with 1 other thread' : 'Landing with {0} other threads',
+        values: { 0: count },
+        ...(entry.others?.length ? { links: entry.others } : { detail: entry.with!.join('\n') }),
+      }
+    }
     case 'regenerating':
     case 'bisecting':
     case 'landing':
     case 'reverting':
       return { label: live ? STEP[entry.step].live : STEP[entry.step].done }
     case 'ci':
+      if (entry.outage)
+        return {
+          label: live ? 'Waiting for {0} runners' : 'Waited for {0} runners',
+          values: { 0: entry.outage.host },
+          detail: OUTAGE_DETAIL,
+          ...(live ? { skip: 'ci' as const } : {}),
+          ...(entry.url ? { url: entry.url } : {}),
+        }
       return {
         label: live ? 'Waiting for CI' : 'Waited for CI',
         ...(live ? { skip: 'ci' as const } : {}),
@@ -352,6 +432,7 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
               ...(entry.output ? { output: entry.output } : {}),
             }
       const output = [`$ ${entry.command}`, entry.output].filter(Boolean).join('\n')
+      if (entry.ok && entry.flaky) return { ...flakyLine(entry.flaky), output }
       return entry.ok
         ? { label: checkLabel(entry.command, 'done'), output }
         : { label: checkLabel(entry.command, 'failed'), state: 'failed', output }
@@ -360,16 +441,31 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       return {
         label: entry.pushed ? 'Landed on {0} as {1}, pushed' : 'Landed on {0} as {1}',
         values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
-        ...(entry.skipped?.length || entry.settled?.length
+        ...(entry.skipped?.length || entry.settled?.length || entry.ciAfter
           ? {
               detail: [
                 ...(entry.skipped ?? []).map((skip) => LANDED_WITHOUT[skip]),
+                ...(entry.ciAfter ? [CI_AFTER] : []),
                 ...(entry.settled?.length ? [files(entry.settled)!] : []),
               ].join('\n'),
             }
           : {}),
         ...(entry.skipped?.length ? { state: 'warning' as const } : {}),
       }
+    case 'blamed':
+      return entry.self
+        ? {
+            label: 'Bisecting found this thread makes {0} fail; the others land without it',
+            values: { 0: clipCommand(entry.command) },
+            state: 'failed',
+          }
+        : {
+            label: 'Bisecting blamed {0}: {1} fails with it, so it stays out',
+            values: { 0: entry.thread.title, 1: clipCommand(entry.command) },
+            links: [entry.thread],
+          }
+    case 'main-ci':
+      return mainCiLine(entry, live)
     case 'skipped':
       return { label: SKIPPED[entry.skip], state: 'warning' }
     case 'unskipped':

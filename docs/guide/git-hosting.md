@@ -105,9 +105,12 @@ Nothing is merged or pushed unless you choose **Deliver**, ask an agent (`thread
 Each repository has one lander. A ready thread runs only the project's quick check and its own tests, then joins the line. The lander merges every waiting branch onto main in its own worktree and runs the full suite **once** for the batch:
 
 - **Passes:** main fast-forwards (and is pushed if the project says so). Each thread's report reads **Landed on main as abc1234**.
-- **Fails:** the lander bisects the batch to find the branch at fault. Branches before it land; that branch goes back to its thread with the end of the log; the rest are retried.
+- **Fails:** the lander bisects the batch to find the branch at fault. Branches before it land; that branch goes back to its thread with the end of the log; the rest are retried. Every card in the batch says which thread was blamed and which check fails with it.
+- **Fails only in tests:** before anything goes back, Ramu reruns just the failing test files once, in their package with the package's own runner (vitest, jest or `node --test`, read from the output, including pnpm and turbo workspace prefixes). When the output names no file, it reruns the whole command once. A pass lands the work, the card says **Passed on retry: 1 flaky test**, and the test joins the project's **Flaky tests** list in its delivery settings (how often, and when last). A type error, lint or build failure is never retried, and neither is a failure across more than ten test files.
 - **Main moved meanwhile:** if the batch merges cleanly and the new commits touched none of its files, only the quick check reruns; otherwise the full suite does. If the Git host's main also moved, the lander merges it in first.
 - **A real conflict** goes back to the owning thread with the files. The other threads land without it.
+
+The card of each thread in a batch says **Landing with 2 other threads** and links them.
 
 The full suite is `deliver.checks`, or the stack's `test` and `build` when there are none. When a repository has neither, a Deliver that lands on main (yours or an agent's) asks first on its card:
 
@@ -116,7 +119,11 @@ The full suite is `deliver.checks`, or the stack's `test` and `build` when there
 
 Files listed in `deliver.generated` are rebuilt by their command after every batch (such as `pnpm --filter @ramu/shared rpc-results`). Files in `deliver.keyed` (translation catalogs with one key per line) keep both sides' keys on a conflict. A thread handed work back rejoins the line once its fixing turn ends.
 
-**Full suite before main**, in the project's delivery settings, picks where the suite runs: **On this host**, **On CI** or **Automatic** (CI while this host is busy). `deliver.fullSuite` in `ramu.json` sets the same; your choice wins. On CI the lander pushes a temporary `ramu-land/<commit>` branch and waits up to 90 minutes for its checks. CI only verifies; the lander still moves main.
+**Full suite before main**, in the project's delivery settings, picks where the suite runs: **On this host**, **On CI** or **Automatic**. `deliver.fullSuite` in `ramu.json` sets the same; your choice wins. On CI the lander pushes a temporary `ramu-land/<commit>` branch and waits up to 90 minutes for its checks. CI only verifies; the lander still moves main.
+
+**Automatic** is CI first when the repository's CI runs on pushes to main (a GitHub workflow with a `push` trigger that takes main, or a GitLab pipeline), the landing pushes, and the stack has a quick check. The lander then runs only the suite's install commands, the quick check and the tests related to what the batch changed (`vitest run --changed` or `jest --changedSince` in each changed package; `node --test` has no such filter and is left to CI), lands, and CI runs the full suite on main. Ramu follows that run on the card. If it fails, the failing checks go to the threads that landed, and **Revert** on the card takes the landing back. Without CI on main, or without a quick check, Automatic keeps the full suite: on CI while this host is busy, here otherwise. Bitbucket and Azure DevOps commit checks aren't read yet, so their repositories keep the full suite too.
+
+A CI job the Git host never ran isn't a failure. That covers a job no runner picked up (GitHub's "The job was not acquired by Runner", GitLab's runner and scheduler failures), one still queued after 15 minutes, and one the host cancelled before it started. Ramu runs CI again by itself after 1, 2, then 4 minutes, and the card says **Waiting for GitHub runners** (or GitLab's) instead of Failed. After three retries the batch goes back in line and tries again later; no thread is blamed. This works on GitHub and GitLab; Ramu doesn't read whether Bitbucket and Azure DevOps jobs started.
 
 The header shows **Running → Verified → Delivered** and one button for the next action. When a thread finishes with work to land, a **Ready to deliver** card at the end of the conversation sums it up (files changed, checks, where it goes) with **Deliver** too. Both Deliver buttons use the project's mode; their menu offers **Land on main**, **Land on main and push** and **Open pull request** for this one delivery.
 

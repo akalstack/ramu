@@ -11,8 +11,9 @@ import {
   type ShipOptions,
 } from '@ramu/shared/ship'
 import { fullSuiteChoices, type FullSuitePlace } from '@ramu/shared/landing'
+import { FLAKY_SHOWN, flakyTestRow } from '@ramu/shared/flakyTests'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
-import { useSay } from '../i18n'
+import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
@@ -182,6 +183,29 @@ export function ProjectFinishLine({
                 <T size={font.caption} tone="text2">
                   {fullSuiteChoices(ship, say, picked.fullSuite).help}
                 </T>
+                {ship.flakyTests?.length ? (
+                  <View style={{ gap: space.xs }} accessibilityLabel={say('Flaky tests')}>
+                    <T size={font.caption} tone="text2">
+                      {say('Flaky tests')}
+                    </T>
+                    <T size={font.caption} tone="text3">
+                      {say('Failed while landing, then passed when Ramu ran them again, so the work landed.')}
+                    </T>
+                    {ship.flakyTests.slice(0, FLAKY_SHOWN).map((test) => {
+                      const row = flakyTestRow(test, say, ago)
+                      return (
+                        <View key={`${test.repo}\0${test.name}`}>
+                          <T size={font.caption} mono numberOfLines={1} copyable={row.title}>
+                            {row.title}
+                          </T>
+                          <T size={font.caption} tone="text3">
+                            {row.meta}
+                          </T>
+                        </View>
+                      )
+                    })}
+                  </View>
+                ) : null}
               </>
             ) : null}
           </>
