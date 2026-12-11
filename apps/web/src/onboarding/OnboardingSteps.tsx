@@ -417,7 +417,7 @@ export function StepList({
                   className={cn(
                     'flex size-4.5 flex-none items-center justify-center rounded-full text-micro font-semibold',
                     state === 'done'
-                      ? 'bg-ok text-white'
+                      ? 'bg-ok/15 text-ok'
                       : state === 'current' || step === shown
                         ? 'bg-primary text-primary-foreground'
                         : 'text-(--text-3) shadow-[inset_0_0_0_1.5px_var(--line-2)]',
