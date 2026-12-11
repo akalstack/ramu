@@ -352,20 +352,19 @@ it('gives the slot after the place to the status of every wait on work, with the
   )
   // The status word is the delivery, so the pull request gives its number alone.
   expect(pr).toMatch(/task-fact[^"]*overflow-hidden.*#119.*task-state-word[^>]*>In line to deliver/)
-  // With no other status, its stage is the row's status.
+  // With no other status, its stage is the row's status word, and the fact keeps its number.
   const review = renderToStaticMarkup(
     TaskRow({
       task: {
         ...task,
         executionState: 'idle',
-        pullRequest: { number: 119, stage: 'review', url: 'https://example.com/pr/119' },
+        pullRequest: { number: 119, stage: 'review-required', url: 'https://example.com/pr/119' },
       } as unknown as Task,
       projectName: 'ramu',
       wide: true,
     }),
   )
-  expect(review).not.toContain('task-state-word')
-  expect(review).toMatch(/#119<\/span><span[^>]*>/)
+  expect(review).toMatch(/#119<\/span><\/span>.*task-state-word[^>]*>Waiting on review</)
 })
 
 it('reads finished work that has not landed as Ready to deliver, not as a done check', () => {

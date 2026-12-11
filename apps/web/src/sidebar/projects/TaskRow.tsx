@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
+import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail, type PullRequestTone } from '@ramu/shared/pullRequests'
 import {
   deliveryRowWord,
   derivedBranch,
@@ -507,7 +507,12 @@ export function TaskRow({
       }
     : pick === 'state'
       ? state
-      : null
+      : pick === 'pull-request' && task.pullRequest
+        ? {
+            word: pullRequestStageDetail(task.pullRequest, t),
+            tone: PULL_REQUEST_WORD_TONE[PULL_REQUEST_STAGE_TONE[task.pullRequest.stage]],
+          }
+        : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = task.projectId === NO_PROJECT ? task.channel?.name : projectName
   // One part owns the slot after the place. While the thread waits on something other than the person (another
@@ -577,11 +582,6 @@ export function TaskRow({
                 <span className="flex-none tabular-nums" aria-hidden="true">
                   #{fact.pullRequest.number}
                 </span>
-                {pick === 'pull-request' && (
-                  <span className="truncate" aria-hidden="true">
-                    {pullRequestStageDetail(fact.pullRequest, t)}
-                  </span>
-                )}
               </span>
             ) : fact?.kind === 'branch' ? (
               <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
@@ -833,6 +833,15 @@ function wideState(
       ? [t(step.label), step.detail].filter(Boolean).join(' · ')
       : null
   return { word, tone, title: [word, detail].filter(Boolean).join(' · ') || undefined }
+}
+
+/** A pull request's stage as a row's status word takes the colour of the state it is like. */
+const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'run' | undefined> = {
+  bad: 'bad',
+  warn: 'need',
+  accent: 'run',
+  ok: undefined,
+  muted: undefined,
 }
 
 /** Whether the thread waits on something other than the person, whose words then take the branch's place on its row. */

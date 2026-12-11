@@ -181,7 +181,9 @@ export const ChatRow = memo(function ChatRow({
       ? say(delivered.text, delivered.values)
       : pick === 'state'
         ? stateWord
-        : null
+        : pick === 'pull-request' && chat.pullRequest
+          ? pullRequestStageDetail(chat.pullRequest, say)
+          : null
   const wordTone = chat.pending
     ? hostState === 'online'
       ? 'run'
@@ -190,9 +192,11 @@ export const ChatRow = memo(function ChatRow({
       ? chat.delivery?.state === 'landing'
         ? 'run'
         : 'text2'
-      : working
-        ? 'run'
-        : tone
+      : pick === 'pull-request' && chat.pullRequest
+        ? paletteTone(PULL_REQUEST_STAGE_TONE[chat.pullRequest.stage])
+        : working
+          ? 'run'
+          : tone
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
@@ -423,8 +427,10 @@ export const ChatRow = memo(function ChatRow({
                           <CloudOff size={11} color={c.text2} />
                         ) : undefined
                       }
-                      // The project is read first, so it keeps its name and the fact after it is shortened instead.
-                      max="45%"
+                      // The project is read first, so it keeps its name and the fact after it is shortened instead;
+                      // alone it takes the line up to the status word.
+                      max={fact ? '45%' : undefined}
+                      grow={!fact}
                     >
                       {[projectName, hostPart].filter(Boolean).join(' · ')}
                     </Fact>
@@ -443,9 +449,7 @@ export const ChatRow = memo(function ChatRow({
                         numberOfLines={1}
                         style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                       >
-                        {pick === 'pull-request'
-                          ? `#${fact.pullRequest.number} ${pullRequestStageDetail(fact.pullRequest, say)}`
-                          : `#${fact.pullRequest.number}`}
+                        {`#${fact.pullRequest.number}`}
                       </T>
                     </View>
                   ) : fact?.kind === 'branch' ? (

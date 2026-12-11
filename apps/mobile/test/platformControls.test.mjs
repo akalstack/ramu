@@ -7491,7 +7491,9 @@ for (const os of ['ios', 'android']) {
       chat: { ...placed, branch: 'feat/a-very-long-branch-name', pullRequest: { number: 231, stage: 'review' } },
     })
     assert.equal(height(), 60)
-    assert.ok(nodes(tree).some((node) => /^#231 /.test(node.props?.children ?? '')))
+    // The fact names the pull request; its stage is the row's one status word when nothing else is.
+    assert.ok(says('#231'))
+    assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
     assert.ok(!says('feat/a-very-long-branch-name'))
     // A thread outside any project leaves the project out and keeps its branch alone.
     tree = ChatRow({ chat: { ...placed, projectId: 'no-project' } })
