@@ -8,12 +8,14 @@ import { LoadMoreRow } from '@/components/load-more-row'
 import { cappedPullRequestLists, hasMorePullRequests } from '@ramu/shared/pullRequestPages'
 import { PullRequestViewsMenu } from './PullRequestViews'
 import { useQueries } from '@tanstack/react-query'
+import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
   Clock,
   Eye,
   FolderGit2,
   GitPullRequest,
+  Layers,
   MessageSquare,
   MessagesSquare,
   RefreshCw,
@@ -295,6 +297,8 @@ export function PullRequestsPage() {
   )
   const preferred = [activeHost, ownHostId()]
   const allRows = mergedPullRequestRows(hostLists, preferred)
+  // Each open pull request's place in its stack, found within its own repository's list.
+  const stackPlace = new Map(repositories.flatMap((repo) => [...stackPlaces(repo.pullRequests)]))
 
   // A pull request opened from a link shows once the list that holds it has arrived.
   const listsArrived = lists.length > 0 && lists.every(({ query }) => !query.isLoading)
@@ -496,6 +500,19 @@ export function PullRequestsPage() {
             <span className="flex-none text-(--text-3)" title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}>
               {entry.repoName} {pullRequestRef(entry.service, pr.number)}
             </span>
+            {stackPlace.has(pr.url) && (
+              <span
+                className="inline-flex flex-none items-center gap-1 text-(--text-3) tabular-nums"
+                title={t('Stack · {0} of {1}', {
+                  '0': stackPlace.get(pr.url)!.position,
+                  '1': stackPlace.get(pr.url)!.total,
+                })}
+              >
+                <span aria-hidden="true">·</span>
+                <Layers size={11} className="ml-0.5" aria-hidden="true" />
+                {stackPlace.get(pr.url)!.position}/{stackPlace.get(pr.url)!.total}
+              </span>
+            )}
             {prefs.showAuthor && pr.author && (
               <span className="inline-flex flex-none items-center gap-1.5 text-(--text-3)">
                 <span aria-hidden="true">·</span>
@@ -953,6 +970,11 @@ export function PullRequestsPage() {
             >
               <PullRequestView
                 askReviewers={asking === selected.pr.url}
+                onOpenPullRequest={(next) => {
+                  // A merged layer the list no longer shows opens in the same place; its view reads it by its link.
+                  const found = allRows.find((entry) => entry.pr.url === next.url)
+                  setSelected(found ?? { ...selected, pr: { ...selected.pr, ...next } })
+                }}
                 onConnected={(place) => setSelected({ ...selected, ...place, outside: false })}
                 taskId={projectCtx(selected.projectId)}
                 place={

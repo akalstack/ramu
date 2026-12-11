@@ -69,6 +69,7 @@ import {
 } from '../runtime/pullRequestList'
 import { ChecksLine, StageText } from './PullRequestParts'
 import { PULL_REQUEST_ROW_TEXT_INSET, PullRequestListRow } from './PullRequestListRow'
+import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
@@ -242,6 +243,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const cappedNotes = cappedPullRequestLists(shownRepositories, listState).map(({ repoName, count }) =>
     say('Showing the first {0} pull requests of {1}', { 0: String(count), 1: repoName }),
   )
+  // Each open pull request's place in its stack, found within its own repository's list.
+  const stackPlace = new Map(repositories.flatMap((item) => [...stackPlaces(item.pullRequests)]))
   const services = [...new Set(repositories.map((item) => item.service ?? 'github'))]
   // One choice per repository, however many hosts have it.
   const uniqueRepos = [...new Map(repositories.map((item) => [pullRequestRepoKey(item), item])).values()]
@@ -509,6 +512,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             selected={pane?.openUrl === row.pr.url}
             showAuthor={prefs.showAuthor}
             showDiffSize={prefs.showDiffSize}
+            stack={stackPlace.get(row.pr.url)}
             onOpen={() => open(row)}
             onMenu={() => {
               setMenu(row)

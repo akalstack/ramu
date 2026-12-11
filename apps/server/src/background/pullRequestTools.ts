@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { firstParagraph } from '@ramu/shared/approvalCard'
 import { coversPath } from '../agent/covers'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
+import { stackMergeable, stackNeedsRebase } from '@ramu/shared/pullRequestStacks'
 import {
   PULL_REQUEST_REACTIONS,
   PULL_REQUEST_SUPPORT,
@@ -21,6 +22,10 @@ import type {
   AgentSettings,
   ForgeStatus,
   PullRequestRevert,
+  MergeMethod,
+  PullRequestStackRebase,
+  PullRequestStackOperation,
+  PullRequestStackView,
   PullRequestDraft,
   PullRequestInput,
   PullRequestReaction,
@@ -96,6 +101,23 @@ export interface PullRequestOpener {
     projectId: string,
     settings: AgentSettings,
   ): Promise<PullRequestRevert>
+  /** The stack a pull request belongs to (`forge.pullRequestStack`). */
+  stack?(taskId: string, repoId: string, url: string): Promise<PullRequestStackView>
+  /** Rebases a stack, handing a conflicted layer to a new thread (`thread.beginStackRebase`). */
+  rebaseStack?(
+    taskId: string,
+    repoId: string,
+    url: string,
+    projectId: string,
+    settings: AgentSettings,
+  ): Promise<PullRequestStackRebase>
+  /** Starts merging a stack bottom-up (`forge.mergeStack`). */
+  mergeStack?(
+    taskId: string,
+    repoId: string,
+    url: string,
+    method: MergeMethod | null,
+  ): Promise<PullRequestStackOperation>
 }
 
 /** The pull request tools of one thread; the authenticated MCP connection supplies the session. */
@@ -328,6 +350,142 @@ export function registerPullRequestTools(
           return {
             ...outcome,
             note: `Nothing was opened: the ${outcome.problem.host} account is missing ${outcome.problem.scope}. Tell the person.`,
+          }
+        }),
+    )
+  }
+  if (opener?.stack) {
+    const stackOf = opener.stack
+    server.registerTool(
+      'pull_request_stack',
+      {
+        description:
+          'The stack a pull request belongs to: pull requests built on one another, each based on the head branch of the one below, bottom first, with each layer’s state and checks, the layers a rebase would move (stale), whether the stack can be merged, and the stack rebase or merge running or lately run on it with each layer’s step. Read it before pull_request_stack_rebase or pull_request_stack_merge, and again to follow a merge, which runs on the host for minutes.',
+        inputSchema: { pullRequest: reference },
+      },
+      ({ pullRequest }) =>
+        result(async () => {
+          const session = agents.get(sessionId)
+          const place = await writes.place(sessionId, pullRequest)
+          const view = await stackOf(session.taskId, place.repoId, place.url)
+          if (!view.stack) return { stack: null, note: 'This pull request is not part of a stack.' }
+          const { stack } = view
+          return {
+            position: `${stack.current + 1} of ${stack.layers.length}`,
+            layers: stack.layers.map((layer) => ({
+              number: layer.number,
+              title: layer.title,
+              url: layer.url,
+              state: layer.draft && layer.state === 'open' ? 'draft' : layer.state,
+              checks: layer.checks,
+              head: layer.headBranch,
+              base: layer.baseBranch,
+              ...(layer.fork ? { fork: true } : {}),
+            })),
+            ...(stack.missing
+              ? { missing: `The bottom layer targets ${stack.missing}, which has no pull request.` }
+              : {}),
+            ...(stack.branchesAbove ? { branchesAbove: stack.branchesAbove } : {}),
+            stale: view.stale,
+            needsRebase: stackNeedsRebase(stack, view.stale),
+            mergeable: stackMergeable(stack),
+            operation: view.operation,
+          }
+        }),
+    )
+  }
+  /** Asks first outside Full access; true when the person allowed it (or need not be asked). */
+  const allowed = async (
+    signal: AbortSignal,
+    place: { repoId: string; number: number; title: string },
+    what: string,
+    detail: string,
+    question: string,
+  ) => {
+    const session = agents.get(sessionId)
+    if (session.settings.access === 'full') return true
+    const repoName =
+      workspace.listBindings(session.taskId).find((binding) => binding.repoId === place.repoId)?.repoName ??
+      place.repoId
+    return agents.requestPermission(sessionId, what, detail.replace('{repo}', repoName), signal, {
+      brief: { question: { text: question }, subject: place.title, facts: [{ kind: 'repo', text: repoName }] },
+    })
+  }
+  if (opener?.rebaseStack) {
+    const rebase = opener.rebaseStack
+    server.registerTool(
+      'pull_request_stack_rebase',
+      {
+        description:
+          'Rebases a stack the way Rebase stack does on Ramu’s pull request page: each open layer onto the one below (git rebase --onto with its old base) in a throwaway worktree, force-pushed with a lease; a layer on a merged one moves onto that one’s base and is retargeted there. Use it after a lower layer changed or merged, instead of rebasing by hand. The first layer that conflicts starts a new thread on its branch, given the conflicted files; a permission the account lacks comes back named, so tell the person which. Outside Full access the person approves first; if they decline, do not retry.',
+        inputSchema: { pullRequest: reference.unwrap().describe('A link or number of any pull request in the stack.') },
+      },
+      ({ pullRequest }, extra) =>
+        result(async () => {
+          const session = agents.get(sessionId)
+          const place = await writes.place(sessionId, pullRequest)
+          if (
+            !(await allowed(
+              extra.signal,
+              place,
+              'rebasing a stack of pull requests',
+              `Each open layer of the stack with #${place.number} “${place.title}” in {repo} is rebased onto the one below and force-pushed.`,
+              'Rebase and force-push this stack?',
+            ))
+          )
+            return { rebased: false, message: 'The person chose not to rebase it. Do not retry.' }
+          const projectId = workspace.getTask(session.taskId).projectId
+          const outcome = await rebase(session.taskId, place.repoId, place.url, projectId, session.settings)
+          if (outcome.kind === 'rebased')
+            return { ...outcome, note: outcome.rebased.length ? 'Rebased and pushed.' : 'Nothing needed rebasing.' }
+          if (outcome.kind === 'conflicts')
+            return {
+              ...outcome,
+              note: outcome.taskId
+                ? 'That layer conflicts; a new thread on its branch resolves and pushes it. Rebase the stack again after it does.'
+                : 'That layer conflicts in these files.',
+            }
+          return {
+            ...outcome,
+            note: `Nothing was pushed: the ${outcome.problem.host} account is missing ${outcome.problem.scope}. Tell the person.`,
+          }
+        }),
+    )
+  }
+  if (opener?.mergeStack) {
+    const merge = opener.mergeStack
+    server.registerTool(
+      'pull_request_stack_merge',
+      {
+        description:
+          'Merges a stack bottom-up the way Merge stack does on Ramu’s pull request page: after each merge the next layer is retargeted to the branch the stack lands on, waits for its checks (required checks and the merge queue included), then merges. It runs on the host and answers at once; follow it with pull_request_stack, whose operation says each layer’s step and, once it stops, why (a missing permission comes back named; tell the person which). Outside Full access the person approves first; if they decline, do not retry.',
+        inputSchema: {
+          pullRequest: reference.unwrap().describe('A link or number of any pull request in the stack.'),
+          method: z
+            .enum(['merge', 'squash', 'rebase'])
+            .optional()
+            .describe('How each layer merges; the repository’s first allowed method when left out.'),
+        },
+      },
+      ({ pullRequest, method }, extra) =>
+        result(async () => {
+          const session = agents.get(sessionId)
+          const place = await writes.place(sessionId, pullRequest)
+          if (
+            !(await allowed(
+              extra.signal,
+              place,
+              'merging a stack of pull requests',
+              `Every open layer of the stack with #${place.number} “${place.title}” in {repo} is merged, bottom first.`,
+              'Merge this whole stack?',
+            ))
+          )
+            return { started: false, message: 'The person chose not to merge it. Do not retry.' }
+          const operation = await merge(session.taskId, place.repoId, place.url, method ?? null)
+          return {
+            started: true,
+            operation,
+            note: 'Merging runs on the host. Read pull_request_stack to follow it; do not start it again.',
           }
         }),
     )

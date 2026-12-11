@@ -5,6 +5,7 @@ import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
+import { PullRequestStackStrip } from './PullRequestStack'
 import { ReviewGuidePanel } from './ReviewGuide'
 import { PageTabsList } from '@/components/page-tabs'
 import {
@@ -103,10 +104,13 @@ export function PullRequestView({
   view,
   askReviewers = false,
   onConnected,
+  onOpenPullRequest,
   place,
 }: {
   taskId: string
   view: View
+  /** Opens another pull request of the same repository, such as a layer of its stack; a new view in the pane otherwise. */
+  onOpenPullRequest?: (pr: { url: string; number: number; title: string }) => void
   /** Which host it is read from and worked on, beside Open on the service. */
   place?: ReactNode
   /** Opened to ask someone to review it, so the reviewers come up first. */
@@ -555,6 +559,26 @@ export function PullRequestView({
             )}
           </div>
         </header>
+
+        <PullRequestStackStrip
+          taskId={taskId}
+          repoId={view.repoId}
+          url={view.url}
+          rows={[
+            ...(list.data?.pullRequests ?? []),
+            ...(closedList.data?.pullRequests ?? []).filter(
+              (entry) => !list.data?.pullRequests.some((known) => known.url === entry.url),
+            ),
+          ]}
+          service={service}
+          canWrite={!outside}
+          settings={initialSettings}
+          onOpen={(layer) => {
+            const next = { url: layer.url, number: layer.number, title: layer.title }
+            if (onOpenPullRequest) onOpenPullRequest(next)
+            else ws.openView(taskId, { kind: 'pull-request', repoId: view.repoId, ...next })
+          }}
+        />
 
         {/* Work on it with an agent on the left; change the pull request itself on the right. */}
         <div className="flex flex-wrap items-center gap-1.5">

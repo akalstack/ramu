@@ -3961,6 +3961,18 @@ const mcpHttp = createServer(async (req, res) => {
         dispatcher.invoke('thread.beginRevert', [taskId, repoId, url, projectId, settings]) as Promise<
           import('@ramu/shared/types').PullRequestRevert
         >,
+      stack: (taskId, repoId, url) =>
+        dispatcher.invoke('forge.pullRequestStack', [taskId, repoId, url]) as Promise<
+          import('@ramu/shared/types').PullRequestStackView
+        >,
+      rebaseStack: (taskId, repoId, url, projectId, settings) =>
+        dispatcher.invoke('thread.beginStackRebase', [taskId, repoId, url, projectId, settings]) as Promise<
+          import('@ramu/shared/types').PullRequestStackRebase
+        >,
+      mergeStack: (taskId, repoId, url, method) =>
+        dispatcher.invoke('forge.mergeStack', [taskId, repoId, url, method]) as Promise<
+          import('@ramu/shared/types').PullRequestStackOperation
+        >,
     },
   )
   threads.register(server, source.id)

@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
-import type { PendingThreadStart, PullRequestHandoff, PullRequestRevert } from '@ramu/shared/types'
+import type {
+  PendingThreadStart,
+  PullRequestHandoff,
+  PullRequestRevert,
+  PullRequestStackRebase,
+} from '@ramu/shared/types'
+import { stackOperations } from '../../workspace/forge/stack'
 import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
@@ -214,6 +220,36 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         const entry: Pending = { start, state: 'setting-up', at: Date.now() }
         pending.set(task.id, entry)
         void finish(task.id, entry, true)
+        return { ...conflicts, taskId: task.id }
+      },
+    },
+    // A layer that conflicts goes on in a new worktree on its branch, whose agent resolves it and pushes it.
+    'thread.beginStackRebase': {
+      args: z.tuple([id, id, z.string().url().max(2000), id, z.unknown().optional()]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+        projectId: string,
+        settings: unknown,
+      ): Promise<PullRequestStackRebase> => {
+        const rebase = part('forge.rebaseStack')
+        const outcome = (await rebase.run(...rebase.args.parse([taskId, repoId, url]))) as PullRequestStackRebase & {
+          prompt?: string
+        }
+        if (outcome.kind !== 'conflicts') return outcome
+        const { prompt, ...conflicts } = outcome
+        const title = `Rebase #${conflicts.number} onto the stack`
+        const from = { kind: 'ramu', title: 'Finish rebasing #{0}', values: { 0: String(conflicts.number) } }
+        const start: unknown[] = [prompt ?? '', settings, [], [], from]
+        part('agent.start').args.parse(['task', ...start])
+        const input = { projectId, title, mode: 'worktree' as const, checkout: { repoId, branch: conflicts.branch } }
+        const task = await create(input, undefined, start)
+        const entry: Pending = { start, state: 'setting-up', at: Date.now() }
+        pending.set(task.id, entry)
+        void finish(task.id, entry, true)
+        const operation = stackOperations.of(repoId, url)
+        if (operation) operation.taskId = task.id
         return { ...conflicts, taskId: task.id }
       },
     },

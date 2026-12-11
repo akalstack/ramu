@@ -17,7 +17,7 @@ export type RevertOutcome =
   | (Extract<PullRequestRevert, { kind: 'conflicts' }> & { prompt: string })
 
 /** A push the service refused for want of permission, as Git's transports word it. */
-const PUSH_REFUSED =
+export const PUSH_REFUSED =
   /Permission to .* denied|returned error: 403|not allowed to push|You are not allowed|insufficient permission|access denied|HTTP Basic: Access denied/i
 
 /** A branch name for the revert that is free here and on the remote: `revert-<number>`, then `-2`, `-3`… */

@@ -352,3 +352,86 @@ it('lists pull requests by state, words and a limit per repository, all open one
   expect(await list({ query: 'branch-1' })).toEqual({ numbers: [1], more: undefined })
   expect(await list({ limit: 1, includeClosed: true })).toEqual({ numbers: [1], more: 3 })
 })
+
+function stacking(access: 'full' | 'edits', allowed = true) {
+  const tools = new Map<string, (args: Record<string, unknown>, extra: { signal: AbortSignal }) => Promise<Reply>>()
+  const server = { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) }
+  const asked = vi.fn(async () => allowed)
+  const layer = (number: number, head: string, base: string, state: 'open' | 'merged' = 'open') => ({
+    number,
+    title: `Layer ${number}`,
+    url: `https://github.com/o/r/pull/${number}`,
+    state,
+    draft: false,
+    checks: 'success' as const,
+    headBranch: head,
+    baseBranch: base,
+    fork: false,
+  })
+  const stack = vi.fn(async () => ({
+    stack: {
+      layers: [layer(6, 'a', 'main', 'merged'), layer(7, 'b', 'a'), layer(8, 'c', 'b')],
+      current: 1,
+      missing: null,
+      branchesAbove: 0,
+    },
+    stale: [7, 8],
+    operation: null,
+  }))
+  const rebaseStack = vi.fn(async () => ({
+    kind: 'missing-permission' as const,
+    problem: { kind: 'missing-permission' as const, host: 'github' as const, scope: 'repo', what: 'push' as const },
+  }))
+  const mergeStack = vi.fn()
+  registerPullRequestTools(
+    server as unknown as McpServer,
+    'session',
+    {
+      place: async () => ({ cwd: '/repo', repoId: 'repo', url, number: 7, title: 'Fix' }),
+    } as unknown as PullRequestWrites,
+    {
+      get: () => ({ taskId: 'task', covers: ['/'], settings: { access } }),
+      requestPermission: asked,
+    } as unknown as AgentService,
+    {
+      listBindings: () => [{ repoId: 'repo', repoName: 'web', cwd: '/repo' }],
+      getTask: () => ({ id: 'task', projectId: 'project' }),
+    } as unknown as Workspace,
+    { link: vi.fn(), linksOf: () => [] } as unknown as PullRequestIndex,
+    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
+    { draft: vi.fn(), create: vi.fn(), stack, rebaseStack, mergeStack },
+  )
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const reply = await tools.get(name)!(args, { signal: new AbortController().signal })
+    return reply.isError ? { error: reply.content[0]!.text } : JSON.parse(reply.content[0]!.text)
+  }
+  return { call, asked, rebaseStack, mergeStack }
+}
+
+it('reads a stack bottom first, with what a rebase would move and whether it can merge', async () => {
+  const { call } = stacking('full')
+  expect(await call('pull_request_stack', { pullRequest: '7' })).toMatchObject({
+    position: '2 of 3',
+    layers: [{ number: 6, state: 'merged' }, { number: 7, head: 'b', base: 'a' }, { number: 8 }],
+    stale: [7, 8],
+    needsRebase: true,
+    mergeable: false,
+    operation: null,
+  })
+})
+
+it('asks before rebasing or merging a stack outside Full access, and names a missing permission', async () => {
+  const declined = stacking('edits', false)
+  expect(await declined.call('pull_request_stack_merge', { pullRequest: '7' })).toMatchObject({ started: false })
+  expect(await declined.call('pull_request_stack_rebase', { pullRequest: '7' })).toMatchObject({ rebased: false })
+  expect(declined.asked).toHaveBeenCalledTimes(2)
+  expect(declined.mergeStack).not.toHaveBeenCalled()
+  expect(declined.rebaseStack).not.toHaveBeenCalled()
+
+  const full = stacking('full')
+  const outcome = await full.call('pull_request_stack_rebase', { pullRequest: '7' })
+  expect(full.asked).not.toHaveBeenCalled()
+  expect(full.rebaseStack).toHaveBeenCalledWith('task', 'repo', url, 'project', { access: 'full' })
+  expect(outcome).toMatchObject({ kind: 'missing-permission', problem: { scope: 'repo' } })
+  expect(outcome.note).toContain('missing repo')
+})

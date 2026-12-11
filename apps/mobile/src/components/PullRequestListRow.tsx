@@ -34,6 +34,7 @@ export function PullRequestListRow({
   selected,
   showAuthor = true,
   showDiffSize = true,
+  stack,
   onOpen,
   onMenu,
 }: {
@@ -48,6 +49,8 @@ export function PullRequestListRow({
   showAuthor?: boolean
   /** Whether the diff line counts show at the end of the second line. */
   showDiffSize?: boolean
+  /** Its place in its stack of pull requests, from the bottom. */
+  stack?: { position: number; total: number }
   onOpen: () => void
   onMenu: () => void
 }) {
@@ -59,6 +62,7 @@ export function PullRequestListRow({
   const waiting = pullRequestWaitingDetail(row.stage, pr.waiting, say)
   const where = [
     `${row.repoName} ${pullRequestRef(row.service, pr.number)}`,
+    stack ? say('Stack {0}/{1}', { 0: stack.position, 1: stack.total }) : null,
     showAuthor && pr.author ? pr.author : null,
     hostName ? `${hostName}${elsewhere ? ` +${elsewhere}` : ''}` : null,
   ]

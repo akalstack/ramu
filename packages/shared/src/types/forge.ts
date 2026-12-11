@@ -381,6 +381,83 @@ export type PullRequestRevert =
     }
   | { kind: 'missing-permission'; problem: Extract<ForgeProblem, { kind: 'missing-permission' }> }
 
+/** One pull request of a stack, as the stack strip and the stack tools show it. */
+export type PullRequestStackLayer = Pick<
+  PullRequestSummary,
+  'number' | 'title' | 'url' | 'state' | 'draft' | 'checks' | 'baseBranch' | 'headBranch' | 'fork' | 'headCommit'
+>
+
+/**
+ * Pull requests built on one another: each one's base branch is the head branch of the one below it, in the same
+ * repository. Bottom first; a merged or closed layer at the bottom is the one the open layers above still sit on.
+ */
+export interface PullRequestStack {
+  layers: PullRequestStackLayer[]
+  /** Where in `layers` the pull request asked about is. */
+  current: number
+  /**
+   * The branch the bottom layer targets when no pull request of its own carries it and it is not the trunk: a middle
+   * layer that was closed long ago or never opened. Null when the bottom targets the trunk, or the trunk is unknown.
+   */
+  missing: string | null
+  /** Other open pull requests stacked on the top layer, which the strip, following one line, leaves out. */
+  branchesAbove: number
+}
+
+/** Where one layer is in a running or finished stack rebase or merge. */
+export type PullRequestStackStep =
+  | 'waiting'
+  | 'running'
+  /** Waiting for its checks (and required checks) on the new base. */
+  | 'checks'
+  /** In the service's merge queue. */
+  | 'queued'
+  | 'done'
+  | 'up-to-date'
+  | 'failed'
+  | 'conflicts'
+
+/** A stack rebase or merge the host is running or last ran on a stack, so the strip can show each layer's step. */
+export interface PullRequestStackOperation {
+  kind: 'rebase' | 'merge'
+  state: 'running' | 'done' | 'failed'
+  layers: { number: number; url: string; step: PullRequestStackStep }[]
+  /** Why it stopped, as an English copy key with its values; absent while it runs and once it succeeds. */
+  reason?: { text: string; values: Record<string, string> }
+  /** A permission the account lacks, which stopped it. */
+  problem?: Extract<ForgeProblem, { kind: 'missing-permission' }>
+  /** The thread resolving a rebase's conflicts. */
+  taskId?: string
+  startedAt: number
+  finishedAt?: number
+}
+
+/** A pull request's stack as the host reads it, with the layers a rebase would move and what runs on it. */
+export interface PullRequestStackView {
+  stack: PullRequestStack | null
+  /** Open layers whose branch does not contain the layer below as it is now (or sit on a merged one). */
+  stale: number[]
+  operation: PullRequestStackOperation | null
+}
+
+/**
+ * How rebasing a stack went: every open layer rebased onto the one below and force-pushed (or already on it); the first
+ * layer that conflicts, handed to a new thread with its files; or a permission the account lacks, named.
+ */
+export type PullRequestStackRebase =
+  | { kind: 'rebased'; rebased: number[]; current: number[] }
+  | {
+      kind: 'conflicts'
+      number: number
+      branch: string
+      files: string[]
+      /** Layers rebased and pushed before it. */
+      rebased: number[]
+      /** The new thread resolving them, once one was started. */
+      taskId?: string
+    }
+  | { kind: 'missing-permission'; problem: Extract<ForgeProblem, { kind: 'missing-permission' }> }
+
 /** One review thread, the same shape on every hosting service. */
 export interface PullRequestThread {
   id: string

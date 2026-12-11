@@ -145,6 +145,7 @@ import { pullRequestCopy } from '../../../runtime/pullRequestCopy'
 import { BrandIcon } from '../../../components/Logos'
 import { forgeBrand } from '@ramu/shared/brands'
 import { ListSkeleton } from '../../../components/Skeleton'
+import { PullRequestStackCard } from '../../../components/PullRequestStack'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -1182,6 +1183,31 @@ export default function PullRequestScreen() {
                   />
                 ) : null}
               </View>
+              {list ? (
+                <PullRequestStackCard
+                  computerId={computerId}
+                  taskId={taskId}
+                  repoId={repoId}
+                  url={url}
+                  rows={list.pullRequests}
+                  service={service}
+                  canWrite={canWrite && !outside}
+                  projectId={projectId}
+                  settings={store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS}
+                  onThread={openTask}
+                  onOpen={(layer) =>
+                    params.id
+                      ? router.push({
+                          pathname: '/chat/[id]/pull-request',
+                          params: { id: params.id, repoId, url: layer.url },
+                        })
+                      : router.push({
+                          pathname: '/pull-request',
+                          params: { computer: computerId, project: projectId ?? '', repoId, url: layer.url },
+                        })
+                  }
+                />
+              ) : null}
               {!online ? (
                 <PullRequestNote>{say('Showing what this phone last read of this pull request.')}</PullRequestNote>
               ) : null}
