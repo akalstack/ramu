@@ -1,6 +1,7 @@
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
-import { useId, useState } from 'react'
+import { useState } from 'react'
+import { ChoiceChip, ChoiceChips } from '../../components/choice-group'
 import { Dialog } from '../../Menu'
 import { t } from '../../i18n'
 
@@ -18,7 +19,6 @@ export function RemoteChoiceDialog({
   onCancel(): void
   onChoose(remote: string): void
 }) {
-  const name = useId()
   const [chosen, setChosen] = useState(remotes[0] ?? '')
   const { viewOnly, canWrite } = useHostWriteAccess()
   return (
@@ -40,14 +40,18 @@ export function RemoteChoiceDialog({
             })
           : t('This repository has several remotes. Where should the branch be published?')}
       </p>
-      <fieldset disabled={viewOnly} className="m-0 flex flex-col gap-2 border-0 p-0">
+      <ChoiceChips
+        aria-label={t('Choose a remote')}
+        disabled={viewOnly}
+        value={[chosen]}
+        onValueChange={(values) => values[0] && setChosen(values[0])}
+      >
         {remotes.map((remote) => (
-          <label key={remote} className="flex items-center gap-2">
-            <input type="radio" name={name} checked={chosen === remote} onChange={() => setChosen(remote)} />
+          <ChoiceChip key={remote} value={remote}>
             {remote}
-          </label>
+          </ChoiceChip>
         ))}
-      </fieldset>
+      </ChoiceChips>
     </Dialog>
   )
 }

@@ -115,7 +115,9 @@ it('refuses retained Git branch and remote-choice confirmations after viewer acc
   const retainedRemote = state.confirm
   state.viewer = true
   expect(renderToStaticMarkup(createElement(ConfirmationDialog, branch))).toMatch(/readonly=""/i)
-  expect(renderToStaticMarkup(createElement(RemoteChoiceDialog, remote))).toContain('<fieldset disabled=""')
+  // Every remote's choice is unavailable while the host is view-only.
+  const remoteHtml = renderToStaticMarkup(createElement(RemoteChoiceDialog, remote))
+  expect(remoteHtml.match(/<button[^>]*disabled=""/g)?.length).toBe(remote.remotes.length)
   retainedBranch()
   retainedRemote()
   expect(confirm).not.toHaveBeenCalled()
