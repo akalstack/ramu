@@ -474,3 +474,44 @@ it('marks an unread wide row with a dot, and leaves a read one without it', () =
   const read = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
   expect(read).not.toContain('task-unread')
 })
+
+/** A part of a row's second line as an element's class, apart from the selectors that name it. */
+const part = (names: string) => new RegExp(`[" ]task-(${names})[" ]`)
+
+it('reads a conversation under Chats without its chat app’s name, in one line when nothing else is left', () => {
+  const telegram = { ...task, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
+  const inApp: Task = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+  const draw = (own: Task, inChats = true) => renderToStaticMarkup(TaskRow({ task: own, wide: true, inChats }))
+  const rowClass = (own: Task, inChats = true) =>
+    String(
+      elements(TaskRow({ task: own, wide: true, inChats })).find((node) => node.props.role === 'button')!.props
+        .className,
+    )
+  const oneLine = '[&:not(:has(.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*))]:h-8!'
+  for (const conversation of [telegram, inApp]) {
+    const bare = draw(conversation)
+    expect(bare).not.toMatch(part('place|fact|branch|state-word'))
+    expect(bare).not.toMatch(/>Telegram<|>Chat</)
+    // The row folds to one line, and its empty second line leaves it, whenever that line holds none of its parts.
+    expect(rowClass(conversation)).toContain(oneLine)
+    expect(bare).toMatch(/[" ]task-detail [^"]*:hidden"/)
+  }
+  // What is left keeps the second line: a state word, a branch.
+  expect(draw({ ...telegram, status: 'needs-input' })).toMatch(part('state-word'))
+  expect(draw({ ...inApp, branch: 'main' })).toMatch(part('branch'))
+  // Listed among threads, the same conversation names its app and keeps two lines.
+  expect(draw(telegram, false)).toMatch(/[" ]task-place[" ].*>Telegram</)
+  expect(rowClass(telegram, false)).not.toContain(oneLine)
+  expect(rowClass({ ...task, projectId: NO_PROJECT }, false)).not.toContain(oneLine)
+})
+
+it('puts the host on a chat’s second line with two hosts or more, and leaves a single host out', () => {
+  const inApp: Task = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+  const draw = () => renderToStaticMarkup(TaskRow({ task: inApp, wide: true, inChats: true }))
+  const mine = { id: state.host.id, name: 'mac-mini' }
+  state.computers = { computers: [mine] }
+  expect(draw()).not.toMatch(part('place'))
+  state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
+  expect(draw()).toMatch(/[" ]task-place[" ].*>mac-mini</)
+  expect(draw()).not.toMatch(/Chat · mac-mini/)
+})
