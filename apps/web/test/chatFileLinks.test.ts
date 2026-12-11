@@ -25,6 +25,7 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, string>) => text.replace('{0}', values?.['0'] ?? ''),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({}) }))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn() }) }))
 vi.mock('../src/composer/ComposerInput', () => ({ InlineChip: () => null }))
 vi.mock('../src/chat/ChatMarkdown', () => ({ chatMarkdownComponents: {} }))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))

@@ -19,7 +19,7 @@ import type { ThreadService } from './threads'
 
 /** What forking and merging back need from the rest of the host. */
 export interface ThreadForksHost {
-  agents: Pick<AgentService, 'get' | 'list' | 'events' | 'submit'>
+  agents: Pick<AgentService, 'get' | 'list' | 'events' | 'rowsOfKinds' | 'submit'>
   workspace: Pick<Workspace, 'getTask' | 'listProjects' | 'listBindings' | 'getAppState'>
   threads: Pick<ThreadService, 'start' | 'depthOf'>
   ship?: Pick<ShipService, 'deliver'>
@@ -47,7 +47,12 @@ export class ThreadForks {
     if (!reply || reply.kind !== 'text' || reply.agentId || !reply.text.trim())
       throw new Error('That reply is no longer in this thread.')
     const transcript = forkTranscript(events, replySeq)
-    const native = nativeFork(session, events, replySeq, forkRequest(task.title, null))
+    const native = nativeFork(
+      session,
+      events.map((event, index) => ({ seq: index + 1, event })),
+      replySeq,
+      forkRequest(task.title, null),
+    )
     const language = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language
     const title = clipText(translate(language === 'id' ? 'id' : 'en', 'Fork: {0}', { '0': task.title }), 200)
     const project = workspace.listProjects().find((entry) => entry.id === task.projectId)
@@ -99,10 +104,12 @@ export class ThreadForks {
     if (!forkSession) throw new Error('The fork has no agent yet, so it has nothing to merge back.')
     if (WORKING.has(forkSession.state))
       throw new Error('The fork is still working. Merge back once its turn has ended.')
-    const events = agents.events(forkSession.id)
-    const at = events.findLastIndex((event) => event.kind === 'text' && !event.agentId && !!event.text.trim())
-    const reply = events[at]
-    if (!reply || reply.kind !== 'text') throw new Error('The fork has no reply to merge back yet.')
+    // Only its replies are read: the fork's whole transcript is not needed to find the last one.
+    const last = agents
+      .rowsOfKinds(forkSession.id, ['text'])
+      .findLast(({ event }) => event.kind === 'text' && !event.agentId && !!event.text.trim())
+    const reply = last?.event
+    if (!last || reply?.kind !== 'text') throw new Error('The fork has no reply to merge back yet.')
     const target = mainSession(agents.list(source.id))
     if (!target) throw new Error('The thread this fork came from has no agent to read it.')
     const own = forkHasOwnCheckout(fork, source)
@@ -115,7 +122,7 @@ export class ThreadForks {
     const delivering = !!options.deliver
     const { text, detail } = mergeBackMessage({
       fork: { taskId: fork.id, title: fork.title, sessionId: forkSession.id },
-      reply: { text: reply.text, seq: at + 1 },
+      reply: { text: reply.text, seq: last.seq },
       changes: own
         ? {
             kind: 'branch',
@@ -140,23 +147,36 @@ export class ThreadForks {
 const mainSession = (sessions: AgentSessionInfo[]) => sessions.filter((session) => !session.parentId).at(-1)
 
 /**
+ * A row of the transcript with its place in it. A fork reads only the replies and the session starts
+ * (`FORK_KINDS`), never the whole transcript: a long thread's is hundreds of megabytes.
+ */
+export interface ForkRow {
+  seq: number
+  event: AgentEvent
+}
+
+/** The kinds `nativeFork` reads. */
+export const FORK_KINDS = ['text', 'init'] as const
+
+/**
  * The provider's own fork of the session at the reply, when it can make one: Claude Code, with the reply written in the
  * provider session the thread has now (no switch, rewind or fresh session since). Otherwise the fork starts from a brief.
  */
 export function nativeFork(
   session: AgentSessionInfo,
-  events: readonly AgentEvent[],
+  rows: readonly ForkRow[],
   replySeq: number,
   prompt: string,
 ): NativeFork | null {
   if (session.provider !== 'claude-code' || !session.providerSessionId) return null
-  const reply = events[replySeq - 1]
+  const reply = rows.find((row) => row.seq === replySeq)?.event
   const at = reply?.kind === 'text' ? /^claude:([\w-]+):\d+$/.exec(reply.messageId ?? '')?.[1] : undefined
   if (!at) return null
   const current = session.providerSessionId
-  const wroteIn = events.slice(0, replySeq).findLast((event) => event.kind === 'init')
-  if (wroteIn?.kind !== 'init' || wroteIn.providerSessionId !== current) return null
-  if (events.slice(replySeq).some((event) => event.kind === 'init' && event.providerSessionId !== current)) return null
+  const inits = rows.flatMap((row) => (row.event.kind === 'init' ? [{ seq: row.seq, event: row.event }] : []))
+  const wroteIn = inits.findLast((row) => row.seq <= replySeq)?.event
+  if (wroteIn?.providerSessionId !== current) return null
+  if (inits.some((row) => row.seq > replySeq && row.event.providerSessionId !== current)) return null
   return {
     provider: 'claude-code',
     accountId: session.settings.accountId ?? 'default',

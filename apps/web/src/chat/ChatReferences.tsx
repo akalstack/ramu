@@ -22,6 +22,9 @@ import { useContextMenu } from '../Menu'
 import { useWorkspace } from '../workspace/workspace'
 import { notifyError } from './Notifications'
 import { openThread } from '../navigation/openThread'
+import { findThread } from '../navigation/findThread'
+import { errorText } from '../lib/errors'
+import { useHost } from '../workspace/HostProvider'
 
 function SkillReference({ name }: { name: string }) {
   useLanguage()
@@ -33,7 +36,9 @@ function SkillReference({ name }: { name: string }) {
 function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
   useLanguage()
   const ws = useWorkspace()
-  const title = typeof label === 'string' ? label : (ws.task(taskId)?.title ?? taskId)
+  const { invoke } = useHost()
+  // A thread this window does not hold reads as a thread, never as its id.
+  const title = typeof label === 'string' ? label : (ws.task(taskId)?.title ?? t('Thread'))
   return (
     <ReferenceChipView
       chip={{ kind: 'thread', label: title, title, target: taskId }}
@@ -41,11 +46,11 @@ function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
       href={threadLink(taskId)}
       onOpen={(event) => {
         event.preventDefault()
-        if (!ws.task(taskId)) {
-          notifyError('This thread is no longer available.', 'Open thread')
-          return
-        }
-        openThread(ws, taskId)
+        void findThread(ws, invoke, taskId).then(
+          (found) =>
+            found ? openThread(ws, taskId) : notifyError('This thread is no longer available.', 'Open thread'),
+          (error: unknown) => notifyError(errorText(error), 'Open thread'),
+        )
       }}
     />
   )
@@ -140,6 +145,7 @@ export function ChatLink({
 }) {
   useLanguage()
   const ws = useWorkspace()
+  const { invoke } = useHost()
   const thread = href && parseThreadReference(href)
   if (thread)
     return (
@@ -147,17 +153,19 @@ export function ChatLink({
         href={href}
         onClick={(event) => {
           event.preventDefault()
-          if (!ws.task(thread.taskId)) {
-            notifyError('This thread is no longer available.', 'Open thread')
-            return
-          }
-          ws.openTask(thread.taskId)
-          ws.openView(thread.taskId, {
-            kind: 'agent',
-            sessionId: thread.sessionId,
-            sourceSeq: thread.seq,
-            sourceRequestId: crypto.randomUUID(),
-          })
+          void findThread(ws, invoke, thread.taskId).then(
+            (found) => {
+              if (!found) return notifyError('This thread is no longer available.', 'Open thread')
+              ws.openTask(thread.taskId)
+              ws.openView(thread.taskId, {
+                kind: 'agent',
+                sessionId: thread.sessionId,
+                sourceSeq: thread.seq,
+                sourceRequestId: crypto.randomUUID(),
+              })
+            },
+            (error: unknown) => notifyError(errorText(error), 'Open thread'),
+          )
         }}
       >
         {children}

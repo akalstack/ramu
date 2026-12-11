@@ -88,7 +88,8 @@ beforeEach(async () => {
       return found
     },
     list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
-    events: (id: string) => events.get(id) ?? [],
+    rowsOfKinds: (id: string, kinds: readonly string[]) =>
+      (events.get(id) ?? []).flatMap((event, index) => (kinds.includes(event.kind) ? [{ seq: index + 1, event }] : [])),
     eventsOfKinds: (id: string, kinds: readonly AgentEvent['kind'][]) =>
       (events.get(id) ?? []).filter((event) => kinds.includes(event.kind)),
     context: () => (contextUsed === null ? null : { used: contextUsed, max: 200_000, percent: 0, at: 0 }),

@@ -57,6 +57,8 @@ function setup(
       get: (id: string) => sessions.find((session) => session.id === id)!,
       list: (taskId: string) => sessions.filter((session) => session.taskId === taskId),
       events: (id: string) => events[id] ?? [],
+      rowsOfKinds: (id: string, kinds: readonly string[]) =>
+        (events[id] ?? []).flatMap((event, index) => (kinds.includes(event.kind) ? [{ seq: index + 1, event }] : [])),
       submit,
     },
     workspace: {
