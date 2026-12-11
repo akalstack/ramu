@@ -1,7 +1,9 @@
+import { useEffect } from 'react'
 import { View } from 'react-native'
 import type { ErrorBoundaryProps } from 'expo-router'
 import { translate } from '@ramu/shared/i18n'
 import { copyText } from '../runtime/feedback'
+import { keepPhoneCrash } from '../runtime/problemReports'
 import { font, space, ThemeProvider, useTheme } from '../theme'
 import { Button, T } from './ui'
 
@@ -17,6 +19,7 @@ const say = (text: string) => translate(language, text)
 
 function Fallback({ error, retry }: ErrorBoundaryProps) {
   const { c } = useTheme()
+  useEffect(() => keepPhoneCrash(error), [error])
   return (
     <View
       accessibilityRole="alert"

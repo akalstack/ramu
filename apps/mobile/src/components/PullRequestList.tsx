@@ -4,6 +4,7 @@ import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
+  Bookmark,
   Copy,
   ExternalLink,
   FolderGit2,
@@ -70,6 +71,12 @@ import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
 import { ListSkeleton } from './Skeleton'
 import { ListPane } from './ListPane'
+import { PullRequestViewsSheet, usePullRequestViews } from './PullRequestViewsSheet'
+import {
+  activePullRequestView,
+  type PullRequestSavedView,
+  type PullRequestViewState,
+} from '@ramu/shared/pullRequestViews'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
 type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { kind: 'repo'; key: string }
@@ -128,6 +135,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     })
   }
   const [customizing, setCustomizing] = useState(false)
+  const [viewing, setViewing] = useState(false)
   const [scope, setScopeState] = useState<Scope>(lastScope)
   const setScope = (next: Scope) => {
     lastScope = next
@@ -281,8 +289,41 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     setRepo(null)
     if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
   }
+  // Saved views are the first host's that is online (or the one the list was opened for), as kept on that host.
+  const viewsHost = repo?.computer ?? online[0]?.id ?? null
+  const { views, setViews } = usePullRequestViews(viewsHost)
+  const viewState: PullRequestViewState = {
+    filter,
+    repo: scope.kind === 'all' ? '' : scope.kind === 'service' ? `service:${scope.service}` : scope.key,
+    search,
+    sort: prefs.sort,
+    grouping: prefs.grouping,
+    hideDrafts: prefs.hideDrafts,
+  }
+  const activeView = activePullRequestView(views, viewState)
+  const applyView = (view: PullRequestSavedView) => {
+    setFilter(view.filter)
+    setScope(
+      !view.repo
+        ? { kind: 'all' }
+        : view.repo.startsWith('service:')
+          ? { kind: 'service', service: view.repo.slice('service:'.length) as ForgeService }
+          : { kind: 'repo', key: view.repo },
+    )
+    setSearch(view.search)
+    updatePrefs({ sort: view.sort, grouping: view.grouping, hideDrafts: view.hideDrafts })
+  }
   // Customization and repository scope sit in the header menu as well as the chip strip.
   const menuActions: HeaderMenuAction[] = [
+    ...(viewsHost
+      ? [
+          {
+            label: activeView ? activeView.name : say('Saved views'),
+            icon: 'bookmark' as const,
+            onPress: () => setViewing(true),
+          },
+        ]
+      : []),
     {
       label: say('Customize'),
       icon: 'slider.horizontal.3',
@@ -459,6 +500,17 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       {/* The header menu's choices where the bar has no native menu. */}
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={say('Pull requests')}>
         <SheetGroup>
+          {viewsHost ? (
+            <SheetOption
+              icon={Bookmark}
+              title={say('Saved views')}
+              help={activeView?.name}
+              onPress={() => {
+                setMenuOpen(false)
+                setTimeout(() => setViewing(true), 300)
+              }}
+            />
+          ) : null}
           <SheetOption
             icon={SlidersHorizontal}
             title={say('Customize')}
@@ -481,6 +533,17 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
           ) : null}
         </SheetGroup>
       </Sheet>
+      {viewsHost ? (
+        <PullRequestViewsSheet
+          computerId={viewsHost}
+          open={viewing}
+          onClose={() => setViewing(false)}
+          views={views}
+          onViews={setViews}
+          current={viewState}
+          onApply={applyView}
+        />
+      ) : null}
       <Sheet open={customizing} onClose={() => setCustomizing(false)} title={say('Customize')}>
         <SheetGroup title={say('Sort')}>
           {PULL_REQUEST_SORTS.map((value) => (

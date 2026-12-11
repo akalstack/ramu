@@ -1,6 +1,7 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react'
 import { Check, ChevronDown, Copy, RotateCw, TriangleAlert } from '@/icons'
 import { t } from './i18n'
+import { reportCrash } from './problems/reportProblem'
 import { Button } from '@/components/desktop-button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 
@@ -30,6 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(`Ramu view crashed: ${error.message}`, info.componentStack)
+    reportCrash(error, info.componentStack ?? '')
   }
 
   render() {

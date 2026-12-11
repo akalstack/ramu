@@ -29,6 +29,7 @@ import {
   Trash2,
   UsersRound,
   CalendarClock,
+  CircleAlert,
   GitPullRequest,
   ArrowUp,
   ArrowDown,
@@ -475,6 +476,20 @@ export function ChatActionsSheet({
               onGone?.()
             }
           }),
+      },
+    ],
+    'report-problem': [
+      {
+        icon: CircleAlert,
+        label: say('Report a problem…'),
+        group: 'problem',
+        onPress: () => {
+          onClose()
+          router.push({
+            pathname: '/report',
+            params: { host: chat.computerId, thread: chat.taskId, title: chat.title },
+          })
+        },
       },
     ],
     delete: [{ icon: Trash2, label: say('Delete…'), danger: true, onPress: confirmDelete, group: 'danger' }],

@@ -1,0 +1,66 @@
+import { z } from 'zod'
+import {
+  PROBLEM_CATEGORIES,
+  PROBLEM_NOTE_MAX,
+  PROBLEM_SCREENSHOT_MAX,
+  PROBLEM_STACK_MAX,
+  type ProblemCrashInput,
+  type ProblemReportInput,
+  type ProblemStatus,
+} from '@ramu/shared/problems'
+import type { RegisterHandlers } from '../types'
+
+const client = z.object({
+  kind: z.enum(['desktop', 'phone']),
+  version: z.string().min(1).max(100),
+  build: z.string().min(1).max(100).optional(),
+  platform: z.string().min(1).max(100).optional(),
+})
+
+const report = z.object({
+  note: z.string().trim().min(1).max(PROBLEM_NOTE_MAX),
+  category: z.enum(PROBLEM_CATEGORIES),
+  threadId: z.string().min(1).max(100).optional(),
+  screenshot: z
+    .object({
+      data: z
+        .string()
+        .min(1)
+        .max(PROBLEM_SCREENSHOT_MAX)
+        .regex(/^[A-Za-z0-9+/]+=*$/),
+      type: z.enum(['image/png', 'image/jpeg']),
+    })
+    .optional(),
+  client,
+})
+
+const crash = z.object({
+  source: z.enum(['renderer', 'desktop', 'phone']),
+  message: z.string().max(2000),
+  stack: z.string().max(PROBLEM_STACK_MAX),
+  client,
+})
+
+const id = z.string().uuid()
+
+/** The problem log: Report a problem, the crashes apps catch, and Settings › Diagnostics › Problems. */
+export const registerProblemHandlers: RegisterHandlers = ({ problems }) => {
+  const log = () => {
+    if (!problems) throw new Error('Update this host for the problem log.')
+    return problems
+  }
+  return {
+    'problems.list': { args: z.tuple([]), run: () => log().list() },
+    'problems.read': { args: z.tuple([id]), run: (problem: string) => log().read(problem) },
+    'problems.screenshot': { args: z.tuple([id]), run: (problem: string) => log().screenshot(problem) },
+    'problems.report': { args: z.tuple([report]), run: (input: ProblemReportInput) => log().report(input) },
+    'problems.crash': { args: z.tuple([crash]), run: (input: ProblemCrashInput) => log().clientCrash(input) },
+    'problems.setStatus': {
+      args: z.union([
+        z.tuple([id, z.enum(['open', 'fixed'])]),
+        z.tuple([id, z.enum(['open', 'fixed']), z.string().trim().max(500)]),
+      ]),
+      run: (problem: string, status: ProblemStatus, fixedIn?: string) => log().setStatus(problem, status, fixedIn),
+    },
+  }
+}

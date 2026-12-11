@@ -35,6 +35,7 @@ import { Platform } from 'react-native'
 import { setHapticsEnabled } from '../components/ui'
 import { StoreProvider, useStore } from '../runtime/store'
 import { usePhoneUsageSharing } from '../runtime/usageSharing'
+import { installPhoneCrashReports, usePhoneCrashReports } from '../runtime/problemReports'
 import { BackgroundWorkProvider } from '../runtime/backgroundWork'
 import { NeedsYouWaitingProvider } from '../runtime/needsYouWaiting'
 import { WELCOME_DISMISSED, showWelcome } from '../runtime/pairingModel'
@@ -84,9 +85,12 @@ function WelcomeGate() {
   return null
 }
 
+installPhoneCrashReports()
+
 function Navigator() {
   const { c, scheme } = useTheme()
   const store = useStore()
+  usePhoneCrashReports()
   useEffect(() => setHapticsEnabled(store.drafts.haptics !== 'off'), [store.drafts.haptics])
   // The root view (behind the splash's hand-over, transitions and the keyboard) is the window color the splash and
   // the startup mark show, in either appearance, so nothing flashes a different shade.
@@ -160,6 +164,8 @@ function Navigator() {
           <Stack.Screen name="usage" />
           <Stack.Screen name="memory" />
           <Stack.Screen name="resources" />
+          <Stack.Screen name="problems" />
+          <Stack.Screen name="report" options={{ presentation: 'modal' }} />
           <Stack.Screen name="customize" />
           <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />

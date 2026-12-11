@@ -605,6 +605,10 @@ export interface RamuMethods extends ArtifactMethods {
   'app.openExternal'(url: string): void
   /** Opens the macOS Privacy & Security page where the person grants Ramu a permission it needs. */
   'app.openPrivacySettings'(pane: PrivacyPane): void
+  /** A picture of this window, for a problem report. Local desktop only. */
+  'app.captureWindow'(): { data: string; type: 'image/jpeg' }
+  /** This desktop app's version, which a problem report keeps beside the host's. */
+  'app.version'(): string
   /** Integrated browser tabs of this computer's desktop app; every call names the host and thread it is for. */
   'browser.profiles.list'(hostId: string): BrowserProfileCatalog
   'browser.profiles.importSources'(hostId: string): import('./types/browser').BrowserImportSource[]
@@ -689,6 +693,21 @@ export interface RamuMethods extends ArtifactMethods {
   'diagnostics.export'(): string
   'diagnostics.clear'(): void
   'diagnostics.nativeEvent'(kind: 'renderer-crash' | 'desktop-crash'): void
+  /** The problem log, newest first. Owner devices only: entries name threads and hold the host's diagnostics. */
+  'problems.list'(): import('./problems').ProblemSummary[]
+  'problems.read'(id: string): import('./problems').Problem
+  /** The screenshot sent with a report, or null without one. */
+  'problems.screenshot'(id: string): { data: string; type: 'image/png' | 'image/jpeg' } | null
+  /** Report a problem: the note, with this host's diagnostics read now and kept beside it. Never uploaded. */
+  'problems.report'(input: import('./problems').ProblemReportInput): import('./problems').ProblemSummary
+  /** An uncaught error in an app, counted on the open entry with the same stack. */
+  'problems.crash'(input: import('./problems').ProblemCrashInput): import('./problems').ProblemSummary
+  /** Open or Fixed; `fixedIn` is the commit or link that fixed it. */
+  'problems.setStatus'(
+    id: string,
+    status: import('./problems').ProblemStatus,
+    fixedIn?: string,
+  ): import('./problems').ProblemSummary
   /** Anonymous usage sharing: whether this build can send, whether the person turned it on, and the last send. */
   'telemetry.status'(): { available: boolean; enabled: boolean; lastSentAt: number | null }
   /** The exact JSON the next send would post, for "Show what's sent". */
@@ -2108,14 +2127,43 @@ export interface RamuMethods extends ArtifactMethods {
       verdict: import('./types').ReviewVerdict
       body: string
       comments: { path: string; line: number; startLine?: number; body: string }[]
+      /**
+       * The head commit the person reviewed. When the pull request has moved on since, the review is refused, so
+       * nobody approves code they did not see.
+       */
+      head?: string
     },
   ): void
-  /** The files the pull request changes with their diffs; null where the service is not supported yet. */
+  /**
+   * The files the pull request changes with their diffs, and the head commit they were read at; null where the service
+   * is not supported yet.
+   */
   'forge.pullRequestFiles'(
     taskId: string,
     repoId: string,
     url: string,
-  ): { files: import('./types').PullRequestFile[]; more: boolean } | null
+  ): { files: import('./types').PullRequestFile[]; more: boolean; head?: string } | null
+  /** The Pull requests list's saved views on this host, shared by every device signed in to it. */
+  'forge.pullRequestViews'(): import('./pullRequestViews').PullRequestSavedView[]
+  /**
+   * Saves a view (a new one without an id, or renames or updates one by id); a view with the same name is replaced.
+   * Returns every view.
+   */
+  'forge.savePullRequestView'(
+    view: Omit<import('./pullRequestViews').PullRequestSavedView, 'id'> & { id?: string },
+  ): import('./pullRequestViews').PullRequestSavedView[]
+  'forge.deletePullRequestView'(viewId: string): import('./pullRequestViews').PullRequestSavedView[]
+  /** The review guide kept for the pull request, for whichever head it was written at; null when none was written. */
+  'forge.reviewGuide'(taskId: string, repoId: string, url: string): import('./reviewGuide').ReviewGuide | null
+  /**
+   * Writes a review guide for the pull request's current head with a model (the thread's, or the writing model), or
+   * returns the kept one when it is already for that head.
+   */
+  'forge.writeReviewGuide'(taskId: string, repoId: string, url: string): import('./reviewGuide').ReviewGuide
+  /** Marks a file viewed or not on the service, where it keeps that (GitHub); the person's own tick. */
+  'forge.setFileViewed'(taskId: string, repoId: string, url: string, path: string, viewed: boolean): void
+  /** How many commits `head` is ahead of `since` on the pull request; null where the service cannot say. */
+  'forge.newCommits'(taskId: string, repoId: string, url: string, since: string, head: string): number | null
   'forge.mergeOptions'(taskId: string, repoId: string, url: string): import('./types').MergeOptions
   /** Merge, close, reopen, mark ready or update the branch. Never available to agents. */
   'forge.pullRequestAction'(
@@ -2591,7 +2639,7 @@ export type PushEvents = {
   'settings:changed': AppPreferences
   'settings:models': ModelPreferences
   'activity:changed': BackgroundActivity[]
-  'menu:action': { action: 'settings' | 'check-updates' }
+  'menu:action': { action: 'settings' | 'check-updates' | 'report-problem' }
   /** A swipe asked to go back or forward through what was opened in this window. */
   'navigate:history': { direction: 'back' | 'forward' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */

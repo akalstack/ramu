@@ -127,6 +127,20 @@ it('maps votes and required reviewers onto the shared review decision and pull r
     headCommit: 'abc123',
     reviewDecision: null,
   })
+  expect(pr).not.toHaveProperty('mergeable')
+  const conflicting = parsePullRequest(
+    {
+      pullRequestId: 7,
+      title: 'Fix login',
+      status: 'active',
+      sourceRefName: 'refs/heads/fix/login',
+      targetRefName: 'refs/heads/main',
+      mergeStatus: 'conflicts',
+    },
+    [],
+    repo,
+  )
+  expect(conflicting.mergeable).toBe('conflicts')
 })
 
 const listRow = {

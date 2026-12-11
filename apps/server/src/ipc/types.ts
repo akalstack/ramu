@@ -63,6 +63,8 @@ export interface Services {
   publicPages?: import('../interactive/publicPages').PublicPages
   publicPageTunnel?: () => import('@ramu/shared/types').TunnelChoice
   diagnostics?: import('../background/diagnostics').LocalDiagnostics
+  /** Report a problem and the crashes apps catch, with the diagnostics of their moment. */
+  problems?: import('../background/problems').ProblemLog
   /** Anonymous, opt-in usage sharing. */
   telemetry?: import('../background/telemetry').TelemetryService
   externalSkills?: import('../memory/externalSkills').ExternalSkills

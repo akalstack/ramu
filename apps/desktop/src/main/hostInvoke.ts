@@ -63,6 +63,8 @@ const DOMAINS = new Set([
   'storage',
   // The chat-app channels linked to that host, whose conversation threads work there.
   'channels',
+  // That host's problem log: a report about one of its threads is kept, with its diagnostics, where the thread runs.
+  'problems',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([
@@ -107,7 +109,7 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
 /** Operations the Settings window may run on a chosen host through `computers.settings.invoke`. */
 export const isSettingsActionAllowed = (operation: unknown): operation is string =>
   typeof operation === 'string' &&
-  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|connectors\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|livePullRequests|setLivePullRequests|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveServiceAccount|removeServiceAccount|selectServiceAccount|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|diagnostics\.(export|clear)$|telemetry\.(status|preview)$|testDevices\.status$|resources\.host$)/.test(
+  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|connectors\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|livePullRequests|setLivePullRequests|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveServiceAccount|removeServiceAccount|selectServiceAccount|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|diagnostics\.(export|clear)$|problems\.(list|read|screenshot|setStatus)$|telemetry\.(status|preview)$|testDevices\.status$|resources\.host$)/.test(
     operation,
   )
 

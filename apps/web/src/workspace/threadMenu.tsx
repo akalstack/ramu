@@ -8,6 +8,7 @@ import type { Task } from '@ramu/shared/types'
 import {
   Archive,
   ArchiveRestore,
+  Bug,
   CalendarClock,
   Check,
   Copy,
@@ -36,6 +37,7 @@ import { errorText } from '../lib/errors'
 import type { HostApi } from './HostProvider'
 import { useFollowMenu } from './stopReporting'
 import { runThreadAction } from './threadActions'
+import { openReportProblem } from '../problems/reportProblem'
 import { animateThreadListChange } from './threadListMotion'
 import type { WorkspaceApi } from './workspace'
 
@@ -296,8 +298,19 @@ export function useThreadMenu(input: ThreadMenuInput): {
         onSelect: () => store()?.closeTask(task.id),
       },
     ],
+    'report-problem': [
+      { key: 'report-sep', separator: true },
+      {
+        key: 'report-problem',
+        label: (
+          <>
+            <Bug size={14} /> {t('Report a problem…')}
+          </>
+        ),
+        onSelect: () => openReportProblem({ hostId: host.id, taskId: task.id, title: task.title }),
+      },
+    ],
     delete: [
-      { key: 'sep', separator: true },
       {
         key: 'delete',
         label: (

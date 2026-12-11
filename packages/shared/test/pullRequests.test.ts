@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { PullRequestSummary, RepositoryPullRequests } from '../src/types'
 import { translate } from '../src/i18n'
 import {
+  headMoved,
+  viewedNow,
+  viewedOnService,
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   diffLineMatches,
   dismissedApprovals,
@@ -867,5 +870,29 @@ describe('reviewed pull request follow-up activity', () => {
     expect(translate('id', '1 new reply')).toBe('1 balasan baru')
     expect(translate('id', '{0} new replies', { 0: 3 })).toBe('3 balasan baru')
     expect(translate('id', 'Re-review requested')).toBe('Tinjauan ulang diminta')
+  })
+})
+
+describe('headMoved', () => {
+  it('says the pull request moved only when both heads are known and differ', () => {
+    expect(headMoved('a1', 'b2')).toBe(true)
+    expect(headMoved('a1', 'a1')).toBe(false)
+    expect(headMoved(undefined, 'b2')).toBe(false)
+    expect(headMoved('a1', undefined)).toBe(false)
+  })
+})
+
+describe('viewed ticks on the service', () => {
+  it('uses the service’s ticks only when it gave one for every file', () => {
+    expect(viewedOnService([{ viewed: true }, { viewed: false }])).toBe(true)
+    expect(viewedOnService([{ viewed: true }, {}])).toBe(false)
+    expect(viewedOnService([])).toBe(false)
+  })
+
+  it('shows the person’s latest choice over what the service last said', () => {
+    const choices = new Map([['a.ts', false]])
+    expect(viewedNow({ path: 'a.ts', viewed: true }, choices)).toBe(false)
+    expect(viewedNow({ path: 'b.ts', viewed: true }, choices)).toBe(true)
+    expect(viewedNow({ path: 'c.ts' }, choices)).toBe(false)
   })
 })

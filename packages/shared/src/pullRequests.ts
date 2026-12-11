@@ -989,3 +989,22 @@ export function diffLineMatches(text: string, search: string): boolean {
   const line = text.toLowerCase()
   return words.some((word) => line.includes(word))
 }
+
+/**
+ * Whether a pull request moved past the diff being reviewed: both heads known and different. A diff read without its
+ * head (from an older host) never says so, since nothing shows it is out of date.
+ */
+export function headMoved(loaded: string | undefined, latest: string | undefined): boolean {
+  return !!loaded && !!latest && loaded !== latest
+}
+
+/** Whether the service keeps the account's viewed ticks for these files (GitHub), so Ramu sets and reads them there. */
+export const viewedOnService = (files: readonly Pick<PullRequestFile, 'viewed'>[]): boolean =>
+  files.length > 0 && files.every((file) => typeof file.viewed === 'boolean')
+
+/**
+ * A file's tick: the person's latest choice while it is being sent, else what the service says. A choice the service
+ * refused is dropped by the caller, so the service's answer shows again.
+ */
+export const viewedNow = (file: Pick<PullRequestFile, 'path' | 'viewed'>, choices: ReadonlyMap<string, boolean>) =>
+  choices.get(file.path) ?? file.viewed === true

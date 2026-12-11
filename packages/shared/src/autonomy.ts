@@ -247,7 +247,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'lookups',
     tier: 'automatic',
     label: 'Lookups',
-    detail: 'Reads Ramu’s own records: projects, models, settings, skills, tools, pull requests and disk use.',
+    detail:
+      'Reads Ramu’s own records: projects, models, settings, skills, tools, pull requests, disk use and the problem log.',
     tools: [
       'skill_find',
       'tool_suggest',
@@ -265,6 +266,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'review_drafts',
       'run_script',
       'storage_status',
+      'problems_list',
+      'problem_read',
     ],
   },
   {

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { translate } from '@ramu/shared/i18n'
 import { Platform, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Archive, CircleAlert } from '../../icons'
+import { Archive, CircleAlert, FileText } from '../../icons'
 import { font, space, useTheme } from '../../theme'
 import { ListSearch } from '../../components/ListSearch'
 import { useStore } from '../../runtime/store'
@@ -165,6 +165,16 @@ export default function SettingsMenu() {
                 </View>
               ),
             )}
+            <GroupLabel>{say('Diagnostics')}</GroupLabel>
+            <InsetGroup>
+              <GroupRow icon={CircleAlert} title={say('Report a problem')} onPress={() => router.push('/report')} />
+              <GroupRow
+                icon={FileText}
+                title={say('Problems')}
+                detail={say('Reported problems and caught crashes, kept on the host')}
+                onPress={() => router.push('/problems')}
+              />
+            </InsetGroup>
             <T
               size={font.control}
               tone="text3"

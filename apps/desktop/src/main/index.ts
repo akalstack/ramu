@@ -374,6 +374,27 @@ async function main() {
       app.once('before-quit', () => clearInterval(waiting))
     }
   }
+  // Every crash goes to the host's problem log, counted by its stack there; nothing is uploaded.
+  const desktopCrash = (message: string, stack: string) =>
+    void runtimeInvoke(runtime, 'problems.crash', [
+      {
+        source: 'desktop',
+        message: message.slice(0, 2000),
+        stack: stack.slice(0, 20_000),
+        client: { kind: 'desktop', version: app.getVersion(), platform: process.platform },
+      },
+    ]).catch(() => {})
+  app.on('render-process-gone', (_event, _contents, details) => {
+    if (details.reason !== 'clean-exit')
+      desktopCrash(`A window stopped: ${details.reason} (exit code ${details.exitCode})`, '')
+  })
+  app.on('child-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit' && details.reason !== 'killed')
+      desktopCrash(`The ${details.type} process stopped: ${details.reason} (exit code ${details.exitCode})`, '')
+  })
+  process.on('uncaughtExceptionMonitor', (error) =>
+    desktopCrash(error instanceof Error ? `${error.name}: ${error.message}` : String(error), error?.stack ?? ''),
+  )
   const diagnosticPreferences = await runtimeInvoke(runtime, 'settings.app.get')
   if (diagnosticPreferences.localCrashReports) {
     crashReporter.start({ productName: 'Ramu', uploadToServer: false, extra: {}, globalExtra: {} })
@@ -584,6 +605,11 @@ async function main() {
           { label: t('Zoom'), role: 'zoom' },
         ],
       },
+      {
+        label: t('Help'),
+        role: 'help',
+        submenu: [{ label: t('Report a problem…'), click: () => openSettings('report-problem') }],
+      },
     ])
     // Translate Electron's generated items too, preserving platform editing actions and shortcuts.
     const roleCopy: Record<string, string> = {
@@ -625,7 +651,7 @@ async function main() {
     Menu.setApplicationMenu(menu)
   }
 
-  const openSettings = (action: 'settings' | 'check-updates') => {
+  const openSettings = (action: 'settings' | 'check-updates' | 'report-problem') => {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()
     win.show()
@@ -1562,6 +1588,15 @@ async function main() {
       if (remote || typeof args[0] !== 'string' || !isWebLink(args[0])) throw new Error('Only web links can be opened.')
       return shell.openExternal(args[0])
     }
+    if (method === 'app.captureWindow') {
+      if (remote || win.isDestroyed()) throw new Error('Only this computer’s window can be captured.')
+      const image = await win.webContents.capturePage()
+      // A Retina window is twice its size in pixels; a report needs to be read, not zoomed into.
+      const { width } = image.getSize()
+      const shown = width > 1600 ? image.resize({ width: 1600, quality: 'good' }) : image
+      return { data: shown.toJPEG(80).toString('base64'), type: 'image/jpeg' }
+    }
+    if (method === 'app.version') return app.getVersion()
     if (method === 'app.content.mount') return contentDocuments.mount(args[0], args[1])
     if (method === 'app.content.release') return contentDocuments.release(args[0])
     if (method === 'app.systemLanguages') {

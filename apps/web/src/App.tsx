@@ -74,6 +74,8 @@ import { PairingRequestDialog } from './settings/PairingRequestDialog'
 import { PermissionRequestDialog } from './settings/PermissionRequestDialog'
 import { PairBackDialog } from './settings/PairBackDialog'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
+import { ProblemReporter } from './problems/ReportProblemDialog'
+import { openReportProblem } from './problems/reportProblem'
 import { Notifications, notifyError } from './chat/Notifications'
 import { WindowViewerLayer } from './chat/WindowViewerLayer'
 import { TitleTooltips } from './TitleTooltips'
@@ -376,6 +378,7 @@ function Shell() {
       setSettingsOpen(true)
     }
     const off = ramu.on('menu:action', ({ action }) => {
+      if (action === 'report-problem') return openReportProblem()
       window.dispatchEvent(
         new CustomEvent('ramu:settings', {
           detail:
@@ -458,6 +461,7 @@ function Shell() {
         {
           defaultTerminalDock: preferences.defaultTerminalDock,
           invoke: hostInvoke,
+          hostId: shownHost,
           openPalette: setPalette,
           toggleSidebar,
           addProject: () => void addProject.add(),
@@ -1079,6 +1083,7 @@ function Shell() {
           <PermissionRequestDialog />
           <PairBackDialog />
           <IdentityMismatchDialog />
+          <ProblemReporter />
           <TitleTooltips />
           <Fragment key={`dialogs:${shownHost}`}>
             <ProviderSetupTerminal />

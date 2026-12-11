@@ -3,6 +3,7 @@ import { unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { randomUUID } from 'node:crypto'
 import type {
   ForgeCheck,
+  MergeQueueRemoval,
   PullRequestFeedbackKind,
   PullRequestInfo,
   PullRequestRole,
@@ -16,6 +17,8 @@ import { commitBranchInfo, currentBranch, git, headOid } from '../workspace/git'
 import {
   commitChecks,
   commitChecksFeedback,
+  mergeQueueRemoval,
+  pullRequestConflicts,
   pullRequestFeedback,
   pullRequestStatus,
   resolvedAccountChoice,
@@ -49,6 +52,11 @@ const SEEN_LIMIT = 2_000
 const LIVE_SAFETY_MS = 10 * 60_000
 /** Watched pull requests read at once; each read is a service call. */
 const WATCH_READS = 4
+/**
+ * What a watch hands its thread: failing checks and review rounds, a conflict with the base, and a removal from the
+ * merge queue. A merge is told once as the watch ends, so it needs no receipt.
+ */
+type WatchSignal = PullRequestFeedbackKind | 'conflicts' | 'queue'
 interface Watch {
   id: string
   cwd: string
@@ -60,7 +68,9 @@ interface Watch {
   connectionId?: string | null
   /** The account choice (connection id, `cli` or `cli:<login>`) this watch was made under; it ends when that changes. */
   account?: string | null
-  delivered: Partial<Record<PullRequestFeedbackKind, string>>
+  delivered: Partial<Record<WatchSignal, string>>
+  /** When the watch began: a merge queue removal from before then is not news. Absent on watches made before it was kept. */
+  since?: number
   /**
    * Review comments already handed to the thread or present before the watch began. Absent until the first look, which
    * counts comments in resolved threads as seen and delivers the open ones.
@@ -127,6 +137,29 @@ function passedChecksNote(branch: string, sha: string, checks: readonly ForgeChe
     ...shown,
     ...more,
     'If one of them is a deploy, its link leads to it. Reply in one short line, with the deploy’s address when there is one; no other work is needed.',
+  ].join('\n')
+}
+
+function conflictsPrompt(pr: PullRequestInfo): string {
+  return [
+    `Pull request #${pr.number} (${pr.headBranch}) now has merge conflicts with ${pr.baseBranch}.`,
+    `Bring ${pr.baseBranch} in the way this repository does (merge or rebase onto the fetched ${pr.baseBranch}), resolve each conflict keeping the intent of both sides, run the relevant checks, and push.`,
+    'If a conflict needs a decision only the person can make, stop and ask instead of guessing.',
+  ].join('\n')
+}
+
+function queuePrompt(pr: PullRequestInfo, removal: MergeQueueRemoval): string {
+  const reason = removal.reason.replace(/\s+/g, ' ').slice(0, 300)
+  return [
+    `Pull request #${pr.number} was removed from the merge queue. The service's reason: ${reason}`,
+    'Find out what removed it (failing checks on the merge group, a conflict, a change to the branch), fix what is in this branch’s reach and push, then say whether it can go back into the queue. If the cause is outside this branch, report it in one short paragraph instead.',
+  ].join('\n')
+}
+
+function mergedPrompt(pr: PullRequestInfo): string {
+  return [
+    `Pull request #${pr.number} “${pr.title.replace(/\s+/g, ' ').slice(0, 200)}” (${pr.url}) was merged into ${pr.baseBranch}. Ramu has stopped watching it.`,
+    'If this thread has follow-up left for it (cleaning up, closing linked work, telling someone), do that now. Otherwise reply in one short line; no other work is needed.',
   ].join('\n')
 }
 
@@ -224,6 +257,7 @@ export class PullRequestWatchService {
       connectionId,
       account,
       delivered: {},
+      since: Date.now(),
       ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
     }
     this.workspace.setAppState(KEY, [...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
@@ -277,6 +311,7 @@ export class PullRequestWatchService {
       connectionId,
       account: await resolvedAccountChoice(cwd),
       delivered: {},
+      since: Date.now(),
     }
     if (!this.valid(watch)) return
     this.workspace.setAppState(KEY, [...this.list(), watch])
@@ -460,7 +495,7 @@ export class PullRequestWatchService {
 
   private async deliver(
     watch: Watch,
-    kind: PullRequestFeedbackKind,
+    kind: WatchSignal,
     signature: string,
     prompt: string,
     manual = false,
@@ -472,7 +507,9 @@ export class PullRequestWatchService {
     if (!current) return false
     if (!manual && current.delivered[kind] === signature) return false
     if (!manual && this.suspended(watch)) return false
-    const shipping = manual ? null : (this.ship?.before(watch, kind) ?? null)
+    // Ship counts its rounds of checks and reviews; a conflict or a queue removal is told whatever the count.
+    const shipping =
+      manual || (kind !== 'checks' && kind !== 'reviews') ? null : (this.ship?.before(watch, kind) ?? null)
     if (shipping === false) return false
     const text = withHiddenContext(
       [`Pull request feedback for ${watch.url}.`, prompt, ...(shipping ? [shipping] : [])].join('\n\n'),
@@ -492,8 +529,8 @@ export class PullRequestWatchService {
           '0': watch.url,
         }),
         false,
-        // Newer failing checks replace older ones still waiting; review rounds each carry their own comments.
-        kind === 'checks' ? `checks:${watch.branch}` : undefined,
+        // Newer failing checks (or conflicts) replace older ones still waiting; review rounds carry their own comments.
+        kind === 'checks' || kind === 'conflicts' ? `${kind}:${watch.branch}` : undefined,
       )
       this.workspace.setAppState(
         KEY,
@@ -506,7 +543,7 @@ export class PullRequestWatchService {
       this.db.exec('ROLLBACK')
       throw error
     }
-    if (shipping) this.ship?.after(watch, kind)
+    if (shipping && (kind === 'checks' || kind === 'reviews')) this.ship?.after(watch, kind)
     this.changed()
     return true
   }
@@ -746,6 +783,10 @@ export class PullRequestWatchService {
         if (!pending) statuses.set(statusKey(watch), (pending = pullRequestStatus(watch.cwd, watch.url)))
         const { pullRequest: pr, availability } = await pending
         if (availability !== 'ready') continue
+        if (pr?.state === 'merged') {
+          this.endMerged(watch, pr)
+          continue
+        }
         if (!pr || pr.state !== 'open') {
           this.remove((entry) => entry.id === watch.id)
           continue
@@ -754,22 +795,8 @@ export class PullRequestWatchService {
         if (this.suspended(watch) || (await currentBranch(watch.cwd)) !== watch.branch) continue
         this.agents.wakeBackground(watch.sessionId)
         await this.pollReviews(watch, pr)
-        if (!pr.checks.some((check) => check.state === 'failure')) {
-          // A later failure on the same commit is new after an observed recovery.
-          this.workspace.setAppState(
-            KEY,
-            this.list().map((entry) =>
-              entry.id === watch.id ? { ...entry, delivered: { ...entry.delivered, checks: undefined } } : entry,
-            ),
-          )
-          continue
-        }
-        const signature = checksSignature(pr)
-        if (this.list().find((entry) => entry.id === watch.id)?.delivered.checks === signature) continue
-        if (this.ship?.held(watch.sessionId, 'checks')) continue
-        const prompt = await pullRequestFeedback(watch.cwd, 'checks', watch.url)
-        if (this.list().find((entry) => entry.id === watch.id)?.delivered.checks === signature) continue
-        await this.deliver(watch, 'checks', signature, prompt)
+        await this.pollChecks(watch, pr)
+        if ((watch.role ?? 'author') === 'author') await this.pollMergeState(watch, pr)
       } catch (error) {
         // Authentication, connectivity and log failures are retried on the next poll, independently per watch.
         console.error('Pull request watch:', watch.url, error)
@@ -779,6 +806,94 @@ export class PullRequestWatchService {
         if (this.nextPoll > Date.now() + INTERVAL) return
       }
     }
+  }
+
+  private async pollChecks(watch: Watch, pr: PullRequestInfo): Promise<void> {
+    if (!pr.checks.some((check) => check.state === 'failure')) {
+      // A later failure on the same commit is new after an observed recovery.
+      this.forget(watch.id, 'checks')
+      return
+    }
+    const signature = checksSignature(pr)
+    if (this.list().find((entry) => entry.id === watch.id)?.delivered.checks === signature) return
+    if (this.ship?.held(watch.sessionId, 'checks')) return
+    const prompt = await pullRequestFeedback(watch.cwd, 'checks', watch.url)
+    if (this.list().find((entry) => entry.id === watch.id)?.delivered.checks === signature) return
+    await this.deliver(watch, 'checks', signature, prompt)
+  }
+
+  /**
+   * On the person's own pull request: a conflict with the base appearing, once per head and base until it clears, and
+   * a removal from the merge queue after the watch began, once each, with the service's reason. Either read failing
+   * (a service without the permission, say) leaves the rest of the watch alone.
+   */
+  private async pollMergeState(watch: Watch, pr: PullRequestInfo): Promise<void> {
+    const conflicts = await pullRequestConflicts(watch.cwd, pr).catch(() => null)
+    if (conflicts === false) this.forget(watch.id, 'conflicts')
+    if (conflicts) {
+      const signature = fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch })
+      if (this.list().find((entry) => entry.id === watch.id)?.delivered.conflicts !== signature)
+        await this.deliver(watch, 'conflicts', signature, conflictsPrompt(pr), false, 'Merge conflict on {0}')
+    }
+    const removal = await mergeQueueRemoval(watch.cwd, pr.url).catch(() => null)
+    const current = this.list().find((entry) => entry.id === watch.id)
+    if (!current) return
+    if (current.since === undefined) {
+      this.workspace.setAppState(
+        KEY,
+        this.list().map((entry) => (entry.id === watch.id ? { ...entry, since: Date.now() } : entry)),
+      )
+      return
+    }
+    if (!removal || removal.at <= current.since || current.delivered.queue === String(removal.at)) return
+    await this.deliver(
+      watch,
+      'queue',
+      String(removal.at),
+      queuePrompt(pr, removal),
+      false,
+      'Removed from the merge queue: {0}',
+    )
+  }
+
+  private forget(watchId: string, kind: WatchSignal): void {
+    const current = this.list().find((entry) => entry.id === watchId)
+    if (!current || current.delivered[kind] === undefined) return
+    this.workspace.setAppState(
+      KEY,
+      this.list().map((entry) =>
+        entry.id === watchId ? { ...entry, delivered: { ...entry.delivered, [kind]: undefined } } : entry,
+      ),
+    )
+  }
+
+  /**
+   * A merged pull request ends its watch, and its thread is told once, so it can clean up or report: the message and
+   * the watch's end share a transaction, so a restart neither repeats nor loses it. A thread that can no longer take
+   * messages (stopped, archived, moved) is not told.
+   */
+  private endMerged(watch: Watch, pr: PullRequestInfo): void {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!this.stopping && this.valid(watch))
+        this.agents.enqueueBackground(
+          watch.sessionId,
+          mergedPrompt(pr),
+          { cwd: watch.cwd, branch: watch.branch },
+          ramuMessage('Pull request {0} was merged', { '0': watch.url }),
+          false,
+          `merged:${watch.url}`,
+        )
+      this.workspace.setAppState(
+        KEY,
+        this.list().filter((entry) => entry.id !== watch.id),
+      )
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    this.changed()
   }
 
   async stop(): Promise<void> {
