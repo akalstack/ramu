@@ -4691,9 +4691,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Loading the rest…': 'Memuat sisanya…',
   '{0} earlier steps': '{0} langkah sebelumnya',
   '1 earlier step': '1 langkah sebelumnya',
-  'Earlier thoughts': 'Pemikiran sebelumnya',
-  'These steps could not be loaded.': 'Langkah ini tidak bisa dimuat.',
-  'Loading steps…': 'Memuat langkah…',
   'Earlier steps could not be loaded, so Find may miss some.':
     'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',

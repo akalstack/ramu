@@ -390,6 +390,10 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './toast' || id.endsWith('/runtime/toast')) return load('runtime/toast.ts', os, {}, globals)
       if (id.endsWith('/attachmentPreviews')) return load('runtime/attachmentPreviews.ts', os, {}, globals)
       if (id.endsWith('/rowOverflow')) return load('runtime/rowOverflow.ts', os, {}, globals)
+      // A settled group's headline and mark, worded by the stand-in summary below.
+      if (id.endsWith('/runtime/toolGroupLine')) return load('runtime/toolGroupLine.ts', os, overrides, globals)
+      if (id === '@ramu/shared/chat/agentTools')
+        return load('../../../packages/shared/src/chat/agentTools.ts', os, {}, globals)
       // The wording has its own tests in the shared package; here a row only needs words to draw.
       if (id === '@ramu/shared/chat/toolSummary')
         return {

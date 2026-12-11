@@ -72,15 +72,15 @@ it('respects both reduced-motion preferences through the shared desktop check', 
   expect(animate).not.toHaveBeenCalled()
 })
 
-it('keeps a stable polite live region around changing status text', () => {
+it('keeps a stable polite live region whose text swaps in place, with no fade that leaves a blank frame', () => {
   const before = ChatStatus({ label: 'Starting…' })
   const after = ChatStatus({ label: 'Working', compacting: true })
   expect(before.type).toBe(after.type)
   expect(after.props.role).toBe('status')
   expect(after.props['aria-live']).toBe('polite')
-  expect((after as ReactElement<{ children: ReactElement<{ identity: string }> }>).props.children.props.identity).toBe(
-    'Working',
-  )
+  const identity = (element: ReactElement) =>
+    (element as ReactElement<{ children: ReactElement<{ identity: string }> }>).props.children.props.identity
+  expect(identity(after)).toBe(identity(before))
 })
 
 const useMountedSent = (start: boolean, at: number) => {
