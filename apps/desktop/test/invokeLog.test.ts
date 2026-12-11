@@ -34,7 +34,8 @@ it('folds the same failure repeated within seconds into a count on its next line
   log.record('ui.get', 'mac-mini', new Error('Could not connect to the service'))
   const lines = readFileSync(path, 'utf8')
     .split('\n')
-    .filter((line) => line.includes('failed'))
+    // Entry lines only: indented stack lines carry file paths, which can contain any word.
+    .filter((line) => / on \S+ failed[: ]/.test(line) && !line.startsWith(' '))
   expect(lines).toHaveLength(2)
   expect(lines[1]).toContain('on mac-mini failed: Could not connect to the service (repeated 49 more times)')
 })
