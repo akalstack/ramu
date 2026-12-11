@@ -1769,6 +1769,30 @@ describe('related threads', () => {
     expect(doneCards).toEqual([])
   })
 
+  it('leaves a thread whose committed work waits for Deliver, or is in line, open after it reports', async () => {
+    await callerIn(api)
+    for (const hold of ['undelivered', 'delivering'] as const) {
+      submitted.length = 0
+      service.ship = { deliver: vi.fn(), deliveryLine: () => [], deliveryPlace: () => null, doneHold: async () => hold }
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: `Write the migration (${hold})`, checkout: 'worktree' }],
+      })
+      const threadId = out.started[0].threadId as string
+      await service.tick()
+      const cwd = ws.listBindings(threadId)[0]!.cwd
+      writeFileSync(join(cwd, 'migration.ts'), 'export {}\n')
+      execFileSync('git', ['add', 'migration.ts'], { cwd })
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'migration'], { cwd })
+      const session = [...sessions.values()].find((entry) => entry.taskId === threadId)!
+      finish(session.id, 'Migration committed.')
+      await service.tick()
+      await service.tick()
+      expect(submitted).toHaveLength(1)
+      expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
+    }
+    expect(doneCards).toEqual([])
+  })
+
   it('marks a read-only review done and archives it once its report reaches the starting thread', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
