@@ -137,6 +137,7 @@ describe('durable dispatch', () => {
       kind: 'ramu',
       title: 'Scheduled message: {0}',
       values: { 0: 'Check' },
+      routine: { id: s.id, name: 'Check' },
       detail: 'Review work',
     })
     expect(service.runs(s.id)[0]).toMatchObject({ taskId: thread.id, sessionId: 'thread-session', status: 'running' })

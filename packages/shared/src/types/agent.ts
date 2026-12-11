@@ -429,6 +429,8 @@ export type MessageOrigin =
       detail: string
       /** The sender's entry in the host's People, which their name on the card opens. */
       personId?: string
+      /** The host's owner wrote it in a conversation of their own: their own words, shown as their message. */
+      owner?: true
     }
   | {
       /** Ramu sent it on its own (a check failed, a review came, a site answers again), not the person. */
@@ -445,6 +447,8 @@ export type MessageOrigin =
        * nothing for them, so it reaches a thread the person stopped or paused; what Ramu only noticed waits there.
        */
       asked?: true
+      /** A routine's run sent it: the transcript names the routine as its sender. */
+      routine?: { id: string; name: string }
     }
 
 export interface QueuedMessage {

@@ -77,7 +77,7 @@ Open **Usage** from **Usage and limits** in the [hosts footer](needs-you.md#host
 
 ## Advisor
 
-**Settings → What Ramu can do → Advisor** lets an agent ask a second model for an opinion. It starts a read-only thread on that model, briefed with the conversation, which reads the checkout and reports back as a card. When both are Claude, Claude Code's own advisor answers instead.
+**Settings → What Ramu can do → Advisor** lets an agent ask a second model for an opinion. It starts a read-only thread on that model, given the conversation, which reads the checkout and reports back as a card. When both are Claude, Claude Code's own advisor answers instead.
 
 ## Artifacts using a provider
 

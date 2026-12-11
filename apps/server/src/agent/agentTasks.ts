@@ -1,3 +1,4 @@
+import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { isAcpProvider } from '@ramu/shared/providers/providers'
 import type { AgentTask } from '@ramu/shared/types'
 import { isStaleProgress, taskMessagePrompt, taskStopPrompt } from '@ramu/shared/chat/agentTasks'
@@ -181,12 +182,21 @@ export class AgentTasks {
         'steer',
         [],
         undefined,
-        true,
+        false,
+        askedMessage('You stopped the helper {0}', { 0: task.name }),
       )
       return
     }
     if (this.host.runners.has(id)) {
-      await this.host.submit(id, taskStopPrompt(task), 'steer', [], undefined, true)
+      await this.host.submit(
+        id,
+        taskStopPrompt(task),
+        'steer',
+        [],
+        undefined,
+        false,
+        askedMessage('You stopped the helper {0}', { 0: task.name }),
+      )
       return
     }
     throw new Error('That agent is no longer running.')

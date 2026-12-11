@@ -1,38 +1,47 @@
-import { BellRing, ChevronRight } from '@/icons'
+import { BellRing, CalendarClock } from '@/icons'
 import type { MessageOrigin } from '@ramu/shared/types'
-import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { FoldPanel } from '../../../chat/FoldPanel'
-import { Button } from '@/components/desktop-button'
+import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { t, useLanguage } from '../../../i18n'
 import { MarkdownText } from '../../../chat/MarkdownText'
-import {
-  CARET_CLASS,
-  DISCLOSURE_ROW_CLASS,
-  TOOL_DISCLOSURE_PANEL_CLASS,
-  TOOL_ICON_CLASS,
-  TOOL_SUMMARY_CLASS,
-} from '../styles'
+import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
 
 /**
- * A message Ramu sent the thread by itself (a check failed, a review came, a site answers again), drawn as the rows
- * around it are: what happened on one line, and opened, the message the agent read.
+ * A message Ramu sent the thread by itself (a check failed, a review came, a routine ran), as an incoming message:
+ * "Ramu" or "Routine · <name>" on the sender line, what happened under it, and the full message the agent read one
+ * Show more away. A routine's words are what the person wrote for it, so they show, clamped when long.
  */
-export function RamuEventRow({ from }: { from: Extract<MessageOrigin, { kind: 'ramu' }> }) {
+export function RamuEventRow({ from, at }: { from: Extract<MessageOrigin, { kind: 'ramu' }>; at?: number }) {
   useLanguage()
+  const sender = messageSender(from)
+  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
+  const detail = from.detail ?? ''
+  const body = detail ? (
+    <MarkdownText density="compact" className="msg assistant text-foreground">
+      {detail}
+    </MarkdownText>
+  ) : undefined
+  if (sender.kind === 'routine')
+    return (
+      <IncomingMessage
+        label={label}
+        icon={<CalendarClock />}
+        sender={label}
+        at={at}
+        body={body}
+        more={isLongMessage(detail) ? 'long' : undefined}
+        data-incoming-kind="routine"
+      />
+    )
   return (
-    <Collapsible className={`ramu-event ${DISCLOSURE_ROW_CLASS}`}>
-      <CollapsibleTrigger render={<Button variant="ghost" className="w-full min-w-0" />}>
-        <BellRing size={14} className={TOOL_ICON_CLASS} />
-        <span className={TOOL_SUMMARY_CLASS}>{t(from.title, from.values)}</span>
-        <ChevronRight size={12} className={CARET_CLASS} />
-      </CollapsibleTrigger>
-      {from.detail && (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={from.detail}>
-          <MarkdownText density="compact" className="max-h-[360px] overflow-y-auto">
-            {from.detail}
-          </MarkdownText>
-        </FoldPanel>
-      )}
-    </Collapsible>
+    <IncomingMessage
+      label={`${label}: ${t(from.title, from.values)}`}
+      icon={<BellRing />}
+      sender={label}
+      at={at}
+      lead={<span className="[overflow-wrap:anywhere] text-foreground">{t(from.title, from.values)}</span>}
+      body={body}
+      more={body ? 'hidden' : undefined}
+      data-incoming-kind="ramu"
+    />
   )
 }
