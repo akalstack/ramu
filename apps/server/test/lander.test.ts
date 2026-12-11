@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { landBatch, removeMovedLanders, type BatchInput } from '../src/background/lander'
+import { landBatch, removeMovedLanders, revertLanding, type BatchInput } from '../src/background/lander'
 import { git } from '../src/workspace/git'
 
 let dir: string, origin: string, root: string, workdir: string
@@ -302,5 +302,59 @@ describe('moving the lander checkout', () => {
     await git(root, ['worktree', 'add', '-q', '--detach', workdir, 'main'])
     await removeMovedLanders(root, workdir)
     expect(existsSync(workdir)).toBe(true)
+  })
+})
+
+describe('the person stopping or reverting a landing', () => {
+  it('stops a batch during its suite before main moves, leaving main and the thread’s branch as they were', async () => {
+    const api = await thread('api', 'api.ts', 'api\n')
+    const before = { main: await rev(root, 'main'), branch: await rev(api.cwd, 'HEAD') }
+    const stop = new AbortController()
+    const results = await land([api], {
+      signal: stop.signal,
+      suite: async () => {
+        stop.abort()
+        return { ok: false, command: 'pnpm check', output: 'killed' }
+      },
+    })
+    expect(results.get('api')).toEqual({ kind: 'stopped' })
+    expect(await rev(root, 'main')).toBe(before.main)
+    expect(await rev(origin, 'main')).toBe(before.main)
+    expect(await rev(api.cwd, 'HEAD')).toBe(before.branch)
+  })
+
+  it('notes a skip in the landing’s merge commit', async () => {
+    const api = await thread('api', 'api.ts', 'api\n')
+    await land([{ ...api, note: 'Landed without its checks: the person chose to skip them.' }])
+    expect(await git(root, ['log', '-1', '--format=%B', 'main'])).toContain('Landed without its checks')
+  })
+
+  it('reverts one landing with a pushed revert commit and keeps the work that landed after it', async () => {
+    const api = await thread('api', 'api.ts', 'api\n')
+    const landed = (await land([api])).get('api')
+    expect(landed).toMatchObject({ kind: 'landed' })
+    const { from, to } = landed as { from: string; to: string }
+    await land([await thread('web', 'web.ts', 'web\n')])
+    const reverted = await revertLanding({ root, workdir, from, to, message: 'Revert “Add api”', push: true })
+    expect(reverted).toMatchObject({ kind: 'reverted', branch: 'main', pushed: true })
+    const main = await rev(root, 'main')
+    expect(await rev(origin, 'main')).toBe(main)
+    expect(existsSync(join(root, 'api.ts'))).toBe(false)
+    expect(existsSync(join(root, 'web.ts'))).toBe(true)
+    expect(await git(root, ['log', '-1', '--format=%s', 'main'])).toContain('Revert “Add api”')
+    // Reverting again finds nothing left of it on main.
+    expect(await revertLanding({ root, workdir, from, to, message: 'again', push: true })).toMatchObject({
+      kind: 'blocked',
+    })
+  })
+
+  it('does not revert over later work that changed the same lines', async () => {
+    const api = await thread('api', 'readme.md', 'hello from api\n')
+    const { from, to } = (await land([api])).get('api') as { from: string; to: string }
+    await commit(root, 'readme.md', 'hello from a person\n')
+    const before = await rev(root, 'main')
+    const reverted = await revertLanding({ root, workdir, from, to, message: 'Revert', push: false })
+    expect(reverted).toMatchObject({ kind: 'blocked' })
+    expect(await rev(root, 'main')).toBe(before)
   })
 })

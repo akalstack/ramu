@@ -38,7 +38,8 @@ export type ShipConfig = z.infer<typeof shipConfigSchema>
  * lands it and pushes. `checks` are the full suite the repository's lander runs once per batch before main moves (the
  * stack's test and build when absent); `fullSuite` says where. `generated` files are rebuilt by `run` after every batch
  * and take the default branch's copy on a conflict; a conflict in `keyed` files (translation catalogs, one `key: value,`
- * per line) merges by key.
+ * per line) merges by key. `autoFix` hands a failed delivery (a conflict, a failing check, a landing that could not
+ * finish) to the thread's agent once by itself; without it the person chooses **Fix with agent**.
  */
 export const deliverConfigSchema = z.object({
   mode: z.enum(['pr', 'merge', 'push']).optional(),
@@ -54,6 +55,7 @@ export const deliverConfigSchema = z.object({
     .optional(),
   keyed: z.array(z.string().trim().min(1).max(300)).max(20).optional(),
   fullSuite: z.enum(FULL_SUITE_PLACES).optional(),
+  autoFix: z.boolean().optional(),
 })
 export type DeliverConfig = z.infer<typeof deliverConfigSchema>
 
