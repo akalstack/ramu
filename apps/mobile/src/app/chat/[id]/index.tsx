@@ -104,6 +104,9 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
 import {
   CancelPendingSettings,
@@ -256,6 +259,8 @@ function ChatView({
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)
+  // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
+  const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
@@ -1238,6 +1243,27 @@ function ChatView({
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${started.taskId}` } })
       return tr('Forked into {0}', { 0: started.title })
     })
+  const startThreadFrom = (projectId: string) => {
+    const text = startFrom
+    setStartFrom(null)
+    return act(async () => {
+      if (!chat.sessionId || !chat.settings || !text || viewerNow()) return null
+      const host = chat.computerId
+      const started = await store.invoke(
+        host,
+        'threads.startFromChat',
+        chat.sessionId,
+        {
+          projectId,
+          title: followUpLabel({ note: text }),
+          prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${text}`,
+        },
+        chat.settings,
+      )
+      await store.refresh(host)
+      return tr('Started {0}', { 0: started.title })
+    })
+  }
   // This thread is a fork: Merge back sends its latest reply to the thread it came from.
   const forkSourceId =
     forkedFrom(chat.startedFrom) && !chat.startedFrom?.host ? (chat.startedFrom?.taskId ?? null) : null
@@ -1742,6 +1768,8 @@ function ChatView({
               readOnly: viewOnly,
               showQuote: findQuote,
               fork: (seq) => void forkFromReply(seq),
+              // A chat has no branch to fork: its replies start threads in a project instead.
+              ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {
                 const index = pageRows.findIndex((row) => row.id === itemId)
                 if (index < 0) return
@@ -2432,6 +2460,12 @@ function ChatView({
             open={tool === 'device'}
             onClose={() => setTool(null)}
             device
+          />
+          <StartThreadSheet
+            open={startFrom !== null}
+            projects={store.projects.filter((project) => project.computerId === chat.computerId)}
+            onClose={() => setStartFrom(null)}
+            onPick={(projectId) => void startThreadFrom(projectId)}
           />
           <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
             {(

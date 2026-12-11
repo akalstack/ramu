@@ -52,7 +52,8 @@ export function NextWaitingPill({
     : null
   if (goRef) goRef.current = go
   if (waits || !go) return null
-  const label = say('Next waiting ({0})', { 0: others })
+  // Says what the step opens and how many wait, in the desktop header's words.
+  const label = others === 1 ? say('Next: 1 thread needs you') : say('Next: {0} threads need you', { 0: others })
   return (
     <View style={style}>
       <NativePressable

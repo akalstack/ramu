@@ -411,6 +411,8 @@ interface MessageMenuActions {
   aside(text: string, from: 'user' | 'assistant'): void
   /** Fork from here: a new thread from the reply at this event number. */
   fork?(seq: number): void
+  /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
+  startThread?(text: string): void
   /** Scrolls the chat to a row, such as a document's newest version. */
   goTo(itemId: string): void
   /** Leads a quote back to where it was said, before the row that quotes it. */
@@ -426,6 +428,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   const latest = useRef(actions)
   latest.current = actions
   const { readOnly } = actions
+  const startsThreads = !!actions.startThread
   const menu = useMemo<MessageMenuActions>(
     () => ({
       readOnly,
@@ -435,10 +438,11 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       undo: (seq) => latest.current.undo(seq),
       aside: (text, from) => latest.current.aside(text, from),
       fork: (seq) => latest.current.fork?.(seq),
+      startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
       goTo: (itemId) => latest.current.goTo(itemId),
       showQuote: (quote, before) => latest.current.showQuote(quote, before),
     }),
-    [readOnly],
+    [readOnly, startsThreads],
   )
   return <MessageMenu.Provider value={menu}>{children}</MessageMenu.Provider>
 }
@@ -506,10 +510,14 @@ export function MessageActions({
                 ] as [string, () => void][])
               : []),
             ...(!menu.readOnly && from === 'assistant' && seq !== undefined
-              ? ([[say('Fork from here'), () => !latestMenu.current?.readOnly && latestMenu.current?.fork?.(seq)]] as [
-                  string,
-                  () => void,
-                ][])
+              ? ([
+                  menu.startThread
+                    ? [
+                        say('Start a thread from this'),
+                        () => !latestMenu.current?.readOnly && latestMenu.current?.startThread?.(text),
+                      ]
+                    : [say('Fork from here'), () => !latestMenu.current?.readOnly && latestMenu.current?.fork?.(seq)],
+                ] as [string, () => void][])
               : []),
           ] as [string, () => void][])
         : []),
