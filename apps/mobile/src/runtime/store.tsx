@@ -109,7 +109,7 @@ import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
-import { keepsRepositories, rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
+import { keepsRepositories, rebuildDelay, readsTranscript, THREAD_ROWS, type RefreshDepth } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
 import { SCROLL_HOLD_MS, SCROLL_RECHECK_MS, scrollBusy } from './scrollBusy'
 import { ensurePhoneProver } from './deviceKey'
@@ -531,6 +531,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const buffers = useRef(new Map<string, PushEvents['agent:event'][]>())
   const flushing = useRef(new Set<string>())
   const changeTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const threadsOnly = useRef(new Map<string, boolean>())
   const active = useRef(AppState.currentState !== 'background')
   const pushToken = useRef<string | null>(null)
   const [notifications, setNotifications] = useState<Store['notifications']>([])
@@ -894,12 +895,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (owner) void reconcileThread(id, owner.taskId, payload.sessionId).catch(() => {})
     } else if (channel === 'workspace:changed') {
       // Chats and projects changed on the computer or another device: reload the lists right away instead of at the next poll.
+      // When only threads' own rows changed (renamed, pinned, a message sent), each project keeps its repositories;
+      // one full change in the burst reads everything.
+      threadsOnly.current.set(id, payload?.scope === 'threads' && threadsOnly.current.get(id) !== false)
       clearTimeout(changeTimers.current.get(id))
       changeTimers.current.set(
         id,
         setTimeout(() => {
           changeTimers.current.delete(id)
-          void refresh(id).catch(report)
+          const light = threadsOnly.current.get(id)
+          threadsOnly.current.delete(id)
+          void refresh(id, light ? THREAD_ROWS : false).catch(report)
         }, 120),
       )
     } else if (channel === 'settings:models' || channel === 'settings:changed') loadDefaults(id)
@@ -2082,6 +2088,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
       for (const { timer } of rebuilds.current.values()) clearTimeout(timer)
       changeTimers.current.clear()
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
+      threadsOnly.current.clear()
       rebuilds.current.clear()
       active.current = false
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount

@@ -75,8 +75,9 @@ export function ProjectCommandSettings({
     setBusy(false)
     if (!open || !online || viewOnly) return
     void read(version)
-    const off = runtime.current.store.subscribe(hostId, (...[channel]) => {
-      if (channel === 'workspace:changed') void read(version)
+    const off = runtime.current.store.subscribe(hostId, (...[channel, payload]) => {
+      // A thread's own row changing never changes a project's commands.
+      if (channel === 'workspace:changed' && payload?.scope !== 'threads') void read(version)
     })
     return () => {
       ++lifecycle.version

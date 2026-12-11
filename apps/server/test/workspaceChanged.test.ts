@@ -25,7 +25,11 @@ it('tells every client once when threads or projects change, and stays quiet for
       native: async () => null,
     },
     {
-      agents: { helperSummaries: () => new Map() },
+      agents: {
+        helperSummaries: () => new Map(),
+        get: () => ({ taskId: 'task-1' }),
+        resumeQueue: () => {},
+      },
       workspace: {
         getAppState: (_key: string, fallback: unknown) => fallback,
         setAppState: () => {},
@@ -34,6 +38,7 @@ it('tells every client once when threads or projects change, and stays quiet for
         setPinned: () => ({}),
         setArchived: () => ({}),
         reorderProjects: () => {},
+        setDone: () => ({}),
       },
     } as unknown as Services,
   )
@@ -54,6 +59,11 @@ it('tells every client once when threads or projects change, and stays quiet for
     dispatcher.invoke('projects.reorder', [[]])
     await vi.advanceTimersByTimeAsync(100)
     expect(payloads).toEqual([{ scope: 'threads' }, {}])
+
+    // Sending a thread's queued messages changes only that thread's row.
+    dispatcher.invoke('agent.resumeQueue', ['session-1'])
+    await vi.advanceTimersByTimeAsync(100)
+    expect(payloads).toEqual([{ scope: 'threads' }, {}, { scope: 'threads' }])
   } finally {
     dispatcher.close()
   }

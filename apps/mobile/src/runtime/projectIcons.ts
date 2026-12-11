@@ -88,8 +88,10 @@ export function useProjectIcon(computerId: string, id: string): { src: string | 
   useEffect(() => {
     if (!online) return
     void loadProjectIcons(store, computerId)
-    return store.subscribe(computerId, (...[channel]) => {
-      if (channel === 'workspace:changed') void loadProjectIcons(store, computerId, true)
+    return store.subscribe(computerId, (...[channel, payload]) => {
+      // A thread's own row changing never changes a project's icon.
+      if (channel === 'workspace:changed' && payload?.scope !== 'threads')
+        void loadProjectIcons(store, computerId, true)
     })
   }, [store, computerId, online])
   const info = infos.get(computerId)?.data[projectId]

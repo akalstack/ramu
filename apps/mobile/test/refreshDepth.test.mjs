@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { keepsRepositories, readsTranscript, rebuildDelay } from '../src/runtime/refreshDepth.ts'
+import { keepsRepositories, readsTranscript, rebuildDelay, THREAD_ROWS } from '../src/runtime/refreshDepth.ts'
 
 const idle = { taskId: 't', state: 'idle', knownState: 'idle', awaitingDelivery: false }
 
@@ -39,4 +39,10 @@ test('opening a thread keeps the repositories already known, and a change or a r
   // What `workspace:changed` asks for, as when a repository is added, and a reconnect.
   assert.equal(keepsRepositories(false), false)
   assert.equal(keepsRepositories(true), false)
+})
+
+test('a change to threads’ own rows keeps every project’s repositories and reads no transcript again', () => {
+  assert.equal(keepsRepositories(THREAD_ROWS), true)
+  const thread = { taskId: 'task', state: 'running', knownState: 'idle', awaitingDelivery: true }
+  assert.equal(readsTranscript(THREAD_ROWS, thread), false)
 })

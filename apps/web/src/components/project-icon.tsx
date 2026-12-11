@@ -29,7 +29,14 @@ export function useProjectIcons(): Record<string, ProjectIconInfo> | undefined {
     retry: false,
   })
   // Every tile listens, so the shared read is marked stale rather than started once per tile.
-  useEffect(() => onHostEvent(host.id, 'workspace:changed', () => void refreshProjectIcons(host.id)), [host.id])
+  useEffect(
+    () =>
+      onHostEvent(host.id, 'workspace:changed', (change) => {
+        // A thread's own row changing never changes a project's icon.
+        if (change?.scope !== 'threads') void refreshProjectIcons(host.id)
+      }),
+    [host.id],
+  )
   return query.data
 }
 

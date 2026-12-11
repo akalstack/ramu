@@ -34,7 +34,10 @@ export function useProjectActionSettings(projectId: string) {
       }
     }
     void load()
-    const off = runtime.on('workspace:changed', () => void load())
+    // A thread's own row changing never changes a project's actions.
+    const off = runtime.on('workspace:changed', (change) => {
+      if (change?.scope !== 'threads') void load()
+    })
     const changed = () => void load()
     window.addEventListener(PROJECT_ACTIONS_EVENT, changed)
     return () => {

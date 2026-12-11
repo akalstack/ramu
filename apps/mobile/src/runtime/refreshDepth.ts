@@ -12,6 +12,9 @@ export type RefreshDepth = boolean | 'live' | ReadonlySet<string>
  */
 export const keepsRepositories = (depth: RefreshDepth): boolean => typeof depth !== 'boolean'
 
+/** A refresh for threads' own rows changing: the thread list again, each project keeping its repositories. */
+export const THREAD_ROWS: RefreshDepth = new Set<string>()
+
 const WORKING: readonly (AgentSessionState | undefined)[] = ['starting', 'running', 'needs-input']
 
 /** Whether a thread the phone already holds must read its transcript in this refresh. */
