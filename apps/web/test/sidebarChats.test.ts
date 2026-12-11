@@ -52,7 +52,7 @@ const chat = (id: string, own: Partial<Task> = {}) =>
   thread(id, { projectId: NO_PROJECT, channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true }, ...own })
 const telegram = (id: string) => thread(id, { projectId: NO_PROJECT, channel: { id: 'tg', name: 'Telegram' } })
 
-function render(tasks: Task[], summary: Partial<ChannelsSummary> | null) {
+function render(tasks: Task[], summary: Partial<ChannelsSummary> | null, quiet = false) {
   const client = new QueryClient()
   if (summary)
     client.setQueryData(ipcQueryKeyOn(HOST, 'channels.list'), { channels: [], canAdminister: true, ...summary })
@@ -66,7 +66,7 @@ function render(tasks: Task[], summary: Partial<ChannelsSummary> | null) {
         hosts: [HOST],
         preferred: HOST,
         many: false,
-        quiet: false,
+        quiet,
         rows: (list: { task: Task; depth: number }[]) =>
           list.map(({ task, depth }) => createElement('span', { key: task.id }, `row:${task.id}:${depth}`)),
       }),
@@ -136,4 +136,11 @@ it('lists no row for a new chat until its first message, and "+" opens its scree
   state.buttons.find((button) => button['aria-label'] === 'New chat')!.onClick!({} as never)
   expect(state.select).toHaveBeenCalledWith(HOST, { kind: 'new', projectId: 'new-chat' })
   expect(state.invoked).not.toContain('chats.start')
+})
+
+it('says that no chat matches while the list is narrowed, instead of offering to start one', () => {
+  const { html } = render([thread('work')], { inAppChat: true }, true)
+  expect(html).toContain('No chats match these filters')
+  expect(html).not.toContain('Start a chat')
+  expect(render([chat('plan')], { inAppChat: true }, true).html).not.toContain('No chats match these filters')
 })

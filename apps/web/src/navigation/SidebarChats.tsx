@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
@@ -10,29 +10,19 @@ import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import { MessagesSquare, Plus } from '@/icons'
 import { RamuGlyph } from '../Brand'
-import { deviceStorage } from '../deviceStorage'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { t, useLanguage } from '../i18n'
-import { errorText } from '../lib/errors'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { NEW_CHAT } from '../workspace/workspaceModel'
 import { onHostEvent } from '../workspace/workspace'
+import { useSectionFolded } from './SidebarThreadsSection'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
 const FOLDED_KEY = 'ramu.chats-folded'
-
-function useFolded(): [boolean, (folded: boolean) => void] {
-  const folded = useSyncExternalStore(
-    (listener) => deviceStorage.subscribe((key) => key === FOLDED_KEY && listener()),
-    () => deviceStorage.getItem(FOLDED_KEY) === '1',
-    () => false,
-  )
-  return [folded, (next) => (next ? deviceStorage.setItem(FOLDED_KEY, '1') : deviceStorage.removeItem(FOLDED_KEY))]
-}
 
 const channelsKey = (host: string) => ipcQueryKeyOn(host, 'channels.list')
 
@@ -69,8 +59,8 @@ export function useInAppChatHosts(hosts: readonly string[]): (host: string) => b
 }
 
 /**
- * The Chats section that leads the thread list: the person's chats inside the app, then each linked chat app's
- * conversations under the app's name and mark. A conversation stays here whatever it is doing; the folded heading
+ * The Chats section that leads the sidebar, above Threads: the person's chats inside the app, then each linked chat
+ * app's conversations under the app's name and mark, each with the threads it started under it. A conversation stays here whatever it is doing; the folded heading
  * carries its status mark when one needs the person or runs. It takes at most about 40% of the list and scrolls inside.
  */
 export function SidebarChats({
@@ -86,7 +76,7 @@ export function SidebarChats({
   /** The host on screen, where "+" starts a chat when it keeps them. */
   preferred: string
   many: boolean
-  /** Filtering or listing archived threads: no Start a chat row. */
+  /** Filtering or listing archived threads: no Start a chat row, and a line saying so when no chat matches. */
   quiet: boolean
   /** Draws a group's rows: each chat, then the threads reporting to it one level in. */
   rows: (rows: { task: Task; depth: number }[]) => ReactNode
@@ -94,8 +84,7 @@ export function SidebarChats({
   useLanguage()
   const inAppOn = useInAppChatHosts(hosts)
   const layout = chatsLayout(groups, hosts, inAppOn, preferred)
-  const [folded, setFolded] = useFolded()
-  const [error, setError] = useState<string | null>(null)
+  const [folded, setFolded] = useSectionFolded(FOLDED_KEY)
   const { select } = useHostSelection()
   const body = useId()
   if (!layout.shown) return null
@@ -103,7 +92,6 @@ export function SidebarChats({
   // Opens a new chat's screen; the chat itself is made on the host when its first message is sent.
   const start = () => {
     if (!chatHost) return
-    setError(null)
     select(chatHost, { kind: 'new', projectId: NEW_CHAT })
   }
   const attention = chatsAttention(
@@ -133,7 +121,6 @@ export function SidebarChats({
           </Button>
         </SectionHead>
       )}
-      {error && <p className="m-0 px-2 pb-1 text-caption text-bad">{error}</p>}
       {!closed && (
         <div id={body} className="flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto">
           {layout.groups.map((group) => (
@@ -141,6 +128,9 @@ export function SidebarChats({
               {rows(groupRows(group))}
             </ConversationHeading>
           ))}
+          {quiet && layout.heading && layout.groups.length === 0 && (
+            <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('No chats match these filters')}</p>
+          )}
           {layout.startRow && !quiet && (
             <Row
               height="nav"
