@@ -88,6 +88,41 @@ export function parseListening(text: string): ListeningSocket[] {
   return [...sockets.values()]
 }
 
+/**
+ * A process a thread's work started that outlived whatever started it: an app or browser a screenshot script left
+ * open, a `nohup` job. `taskId` is null once its thread's session is gone. `app` marks a desktop app or a browser,
+ * which Ramu closes when the thread's turn ends; anything else stays until the thread is done, or the person stops it.
+ */
+export interface ThreadLeftover {
+  pid: number
+  taskId: string | null
+  /** What it is, never its command line. */
+  name: string
+  app: boolean
+}
+
+const LEFTOVER_APPS: readonly [RegExp, string][] = [
+  [/\/out\/main\/daemon\.js(?=[\s\0]|$)/, 'Ramu app service'],
+  [/Electron\.app\/|\/electron(?=[\s\0]|$)|\/electron\/dist\//i, 'Electron app'],
+  [
+    /Chromium|Google Chrome|chrome-headless-shell|headless_shell|\/chrome(?=[\s\0]|$)|msedge|firefox|WebKit/i,
+    'Browser',
+  ],
+  [/playwright|puppeteer/i, 'Browser test'],
+]
+
+/**
+ * What a leftover process is, from its command line as `ps` prints it (the environment may follow): a desktop app or
+ * a browser by what it runs, anything else by its program's name.
+ */
+export function leftoverKind(command: string): Pick<ThreadLeftover, 'name' | 'app'> {
+  // The environment follows the command; a variable naming a browser's path must not make a shell a browser.
+  const line = command.split(/\s[A-Za-z_][A-Za-z0-9_]*=/)[0] ?? command
+  for (const [pattern, name] of LEFTOVER_APPS) if (pattern.test(line)) return { name, app: true }
+  const program = (line.trim().split(/[\s\0]/)[0] ?? '').split('/').at(-1) ?? ''
+  return { name: /^[\w.+-]{1,40}$/.test(program) ? program : 'process', app: false }
+}
+
 /** `RAMU_OWNER` from one process's environment as `ps -Eww` prints it after the command, or from `/proc/<pid>/environ`. */
 export function ownerFromEnvironment(text: string): string | null {
   return new RegExp(`(?:^|[\\s\\0])${OWNER_ENV}=([\\w:-]+)`).exec(text)?.[1] ?? null

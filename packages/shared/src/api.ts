@@ -972,6 +972,10 @@ export interface RamuMethods extends ArtifactMethods {
   'servers.list'(taskId?: string): import('./servers').ThreadServer[]
   /** Stops one of the thread's servers; refused for anything it did not start. */
   'servers.stop'(taskId: string, pid: number, port: number): void
+  /** Processes threads' work left running after whatever started them exited, apart from the servers listed above. */
+  'servers.leftovers'(): import('./servers').ThreadLeftover[]
+  /** Stops one of those leftovers; refused for anything that is not one right now. */
+  'servers.stopLeftover'(pid: number): void
   /** Host memory and the low-memory state, without reading the process table. */
   'resources.host'(): import('./resources').HostResources
   /** What Ramu holds on this host's disk, from the last background measurement; a stale one starts a new one. */

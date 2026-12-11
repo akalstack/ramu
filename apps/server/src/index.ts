@@ -975,6 +975,11 @@ const agents = new AgentService(
         ({ agentId }) => !!agentId && agents.task(sessionId, agentId)?.status === 'running',
       )
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandQueue.leave(sessionId)
+    // A turn that ended or was stopped leaves no desktop app or browser open behind it.
+    if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state))
+      try {
+        closeAppsSoon(agents.get(sessionId).taskId)
+      } catch {}
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {
@@ -1226,6 +1231,33 @@ const threadRoots = (): ProcessRoot[] => {
   ]
 }
 const servers = new ServerService(threadRoots)
+// A leftover names the session that started it; the session's thread is read from the host's records, which outlive
+// this service's memory of what it started.
+servers.taskOf = (owner) =>
+  (db.prepare('SELECT task_id AS taskId FROM agent_sessions WHERE id = ?').get(owner) as { taskId: string } | undefined)
+    ?.taskId ?? null
+/** Threads whose turn just ended, whose leftover apps and browsers are closed together a moment later. */
+const closingApps = new Set<string>()
+let closingAppsTimer: ReturnType<typeof setTimeout> | undefined
+const closeAppsSoon = (taskId: string) => {
+  closingApps.add(taskId)
+  // One read of the process table for every turn that ended in these few seconds.
+  closingAppsTimer ??= setTimeout(() => {
+    closingAppsTimer = undefined
+    const taskIds = [...closingApps]
+    closingApps.clear()
+    void (async () => {
+      for (const id of taskIds) {
+        // A thread working again, or still running a background command, may be using what it opened.
+        const busy = agents
+          .list(id)
+          .some((session) => ['starting', 'running'].includes(session.state) || agents.hasRunningTasks(session.id))
+        if (!busy) await servers.closeApps(id).catch(() => 0)
+      }
+    })()
+  }, 5000)
+  closingAppsTimer.unref?.()
+}
 // Only agents resting between turns with nothing waiting on them: stopping pauses a goal and holds the queue, so a
 // thread whose goal carries on or that has messages queued keeps its agent. The check may be a minute old.
 const stopIdleAgents = async (taskIds: string[]): Promise<string[]> => {

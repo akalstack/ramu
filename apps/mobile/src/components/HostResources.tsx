@@ -27,7 +27,7 @@ import {
 } from '@ramu/shared/resources'
 import { roomAction } from '@ramu/shared/chat/threadStatus'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import type { ThreadServer } from '@ramu/shared/servers'
+import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { failed } from '../runtime/feedback'
 import { useSay } from '../i18n'
@@ -677,6 +677,73 @@ function ThreadRow({
  * thread's next message. Servers and terminals keep running: they may be in use. One inline action beside the list's
  * heading, as on the desktop.
  */
+/**
+ * Apps, browsers and jobs a thread's work left running after whatever started them exited, each with Stop. A host that
+ * does not report them shows nothing.
+ */
+function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const store = useStore()
+  const [leftovers, setLeftovers] = useState<ThreadLeftover[]>([])
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    let live = true
+    const read = () =>
+      store.invoke(hostId, 'servers.leftovers').then(
+        (list) => live && setLeftovers(list),
+        () => live && setLeftovers([]),
+      )
+    void read()
+    const timer = setInterval(() => void read(), POLL_MS)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [hostId, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
+  return leftovers.map((entry) => {
+    const title = store.chats.find((chat) => chat.computerId === hostId && chat.taskId === entry.taskId)?.title
+    const name = say(entry.name)
+    return (
+      <View
+        key={entry.pid}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.m,
+          paddingVertical: space.s,
+          paddingHorizontal: space.m,
+          borderTopWidth: 0.5,
+          borderTopColor: c.line,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <T size={font.control} numberOfLines={1}>
+            {name}
+          </T>
+          <T size={font.caption} tone="text2" numberOfLines={1}>
+            {`${say('Left running')} · ${title ?? say('Its thread is gone')}`}
+          </T>
+        </View>
+        {canAct ? (
+          <IconButton
+            icon={Square}
+            size={30}
+            tone="text2"
+            label={say('Stop {0}', { 0: name })}
+            onPress={() => {
+              tap()
+              void store
+                .invoke(hostId, 'servers.stopLeftover', entry.pid)
+                .then(() => setRound((value) => value + 1), failed)
+            }}
+          />
+        ) : null}
+      </View>
+    )
+  })
+}
+
 function StopIdleAgents({
   hostId,
   threads,
@@ -870,6 +937,7 @@ export function HostResources({
             {say('No thread is running anything')}
           </T>
         ) : null}
+        <Leftovers hostId={id} canAct={canAct} />
         <View
           accessible
           style={{

@@ -37,6 +37,14 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
       return servers.stop(taskId, pid, port)
     },
   },
+  'servers.leftovers': { args: z.tuple([]), run: () => servers?.leftovers() ?? [] },
+  'servers.stopLeftover': {
+    args: z.tuple([z.number().int().positive()]),
+    run: (pid: number) => {
+      if (!servers) throw new Error('Servers are not available on this host.')
+      return servers.stopLeftover(pid)
+    },
+  },
   'resources.host': { args: z.tuple([]), run: () => resources?.host() ?? { memory: null, low: null } },
   'storage.snapshot': {
     args: z.tuple([]),

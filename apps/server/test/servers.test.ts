@@ -168,3 +168,61 @@ it('when a thread is finished, stops the orphaned processes its work left, and n
   expect(others.signalCode).toBeNull()
   others.kill()
 })
+
+it('lists what threads left running, closes a thread’s apps and browsers when its turn ends, and keeps its other jobs', async () => {
+  const { spawn } = await import('node:child_process')
+  const children = [1, 2, 3, 4, 5].map(() => spawn('sleep', ['30']))
+  const [app, browser, job, gone, others] = children
+  const servers = new ServerService(() => [], {
+    listening: async () => [],
+    processes: async () => [],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async () => false,
+    daemons: async () => [],
+    cpuTimes: async () => new Map(),
+    leftovers: async () => all().filter((entry) => !children.find((child) => child.pid === entry.pid)?.signalCode),
+    sampleMs: 0,
+  })
+  const all = () => [
+    // A built app's service a screenshot script left, with its environment after the command as ps prints it.
+    {
+      pid: app!.pid!,
+      owner: 's1',
+      command:
+        '/w/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron /w/apps/desktop/out/main/daemon.js RAMU_OWNER=s1',
+    },
+    {
+      pid: browser!.pid!,
+      owner: 's1',
+      command:
+        '/Users/x/Library/Caches/ms-playwright/chromium-1/chrome-mac/Chromium.app/Contents/MacOS/Chromium --headless',
+    },
+    // A job that is not an app, whose environment happens to name a browser.
+    { pid: job!.pid!, owner: 's1', command: 'node watch.mjs CHROME_PATH=/Applications/Chromium.app RAMU_OWNER=s1' },
+    // Its thread's session is gone: still listed, under no thread.
+    { pid: gone!.pid!, owner: 'deleted', command: '/w/node_modules/.bin/electron . RAMU_OWNER=deleted' },
+    { pid: others!.pid!, owner: 's2', command: '/w/node_modules/.bin/electron .' },
+    { pid: process.pid, owner: 's1', command: 'node' },
+  ]
+  // After a restart the service remembers no process roots; the host's own records name each session's thread.
+  servers.taskOf = (owner) => ({ s1: 't1', s2: 't2' })[owner] ?? null
+  expect(await servers.leftovers()).toEqual([
+    { pid: app!.pid, taskId: 't1', name: 'Ramu app service', app: true },
+    { pid: browser!.pid, taskId: 't1', name: 'Browser', app: true },
+    { pid: job!.pid, taskId: 't1', name: 'node', app: false },
+    { pid: gone!.pid, taskId: null, name: 'Electron app', app: true },
+    { pid: others!.pid, taskId: 't2', name: 'Electron app', app: true },
+  ])
+  expect(await servers.closeApps('t1')).toBe(2)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect([app!.signalCode, browser!.signalCode]).toEqual(['SIGTERM', 'SIGTERM'])
+  expect([job!.signalCode, gone!.signalCode, others!.signalCode]).toEqual([null, null, null])
+  // Stop in the panel ends the one named, and refuses a process that is not a leftover.
+  await servers.stopLeftover(gone!.pid!)
+  await expect(servers.stopLeftover(process.pid)).rejects.toThrow('not one a thread left running')
+  // Marking the thread done ends its remaining job too, found through the host's records.
+  expect(await servers.release('t1')).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect([gone!.signalCode, job!.signalCode, others!.signalCode]).toEqual(['SIGTERM', 'SIGTERM', null])
+  others!.kill()
+})

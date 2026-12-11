@@ -6,12 +6,14 @@ import {
   attributeServers,
   buildDaemon,
   cpuSeconds,
+  leftoverKind,
   ownerFromEnvironment,
   parseListening,
   parseSs,
   processOwners,
   serverUrl,
   type ListeningSocket,
+  type ThreadLeftover,
   type ThreadServer,
 } from '@ramu/shared/servers'
 import { readProcesses } from './resources'
@@ -115,6 +117,8 @@ async function readDaemons(): Promise<RunningDaemon[]> {
 export interface LeftoverProcess {
   pid: number
   owner: string
+  /** Its command line, with the environment after it where the platform prints both together. */
+  command?: string
 }
 
 /**
@@ -130,7 +134,9 @@ async function readLeftovers(): Promise<LeftoverProcess[]> {
       const stat = await readFile(`/proc/${name}/stat`, 'utf8').catch(() => '')
       if (/\)\s+\S+\s+(\d+)/.exec(stat)?.[1] !== '1') continue
       const owner = ownerFromEnvironment(await readFile(`/proc/${name}/environ`, 'utf8').catch(() => ''))
-      if (owner) found.push({ pid: Number(name), owner })
+      if (!owner) continue
+      const command = (await readFile(`/proc/${name}/cmdline`, 'utf8').catch(() => '')).replace(/\0/g, ' ').trim()
+      found.push({ pid: Number(name), owner, command })
     }
     return found
   }
@@ -142,7 +148,7 @@ async function readLeftovers(): Promise<LeftoverProcess[]> {
   for (const line of stdout.split('\n')) {
     const match = /^\s*(\d+)\s+1\s+(.*)$/.exec(line)
     const owner = match && ownerFromEnvironment(match[2]!)
-    if (match && owner) found.push({ pid: Number(match[1]), owner })
+    if (match && owner) found.push({ pid: Number(match[1]), owner, command: match[2]! })
   }
   return found
 }
@@ -209,6 +215,53 @@ export class ServerService {
       sampleMs: SAMPLE_MS,
     },
   ) {}
+
+  /**
+   * The thread of a session or terminal that named itself in a process's environment, from the host's own records:
+   * what this service remembers is lost when it restarts, and a leftover outlives that.
+   */
+  taskOf?: (owner: string) => string | null
+
+  private threadOf(owner: string): string | null {
+    return this.ended.get(owner)?.taskId ?? this.taskOf?.(owner) ?? null
+  }
+
+  /**
+   * Everything a thread's work left running after its starter exited, apart from the servers `list` already shows:
+   * for Resources, with Stop. A leftover whose thread is gone is still listed, under no thread.
+   */
+  async leftovers(): Promise<ThreadLeftover[]> {
+    this.remember(this.roots())
+    const agents = new Set(
+      this.roots()
+        .filter((root) => root.item.kind === 'agent')
+        .map((root) => root.pid),
+    )
+    const listening = new Set((await this.list()).map((server) => server.pid))
+    return (await this.sources.leftovers())
+      .filter((entry) => entry.pid !== process.pid && !agents.has(entry.pid) && !listening.has(entry.pid))
+      .map((entry) => ({ pid: entry.pid, taskId: this.threadOf(entry.owner), ...leftoverKind(entry.command ?? '') }))
+  }
+
+  /** Stops one leftover the panel listed; never a process that is not one right now. */
+  async stopLeftover(pid: number): Promise<void> {
+    if (!(await this.leftovers()).some((entry) => entry.pid === pid))
+      throw new Error('That process has already stopped, or it is not one a thread left running.')
+    await terminate(pid)
+    this.cached = null
+  }
+
+  /**
+   * Closes the desktop apps and browsers a thread's work left open, as when its turn ends or it is stopped: a built
+   * app or a browser from a screenshot run holds most of a gigabyte and nothing else closes it. Dev servers and other
+   * jobs stay, since the person may be using them; `release` ends those when the thread is done.
+   */
+  async closeApps(taskId: string): Promise<number> {
+    const apps = (await this.leftovers()).filter((entry) => entry.taskId === taskId && entry.app)
+    for (const entry of apps) await terminate(entry.pid)
+    if (apps.length) this.cached = null
+    return apps.length
+  }
 
   /** CPU each daemon had used when it was last looked at, so work done between two looks is seen. */
   private readonly cpuSeen = new Map<number, number>()
@@ -298,12 +351,13 @@ export class ServerService {
         .filter((root) => root.item.kind === 'agent')
         .map((root) => root.pid),
     )
-    const leftovers = owners.size
-      ? (await this.sources.leftovers()).filter(
-          (entry) =>
-            owners.has(entry.owner) && entry.pid !== process.pid && !agents.has(entry.pid) && !pids.includes(entry.pid),
-        )
-      : []
+    const leftovers = (await this.sources.leftovers()).filter(
+      (entry) =>
+        (owners.has(entry.owner) || this.threadOf(entry.owner) === taskId) &&
+        entry.pid !== process.pid &&
+        !agents.has(entry.pid) &&
+        !pids.includes(entry.pid),
+    )
     for (const entry of leftovers) await terminate(entry.pid)
     this.cached = null
     return pids.length + stopped + leftovers.length

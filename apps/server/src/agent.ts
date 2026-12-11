@@ -1408,6 +1408,11 @@ export class AgentService {
     }
   }
 
+  /** Whether the session still has a helper or a background command running, after its turn ended. */
+  hasRunningTasks(...args: Parameters<SessionStore['hasRunningTasks']>) {
+    return !!this.parts.store.hasRunningTasks(...args)
+  }
+
   task(...args: Parameters<SessionStore['task']>) {
     return this.parts.store.task(...args)
   }
