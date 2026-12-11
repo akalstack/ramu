@@ -10,6 +10,7 @@ import type {
   IssueChoices,
   MergeOptions,
   MergeQueueRemoval,
+  MergeQueueStatus,
   PublishRepositoryInput,
   PullRequestAction,
   PullRequestList,
@@ -140,6 +141,17 @@ export interface ForgeAdapter {
    * where the service has no merge queue.
    */
   mergeQueueRemoval?(cwd: string, url: string): Promise<MergeQueueRemoval | null>
+  /**
+   * Whether `branch` takes changes only through a merge queue, so Deliver hands work to the queue instead of pushing.
+   * Absent where Deliver does not use the service's queue (a GitLab merge train), which lands as before.
+   */
+  requiresMergeQueue?(cwd: string, branch: string): Promise<boolean>
+  /** Adds `url` to its base branch's merge queue, or sets it to join once its own checks pass. */
+  enqueuePullRequest?(cwd: string, url: string): Promise<void>
+  /** Takes `url` out of its merge queue; throws once the queue has merged it. */
+  dequeuePullRequest?(cwd: string, url: string): Promise<void>
+  /** Where `url` stands with its base branch's merge queue. */
+  mergeQueueStatus?(cwd: string, url: string): Promise<MergeQueueStatus>
   /**
    * Whether `url` conflicts with its base, for a service whose status read does not say (`PullRequestInfo.mergeable`).
    */

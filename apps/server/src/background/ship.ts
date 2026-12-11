@@ -22,6 +22,7 @@ import {
 } from '@ramu/shared/landingReview'
 import type { LandingPreview } from '@ramu/shared/landingPreview'
 import { redactSecrets } from '@ramu/shared/secrets'
+import { clipText } from '@ramu/shared/text'
 import type { AppPreferences, PullRequestFeedbackKind, PullRequestWaiting } from '@ramu/shared/types'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import {
@@ -58,7 +59,18 @@ import type { ChecksChange, ChecksProposal } from '@ramu/shared/checkSetup'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { commitBranchInfo, currentBranch, git, headOid, publishRemote, push } from '../workspace/git'
-import { commitChecks, commitChecksFeedback, pullRequestStatus, retryCi } from '../workspace/forge'
+import {
+  commitChecks,
+  commitChecksFeedback,
+  createPullRequest,
+  dequeuePullRequest,
+  enqueuePullRequest,
+  mergeQueueRemoval,
+  mergeQueueStatus,
+  pullRequestStatus,
+  requiresMergeQueue,
+  retryCi,
+} from '../workspace/forge'
 import {
   committedDeliverConfig,
   committedShipConfig,
@@ -172,7 +184,39 @@ interface QueueEntry {
    * they are committed on the thread's branch and reach main as it lands.
    */
   checks?: Record<string, string[]>
+  /** Handed to the Git host's merge queue, which lands it: Ramu follows it there until it merges or drops out. */
+  mergeQueue?: QueueTicket
 }
+
+/** A delivery in the Git host's merge queue, as Ramu follows it. */
+interface QueueTicket {
+  repoId: string
+  repo: string
+  /** The thread's checkout and its branch, which the pull request carries. */
+  cwd: string
+  branch: string
+  defaultBranch: string
+  url: string
+  number: number
+  since: number
+  /** What the card last said, so each change is noted once. */
+  said?: string
+  /** Its place in the queue, once GitHub gives one. */
+  position?: number
+  /** Since when the queue has run its checks on `group`, the commit it tests; an outage is looked for after a while. */
+  group?: string
+  checkingSince?: number
+  /** Times Ramu ran the queue's CI again because the host ran none of its jobs, and not before `after` again. */
+  retried: number
+  after?: number
+}
+
+/** A repository's merge-queue rule is read again after this, or at once when a push says the queue is required. */
+const QUEUE_RULE_TTL = 10 * 60_000
+/** How a refused push names a merge queue, so the rule is read again before the next landing. */
+const QUEUE_REFUSAL = /merge queue/i
+const QUEUE_BODY =
+  'Delivered by Ramu. The default branch takes changes only through its merge queue, so this pull request joins the queue, whose checks decide the landing.'
 
 /** A CI-first landing whose CI on main Ramu follows until it passes, fails, or the host gives up on it. */
 interface MainCiWatch {
@@ -409,6 +453,8 @@ export class ShipService implements ShipRounds {
   private readonly recommendations = new Map<string, { at: number; value: Promise<DeliveryRecommendation> }>()
   /** Each landing thread's control, shared by the threads of one batch. */
   private readonly controls = new Map<string, LandingControl>()
+  /** Whether a repository's default branch takes changes only through a merge queue, by root and branch. */
+  private readonly queueRules = new Map<string, { value: boolean; at: number }>()
   /** Threads whose landing is being reverted now. */
   private readonly reverting = new Set<string>()
   /** Pre-land reviews by the change they read; one that failed is dropped so the next landing tries again. */
@@ -864,7 +910,10 @@ export class ShipService implements ShipRounds {
   /** Entries in line, in order, that share a repository with `entry`, itself included. */
   private lineOf(entry: QueueEntry, queue = this.queue()): QueueEntry[] {
     const lanes = new Set(this.lanes(entry))
-    return queue.filter((candidate) => !candidate.returned && this.lanes(candidate).some((lane) => lanes.has(lane)))
+    return queue.filter(
+      (candidate) =>
+        !candidate.returned && !candidate.mergeQueue && this.lanes(candidate).some((lane) => lanes.has(lane)),
+    )
   }
 
   private clearReturn(taskId: string): void {
@@ -1122,6 +1171,16 @@ export class ShipService implements ShipRounds {
     const queue = this.queue()
     const entry = queue.find((candidate) => candidate.taskId === taskId && !candidate.returned)
     if (!entry) return null
+    if (entry.mergeQueue)
+      return {
+        position: 1,
+        state: 'landing',
+        step: 'merge-queue',
+        mergeQueue: {
+          url: entry.mergeQueue.url,
+          ...(entry.mergeQueue.position ? { position: entry.mergeQueue.position } : {}),
+        },
+      }
     const step = this.steps.get(taskId)
     const length = this.lineOf(entry, queue).length
     return step
@@ -1285,7 +1344,7 @@ export class ShipService implements ShipRounds {
    * second Stop, Skip or Revert finds it done and changes nothing.
    */
   async deliveryAction(taskId: string, action: DeliveryAction): Promise<DeliveryPlace | null> {
-    if (action.action === 'stop') this.stopDelivery(taskId)
+    if (action.action === 'stop') await this.stopDelivery(taskId)
     else if (action.action === 'skip') await this.skipStep(taskId, action.skip)
     else if (action.action === 'retry') await this.retry(taskId, action.skip)
     else if (action.action === 'move') this.moveInLine(taskId, action.position)
@@ -1299,9 +1358,22 @@ export class ShipService implements ShipRounds {
    * Stop: a thread waiting in line leaves it; one landing ends at its next step, before main moves, with its branch
    * and commits as they were. Once main is moving it is too late, and Revert takes it back after.
    */
-  private stopDelivery(taskId: string): void {
+  private async stopDelivery(taskId: string): Promise<void> {
     const entry = this.entryOf(taskId)
     if (!entry) return
+    // In the merge queue, Stop takes it out there; once the queue merged it, Revert takes it back.
+    if (entry.mergeQueue) {
+      try {
+        await dequeuePullRequest(entry.mergeQueue.cwd, entry.mergeQueue.url)
+      } catch (error) {
+        throw new Error(
+          `It could not be taken out of the merge queue: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        )
+      }
+      this.stopped(entry)
+      return
+    }
     const control = this.controls.get(taskId)
     if (control) {
       if (this.steps.get(taskId) === 'landing')
@@ -1331,6 +1403,8 @@ export class ShipService implements ShipRounds {
   private async skipStep(taskId: string, skip: DeliverySkip): Promise<void> {
     const entry = this.entryOf(taskId)
     if (!entry) throw new Error('This delivery is no longer in line.')
+    if (entry.mergeQueue)
+      throw new Error('It is in the merge queue, whose checks decide the landing; nothing here to skip.')
     const control = this.controls.get(taskId)
     if (!control) {
       if (skip === 'ci') throw new Error('It is not waiting for CI now.')
@@ -1394,6 +1468,10 @@ export class ShipService implements ShipRounds {
     const entry = this.entryOf(taskId)
     if (entry && !entry.returned) {
       if (this.controls.has(taskId)) return
+      if (entry.mergeQueue) {
+        await this.pollMergeQueue({ ...entry, mergeQueue: { ...entry.mergeQueue, after: undefined } })
+        return
+      }
       if (entry.waiting) {
         this.saveQueue(
           this.queue().map((candidate) =>
@@ -1751,7 +1829,8 @@ export class ShipService implements ShipRounds {
    */
   private pumpQueue(): void {
     const queue = this.queue()
-    const waiting = queue.filter((entry) => !entry.returned)
+    // A thread in the Git host's merge queue holds no line here: the queue lands it.
+    const waiting = queue.filter((entry) => !entry.returned && !entry.mergeQueue)
     const idle = (entry: QueueEntry) => {
       try {
         const state = this.agents.get(entry.sessionId).state
@@ -1832,9 +1911,9 @@ export class ShipService implements ShipRounds {
   private step(taskId: string, step: DeliveryStep): void {
     if (this.steps.get(taskId) === step) return
     this.steps.set(taskId, step)
-    // A check notes itself with its command as it runs.
+    // A check notes itself with its command as it runs, and the merge queue once the pull request is in it.
     const entry = this.entryOf(taskId)
-    if (entry && step !== 'checking') this.note(entry, { step })
+    if (entry && step !== 'checking' && step !== 'merge-queue') this.note(entry, { step })
     this.changed()
   }
 
@@ -2129,6 +2208,11 @@ export class ShipService implements ShipRounds {
     const unchecked = members.length === 1 && (await this.skipsChecks(members[0]!.entry))
     if (unchecked) control.skipped.add('checks')
     const push = members[0]!.entry.push ?? optionsOf(members[0]!.run).push
+    if (push && defaultBranch && (await this.requiresQueue(root, defaultBranch))) {
+      for (const member of members)
+        await this.handToQueue({ ...member, repoId, root, defaultBranch, quickCheck, unchecked, control })
+      return
+    }
     const projectId = members[0]!.entry.projectId
     const place = this.choice(projectId).fullSuite ?? deliver.fullSuite ?? 'local'
     const taskOf = new Map(members.map((member) => [member.entry.sessionId, member.entry.taskId]))
@@ -2184,6 +2268,12 @@ export class ShipService implements ShipRounds {
         deliver,
       }),
     })
+    if (
+      [...results.values()].some(
+        (result) => (result.kind === 'blocked' || result.kind === 'wait') && QUEUE_REFUSAL.test(result.reason),
+      )
+    )
+      this.queueRules.delete(`${root}\0${defaultBranch}`)
     const bisected = members.length > 1
     // Bisecting found the threads at fault: every card in the batch says which one, and why.
     if (bisected)
@@ -2602,6 +2692,234 @@ export class ShipService implements ShipRounds {
     this.report(entry, run, results, { skipped: [...control.skipped], autoFix })
   }
 
+  /** Whether `branch` of the repository at `root` takes changes only through a merge queue, read again now and then. */
+  private async requiresQueue(root: string, branch: string): Promise<boolean> {
+    const key = `${root}\0${branch}`
+    const known = this.queueRules.get(key)
+    if (known && Date.now() - known.at < QUEUE_RULE_TTL) return known.value
+    let value = false
+    try {
+      value = (await requiresMergeQueue(root, branch)) === true
+    } catch {
+      // Unreadable is no queue: the landing pushes as before, and a refusal naming the queue reads the rule again.
+    }
+    this.queueRules.set(key, { value, at: Date.now() })
+    return value
+  }
+
+  /**
+   * Hands a thread to the Git host's merge queue, for a default branch that takes changes only through it: the quick
+   * check runs here, the branch is pushed and its pull request opened (or the open one reused) and queued. The queue's
+   * own checks are the gate, so the full suite does not run here; Ramu follows the queue until it merges or drops it.
+   */
+  private async handToQueue(input: {
+    entry: QueueEntry
+    run: ShipRun
+    title: string
+    cwd: string
+    repo: string
+    repoId: string
+    root: string
+    defaultBranch: string
+    quickCheck: string | null
+    unchecked: boolean
+    control: LandingControl
+  }): Promise<void> {
+    const { entry, run, title, cwd, repo, repoId, defaultBranch, control } = input
+    const branch = (await currentBranch(cwd).catch(() => null)) ?? ''
+    const done = (result: LandResult) =>
+      this.report(entry, run, [{ repoId, repo, cwd, branch, result }], { skipped: [...control.skipped] })
+    if (!branch || branch === defaultBranch)
+      return done({ kind: 'blocked', reason: 'The thread’s checkout is not on a branch of its own.' })
+    if ((await git(cwd, ['status', '--porcelain'])).trim()) {
+      await git(cwd, ['add', '-A'])
+      try {
+        await git(cwd, ['commit', '--quiet', '-m', title])
+      } catch (error) {
+        // A commit hook that refuses is a failing check the thread can fix.
+        return done({ kind: 'checks', command: 'git commit', output: clipOutput(redact(String(error))) })
+      }
+    }
+    if (input.quickCheck && !input.unchecked) {
+      this.step(entry.taskId, 'checking')
+      const checked = await this.check([entry.taskId], control, cwd, input.quickCheck, undefined, repoId)
+      if (control.stop.signal.aborted) return this.stopped(entry)
+      if (!checked.ok) return done({ kind: 'checks', command: input.quickCheck, output: checked.output })
+    }
+    if (control.stop.signal.aborted) return this.stopped(entry)
+    this.step(entry.taskId, 'merge-queue')
+    let pr: { url: string; number: number }
+    try {
+      await push(cwd, branch)
+      const open = (await pullRequestStatus(cwd, undefined, true)).pullRequest
+      const found =
+        open && open.state === 'open' && open.baseBranch === defaultBranch
+          ? open
+          : (await createPullRequest(cwd, { title, body: QUEUE_BODY, base: defaultBranch, draft: false })).pullRequest
+      if (!found) throw new Error('GitHub did not return the pull request it opened.')
+      pr = { url: found.url, number: found.number }
+      await enqueuePullRequest(cwd, pr.url)
+    } catch (error) {
+      return done({
+        kind: 'blocked',
+        reason: clipOutput(redact(error instanceof Error ? error.message : String(error))),
+      })
+    }
+    const ticket: QueueTicket = {
+      repoId,
+      repo,
+      cwd,
+      branch,
+      defaultBranch,
+      ...pr,
+      since: Date.now(),
+      said: 'queued',
+      retried: 0,
+    }
+    this.saveQueue(
+      this.queue().map((candidate) =>
+        candidate.sessionId === entry.sessionId
+          ? { ...candidate, mergeQueue: ticket, waiting: undefined, skip: undefined }
+          : candidate,
+      ),
+    )
+    this.clearReturn(entry.taskId)
+    this.note(entry, { step: 'merge-queue', state: 'queued', ...pr })
+  }
+
+  /**
+   * One look at a thread in the merge queue: its place and state go on its card as they change; merged, it is landed
+   * and delivered with the queue's commit; dropped, it goes back to the thread as a failing check or a conflict, by the
+   * host's reason. A queue whose CI the host never runs is run again, as a batch's CI is.
+   */
+  private async pollMergeQueue(entry: QueueEntry, now = Date.now()): Promise<void> {
+    const ticket = entry.mergeQueue
+    if (!ticket || (ticket.after && now < ticket.after)) return
+    const run = this.runOf(entry.sessionId)
+    if (!run || !this.alive(run)) {
+      this.saveQueue(this.queue().filter((candidate) => candidate.sessionId !== entry.sessionId))
+      if (run) this.finish(run)
+      return
+    }
+    const status = await mergeQueueStatus(ticket.cwd, ticket.url)
+    // The person may have stopped it while the host answered.
+    const current = this.queue().find((candidate) => candidate.sessionId === entry.sessionId)
+    if (current?.mergeQueue?.url !== ticket.url) return
+    const save = (next: QueueTicket | undefined) =>
+      this.saveQueue(
+        this.queue().map((candidate) =>
+          candidate.sessionId === entry.sessionId ? { ...candidate, mergeQueue: next } : candidate,
+        ),
+      )
+    const pr = { url: ticket.url, number: ticket.number }
+    const where = { repoId: ticket.repoId, repo: ticket.repo, cwd: ticket.cwd, branch: ticket.branch }
+    const root = this.workspace.getRepository(ticket.repoId).root
+    if (status.state === 'merged') {
+      save(undefined)
+      const { remote } = await publishRemote(root, ticket.defaultBranch).catch(() => ({ remote: null }))
+      if (remote)
+        await git(root, [
+          'fetch',
+          '--quiet',
+          '--no-tags',
+          remote,
+          `+refs/heads/${ticket.defaultBranch}:refs/remotes/${remote}/${ticket.defaultBranch}`,
+        ]).catch(() => {})
+      const files = (
+        await git(root, [
+          'diff-tree',
+          '--no-commit-id',
+          '--name-only',
+          '-r',
+          '-m',
+          '--first-parent',
+          status.commit,
+        ]).catch(() => '')
+      )
+        .split('\n')
+        .filter(Boolean)
+      const result: Extract<LandResult, { kind: 'landed' }> = {
+        kind: 'landed',
+        branch: ticket.branch,
+        defaultBranch: ticket.defaultBranch,
+        oid: status.commit,
+        pushed: true,
+        files,
+        settled: [],
+        keptMain: 0,
+      }
+      this.recordLanding(current, ticket.repoId, this.workspace.getTask(current.taskId).title, result, true)
+      this.report(current, run, [{ ...where, result }], { queue: pr })
+      return
+    }
+    if (status.state === 'out' || status.state === 'closed') {
+      const removal = await mergeQueueRemoval(ticket.cwd, ticket.url).catch(() => null)
+      const dropped = removal && removal.at >= ticket.since - 60_000 ? removal : null
+      const reason = dropped
+        ? dropped.reason
+        : status.state === 'closed'
+          ? 'The pull request was closed without merging.'
+          : 'It left the merge queue without merging, and GitHub gave no reason.'
+      this.note(current, { step: 'merge-queue', state: 'dropped', ...pr, reason: clipText(reason, 300) })
+      save(undefined)
+      let result: LandResult
+      if (!dropped) result = { kind: 'blocked', reason }
+      else if (/conflict/i.test(reason))
+        result = { kind: 'conflict', branch: ticket.branch, defaultBranch: ticket.defaultBranch, files: [] }
+      else {
+        const feedback = ticket.group
+          ? await commitChecksFeedback(root, ticket.group, ticket.defaultBranch).catch(() => null)
+          : null
+        result = {
+          kind: 'checks',
+          command: 'CI: merge queue',
+          output: clipOutput(
+            redact(
+              [`GitHub removed #${ticket.number} from the merge queue: ${reason}`, feedback]
+                .filter(Boolean)
+                .join('\n\n'),
+            ),
+          ),
+        }
+      }
+      this.report(current, run, [{ ...where, result }])
+      return
+    }
+    const position = 'position' in status ? status.position : null
+    const group = 'group' in status ? status.group : null
+    let next: QueueTicket = {
+      ...ticket,
+      ...(position ? { position } : { position: undefined }),
+      ...(group ? { group } : {}),
+      checkingSince:
+        status.state === 'checking' ? ((group === ticket.group ? ticket.checkingSince : undefined) ?? now) : undefined,
+      after: undefined,
+    }
+    let outage: { host: string; attempt: number } | undefined
+    if (status.state === 'checking' && group && now - next.checkingSince! > CI_QUEUE_LIMIT) {
+      const found = await hostOutage(root, group, now)
+      const step = outageStep(found, ticket.retried)
+      if (found) outage = { host: found.host, attempt: step.kind === 'retry' ? step.attempt : ticket.retried }
+      if (found && step.kind === 'retry') {
+        await retryCi(root, group).catch((error: unknown) =>
+          console.error('Running the merge queue’s CI again:', error),
+        )
+        next = { ...next, retried: step.attempt, after: now + step.wait, checkingSince: now }
+      }
+    }
+    const said = [status.state, position ?? '', outage?.attempt ?? ''].join(':')
+    if (said !== ticket.said)
+      this.note(current, {
+        step: 'merge-queue',
+        state: status.state,
+        ...pr,
+        ...(position ? { position } : {}),
+        ...(outage ? { outage } : {}),
+      })
+    save({ ...next, said })
+    if (said !== ticket.said) this.changed()
+  }
+
   /**
    * Keeps a thread in line when nothing is wrong with its branch, only with main, so it is not handed work it cannot
    * do; it tries again later, less often the longer main stays stuck.
@@ -2625,7 +2943,14 @@ export class ShipService implements ShipRounds {
     entry: QueueEntry,
     run: ShipRun,
     results: Landing[],
-    how: { batch?: boolean; skipped?: DeliverySkip[]; autoFix?: boolean; ciAfter?: boolean } = {},
+    how: {
+      batch?: boolean
+      skipped?: DeliverySkip[]
+      autoFix?: boolean
+      ciAfter?: boolean
+      /** The Git host's merge queue merged it through this pull request. */
+      queue?: { url: string; number: number }
+    } = {},
   ): void {
     const leave = () => this.saveQueue(this.queue().filter((candidate) => candidate.sessionId !== entry.sessionId))
     const options = optionsOf(run)
@@ -2648,6 +2973,7 @@ export class ShipService implements ShipRounds {
         ...(result.keptMain ? { keptMain: result.keptMain } : {}),
         ...(how.skipped?.length ? { skipped: how.skipped } : {}),
         ...(how.ciAfter && result.pushed ? { ciAfter: true } : {}),
+        ...(how.queue ? { queue: how.queue } : {}),
       })
     if (!failed) {
       leave()
@@ -2657,9 +2983,10 @@ export class ShipService implements ShipRounds {
         return
       }
       const summary = landed
-        .map(
-          ({ repo, result }) =>
-            `${repo}: landed on ${result.defaultBranch} as ${result.oid.slice(0, 7)}${result.branch === result.defaultBranch ? '' : ` (${result.branch} merged in)`}${result.pushed ? ', pushed' : ''}${result.settled.length ? `; Ramu settled conflicts in ${result.settled.join(', ')}` : ''}`,
+        .map(({ repo, result }) =>
+          how.queue
+            ? `${repo}: the merge queue merged pull request #${how.queue.number} into ${result.defaultBranch} as ${result.oid.slice(0, 7)}`
+            : `${repo}: landed on ${result.defaultBranch} as ${result.oid.slice(0, 7)}${result.branch === result.defaultBranch ? '' : ` (${result.branch} merged in)`}${result.pushed ? ', pushed' : ''}${result.settled.length ? `; Ramu settled conflicts in ${result.settled.join(', ')}` : ''}`,
         )
         .join('; ')
       this.agents.enqueueBackground(
@@ -2674,9 +3001,11 @@ export class ShipService implements ShipRounds {
                     .replace(/\.$/, ''),
                 )
                 .join(' and ')}.`
-            : how.ciAfter
-              ? 'The quick check and the tests for what changed passed here; CI now runs the full suite on main, and Ramu hands a failure there back to this thread.'
-              : `The project’s checks passed${how.batch ? ', run once for the batch it landed with' : ''}.`
+            : how.queue
+              ? 'The quick check passed here, and the merge queue’s checks passed on GitHub.'
+              : how.ciAfter
+                ? 'The quick check and the tests for what changed passed here; CI now runs the full suite on main, and Ramu hands a failure there back to this thread.'
+                : `The project’s checks passed${how.batch ? ', run once for the batch it landed with' : ''}.`
         } Tell the person in one line, saying it landed on ${landed[0]!.result.defaultBranch} as ${landed[0]!.result.oid.slice(0, 7)}${how.skipped?.length ? ' and what was skipped' : ''}. Do not change anything else.`,
         { cwd: where.cwd, branch: where.branch },
         askedMessage('Merged into main'),
@@ -3052,6 +3381,13 @@ export class ShipService implements ShipRounds {
     for (const watch of this.mainCiWatches()) {
       if (this.stopping) return
       await this.pollMainCi(watch, now).catch((error: unknown) => console.error('Following CI on main:', error))
+    }
+    for (const entry of this.queue()) {
+      if (this.stopping) return
+      if (entry.mergeQueue)
+        await this.pollMergeQueue(entry, now).catch((error: unknown) =>
+          console.error('Following the merge queue:', error),
+        )
     }
     for (const run of this.runs()) {
       if (this.stopping) return

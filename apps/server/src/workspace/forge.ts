@@ -189,6 +189,27 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
   const adapter = await adapterFor(cwd)
   return adapter.mergeQueueRemoval ? adapter.mergeQueueRemoval(cwd, url) : null
 }
+/** Whether `branch` takes changes only through a merge queue Deliver can hand work to; false on other services. */
+export async function requiresMergeQueue(cwd: string, branch: string): Promise<boolean> {
+  const adapter = await adapterFor(cwd)
+  return adapter.requiresMergeQueue ? adapter.requiresMergeQueue(cwd, branch) : false
+}
+
+/** The service's merge queue for a checkout whose base branch requires one; throws where it has none. */
+async function queueAdapter(cwd: string) {
+  const adapter = await adapterFor(cwd)
+  if (!adapter.enqueuePullRequest || !adapter.dequeuePullRequest || !adapter.mergeQueueStatus)
+    throw new Error('This hosting service has no merge queue Ramu can use.')
+  return adapter as typeof adapter &
+    Required<Pick<typeof adapter, 'enqueuePullRequest' | 'dequeuePullRequest' | 'mergeQueueStatus'>>
+}
+
+export const enqueuePullRequest = async (cwd: string, url: string) =>
+  (await queueAdapter(cwd)).enqueuePullRequest(cwd, url)
+export const dequeuePullRequest = async (cwd: string, url: string) =>
+  (await queueAdapter(cwd)).dequeuePullRequest(cwd, url)
+export const mergeQueueStatus = async (cwd: string, url: string) => (await queueAdapter(cwd)).mergeQueueStatus(cwd, url)
+
 /** Whether a pull request conflicts with its base: from its status where that says, else asked of the service. */
 export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Promise<boolean> {
   if (pr.mergeable) return pr.mergeable === 'conflicts'

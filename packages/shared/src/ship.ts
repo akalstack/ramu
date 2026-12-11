@@ -291,8 +291,11 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
   }
 }
 
-/** What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing. */
-export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing'
+/**
+ * What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing, or
+ * waiting in the Git host's merge queue, which lands it.
+ */
+export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing' | 'merge-queue'
 
 /** A step the person may tell a delivery to go without: waiting for CI, or the project's checks before landing. */
 export type DeliverySkip = 'ci' | 'checks'
@@ -366,6 +369,23 @@ export type DeliveryNote =
       keptMain?: number
       skipped?: DeliverySkip[]
       ciAfter?: boolean
+      /** The Git host's merge queue merged it, through this pull request. */
+      queue?: { url: string; number: number }
+    }
+  /**
+   * The repository's main takes changes only through the Git host's merge queue, so Ramu opened (or reused) a pull
+   * request and added it there. Noted as it moves: `position` in the queue, its checks running there, `waiting` for the
+   * pull request's own checks before it can join, or `dropped` with the host's reason. `outage` while the host runs
+   * none of the queue's jobs and Ramu retried them `attempt` times.
+   */
+  | {
+      step: 'merge-queue'
+      state: MergeQueueState
+      url: string
+      number: number
+      position?: number
+      reason?: string
+      outage?: { host: string; attempt: number }
     }
   /**
    * A batch failed and bisecting it found the thread at fault: `thread` itself when `self`, else the other thread named,
@@ -429,6 +449,9 @@ export type DeliveryNote =
   /** The checks the person approved, committed to `file` on the thread's branch so they land with it. */
   | { step: 'checks-saved'; checks: string[]; files: string[] }
 
+/** Where a pull request stands in its merge queue, as a delivery card says it. */
+export type MergeQueueState = 'waiting' | 'queued' | 'checking' | 'mergeable' | 'dropped'
+
 /** Another thread a delivery card names, so the person can open it. */
 export interface DeliveryThread {
   taskId: string
@@ -444,6 +467,8 @@ export interface DeliveryPlace {
   step?: DeliveryStep
   /** Threads in the same line, itself included; an older host leaves it out. */
   length?: number
+  /** In the Git host's merge queue (`step` is `merge-queue`): its pull request, and its place there once known. */
+  mergeQueue?: { url: string; position?: number }
 }
 
 /** Where Ramu landed a thread's work, and whether the person reverted it since. */

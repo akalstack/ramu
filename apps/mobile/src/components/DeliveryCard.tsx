@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { DELIVERY_TITLES, checksStage, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import type { DeliveryAction } from '@ramu/shared/ship'
 import { PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
-import { Check, CircleX, FileDiff, GitMerge, RotateCcw, TriangleAlert, Wrench } from '../icons'
+import { Check, CircleX, ExternalLink, FileDiff, GitMerge, RotateCcw, Square, TriangleAlert, Wrench } from '../icons'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
@@ -100,6 +100,18 @@ export function DeliveryCard({
                 {line.cost}
               </T>
             ) : null}
+            {line.url ? (
+              <T
+                size={font.caption}
+                tone="accent"
+                accessibilityRole="link"
+                onPress={() =>
+                  void Linking.openURL(line.url!).catch(() => showError(say('Could not open {0}', { 0: line.url! })))
+                }
+              >
+                {say(line.urlLabel ?? 'CI run')} <ExternalLink size={11} color={c.accent} />
+              </T>
+            ) : null}
           </View>
           {line.links?.length && computerId ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginLeft: 13 + space.s }}>
@@ -166,6 +178,16 @@ export function DeliveryCard({
       ) : null}
       {computerId && taskId && (outcome === 'running' || failed) ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.xs }}>
+          {outcome === 'running' && !checks && entries.at(-1)?.step !== 'fixing' ? (
+            <Button
+              size="sm"
+              kind="secondary"
+              icon={Square}
+              title={say('Stop')}
+              busy={busy}
+              onPress={() => act({ action: 'stop' })}
+            />
+          ) : null}
           <Button
             size="sm"
             kind="secondary"

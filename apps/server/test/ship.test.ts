@@ -5,13 +5,18 @@ import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { registerShipTools, ShipService, workingDayAfter, type ShipHost } from '../src/background/ship'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/git'
+import { commitBranchInfo, currentBranch, git, headOid, publishRemote } from '../src/workspace/git'
 import {
   ciJobs,
   commitChecks,
   commitChecksFeedback,
+  dequeuePullRequest,
+  enqueuePullRequest,
   followsCommitChecks,
+  mergeQueueRemoval,
+  mergeQueueStatus,
   pullRequestStatus,
+  requiresMergeQueue,
   retryCi,
 } from '../src/workspace/forge'
 import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../src/workspace/projectConfig'
@@ -26,6 +31,7 @@ vi.mock('../src/workspace/git', () => ({
   currentBranch: vi.fn(),
   git: vi.fn(),
   headOid: vi.fn(),
+  publishRemote: vi.fn(),
   push: vi.fn(),
 }))
 vi.mock('../src/workspace/forge', () => ({
@@ -35,6 +41,12 @@ vi.mock('../src/workspace/forge', () => ({
   ciJobs: vi.fn(),
   retryCi: vi.fn(),
   followsCommitChecks: vi.fn(),
+  requiresMergeQueue: vi.fn(),
+  createPullRequest: vi.fn(),
+  enqueuePullRequest: vi.fn(),
+  dequeuePullRequest: vi.fn(),
+  mergeQueueStatus: vi.fn(),
+  mergeQueueRemoval: vi.fn(),
 }))
 vi.mock('../src/workspace/projectConfig', () => ({
   committedShipConfig: vi.fn(),
@@ -1453,6 +1465,125 @@ describe('delivering every finished thread', () => {
       await expect(ship.deliveryAction('task', { action: 'revert' })).rejects.toThrow('Later work')
       expect(ship.landedWork('task')?.reverted).toBeUndefined()
       expect(noted().at(-1)).toMatchObject({ step: 'blocked' })
+    })
+  })
+
+  describe('a main that takes changes only through a merge queue', () => {
+    let runs: string[]
+    const host = () => (ship as unknown as { host: { runCheck: unknown } }).host
+    beforeEach(() => {
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push', checks: ['pnpm install', 'pnpm check'] })
+      vi.mocked(committedStackCommand).mockImplementation(async (_root, kind) =>
+        kind === 'quickCheck' ? 'pnpm typecheck' : null,
+      )
+      vi.mocked(git).mockResolvedValue('')
+      vi.mocked(requiresMergeQueue).mockResolvedValue(true)
+      vi.mocked(enqueuePullRequest).mockResolvedValue()
+      vi.mocked(mergeQueueRemoval).mockResolvedValue(null)
+      vi.mocked(dequeuePullRequest).mockResolvedValue()
+      vi.mocked(publishRemote).mockResolvedValue({ remote: 'origin', remotes: ['origin'] })
+      runs = []
+      host().runCheck = async (_cwd: string, command: string) => {
+        runs.push(command)
+        return { ok: true, output: '' }
+      }
+    })
+
+    /** Delivers the thread and lets it reach the merge queue. */
+    const handOff = async () => {
+      await ship.deliver('task')
+      await settle()
+    }
+
+    it('runs only the quick check, reuses the open pull request and queues it instead of pushing main', async () => {
+      await handOff()
+      expect(runs).toEqual(['pnpm typecheck'])
+      expect(landBatch).not.toHaveBeenCalled()
+      expect(enqueuePullRequest).toHaveBeenCalledWith('/repo', checkout.url)
+      expect(noted().at(-1)).toMatchObject({ step: 'merge-queue', state: 'queued', url: checkout.url, number: 7 })
+      expect(ship.deliveryPlace('task')).toMatchObject({ state: 'landing', step: 'merge-queue' })
+
+      vi.mocked(mergeQueueStatus).mockResolvedValue({ state: 'checking', position: 3, group: 'grp1' })
+      await ship.pollNow()
+      expect(noted().at(-1)).toMatchObject({ step: 'merge-queue', state: 'checking', position: 3 })
+      expect(ship.deliveryPlace('task')).toMatchObject({ mergeQueue: { url: checkout.url, position: 3 } })
+      // The same state is noted once.
+      const count = noted().length
+      await ship.pollNow()
+      expect(noted()).toHaveLength(count)
+    })
+
+    it('marks the thread delivered with the commit the queue merged', async () => {
+      await handOff()
+      vi.mocked(mergeQueueStatus).mockResolvedValue({ state: 'merged', commit: 'feed1234567' })
+      await ship.pollNow()
+      await settle()
+      expect(noted().at(-1)).toMatchObject({
+        step: 'landed',
+        branch: 'main',
+        commit: 'feed1234567',
+        queue: { url: checkout.url, number: 7 },
+      })
+      expect(ship.landedWork('task')).toMatchObject({ branch: 'main', commit: 'feed1234567', pushed: true })
+      expect(ship.deliveryPlace('task')).toBeNull()
+      expect(texts().at(-1)).toContain('the merge queue merged pull request #7 into main as feed123')
+    })
+
+    it('hands a drop for failing checks back like a failing check', async () => {
+      await handOff()
+      vi.mocked(mergeQueueStatus).mockResolvedValue({ state: 'checking', position: 1, group: 'grp1' })
+      await ship.pollNow()
+      vi.mocked(mergeQueueStatus).mockResolvedValue({ state: 'out' })
+      vi.mocked(mergeQueueRemoval).mockResolvedValue({ at: Date.now(), reason: 'The required checks failed.' })
+      vi.mocked(commitChecksFeedback).mockResolvedValue('The failing logs')
+      await ship.pollNow()
+      await settle()
+      expect(commitChecksFeedback).toHaveBeenCalledWith('/repo', 'grp1', 'main')
+      expect(
+        noted()
+          .map((entry) => entry.step)
+          .slice(-2),
+      ).toEqual(['merge-queue', 'returned'])
+      expect(noted().at(-2)).toMatchObject({ state: 'dropped', reason: 'The required checks failed.' })
+      expect(noted().at(-1)).toMatchObject({ reason: 'checks', command: 'CI: merge queue' })
+      expect(ship.deliveryReturn('task')).toMatchObject({ reason: 'checks' })
+      expect(ship.deliveryPlace('task')).toBeNull()
+    })
+
+    it('hands a drop for a conflict back like a conflict', async () => {
+      await handOff()
+      vi.mocked(mergeQueueStatus).mockResolvedValue({ state: 'out' })
+      vi.mocked(mergeQueueRemoval).mockResolvedValue({ at: Date.now(), reason: 'The merge commit has conflicts.' })
+      await ship.pollNow()
+      await settle()
+      expect(noted().at(-1)).toMatchObject({ step: 'returned', reason: 'conflict' })
+      expect(ship.deliveryReturn('task')).toMatchObject({ reason: 'conflict' })
+    })
+
+    it('takes it out of the queue when the person stops it', async () => {
+      await handOff()
+      await ship.deliveryAction('task', { action: 'stop' })
+      expect(dequeuePullRequest).toHaveBeenCalledWith('/repo', checkout.url)
+      expect(noted().at(-1)).toMatchObject({ step: 'stopped' })
+      expect(ship.deliveryPlace('task')).toBeNull()
+    })
+
+    it('names a missing permission instead of fighting the queue', async () => {
+      vi.mocked(enqueuePullRequest).mockRejectedValue(
+        new Error('This GitHub account cannot add pull requests to the merge queue of ana/shop: it needs write access'),
+      )
+      await handOff()
+      expect(noted().at(-1)).toMatchObject({ step: 'blocked' })
+      expect((noted().at(-1) as { reason: string }).reason).toContain('cannot add pull requests to the merge queue')
+      expect(landBatch).not.toHaveBeenCalled()
+    })
+
+    it('lands as before where main has no merge queue', async () => {
+      vi.mocked(requiresMergeQueue).mockResolvedValue(false)
+      vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: landedAs('abc', { pushed: true }) }))
+      await handOff()
+      expect(enqueuePullRequest).not.toHaveBeenCalled()
+      expect(noted().at(-1)).toMatchObject({ step: 'landed', commit: 'abc' })
     })
   })
 })
