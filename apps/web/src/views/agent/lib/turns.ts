@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { awaitedCommands, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
-import { automaticMessage, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
+import { automaticMessage, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { continuedParts, wakeOnlyMessage } from '@ramu/shared/chat/turnContinuations'
 import { blockAt } from './blocks'
 import { type Turn } from '../types'
@@ -66,6 +66,7 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     ) {
       current.ended = false
       delete current.interrupted
+      delete current.failed
       delete current.endedAt
       lastResult.delete(current)
       ;(current.resumes ??= []).push(block)
@@ -93,7 +94,9 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     if (block.kind === 'event' && block.event.kind === 'result') {
       lastResult.set(turn, block.event)
       turn.ended = true
-      turn.interrupted = resultStopped(block.event)
+      const stop = reportedStop(block.event)
+      turn.interrupted = stop
+      turn.failed = block.event.isError && !stop
       turn.endedAt = block.event.at
     }
   })
@@ -102,7 +105,7 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
   const first = turns[0]
   if (first && (!first.user || steerBlock(first.user))) first.cut = true
   // Terminal states also end turns without a provider result (interrupts and failures).
-  const ends = new Map<AgentEvent | null, number>()
+  const ends = new Map<AgentEvent | null, { at?: number; state: 'idle' | 'failed' | 'stopped' }>()
   let user: AgentEvent | null = null
   const starts = new Set(turns.map((turn) => (turn.user?.kind === 'event' ? turn.user.event : null)))
   for (const event of events) {
@@ -110,22 +113,27 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     if (event.kind === 'user' && (!event.steered || starts.has(event))) user = event
     if (
       event.kind === 'state' &&
-      ['idle', 'failed', 'stopped'].includes(event.state) &&
-      event.at !== undefined &&
+      (event.state === 'idle' || event.state === 'failed' || event.state === 'stopped') &&
       !ends.has(user)
     )
-      ends.set(user, event.at)
+      ends.set(user, { at: event.at, state: event.state })
   }
   // Background commands have no block of their own, so the ones the agent waited on are read from the events.
   const awaited = awaitedCommands(events)
   turns.forEach((turn, index) => {
     const key = turn.user?.kind === 'event' ? turn.user.event : null
+    const end = ends.get(key)
     // A turn carried on after its first result ends with its last result, not the stop after the first.
-    if (!turn.resumes || turn.ended) turn.endedAt ??= ends.get(key)
+    if (!turn.resumes || turn.ended) turn.endedAt ??= end?.at
+    if (!turn.ended) {
+      if (end?.state === 'failed') turn.failed = true
+      else if (end?.state === 'stopped') turn.interrupted = true
+      else if (turn.items.some((block) => block.kind === 'event' && block.event.kind === 'error')) turn.failed = true
+    }
     // A message steered into a running turn starts the next turn before the agent reports a result; with no stop or
     // failure in between, the agent carried on rather than stopped.
-    if (!turn.ended && index < turns.length - 1 && !ends.has(key)) turn.ended = true
-    if (turn.endedAt !== undefined && turn.ended && !turn.interrupted)
+    if (!turn.ended && index < turns.length - 1 && !end && !turn.failed) turn.ended = true
+    if (turn.endedAt !== undefined && turn.ended && !turn.interrupted && !turn.failed)
       turn.endedAt = turnWorkEnd(
         turn.endedAt,
         [

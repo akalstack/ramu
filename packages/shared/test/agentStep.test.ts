@@ -26,6 +26,13 @@ it('names the running tool and what it runs on, and falls back to what the agent
       { kind: 'text', text: 'Done' } as AgentEvent,
     ]),
   ).toEqual({ label: 'Working' })
+  expect(currentStep('running', [user(1), { kind: 'thinking', text: 'Hmm' } as AgentEvent])).toEqual({
+    label: 'Thinking',
+  })
+  // A steered user message while a tool runs does not hide the running tool.
+  expect(
+    currentStep('running', [user(1), use('a', 'Bash', 'pnpm test'), { ...user(2), steered: true } as AgentEvent]),
+  ).toEqual({ label: 'Running', detail: 'pnpm test' })
   expect(currentStep('starting', [])).toEqual({ label: 'Starting…' })
   expect(currentStep('idle', [user(1)])).toBeNull()
 })

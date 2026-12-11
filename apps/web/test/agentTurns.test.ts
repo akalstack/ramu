@@ -9,17 +9,19 @@ const turnsOf = (events: AgentEvent[]) =>
   toTurns(
     events.map((event) => ({ kind: 'event' as const, event })),
     events,
-  ).map(({ ended, interrupted }) => ({ ended, interrupted: !!interrupted }))
+  ).map(({ ended, interrupted, failed }) => ({ ended, interrupted: !!interrupted, failed: !!failed }))
 const result = (text: string, isError = false): AgentEvent => ({ kind: 'result', isError, text, costUsd: null })
 
-it('reads a turn as stopped from the provider’s status, never from words in the answer', () => {
+it('distinguishes clean answers, user stops, and error failures from provider status', () => {
   expect(
     turnsOf([{ kind: 'user', text: 'go' }, result('Added an AbortController so a run can be interrupted.')]),
-  ).toEqual([{ ended: true, interrupted: false }])
+  ).toEqual([{ ended: true, interrupted: false, failed: false }])
   for (const status of ['interrupted', 'cancelled', '[Request interrupted by user]'])
-    expect(turnsOf([{ kind: 'user', text: 'go' }, result(status)])).toEqual([{ ended: true, interrupted: true }])
+    expect(turnsOf([{ kind: 'user', text: 'go' }, result(status)])).toEqual([
+      { ended: true, interrupted: true, failed: false },
+    ])
   expect(turnsOf([{ kind: 'user', text: 'go' }, result('error_during_execution', true)])).toEqual([
-    { ended: true, interrupted: true },
+    { ended: true, interrupted: false, failed: true },
   ])
 })
 
@@ -32,8 +34,8 @@ it('treats a turn the agent carried on from, after a steered message, as finishe
       result('Done.'),
     ]),
   ).toEqual([
-    { ended: true, interrupted: false },
-    { ended: true, interrupted: false },
+    { ended: true, interrupted: false, failed: false },
+    { ended: true, interrupted: false, failed: false },
   ])
   expect(
     turnsOf([
@@ -42,7 +44,13 @@ it('treats a turn the agent carried on from, after a steered message, as finishe
       { kind: 'user', text: 'continue' },
       result('Done.'),
     ])[0],
-  ).toEqual({ ended: false, interrupted: false })
+  ).toEqual({ ended: false, interrupted: true, failed: false })
+  expect(
+    turnsOf([
+      { kind: 'user', text: 'go' },
+      { kind: 'state', state: 'failed', at: 2 },
+    ])[0],
+  ).toEqual({ ended: false, interrupted: false, failed: true })
 })
 
 it('opens a new turn when the agent works again after a result, such as a goal continuing on its own', () => {
@@ -55,8 +63,8 @@ it('opens a new turn when the agent works again after a result, such as a goal c
       { kind: 'text', text: 'Building the hero next.' },
     ]),
   ).toEqual([
-    { ended: true, interrupted: false },
-    { ended: false, interrupted: false },
+    { ended: true, interrupted: false, failed: false },
+    { ended: false, interrupted: false, failed: false },
   ])
 })
 

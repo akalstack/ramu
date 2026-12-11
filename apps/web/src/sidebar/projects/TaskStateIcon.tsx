@@ -92,7 +92,11 @@ export function TaskEnd({
           {t(status.short, status.values)}
         </span>
       ) : (held || isWorking(status)) && task.turnStartedAt ? (
-        <RunTime since={task.turnStartedAt} className={`task-time text-caption tabular-nums ${TEXT[tone]}`} />
+        <RunTime
+          since={task.turnStartedAt}
+          goal={status?.kind === 'goal'}
+          className={`task-time text-caption tabular-nums ${TEXT[tone]}`}
+        />
       ) : (
         <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
       )}
@@ -119,7 +123,7 @@ export function TaskEnd({
  * How long a turn has run, in whole minutes ("<1m", "4m", "1h 5m"), as the phone shows it: one update a minute keeps a
  * list of working threads from redrawing every second.
  */
-function RunTime({ since, className }: { since: number; className: string }) {
+function RunTime({ since, goal, className }: { since: number; goal: boolean; className: string }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     // Each minute as it passes since the start, so a new turn reads its own time at once.
@@ -140,7 +144,7 @@ function RunTime({ since, className }: { since: number; className: string }) {
   const minutes = Math.max(0, Math.floor((now - since) / 60_000))
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
-    <span className={className} title={workingHeadline([], t, { elapsed: text })}>
+    <span className={className} title={workingHeadline([], t, { elapsed: text, goal })}>
       {text}
     </span>
   )

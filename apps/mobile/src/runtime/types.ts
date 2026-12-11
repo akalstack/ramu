@@ -305,6 +305,8 @@ export type TranscriptItem = (
       id: string
       ended: boolean
       interrupted: boolean
+      /** Ended with an error rather than a clean answer or user stop. */
+      failed?: boolean
       /** A goal carried on by itself after this result: the work after it is the goal's next turn. */
       carried?: true
       /** The agent picked the work up again by itself after this result and carried this turn on (`resumedTurns`). */
@@ -343,7 +345,7 @@ export type TranscriptItem = (
       /** `id`: the command the provider ran, whose output the host can still have. */
       command?: { text: string; state: 'finished' | 'failed' | 'stop'; id?: string }
     }
-  /** A finished turn's routine steps folded under a row naming what it came to, "Changed 4 files · 12m 48s". */
+  /** A finished turn's routine steps folded under a row like "Worked for 12m 48s". */
   | {
       kind: 'summary'
       id: string

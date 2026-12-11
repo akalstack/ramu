@@ -1,10 +1,13 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
 import type { AgentTask } from '@ramu/shared/types'
+import { formatDuration } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
-import { outcomeHeadline, workingHeadline, type TurnCall } from '@ramu/shared/chat/turnHeadline'
+import { outcomeHeadline, workingHeadline, type TurnCall, type WorkingWait } from '@ramu/shared/chat/turnHeadline'
+
+export { formatDuration }
 
 /** A message Ramu or another thread sent by itself (a report, a check result), not one the person wrote. */
 const automatic = (item: TranscriptItem) =>
@@ -19,15 +22,6 @@ const english: Say = (text: string, values: TranslationValues = {}) =>
     Object.hasOwn(values, name) ? String(values[name]) : placeholder,
   )
 import type { TranscriptItem } from './types'
-
-/** "35s", "12m 48s", "1h 5m": the desktop's duration format. */
-export function formatDuration(ms: number): string {
-  const seconds = Math.max(1, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-}
 
 /** The thread stopped on this error: only end markers and notes came after it, so continuing from it makes sense. */
 export function endedOnError(items: TranscriptItem[], id: string): boolean {
@@ -88,14 +82,26 @@ const madeCalls = (item: TranscriptItem) =>
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
 
 /** A tool row as the turn's headline counts it: the file it touched, or the command or query it ran. */
-const turnCall = (item: TranscriptItem): TurnCall[] =>
+const turnCall = (item: TranscriptItem, activeTurn: boolean): TurnCall[] =>
   item.kind === 'tool'
-    ? [{ kind: item.source.kind, subject: item.file?.path ?? item.subject, running: item.status === 'in_progress' }]
+    ? [
+        {
+          kind: item.source.kind,
+          name: item.source.name,
+          subject:
+            item.file?.path ??
+            (item.source.kind === 'execute' && item.source.summary && !/^[{[]/.test(item.source.summary.trim())
+              ? item.source.summary
+              : item.subject),
+          ...(item.ramu ? { label: item.ramu.running } : {}),
+          running: activeTurn && item.status === 'in_progress',
+        },
+      ]
     : []
 
 /**
  * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
- * steps fold into one row naming what it came to ("Changed 4 files · 22s"); the answer, failed or open steps, and
+ * steps fold into one row ("Worked for 22s"); the answer, failed or open steps, and
  * unanswered prompts stay visible. That row keeps counting, saying what the turn is doing, while the thread is still at
  * work under it. Work the agent picks up by itself
  * after a clean result that carries the turn on (a goal still active, the commands it waited on ending, a helper
@@ -171,9 +177,16 @@ export function foldTurns(
         (item, at): item is Extract<TranscriptItem, { kind: 'end' }> => item.kind === 'end' && at > lastResume,
       )
       const result = ends.find((item) => item.ended)
-      const calls = turn.flatMap(turnCall)
       const isLast = index === turns.length - 1
       const finished = Boolean(result) || !isLast || (!live && !waiting)
+      const calls = turn.flatMap((item) => turnCall(item, !finished))
+      const lastBody = body.at(-1)
+      const isThinking =
+        !calls.some((call) => call.running) &&
+        (lastBody?.kind === 'thinking' ? true : calls.length === 0 && !body.some((item) => item.kind === 'text'))
+      const activeHelpers: WorkingWait[] = [...helpersOf(turn), ...awaited]
+        .filter(holdsTurn)
+        .map((task) => ({ name: task.name, isCommand: task.taskType === 'local_bash' }))
       // A thread opens on its latest events first. It starts with a message, so a first turn without one of its own, or
       // headed by a message steered into it, began in events still to come: how long it took is not known yet.
       const cut = index === 0 && (!user || (user.kind === 'user' && !!user.steered))
@@ -192,9 +205,10 @@ export function foldTurns(
       const wake = finished ? -1 : parts.findLastIndex((part) => part.continuedFrom !== undefined)
       // A running turn shows its steps as they come; the status line above the composer says it is working.
       // It counts at its top, on the row its summary will take, so nothing moves when the steps fold.
+      const liveOpts = { thinking: isThinking }
       const counting =
         live && !waiting && startedAt !== undefined
-          ? { since: startedAt, text: workingHeadline(calls, say, { elapsed: '{0}' }) }
+          ? { since: startedAt, text: workingHeadline(calls, say, { ...liveOpts, elapsed: '{0}' }) }
           : undefined
       if (!finished && wake < 0)
         return [
@@ -204,7 +218,7 @@ export function foldTurns(
                 {
                   kind: 'summary' as const,
                   id: `summary-${user?.id ?? index}`,
-                  label: workingHeadline(calls, say),
+                  label: workingHeadline(calls, say, liveOpts),
                   running: counting,
                   items: [],
                 },
@@ -226,7 +240,7 @@ export function foldTurns(
             ...parts.slice(wake + 1).flatMap((part) => [...(part.head ? [part.head] : []), ...part.items]),
           ]
         : []
-      const clean = !!result && !result.interrupted
+      const clean = !!result && !result.interrupted && !result.failed
       // A clean result's turn lasted until the sub-agents it started and the commands it waited on were done, since the
       // person watched them under it.
       const endedAt = clean
@@ -234,17 +248,25 @@ export function foldTurns(
         : ((result ?? ends[0])?.at ?? body.findLast((item) => item.kind !== 'note' && item.at !== undefined)?.at)
       // The result is in, yet the thread is still at work under this turn: its clock keeps running until the thread stops.
       const resumed = isLast && clean && !waiting && !nextSent && (live || helpersWorking)
+      const failed =
+        Boolean(result?.failed) ||
+        (!result && (ends.some((item) => item.failed) || body.some((item) => item.kind === 'error')))
       // A message steered into a running turn starts the next turn before the result; with no stop, failure or idle
       // in between, the agent carried on rather than stopped.
-      const done = result ? !result.interrupted : !isLast && !ends.length
+      const done = result ? !result.interrupted && !result.failed : !isLast && !ends.length && !failed
       const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
+      const resumedOpts = activeHelpers.length ? { waitingOn: activeHelpers } : {}
       const total = going
-        ? workingHeadline(calls, say)
-        : done
-          ? outcomeHeadline(calls, say, duration === undefined ? undefined : formatDuration(duration))
-          : duration !== undefined
-            ? say('Stopped after {0}', { 0: formatDuration(duration) })
-            : say('Stopped')
+        ? waiting
+          ? say('Waiting for you')
+          : workingHeadline(calls, say, liveOpts)
+        : resumed
+          ? workingHeadline(calls, say, resumedOpts)
+          : outcomeHeadline(
+              failed ? 'failed' : done ? 'worked' : 'stopped',
+              say,
+              duration === undefined ? undefined : formatDuration(duration),
+            )
       // Updates sent with the message that heads each part stay right under it, above the work that folds.
       const leads = shownParts.map((part) => {
         let lead = 0
@@ -285,10 +307,15 @@ export function foldTurns(
           ? first
             ? counting
             : last && counting && since !== undefined
-              ? { since, text: 'Continuing for {0}' }
+              ? { since, text: say('Continuing for {0}') }
               : undefined
           : resumed && since !== undefined && (first || last)
-            ? { since, text: first ? workingHeadline(calls, say, { elapsed: '{0}' }) : 'Continuing for {0}' }
+            ? {
+                since,
+                text: first
+                  ? workingHeadline(calls, say, { ...resumedOpts, elapsed: '{0}' })
+                  : say('Continuing for {0}'),
+              }
             : undefined
         if (folded.length) first = false
         return [

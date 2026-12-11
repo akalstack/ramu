@@ -37,7 +37,14 @@ import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
-import { agentActivityLabel, currentStep, turnCalls, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import {
+  agentActivityLabel,
+  currentStep,
+  isTurnThinking,
+  turnCalls,
+  turnStartedAt,
+} from '@ramu/shared/chat/agentActivity'
+import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { GoalLimitNote } from '../chat/GoalBar'
 import { GoalChip, ThreadInspector, useReviewChanges, useReviewShortcut } from './agent/components/ThreadInspector'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
@@ -1058,6 +1065,15 @@ export const AgentView = memo(function AgentView({
     stick.current = true
     resume()
   })
+  const waitingOn = useMemo(() => {
+    const list = allTasks
+      .filter(holdsTurn)
+      .map((task) => ({ name: task.name, isCommand: task.taskType === 'local_bash' }))
+    return list.length ? list : undefined
+  }, [allTasks])
+  const liveTurnStart = thread?.turnStartedAt ?? turnStartedAt(events)
+  const activeCalls = useMemo(() => turnCalls(events), [events])
+  const thinking = useMemo(() => isTurnThinking(events), [events])
   const transcript: TranscriptContext = useSameFields<TranscriptContext>({
     sessionId: view.sessionId,
     cwd: session?.cwd ?? '',
@@ -1074,13 +1090,18 @@ export const AgentView = memo(function AgentView({
     liveText,
     live,
     working,
+    starting: session?.state === 'starting',
     offline: hostOffline,
     needsInput: session?.state === 'needs-input',
     busyAgent,
     statusGroup,
     toolCalls,
     stopped,
-    helpersWorking: allTasks.some(holdsTurn),
+    failed: session?.state === 'failed',
+    goalActive: liveGoal?.status === 'active',
+    turnStartedAt: liveTurnStart,
+    helpersWorking: !!waitingOn?.length,
+    waitingOn,
     latestAssistant,
     latestReport,
     hasSourceSeq: !!view.sourceSeq,
@@ -1217,30 +1238,70 @@ export const AgentView = memo(function AgentView({
       }
     }),
     // While the host is unreachable its last word may be old; the note above the message box says it is offline.
-    ...(statusLabel && !hostOffline && (compacting || !liveGroup) && (!afterResult || stayedBusy)
-      ? [
-          {
-            key: 'status:',
-            render: () => (
-              <ChatStatus
-                label={statusLabel}
-                compacting={compacting}
-                // A running turn counts at its own top; this line then only says the agent is at work. With tool calls
-                // hidden that count is not drawn, so this line counts instead.
-                since={
-                  !turnHold && activityLabel === 'Working' && (toolCalls === 'hidden' || turns.at(-1)?.ended !== false)
-                    ? turnStartedAt(events)
-                    : null
-                }
-                calls={turnCalls(events)}
-                goal={liveGoal?.status === 'active'}
-                // The starting thread's view drew this line already; it stays rather than fading in again.
-                enter={!openingShown}
-              />
-            ),
-          },
-        ]
-      : []),
+    // Also show when awaited background commands or sub-agents hold the turn after the main agent went idle.
+    ...(() => {
+      const waitingStatus =
+        !statusLabel &&
+        !stopped &&
+        session?.state !== 'failed' &&
+        session?.state !== 'needs-input' &&
+        !!waitingOn?.length
+      if (!(
+        ((statusLabel && (!afterResult || stayedBusy)) || waitingStatus) &&
+        !hostOffline &&
+        (compacting || !liveGroup)
+      ))
+        return []
+      const lastTurn = turns.at(-1)
+      const lastTurnHasWork = !!lastTurn?.items.some(
+        (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
+      )
+      const topCounts =
+        toolCalls !== 'hidden' &&
+        !!lastTurn &&
+        ((!lastTurn.ended && working && session?.state !== 'needs-input') ||
+          (lastTurn.ended &&
+            !lastTurn.interrupted &&
+            !lastTurn.failed &&
+            !stopped &&
+            session?.state !== 'failed' &&
+            session?.state !== 'needs-input' &&
+            (working || !!waitingOn?.length) &&
+            lastTurnHasWork))
+      const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
+      const statusCalls = waitingStatus ? [] : activeCalls
+      const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
+      const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
+      const liveLabel = liveWorking
+        ? workingHeadline(statusCalls, translate, {
+            goal: liveGoal?.status === 'active',
+            starting: session?.state === 'starting',
+            thinking: statusThinking,
+            waitingOn: statusWaiting,
+          })
+        : (statusLabel ?? '')
+      return [
+        {
+          key: 'status:',
+          render: () => (
+            <ChatStatus
+              label={liveLabel}
+              compacting={compacting}
+              // A running turn counts at its own top; this line then only says what the agent is doing. With tool
+              // calls hidden (or when no top summary counts) this line counts instead.
+              since={liveWorking && !topCounts ? liveTurnStart : null}
+              calls={statusCalls}
+              goal={liveGoal?.status === 'active'}
+              starting={session?.state === 'starting'}
+              thinking={statusThinking}
+              waitingOn={statusWaiting}
+              // The starting thread's view drew this line already; it stays rather than fading in again.
+              enter={!openingShown}
+            />
+          ),
+        },
+      ]
+    })(),
   ]
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
