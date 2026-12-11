@@ -187,6 +187,9 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
     const skip = entry.step === 'ci' ? 'ci' : entry.step === 'checking' ? 'checks' : null
     if (skip && !live && skippedAfter(entries, index, skip))
       line = { ...line, label: skip === 'ci' ? 'Did not wait for CI' : 'Skipped the checks', state: 'warning' }
+    // Stopped while it ran, it never finished, so it must not read as passed.
+    else if (skip && !live && next?.step === 'stopped')
+      line = { ...line, label: skip === 'ci' ? 'Stopped waiting for CI' : 'Stopped the checks' }
     const ended = TIMED.has(entry.step) ? (entry.step === 'check' ? entry.at : next?.at) : undefined
     lines.push({
       ...line,
@@ -273,7 +276,14 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
     case 'merging':
       return entry.with?.length
         ? {
-            label: live ? 'Merging main, with {0} other threads' : 'Merged main, with {0} other threads',
+            label:
+              entry.with.length === 1
+                ? live
+                  ? 'Merging main, with 1 other thread'
+                  : 'Merged main, with 1 other thread'
+                : live
+                  ? 'Merging main, with {0} other threads'
+                  : 'Merged main, with {0} other threads',
             values: { 0: entry.with.length },
             detail: entry.with.join('\n'),
           }

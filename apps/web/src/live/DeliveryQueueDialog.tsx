@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { cn } from 'cn'
 import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
 import type { DeliveryQueue } from '@ramu/shared/ship'
 import { ArrowDown, ArrowUp, GitMerge, ListOrdered, X } from '@/icons'
@@ -120,7 +121,7 @@ function QueueLine({
             <li key={item.taskId} className="flex items-center gap-1" data-queue-item={item.taskId}>
               <RowButton
                 size="sm"
-                className={item.taskId === highlight ? 'font-medium text-foreground' : ''}
+                className={cn('flex-1', item.taskId === highlight && 'font-medium text-foreground')}
                 aria-current={item.taskId === highlight ? 'true' : undefined}
                 onClick={() => onOpen(item.taskId)}
               >

@@ -108,6 +108,8 @@ export function DeliveryCardView({
       .catch((error: unknown) => notifyError(errorText(error), t('Deliver')))
       .finally(() => setBusy(false))
   }
+  // A failed card's own actions carry Retry; a step offers it only on a delivery handed back to its agent.
+  const lastFailed = lines.findLastIndex((line) => line.state === 'failed')
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
   return (
     <section
@@ -141,7 +143,7 @@ export function DeliveryCardView({
             controls={controls && !busy}
             onSkip={(skip) => setConfirm(skip)}
             onRetry={
-              line.state === 'failed' && controls && !fixing && index >= lines.length - 2
+              line.state === 'failed' && controls && !fixing && outcome === 'returned' && index === lastFailed
                 ? () => act({ action: 'retry' })
                 : undefined
             }
@@ -275,7 +277,7 @@ function StepLine({
             type="button"
             variant="ghost"
             size="xs"
-            className="h-auto min-w-0 justify-start gap-1 px-0 text-left font-normal text-inherit hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+            className="h-auto min-w-0 justify-start gap-1 px-0 text-left font-normal text-inherit hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent dark:hover:bg-transparent"
             aria-expanded={open}
             title={open ? t('Hide output') : t('Show output')}
             onClick={() => setOpen(!open)}
@@ -357,7 +359,9 @@ function SkipConfirm({
           {t(
             'Main moves before CI says whether this change passes. If CI would have failed, main is broken for everyone until it is fixed or reverted.',
           )}{' '}
-          {batch > 0 && t('The {0} other threads landing with it land without CI too.', { 0: batch })}{' '}
+          {batch === 1
+            ? t('The other thread landing with it lands without CI too.')
+            : batch > 1 && t('The {0} other threads landing with it land without CI too.', { 0: batch })}{' '}
           {t('The card and the landing record that you skipped it.')}
         </>
       ),
@@ -370,7 +374,9 @@ function SkipConfirm({
           {t(
             'Main moves without the project’s checks on this change. If they would have failed, main is broken for everyone until it is fixed or reverted.',
           )}{' '}
-          {batch > 0 && t('The {0} other threads landing with it land without checks too.', { 0: batch })}{' '}
+          {batch === 1
+            ? t('The other thread landing with it lands without checks too.')
+            : batch > 1 && t('The {0} other threads landing with it land without checks too.', { 0: batch })}{' '}
           {t('The card and the landing record that you skipped them.')}
         </>
       ),

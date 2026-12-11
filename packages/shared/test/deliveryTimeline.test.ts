@@ -63,6 +63,11 @@ describe('deliveryLines', () => {
     expect(lines.at(-1)!.ms).toBeUndefined()
   })
 
+  it('names a single other thread in the batch in the singular', () => {
+    const lines = deliveryLines([{ step: 'merging', with: ['Header'], at: 1 }])
+    expect(lines.map(read)).toEqual([['Merging main, with 1 other thread', { 0: 1 }, 'live']])
+  })
+
   it('shows a pending step right after the person asks, so the card never stops at their click', () => {
     const lines = deliveryLines([{ step: 'requested', by: 'person', at: 1 }])
     expect(lines.map(read)).toEqual([
@@ -177,6 +182,17 @@ describe('deliveryLines', () => {
       label: 'The agent fixed it',
       ms: 5,
     })
+  })
+
+  it('does not read checks the person stopped as having run', () => {
+    const lines = deliveryLines([
+      { step: 'checking', command: 'pnpm test', at: 1 },
+      { step: 'stopped', at: 5 },
+    ])
+    expect(lines.map(read)).toEqual([
+      ['Stopped the checks', undefined, 'done'],
+      ['You stopped it; the branch and its commits are as they were', undefined, 'done'],
+    ])
   })
 
   it('reads a stop, a retry in the same card, a move in line and a revert', () => {
