@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from 'cn'
 import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
-import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
+import { planName, providerName } from '@ramu/shared/providers/providers'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
   ALL_COSTS,
@@ -31,7 +31,8 @@ import { t, useLanguage, formatLocale } from '../i18n'
 import { invokeOn } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useComputers } from '../workspace/computers'
-import { PlanLimitList, RevealAccounts, usePlanLimits } from '../settings/Usage'
+import { PlanLimitList, usePlanLimits } from '../settings/Usage'
+import { AccountNamesToggle } from '../settings/accountNames'
 import { ownHostId } from '../hosts'
 
 const RANGES = [1, 7, 30, 90] as const
@@ -248,7 +249,7 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
         }
         actions={
           <>
-            <RevealAccounts limits={limits} />
+            <AccountNamesToggle place="usage" />
             {onClose && (
               <Button
                 variant="ghost"
@@ -586,6 +587,10 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
 }
 
 function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: Currency; reveal: boolean }) {
+  // A login is named only beside another of its provider's, and only while names are shown here.
+  const all = [...summary.plans, ...summary.unpricedPlans]
+  const named = (plan: { provider: AgentProvider; name?: string | null }) =>
+    reveal && all.filter((other) => other.provider === plan.provider).length > 1 ? plan.name : null
   return (
     <section aria-label={t('Plans')}>
       <div className="mb-2 flex items-baseline gap-3">
@@ -615,7 +620,7 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
                   </div>
                   <div className="truncate text-caption text-muted-foreground">
                     {[
-                      plan.name ? (reveal ? plan.name : maskEmail(plan.name)) : null,
+                      named(plan),
                       dayRange(plan.from, plan.to, formatLocale()),
                       t('{0}/mo', { 0: money(plan.monthlyUsd) }),
                     ]
@@ -673,9 +678,7 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
               {providerName(plan.provider)} {plan.plan ? planName(plan.plan) : t('Subscription')}
             </div>
             <div className="truncate text-caption text-muted-foreground">
-              {[plan.name ? (reveal ? plan.name : maskEmail(plan.name)) : null, t('No known plan price')]
-                .filter(Boolean)
-                .join(' · ')}
+              {[named(plan), t('No known plan price')].filter(Boolean).join(' · ')}
             </div>
           </div>
           <div className="text-right text-control tabular-nums" title={currency.local(plan.valueUsd) ?? undefined}>

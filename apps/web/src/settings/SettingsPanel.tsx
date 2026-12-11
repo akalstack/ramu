@@ -1,4 +1,5 @@
 import { SettingsScopeContext, useSettingsScope } from './SettingsScope'
+import { AccountNamesToggle } from './accountNames'
 import { sameValue, setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
 import { GrantsSettings } from './GrantsSettings'
 import { SettingsAttentionNotice } from './SettingsAttention'
@@ -424,7 +425,10 @@ export function SettingsPanel({
                       <AccountSettings />
                       {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
                       {scope.primaryId === scope.currentId && <SettingsTransfer />}
-                      <SettingsGroupTitle>{t('Provider logins')}</SettingsGroupTitle>
+                      <div className="flex items-center justify-between gap-2">
+                        <SettingsGroupTitle>{t('Provider logins')}</SettingsGroupTitle>
+                        <AccountNamesToggle place="accounts" />
+                      </div>
                       <ProviderSettings
                         value={appDraft}
                         onChange={setAppDraft}

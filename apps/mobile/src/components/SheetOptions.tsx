@@ -8,11 +8,22 @@ import { Card, Divider, Row, SectionLabel, T, tap, type Icon } from './ui'
  * A group of options in a sheet, drawn like a Settings group: a small caption, then one raised card with hairlines between
  * the rows. Every sheet of choices or actions builds on this so they separate by shade, not by a flat list on the sheet.
  */
-export function SheetGroup({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
+export function SheetGroup({
+  title,
+  right,
+  footer,
+  children,
+}: {
+  title?: string
+  /** A control beside the title, such as a place's eye toggle. */
+  right?: ReactNode
+  footer?: string
+  children: ReactNode
+}) {
   const rows = flatten(children)
   return (
     <View style={{ paddingTop: title ? 0 : space.m }}>
-      {title ? <SectionLabel>{title}</SectionLabel> : null}
+      {title ? <SectionLabel right={right}>{title}</SectionLabel> : null}
       <Card style={{ marginHorizontal: space.l }}>
         {rows.map((row, index) => (
           <View key={isValidElement(row) && row.key != null ? row.key : index}>

@@ -1,5 +1,5 @@
 import { Check, ChevronRight, UserRound } from '@/icons'
-import { accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
+import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
 import type { AgentSettings } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -7,6 +7,7 @@ import { currentLanguage, t, useLanguage } from '../i18n'
 import { MenuItems, type MenuEntry } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { useAccountLogins, useAccountUsage } from '../settings/Usage'
+import { AccountNamesToggle, useAccountLabel } from '../settings/accountNames'
 
 /**
  * The provider's logins for the model panel: each one's name and how much room it has for this model. Null when the
@@ -19,13 +20,15 @@ export function useLoginChoices(settings: AgentSettings) {
   const several = order.length > 1
   const logins = useAccountLogins(several)[settings.provider] ?? {}
   const readings = useAccountUsage(several)
+  const label = useAccountLabel('picker')
   if (!several) return null
   const current = settings.accountId && order.includes(settings.accountId) ? settings.accountId : order[0]!
   const usage = (id: string) => loginUsage(readings, settings.provider, id, settings.model)
   return {
     order,
     current,
-    name: (id: string) => accountName(config, settings.provider, id, logins[id], t),
+    // Several logins are on, so the picker always has a name for each: the label, the email or its place.
+    name: (id: string) => label(settings.provider, id, logins[id]) ?? providerName(settings.provider),
     usage,
     line: (id: string) => loginUsageLine(usage(id), currentLanguage()),
   }
@@ -84,7 +87,6 @@ export function AccountList({
 }) {
   useLanguage()
   const items: MenuEntry[] = [
-    { key: 'heading', heading: t('{0} account', { '0': providerName(settings.provider) }) },
     ...choices.order.map((id) => {
       const line = choices.line(id)
       const limited = choices.usage(id)?.limited
@@ -118,6 +120,12 @@ export function AccountList({
   ]
   return (
     <div role="menu" aria-label={t('{0} account', { '0': providerName(settings.provider) })}>
+      <div className="flex items-center gap-2 p-[4px_4px_2px_7px]">
+        <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
+          {t('{0} account', { '0': providerName(settings.provider) })}
+        </span>
+        <AccountNamesToggle place="picker" />
+      </div>
       <MenuItems items={items} close={onDone} />
     </div>
   )

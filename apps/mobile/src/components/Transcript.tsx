@@ -167,7 +167,7 @@ import {
   reportsBack,
   startedLive,
 } from '../runtime/startedThreads'
-import { accountName } from '@ramu/shared/providers/providers'
+import { useAccountLabel } from '../runtime/accountNames'
 import {
   providerNames,
   type Chat,
@@ -1652,6 +1652,7 @@ const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
 }
 
 function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
+  const mention = useAccountLabel(chat.computerId, 'mention')
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
@@ -1694,21 +1695,15 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
     const { name, effort } = named(s)
     return effort ? `${name} ${effort}` : name
   }
-  const loginName = (s: import('@ramu/shared/types').AgentSettings) =>
-    accountName(
-      store.appPreferences[chat.computerId]?.providerBinaries,
-      s.provider,
-      s.accountId ?? 'default',
-      undefined,
-      (text, values) => translate(store.language, text, values),
-    )
+  // As every inline mention names a login: only with several, and only while account names are shown.
+  const loginName = (s: import('@ramu/shared/types').AgentSettings) => mention(s.provider, s.accountId)
   // What "Switch back" returns to: the earlier login when only the login changed, else the earlier model.
   const backTo = (s: import('@ramu/shared/types').AgentSettings) =>
     item.settings &&
     s.provider === item.settings.provider &&
     label(s) === label(item.settings) &&
     (s.accountId ?? 'default') !== (item.settings.accountId ?? 'default')
-      ? loginName(s)
+      ? (loginName(s) ?? say('the earlier login'))
       : label(s)
   const Icon = item.icon ? NOTE_ICONS[item.icon] : null
   let title = item.goalNote ? say(GOAL_NOTE_LABELS[item.goalNote]) : item.title
@@ -1734,7 +1729,11 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
         : ''
     // The login is part of what runs the model: a switch between two logins of one model says which, by name.
     const accountChanged =
-      !!before && before.provider === next.provider && (before.accountId ?? 'default') !== (next.accountId ?? 'default')
+      !!before &&
+      before.provider === next.provider &&
+      (before.accountId ?? 'default') !== (next.accountId ?? 'default') &&
+      !!loginName(before) &&
+      !!loginName(next)
     const others = (
       before
         ? [

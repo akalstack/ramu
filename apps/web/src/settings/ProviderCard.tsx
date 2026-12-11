@@ -1,4 +1,5 @@
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { useAccountLabel } from './accountNames'
 import { Input } from '@/components/desktop-input'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
@@ -9,8 +10,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { InlineAction } from '@/components/inline-action'
 import { hoursUntil } from '@ramu/shared/updates'
 import {
-  accountDisplayName,
-  unnamedLogin,
   providerAccountRows,
   providerName,
   SUBSCRIPTION_TERMS,
@@ -124,6 +123,7 @@ export function ProviderCard({
   view: 'accounts' | 'providers'
 }) {
   const [advanced, setAdvanced] = useState(false)
+  const loginLabel = useAccountLabel('accounts')
   // Installing a release out less than a day asks once more, on the same button.
   const [confirmNow, setConfirmNow] = useState(false)
   const accounts = supportsProviderAccounts(provider),
@@ -212,10 +212,14 @@ export function ProviderCard({
                   aria-label={t('{0} logins', { '0': providerName(provider) })}
                 >
                   {order.map((id, index) => {
-                    const email = status.signIn?.[id]?.email,
-                      shown = accountDisplayName(config, provider, id, email),
-                      account = preferences?.accounts?.find((entry) => entry.id === id)
-                    const name = shown.name || unnamedLogin(shown, t, status.signIn?.[id]?.apiKey)
+                    const account = preferences?.accounts?.find((entry) => entry.id === id)
+                    // Settings always names each login; hidden, by its masked email or its place.
+                    const name = loginLabel(
+                      provider,
+                      id,
+                      { email: status.signIn?.[id]?.email, apiKey: status.signIn?.[id]?.apiKey },
+                      config,
+                    )!
                     return (
                       <ProviderLoginRow
                         key={id}

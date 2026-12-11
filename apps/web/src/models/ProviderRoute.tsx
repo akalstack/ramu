@@ -2,7 +2,8 @@ import { t, useLanguage } from '../i18n'
 import { ArrowRight, Gauge } from '@/icons'
 import { useEffect, useState } from 'react'
 import type { AgentSessionInfo, AgentSettings, FallbackStep, NextMessageRoute } from '@ramu/shared/types'
-import { providerName, accountDisplayName, unnamedLogin } from '@ramu/shared/providers/providers'
+import { providerName } from '@ramu/shared/providers/providers'
+import { useAccountLabel } from '../settings/accountNames'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../Menu'
@@ -55,6 +56,7 @@ export function ProviderRouteChip({
   const allUsage = useAccountUsage()
   const usage = allUsage.length ? allUsage : selectedUsage
   const { preferences } = useAppSettings()
+  const mention = useAccountLabel('mention')
   const { catalogs } = useModelSets()
   const [hold, setHold] = useState<'message' | 'chat' | 'picked' | null>(null)
   // Refresh any explicit usage-limit hold when the model changes.
@@ -112,9 +114,8 @@ export function ProviderRouteChip({
   const name = (step: FallbackStep & { accountId?: string }) => {
     const model = catalogs.find((c) => c.provider === step.provider)?.models.find((m) => m.id === step.model)
     const name = model ? modelDisplayName(model.name) : providerName(step.provider)
-    if (step.accountId === undefined) return name
-    const account = accountDisplayName(preferences.providerBinaries, step.provider, step.accountId)
-    return `${name} · ${account.name || unnamedLogin(account, t)}`
+    const account = step.accountId === undefined ? null : mention(step.provider, step.accountId)
+    return account ? `${name} · ${account}` : name
   }
   // Held at a limit: other providers that are not known to be limited, to continue on right now with the conversation handed over.
   const continueItems = (): MenuEntry[] => {

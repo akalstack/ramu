@@ -13,7 +13,8 @@ import { missingModelOption, modelOption } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import type { useSettingsScope } from './SettingsScope'
 import { GHOST_ICON_BUTTON_CLASS } from './constants'
-import { accountName, providerAccountOrder } from '@ramu/shared/providers/providers'
+import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
+import { useAccountLabel } from './accountNames'
 import { useAccountLogins } from './Usage'
 
 type Catalogs = ReturnType<typeof useSettingsScope>['catalogs']
@@ -52,6 +53,8 @@ export function ModelStepCard({
   // A provider with several logins: the step can name the one it runs on, so it does not always take the first.
   const logins = providerAccountOrder(providerBinaries, step.provider)
   const emails = useAccountLogins(logins.length > 1)[step.provider] ?? {}
+  const label = useAccountLabel('picker')
+  const loginName = (id: string) => label(step.provider, id, emails[id]) ?? providerName(step.provider)
   const options = models
     .filter((entry) => isModelListed(visibleModels, entry) || `${entry.provider}:${entry.id}` === key)
     .map((entry) => modelOption(entry, `${entry.provider}:${entry.id}`))
@@ -180,12 +183,12 @@ export function ModelStepCard({
                 {
                   value: '',
                   label: t('First available ({0})', {
-                    0: accountName(providerBinaries, step.provider, logins[0]!, emails[logins[0]!], t),
+                    0: loginName(logins[0]!),
                   }),
                 },
                 ...logins.map((id) => ({
                   value: id,
-                  label: accountName(providerBinaries, step.provider, id, emails[id], t),
+                  label: loginName(id),
                 })),
               ]}
               onChange={(id) => {

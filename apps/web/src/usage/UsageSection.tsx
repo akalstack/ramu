@@ -1,5 +1,5 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
-import { maskEmail, planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
+import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import { ALL_COSTS, type CostFilter } from '@ramu/shared/usageCost'
 import { usagePercent, usageTone } from '@ramu/shared/usage/presentation'
 import { ChartColumn } from '@/icons'
@@ -75,17 +75,17 @@ export function UsageSection({ onClose }: { onClose?: () => void } = {}) {
                 own.map((account, index) => {
                   const choice: CostFilter = { provider, accountId: account.accountId }
                   // A login with no email to go by is numbered, as in Settings, never shown by its raw id.
-                  const name = account.name
-                    ? limits.reveal
+                  // Hidden, a login keeps only its place, as the plan limits list names it.
+                  const name =
+                    account.name && limits.reveal
                       ? account.name
-                      : maskEmail(account.name)
-                    : unnamedLogin(
-                        account.accountId === 'default'
-                          ? { fallback: 'default' }
-                          : { fallback: 'numbered', number: index + 1 },
-                        t,
-                        account.billed,
-                      )
+                      : unnamedLogin(
+                          account.accountId === 'default'
+                            ? { fallback: 'default' }
+                            : { fallback: 'numbered', number: index + 1 },
+                          t,
+                          account.billed,
+                        )
                   return (
                     <ListRow
                       key={account.accountId}

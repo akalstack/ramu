@@ -29,12 +29,12 @@ import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCall
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import { ago, useT, useSay } from '../../i18n'
-import { accountName } from '@ramu/shared/providers/providers'
 import { useAccountLogins } from '../../runtime/useAccountLogins'
 import { Screen, useScrolledUnderBar } from '../../components/Screen'
 import { SettingScroll } from '../../components/SettingHighlight'
 import { PlanUsageReading, PlanUsageSummary } from '../../components/PlanUsage'
-import { useUsageReveal } from '../../runtime/usageReveal'
+import { useAccountLabel } from '../../runtime/accountNames'
+import { ShowAccountNamesRow } from '../../components/AccountNamesToggle'
 import { Card, ConnectionDot, Divider, Row, SectionLabel, T } from '../../components/ui'
 import { SettingsHeader } from '../../components/SettingsChrome'
 import { RulesSettings } from '../../components/RulesSettings'
@@ -443,6 +443,8 @@ function About() {
       </Card>
       <SectionLabel>{say('Privacy')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
+        <ShowAccountNamesRow />
+        <Divider inset={space.l} />
         <UsageSharingRows />
       </Card>
     </>
@@ -450,11 +452,11 @@ function About() {
 }
 
 function Usage({ computer }: { computer: string }) {
-  const { usage, appPreferences } = useStore()
+  const { usage } = useStore()
   const say = useSay()
   const readings = usage[computer] ?? []
   const logins = useAccountLogins([computer], readings.length > 0)[computer]
-  const reveal = useUsageReveal()
+  const label = useAccountLabel(computer, 'usage')
   return (
     <>
       <SectionLabel>{say('Plan usage')}</SectionLabel>
@@ -466,14 +468,7 @@ function Usage({ computer }: { computer: string }) {
               {i ? <Divider inset={space.m} /> : null}
               <PlanUsageReading
                 reading={r}
-                account={accountName(
-                  appPreferences[computer]?.providerBinaries,
-                  r.provider,
-                  r.accountId ?? 'default',
-                  logins?.[r.provider]?.[r.accountId ?? 'default'],
-                  say,
-                  reveal,
-                )}
+                account={label(r.provider, r.accountId, logins?.[r.provider]?.[r.accountId ?? 'default']) ?? undefined}
               />
             </View>
           ))

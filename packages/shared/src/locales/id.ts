@@ -5946,10 +5946,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use an API key': 'Pakai API key',
   '{0} account · {1}': 'Akun {0} · {1}',
   'Manage logins…': 'Kelola login…',
-  'Show accounts': 'Tampilkan akun',
-  'Hide accounts': 'Sembunyikan akun',
-  'Show account names and emails': 'Tampilkan nama dan email akun',
-  'Hide account names and emails': 'Sembunyikan nama dan email akun',
+  'Show account names': 'Tampilkan nama akun',
+  'Hide account names': 'Sembunyikan nama akun',
+  'Names provider logins by their label or email wherever a provider has more than one. Turn off before sharing your screen. Usage, Accounts and the model picker each have an eye button to change just that place.':
+    'Menamai login penyedia dengan label atau emailnya di mana pun satu penyedia punya lebih dari satu login. Matikan sebelum berbagi layar. Pemakaian, Akun, dan pemilih model masing-masing punya tombol mata untuk mengubah tempat itu saja.',
+  'the earlier login': 'login sebelumnya',
   'At a usage limit, Ramu switches only to a login with an API key, never to another subscription.':
     'Saat batas pemakaian tercapai, Ramu hanya pindah ke login dengan API key, tidak pernah ke langganan lain.',
   'Applies to this thread from its next step.': 'Berlaku untuk thread ini mulai langkah berikutnya.',

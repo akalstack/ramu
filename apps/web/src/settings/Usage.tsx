@@ -15,18 +15,17 @@ import { Button } from '@/components/desktop-button'
 import { InlineLink } from '@/components/inline-action'
 import { Progress } from '@/components/ui/progress'
 import { cn } from 'cn'
-import { Eye, EyeOff } from '@/icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
-import { accountName, providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
+import { providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
 import { showUsage } from '../usage/showUsage'
-import { deviceStorage } from '../deviceStorage'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useAppSettings } from './AppSettings'
+import { useAccountLabel, useAccountNamesShown } from './accountNames'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
 import { ContentSkeleton } from '@/components/content-skeleton'
 
@@ -283,8 +282,6 @@ function WindowMeter({ reading }: { reading: UsageReading }) {
 const windowOrder = (reading: UsageReading) =>
   (reading.scope ? 2 : 0) + (reading.window === 'five_hour' ? 0 : reading.window === 'quota' ? 1.5 : 1)
 
-const REVEAL_KEY = 'ramu.usage.accounts'
-
 type HostLogins = SharedHostLogins & { logins: Record<string, Record<string, AccountLogin>> }
 
 /** Every connected host's logins and readings, read while the dialog is open. */
@@ -478,18 +475,14 @@ function ProviderLogins({
 
 /**
  * Plan usage for every login on every connected host: one section per provider, one row per login with all its
- * windows, the login this host uses marked. Names stay hidden until asked for, since it may show while sharing a screen.
+ * windows, the login this host uses marked.
  */
 export function usePlanLimits(enabled: boolean) {
   const host = useHost()
   const { preferences } = useAppSettings()
   const hosts = useHostLogins(enabled)
-  // Labels and emails stay hidden until asked for, since the dialog may be open while sharing a screen.
-  const [reveal, setReveal] = useState(() => deviceStorage.getItem(REVEAL_KEY) === 'shown')
-  const toggleReveal = () => {
-    deviceStorage.setItem(REVEAL_KEY, reveal ? 'hidden' : 'shown')
-    setReveal(!reveal)
-  }
+  const reveal = useAccountNamesShown('usage')
+  const label = useAccountLabel('usage')
   const multiHost = (hosts?.length ?? 0) > 1
   // The host being worked on follows the settings open here, which can be newer than the copy it last answered with.
   const known = hosts?.map((entry) =>
@@ -509,22 +502,22 @@ export function usePlanLimits(enabled: boolean) {
       const login = source?.logins[provider]?.[row.namedBy.accountId]
       return {
         ...row,
-        name: accountName(
-          source?.config,
-          provider,
-          row.namedBy.accountId,
-          // The host that names it may not know the email another host signed in with the same account does, so
-          // the row's own email stands in: the name is then the same whichever host is on screen.
-          login?.email || !row.email ? login : { ...login, email: row.email },
-          t,
-          reveal,
-        ),
+        // A host with a single login of the provider names it by the provider alone, as everywhere else.
+        name:
+          label(
+            provider,
+            row.namedBy.accountId,
+            // The host that names it may not know the email another host signed in with the same account does, so
+            // the row's own email stands in: the name is then the same whichever host is on screen.
+            login?.email || !row.email ? login : { ...login, email: row.email },
+            source?.config,
+          ) ?? providerName(provider),
         where: row.where.map((place) => (place.hostId === own ? { ...place, host: t('This host') } : place)),
       }
     })
     return named.length ? [{ provider, rows: named }] : []
   })
-  return { hosts, sections, multiHost, reveal, toggleReveal }
+  return { hosts, sections, multiHost, reveal }
 }
 
 /** The plan limits `usePlanLimits` read, or what stands in for them while reading or before any provider ran. */
@@ -544,24 +537,6 @@ export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLim
         <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} />
       ))}
     </>
-  )
-}
-
-/** The reveal toggle for account names and emails, beside a plan limits list. */
-export function RevealAccounts({ limits }: { limits: ReturnType<typeof usePlanLimits> }) {
-  useLanguage()
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="flex-none"
-      aria-pressed={limits.reveal}
-      title={limits.reveal ? t('Hide account names and emails') : t('Show account names and emails')}
-      onClick={limits.toggleReveal}
-    >
-      {limits.reveal ? <EyeOff size={13} /> : <Eye size={13} />}
-      {limits.reveal ? t('Hide accounts') : t('Show accounts')}
-    </Button>
   )
 }
 

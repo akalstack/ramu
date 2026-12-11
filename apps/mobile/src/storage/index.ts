@@ -283,16 +283,23 @@ export function saveFailuresSeen(seen: Record<string, number>) {
   }
 }
 
-const usageRevealKey = 'ramu.mobile.usage.accounts'
-/** Whether Plan usage names logins by label and email on this phone; hidden until asked for. */
-export function readUsageReveal(): boolean {
-  return readSmall(usageRevealKey) === 'shown'
+const accountNamesKey = 'ramu.mobile.account-names'
+/**
+ * Whether account names show: `''` for the global setting, else a place with an eye toggle of its own. Undefined when
+ * never chosen (or forgotten), so the place follows the global setting and that one its default.
+ */
+export function readAccountNames(place: string): boolean | undefined {
+  const value = readSmall(place ? `${accountNamesKey}.${place}` : accountNamesKey)
+  return value === 'shown' ? true : value === 'hidden' ? false : undefined
 }
-export function saveUsageReveal(shown: boolean) {
+export function saveAccountNames(place: string, shown: boolean | undefined) {
   try {
-    writeSmall(usageRevealKey, shown ? 'shown' : 'hidden')
+    writeSmall(
+      place ? `${accountNamesKey}.${place}` : accountNamesKey,
+      shown === undefined ? '' : shown ? 'shown' : 'hidden',
+    )
   } catch {
-    // Not remembering it only means the names are hidden again next time.
+    // Not remembering it only means the choice is back to its default next time.
   }
 }
 

@@ -4,6 +4,7 @@ import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
 import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
+import { SHOW_ACCOUNT_NAMES_HELP } from '@ramu/shared/providers/accountLabel'
 
 /** One choice of a row with a fixed list. `label` is an English copy key, translated where it is drawn. */
 export interface SettingsCatalogOption {
@@ -181,6 +182,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'identities',
     title: 'Identities',
     words: 'work personal client account git author email profile login company',
+  },
+  {
+    section: 'about',
+    title: 'Show account names',
+    help: SHOW_ACCOUNT_NAMES_HELP,
+    words: 'privacy account names emails logins labels hide screen sharing presentation stream',
   },
   {
     section: 'about',
