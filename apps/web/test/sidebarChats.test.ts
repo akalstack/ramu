@@ -75,7 +75,8 @@ it('leads with Chats: the chats in the app, then each chat app, and keeps a busy
 it('offers Start a chat on a fresh host, where chats are on and none exists yet', () => {
   const { html } = render([thread('work')], { inAppChat: true })
   expect(html).toContain('Start a chat')
-  expect(html).toContain('aria-label="Chats actions"')
+  expect(html).toContain('aria-label="New chat"')
+  expect(html).not.toContain('aria-label="Chats actions"')
 })
 
 it('drops the heading and the chats in the app while they are off, still showing linked chat apps', () => {

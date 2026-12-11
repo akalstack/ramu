@@ -9,7 +9,7 @@ Chats are set in **Settings → Hosts and devices → Chats**: **Chat in Ramu**,
 Chat in Ramu is on by default. **Chats** leads the **Threads** list on the desktop and the phone: your chats in the app first, then each linked chat app's conversations under the app's name. A thread a chat started or follows is listed under that chat. A chat stays in **Chats** whatever it is doing, and the folded heading shows an amber or working mark when a chat needs you or is working.
 
 - **Start a chat:** **+** on the **Chats** heading, or **New chat** in the command menu (⌘K) on the desktop. A host with no chats shows a quiet **Start a chat** row. Nothing is made until you start one, and its agent starts with your first message.
-- **Turn it off:** **Settings → Chats → Chat in Ramu**, or **Turn off chat in Ramu** in the heading's menu. Your chats in the app are archived and leave the list; chat apps still show.
+- **Turn it off:** **Settings → Chats → Chat in Ramu** (or **Turn off chat in Ramu** in the heading's menu on the phone). Your chats in the app are archived and leave the list; chat apps still show.
 
 A chat answers questions and small lookups itself. For work in a project it starts a thread with a complete brief and says what it started, and the thread reports back to the chat. With each message the chat's agent is told which threads it started or follows are still open (up to eight, with their branch and pull request), so a follow-up on that work goes to its thread instead of starting a new one. A report that needs nothing from you leaves only its card in the chat, and a chat app is sent nothing.
 
