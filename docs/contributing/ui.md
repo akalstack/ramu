@@ -4,7 +4,6 @@ The desktop renderer (`apps/web`) uses shadcn/ui on Base UI, Tailwind 4 and Ramu
 
 ## Principles
 
-- Ramu has its own look. Take behaviour and performance ideas from other agent apps such as T3 Code, never their visual design, so Ramu reads as one product.
 - The desktop and the phone have the same features. The phone does each one the native mobile way (sheets, long press, swipes, the system share and keyboard) instead of copying the desktop layout, so neither device leaves a person stuck and each feels at home.
 - Remove a feature a person would not reach for or understand, rather than hide or explain it: every control on screen costs attention.
 
