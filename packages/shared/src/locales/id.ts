@@ -11307,4 +11307,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ask Ramu anything': 'Tanya Ramu apa saja',
   'Next: 1 thread needs you': 'Berikutnya: 1 thread perlu tindakanmu',
   'Next: {0} threads need you': 'Berikutnya: {0} thread perlu tindakanmu',
+  'Waiting on author': 'Menunggu penulis',
+  'New commits since your review': 'Commit baru sejak tinjauanmu',
+  '1 new reply': '1 balasan baru',
+  '{0} new replies': '{0} balasan baru',
+  'Re-review requested': 'Tinjauan ulang diminta',
 }
