@@ -6,6 +6,7 @@ import {
   clearEtagCache,
   nextPageUrl,
   findPullRequest,
+  toDirectPullRequest,
   jobLog,
   listIssuesDirect,
   reviewDecisionOf,
@@ -100,6 +101,23 @@ describe('direct GitHub API access', () => {
       { name: 'Build', state: 'failure', url: 'https://github.com/o/r/actions/runs/1/job/9' },
       { name: 'ci/legacy', state: 'success', url: null },
     ])
+  })
+
+  it('reads a single pull request’s mergeability, which a list read does not carry', () => {
+    const pull = {
+      number: 7,
+      title: 'Fix',
+      html_url: 'https://github.com/o/r/pull/7',
+      state: 'open',
+      base: { ref: 'main' },
+      head: { ref: 'fix', sha: 'sha1' },
+    }
+    const mergeable = (extra: object) =>
+      parsePullRequest(toDirectPullRequest({ ...pull, ...extra }, [], [], []) as never).mergeable
+    expect(mergeable({ mergeable: false, mergeable_state: 'dirty' })).toBe('conflicts')
+    expect(mergeable({ mergeable: true, mergeable_state: 'clean' })).toBe('clean')
+    expect(mergeable({ mergeable: null, mergeable_state: 'unknown' })).toBe('unknown')
+    expect(mergeable({})).toBeUndefined()
   })
 
   it('returns null for a branch with no pull request and fails loudly when checks cannot be read', async () => {

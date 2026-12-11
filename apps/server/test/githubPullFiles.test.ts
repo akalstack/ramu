@@ -1,5 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { comment, pullRequestFiles, submitReview, withdrawReview } from '../src/workspace/forge/githubPulls'
+import {
+  comment,
+  pullRequestFiles,
+  setFileViewed,
+  submitReview,
+  withdrawReview,
+} from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubGraphql, githubRest } from '../src/workspace/forge/github'
 
 vi.mock('../src/workspace/forge/github', async (load) => ({
@@ -104,4 +110,49 @@ it('posts a review and a conversation comment in one request each, with no read 
     ['POST', '/repos/o/r/pulls/7/reviews'],
     ['POST', '/repos/o/r/issues/7/comments'],
   ])
+})
+
+it('reads the account’s viewed ticks with the files, a file changed since it was marked reading as not viewed', async () => {
+  vi.mocked(githubRest).mockResolvedValue([
+    { filename: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+a' },
+    { filename: 'b.ts', status: 'modified', additions: 1, deletions: 0, patch: '+b' },
+    { filename: 'c.ts', status: 'modified', additions: 1, deletions: 0, patch: '+c' },
+  ])
+  vi.mocked(githubGraphql).mockResolvedValue({
+    repository: {
+      pullRequest: {
+        files: {
+          nodes: [
+            { path: 'a.ts', viewerViewedState: 'VIEWED' },
+            { path: 'b.ts', viewerViewedState: 'DISMISSED' },
+            { path: 'c.ts', viewerViewedState: 'UNVIEWED' },
+          ],
+        },
+      },
+    },
+  } as never)
+  const { files } = await pullRequestFiles('/repo', 'https://github.com/o/r/pull/7')
+  expect(files.map((file) => [file.path, file.viewed])).toEqual([
+    ['a.ts', true],
+    ['b.ts', false],
+    ['c.ts', false],
+  ])
+  // A failed read of the ticks leaves them to Ramu, and the files still arrive.
+  vi.mocked(githubGraphql).mockRejectedValue(new Error('HTTP 502'))
+  const fallback = await pullRequestFiles('/repo', 'https://github.com/o/r/pull/7')
+  expect(fallback.files.every((file) => file.viewed === undefined)).toBe(true)
+})
+
+it('marks and unmarks a file viewed on GitHub with its own mutations', async () => {
+  const sent: { query: string; variables: Record<string, unknown> }[] = []
+  vi.mocked(githubGraphql).mockImplementation(async (_cwd, query, variables) => {
+    sent.push({ query, variables })
+    return (query.startsWith('query') ? { repository: { pullRequest: { id: 'PR_7' } } } : {}) as never
+  })
+  await setFileViewed('/repo', 'https://github.com/o/r/pull/7', 'src/a.ts', true)
+  await setFileViewed('/repo', 'https://github.com/o/r/pull/7', 'src/a.ts', false)
+  const mutations = sent.filter((entry) => entry.query.startsWith('mutation'))
+  expect(mutations[0]!.query).toContain('markFileAsViewed(')
+  expect(mutations[1]!.query).toContain('unmarkFileAsViewed(')
+  expect(mutations[0]!.variables).toEqual({ id: 'PR_7', path: 'src/a.ts' })
 })

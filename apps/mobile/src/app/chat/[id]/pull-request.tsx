@@ -9,6 +9,7 @@ import { CommentAvatar } from '../../../components/CommentAvatar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
+import { ReviewGuideCard } from '../../../components/ReviewGuideCard'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
 import { Alert, RefreshControl, View, type ScrollViewInstance } from 'react-native'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
@@ -66,6 +67,9 @@ import {
   pullRequestRef,
   pullRequestStage,
   matchesPullRequestFile,
+  headMoved,
+  viewedNow,
+  viewedOnService,
   shownReviewThreads,
   type PullRequestNextStep,
   type ReviewThreadFilter,
@@ -254,8 +258,15 @@ export default function PullRequestScreen() {
   const [threads, setThreads] = useState<PullRequestThread[] | null>(kept?.threads ?? null)
   const [threadsError, setThreadsError] = useState<string | null>(null)
   const [description, setDescription] = useState<string | null>(kept?.description ?? null)
-  const [files, setFiles] = useState<{ files: PullRequestFile[]; more: boolean } | null>(kept?.files ?? null)
-  const [tab, setTab] = useState<'overview' | 'files'>('overview')
+  type FilesRead = { files: PullRequestFile[]; more: boolean; head?: string }
+  const [files, setFiles] = useState<FilesRead | null>(kept?.files ?? null)
+  // A newer read of the files while an older diff is shown waits here for Load: the diff under review never changes
+  // by itself.
+  const [nextFiles, setNextFiles] = useState<FilesRead | null>(null)
+  const shownFilesRef = useRef(files)
+  shownFilesRef.current = files
+  const [newCount, setNewCount] = useState<number | null>(null)
+  const [tab, setTab] = useState<'overview' | 'files' | 'guide'>('overview')
   // A link to one of this pull request's files opens Files changed at that file.
   const [focusFile, setFocusFile] = useState<{ path: string; key: number } | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -351,9 +362,17 @@ export default function PullRequestScreen() {
           void store.invoke(computerId, 'forge.pullRequestFiles', taskId, repoId, url).then(
             (value) => {
               keep(computerId, 'forge.pullRequestFiles', value, taskId, repoId, url)
-              setFiles(value)
+              const shown = shownFilesRef.current
+              if (shown?.files.length && headMoved(shown.head, value?.head)) setNextFiles(value)
+              else {
+                setFiles(value)
+                setNextFiles(null)
+              }
             },
-            () => setFiles(null),
+            // A failed read keeps the diff being reviewed.
+            () => {
+              if (!shownFilesRef.current) setFiles(null)
+            },
           )
       } catch (e) {
         setError(message(e))
@@ -391,6 +410,79 @@ export default function PullRequestScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- subscribes once per host and pull request
   }, [read, computerId])
+
+  // While the files are read, the list is asked every minute (the host keeps it, so this costs the service nothing
+  // extra) for the head, so newer commits are offered without swapping the diff.
+  useEffect(() => {
+    if (tab !== 'files' || !online || !computerId || !taskId) return
+    const timer = setInterval(() => {
+      void store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, false).then(
+        (next) => {
+          const found = next.pullRequests.find((entry) => entry.url === url)
+          if (found) setPr(found)
+        },
+        () => {},
+      )
+    }, 60_000)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
+  }, [tab, online, computerId, taskId, repoId, url])
+  const latestHead = nextFiles?.head ?? pr?.headCommit
+  const moved = headMoved(files?.head, latestHead)
+  useEffect(() => {
+    setNewCount(null)
+    if (!moved || !files?.head || !latestHead || !online) return
+    let live = true
+    void store.invoke(computerId, 'forge.newCommits', taskId, repoId, url, files.head, latestHead).then(
+      (count) => live && setNewCount(count),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
+  }, [moved, files?.head, latestHead, online])
+  const [loadingCommits, setLoadingCommits] = useState(false)
+  const loadNewCommits = async () => {
+    if (nextFiles) {
+      setFiles(nextFiles)
+      setNextFiles(null)
+      return
+    }
+    setLoadingCommits(true)
+    try {
+      const value = await store.invoke(computerId, 'forge.pullRequestFiles', taskId, repoId, url)
+      pullRequestCopy.keep(computerId, 'forge.pullRequestFiles', value, taskId, repoId, url)
+      setFiles(value)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setLoadingCommits(false)
+    }
+  }
+  // GitHub keeps the account's viewed ticks: set there, read back with the files, shown at once while sent.
+  const [viewedChoices, setViewedChoices] = useState<{ read: FilesRead | null; choices: Map<string, boolean> }>({
+    read: files,
+    choices: new Map(),
+  })
+  const choicesNow = viewedChoices.read === files ? viewedChoices.choices : new Map<string, boolean>()
+  const chooseViewed = (path: string, viewed: boolean | null) =>
+    setViewedChoices((current) => {
+      const next = new Map(current.read === files ? current.choices : [])
+      if (viewed === null) next.delete(path)
+      else next.set(path, viewed)
+      return { read: files, choices: next }
+    })
+  const viewedSynced = !!files && viewedOnService(files.files) && canWrite
+  const setFileViewed = (file: PullRequestFile, viewed: boolean) => {
+    chooseViewed(file.path, viewed)
+    store.invoke(computerId, 'forge.setFileViewed', taskId, repoId, url, file.path, viewed).catch((e: unknown) => {
+      chooseViewed(file.path, null)
+      setError(message(e))
+    })
+  }
+  const newCommitsText =
+    newCount === 1 ? say('1 new commit') : newCount ? say('{0} new commits', { 0: newCount }) : say('New commits')
 
   const pullToRefresh = async () => {
     setRefreshing(true)
@@ -591,7 +683,12 @@ export default function PullRequestScreen() {
     const before = pr
     if (before) setPr(withPullRequestWrite(before, { kind: 'review', verdict, body, comments: [] }))
     try {
-      await store.invoke(computerId, 'forge.submitReview', taskId, repoId, url, { verdict, body, comments })
+      await store.invoke(computerId, 'forge.submitReview', taskId, repoId, url, {
+        verdict,
+        body,
+        comments,
+        ...(files?.head ? { head: files.head } : {}),
+      })
       setPending(() => [])
       setFinishing(false)
       await read(true)
@@ -1098,6 +1195,7 @@ export default function PullRequestScreen() {
                 options={[
                   { key: 'overview', label: say('Overview') },
                   { key: 'files', label: say('Files changed'), count: files?.files.length ?? 0 },
+                  { key: 'guide', label: say('Guide') },
                 ]}
               />
 
@@ -1494,8 +1592,38 @@ export default function PullRequestScreen() {
                     )}
                   </View>
                 </>
+              ) : tab === 'guide' ? (
+                <ReviewGuideCard
+                  computerId={computerId}
+                  taskId={taskId}
+                  repoId={repoId}
+                  url={url}
+                  head={files?.head ?? pr.headCommit}
+                  canWrite={canWrite}
+                  onOpen={(stop) => {
+                    setTab('files')
+                    setFocusFile({ path: stop.path, key: Date.now() })
+                  }}
+                />
               ) : files?.files.length ? (
                 <View style={{ gap: space.s }}>
+                  {moved ? (
+                    <Card>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                        <T size={font.control} style={{ flex: 1 }} accessibilityRole="alert">
+                          {newCommitsText}
+                        </T>
+                        <Button
+                          title={say('Load')}
+                          kind="secondary"
+                          size="sm"
+                          busy={loadingCommits}
+                          disabled={!online}
+                          onPress={() => void loadNewCommits()}
+                        />
+                      </View>
+                    </Card>
+                  ) : null}
                   {canReview ? (
                     <T size={font.caption} tone="text2">
                       {say('Tap a line to comment on it. Comments wait until you finish your review.')}
@@ -1520,6 +1648,8 @@ export default function PullRequestScreen() {
                       }
                       onEditPending={canReview ? (comment) => setCommenting(comment) : undefined}
                       focus={focusFile}
+                      isViewed={viewedSynced ? (file) => viewedNow(file, choicesNow) : undefined}
+                      onViewed={viewedSynced ? setFileViewed : undefined}
                       onReveal={(y) => scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - 140) })}
                     />
                   ) : null}
@@ -1589,6 +1719,7 @@ export default function PullRequestScreen() {
           pending={pending}
           busy={busy === 'submit-review'}
           error={reviewError}
+          unseen={moved ? { text: newCommitsText, loading: loadingCommits, onLoad: () => void loadNewCommits() } : null}
           onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
           onSubmit={(verdict, body) => void submitReview(verdict, body)}
           onClose={() => setFinishing(false)}

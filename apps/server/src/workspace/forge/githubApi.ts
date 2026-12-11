@@ -153,6 +153,8 @@ export interface DirectPullRequest {
   baseRefName: string
   headRefName: string
   headRefOid?: string
+  /** GraphQL's `mergeable`: MERGEABLE, CONFLICTING or UNKNOWN. */
+  mergeable?: string
   reviewDecision?: string | null
   statusCheckRollup?: {
     __typename: string
@@ -176,6 +178,9 @@ interface RestPull {
   draft?: boolean
   base: { ref: string }
   head: { ref: string; sha: string }
+  /** Only a single pull request's read has these; GitHub works them out lazily (null until it has). */
+  mergeable?: boolean | null
+  mergeable_state?: string
 }
 interface RestReview {
   state: string
@@ -224,6 +229,13 @@ export function toDirectPullRequest(
     baseRefName: pull.base.ref,
     headRefName: pull.head.ref,
     headRefOid: pull.head.sha,
+    ...(pull.mergeable_state === 'dirty' || pull.mergeable === false
+      ? { mergeable: 'CONFLICTING' }
+      : pull.mergeable === true
+        ? { mergeable: 'MERGEABLE' }
+        : pull.mergeable === null
+          ? { mergeable: 'UNKNOWN' }
+          : {}),
     reviewDecision: reviewDecisionOf(reviews),
     statusCheckRollup: [
       ...runs.map((run) => ({

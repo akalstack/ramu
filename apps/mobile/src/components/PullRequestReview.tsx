@@ -124,12 +124,15 @@ export function FinishReviewSheet({
   onRemove,
   onSubmit,
   onClose,
+  unseen,
 }: {
   service: ForgeService
   own: boolean
   pending: PendingComment[]
   busy: boolean
   error: string | null
+  /** Newer commits than the diff shows: an approval or change request waits until they are loaded. */
+  unseen?: { text: string; loading: boolean; onLoad: () => void } | null
   onRemove: (id: string) => void
   onSubmit: (verdict: ReviewVerdict, body: string) => void
   onClose: () => void
@@ -139,6 +142,7 @@ export function FinishReviewSheet({
   const [verdict, setVerdict] = useState<ReviewVerdict>('comment')
   const [body, setBody] = useState('')
   const empty = reviewNeedsWords(service, verdict) && !body.trim() && !pending.length
+  const held = !!unseen && verdict !== 'comment'
   return (
     <Sheet open onClose={() => !busy && onClose()} title={say('Finish review')}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
@@ -180,18 +184,26 @@ export function FinishReviewSheet({
         </SheetGroup>
       ) : null}
       <View style={{ paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.xl, gap: space.s }}>
+        {unseen ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            <T size={font.caption} tone="text2" style={{ flex: 1 }}>
+              {`${unseen.text} · ${say('Load them before you approve or request changes, so the review is of what you saw.')}`}
+            </T>
+            <Button title={say('Load')} kind="secondary" size="sm" busy={unseen.loading} onPress={unseen.onLoad} />
+          </View>
+        ) : null}
         {error ? (
           <T size={font.control} tone="bad">
             {error}
           </T>
-        ) : empty ? (
+        ) : empty && !held ? (
           <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
             {say(verdict === 'request-changes' ? 'GitHub needs a comment to request changes.' : 'Add a comment first.')}
           </T>
         ) : null}
         <Button
           title={busy ? say('Submitting…') : say('Submit review')}
-          disabled={busy || empty}
+          disabled={busy || empty || held}
           onPress={() => onSubmit(verdict, body.trim())}
         />
       </View>

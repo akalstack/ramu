@@ -22,6 +22,8 @@ export interface PullRequestInfo {
   baseBranch: string
   headBranch: string
   headCommit?: string
+  /** Whether it merges cleanly, where the status read says; absent where the service reports it elsewhere. */
+  mergeable?: PullRequestMergeability
   reviewDecision: PullRequestReviewDecision
   /** The latest run of each check; re-runs replace earlier results. */
   checks: ForgeCheck[]
@@ -237,6 +239,11 @@ export interface PullRequestFile {
   patch: string | null
   /** The patch was cut at Ramu's limit. */
   truncated?: boolean
+  /**
+   * Whether the account marked it viewed on the service, where the service keeps that (GitHub). Absent elsewhere, where
+   * Ramu keeps the ticks itself. A file that changed since it was marked reads as not viewed.
+   */
+  viewed?: boolean
 }
 
 /** One step in a pull request's history, oldest first in its timeline. */
@@ -657,6 +664,12 @@ export interface SendRepliesResult {
 
 /** What to hand back to an agent from a pull request. */
 export type PullRequestFeedbackKind = 'checks' | 'reviews'
+
+/** The newest time a pull request was taken out of its merge queue (or GitLab merge train), and the service's reason. */
+export interface MergeQueueRemoval {
+  at: number
+  reason: string
+}
 
 export interface IssueSummary {
   number: number

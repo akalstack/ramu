@@ -4,8 +4,15 @@ import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
+import { ReviewGuidePanel } from './ReviewGuide'
 import { PageTabsList } from '@/components/page-tabs'
-import { FinishReview, PullRequestFiles, usePullRequestFiles, type PendingComment } from './PullRequestFiles'
+import {
+  FinishReview,
+  PullRequestFiles,
+  useNewCommits,
+  usePullRequestFiles,
+  type PendingComment,
+} from './PullRequestFiles'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -21,6 +28,7 @@ import {
   Info,
   LayoutList,
   FileDiff,
+  BookOpen,
   MessageSquare,
   MessagesSquare,
   MoreHorizontal,
@@ -115,7 +123,9 @@ export function PullRequestView({
   const [error, setError] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [people, setPeople] = useState<PullRequestPickerKind | null>(askReviewers ? 'reviewers' : null)
-  const [tab, setTab] = useState<'overview' | 'files'>('overview')
+  const [tab, setTab] = useState<'overview' | 'files' | 'guide'>('overview')
+  // A guide stop opens Files changed at its file and line; `key` makes the same stop open again.
+  const [fileFocus, setFileFocus] = useState<{ path: string; line?: number; key: number } | null>(null)
   // Line comments gathered for one review, kept here so they outlive a switch to Overview and back.
   const [pending, setPending] = useState<PendingComment[]>([])
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
@@ -150,6 +160,8 @@ export function PullRequestView({
   })
   const pr: PullRequestSummary | undefined =
     inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
+  // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
+  const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
   const linked = (list.data?.threads ?? closedList.data?.threads ?? {})[view.url] ?? []
   // A list without a service is GitHub's.
   const service = list.data?.service ?? closedList.data?.service ?? 'github'
@@ -711,7 +723,7 @@ export function PullRequestView({
         )}
 
         {/* As on the services: the conversation and the changed files, one tab each. */}
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files')} className="gap-4">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files' | 'guide')} className="gap-4">
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
           <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
             <PageTabsList
@@ -732,6 +744,7 @@ export function PullRequestView({
                   icon: <FileDiff size={13} />,
                   count: fileCount.data?.more ? undefined : fileCount.data?.files.length,
                 },
+                { value: 'guide', label: t('Guide'), icon: <BookOpen size={13} /> },
               ]}
             />
             {open && (
@@ -742,6 +755,7 @@ export function PullRequestView({
                   url={view.url}
                   own={mine}
                   service={service}
+                  commits={commits}
                   pending={pending}
                   onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
                   onSubmitted={() => {
@@ -924,6 +938,22 @@ export function PullRequestView({
                 setPending={setPending}
                 service={service}
                 writeThread={writeThread}
+                commits={commits}
+                focus={fileFocus}
+              />
+            )}
+          </TabsContent>
+          <TabsContent value="guide">
+            {tab === 'guide' && (
+              <ReviewGuidePanel
+                taskId={taskId}
+                repoId={view.repoId}
+                url={view.url}
+                head={commits.loaded ?? pr.headCommit}
+                onOpen={(stop) => {
+                  setFileFocus({ path: stop.path, ...(stop.line ? { line: stop.line } : {}), key: Date.now() })
+                  setTab('files')
+                }}
               />
             )}
           </TabsContent>

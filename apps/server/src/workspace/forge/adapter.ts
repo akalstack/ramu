@@ -9,6 +9,7 @@ import type {
   IssueLink,
   IssueSummary,
   MergeOptions,
+  MergeQueueRemoval,
   PublishRepositoryInput,
   PullRequestAction,
   PullRequestList,
@@ -82,6 +83,19 @@ export interface ForgeAdapter {
   pullRequestAction(cwd: string, url: string, action: PullRequestAction): Promise<void>
   /** The description of `url`, for the first message of a thread opened on it. */
   pullRequestBody(cwd: string, url: string): Promise<string>
+  /**
+   * When `url` was last taken out of its merge queue (a GitLab merge train) and why; null when it never was. Absent
+   * where the service has no merge queue.
+   */
+  mergeQueueRemoval?(cwd: string, url: string): Promise<MergeQueueRemoval | null>
+  /**
+   * Whether `url` conflicts with its base, for a service whose status read does not say (`PullRequestInfo.mergeable`).
+   */
+  hasConflicts?(cwd: string, url: string): Promise<boolean>
+  /** Marks a file of `url` viewed or not for the account, where the service keeps that state (GitHub). */
+  setFileViewed?(cwd: string, url: string, path: string, viewed: boolean): Promise<void>
+  /** How many commits `head` has that `base` does not, on `url`'s repository; absent where the service cannot say. */
+  commitsBetween?(cwd: string, url: string, base: string, head: string): Promise<number>
   /** The latest history of `url`, oldest first, for its full view. */
   pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]>
   /** The files `url` changes with their diffs, for its full view; absent where not supported yet. */
@@ -103,7 +117,7 @@ export interface ForgeAdapter {
   submitReview(
     cwd: string,
     url: string,
-    review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[] },
+    review: { verdict: ReviewVerdict; body: string; comments: ReviewCommentDraft[]; head?: string },
   ): Promise<void>
   /** Comments on the pull request itself, on no file, that `reviewThreads` does not already return. */
   conversation(cwd: string, url: string): Promise<PullRequestConversationComment[]>

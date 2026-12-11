@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronDown, ChevronRight, ListTree, MessageSquare, WrapText } from '../icons'
+import { ChevronDown, ChevronRight, Circle, CircleCheck, ListTree, MessageSquare, WrapText } from '../icons'
 import type { PullRequestFile, PullRequestThread } from '@ramu/shared/types'
 import { patchRows } from '@ramu/shared/pullRequests'
 import { font, radius, space, useTheme } from '../theme'
@@ -193,8 +193,13 @@ export function PullRequestFilesList({
   onEditPending,
   focus,
   onReveal,
+  isViewed,
+  onViewed,
 }: {
   files: PullRequestFile[]
+  /** With both, each file has a Viewed tick: the account's own on the service (GitHub). */
+  isViewed?: (file: PullRequestFile) => boolean
+  onViewed?: (file: PullRequestFile, viewed: boolean) => void
   more: boolean
   threads: PullRequestThread[]
   /** Line comments waiting to go out with the person's review. */
@@ -389,6 +394,28 @@ export function PullRequestFilesList({
                 <T size={font.control} mono tone="bad">
                   −{file.deletions}
                 </T>
+                {isViewed && onViewed ? (
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={say('Viewed')}
+                    accessibilityState={{ checked: isViewed(file) }}
+                    hitSlop={10}
+                    onPress={() => {
+                      tap()
+                      const viewed = !isViewed(file)
+                      onViewed(file, viewed)
+                      // A file just read folds away, as on the desktop.
+                      if (viewed && !oneAtATime)
+                        setOpen((current) => {
+                          const next = new Set(current)
+                          next.delete(file.path)
+                          return next
+                        })
+                    }}
+                  >
+                    {isViewed(file) ? <CircleCheck size={20} color={c.accent} /> : <Circle size={20} color={c.text2} />}
+                  </Pressable>
+                ) : null}
               </Pressable>
               {expanded ? (
                 <>

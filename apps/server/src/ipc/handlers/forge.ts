@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { applyPendingCiProtection, noteCreatedRepository } from '../../workspace/ci/setup'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { guardForge } from '../identityGuard'
@@ -5,7 +6,9 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { avatarDataUrl } from '../../workspace/forge/avatars'
-import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentSettings } from '@ramu/shared/types'
+import { ReviewGuides } from '../../background/reviewGuides'
+import { deletePullRequestView, parsePullRequestViews, savePullRequestView } from '@ramu/shared/pullRequestViews'
 import { FORGE_NAMES, inOutsidePlace, outsidePlace, outsideRepository } from '@ramu/shared/pullRequests'
 import { unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import type {
@@ -190,6 +193,20 @@ const sendRepliesInput = z.object({
     .array(z.object({ threadId: z.string().min(1).max(300), outcome: replyOutcome, reply: z.string().max(8_000) }))
     .max(200),
 })
+/** The Pull requests list's saved views, kept on the host for every device signed in to it. */
+const VIEWS_KEY = 'pull-request-views'
+const pullRequestViewInput = z.object({
+  id: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(200),
+  filter: z.enum(['open', 'needs-you', 'mine', 'review', 'closed']),
+  repo: z.string().max(500),
+  search: z.string().max(200),
+  sort: z.enum(['updated', 'readiness', 'oldest']),
+  grouping: z.enum(['needs', 'repo', 'none']),
+  hideDrafts: z.boolean(),
+})
+/** A commit id as the services give them. */
+const SHA = /^[0-9a-f]{7,64}$/i
 const reviewInput = z.object({
   verdict: z.enum(['comment', 'approve', 'approve-with-suggestions', 'request-changes', 'reject']),
   body: z.string().max(20_000),
@@ -205,6 +222,7 @@ const reviewInput = z.object({
       }),
     )
     .max(100),
+  head: z.string().regex(SHA).optional(),
 })
 /** A drafted review as posted, with the person's edits to its answers to threads already on the pull request. */
 const sendReviewInput = reviewInput.extend({
@@ -284,6 +302,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     }
   }
   const repoRoot = (repoId: string) => workspace.getRepository(repoId).root
+  const guides = new ReviewGuides(workspace)
   /** Who wrote a comment from the person's view: their own account, Ramu posting as them, or someone else. */
   const sourceOf = (repoId: string, url: string) => {
     const ramu = new Set([
@@ -647,6 +666,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           verdict: ReviewVerdict
           body: string
           comments: { path: string; line: number; startLine?: number; body: string }[]
+          head?: string
         },
       ) => {
         // The person's own review, written in the pull request's full view; agents never reach this method.
@@ -675,6 +695,89 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
         return redacted(() => forge.pullRequestFiles(cwd, url))
+      },
+    },
+    'forge.pullRequestViews': {
+      args: z.tuple([]),
+      run: () => parsePullRequestViews(workspace.getAppState<unknown>(VIEWS_KEY, [])),
+    },
+    'forge.savePullRequestView': {
+      args: z.tuple([pullRequestViewInput]),
+      run: (view: z.infer<typeof pullRequestViewInput>) => {
+        const views = savePullRequestView(parsePullRequestViews(workspace.getAppState<unknown>(VIEWS_KEY, [])), {
+          ...view,
+          id: view.id ?? randomUUID(),
+        })
+        workspace.setAppState(VIEWS_KEY, views)
+        return views
+      },
+    },
+    'forge.deletePullRequestView': {
+      args: z.tuple([z.string().min(1).max(100)]),
+      run: (viewId: string) => {
+        const views = deletePullRequestView(
+          parsePullRequestViews(workspace.getAppState<unknown>(VIEWS_KEY, [])),
+          viewId,
+        )
+        workspace.setAppState(VIEWS_KEY, views)
+        return views
+      },
+    },
+    'forge.reviewGuide': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: (_taskId: string, _repoId: string, url: string) => guides.get(url),
+    },
+    'forge.writeReviewGuide': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        // The thread's model writes it, as it writes pull request drafts; with no thread, the writing model or a light
+        // run of the default one.
+        let thread: AgentSettings | null = null
+        try {
+          thread = agents.list(taskId).findLast((entry) => !entry.parentId)?.settings ?? null
+        } catch {
+          // A project view or a repository no project holds has no thread.
+        }
+        const settings = writingSettings(workspace, ctx.storedPreferences(), thread) ?? {
+          ...DEFAULT_AGENT_SETTINGS,
+          effort: 'low' as const,
+        }
+        return redacted(() =>
+          guides.write(url, {
+            read: async () => {
+              const files = await forge.pullRequestFiles(cwd, url)
+              if (!files) return null
+              const [status, body] = await Promise.all([
+                forge.pullRequestStatus(cwd, url).catch(() => null),
+                forge.pullRequestBody(cwd, url).catch(() => ''),
+              ])
+              return { title: status?.pullRequest?.title ?? '', body, head: files.head ?? null, files: files.files }
+            },
+            ask: async (prompt) => {
+              const answer = await agents.analyze(prompt, settings, 20_000, {
+                purpose: 'review',
+                timeoutMs: 180_000,
+                defer: false,
+              })
+              return { message: answer.message, model: answer.model }
+            },
+          }),
+        )
+      },
+    },
+    'forge.setFileViewed': {
+      args: z.tuple([id, pullRequestRepo, prUrl, z.string().min(1).max(1000), z.boolean()]),
+      run: async (taskId: string, repoId: string, url: string, path: string, viewed: boolean) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        await redacted(() => forge.setFileViewed(cwd, url, path, viewed))
+      },
+    },
+    'forge.newCommits': {
+      args: z.tuple([id, pullRequestRepo, prUrl, z.string().regex(SHA), z.string().regex(SHA)]),
+      run: async (taskId: string, repoId: string, url: string, since: string, head: string) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        return redacted(() => forge.newCommits(cwd, url, since, head))
       },
     },
     'forge.allPullRequests': {

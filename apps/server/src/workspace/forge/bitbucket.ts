@@ -1188,16 +1188,33 @@ export function bitbucketMergeOptions(
   return { methods: [...methods], blockers, canDeleteBranch: !isFork(pr) && !pr.close_source_branch }
 }
 
+/** Commits `head` has that `base` does not; a long run is counted to its first page. */
+export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number> {
+  const page = await repoApi<{ values?: unknown[] }>(
+    await access(cwd),
+    `/commits?include=${encodeURIComponent(head)}&exclude=${encodeURIComponent(base)}&pagelen=100`,
+  )
+  return page.values?.length ?? 0
+}
+
+const conflictsOf = (a: Access, id: number) =>
+  repoApi<{ values: { status?: string }[] }>(a, `/pullrequests/${id}/diffstat?pagelen=500`).then((page) =>
+    page.values.some((entry) => entry.status === 'merge conflict'),
+  )
+
+/** Bitbucket's pull request says nothing of conflicts; its diffstat marks each conflicting file. */
+export async function hasConflicts(cwd: string, url: string): Promise<boolean> {
+  return conflictsOf(await access(cwd), idOf(url))
+}
+
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
   const a = await access(cwd)
   const pr = await readPullRequest(a, url)
   const full = `${a.repo.workspace}/${a.repo.slug}`
   const problems: ForgeProblem[] = []
-  const [checks, diffstat, permission] = await Promise.all([
+  const [checks, conflicts, permission] = await Promise.all([
     attempt(problems, 'bitbucket', 'checks', () => checksOf(a, pr.id)).then((found) => found ?? []),
-    repoApi<{ values: { status?: string }[] }>(a, `/pullrequests/${pr.id}/diffstat?pagelen=500`).catch(() => ({
-      values: [],
-    })),
+    conflictsOf(a, pr.id).catch(() => false),
     bitbucketApi<{ values: { permission: string }[] }>(
       a.credential,
       `/user/permissions/repositories?q=${q(`repository.full_name="${full}"`)}`,
@@ -1205,7 +1222,6 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
       .then((page) => page.values[0]?.permission ?? null)
       .catch(() => null),
   ])
-  const conflicts = diffstat.values.some((entry) => entry.status === 'merge conflict')
   const options = bitbucketMergeOptions(pr, { checks, conflicts, permission })
   return problems.length ? { ...options, problems } : options
 }
@@ -1926,6 +1942,8 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 
 registerForgeAdapter({
   id: 'bitbucket',
+  hasConflicts,
+  commitsBetween,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,
