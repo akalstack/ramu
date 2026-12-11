@@ -9,6 +9,8 @@ import type {
   ForgeRepositorySummary,
   ForgeStatus,
   IssueLink,
+  MergeQueueRemoval,
+  PullRequestInfo,
   PublishRepositoryInput,
   PullRequestAction,
   ReviewCommentDraft,
@@ -149,6 +151,17 @@ export async function commitChecksFeedback(cwd: string, sha: string, branch: str
   const adapter = await adapterFor(cwd)
   if (!adapter.commitChecksFeedback) throw new Error('Ramu does not follow this repository’s checks.')
   return adapter.commitChecksFeedback(cwd, sha, branch)
+}
+/** When `url` last left its merge queue and why; null where the service has none or it never did. */
+export async function mergeQueueRemoval(cwd: string, url: string): Promise<MergeQueueRemoval | null> {
+  const adapter = await adapterFor(cwd)
+  return adapter.mergeQueueRemoval ? adapter.mergeQueueRemoval(cwd, url) : null
+}
+/** Whether a pull request conflicts with its base: from its status where that says, else asked of the service. */
+export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Promise<boolean> {
+  if (pr.mergeable) return pr.mergeable === 'conflicts'
+  const adapter = await adapterFor(cwd)
+  return adapter.hasConflicts ? adapter.hasConflicts(cwd, pr.url) : false
 }
 export const listPullRequests = async (cwd: string, options: { includeClosed: boolean }) =>
   (await adapterFor(cwd)).listPullRequests(cwd, options)

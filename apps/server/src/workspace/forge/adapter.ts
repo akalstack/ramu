@@ -9,6 +9,7 @@ import type {
   IssueLink,
   IssueSummary,
   MergeOptions,
+  MergeQueueRemoval,
   PublishRepositoryInput,
   PullRequestAction,
   PullRequestList,
@@ -75,6 +76,15 @@ export interface ForgeAdapter {
   pullRequestAction(cwd: string, url: string, action: PullRequestAction): Promise<void>
   /** The description of `url`, for the first message of a thread opened on it. */
   pullRequestBody(cwd: string, url: string): Promise<string>
+  /**
+   * When `url` was last taken out of its merge queue (a GitLab merge train) and why; null when it never was. Absent
+   * where the service has no merge queue.
+   */
+  mergeQueueRemoval?(cwd: string, url: string): Promise<MergeQueueRemoval | null>
+  /**
+   * Whether `url` conflicts with its base, for a service whose status read does not say (`PullRequestInfo.mergeable`).
+   */
+  hasConflicts?(cwd: string, url: string): Promise<boolean>
   /** The latest history of `url`, oldest first, for its full view. */
   pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]>
   /** The files `url` changes with their diffs, for its full view; absent where not supported yet. */

@@ -7,6 +7,7 @@ import type {
   PullRequestFile,
   MergeMethod,
   MergeOptions,
+  MergeQueueRemoval,
   PullRequestAction,
   PullRequestChecksState,
   PullRequestList,
@@ -1555,4 +1556,27 @@ export async function pullRequestFiles(cwd: string, url: string): Promise<{ file
     ...boundedPatch(typeof file.patch === 'string' ? file.patch : null),
   }))
   return { files, more: files.length >= FILES_PAGE }
+}
+
+const QUEUE_REMOVAL_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+        nodes { ... on RemovedFromMergeQueueEvent { createdAt reason } }
+      }
+    }
+  }
+}`
+
+/** The newest time GitHub took `url` out of its merge queue, with GitHub's reason (such as failed checks). */
+export async function mergeQueueRemoval(cwd: string, url: string): Promise<MergeQueueRemoval | null> {
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const raw = await githubGraphql<{
+    repository: {
+      pullRequest: { timelineItems: { nodes: ({ createdAt?: string; reason?: string | null } | null)[] } } | null
+    } | null
+  }>(cwd, QUEUE_REMOVAL_QUERY, { owner, repo, number })
+  const node = raw.repository?.pullRequest?.timelineItems.nodes.at(-1)
+  const at = node?.createdAt ? Date.parse(node.createdAt) : NaN
+  return Number.isFinite(at) ? { at, reason: node?.reason?.trim() || 'GitHub gave no reason.' } : null
 }

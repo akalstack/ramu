@@ -21,6 +21,7 @@ import {
   submitReview,
   updatePullRequest,
   withdrawReview,
+  hasConflicts,
 } from '../src/workspace/forge/bitbucket'
 import { forgeAdapter } from '../src/workspace/forge/adapter'
 import { FILES_PAGE, PATCH_LIMIT } from '../src/workspace/forge/adapter'
@@ -1081,4 +1082,30 @@ describe('checking a connected Bitbucket token’s scopes', () => {
     const summary = await bitbucketSummary(true, saved, { BITBUCKET_ACCESS_TOKEN: 'workspace-token' })
     expect(summary.missingScopes).toBeUndefined()
   })
+})
+
+it('reads a conflict with the base from the diffstat, which the pull request itself does not say', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-bitbucket-conflicts-'))
+  execFileSync('git', ['init', '-q', '-b', 's'], { cwd: dir })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@bitbucket.org:acme/app.git'], { cwd: dir })
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'workspace-token')
+  let statuses = ['modified', 'merge conflict']
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === 'https://api.bitbucket.org/2.0/repositories/acme/app/pullrequests/3/diffstat?pagelen=500'
+        ? new Response(JSON.stringify({ values: statuses.map((status) => ({ status })) }))
+        : new Response('', { status: 404 }),
+    ),
+  )
+  try {
+    const url = 'https://bitbucket.org/acme/app/pull-requests/3'
+    expect(await hasConflicts(dir, url)).toBe(true)
+    statuses = ['modified']
+    expect(await hasConflicts(dir, url)).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

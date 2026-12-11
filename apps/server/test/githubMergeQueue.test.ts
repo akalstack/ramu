@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgeRemoteOf, githubGraphql } from '../src/workspace/forge/github'
-import { mergeOptions, pullRequestAction } from '../src/workspace/forge/githubPulls'
+import { mergeOptions, mergeQueueRemoval, pullRequestAction } from '../src/workspace/forge/githubPulls'
 
 // Only what the pull request adapter takes from its sibling, which would otherwise load the adapter back.
 vi.mock('../src/workspace/forge/github', () => ({
@@ -82,5 +82,27 @@ describe('a GitHub branch with a merge queue', () => {
       await pullRequestAction('/repo', URL, { kind: 'merge', method: 'squash', deleteBranch: false })
       expect(sent.some((query) => query.includes('mergePullRequest('))).toBe(true)
     }
+  })
+})
+
+describe('merge queue removals', () => {
+  beforeEach(() => vi.mocked(forgeRemoteOf).mockResolvedValue({ origin: 'github.com', owner: 'o', repo: 'r' } as never))
+  const answer = (nodes: unknown[]) =>
+    vi.mocked(githubGraphql).mockResolvedValue({ repository: { pullRequest: { timelineItems: { nodes } } } })
+
+  it('reads the newest removal with GitHub’s reason', async () => {
+    answer([{ createdAt: '2026-12-01T10:00:00Z', reason: 'The merge group failed its required checks' }])
+    expect(await mergeQueueRemoval('/repo', URL)).toEqual({
+      at: Date.parse('2026-12-01T10:00:00Z'),
+      reason: 'The merge group failed its required checks',
+    })
+    expect(vi.mocked(githubGraphql).mock.calls.at(-1)![2]).toEqual({ owner: 'o', repo: 'r', number: 12 })
+  })
+
+  it('says when GitHub gave no reason, and nothing when it was never removed', async () => {
+    answer([{ createdAt: '2026-12-01T10:00:00Z', reason: null }])
+    expect((await mergeQueueRemoval('/repo', URL))?.reason).toBe('GitHub gave no reason.')
+    answer([])
+    expect(await mergeQueueRemoval('/repo', URL)).toBeNull()
   })
 })

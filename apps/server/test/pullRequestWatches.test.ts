@@ -8,6 +8,8 @@ import { commitBranchInfo, currentBranch, git, headOid } from '../src/workspace/
 import {
   commitChecks,
   commitChecksFeedback,
+  mergeQueueRemoval,
+  pullRequestConflicts,
   pullRequestFeedback,
   pullRequestStatus,
   resolvedAccountChoice,
@@ -23,6 +25,8 @@ vi.mock('../src/workspace/git', () => ({
 vi.mock('../src/workspace/forge', () => ({
   commitChecks: vi.fn(),
   commitChecksFeedback: vi.fn(),
+  mergeQueueRemoval: vi.fn(async () => null),
+  pullRequestConflicts: vi.fn(async () => false),
   pullRequestFeedback: vi.fn(),
   pullRequestStatus: vi.fn(),
   resolvedConnectionId: vi.fn(async () => null),
@@ -101,6 +105,8 @@ beforeEach(() => {
     pullRequest: structuredClone(pr),
   }))
   vi.mocked(pullRequestFeedback).mockImplementation(async (_cwd, kind) => `Feedback: ${kind}. Do not push.`)
+  vi.mocked(mergeQueueRemoval).mockResolvedValue(null)
+  vi.mocked(pullRequestConflicts).mockResolvedValue(false)
   threads = []
   vi.mocked(reviewThreads).mockImplementation(async () => structuredClone(threads))
   service = createService()
@@ -278,9 +284,9 @@ describe('persistent PR watches', () => {
     expect(enqueue).not.toHaveBeenCalled()
   })
 
-  it.each(['merged', 'archived', 'deleted', 'stopped'] as const)('removes watches when %s', async (reason) => {
+  it.each(['closed', 'archived', 'deleted', 'stopped'] as const)('removes watches when %s', async (reason) => {
     await watch()
-    if (reason === 'merged') pr.state = 'merged'
+    if (reason === 'closed') pr.state = 'closed'
     if (reason === 'archived') archived = true
     if (reason === 'deleted') gone = true
     if (reason === 'stopped') session.state = 'stopped'
@@ -632,5 +638,86 @@ describe('the reviewer’s side', () => {
     await service.tick(0)
     expect(enqueue.mock.calls[0]![1]).toContain('Address the open review feedback')
     expect(begin).toHaveBeenCalledWith(expect.objectContaining({ role: 'author', reviewers: ['should-not-be-asked'] }))
+  })
+})
+
+describe('merge state on a watched pull request', () => {
+  it('wakes once when a conflict with the base appears, again only after it clears or the head moves', async () => {
+    pr.checks = []
+    await watch()
+    vi.mocked(pullRequestConflicts).mockResolvedValue(true)
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(enqueue.mock.calls[0]![1]).toContain('now has merge conflicts with main')
+    expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Merge conflict on {0}' })
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    vi.mocked(pullRequestConflicts).mockResolvedValue(false)
+    await service.pollNow()
+    vi.mocked(pullRequestConflicts).mockResolvedValue(true)
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(2)
+    pr.headCommit = 'sha2'
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(3)
+  })
+
+  it('leaves conflicts and the queue to the author when the person reviews', async () => {
+    pr.checks = []
+    await service.watch('/repo', 'repo', pr.url, 'session', 'reviewer')
+    vi.mocked(pullRequestConflicts).mockResolvedValue(true)
+    vi.mocked(mergeQueueRemoval).mockResolvedValue({ at: Date.now() + 1_000, reason: 'Checks failed' })
+    await service.pollNow()
+    expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  it('tells the thread once why its pull request left the merge queue, never for a removal before the watch', async () => {
+    pr.checks = []
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
+    try {
+      await watch()
+      vi.mocked(mergeQueueRemoval).mockResolvedValue({ at: 999_000, reason: 'Old' })
+      await service.pollNow()
+      expect(enqueue).not.toHaveBeenCalled()
+      vi.mocked(mergeQueueRemoval).mockResolvedValue({ at: 1_000_500, reason: 'The merge group’s checks failed' })
+      await service.pollNow()
+      expect(enqueue).toHaveBeenCalledTimes(1)
+      expect(enqueue.mock.calls[0]![1]).toContain("The service's reason: The merge group’s checks failed")
+      expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Removed from the merge queue: {0}' })
+      await service.pollNow()
+      expect(enqueue).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps watching when a conflict or queue read fails', async () => {
+    await watch()
+    vi.mocked(pullRequestConflicts).mockRejectedValue(new Error('HTTP 403'))
+    vi.mocked(mergeQueueRemoval).mockRejectedValue(new Error('HTTP 403'))
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(service.status('/repo', pr.url).sessionId).toBe('session')
+  })
+
+  it('tells the thread its pull request merged, once, and ends the watch', async () => {
+    await watch()
+    pr.state = 'merged'
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(enqueue.mock.calls[0]![1]).toContain('was merged into main')
+    expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Pull request {0} was merged' })
+    expect(service.status('/repo', pr.url).sessionId).toBeNull()
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the watch on a merge without telling a stopped thread', async () => {
+    await watch()
+    session.state = 'stopped'
+    pr.state = 'merged'
+    await service.pollNow()
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(service.status('/repo', pr.url).sessionId).toBeNull()
   })
 })

@@ -22,6 +22,7 @@ import type {
   IssueSummary,
   MergeMethod,
   MergeOptions,
+  MergeQueueRemoval,
   MergeRules,
   PublishRepositoryInput,
   PullRequestAction,
@@ -530,6 +531,7 @@ interface RawMergeRequest {
   source_branch: string
   sha?: string
   detailed_merge_status?: string
+  has_conflicts?: boolean
 }
 
 interface RawJob {
@@ -594,6 +596,7 @@ export function parseMergeRequest(raw: RawMergeRequest, approved: boolean, check
     baseBranch: raw.target_branch,
     headBranch: raw.source_branch,
     ...(raw.sha ? { headCommit: raw.sha } : {}),
+    mergeable: gitlabMergeability(raw),
     reviewDecision: reviewDecision(raw.detailed_merge_status, approved),
     checks,
   }
@@ -1527,6 +1530,27 @@ function noteEvents(note: RawDiscussionNote, url: string): PullRequestTimelineEv
   return []
 }
 
+/**
+ * GitLab's sentence when a merge train drops a merge request, such as `removed this merge request from the merge train
+ * because the pipeline did not succeed`. The API gives system notes only in English.
+ */
+const TRAIN_REMOVAL = /^(?:removed|aborted) this merge request from the merge train(?:\s+because\s+(.+?))?\.?$/i
+
+/** The newest time a merge train dropped `url`, from its system notes, with GitLab's reason. */
+export async function mergeQueueRemoval(cwd: string, url: string): Promise<MergeQueueRemoval | null> {
+  const notes = await projectApi<RawDiscussionNote[] | null>(
+    await access(cwd),
+    `/merge_requests/${iidOf(url)}/notes?sort=desc&order_by=created_at&per_page=50`,
+  )
+  for (const note of notes ?? []) {
+    if (!note.system) continue
+    const match = TRAIN_REMOVAL.exec(note.body.trim().split('\n')[0]?.trim() ?? '')
+    const at = note.created_at ? Date.parse(note.created_at) : NaN
+    if (match && Number.isFinite(at)) return { at, reason: match[1]?.trim() || 'GitLab gave no reason.' }
+  }
+  return null
+}
+
 /** The latest history of `url`, oldest first, from its notes: comments, approvals, review requests, pushes, states. */
 export async function pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]> {
   // Newest first, so a long discussion's one page holds its latest notes rather than its earliest.
@@ -2079,6 +2103,7 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 /** GitLab behind the shared adapter boundary, chosen for checkouts whose remote is a GitLab server. */
 registerForgeAdapter({
   id: 'gitlab',
+  mergeQueueRemoval,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

@@ -127,6 +127,21 @@ describe('pull request parsing', () => {
     ).toMatchObject({ state: 'open', reviewDecision: null })
   })
 
+  it('reads whether the pull request conflicts with its base', () => {
+    const raw = {
+      number: 3,
+      title: 'Fix',
+      url: 'u',
+      state: 'OPEN',
+      isDraft: false,
+      baseRefName: 'main',
+      headRefName: 'fix',
+    }
+    expect(forge.parsePullRequest({ ...raw, mergeable: 'CONFLICTING' }).mergeable).toBe('conflicts')
+    expect(forge.parsePullRequest({ ...raw, mergeable: 'MERGEABLE' }).mergeable).toBe('clean')
+    expect(forge.parsePullRequest(raw)).not.toHaveProperty('mergeable')
+  })
+
   it('recognizes signed-out and non-GitHub errors', () => {
     expect(forge.availabilityFromError('To get started with GitHub CLI, please run:  gh auth login')).toBe('signed-out')
     expect(

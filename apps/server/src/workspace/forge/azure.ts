@@ -218,6 +218,7 @@ interface RawPullRequest {
   lastMergeSourceCommit?: { commitId?: string }
   reviewers?: { vote: number; isRequired?: boolean }[]
   repository?: { project?: { id?: string } }
+  mergeStatus?: 'notSet' | 'queued' | 'conflicts' | 'succeeded' | 'rejectedByPolicy' | 'failure'
 }
 
 interface RawStatus {
@@ -302,6 +303,7 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo
     baseBranch: branchOf(raw.targetRefName),
     headBranch: branchOf(raw.sourceRefName),
     ...(raw.lastMergeSourceCommit?.commitId ? { headCommit: raw.lastMergeSourceCommit.commitId } : {}),
+    ...(raw.mergeStatus ? { mergeable: azureMergeability(raw.mergeStatus) } : {}),
     reviewDecision: reviewDecision(raw.reviewers),
     checks,
   }
@@ -771,7 +773,6 @@ interface RawListPullRequest extends RawPullRequest {
   description?: string
   createdBy?: RawIdentity
   reviewers?: RawReviewer[]
-  mergeStatus?: 'notSet' | 'queued' | 'conflicts' | 'succeeded' | 'rejectedByPolicy' | 'failure'
   forkSource?: unknown
   creationDate?: string
   closedDate?: string

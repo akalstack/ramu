@@ -39,6 +39,7 @@ import {
   pullRequestAction,
   pullRequestFiles,
   pullRequestTimeline,
+  mergeQueueRemoval,
   readyTitle,
   requirePipeline,
   setGitlabVariables,
@@ -84,9 +85,11 @@ it('maps a merge request onto the shared pull request shape', () => {
     baseBranch: 'main',
     headBranch: 'feature/search',
     headCommit: 'abc',
+    mergeable: 'blocked',
     reviewDecision: 'review-required',
     checks: [],
   })
+  expect(parseMergeRequest({ ...raw, has_conflicts: true }, false, []).mergeable).toBe('conflicts')
   expect(parseMergeRequest({ ...raw, state: 'merged' }, true, []).state).toBe('merged')
   expect(parseMergeRequest(raw, true, []).reviewDecision).toBe('approved')
   expect(parseMergeRequest({ ...raw, detailed_merge_status: 'requested_changes' }, true, []).reviewDecision).toBe(
@@ -1204,4 +1207,55 @@ it('says which scopes Ramu uses that a personal access token lacks', async () =>
   )
   const checked = await gitlabSummary(true, { env, hasCli: false, fetch: fetch as unknown as typeof globalThis.fetch })
   expect(checked.accounts[0]).toMatchObject({ login: 'kim', state: 'ok', missingScopes: ['api'] })
+})
+
+it('reads the newest merge train removal and its reason from the system notes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-gitlab-train-'))
+  execFileSync('git', ['init', '-q', '-b', 'search'], { cwd: dir })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@gitlab.com:a/b.git'], { cwd: dir })
+  vi.stubEnv('GLAB_CONFIG_DIR', '/nonexistent')
+  vi.stubEnv('GITLAB_HOST', 'gitlab.com')
+  vi.stubEnv('GITLAB_TOKEN', 'glpat-test')
+  let notes: unknown[] = [
+    {
+      id: 3,
+      body: 'removed this merge request from the merge train because the pipeline did not succeed',
+      system: true,
+      created_at: '2026-11-08T10:03:00Z',
+    },
+    {
+      id: 2,
+      body: 'removed this merge request from the merge train because of a person',
+      system: false,
+      created_at: '2026-11-08T10:02:00Z',
+    },
+    {
+      id: 1,
+      body: 'removed this merge request from the merge train',
+      system: true,
+      created_at: '2026-11-08T10:01:00Z',
+    },
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(notes))),
+  )
+  try {
+    const url = 'https://gitlab.com/a/b/-/merge_requests/4'
+    expect(await mergeQueueRemoval(dir, url)).toEqual({
+      at: Date.parse('2026-11-08T10:03:00Z'),
+      reason: 'the pipeline did not succeed',
+    })
+    notes = notes.slice(1)
+    expect(await mergeQueueRemoval(dir, url)).toEqual({
+      at: Date.parse('2026-11-08T10:01:00Z'),
+      reason: 'GitLab gave no reason.',
+    })
+    notes = [{ id: 5, body: 'merged', system: true, created_at: '2026-11-08T10:05:00Z' }]
+    expect(await mergeQueueRemoval(dir, url)).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

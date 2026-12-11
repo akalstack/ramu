@@ -22,6 +22,7 @@ import type {
   PullRequestDraft,
   PullRequestInfo,
   PullRequestInput,
+  PullRequestMergeability,
   PullRequestReviewDecision,
 } from '@ramu/shared/types'
 import { parseGhAuthStatus } from '@ramu/shared/forgeAccounts'
@@ -536,7 +537,8 @@ export async function checkAccess(
 
 // ---- Pull requests ----
 
-const PR_FIELDS = 'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,reviewDecision,statusCheckRollup'
+const PR_FIELDS =
+  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup'
 
 interface RawCheck {
   __typename?: string
@@ -560,8 +562,16 @@ interface RawPullRequest {
   baseRefName: string
   headRefName: string
   headRefOid?: string
+  /** MERGEABLE, CONFLICTING or UNKNOWN (still being worked out). */
+  mergeable?: string
   reviewDecision?: string | null
   statusCheckRollup?: RawCheck[] | null
+}
+
+const MERGEABLE: Record<string, PullRequestMergeability> = {
+  MERGEABLE: 'clean',
+  CONFLICTING: 'conflicts',
+  UNKNOWN: 'unknown',
 }
 
 function checkState(raw: RawCheck): ForgeCheckState {
@@ -623,6 +633,7 @@ export function parsePullRequest(raw: RawPullRequest): PullRequestInfo {
     baseBranch: raw.baseRefName,
     headBranch: raw.headRefName,
     headCommit: raw.headRefOid,
+    ...(raw.mergeable && MERGEABLE[raw.mergeable] ? { mergeable: MERGEABLE[raw.mergeable] } : {}),
     reviewDecision: REVIEW_DECISION[raw.reviewDecision ?? ''] ?? null,
     checks: parseChecks(raw.statusCheckRollup ?? []),
   }
@@ -1376,6 +1387,7 @@ registerForgeAdapter({
   withdrawReview: pulls.withdrawReview,
   updatePullRequest: pulls.updatePullRequest,
   rerunChecks: pulls.rerunChecks,
+  mergeQueueRemoval: pulls.mergeQueueRemoval,
   repositoryAccount,
   checkAccess,
   pullRequestStatus,

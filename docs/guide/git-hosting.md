@@ -8,7 +8,7 @@ Ramu uses your existing [GitHub CLI](https://cli.github.com) sign-in (`gh auth l
 - **Commit on the default branch:** **Commit & Push** or **Commit & Sync** there asks first, offering **Create feature branch**. **Settings → Git → Commit from default branch** sets which comes first.
 - **Open a pull request:** **Create pull request** in Source Control drafts the title and description from the branch's commits.
 - **Follow it:** Source Control shows the pull request's checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread, which commits fixes but never pushes.
-- **Watch in a thread:** a thread watches every pull request it opens until it is merged or closed. New failing checks and review comments come back to it as one round. Only comments from people with write access, requested reviewers, the author and bots wake the agent; others show as **From outside the project**.
+- **Watch in a thread:** a thread watches every pull request it opens until it is merged or closed. New failing checks and review comments come back to it as one round. On your own pull request it also hears when a merge conflict with the base appears (once per head commit, again after it clears) and when the pull request is taken out of a merge queue, with the service's reason (GitHub merge queues and GitLab merge trains). When the pull request is merged the thread is told once, so it can clean up or report, and the watch ends. Only comments from people with write access, requested reviewers, the author and bots wake the agent; others show as **From outside the project**.
 
 ### Keeping pull requests current
 
