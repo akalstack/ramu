@@ -1,6 +1,8 @@
 // GitHub pull request lists, actions, review threads and replies. Reads and writes go through `githubGraphql` and
 // `githubRest`, so the signed-in `gh` and a saved token behave the same.
 import type {
+  ForgeFeature,
+  ForgeProblem,
   MergeRules,
   PullRequestFile,
   MergeMethod,
@@ -26,6 +28,8 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from './github'
 import { FILES_PAGE, boundedPatch } from './adapter'
+import { asCandidates, attempt, recentPeople, RECENT_PULL_REQUESTS, type RecentPerson } from './problems'
+import { matchesWords } from '@ramu/shared/search/matchWords'
 
 const PR_FRAGMENT = `fragment pr on PullRequest {
   id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
@@ -1315,16 +1319,150 @@ export function parseCandidates(raw: RawCandidates): PullRequestCandidates {
   }
 }
 
+const PEOPLE_LIST_QUERY = `query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) { assignableUsers(first: 100) { nodes { login name avatarUrl } } }
+}`
+
+const LABELS_QUERY = `query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    labels(first: 100, orderBy: { field: NAME, direction: ASC }) { nodes { name color description } }
+  }
+}`
+
+const MILESTONES_QUERY = `query($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    milestones(first: 50, states: [OPEN], orderBy: { field: DUE_DATE, direction: ASC }) { nodes { number title dueOn } }
+  }
+}`
+
+const PULL_REQUEST_PICKS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      author { login }
+      suggestedReviewers { reviewer { login name avatarUrl } }
+      reviewRequests(first: 30) { nodes { requestedReviewer { ... on User { login } } } }
+      assignees(first: 20) { nodes { login } }
+      labels(first: 50) { nodes { name } }
+      milestone { number }
+    }
+  }
+}`
+
+const RECENT_PEOPLE_QUERY = `query($owner: String!, $repo: String!, $count: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(first: $count, states: [OPEN, CLOSED, MERGED], orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes {
+        updatedAt
+        author { login avatarUrl ... on User { name } }
+        participants(first: 20) { nodes { login name avatarUrl } }
+        reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login name avatarUrl } } } }
+      }
+    }
+  }
+}`
+
+interface RawRecentPullRequest {
+  updatedAt?: string
+  author: (RawUserNode & { __typename?: string }) | null
+  participants: { nodes: RawUserNode[] }
+  reviewRequests: { nodes: { requestedReviewer: RawUserNode | null }[] }
+}
+
+/** The authors, participants and requested reviewers of pull requests, at when each pull request last changed. */
+function recentPullRequestPeople(nodes: readonly RawRecentPullRequest[]): RecentPerson[] {
+  return nodes.flatMap((pr) => {
+    const at = Date.parse(pr.updatedAt ?? '') || 0
+    return [pr.author, ...pr.participants.nodes, ...pr.reviewRequests.nodes.map((node) => node.requestedReviewer)]
+      .filter((node): node is RawUserNode => !!node?.login && !/\[bot\]$/i.test(node.login))
+      .map((node) => ({
+        login: node.login,
+        at,
+        ...(node.name ? { name: node.name } : {}),
+        ...(node.avatarUrl ? { avatarUrl: node.avatarUrl } : {}),
+      }))
+  })
+}
+
+/** The people of the repository's latest pull requests in any state, newest first; needs only pull request read. */
+function recentRepositoryPeople(cwd: string, owner: string, repo: string): Promise<RecentPerson[]> {
+  return recentPeople(`github\n${cwd}\n${owner}/${repo}`, async () => {
+    const raw = await githubGraphql<{ repository: { pullRequests: { nodes: RawRecentPullRequest[] } } }>(
+      cwd,
+      RECENT_PEOPLE_QUERY,
+      { owner, repo, count: RECENT_PULL_REQUESTS },
+    )
+    return recentPullRequestPeople(raw.repository.pullRequests.nodes)
+  })
+}
+
+/**
+ * Everything the pickers list in one query. When GitHub refuses it, each list is read on its own, so one refused list
+ * becomes a note naming the missing permission while the others still show, and the people of the repository's latest
+ * pull requests stand in for those who can be assigned.
+ */
 export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
   const target = url ? await pullRequestTarget(cwd, url) : { ...(await repository(cwd)), number: 0 }
-  const raw = await githubGraphql<RawCandidates>(cwd, CANDIDATES_QUERY, {
-    owner: target.owner,
-    repo: target.repo,
-    number: target.number,
-    open: !!url,
+  const variables = { owner: target.owner, repo: target.repo }
+  try {
+    const raw = await githubGraphql<RawCandidates>(cwd, CANDIDATES_QUERY, {
+      ...variables,
+      number: target.number,
+      open: !!url,
+    })
+    return { ...parseCandidates(raw), peopleFrom: 'directory' }
+  } catch (error) {
+    // A signed-out account is not one refused list; the picker shows the sign-in instead.
+    if (error instanceof ForgeError && error.availability) throw error
+  }
+  const problems: ForgeProblem[] = []
+  const where = { place: `${target.owner}/${target.repo}` }
+  const read = <T>(what: ForgeFeature, query: string, extra: Record<string, unknown> = {}) =>
+    attempt(problems, 'github', what, () => githubGraphql<T>(cwd, query, { ...variables, ...extra }), where)
+  type Repo<T> = { repository: T }
+  const [people, labels, milestones, pr] = await Promise.all([
+    read<Repo<Pick<RawCandidates['repository'], 'assignableUsers'>>>('people', PEOPLE_LIST_QUERY),
+    read<Repo<Pick<RawCandidates['repository'], 'labels'>>>('labels', LABELS_QUERY),
+    read<Repo<Pick<RawCandidates['repository'], 'milestones'>>>('milestones', MILESTONES_QUERY),
+    url
+      ? read<Repo<Pick<RawCandidates['repository'], 'pullRequest'>>>('pull-requests', PULL_REQUEST_PICKS_QUERY, {
+          number: target.number,
+        })
+      : Promise.resolve(null),
+  ])
+  const fallback = people
+    ? null
+    : await attempt(problems, 'github', 'pull-requests', () => recentRepositoryPeople(cwd, target.owner, target.repo))
+  const candidates = parseCandidates({
+    repository: {
+      assignableUsers: people?.repository.assignableUsers ?? { nodes: [] },
+      labels: labels?.repository.labels ?? null,
+      milestones: milestones?.repository.milestones ?? null,
+      pullRequest: pr?.repository.pullRequest ?? null,
+    },
   })
-  return parseCandidates(raw)
+  const offered = fallback ? asCandidates(fallback) : []
+  return {
+    ...candidates,
+    ...(fallback
+      ? {
+          reviewers: [
+            ...candidates.reviewers,
+            ...asCandidates(fallback, pr?.repository.pullRequest?.author?.login).filter(
+              (person) => !candidates.reviewers.some((entry) => same(entry.login, person.login)),
+            ),
+          ],
+          assignees: offered,
+        }
+      : {}),
+    // A list GitHub refused stays a list, empty with its note, rather than vanishing as if GitHub had none.
+    labels: candidates.labels ?? [],
+    milestones: candidates.milestones ?? [],
+    problems,
+    peopleFrom: people ? 'directory' : 'recent-pull-requests',
+  }
 }
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 const PEOPLE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $open: Boolean!, $query: String!) {
   repository(owner: $owner, name: $repo) {
@@ -1333,20 +1471,34 @@ const PEOPLE_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $ope
   }
 }`
 
-/** People who can be assigned, so asked to review, whose login or name matches `query`; never the author of `url`. */
+/**
+ * People who can be assigned, so asked to review, whose login or name matches `query`; never the author of `url`.
+ * Where GitHub will not list them, the people of the repository's latest pull requests are searched instead.
+ */
 export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
   const target = url ? await pullRequestTarget(cwd, url) : { ...(await repository(cwd)), number: 0 }
-  const raw = await githubGraphql<{
-    repository: { assignableUsers: { nodes: RawUserNode[] }; pullRequest?: { author: { login: string } | null } | null }
-  }>(cwd, PEOPLE_QUERY, { owner: target.owner, repo: target.repo, number: target.number, open: !!url, query })
-  const author = raw.repository.pullRequest?.author?.login.toLowerCase()
-  return raw.repository.assignableUsers.nodes
-    .filter((node) => node.login.toLowerCase() !== author)
-    .map((node) => ({
-      login: node.login,
-      ...(node.name ? { name: node.name } : {}),
-      ...(node.avatarUrl ? { avatarUrl: node.avatarUrl } : {}),
-    }))
+  try {
+    const raw = await githubGraphql<{
+      repository: {
+        assignableUsers: { nodes: RawUserNode[] }
+        pullRequest?: { author: { login: string } | null } | null
+      }
+    }>(cwd, PEOPLE_QUERY, { owner: target.owner, repo: target.repo, number: target.number, open: !!url, query })
+    const author = raw.repository.pullRequest?.author?.login.toLowerCase()
+    return raw.repository.assignableUsers.nodes
+      .filter((node) => node.login.toLowerCase() !== author)
+      .map((node) => ({
+        login: node.login,
+        ...(node.name ? { name: node.name } : {}),
+        ...(node.avatarUrl ? { avatarUrl: node.avatarUrl } : {}),
+      }))
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability) throw error
+    const author = url ? (await readOne(cwd, url).catch(() => null))?.pr.author?.login : null
+    return asCandidates(await recentRepositoryPeople(cwd, target.owner, target.repo).catch(() => []), author)
+      .filter((person) => matchesWords(`${person.login} ${person.name ?? ''}`, query))
+      .slice(0, 20)
+  }
 }
 
 const FAILED_RUN = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure'])

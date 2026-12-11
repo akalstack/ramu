@@ -3,6 +3,7 @@
 // other adapters, Git runs with argument arrays only, and the credential is sent only to api.bitbucket.org.
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type {
+  ForgeProblem,
   BitbucketSummary,
   ForgeServiceAccount,
   ForgeAccessReport,
@@ -52,7 +53,16 @@ import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { bitbucketPick, savedBitbucketCredentials, type BitbucketCredential } from './bitbucketCredentials'
 import { unpickedText, type AccountPick } from './savedAccounts'
-import { FAILED_STEPS, failedStepLog } from './buildLogs'
+import { FAILED_STEPS, failedStepLog, unreadableLog } from './buildLogs'
+import {
+  attempt,
+  forgeProblem,
+  missingByProbe,
+  problemSentence,
+  recentPeople,
+  RECENT_PULL_REQUESTS,
+  type RecentPerson,
+} from './problems'
 
 const API = 'https://api.bitbucket.org/2.0'
 
@@ -114,12 +124,14 @@ export async function bitbucketApi<T>(
     throw new ForgeError(
       'Bitbucket did not accept this credential. Connect again in Settings → Git with a current API token.',
       'signed-out',
+      401,
     )
   if (response.status === 403)
-    throw new ForgeError('This Bitbucket credential does not have permission for that. Check its scopes.', null)
+    throw new ForgeError('This Bitbucket credential does not have permission for that. Check its scopes.', null, 403)
   if (response.status === 404)
-    throw new ForgeError('Bitbucket could not find that, or this account cannot see it.', null)
-  if (!response.ok) throw new ForgeError(`Bitbucket answered ${response.status}. Try again in a moment.`, null)
+    throw new ForgeError('Bitbucket could not find that, or this account cannot see it.', null, 404)
+  if (!response.ok)
+    throw new ForgeError(`Bitbucket answered ${response.status}. Try again in a moment.`, null, response.status)
   const text = await response.text()
   if (text.length > 8 * 1024 * 1024) throw new ForgeError('Bitbucket sent more than Ramu reads at once.', null)
   return (init.text ? text : text ? JSON.parse(text) : null) as T
@@ -236,8 +248,13 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
   const raw = await findPullRequest(a, url)
   if (!raw) return { availability: 'ready', service: 'bitbucket', pullRequest: null }
-  const checks = await checksOf(a, raw.id).catch(() => [])
-  return { availability: 'ready', service: 'bitbucket', pullRequest: parsePullRequest(raw, checks) }
+  const problems: ForgeProblem[] = []
+  const checks = (await attempt(problems, 'bitbucket', 'checks', () => checksOf(a, raw.id))) ?? []
+  return {
+    availability: 'ready',
+    service: 'bitbucket',
+    pullRequest: { ...parsePullRequest(raw, checks), ...(problems.length ? { problems } : {}) },
+  }
 }
 
 export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
@@ -287,7 +304,8 @@ async function stepLog(target: Target, path: string): Promise<string> {
     if (!location?.startsWith('https://')) return ''
     response = await (target.fetch ?? fetch)(location, { redirect: 'error', signal: AbortSignal.timeout(20_000) })
   }
-  if (!response.ok) return ''
+  if (!response.ok)
+    throw new ForgeError(`Bitbucket answered ${response.status} for a step's log.`, null, response.status)
   if (Number(response.headers.get('content-length') ?? 0) > 32 * 1024 * 1024) return ''
   return response.text()
 }
@@ -315,11 +333,14 @@ async function pipelineLogs(a: Access, number: number): Promise<string[]> {
   const failed = steps.values.filter((step) => step.state?.result?.name === 'FAILED').slice(0, FAILED_STEPS)
   const logs: string[] = []
   for (const step of failed) {
-    const text = await stepLog(
+    const title = `${step.name ?? 'Step'} (pipeline #${number})`
+    const block = await stepLog(
       a.credential,
       `/repositories/${q(a.repo.workspace)}/${q(a.repo.slug)}/pipelines/${q(pipeline.uuid)}/steps/${q(step.uuid)}/log`,
-    ).catch(() => '')
-    const block = failedStepLog(`${step.name ?? 'Step'} (pipeline #${number})`, text)
+    ).then(
+      (text) => failedStepLog(title, text),
+      (error: unknown) => unreadableLog(title, problemSentence(forgeProblem('bitbucket', 'check-logs', error))),
+    )
     if (block) logs.push(block)
   }
   return logs
@@ -334,7 +355,15 @@ export async function checksFeedback(cwd: string, url?: string): Promise<string>
   if (!failed.length) throw new Error('No failing builds.')
   const pipelines = [...new Set(failed.map((check) => pipelineNumber(check.url)).filter((n) => n !== null))]
   const logs = (
-    await Promise.all(pipelines.slice(0, FAILED_STEPS).map((n) => pipelineLogs(a, n).catch(() => [])))
+    await Promise.all(
+      pipelines
+        .slice(0, FAILED_STEPS)
+        .map((n) =>
+          pipelineLogs(a, n).catch((error: unknown) => [
+            unreadableLog(`Pipeline #${n}`, problemSentence(forgeProblem('bitbucket', 'check-logs', error))),
+          ]),
+        ),
+    )
   ).flat()
   return redactSecrets(
     [
@@ -535,16 +564,45 @@ export async function checkAccess(cwd: string): Promise<ForgeAccessReport> {
 }
 
 /** Who a credential belongs to, or why Bitbucket refused it. */
-async function checked(credential: Target): Promise<Pick<ForgeServiceAccount, 'login' | 'state' | 'error'>> {
+async function checked(
+  credential: Target,
+): Promise<Pick<ForgeServiceAccount, 'login' | 'state' | 'error' | 'missingScopes'>> {
   try {
-    const user = await bitbucketApi<{ username?: string; nickname?: string; display_name?: string }>(
+    const user = await bitbucketApi<{ uuid?: string; username?: string; nickname?: string; display_name?: string }>(
       credential,
       '/user',
     )
-    return { login: user.username ?? user.nickname ?? user.display_name ?? null, state: 'ok' }
+    const missing = await bitbucketMissingScopes(credential, user.uuid)
+    return {
+      login: user.username ?? user.nickname ?? user.display_name ?? null,
+      state: 'ok',
+      ...(missing.length ? { missingScopes: missing } : {}),
+    }
   } catch (error) {
     return { login: null, state: 'failed', error: redactSecrets((error as Error).message) }
   }
+}
+
+/**
+ * The scopes a Bitbucket API token lacks among those one small read can show: workspaces, repositories and pull
+ * requests. Pipelines can only be read in a repository, so a missing pipeline scope shows where checks are read.
+ */
+function bitbucketMissingScopes(credential: Target, uuid: string | undefined): Promise<string[]> {
+  return missingByProbe('bitbucket', [
+    {
+      scope: 'read:workspace:bitbucket',
+      read: () => bitbucketApi(credential, '/user/permissions/workspaces?pagelen=1'),
+    },
+    { scope: 'read:repository:bitbucket', read: () => bitbucketApi(credential, '/repositories?role=member&pagelen=1') },
+    ...(uuid
+      ? [
+          {
+            scope: 'read:pullrequest:bitbucket',
+            read: () => bitbucketApi(credential, `/pullrequests/${q(uuid)}?pagelen=1`),
+          },
+        ]
+      : []),
+  ])
 }
 
 /**
@@ -574,6 +632,7 @@ export async function bitbucketSummary(
       login: first.login,
       state: first.state,
       ...(first.error ? { error: first.error } : {}),
+      ...(first.missingScopes ? { missingScopes: first.missingScopes } : {}),
       saved: accounts,
     }
   const pick = await bitbucketPick({ env })
@@ -980,8 +1039,9 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
   const a = await access(cwd)
   const pr = await readPullRequest(a, url)
   const full = `${a.repo.workspace}/${a.repo.slug}`
+  const problems: ForgeProblem[] = []
   const [checks, diffstat, permission] = await Promise.all([
-    checksOf(a, pr.id).catch(() => []),
+    attempt(problems, 'bitbucket', 'checks', () => checksOf(a, pr.id)).then((found) => found ?? []),
     repoApi<{ values: { status?: string }[] }>(a, `/pullrequests/${pr.id}/diffstat?pagelen=500`).catch(() => ({
       values: [],
     })),
@@ -993,7 +1053,8 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
       .catch(() => null),
   ])
   const conflicts = diffstat.values.some((entry) => entry.status === 'merge conflict')
-  return bitbucketMergeOptions(pr, { checks, conflicts, permission })
+  const options = bitbucketMergeOptions(pr, { checks, conflicts, permission })
+  return problems.length ? { ...options, problems } : options
 }
 
 const unsupported = (capability: Parameters<typeof unsupportedPullRequestText>[1]) =>
@@ -1343,7 +1404,8 @@ export async function resolveThread(cwd: string, url: string, threadId: string):
 
 /**
  * Adds the named people as reviewers. Bitbucket finds people by id only, so names are matched against the pull
- * request's reviewers, participants and commenters, its default reviewers and its workspace's members.
+ * request's reviewers, participants and commenters, its default reviewers, its workspace's members and, where the
+ * token may not list members, the people of the repository's latest pull requests.
  */
 export async function requestReviews(cwd: string, url: string, reviewers: string[]): Promise<void> {
   if (!reviewers.length) return
@@ -1351,7 +1413,7 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   const [pr, comments, defaults] = await Promise.all([
     readPullRequest(a, url),
     readComments(a, idOf(url)),
-    defaultReviewers(a),
+    defaultReviewers(a).catch(() => []),
   ])
   const people = [
     pr.author,
@@ -1364,12 +1426,13 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
     [user.username, user.nickname, user.display_name, user.uuid, user.account_id].some(
       (value) => value?.toLowerCase() === name.toLowerCase(),
     )
-  // Someone new to the pull request is found among all of the workspace's members, the people the picker searches.
-  const members = reviewers.some((name) => !people.some((person) => matches(person, name)))
-    ? await workspaceUsers(a, MEMBER_PAGES)
+  // Someone new to the pull request is found among the people the picker offered: the workspace's members, or the
+  // recent pull requests' people when the token may not list members.
+  const others = reviewers.some((name) => !people.some((person) => matches(person, name)))
+    ? await workspaceUsers(a, MEMBER_PAGES).catch(() => recentUserList(a))
     : []
   const wanted = reviewers.map((name) => {
-    const user = people.find((person) => matches(person, name)) ?? members.find((person) => matches(person, name))
+    const user = people.find((person) => matches(person, name)) ?? others.find((person) => matches(person, name))
     if (!user?.uuid)
       throw new Error(
         `${name} has not taken part in this pull request and is neither a default reviewer nor a member of its workspace, so Bitbucket cannot be asked for them.`,
@@ -1383,27 +1446,24 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   })
 }
 
-/** The repository's default reviewers, its own and its project's; none where the account may not read them. */
+/** The repository's default reviewers, its own and its project's. */
 async function defaultReviewers(a: Access): Promise<RawUser[]> {
-  const page = await repoApi<{ values?: { user?: RawUser }[] } | null>(
-    a,
-    '/effective-default-reviewers?pagelen=100',
-  ).catch(() => null)
+  const page = await repoApi<{ values?: { user?: RawUser }[] } | null>(a, '/effective-default-reviewers?pagelen=100')
   return (page?.values ?? []).flatMap((entry) => (entry.user ? [entry.user] : []))
 }
 
+type MemberPage = { values?: { user?: RawUser }[]; next?: string }
+
 /**
- * The first members of the repository's workspace; none where the credential may not list them, as a repository
- * access token may not.
+ * The first members of the repository's workspace. Throws when the first page is refused, as it is for a token
+ * without `read:workspace:bitbucket` or a repository access token; a later page that fails ends the list there.
  */
 async function workspaceUsers(a: Access, pages = 1): Promise<RawUser[]> {
   const users: RawUser[] = []
   let path: string | null = `/workspaces/${q(a.repo.workspace)}/members?pagelen=100`
   for (let page = 0; path && page < pages; page++) {
-    const found: { values?: { user?: RawUser }[]; next?: string } | null = await bitbucketApi<{
-      values?: { user?: RawUser }[]
-      next?: string
-    } | null>(a.credential, path).catch(() => null)
+    const request: Promise<MemberPage | null> = bitbucketApi<MemberPage | null>(a.credential, path)
+    const found: MemberPage | null = page === 0 ? await request : await request.catch(() => null)
     users.push(...(found?.values ?? []).flatMap((entry) => (entry.user ? [entry.user] : [])))
     // Only a next page on the same API is followed, so the credential never goes elsewhere.
     path = found?.next?.startsWith(`${API}/`) ? found.next.slice(API.length) : null
@@ -1414,14 +1474,62 @@ async function workspaceUsers(a: Access, pages = 1): Promise<RawUser[]> {
 /** How many pages of 100 a search reads, so a workspace of a thousand people is searched whole and no more. */
 const MEMBER_PAGES = 10
 
+const ALL_STATES = ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'].map((state) => `state=${state}`).join('&')
+
+type RecentUser = RecentPerson & { user: RawUser }
+
+/** The people of one pull request: its author, reviewers and participants, at when each last took part. */
+function pullRequestPeople(pr: RawListPullRequest): RecentUser[] {
+  const updated = Date.parse(pr.updated_on ?? '') || 0
+  return [
+    { user: pr.author, at: updated },
+    ...(pr.reviewers ?? []).map((user) => ({ user, at: updated })),
+    ...(pr.participants ?? []).map((entry) => ({
+      user: entry.user,
+      at: Date.parse(entry.participated_on ?? '') || updated,
+    })),
+  ].flatMap(({ user, at }) => {
+    const login = userName(user)
+    if (!user?.uuid || !login || isBot(user)) return []
+    return [
+      {
+        user,
+        at,
+        login,
+        ...(user.display_name ? { name: user.display_name } : {}),
+        ...(user.links?.avatar?.href ? { avatarUrl: user.links.avatar.href } : {}),
+      },
+    ]
+  })
+}
+
+/** The people of the repository's latest pull requests in any state, newest first; needs only pull request read. */
+function recentUsers(a: Access): Promise<RecentUser[]> {
+  return recentPeople(`bitbucket\n${a.repo.workspace}/${a.repo.slug}`, async () => {
+    const page = await repoApi<{ values?: RawListPullRequest[] }>(
+      a,
+      `/pullrequests?${ALL_STATES}&sort=-updated_on&pagelen=${RECENT_PULL_REQUESTS}&${LIST_FIELDS}`,
+    )
+    return (page.values ?? []).flatMap(pullRequestPeople)
+  })
+}
+
+/** The recent pull requests' people as Bitbucket users; none when even those cannot be read. */
+const recentUserList = (a: Access): Promise<RawUser[]> =>
+  recentUsers(a).then(
+    (found) => found.map((entry) => entry.user),
+    () => [],
+  )
+
 /**
  * Workspace members whose name matches `query`: Bitbucket's API cannot filter members, so all of them are read (up to
- * a thousand) and matched here. Never the pull request's author or an app.
+ * a thousand) and matched here. Where the token may not list members, the recent pull requests' people are searched
+ * instead. Never the pull request's author or an app.
  */
 export async function searchPeople(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]> {
   const a = await access(cwd)
   const [members, pr] = await Promise.all([
-    workspaceUsers(a, MEMBER_PAGES),
+    workspaceUsers(a, MEMBER_PAGES).catch(() => recentUserList(a)),
     url ? readPullRequest(a, url) : Promise.resolve(null),
   ])
   const matching = members.filter((user) =>
@@ -1481,15 +1589,30 @@ export function parseCandidates(
   }
 }
 
+/**
+ * The reviewers to choose from, with a note for each list Bitbucket refused or failed to send. Where the workspace's
+ * members cannot be listed, the people of the repository's latest pull requests are offered instead.
+ */
 export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
   const a = await access(cwd)
+  const problems: ForgeProblem[] = []
+  const place = { place: a.repo.workspace }
   const [defaults, pr, comments, members] = await Promise.all([
-    defaultReviewers(a),
+    attempt(problems, 'bitbucket', 'default-reviewers', () => defaultReviewers(a)),
     url ? readPullRequest(a, url) : Promise.resolve(null),
     url ? readComments(a, idOf(url)) : Promise.resolve([]),
-    workspaceUsers(a),
+    attempt(problems, 'bitbucket', 'people', () => workspaceUsers(a), place),
   ])
-  return parseCandidates(defaults, pr, comments, members)
+  const fallback = members
+    ? null
+    : await attempt(problems, 'bitbucket', 'pull-requests', async () =>
+        (await recentUsers(a)).map((entry) => entry.user),
+      )
+  return {
+    ...parseCandidates(defaults ?? [], pr, comments, members ?? fallback ?? []),
+    ...(problems.length ? { problems } : {}),
+    peopleFrom: members ? 'directory' : 'recent-pull-requests',
+  }
 }
 
 type LineDraft = Omit<ReviewCommentDraft, 'id'>

@@ -13,6 +13,7 @@ vi.mock('../src/i18n', () => ({
   formatCount: (count: number) => count.toLocaleString('en-US'),
   t: (text: string, values: Record<string, string> = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ''),
 }))
+vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host', invoke: vi.fn() }) }))
 vi.mock('../src/git/CommentAvatar', () => ({ CommentAvatar: () => null }))
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => vi.fn() }))

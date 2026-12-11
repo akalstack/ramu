@@ -48,6 +48,7 @@ import {
   repositoriesDirect,
   type ApiAccess,
 } from './githubApi'
+import { forgeProblem, problemSentence } from './problems'
 import * as pulls from './githubPulls'
 import { brokenBranchPrompt } from './buildLogs'
 import { sealedBox } from './sealedBox'
@@ -56,6 +57,8 @@ export class ForgeError extends Error {
   constructor(
     message: string,
     readonly availability: ForgeAvailability | null,
+    /** The HTTP status the service answered with; null when it was not reached or did not answer over HTTP. */
+    readonly status: number | null = null,
   ) {
     super(message)
   }
@@ -998,18 +1001,24 @@ async function failedCheckSections(cwd: string, failed: ForgeCheck[]): Promise<s
   for (const check of failed) {
     const job = actionsJobId(check.url)
     let log = ''
+    let unreadable: string | null = null
     if (job) {
       const direct = await directAccess(cwd).catch(() => null)
       log = await (
         direct
           ? jobLog(direct, job)
           : gh(cwd, ['api', '--allow-escape-sequences', `repos/{owner}/{repo}/actions/jobs/${job}/logs`])
-      ).then(failureExcerpt, () => '')
+      ).then(failureExcerpt, (error: unknown) => {
+        unreadable = problemSentence(forgeProblem('github', 'check-logs', error))
+        return ''
+      })
     }
     sections.push(
       [
         `### ${check.name}${check.url ? ` (${check.url})` : ''}`,
-        log ? ['```', log, '```'].join('\n') : 'No log is available for this check; open its link for details.',
+        log
+          ? ['```', log, '```'].join('\n')
+          : (unreadable ?? 'No log is available for this check; open its link for details.'),
       ].join('\n'),
     )
   }

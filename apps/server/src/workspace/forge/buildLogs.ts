@@ -8,6 +8,9 @@ const COLOURS = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
 export const FAILED_STEPS = 3
 
 /** A fenced block with the step's name and the tail of its log, or null for an empty log. */
+/** A failed job whose log could not be read, said with why, so the agent knows to look for it elsewhere. */
+export const unreadableLog = (title: string, why: string) => `${title}: the log could not be read. ${why}`
+
 export function failedStepLog(title: string, log: string): string | null {
   const tail = log.replace(COLOURS, '').split(/\r?\n/).slice(-LOG_LINES).join('\n').slice(-LOG_CHARS).trim()
   return tail ? `${title}:\n\`\`\`\n${tail}\n\`\`\`` : null
