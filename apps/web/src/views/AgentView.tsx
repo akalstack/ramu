@@ -592,8 +592,8 @@ export const AgentView = memo(function AgentView({
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
   const toolCalls = useToolCallDisplay()
-  // A live tool group's headline already says what the agent is doing, so it takes the status line's place. With tool
-  // calls hidden that group is not drawn, so the status line stays as the one sign the agent is at work.
+  // A live tool group's headline already says which call the agent is running, so the status line under it says only
+  // that the turn works and for how long. With tool calls hidden that group is not drawn, and the line names the call.
   const liveGroup =
     toolCalls === 'shown' && !!statusGroup && isLiveToolGroup(statusGroup, statusGroup, turns.at(-1)!.items)
   const completedGoals = model.completedGoals
@@ -1351,12 +1351,10 @@ export const AgentView = memo(function AgentView({
         session?.state !== 'failed' &&
         session?.state !== 'needs-input' &&
         !!waitingOn?.length
-      if (!(
-        ((statusLabel && (!afterResult || stayedBusy)) || waitingStatus) &&
-        !hostOffline &&
-        (compacting || !liveGroup)
-      ))
-        return []
+      // One slot from Send to the end of the turn: it stays below a live tool group rather than giving way to it, and
+      // after the result it stays until the agent stops working, so it leaves in the same frame the finished turn folds.
+      // Either way it never leaves the end and comes back, which moved everything above it.
+      if (!(((statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus) && !hostOffline)) return []
       const lastTurn = turns.at(-1)
       const lastTurnHasWork = !!lastTurn?.items.some(
         (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
@@ -1383,7 +1381,7 @@ export const AgentView = memo(function AgentView({
             (working || !!waitingOn?.length) &&
             lastTurnHasWork))
       const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
-      const statusCalls = waitingStatus ? [] : activeCalls
+      const statusCalls = waitingStatus || liveGroup ? [] : activeCalls
       const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
       const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
       const liveLabel = liveWorking

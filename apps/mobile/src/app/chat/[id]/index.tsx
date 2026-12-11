@@ -169,6 +169,12 @@ const AWAY_GAP = 80
 const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
 /** A transcript row, or a message from this phone on its way to the host. */
+/** The rows of messages from the person: sent, on their way, or waiting to steer or open the thread. */
+/** How near the end, as a share of the view, still counts as at the end for following new rows. */
+const FOLLOW_END_THRESHOLD = 0.02
+
+const SENT_ROW_KINDS: ReadonlySet<string> = new Set(['user', 'pending', 'steering', 'opening'])
+
 type ListRow =
   | TranscriptItem
   | { kind: 'pending'; id: string; outbox: OutboxItem }
@@ -423,7 +429,9 @@ function ChatView({
   const holdReading = () => {
     if (holdsReadingRow(endGap.current)) scroll.current?.anchorVisibleContent()
   }
-  const sendScroll = useSendScroll(scroll, keyboard.height > 0)
+  // How many of the list's rows are the person's messages, counted as it draws them (see `useSendScroll`).
+  const sentRows = useRef(0)
+  const sendScroll = useSendScroll(scroll, keyboard.height > 0, sentRows)
   /**
    * Sending closes the keyboard and brings the end into view, so the message just sent (a steer
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
@@ -1224,6 +1232,7 @@ function ChatView({
         ])
       : pageRows
   shownRows.current = listRows
+  sentRows.current = listRows.filter((row) => SENT_ROW_KINDS.has(row.kind)).length
   // An approval comes up as its own sheet, the same one Needs you and a notification open; a question opens in the
   // activity row's sheet, answered there without losing the place in the transcript.
   const showRequest = () => {
@@ -2062,12 +2071,13 @@ function ChatView({
                       // Stuck to the end without motion while the reader is there: a new row, a row
                       // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
                       // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
-                      // only at the very end.
+                      // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
+                      // the end, where a row's growth or the message box's new size left them, is still followed.
                       maintainScrollAtEnd={{
                         animated: false,
                         on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
                       }}
-                      maintainScrollAtEndThreshold={0}
+                      maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
                       onReady={() => setListReady(true)}
                       ItemSeparatorComponent={RowSeparator}
                       refreshControl={

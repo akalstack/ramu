@@ -398,6 +398,30 @@ describe('earlier work', () => {
   }
   const inOrder = (held: Map<number, AgentEvent>) => [...held].sort(([a], [b]) => a - b)
 
+  it('never folds part of a turn: the newest rows keep the whole turn they begin in', () => {
+    db.exec('BEGIN')
+    // Turns of 50 rows: the person's message, then calls and their results.
+    for (let seq = 1; seq <= 1_000; seq++)
+      if (seq % 50 === 21) add({ kind: 'user', text: `Ask ${seq}` } as AgentEvent)
+      else if (seq % 2 === 0) add({ kind: 'tool-use', toolUseId: `c${seq}`, name: 'Bash', summary: 'ls' } as AgentEvent)
+      else add({ kind: 'tool-result', toolUseId: `c${seq - 1}`, summary: 'ok', isError: false } as AgentEvent)
+    db.exec('COMMIT')
+    const events = readTranscript(db, {
+      kind: 'changes',
+      sessionId: 's',
+      cursor: 0,
+      knownLastSeq: 0,
+      later: true,
+    }).events
+    // Row 400 is the last the newest 600 leave out, and its turn began at 371: that turn stays whole.
+    const folded = events.filter(({ event }) => event.kind === 'earlier-work').map(({ event }) => event)
+    expect(Math.max(...folded.map((event) => (event.kind === 'earlier-work' ? event.to : 0)))).toBeLessThanOrEqual(370)
+    expect(folded.length).toBeGreaterThan(0)
+    expect(events.filter(({ seq }) => seq >= 371).map(({ seq }) => seq)).toEqual(
+      Array.from({ length: 630 }, (_, index) => 371 + index),
+    )
+  })
+
   it('comes back whole and exactly as it was, whatever the parts it was read in', () => {
     for (const [seed, limit] of [
       [1, 2000],

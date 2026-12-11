@@ -1,3 +1,4 @@
+import type { EarlierWork as EarlierWorkMarker } from '@ramu/shared/chat/earlierWork'
 import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Task } from '@ramu/shared/types'
 
 // Native view models; host IDs are kept separately from computer-scoped UI IDs.
@@ -190,7 +191,7 @@ export type TranscriptItem = (
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
   /** Work from earlier in a long thread, read from its host when opened. */
-  | { kind: 'earlier-work'; id: string; from: number; to: number; steps: number }
+  | ({ id: string } & EarlierWorkMarker)
   | TranscriptTool
   /**
    * Consecutive tools, with the reasoning and finished background commands between them; `entries` keeps arrival

@@ -22,6 +22,8 @@ export interface SummaryTool {
   subject?: string
   /** Raw tool input when available, used to read a subject if the provider sent JSON. */
   input?: string
+  /** How many calls this one stands for, when a summary was made smaller before it was sent (see `compactTools`). */
+  count?: number
 }
 
 /** A subject short enough to sit beside the group's other parts: its first line, cut at a word near the limit. */
@@ -188,6 +190,51 @@ function singleCategorySummary(first: SummaryTool, category: Category, verb: str
 /** MCP tools arrive as mcp__server__tool (Antigravity: mcp_server_tool); show the tool's own words. */
 export const toolLabel = (name: string) => mcpToolWords(name, '').verb
 
+/** Calls that read as one part of a summary: of the same Ramu tool, pictures, or of one category or tool. */
+function keyOf(tool: SummaryTool): string {
+  if (tool.ramu) return `ramu:${tool.ramu.key}`
+  if (tool.image) return 'image'
+  const category = toolCategory(tool)
+  return category ? `cat:${category}` : `tool:${otherToolName(tool)}`
+}
+
+/** As much of a subject or title as a summary can show: its first line, which `shortSubject` cuts further. */
+const firstLine = (text: string | undefined) => text?.trim().split('\n')[0]?.trim().slice(0, 200) || undefined
+
+/**
+ * The calls `summarizeTools` reads, made small enough to send with a summary that stands for many calls: one per part,
+ * with how many it counts, naming what it acted on only when it is the part's one call. It reads exactly as `tools`
+ * would.
+ */
+export function compactTools(tools: SummaryTool[]): SummaryTool[] {
+  const parts = new Map<string, SummaryTool[]>()
+  for (const tool of tools) parts.set(keyOf(tool), [...(parts.get(keyOf(tool)) ?? []), tool])
+  return [...parts.values()].map((calls) => {
+    const first = calls[0]!
+    const category = toolCategory(first)
+    const subject = calls.length === 1 && category ? firstLine(extractedSubject(first, category)) : undefined
+    const title = calls.length === 1 ? firstLine(first.title) : undefined
+    return {
+      name: first.name,
+      running: calls.some((tool) => tool.running),
+      ...(first.ramu
+        ? {
+            ramu:
+              calls.length === 1
+                ? first.ramu
+                : { key: first.ramu.key, done: first.ramu.done, running: first.ramu.running },
+          }
+        : {}),
+      ...(first.image ? { image: calls.length === 1 ? first.image : {} } : {}),
+      ...(first.kind ? { kind: first.kind } : {}),
+      ...(first.write ? { write: true } : {}),
+      ...(subject ? { subject } : {}),
+      ...(title ? { title } : {}),
+      ...(calls.length > 1 ? { count: calls.length } : {}),
+    }
+  })
+}
+
 /**
  * One line for a group of tool calls, the same on the desktop and the phone: "Ran pnpm test, Read 3 files". Calls of
  * one tool are counted together, in the order each tool first appears, and a kind still running reads in the present.
@@ -195,14 +242,8 @@ export const toolLabel = (name: string) => mcpToolWords(name, '').verb
  * agent gave for it.
  */
 export function summarizeTools(tools: SummaryTool[], say: Say): string {
-  const keyOf = (tool: SummaryTool) => {
-    if (tool.ramu) return `ramu:${tool.ramu.key}`
-    if (tool.image) return 'image'
-    const category = toolCategory(tool)
-    return category ? `cat:${category}` : `tool:${otherToolName(tool)}`
-  }
   const counts = new Map<string, number>()
-  for (const tool of tools) counts.set(keyOf(tool), (counts.get(keyOf(tool)) ?? 0) + 1)
+  for (const tool of tools) counts.set(keyOf(tool), (counts.get(keyOf(tool)) ?? 0) + (tool.count ?? 1))
   return [...counts]
     .map(([key, n]) => {
       const first = tools.find((tool) => keyOf(tool) === key)!

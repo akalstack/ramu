@@ -2,7 +2,7 @@
 // worker run the same code and cannot answer differently.
 import type { DatabaseSync } from 'node:sqlite'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
-import { leaveOutWork, WHOLE_ROWS } from '@ramu/shared/chat/earlierWork'
+import { foldEdge, leaveOutWork, WHOLE_ROWS } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
 import { STORED_SIZE_SQL } from './eventBodies'
 
@@ -67,8 +67,11 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
   if (job.kind === 'tail') return { head, ...readTail(db, job, all) }
   if (job.kind === 'work') return { head, partial: true, events: readWork(db, job).map(parse) }
   /** A snapshot's rows with earlier work left out, for a client that reads it when opened. */
-  const brief = (rows: TranscriptRow[]) =>
-    job.later && head.seq > WHOLE_ROWS ? leaveOutWork(rows, head.seq - WHOLE_ROWS, helperCalls(db, id)) : rows
+  const brief = (rows: TranscriptRow[]) => {
+    if (!job.later || head.seq <= WHOLE_ROWS) return rows
+    const edge = foldEdge(head.seq, turnStart(db, id, head.seq - WHOLE_ROWS + 1))
+    return edge > 0 ? leaveOutWork(rows, edge, helperCalls(db, id)) : rows
+  }
 
   const { cursor, knownLastSeq, limit = 2000, maxBytes = MAX_CHANGE_BYTES, paged = false, snapshotAfter } = job
   /**
@@ -120,6 +123,16 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
     }
   }
   return { head, events: brief(all()), changes: { reset: true, cursor: head.rev } }
+}
+
+/** The first row of the turn that row `seq` is part of: the newest message from the person at or before it. */
+function turnStart(db: DatabaseSync, id: string, seq: number): number | undefined {
+  const row = db
+    .prepare(
+      "SELECT seq FROM agent_events WHERE session_id = ? AND seq <= ? AND json_extract(event, '$.kind') = 'user' ORDER BY seq DESC LIMIT 1",
+    )
+    .get(id, seq) as { seq: number } | undefined
+  return row?.seq
 }
 
 /** The calls that started helpers: a helper's place in the thread is its call's. */

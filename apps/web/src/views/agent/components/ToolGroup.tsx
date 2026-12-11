@@ -225,17 +225,10 @@ export const ToolGroup = memo(function ToolGroup({
         key={entries.length > 1 ? 'group' : 'single'}
         open={entries.length === 1 || open}
         onOpenChange={setOpen}
-        className="tool-group text-sm text-muted-foreground"
+        className={TOOL_GROUP_CLASS}
       >
         {entries.length > 1 && (
-          <CollapsibleTrigger
-            render={
-              <Button
-                variant="ghost"
-                className="h-auto w-full justify-start gap-2 px-0 py-1 text-sm font-normal hover:bg-transparent hover:text-muted-foreground"
-              />
-            }
-          >
+          <CollapsibleTrigger render={<Button variant="ghost" className={TOOL_GROUP_TRIGGER_CLASS} />}>
             {thought ? (
               <Lightbulb size={14} className={TOOL_ICON_CLASS} />
             ) : (
@@ -248,10 +241,7 @@ export const ToolGroup = memo(function ToolGroup({
             <span ref={headlineFade} className="flex min-w-0">
               {/* Only a call still running, or the thought the agent is having now, pulses: a call that finished stops at
                   once, so a quick one never starts to shimmer after it ended while the group waits for the next step. */}
-              <ActivityText
-                active={(running || !!thought) && !waitingHeadline}
-                className="tool-group-label truncate text-left"
-              >
+              <ActivityText active={(running || !!thought) && !waitingHeadline} className={TOOL_GROUP_LABEL_CLASS}>
                 {headline}
               </ActivityText>
             </span>
@@ -265,7 +255,7 @@ export const ToolGroup = memo(function ToolGroup({
                 {status.failed > 1 && <span aria-hidden="true">{status.failed}</span>}
               </span>
             )}
-            <ChevronRight size={13} className={CARET_CLASS} aria-hidden="true" />
+            <ChevronRight size={TOOL_GROUP_CARET_SIZE} className={CARET_CLASS} aria-hidden="true" />
           </CollapsibleTrigger>
         )}
         {/* One line under the headline: a closed group's latest failure, so a failed step is never hidden behind "Ran 5
@@ -316,6 +306,13 @@ export const ToolGroup = memo(function ToolGroup({
   )
 }, sameToolGroupProps)
 
+/** A group's row and its headline, which work read later from the host draws the same way. */
+export const TOOL_GROUP_CLASS = 'tool-group text-sm text-muted-foreground'
+export const TOOL_GROUP_TRIGGER_CLASS =
+  'h-auto w-full justify-start gap-2 px-0 py-1 text-sm font-normal hover:bg-transparent hover:text-muted-foreground'
+export const TOOL_GROUP_LABEL_CLASS = 'tool-group-label truncate text-left'
+export const TOOL_GROUP_CARET_SIZE = 13
+
 type CallProps = {
   results: Map<string, ToolResult>
   approvals?: ReadonlyMap<string, MatchedApproval>
@@ -357,6 +354,17 @@ function ToolGroupBody({
         return <ToolCall key={t.toolUseId} tool={t} {...call} />
       })}
     </div>
+  )
+}
+
+/** The calls and thoughts of settled work as its open group shows them, for work read after its headline was drawn. */
+export function ToolGroupSteps({
+  entries,
+  ...call
+}: Omit<CallProps, 'active' | 'hold' | 'onBackground'> & { entries: ToolEntry[] }) {
+  const bodyRef = useScrollFade<HTMLDivElement>()
+  return (
+    <ToolGroupBody bodyRef={bodyRef} entries={entries} thought={undefined} active={false} hold={undefined} {...call} />
   )
 }
 

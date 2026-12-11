@@ -84,10 +84,10 @@ export function useSentRise<T extends HTMLElement>(start: boolean) {
 }
 
 /**
- * Status phases share the same entrance motion as messages; token and elapsed updates keep their identity. The line is
- * left out while a live tool group says what the agent is doing, so that group's row sits on the line this one held.
- * `enter: false` skips the entrance for a line that was already on screen in the view this one replaces, as when a new
- * thread opens.
+ * The running turn's one status slot, from Send to the end of the turn: it enters with the motion messages use, then
+ * changes in place (Sending, Thinking, Working, a call's name, the elapsed time) at the same height, with no fade that
+ * would leave a frame showing nothing. `enter: false` skips the entrance for a line that was already on screen in the
+ * view this one replaces, as when a new thread opens.
  */
 export function ChatStatus({
   label,
@@ -118,7 +118,7 @@ export function ChatStatus({
 }) {
   return (
     <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
-      <ChatFade identity={label} animate={enter}>
+      <ChatFade identity="status" animate={enter}>
         <WorkingText>
           {since ? (
             <WorkingClock

@@ -2,10 +2,32 @@
 // sits folded under replies that say what came of it. A client that asks is given each run of it as one marker, which
 // reads the run when it is opened. What people said and were told is always there.
 import type { AgentEvent } from '../types'
-import { ramuToolHasOwnUi } from './ramuTools'
+import { groupMarkIndex, toolKind } from './agentTools'
+import { fileToolLine } from './fileTools'
+import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from './ramuTools'
+import { thoughtWorkRow } from './thoughtLine'
+import { compactTools, summarizeTools, type SummaryTool } from './toolSummary'
+import { isViewImageTool, toolImageName, workRowIcon, type WorkRowIcon } from './workRow'
 
 /** The newest rows, which stay whole: what is on screen, and what the thread's current state is read from. */
 export const WHOLE_ROWS = 600
+
+/**
+ * The longest stretch of one turn that is kept whole for the turn's sake: a turn longer than this is folded where the
+ * newest rows begin, since keeping all of it would undo what folding is for.
+ */
+export const MAX_WHOLE_TURN = 2_000
+
+/**
+ * The last row to fold, so no turn is folded in part: the newest `WHOLE_ROWS` of `head` rows stay whole, and so does the
+ * rest of the turn they begin in. `turnStart` is the newest turn's first row at or before the first whole row.
+ */
+export function foldEdge(head: number, turnStart: number | undefined): number {
+  const edge = head - WHOLE_ROWS
+  if (edge <= 0) return 0
+  const start = Math.min(turnStart ?? 1, edge + 1)
+  return edge - (start - 1) > MAX_WHOLE_TURN ? edge : start - 1
+}
 
 export interface Row {
   seq: number
@@ -83,6 +105,7 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
           steps,
           ...(at === undefined ? {} : { at }),
           ...(endedAt === undefined ? {} : { endedAt }),
+          ...workLook(run.map(({ event }) => event)),
         },
       })
     }
@@ -90,6 +113,86 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
     start = end
   }
   return shown
+}
+
+/** The first words of a thought a closed row can show; the rest is read when it is opened. */
+const THOUGHT_START = 400
+
+/**
+ * What a run's marker shows closed, as the folded group of the same calls shows it: the summary line and the mark of
+ * its calls, or the start of its first thought when it has none. The calls Ramu draws on their own are not among them.
+ */
+function workLook(run: AgentEvent[]): Pick<EarlierWork, 'tools' | 'mark' | 'thought'> {
+  const results = new Map(
+    run.flatMap((event) => (event.kind === 'tool-result' ? [[event.toolUseId, event] as const] : [])),
+  )
+  const calls = run.filter(
+    (event): event is Extract<AgentEvent, { kind: 'tool-use' }> =>
+      event.kind === 'tool-use' && !ramuToolHasOwnUi(event),
+  )
+  if (!calls.length) {
+    const thought = run.find((event) => event.kind === 'thinking' && event.text.trim())
+    return thought?.kind === 'thinking' ? { thought: thought.text.trim().slice(0, THOUGHT_START) } : {}
+  }
+  const tools = calls.map((call): SummaryTool => {
+    const result = results.get(call.toolUseId)
+    const own = ramuTool(call)
+    const row = own ? describeRamuTool(own, result?.summary) : null
+    const file = own ? null : fileToolLine(call, result)
+    return {
+      name: call.name,
+      running: false,
+      subject: file?.name ?? call.summary,
+      kind: toolKind(call),
+      ...(own && row ? { ramu: { key: own.name, done: row.done, running: row.running, subject: row.subject } } : {}),
+      ...(isViewImageTool(call.name) ? { image: { name: toolImageName(call) } } : {}),
+      ...(file?.verb === 'Wrote' ? { write: true } : {}),
+      ...(call.input ? { input: call.input } : {}),
+      ...(call.title ? { title: call.title } : {}),
+    }
+  })
+  const marked = calls[groupMarkIndex(calls.map((call) => toolKind(call)))]!
+  const mark = workRowIcon({
+    name: marked.name,
+    kind: toolKind(marked),
+    ramu: !!ramuTool(marked),
+    image: !!results.get(marked.toolUseId)?.content?.some((item) => item.type === 'image'),
+  })
+  return { tools: compactTools(tools), mark }
+}
+
+type Say = (text: string, values?: Record<string, string | number>) => string
+
+/**
+ * A marker's closed row, as both apps draw it: the mark and words of the folded group its calls make ("Ran pnpm test,
+ * Read 3 files"), or of its first thought ("Thought · …"). A path under `cwd` is named from there, as a group's are.
+ */
+export function earlierWorkRow(
+  { steps, tools, mark, thought }: EarlierWork,
+  say: Say,
+  cwd = '',
+): { icon: WorkRowIcon; title: string; thought: boolean } {
+  if (tools?.length)
+    return {
+      icon: mark ?? 'other',
+      title: summarizeTools(
+        cwd
+          ? tools.map((tool) => (tool.subject ? { ...tool, subject: tool.subject.split(`${cwd}/`).join('') } : tool))
+          : tools,
+        say,
+      ),
+      thought: false,
+    }
+  if (!steps) {
+    const row = thoughtWorkRow(thought ?? '', false, say)
+    return { icon: row.icon, title: row.title, thought: true }
+  }
+  // A host from before markers carried their summary.
+  return {
+    icon: mark ?? 'other',
+    title: steps > 1 ? say('{0} earlier steps', { 0: steps }) : say('1 earlier step'),
+    thought: false,
+  }
 }
 
 /** The most rows one read of earlier work asks for. */

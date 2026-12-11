@@ -37,13 +37,13 @@ import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { DeliveryCard } from './DeliveryCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
-import { summarizeTools, toolRowWords } from '@ramu/shared/chat/toolSummary'
+import { toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { attachmentPreview } from '../runtime/attachmentPreviews'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { thoughtEnding, thoughtLine, thoughtWorkRow } from '@ramu/shared/chat/thoughtLine'
-import { toolWorkRow, workRowIcon, type WorkRowIcon as WorkRowMark } from '@ramu/shared/chat/workRow'
+import { toolWorkRow, type WorkRowIcon as WorkRowMark } from '@ramu/shared/chat/workRow'
 import { FileIcon } from './FileIcon'
 import { OutwardDetail } from './OutwardDetail'
 import { isModelFile, ModelTile } from './ModelViewer'
@@ -106,7 +106,6 @@ import {
   CircleAlert,
   AppWindow,
   FolderOpen,
-  ListTree,
   ArrowUp,
   CornerDownRight,
   MessageCircleQuestion,
@@ -152,7 +151,9 @@ import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
-import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
+import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
+import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
+import { useSkeletonDelay } from '../runtime/useLoadState'
 import { endedOnError, reportAnswered } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
@@ -242,10 +243,6 @@ function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: s
   const I = workIcons[icon]
   return <I size={14} color={color} strokeWidth={1.8} />
 }
-
-/** A call's mark while it has not failed, by the rule the desktop uses. */
-const toolMark = (item: ToolItem): WorkRowMark =>
-  workRowIcon({ name: item.source.name, kind: item.source.kind, ramu: !!item.ramu, image: !!item.images?.length })
 
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { RamuGlyph } from './AnimatedMark'
@@ -2350,6 +2347,7 @@ function ToolGroup({
   // the closed group the moment a call finishes.
   const lastThought = live && !thought ? item.entries.findLast((entry) => entry.kind === 'thinking') : undefined
   const lastThoughtLine = lastThought ? thoughtEnding(lastThought.text) : ''
+  const settled = useMemo(() => settledGroupRow(item.tools, say), [item.tools, say])
   const headline = thought
     ? thoughtLine(thought.text, true) || say('Thinking')
     : queued
@@ -2357,36 +2355,12 @@ function ToolGroup({
       : live || running || failed
         ? `${words?.verb ?? ''} ${words?.subject ?? ''}`.trim()
         : // A settled group reads as the desktop's does: "Ran pnpm test, Read 3 files".
-          summarizeTools(
-            item.tools.map((tool) => ({
-              name: tool.source.name,
-              running: tool.status === 'in_progress',
-              kind: tool.source.kind,
-              subject: tool.file?.name ?? tool.source.summary,
-              ...(tool.file?.verb === 'Wrote' ? { write: true } : {}),
-              ...(tool.source.title ? { title: tool.source.title } : {}),
-              ...(tool.ramu && tool.source.ramu
-                ? {
-                    ramu: {
-                      key: tool.source.ramu,
-                      done: tool.ramu.done,
-                      running: tool.ramu.running,
-                      subject: tool.ramu.subject,
-                    },
-                  }
-                : {}),
-            })),
-            say,
-          )
+          settled.title
   const lastFailed = item.tools.findLast((tool) => tool.status === 'failed')
   const lastFailedWords = lastFailed ? toolWords(lastFailed, language, false) : { verb: '', subject: '' }
   const lastFailedLine = lastFailed ? toolFailureLine(lastFailed.detail, say) : null
-  // A group of Ramu's own tools wears its mark, as each of its rows does.
-  const ramuGroup = item.tools.every((tool) => tool.ramu)
-  // A settled group wears the mark of what it changed: one that also wrote files is not a terminal.
-  const mark =
-    live || running ? shown : (item.tools[groupMarkIndex(item.tools.map((tool) => tool.source.kind))] ?? shown)
-  const markIcon: WorkRowMark = mark ? toolMark(mark) : 'other'
+  // While it works the group wears its newest call's mark; settled, its own (see `settledGroupRow`).
+  const markIcon: WorkRowMark = live || running ? (shown ? toolMark(shown) : 'other') : settled.icon
   // While working, only the words shimmer; the icon stays still, as on the desktop. A failure is the status glyph's to
   // show, so the icon keeps its quiet tone.
   const tint = c.text2
@@ -2401,7 +2375,7 @@ function ToolGroup({
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
       >
-        <WorkRowIcon icon={thought ? 'think' : ramuGroup ? 'ramu' : markIcon} color={tint} />
+        <WorkRowIcon icon={thought ? 'think' : markIcon} color={tint} />
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* The line changes in place: the next call, a new paragraph of thought or the summary once the group settles
               takes its place at once, so the row never seems to jump between tools. */}
@@ -4466,20 +4440,21 @@ function RamuEventRow({
 }
 
 /**
- * Work from earlier in a long thread, read from the host when it is opened. Its steps show one under another, so one
- * tap is enough, as on the desktop.
+ * Work from earlier in a long thread, drawn as the folded group of its calls (or the thought) it stands for, as on the
+ * desktop. The only difference is that its steps are read from the host when it is opened: a read that takes a while
+ * shows a skeleton of its rows, and one that fails says so with a way to try again.
  */
 function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'earlier-work' }>; chat: Chat }) {
   const { c } = useTheme()
   const say = useSay()
   const store = useLatestStore()
-  const [open, setOpen] = useState(false)
-  const [work, setWork] = useState<TranscriptItem[] | 'failed' | null>(null)
+  const [open, setOpen] = useRememberedOpen(`work:${item.from}`)
+  const [work, setWork] = useState<TranscriptItem[] | 'loading' | 'failed' | null>(null)
   const reading = useRef(false)
   const read = async () => {
     if (reading.current || !chat.sessionId) return
     reading.current = true
-    setWork(null)
+    setWork('loading')
     try {
       const rows = await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)
       setWork(
@@ -4494,56 +4469,96 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
       reading.current = false
     }
   }
-  const title =
-    item.steps > 1
-      ? say('{0} earlier steps', { 0: item.steps })
-      : say(item.steps ? '1 earlier step' : 'Earlier thoughts')
+  // Opened, or left open when the row was drawn again: what it holds is read then.
+  useEffect(() => {
+    if (open && work === null) void read()
+  })
+  const skeleton = useSkeletonDelay(open && work === 'loading')
+  const row = earlierWorkRow(item, say)
+  // A group of Ramu's own tools wears its mark, as a settled group of them does.
+  const icon = item.tools?.length && item.tools.every((tool) => tool.ramu) ? 'ramu' : row.icon
+  const loaded = Array.isArray(work) ? work : null
   return (
-    <View>
+    <View style={{ gap: row.thought ? 0 : space.xs }}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={row.title}
         accessibilityState={{ expanded: open }}
         onPress={() => {
-          if (!open && !Array.isArray(work)) void read()
+          tap()
           setOpen(!open)
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
+        hitSlop={row.thought ? { top: 4, bottom: 4 } : undefined}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          ...(row.thought ? { paddingVertical: 4 } : { minHeight: WORK_ROW }),
+        }}
       >
-        <ListTree size={14} color={c.text2} />
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {title}
-        </T>
+        <WorkRowIcon icon={icon} color={c.text2} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <ActivityText active={false}>{row.thought && open ? say('Thought') : row.title}</ActivityText>
+        </View>
         <Disclosure open={open} color={c.text2} />
       </Pressable>
       <Collapse open={open}>
-        <View style={{ gap: space.xs }}>
-          {Array.isArray(work) ? (
-            work.map((step) =>
-              step.kind === 'tool' ? (
-                <ToolRow key={step.id} item={step} chatId={chat.id} />
-              ) : step.kind === 'thinking' ? (
-                <ThinkingRow key={step.id} id={step.id} text={step.text} live={false} />
-              ) : null,
-            )
-          ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
-              <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
-                {work === 'failed' ? say('These steps could not be loaded.') : say('Loading steps…')}
-              </T>
-              {work === 'failed' ? (
-                <Button
-                  kind="link"
-                  size="sm"
-                  title={say('Try again')}
-                  onPress={() => {
-                    void read()
-                  }}
-                />
-              ) : null}
+        {loaded ? (
+          row.thought ? (
+            <View style={{ paddingTop: space.xs }}>
+              <Markdown
+                text={loaded.flatMap((step) => (step.kind === 'thinking' ? [step.text.trim()] : [])).join('\n\n')}
+                density="compact"
+                muted
+              />
             </View>
-          )}
-        </View>
+          ) : (
+            <View style={{ gap: space.xs }}>
+              {loaded.map((step) =>
+                step.kind === 'tool' ? (
+                  <ToolRow key={step.id} item={step} chatId={chat.id} />
+                ) : step.kind === 'thinking' ? (
+                  <ThinkingRow key={step.id} id={step.id} text={step.text} live={false} />
+                ) : null,
+              )}
+            </View>
+          )
+        ) : work === 'failed' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: WORK_ROW }}>
+            <T size={font.caption} tone="text2">
+              {say('Couldn’t load')} ·
+            </T>
+            <Button kind="link" size="sm" title={say('Retry')} onPress={() => void read()} />
+          </View>
+        ) : skeleton ? (
+          <WorkSkeleton rows={row.thought ? 2 : Math.min(Math.max(item.steps, 1), 4)} />
+        ) : null}
       </Collapse>
+    </View>
+  )
+}
+
+const SKELETON_WIDTHS = ['46%', '34%', '58%', '40%'] as const
+
+/** Rows the shape of the steps being read, shown only once the read has taken `SKELETON_DELAY_MS`. */
+function WorkSkeleton({ rows }: { rows: number }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={say('Loading…')}>
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
+          <View style={{ width: 14, height: 14, borderRadius: radius.s, backgroundColor: c.fill }} />
+          <View
+            style={{
+              width: SKELETON_WIDTHS[index % SKELETON_WIDTHS.length],
+              height: 12,
+              borderRadius: radius.s,
+              backgroundColor: c.fill,
+            }}
+          />
+        </View>
+      ))}
     </View>
   )
 }
