@@ -8,10 +8,12 @@ import {
   largestPeak,
   learnPeak,
   limitCeiling,
+  powerCap,
   nextLimit,
   roomLimit,
   strain,
   type LimitSignals,
+  type HostPower,
   type LimitState,
   type PeakStat,
   type RoomLimit,
@@ -47,6 +49,8 @@ export interface RoomLimiterSources {
   heavy(): { id: string; taskId: string; command: string }[]
   chosenAgents(): number | null | undefined
   chosenHeavy(): number | null | undefined
+  /** Whether the host runs on battery or throttles its processor; null where it cannot be read. */
+  power?(): Promise<HostPower | null>
   load(): Record<string, PeakStat>
   save(peaks: Record<string, PeakStat>): void
 }
@@ -67,6 +71,7 @@ interface Open {
 export class RoomLimiter {
   private peaks: Record<string, PeakStat>
   private memory: HostMemory | null = null
+  private power: HostPower | null = null
   private state: LimitState | null = null
   private strained: ReturnType<typeof strain> = null
   private swap: { bytes: number; at: number } | null = null
@@ -130,14 +135,18 @@ export class RoomLimiter {
 
   /** The agent limit in force and what holds it there. */
   agents(): RoomLimit {
-    const reading = this.reading()
-    const state = this.state ?? { limit: LIMIT_TOP, changedAt: 0, why: null }
-    return roomLimit(reading, state, this.sources.chosenAgents())
+    return this.agentsUnder(this.sources.chosenAgents())
   }
 
   /** What Automatic gives now, whatever the person chose. */
   automaticAgents(): RoomLimit {
-    return roomLimit(this.reading(), this.state ?? { limit: LIMIT_TOP, changedAt: 0, why: null })
+    return this.agentsUnder(null)
+  }
+
+  private agentsUnder(chosen: number | null | undefined): RoomLimit {
+    const limit = roomLimit(this.reading(), this.state ?? { limit: LIMIT_TOP, changedAt: 0, why: null }, chosen)
+    const cap = powerCap(this.power, limit.limit)
+    return cap && cap.limit < limit.limit ? { limit: cap.limit, reason: cap.reason } : limit
   }
 
   /** The heavy-command limit in force and what holds it there. */
@@ -151,6 +160,12 @@ export class RoomLimiter {
   }
 
   private heavyUnder(chosen: number | null | undefined): RoomLimit {
+    const limit = this.heavyByMemory(chosen)
+    const cap = powerCap(this.power, LIMIT_TOP)
+    return cap && cap.heavy < limit.limit ? { limit: cap.heavy, reason: cap.reason } : limit
+  }
+
+  private heavyByMemory(chosen: number | null | undefined): RoomLimit {
     return heavyLimit(
       {
         totalBytes: this.sources.totalBytes(),
@@ -195,6 +210,7 @@ export class RoomLimiter {
       const at = this.now()
       const memory = await this.sources.memory().catch(() => null)
       this.memory = memory
+      this.power = (await this.sources.power?.().catch(() => null)) ?? null
       const signals = this.signals(memory, at)
       this.strained = strain(signals)
       this.ticks += 1

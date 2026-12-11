@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { availableParallelism, cpus, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import type { LowDisk } from '@ramu/shared/storage'
+import { parsePmset, type HostPower } from '@ramu/shared/roomLimit'
 import {
   attributeProcesses,
   automaticAgentLimit,
@@ -50,6 +51,37 @@ export async function readHostMemory(platform = process.platform): Promise<HostM
     }
   } catch {
     // A failed reading hides the figures; it must never read as zero.
+  }
+  return null
+}
+
+/**
+ * Whether the host runs on battery and how far it throttles its processor. macOS says both through `pmset`; Linux says
+ * whether mains power is connected; elsewhere it is not read.
+ */
+export async function readHostPower(platform = process.platform): Promise<HostPower | null> {
+  try {
+    if (platform === 'darwin') {
+      const [batt, therm] = await Promise.all([
+        run('/usr/bin/pmset', ['-g', 'batt'], { timeout: 2000 }),
+        run('/usr/bin/pmset', ['-g', 'therm'], { timeout: 2000 }),
+      ])
+      return parsePmset(String(batt.stdout), String(therm.stdout))
+    }
+    if (platform === 'linux') {
+      const supplies = await readdir('/sys/class/power_supply').catch(() => [] as string[])
+      let mains: boolean | null = null
+      for (const supply of supplies) {
+        const type = (await readFile(`/sys/class/power_supply/${supply}/type`, 'utf8').catch(() => '')).trim()
+        if (type !== 'Mains') continue
+        const online = (await readFile(`/sys/class/power_supply/${supply}/online`, 'utf8').catch(() => '')).trim()
+        mains = (mains ?? false) || online === '1'
+      }
+      // A machine with no mains supply listed is a desktop or a server: never on battery.
+      return mains === null ? null : { battery: !mains }
+    }
+  } catch {
+    // An unreadable power source is not a battery.
   }
   return null
 }

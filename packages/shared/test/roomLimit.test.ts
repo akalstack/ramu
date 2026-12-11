@@ -10,6 +10,8 @@ import {
   learnPeak,
   limitCeiling,
   memorySlots,
+  parsePmset,
+  powerCap,
   nextLimit,
   reserveBytes,
   roomLimit,
@@ -168,5 +170,28 @@ describe('heavy commands', () => {
   it("keeps to the person's own limit", () => {
     expect(heavyLimit(host, null, 1)).toEqual({ limit: 1, reason: 'chosen' })
     expect(heavyLimit(host, null, 6)).toEqual({ limit: 2, reason: 'cores' })
+  })
+})
+
+describe('power', () => {
+  it('reads the power source and the speed limit from pmset', () => {
+    expect(parsePmset("Now drawing from 'AC Power'", 'Note: No thermal warning level has been recorded')).toEqual({
+      battery: false,
+    })
+    expect(
+      parsePmset(
+        "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t80%; discharging",
+        'CPU_Scheduler_Limit \t= 100\nCPU_Available_CPUs \t= 8\nCPU_Speed_Limit \t= 60',
+      ),
+    ).toEqual({ battery: true, speedLimit: 60 })
+    expect(parsePmset('', '')).toBeNull()
+  })
+
+  it('runs two agents and one heavy command on battery, half when throttled, and nothing less otherwise', () => {
+    expect(powerCap({ battery: true }, 8)).toEqual({ limit: 2, reason: 'battery', heavy: 1 })
+    expect(powerCap({ battery: false, speedLimit: 50 }, 8)).toEqual({ limit: 4, reason: 'thermal', heavy: 1 })
+    expect(powerCap({ battery: false, speedLimit: 50 }, 3)).toEqual({ limit: 2, reason: 'thermal', heavy: 1 })
+    expect(powerCap({ battery: false, speedLimit: 100 }, 8)).toBeNull()
+    expect(powerCap(null, 8)).toBeNull()
   })
 })

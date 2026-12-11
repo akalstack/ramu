@@ -4561,6 +4561,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Host busy · catching up': 'Host sibuk · menyusul',
   'Host busy · catching up. This is what it last sent; it answers again by itself.':
     'Host sibuk · menyusul. Ini yang terakhir dikirimnya; host akan merespons lagi dengan sendirinya.',
+  'on battery': 'memakai baterai',
+  'running hot': 'sedang panas',
   'Room for agents': 'Ruang untuk agen',
   'The host sets this limit from its memory, cores and load.': 'Host menetapkan batas ini dari memori, core, dan bebannya.',
   'You chose this limit.': 'Kamu yang memilih batas ini.',

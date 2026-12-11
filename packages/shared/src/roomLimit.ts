@@ -77,7 +77,8 @@ export function commandClass(command: string): string {
 export const reserveBytes = (totalBytes: number) => Math.min(4 * GB, Math.max(GB, totalBytes / 8))
 
 /** Why the limit stands where it does, for the panel. */
-export type LimitReason = 'memory' | 'cores' | 'processor' | 'swap' | 'responsiveness' | 'chosen' | 'top'
+export type LimitReason =
+  'memory' | 'cores' | 'processor' | 'swap' | 'responsiveness' | 'battery' | 'thermal' | 'chosen' | 'top'
 
 /** How the host is holding up, read every few seconds. */
 export interface LimitSignals {
@@ -97,7 +98,9 @@ export const SWAP_STRAIN_BYTES_PER_SECOND = 8 * MB
 export const PAUSE_STRAIN_MS = 1000
 
 /** Which sign of strain the host shows, the costliest first, or null while it is calm. */
-export function strain(signals: LimitSignals): Exclude<LimitReason, 'cores' | 'chosen' | 'top'> | null {
+export function strain(
+  signals: LimitSignals,
+): Exclude<LimitReason, 'cores' | 'chosen' | 'top' | 'battery' | 'thermal'> | null {
   if (signals.memory) return 'memory'
   if (signals.swapBytesPerSecond > SWAP_STRAIN_BYTES_PER_SECOND) return 'swap'
   if (signals.pauseMs >= PAUSE_STRAIN_MS) return 'responsiveness'
@@ -225,6 +228,41 @@ export const LIMIT_REASONS: Record<LimitReason, string> = {
   processor: 'processor busy',
   swap: 'swapping',
   responsiveness: 'host slow to answer',
+  battery: 'on battery',
+  thermal: 'running hot',
   chosen: 'your limit',
   top: 'most Ramu runs',
+}
+
+/** Whether the host runs on its battery, and how far it slowed its processor to keep cool (100 is not at all). */
+export interface HostPower {
+  battery: boolean
+  /** The processor's speed limit in percent; absent where the platform does not say. */
+  speedLimit?: number
+}
+
+/** `pmset -g batt` and `pmset -g therm` on macOS; null when neither says anything this reads. */
+export function parsePmset(batt: string, therm: string): HostPower | null {
+  const source = /drawing from '([^']+)'/.exec(batt)?.[1]
+  const limit = /CPU_Speed_Limit\s*=\s*(\d+)/.exec(therm)?.[1]
+  if (!source && !limit) return null
+  return { battery: source === 'Battery Power', ...(limit ? { speedLimit: Number(limit) } : {}) }
+}
+
+/** A processor slowed below this share of its speed to keep cool counts as throttled. */
+export const THROTTLED_BELOW = 80
+/** On battery, at most this many agents run at once, and one heavy command. */
+export const BATTERY_AGENTS = 2
+
+/**
+ * The limits a host's power allows: on battery two agents and one heavy command, so the work does not drain it in an
+ * hour; a throttled processor takes half the agents (down to the floor) and one heavy command, since it is already
+ * doing less than its cores suggest. Null while neither holds.
+ */
+export function powerCap(power: HostPower | null, agents: number): (RoomLimit & { heavy: number }) | null {
+  if (!power) return null
+  if (power.battery) return { limit: Math.min(agents, BATTERY_AGENTS), reason: 'battery', heavy: 1 }
+  if (power.speedLimit !== undefined && power.speedLimit < THROTTLED_BELOW)
+    return { limit: Math.max(LIMIT_FLOOR, Math.min(agents, Math.floor(agents / 2))), reason: 'thermal', heavy: 1 }
+  return null
 }

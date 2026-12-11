@@ -147,3 +147,18 @@ describe('RoomLimiter', () => {
     expect(reads).toBe(0)
   })
 })
+
+describe('RoomLimiter power', () => {
+  it('caps agents and heavy commands on battery, under a chosen limit too', async () => {
+    let battery = true
+    const { state, limiter, tick } = host({ power: async () => ({ battery }) })
+    state.chosen = 5
+    await tick()
+    expect(limiter.agents()).toEqual({ limit: 2, reason: 'battery' })
+    expect(limiter.heavy()).toEqual({ limit: 1, reason: 'battery' })
+    battery = false
+    await tick()
+    expect(limiter.agents()).toEqual({ limit: 5, reason: 'chosen' })
+    expect(limiter.heavy()).toEqual({ limit: 2, reason: 'cores' })
+  })
+})
