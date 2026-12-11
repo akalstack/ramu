@@ -336,7 +336,7 @@ function StepLine({
             target="_blank"
             rel="noreferrer"
           >
-            {t('CI run')}
+            {t(line.urlLabel ?? 'CI run')}
             <ExternalLink size={11} aria-hidden="true" />
           </a>
         )}

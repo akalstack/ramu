@@ -802,6 +802,16 @@ export interface MergeQueueRemoval {
   reason: string
 }
 
+/**
+ * Where a pull request stands with its base branch's merge queue: merged (with the commit the queue put on the base),
+ * in the queue at `position` (`checking` while the queue runs its checks on `group`, the commit it tests), `waiting`
+ * for its own checks before it joins, `out` of the queue with nothing asked, or `closed` unmerged.
+ */
+export type MergeQueueStatus =
+  | { state: 'merged'; commit: string }
+  | { state: 'queued' | 'checking' | 'mergeable'; position: number | null; group: string | null }
+  | { state: 'waiting' | 'out' | 'closed' }
+
 export interface IssueSummary {
   number: number
   title: string

@@ -94,8 +94,10 @@ export interface DeliveryLine {
   ms?: number
   /** A live step the person may tell the delivery to go without. */
   skip?: DeliverySkip
-  /** The CI run to open while waiting for it. */
+  /** The CI run to open while waiting for it, or the pull request in the merge queue. */
   url?: string
+  /** What `url` opens, when it is not a CI run. */
+  urlLabel?: string
   /** The step this line stands for, so its card offers the right actions. */
   step: DeliveryEntry['step']
   /** Other threads the line names, for the card to link: the batch it lands with, or the thread bisecting blamed. */
@@ -204,14 +206,15 @@ type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLin
  * between the steps without ending the one under way.
  */
 export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
-  const entries = joinReview(joinMainCi(joinCi(given)))
+  const entries = joinReview(joinLatest(joinLatest(joinCi(given), 'main-ci'), 'merge-queue'))
   const lines: DeliveryLine[] = []
   const steps = entries.filter((entry) => !ASIDES.has(entry.step))
   const current = steps.at(-1)
   const running =
     !!current &&
     !ENDS.has(current.step) &&
-    !(current.step === 'main-ci' && current.state !== 'running' && current.state !== 'outage')
+    !(current.step === 'main-ci' && current.state !== 'running' && current.state !== 'outage') &&
+    !(current.step === 'merge-queue' && current.state === 'dropped')
   entries.forEach((entry, index) => {
     const next = entries.slice(index + 1).find((candidate) => !ASIDES.has(candidate.step))
     // A check's start, and the wait for CI, fold into the line that says how it ended.
@@ -273,6 +276,7 @@ const TIMED = new Set<DeliveryEntry['step']>([
   'bisecting',
   'landing',
   'reverting',
+  'merge-queue',
 ])
 
 /** A later notice of the same wait for CI, such as its run's address, joins the first one. */
@@ -317,12 +321,17 @@ function joinReview(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
   return joined
 }
 
-/** CI on main after a landing reads as one line, where it started, saying how it stands now. */
-function joinMainCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
+/**
+ * A step followed after it began, CI on main or the merge queue, reads as one line where it started, saying how it
+ * stands now.
+ */
+function joinLatest(entries: readonly DeliveryEntry[], step: 'main-ci' | 'merge-queue'): DeliveryEntry[] {
   const joined: DeliveryEntry[] = []
-  let line: Extract<DeliveryEntry, { step: 'main-ci' }> | null = null
+  let line: Extract<DeliveryEntry, { step: 'main-ci' | 'merge-queue' }> | null = null
   for (const entry of entries) {
-    if (entry.step !== 'main-ci') {
+    if (entry.step !== step) {
+      // A new attempt joins the merge queue again, on a line of its own.
+      if (step === 'merge-queue' && (entry.step === 'merging' || entry.step === 'returned')) line = null
       joined.push(entry)
       continue
     }
@@ -331,10 +340,11 @@ function joinMainCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
       joined.push(line)
       continue
     }
-    Object.assign(line, { ...entry, at: line.at, url: entry.url ?? line.url })
+    // Each notice says the whole state; what it leaves out (a position, an outage) is over.
+    Object.assign(line, { position: undefined, outage: undefined, ...entry, at: line.at, url: entry.url ?? line.url })
   }
-  // The line moves to the end, so it is what the card shows under way while CI runs.
-  if (line && joined.at(-1) !== line) joined.push(...joined.splice(joined.indexOf(line), 1))
+  // CI on main moves to the end, so it is what the card shows under way while CI runs.
+  if (step === 'main-ci' && line && joined.at(-1) !== line) joined.push(...joined.splice(joined.indexOf(line), 1))
   return joined
 }
 
@@ -458,6 +468,39 @@ function mainCiLine(entry: Extract<DeliveryEntry, { step: 'main-ci' }>, live: bo
   }
 }
 
+const PULL_REQUEST = 'Pull request'
+
+function mergeQueueLine(entry: Extract<DeliveryEntry, { step: 'merge-queue' }>, live: boolean): Draft {
+  const url = { url: entry.url, urlLabel: PULL_REQUEST }
+  if (entry.state === 'dropped')
+    return {
+      label: 'Removed from the merge queue',
+      state: 'failed',
+      ...(entry.reason ? { detail: entry.reason } : {}),
+      ...url,
+    }
+  if (!live) return { label: 'Went through the merge queue as #{0}', values: { 0: entry.number }, ...url }
+  if (entry.outage)
+    return {
+      label: 'In merge queue · waiting for {0} runners',
+      values: { 0: entry.outage.host },
+      detail: OUTAGE_DETAIL,
+      ...url,
+    }
+  if (entry.state === 'waiting')
+    return { label: 'Waiting for its checks to join the merge queue', detail: MERGE_QUEUE_DETAIL, ...url }
+  if (entry.state === 'mergeable') return { label: 'In merge queue · checks passed, merging', ...url }
+  return {
+    ...(entry.position
+      ? { label: 'In merge queue · position {0}', values: { 0: entry.position } }
+      : { label: 'In merge queue' }),
+    ...(entry.state === 'checking' ? { detail: 'The queue is running its checks.' } : { detail: MERGE_QUEUE_DETAIL }),
+    ...url,
+  }
+}
+
+const MERGE_QUEUE_DETAIL = 'Main takes changes only through the merge queue, so its checks there decide the landing.'
+
 function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
   switch (entry.step) {
     case 'requested':
@@ -519,6 +562,13 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
         : { label: checkLabel(entry.command, 'failed'), state: 'failed', output }
     }
     case 'landed':
+      if (entry.queue)
+        return {
+          label: 'Merged by the queue into {0} as {1}',
+          values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
+          url: entry.queue.url,
+          urlLabel: PULL_REQUEST,
+        }
       return {
         label: entry.pushed ? 'Landed on {0} as {1}, pushed' : 'Landed on {0} as {1}',
         values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
@@ -547,6 +597,8 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
           }
     case 'main-ci':
       return mainCiLine(entry, live)
+    case 'merge-queue':
+      return mergeQueueLine(entry, live)
     case 'review':
       return reviewLine(entry, live)
     case 'skipped':

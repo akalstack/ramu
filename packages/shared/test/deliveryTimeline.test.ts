@@ -384,3 +384,55 @@ describe('the pre-land review and kept translations on the card', () => {
     expect(lines.at(-1)).toMatchObject({ label: 'Kept main’s translation for {0} keys', values: { 0: 3 } })
   })
 })
+
+describe('a delivery through the merge queue', () => {
+  const url = 'https://github.com/o/r/pull/7'
+  const queued = (more: Partial<Extract<DeliveryEntry, { step: 'merge-queue' }>>, at: number): DeliveryEntry => ({
+    step: 'merge-queue',
+    state: 'queued',
+    url,
+    number: 7,
+    ...more,
+    at,
+  })
+
+  it('reads as one line in place, with its position and a link to the pull request', () => {
+    const lines = deliveryLines([
+      { step: 'requested', by: 'person', at: 1 },
+      queued({}, 2),
+      queued({ state: 'checking', position: 3 }, 3),
+    ])
+    expect(lines.at(-1)).toMatchObject({
+      label: 'In merge queue · position {0}',
+      values: { 0: 3 },
+      state: 'live',
+      url,
+      urlLabel: 'Pull request',
+      at: 2,
+    })
+    expect(lines.filter((line) => line.step === 'merge-queue')).toHaveLength(1)
+    expect(deliveryOutcome([queued({}, 2)])).toBe('running')
+  })
+
+  it('says the queue merged it, and a drop goes back with its reason', () => {
+    const merged = deliveryLines([
+      queued({ position: 1 }, 1),
+      { step: 'landed', branch: 'main', commit: 'feed1234567', pushed: true, queue: { url, number: 7 }, at: 2 },
+    ])
+    expect(merged.map((line) => line.label)).toEqual([
+      'Went through the merge queue as #{0}',
+      'Merged by the queue into {0} as {1}',
+    ])
+    expect(merged.at(-1)).toMatchObject({ values: { 0: 'main', 1: 'feed123' }, url })
+    const dropped = deliveryLines([
+      queued({}, 1),
+      queued({ state: 'dropped', reason: 'The required checks failed.' }, 2),
+      { step: 'returned', reason: 'checks', command: 'CI: merge queue', at: 3 },
+    ])
+    expect(dropped[0]).toMatchObject({
+      label: 'Removed from the merge queue',
+      state: 'failed',
+      detail: 'The required checks failed.',
+    })
+  })
+})

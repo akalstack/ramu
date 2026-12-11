@@ -9,6 +9,7 @@ import type {
   MergeMethod,
   MergeOptions,
   MergeQueueRemoval,
+  MergeQueueStatus,
   PullRequestAction,
   PullRequestChecksState,
   PullRequestList,
@@ -1701,6 +1702,133 @@ export async function setFileViewed(cwd: string, url: string, path: string, view
     `mutation($id: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $id, path: $path }) { clientMutationId } }`,
     { id, path },
   )
+}
+
+/**
+ * Whether `branch` takes changes only through a merge queue. A service too old to know merge queues, or a read that is
+ * refused, says no: the caller then lands as before and learns otherwise from a refused push.
+ */
+export async function requiresMergeQueue(cwd: string, branch: string): Promise<boolean> {
+  const { owner, repo } = await repository(cwd)
+  const raw = await githubGraphql<{ repository: { mergeQueue: { id: string } | null } | null }>(
+    cwd,
+    'query($owner: String!, $repo: String!, $branch: String!) { repository(owner: $owner, name: $repo) { mergeQueue(branch: $branch) { id } } }',
+    { owner, repo, branch },
+  ).catch(() => null)
+  return !!raw?.repository?.mergeQueue
+}
+
+/** GitHub's refusal for an account that may not merge, in its several wordings. */
+const NO_PERMISSION = /permission|not authorized|forbidden|resource not accessible|must have (write|push|admin)/i
+
+/** Why the account may not add `url` to the merge queue, named so the person knows what to change. */
+function permissionError(owner: string, repo: string, error: unknown): Error {
+  const said = error instanceof Error ? error.message : String(error)
+  return new ForgeError(
+    `This GitHub account cannot add pull requests to the merge queue of ${owner}/${repo}: it needs write access to the repository (and the token needs the \`repo\` scope, or Pull requests: write and Contents: write). GitHub said: ${said.slice(0, 300)}`,
+    null,
+  )
+}
+
+/**
+ * Adds `url` to its base branch's merge queue. A pull request whose own required checks have not passed yet cannot be
+ * queued directly, so it is set to join once they pass, which is how GitHub's "Merge when ready" queues it.
+ */
+export async function enqueuePullRequest(cwd: string, url: string): Promise<void> {
+  const { owner, repo, pr } = await readOne(cwd, url)
+  if (pr.isDraft)
+    await githubGraphql(
+      cwd,
+      'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
+      { id: pr.id },
+    ).catch((error: unknown) => {
+      throw NO_PERMISSION.test(String(error)) ? permissionError(owner, repo, error) : error
+    })
+  try {
+    await githubGraphql(
+      cwd,
+      `mutation($id: ID!, $head: GitObjectID) {
+        enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { clientMutationId }
+      }`,
+      { id: pr.id, head: pr.headRefOid ?? null },
+    )
+  } catch (error) {
+    if (NO_PERMISSION.test(String(error))) throw permissionError(owner, repo, error)
+    try {
+      await enableAutoMerge(cwd, pr.id, null)
+    } catch (fallback) {
+      if (NO_PERMISSION.test(String(fallback))) throw permissionError(owner, repo, fallback)
+      throw error
+    }
+  }
+}
+
+/** Takes `url` out of its merge queue, and stops it joining by itself; one already merged stays merged. */
+export async function dequeuePullRequest(cwd: string, url: string): Promise<void> {
+  const { pr } = await readOne(cwd, url)
+  if (pr.state.toUpperCase() === 'MERGED') throw new Error('The merge queue has already merged it.')
+  await githubGraphql(
+    cwd,
+    'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }',
+    { id: pr.id },
+  ).catch(() => {
+    // Nothing was set to join the queue by itself.
+  })
+  const status = await mergeQueueStatus(cwd, url)
+  if (status.state === 'merged') throw new Error('The merge queue has already merged it.')
+  if (status.state === 'queued' || status.state === 'checking' || status.state === 'mergeable')
+    await githubGraphql(cwd, 'mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }', {
+      id: pr.id,
+    })
+}
+
+const QUEUE_STATUS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      state
+      mergeCommit { oid }
+      autoMergeRequest { enabledAt }
+      mergeQueueEntry { position state headCommit { oid } }
+    }
+  }
+}`
+
+/** Where `url` stands with its merge queue, read fresh. */
+export async function mergeQueueStatus(cwd: string, url: string): Promise<MergeQueueStatus> {
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const raw = await githubGraphql<{
+    repository: {
+      pullRequest: {
+        state: string
+        mergeCommit: { oid: string } | null
+        autoMergeRequest: { enabledAt: string | null } | null
+        mergeQueueEntry: { position: number | null; state: string; headCommit: { oid: string } | null } | null
+      } | null
+    } | null
+  }>(cwd, QUEUE_STATUS_QUERY, { owner, repo, number })
+  const pr = raw.repository?.pullRequest
+  if (!pr) throw new Error(`Pull request #${number} was not found with this account.`)
+  const state = pr.state.toUpperCase()
+  if (state === 'MERGED') {
+    if (!pr.mergeCommit?.oid) throw new Error(`GitHub has not said yet what #${number} merged as.`)
+    return { state: 'merged', commit: pr.mergeCommit.oid }
+  }
+  if (state !== 'OPEN') return { state: 'closed' }
+  const entry = pr.mergeQueueEntry
+  if (entry) {
+    const queued = entry.state.toUpperCase()
+    return {
+      state:
+        queued === 'MERGEABLE' || queued === 'LOCKED'
+          ? 'mergeable'
+          : queued === 'AWAITING_CHECKS'
+            ? 'checking'
+            : 'queued',
+      position: entry.position ?? null,
+      group: entry.headCommit?.oid ?? null,
+    }
+  }
+  return { state: pr.autoMergeRequest ? 'waiting' : 'out' }
 }
 
 const QUEUE_REMOVAL_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {

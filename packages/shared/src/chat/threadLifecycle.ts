@@ -218,6 +218,7 @@ export const DELIVERY_STEP_LABELS: Record<DeliveryStep, string> = {
   ci: 'Delivering · waiting for CI',
   bisecting: 'Delivering · finding the failing branch',
   landing: 'Delivering · landing',
+  'merge-queue': 'Delivering · in the merge queue',
 }
 
 /** A hold's own words: its place in line for room, or the screen or app it waits for. */
