@@ -85,6 +85,13 @@ export class RestartRecovery {
         this.helperRecoveryPending.add(id)
     for (const { id } of sessions)
       for (const event of this.host.requestEvents(id)) {
+        // Every approval's waiter lived in the old process, and approvals never wait on a clock: the card says it
+        // expired, and the agent's retry asks again.
+        if (event.kind === 'permission-request') {
+          if (!questionState(this.host.requestEvents(id), event.requestId).outcome)
+            this.host.record(id, { kind: 'request-resolved', requestId: event.requestId, outcome: 'expired' })
+          continue
+        }
         // A secret card's waiter lived in the old process; nobody can receive an answer now.
         if (event.kind === 'elicitation' || event.kind === 'secret-request') {
           if (!questionState(this.host.requestEvents(id), event.requestId).outcome)

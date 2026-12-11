@@ -49,6 +49,10 @@ let db: Db, ws: Workspace, service: ThreadService
 let sessions: Map<string, AgentSessionInfo>
 let events: Map<string, AgentEvent[]>
 let approvals: boolean[], permissionDetails: string[]
+/** Set to show approvals as cards the person answers later, as the app does; each waits in `cards` for its answer. */
+let cardsShow: boolean
+let cards: { resolve: (allow: boolean) => void; reject: (error: Error) => void }[]
+let delivered: { id: string; text: string }[]
 let locationsAsked: { name: string; parent: string }[]
 let pickedParent: string | null
 let projectsFolder: string
@@ -160,6 +164,9 @@ beforeEach(async () => {
   answered = []
   events = new Map()
   approvals = []
+  cardsShow = false
+  cards = []
+  delivered = []
   permissionDetails = []
   locationsAsked = []
   createdIn = []
@@ -219,7 +226,7 @@ beforeEach(async () => {
         _tool: string,
         detail: string,
         _signal?: AbortSignal,
-        options?: { projectLocation?: { name: string; parent: string } },
+        options?: { projectLocation?: { name: string; parent: string }; onShown?: (requestId: string) => void },
       ) => {
         permissionDetails.push(detail)
         if (options?.projectLocation) {
@@ -227,9 +234,15 @@ beforeEach(async () => {
           // The person picks another folder on the card before creating.
           if (pickedParent) options.projectLocation.parent = pickedParent
         }
+        if (cardsShow && options?.onShown) {
+          const answer = new Promise<boolean>((resolve, reject) => cards.push({ resolve, reject }))
+          options.onShown(`card-${cards.length}`)
+          return answer
+        }
         return approvals.shift() ?? false
       },
     ),
+    deliverUpdate: (id: string, text: string) => delivered.push({ id, text }),
     threadsStarted: (id: string, threads: unknown[]) => recorded.push({ id, threads }),
     threadArchived: (id: string, note: { taskId: string; title: string; afterTurn?: boolean }) =>
       archiveCards.push({ id, ...note }),
@@ -848,7 +861,7 @@ describe('thread_start', () => {
     const declined = await call('thread_start', { threads: [{ prompt: 'Show the due date badge', project: 'web' }] })
     expect(declined).toMatchObject({ started: [], declined: true })
     expect(permissionDetails[0]).toContain('web')
-    expect(ws.listTasks(web.id)).toHaveLength(1)
+    expect(ws.listTasks(web.id).filter((task) => !task.doneAt)).toHaveLength(1)
   })
 
   it('starts several threads at once outside Full access, as one group', async () => {
@@ -986,7 +999,7 @@ describe('thread_start', () => {
   })
 
   it('asks before starting more threads for one request than the person allows, and counts each request apart', async () => {
-    await callerIn(api)
+    await callerIn(api, 'auto')
     ws.setAppState('app-preferences', { threadsPerRequest: 2 })
     personTurn = { seq: 5, first: false }
     await tools('caller').call('thread_start', { threads: [{ prompt: 'API part' }, { prompt: 'Web part' }] })
@@ -999,6 +1012,117 @@ describe('thread_start', () => {
     personTurn = { seq: 9, first: false }
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Docs part' }] })
     expect(permissionDetails).toHaveLength(1)
+  })
+
+  it('never asks in Full access, past the per-request limit or in a project set to ask', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { threadsPerRequest: 1, autonomy: { [web.id]: { threads: 'ask' } } })
+    personTurn = { seq: 5, first: false }
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: 'web' }],
+    })
+    expect(out.started).toHaveLength(2)
+    expect(out).not.toHaveProperty('pending')
+    expect(permissionDetails).toEqual([])
+    expect(sessions.has('started-2')).toBe(true)
+  })
+
+  it('returns at once while the card waits, holds the threads on the person, and starts them once allowed', async () => {
+    await callerIn(api, 'auto')
+    ws.setAppState('app-preferences', { threadsPerRequest: 1 })
+    personTurn = { seq: 5, first: false }
+    cardsShow = true
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: 'web' }],
+    })
+    expect(out).toMatchObject({ pending: 'approval', cardId: 'card-1' })
+    expect(out.threadIds).toHaveLength(2)
+    expect(out.started.map((entry: { threadId: string }) => entry.threadId)).toEqual(out.threadIds)
+    // Made, but no agent until the person answers; each waits on them.
+    expect(sessions.has('started-1')).toBe(false)
+    for (const id of out.threadIds as string[]) expect(service.awaitsApproval(id)).toBe(true)
+    const [status] = await tools('caller').call('thread_status', { threadId: out.threadIds[0] })
+    expect(status.waiting).toMatchObject({ reason: 'approval' })
+    cards[0]!.resolve(true)
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+    for (const id of out.threadIds as string[]) expect(service.awaitsApproval(id)).toBe(false)
+    expect(delivered).toEqual([{ id: 'caller', text: expect.stringContaining('These threads start now') }])
+  })
+
+  it('marks threads the person declined done without starting them, says so, and lets a retry start them', async () => {
+    await callerIn(api, 'edits')
+    ws.setAppState('app-preferences', { autonomy: { [api.id]: { threads: 'ask' } } })
+    cardsShow = true
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Docs part', title: 'Docs' }] })
+    const [threadId] = out.threadIds as string[]
+    cards[0]!.resolve(false)
+    await vi.waitFor(() => expect(delivered[0]?.text).toContain('chose not to start these threads'))
+    expect(ws.getTask(threadId!).doneAt).toBeTruthy()
+    expect(sessions.has('started-1')).toBe(false)
+    // A card whose session goes expires; the held threads go with it, and the same start asks again.
+    const again = await tools('caller').call('thread_start', { threads: [{ prompt: 'Docs part', title: 'Docs' }] })
+    expect(again).toMatchObject({ pending: 'approval', cardId: 'card-2' })
+    cards[1]!.reject(new Error('This permission request expired: its session is gone.'))
+    await vi.waitFor(() => expect(ws.getTask(again.threadIds[0]).doneAt).toBeTruthy())
+    expect(delivered).toHaveLength(1)
+  })
+
+  it('drops starts that waited on a card when the host restarts, since that card is gone', async () => {
+    await callerIn(api, 'edits')
+    ws.setAppState('app-preferences', { autonomy: { [api.id]: { threads: 'ask' } } })
+    cardsShow = true
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Docs part' }] })
+    service.resumeWaitingStarts()
+    await vi.waitFor(() => expect(ws.getTask(out.threadIds[0]).doneAt).toBeTruthy())
+    expect(sessions.has('started-1')).toBe(false)
+  })
+
+  it('adds a project outside Full access without waiting for the card, and tells the agent once the person answers', async () => {
+    await callerIn(api, 'edits')
+    cardsShow = true
+    const out = await tools('caller').call('project_add', { path: apiRoot })
+    expect(out).toMatchObject({ pending: 'approval', cardId: 'card-1' })
+    cards[0]!.resolve(true)
+    await vi.waitFor(() => expect(delivered[0]?.text).toContain('approved project_add'))
+    expect(delivered[0]!.text).toContain('Start work there with thread_start')
+  })
+
+  it('returns the open thread it already started with the same title or brief within a day, unless told it differs', async () => {
+    await callerIn(api)
+    const first = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Add the dueDate column', title: 'Due date column' }],
+    })
+    const threadId = first.started[0].threadId as string
+    const sameBrief = await tools('caller').call('thread_start', {
+      threads: [{ prompt: '  Add the   dueDate column ' }],
+      followUp: 'Check the column',
+    })
+    expect(sameBrief).toMatchObject({
+      started: [],
+      existing: [{ threadId, why: expect.stringContaining('same brief') }],
+    })
+    const sameTitle = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Add a dueDate column to tasks', title: 'due date COLUMN' }],
+    })
+    expect(sameTitle.existing).toEqual([
+      expect.objectContaining({ threadId, why: expect.stringContaining('same title') }),
+    ])
+    expect(ws.listTasks(api.id).filter((task) => task.title === 'Due date column')).toHaveLength(1)
+    // The agent compared them and found other work.
+    const other = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Add the dueDate column', notDuplicateOf: threadId }],
+    })
+    expect(other.started).toHaveLength(1)
+    expect(other).not.toHaveProperty('existing')
+    // A day later, or once that thread is done, the same start is new work.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 25 * 60 * 60_000)
+    try {
+      const later = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
+      expect(later.started).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('races one task on several models in their own worktrees, and wakes the starter to compare them', async () => {
@@ -1143,11 +1267,13 @@ describe('thread_start', () => {
       expect(out.started).toHaveLength(8)
     }
     approvals.push(true, true)
-    await tools('caller').call('thread_start', { threads: [{ prompt: 'Same brief' }] })
-    await tools('caller').call('thread_start', { threads: [{ prompt: 'Same  brief' }] })
-    await expect(tools('caller').call('thread_start', { threads: [{ prompt: 'same brief' }] })).rejects.toThrow(
-      /looks like a loop/,
-    )
+    const first = await tools('caller').call('thread_start', { threads: [{ prompt: 'Same brief' }] })
+    // The agent says the same brief is other work each time, so each is a start the guard counts.
+    const notDuplicateOf = first.started[0].threadId as string
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Same  brief', notDuplicateOf }] })
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: 'same brief', notDuplicateOf }] }),
+    ).rejects.toThrow(/looks like a loop/)
   })
 
   it('brings uncommitted changes into a new worktree and leaves the starting checkout as it was', async () => {
@@ -1407,25 +1533,42 @@ describe('project_create', () => {
     expect(calls).not.toContain('folders.create')
   })
 
-  it('asks once in Full access, until the person has said where projects go', async () => {
+  it('never asks in Full access, even before the person has said where projects go', async () => {
     await noProjectCaller()
     ws.setAppState('project-parent', null)
     // A home of the test's own, so the host's usual place is made there and not in the real one.
     const home = mkdtempSync(join(tmpdir(), 'ramu-home-'))
     vi.stubEnv('HOME', home)
     const { call } = tools('caller')
-    expect(await call('project_create', { name: 'first', brief: 'A first app.' })).toMatchObject({ created: false })
-    expect(locationsAsked).toEqual([{ name: 'first', parent: join(home, 'Projects') }])
-    // They pick a folder on the card: the project goes there, and the next one follows without asking.
-    pickedParent = projectsFolder
-    approvals.push(true)
-    const created = await call('project_create', { name: 'second', brief: 'A second app.' })
-    expect(created.path).toBe(join(projectsFolder, 'second'))
-    expect(ws.newProjectParent()).toBe(projectsFolder)
-    await call('project_create', { name: 'third', brief: 'A third app.' })
-    expect(createdIn).toEqual([projectsFolder, projectsFolder])
-    expect(locationsAsked).toHaveLength(2)
+    const created = await call('project_create', { name: 'first', brief: 'A first app.' })
+    expect(created).toMatchObject({ name: 'first' })
+    expect(createdIn).toEqual([join(home, 'Projects')])
+    expect(locationsAsked).toEqual([])
+    expect(permissionDetails).toEqual([])
     vi.unstubAllEnvs()
+  })
+
+  it('returns at once outside Full access, and creates the project where the person picked once they allow it', async () => {
+    await callerIn(api, 'edits')
+    cardsShow = true
+    // They pick another folder on the card, then allow it: the project goes there and the agent hears the result.
+    pickedParent = projectsFolder
+    const { call } = tools('caller')
+    const out = await call('project_create', { name: 'second', brief: 'A second app.', continue: false })
+    expect(out).toMatchObject({ pending: 'approval', cardId: 'card-1' })
+    expect(calls).not.toContain('folders.create')
+    cards[0]!.resolve(true)
+    await vi.waitFor(() => expect(delivered).toHaveLength(1))
+    expect(createdIn).toEqual([projectsFolder])
+    expect(delivered[0]).toMatchObject({ id: 'caller', text: expect.stringContaining('approved project_create') })
+    expect(delivered[0]!.text).toContain('"name":"second"')
+    expect(ws.newProjectParent()).toBe(projectsFolder)
+    // A declined card is said as a message too, and nothing is created.
+    await call('project_create', { name: 'third', brief: 'A third app.' })
+    cards[1]!.resolve(false)
+    await vi.waitFor(() => expect(delivered).toHaveLength(2))
+    expect(delivered[1]!.text).toContain('chose not to create this project')
+    expect(createdIn).toHaveLength(1)
   })
 
   it('accepts legacy stack parameters but leaves scaffolding to the continuing agent', async () => {
@@ -2842,7 +2985,15 @@ describe('threads this host’s agents start on another host', () => {
     const agentsSeen = (service as unknown as { agents: AgentService }).agents
     const asked = vi.mocked(agentsSeen.requestPermission).mock.calls.at(-1)!
     expect(asked[1]).toBe('linking mars')
-    expect(asked[4]).toEqual({ hostLink: { name: 'mars' } })
+    expect(asked[4]).toMatchObject({ hostLink: { name: 'mars' } })
+    // Shown as a card, the call does not wait: it says the person was asked, and their answer arrives as a message.
+    cardsShow = true
+    await expect(tools('caller').call('project_list', { host: 'mars' })).rejects.toThrow(
+      /asked to link it on a card.*card-1/,
+    )
+    cards[0]!.resolve(false)
+    await vi.waitFor(() => expect(delivered[0]?.text).toContain('chose not to link mars'))
+    cardsShow = false
     // Allowed, but the card could not link it: the agent hears it is still not linked rather than starting anything.
     approvals.push(true)
     await expect(tools('caller').call('project_list', { host: 'mars' })).rejects.toThrow(/mars is still not linked/)

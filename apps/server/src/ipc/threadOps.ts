@@ -155,6 +155,7 @@ export function threadOps({
       const contexts = [taskId, ...(removeWorktrees && task.workspaceId ? [`worktree:${task.workspaceId}`] : [])]
       return terminals.withTaskRemoval(contexts, async () => {
         terminals.reviewRemoval(taskId, removeWorktrees, review)
+        for (const session of agents.list(taskId)) agents.expireRequests(session.id)
         await Promise.all(agents.list(taskId).map((session) => agents.stopAndWait(session.id)))
         terminals.reviewRemoval(taskId, removeWorktrees, review)
         await terminals.stopForRemoval(taskId)
@@ -226,6 +227,13 @@ export function threadOps({
       const landed = chat ? null : landedDelivery(ship?.landedWork(task.id))
       const facts = landed ? { ...read, delivered: landed } : read
       // A done thread's goal is closed with it: no goal mark, and nothing asked of the person.
+      // A thread made to wait for the person's approval on its starter's card has no agent yet: it waits on them.
+      if (!main && !task.doneAt && threads?.awaitsApproval(task.id))
+        return {
+          ...base,
+          goalState: null,
+          lifecycle: { state: 'waiting' as const, waiting: { on: 'person' as const, why: 'approval' as const } },
+        }
       if (!goal || goal.status === 'completed' || goal.closed || task.doneAt)
         return { ...base, goalState: null, lifecycle: threadLifecycle(base, null, facts) }
       return {

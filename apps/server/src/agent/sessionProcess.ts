@@ -106,7 +106,10 @@ export interface SessionProcessHost
       SessionRegistry,
       'draining' | 'finalizing' | 'live' | 'revisions' | 'runners' | 'trackDrain' | 'transitioning'
     >,
-    Pick<UserRequests, 'cancelWaiters' | 'hasBlockingQuestions' | 'questionStatus' | 'requestPermission'>,
+    Pick<
+      UserRequests,
+      'cancelWaiters' | 'hasBlockingQuestions' | 'holdsDetached' | 'questionStatus' | 'requestPermission'
+    >,
     Pick<FallbackRouter, 'fallback' | 'retryQuietly'>,
     Pick<
       SessionStore,
@@ -803,7 +806,8 @@ export class SessionProcess {
           event.kind === 'elicitation' ||
           (event.kind === 'question' && event.responseMode !== 'message')) &&
         (!event.requestSource || event.requestSource.sessionId === id) &&
-        !outcomes.has(event.requestId)
+        !outcomes.has(event.requestId) &&
+        !this.host.holdsDetached(event.requestId)
       ) {
         this.host.record(id, { kind: 'request-resolved', requestId: event.requestId, outcome: 'cancelled' })
         outcomes.set(event.requestId, 'cancelled')

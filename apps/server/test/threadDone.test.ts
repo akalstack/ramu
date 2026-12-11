@@ -51,6 +51,7 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
     holdThread: vi.fn(),
     reopenThread: vi.fn(),
     stopAndWait: vi.fn(async () => {}),
+    expireRequests: vi.fn(),
   }
   const computer = { revoke: vi.fn(), session: vi.fn(() => null) }
   const testDevices = { releaseThread: vi.fn(async () => {}) }

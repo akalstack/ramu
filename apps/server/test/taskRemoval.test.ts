@@ -37,7 +37,11 @@ async function fixture() {
     () => {},
     new SqliteBackgroundTerminalHistory(db),
   )
-  const agents = { list: vi.fn(() => [] as { id: string }[]), stopAndWait: vi.fn(async (_id: string) => {}) }
+  const agents = {
+    list: vi.fn(() => [] as { id: string }[]),
+    stopAndWait: vi.fn(async (_id: string) => {}),
+    expireRequests: vi.fn(),
+  }
   const lock = new KeyedLock()
   const table = () =>
     registerWorkspaceHandlers({
