@@ -79,6 +79,7 @@ export function EventRow({
   onRetry,
   readOnly = false,
   repeats,
+  thought,
   forkSeq,
   inChat,
 }: {
@@ -112,6 +113,8 @@ export function EventRow({
   readOnly?: boolean
   /** How many times this notice happened back to back, shown once. */
   repeats?: number
+  /** The words of the thoughts back to back that this one, the first of them, stands for. */
+  thought?: string
   /** A reply's event number, where it offers Fork from here. */
   forkSeq?: number
   /** The reply is in a chat, which starts threads from it rather than forking. */
@@ -281,7 +284,7 @@ export function EventRow({
     case 'turn-diff':
       return <TurnDiff diff={e.diff} />
     case 'thinking':
-      return <ThinkingRow text={e.text} event={e} active={generating} />
+      return <ThinkingRow text={thought ?? e.text} event={e} active={generating} />
     case 'earlier-work':
       return <EarlierWork event={e} sessionId={sessionId} taskId={taskId} cwd={cwd} />
     case 'interactive':

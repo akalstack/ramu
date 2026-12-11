@@ -737,6 +737,22 @@ test('a background command that ended well joins the tools around it; a failed o
   assert.deepEqual(groupTools([command('finished')]), [command('finished')])
 })
 
+test('thoughts back to back fold into the first, which keeps its id and reads all of them', () => {
+  const thought = (id, text) => ({ kind: 'thinking', id, text })
+  const call = { kind: 'tool', id: 'read', status: 'completed' }
+  assert.deepEqual(groupTools([thought('a', 'First.'), thought('b', 'Second.')]), [thought('a', 'First.\n\nSecond.')])
+  // A call between two thoughts keeps them apart.
+  const [group] = groupTools([thought('a', 'First.'), thought('b', 'Second.'), call, thought('c', 'Third.')])
+  assert.deepEqual(
+    group.entries.map((entry) => [entry.id, entry.text]),
+    [
+      ['a', 'First.\n\nSecond.'],
+      ['read', undefined],
+      ['c', 'Third.'],
+    ],
+  )
+})
+
 test('a goal carrying on by itself leaves a steered message, and its "Continued for", in the turn it arrived in', () => {
   const goal = (turns, at) => ({
     kind: 'goal',

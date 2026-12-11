@@ -12,6 +12,7 @@ vi.mock('../src/views/agent/components/ToolIcon', () => ({
     state.icons.push(tool.toolUseId)
     return null
   },
+  WorkRowIcon: () => null,
 }))
 vi.mock('@ramu/shared/chat/fileTools', async (original) => {
   const actual = await original<typeof import('@ramu/shared/chat/fileTools')>()

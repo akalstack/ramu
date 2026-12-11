@@ -98,8 +98,9 @@ const DONE_PAGE = 10
 const DONE_KEY = 'section:done'
 
 /**
- * The Threads tab: the hosts' cards, then Chats (chats in the app and chat apps' conversations), then open threads
- * newest first across projects, each row naming its project and what it needs, then Done. **Hosts** at the top left
+ * The Threads tab: the hosts' cards, then Chats (chats in the app and chat apps' conversations), then Threads: open
+ * threads newest first across projects, each row naming its project and what it needs, and done ones behind one
+ * "N done" row at its foot, as on the desktop. **Hosts** at the top left
  * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
  * their menus are in New thread's project picker, as on the desktop.
  */
@@ -397,8 +398,9 @@ export function WorkThreads() {
     const shown = all ? nested : firstNested(nested, OPEN_LIMIT, keep)
     // Folded runs count toward Show more, so it can open them too.
     const hidden = all ? 0 : nested.length - shown.length + work.filter((chat) => !shownRuns.has(chat)).length
+    // One Threads section, as on the desktop: open threads, then the done ones folded behind one row at its foot.
+    if (nested.length || done.length) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
     if (nested.length) {
-      out.push({ key: 'label:open', kind: 'label', text: 'Open threads' })
       group('open', [
         ...shown.map(
           ({ thread: chat, depth }, i) =>
@@ -485,7 +487,7 @@ export function WorkThreads() {
       ) : row.kind === 'done' ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={translate(store.language, 'Done')}
+          accessibilityLabel={translate(store.language, '{0} done', { 0: row.count })}
           accessibilityState={{ expanded: !row.closed }}
           onPress={() => toggle(setCollapsed, DONE_KEY)}
           style={({ pressed }) => ({
@@ -493,24 +495,13 @@ export function WorkThreads() {
             alignItems: 'center',
             gap: space.m,
             paddingHorizontal: space.l,
-            minHeight: 52,
+            minHeight: 44,
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
         >
           <CircleCheck size={16} color={c.text2} strokeWidth={1.8} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <T weight="600">{translate(store.language, 'Done')}</T>
-              <Disclosure open={!row.closed} size={13} color={c.text2} />
-            </View>
-            {row.closed ? (
-              <T size={font.caption} tone="text2">
-                {row.count === 1
-                  ? translate(store.language, '1 thread')
-                  : translate(store.language, '{count} threads', { count: row.count })}
-              </T>
-            ) : null}
-          </View>
+          <T tone="text2">{translate(store.language, '{0} done', { 0: row.count })}</T>
+          <Disclosure open={!row.closed} size={13} color={c.text2} />
         </Pressable>
       ) : row.kind === 'chats-head' ? (
         <ChatsHead host={row.host} folded={row.folded} attention={row.attention} />

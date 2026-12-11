@@ -39,6 +39,7 @@ function TranscriptBlock({
   latest = false,
   answered = false,
   toolEntries,
+  thoughts,
   children,
 }: {
   block: Block
@@ -51,6 +52,8 @@ function TranscriptBlock({
   /** A report the agent has answered since, which folds to its result line. */
   answered?: boolean
   toolEntries?: ToolEntry[]
+  /** Thoughts back to back that this block, the first of them, stands for: their words, and the blocks themselves. */
+  thoughts?: { text: string; blocks: Block[] }
   children?: React.ReactNode
 }) {
   const index = blockIndex(b, ctx.blocks)
@@ -104,8 +107,10 @@ function TranscriptBlock({
             assistantActions={assistantActions}
             generating={
               ctx.working &&
-              (isLiveText(b.event, ctx.liveText) || (b.event.kind === 'thinking' && b === turn.items.at(-1)))
+              (isLiveText(b.event, ctx.liveText) ||
+                (b.event.kind === 'thinking' && (thoughts?.blocks ?? [b]).includes(turn.items.at(-1)!)))
             }
+            thought={thoughts?.text}
             fresh={ctx.freshArrival?.(b.event)}
             outcomes={ctx.outcomes}
             resolutions={ctx.resolutions}
@@ -210,11 +215,18 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     b.kind === 'event' &&
     b.event.kind === 'user' &&
     replies.some((index) => index > blockIndex(b, blocks))
-  const renderBlock = (b: Block, latest = false, toolEntries?: ToolEntry[], first: Block = b) => (
+  const renderBlock = (
+    b: Block,
+    latest = false,
+    toolEntries?: ToolEntry[],
+    first: Block = b,
+    thoughts?: { text: string; blocks: Block[] },
+  ) => (
     <TranscriptBlock
       key={blockIndex(first, blocks)}
       block={b}
       toolEntries={toolEntries}
+      thoughts={thoughts}
       ctx={ctx}
       turn={turn}
       finished={finished}
@@ -247,6 +259,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         </TranscriptBlock>
       ) : item.kind === 'work' ? (
         renderBlock(item.block, false, item.entries, item.first)
+      ) : item.kind === 'thoughts' ? (
+        renderBlock(item.block, false, undefined, item.block, item)
       ) : (
         renderBlock(item, answers && item === ctx.latestAssistant)
       ),

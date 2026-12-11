@@ -43,7 +43,8 @@ import { attachmentPreview } from '../runtime/attachmentPreviews'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
-import { NEW_THOUGHT, thoughtEnding, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
+import { thoughtEnding, thoughtLine, thoughtWorkRow } from '@ramu/shared/chat/thoughtLine'
+import { toolWorkRow, workRowIcon, type WorkRowIcon as WorkRowMark } from '@ramu/shared/chat/workRow'
 import { FileIcon } from './FileIcon'
 import { OutwardDetail } from './OutwardDetail'
 import { isModelFile, ModelTile } from './ModelViewer'
@@ -76,8 +77,6 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import {
   Check,
   Copy,
-  FileCode2,
-  FilePen,
   BellRing,
   GitCommitHorizontal,
   GitFork,
@@ -90,6 +89,12 @@ import {
   CircleCheck,
   Globe,
   Lightbulb,
+  ArrowRightLeft,
+  BookOpen,
+  FileMinus2,
+  FilePenLine,
+  Image as ImageIcon,
+  Settings2,
   FolderSearch,
   Link2,
   ShieldAlert,
@@ -149,7 +154,7 @@ import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
-import { endedOnError, formatDuration, reportAnswered } from '../runtime/turns'
+import { endedOnError, reportAnswered } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
@@ -167,7 +172,6 @@ import {
   providerNames,
   type Chat,
   type NoteIcon,
-  type ToolKind,
   type TranscriptItem,
   type TranscriptToolApproval,
 } from '../runtime/types'
@@ -193,7 +197,7 @@ import {
   type Icon,
 } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
-import { ActivityText, Arrive, Collapse, Disclosure, Shimmer } from './Motion'
+import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
 import type { StatusKind } from '@ramu/shared/tokens'
 import {
@@ -214,15 +218,32 @@ import { ThemeProposal } from './ThemeProposal'
 import { Option } from './ChoiceOption'
 import { InlineUiCard } from './InlineUiCard'
 
-const toolIcons: Record<ToolKind, Icon> = {
-  read: FileCode2,
-  edit: FilePen,
+/** The icon for each mark a row of work can wear (see `workRowIcon`): the same icons the desktop draws. */
+const workIcons: Record<Exclude<WorkRowMark, 'ramu' | 'failed'>, Icon> = {
+  read: BookOpen,
+  edit: FilePenLine,
+  delete: FileMinus2,
+  move: ArrowRightLeft,
   search: FolderSearch,
   execute: SquareTerminal,
   think: Lightbulb,
   fetch: Link2,
+  switch_mode: Settings2,
   other: Plug,
+  image: ImageIcon,
 }
+
+/** The mark of a row of work: a failed call wears the failed status glyph, and Ramu's own tools its mark. */
+function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: string; failedLabel?: string }) {
+  if (icon === 'failed') return <StatusGlyph status="failed" size={14} label={failedLabel ?? null} />
+  if (icon === 'ramu') return <RamuGlyph size={14} color={color} />
+  const I = workIcons[icon]
+  return <I size={14} color={color} strokeWidth={1.8} />
+}
+
+/** A call's mark while it has not failed, by the rule the desktop uses. */
+const toolMark = (item: ToolItem): WorkRowMark =>
+  workRowIcon({ name: item.source.name, kind: item.source.kind, ramu: !!item.ramu, image: !!item.images?.length })
 
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { RamuGlyph } from './AnimatedMark'
@@ -2325,7 +2346,7 @@ function ToolGroup({
   // A settled group wears the mark of what it changed: one that also wrote files is not a terminal.
   const mark =
     live || running ? shown : (item.tools[groupMarkIndex(item.tools.map((tool) => tool.source.kind))] ?? shown)
-  const Icon = mark ? toolIcons[mark.tool] : Plug
+  const markIcon: WorkRowMark = mark ? toolMark(mark) : 'other'
   // While working, only the words shimmer; the icon stays still, as on the desktop. A failure is the status glyph's to
   // show, so the icon keeps its quiet tone.
   const tint = c.text2
@@ -2340,13 +2361,7 @@ function ToolGroup({
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
       >
-        {thought ? (
-          <Lightbulb size={14} color={tint} />
-        ) : ramuGroup || shown?.ramu ? (
-          <RamuGlyph size={14} color={tint} />
-        ) : (
-          <Icon size={14} color={tint} />
-        )}
+        <WorkRowIcon icon={thought ? 'think' : ramuGroup ? 'ramu' : markIcon} color={tint} />
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* The line changes in place: the next call, a new paragraph of thought or the summary once the group settles
               takes its place at once, so the row never seems to jump between tools. */}
@@ -2546,7 +2561,6 @@ function ToolRow({
     item.approval,
   )
   const approvalInfo = item.approval ? approvalOutcome(item.approval.outcome, item.approval.pattern) : null
-  const I = toolIcons[item.tool]
   const running = item.status === 'in_progress'
   const failed = item.status === 'failed'
   const words = toolWords(item, storeLanguage, running)
@@ -2554,6 +2568,18 @@ function ToolRow({
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
   const movable = !!background && running && !item.ramu && item.verb === 'Bash'
+  // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
+  const model = toolWorkRow({
+    name: item.source.name,
+    kind: item.source.kind,
+    title,
+    ramu: !!item.ramu,
+    image: images.length > 0,
+    failed,
+    running,
+    ended: !running,
+    movable,
+  })
   return (
     // A failed call carries the failed tone down its leading edge, so it stands out in a column of quiet rows.
     <View style={failed ? { borderLeftWidth: 2, borderLeftColor: c.bad, paddingLeft: space.s } : undefined}>
@@ -2574,29 +2600,14 @@ function ToolRow({
           ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
         }}
       >
-        {/* A running step wears the running dot, the one looping mark, and a failed one the failed glyph, instead of its
-            tool's icon, as a thread or a check does. */}
-        {running && !item.ramu ? (
-          <StatusGlyph status="running" size={14} label={null} />
-        ) : failed ? (
-          <StatusGlyph status="failed" size={14} label={say('Failed')} />
-        ) : item.ramu ? (
-          <RamuGlyph size={14} color={c.text2} />
-        ) : (
-          <I size={14} color={c.text2} strokeWidth={1.8} />
-        )}
+        {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. A failed one
+            wears the failed glyph, as a thread or a check does. */}
+        <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={say('Failed')} />
         {/* One line in the chat's own sans and one quiet colour, as the desktop's tool rows read: the verb, then what it
-            ran or touched, cut in the middle so both ends stay. Only code and output blocks are monospace. */}
-        <T
-          size={font.control}
-          tone="text2"
-          numberOfLines={1}
-          ellipsizeMode="middle"
-          accessibilityLabel={title}
-          style={{ flex: 1, minWidth: 0 }}
-        >
-          {words.subject ? `${words.verb} ${words.subject}` : words.verb}
-        </T>
+            ran or touched, cut at the end. Only code and output blocks are monospace. */}
+        <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
+          <ActivityText active={model.shimmer}>{model.title}</ActivityText>
+        </View>
         {item.file?.added || item.file?.removed ? (
           <T size={font.caption} mono>
             {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
@@ -2622,16 +2633,29 @@ function ToolRow({
             </T>
           </View>
         ) : null}
-        {movable ? (
-          <Button
-            kind="link"
-            size="sm"
-            title={say('Run in background')}
+        {/* A quiet tag beside the line, in the row's own muted tone: pressing it sends the command to the background. */}
+        {model.tag?.action === 'background' && background ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={say(model.tag.label)}
             accessibilityHint={say('Let the agent carry on while this keeps running')}
+            hitSlop={8}
             onPress={() => {
+              tap()
               background(item.id)
             }}
-          />
+            style={{
+              paddingHorizontal: 6,
+              paddingVertical: 1,
+              borderRadius: radius.s,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: c.line,
+            }}
+          >
+            <T size={font.caption} tone="text2" numberOfLines={1}>
+              {say(model.tag.label)}
+            </T>
+          </Pressable>
         ) : null}
         {openable ? <Disclosure open={open} color={c.text2} /> : null}
       </Pressable>
@@ -4474,58 +4498,41 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   )
 }
 
+/**
+ * Reasoning as one quiet line in the tool rows' style, as on the desktop: "Thought · <its first sentence>", cut at the
+ * end, or "Thinking · <the newest paragraph the agent has finished>" shimmering while it streams. Opened, the line is
+ * only its label and the whole thought follows inline.
+ */
 function ThinkingRow({ id, text, live, alone = false }: { id: string; text: string; live: boolean; alone?: boolean }) {
   const { c } = useTheme()
   const say = useSay()
   // Named by its item, so it stays as the person left it when its turn folds or its row is drawn again.
   const [open, setOpen] = useRememberedOpen(`thinking:${id}`)
-  const line = useMemo(() => thoughtLine(text, live), [text, live])
-  const [timing, setTiming] = useState(() => tickThought(NEW_THOUGHT, live, Date.now()))
-  useEffect(() => setTiming((current) => tickThought(current, live, Date.now())), [live])
-  const heading = thoughtTitle(live, timing.took)
-  const title =
-    heading.label === 'Thought for {0}' ? say(heading.label, { 0: formatDuration(heading.took) }) : say(heading.label)
+  const row = useMemo(() => thoughtWorkRow(text, live, say), [text, live, say])
+  const label = say(live ? 'Thinking' : 'Thought')
   return (
     <View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={title}
+        accessibilityLabel={row.title}
         accessibilityState={{ expanded: open }}
         onPress={() => {
           tap()
           setOpen((value) => !value)
         }}
         hitSlop={{ top: 4, bottom: 4 }}
-        style={alone ? { minHeight: WORK_ROW, justifyContent: 'center' } : { paddingVertical: 4 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
+        }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <Lightbulb size={14} color={c.text2} />
-          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-            {title}
-          </T>
-          <Disclosure open={open} color={c.text2} />
+        <WorkRowIcon icon={row.icon} color={c.text2} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <ActivityText active={row.shimmer}>{open ? label : row.title}</ActivityText>
         </View>
-        {/* Quoted under the title, as on the desktop: the newest finished paragraph while it streams, then its opening
-            in two lines at most. A thought still on its first paragraph has no line yet, so only the title shows. */}
-        {open || !line ? null : (
-          <View
-            style={{
-              marginTop: space.xs,
-              marginLeft: 6,
-              paddingLeft: space.m,
-              borderLeftWidth: 2,
-              borderLeftColor: c.line,
-            }}
-          >
-            {live ? (
-              <Shimmer size={font.control}>{line.slice(0, 180)}</Shimmer>
-            ) : (
-              <T size={font.control} tone="text2" numberOfLines={2}>
-                {line}
-              </T>
-            )}
-          </View>
-        )}
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       {alone && live && !open ? (
         <View style={{ marginTop: space.xs }}>

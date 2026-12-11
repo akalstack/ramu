@@ -1,0 +1,130 @@
+import type { AgentToolKind } from '../types'
+
+/**
+ * One row of an agent's work in the transcript (a tool call, or a thought) as the desktop and the phone both draw it:
+ * which mark it wears, its one line of words, the quiet tag beside them and how it stands. Each app maps the mark to
+ * its own icon component and draws the row; what the row says is decided here, so the two cannot drift.
+ */
+
+/** The mark a row wears: its tool's kind, a picture, Ramu's own mark, or the failed status glyph. */
+export type WorkRowIcon = AgentToolKind | 'image' | 'ramu' | 'failed'
+
+/** `queued` waits for room on the host; `pending` waits to start; `stopped` never finished. */
+export type WorkRowState = 'running' | 'queued' | 'pending' | 'stopped' | 'failed' | 'done'
+
+/** A quiet word beside the row's line. `action` marks one the person can press, which still reads as a tag. */
+export type WorkRowTag = { label: 'Pending' | 'Stopped' | 'Run in background'; action?: 'background' }
+
+export interface WorkRow {
+  icon: WorkRowIcon
+  title: string
+  state: WorkRowState
+  /** The words shimmer while the call runs; the mark stays still. */
+  shimmer: boolean
+  tag?: WorkRowTag
+}
+
+const VIEW_IMAGE = /(?:^|[_.])view_image$/i
+
+/** Whether a tool is the one that looks at a picture, whatever server it comes from. */
+export const isViewImageTool = (name: string) => VIEW_IMAGE.test(name)
+
+/**
+ * The mark for a tool call. A failed call wears the failed glyph in place of its tool's, as a thread or a check does.
+ * Ramu's own tools wear its mark, so the agent using Ramu reads apart from the agent using the machine. A call that
+ * shows or returns a picture is a picture; anything else is its kind.
+ */
+export function workRowIcon(tool: {
+  name: string
+  kind: AgentToolKind
+  ramu?: boolean
+  image?: boolean
+  failed?: boolean
+}): WorkRowIcon {
+  if (tool.failed) return 'failed'
+  const viewsImage = isViewImageTool(tool.name)
+  if (tool.ramu && !viewsImage) return 'ramu'
+  return viewsImage || tool.image || /image/i.test(tool.name) ? 'image' : tool.kind
+}
+
+/**
+ * A tool call's row. `running`: the call is at work in a turn that is. `queued`: it waits for room on the host.
+ * `pending`: not started yet. `ended`: its result arrived. `movable`: a running command the person may send to the
+ * background.
+ */
+export function toolWorkRow(tool: {
+  name: string
+  kind: AgentToolKind
+  title: string
+  ramu?: boolean
+  image?: boolean
+  failed?: boolean
+  running?: boolean
+  queued?: boolean
+  pending?: boolean
+  ended?: boolean
+  movable?: boolean
+}): WorkRow {
+  const state: WorkRowState = tool.failed
+    ? 'failed'
+    : tool.pending
+      ? 'pending'
+      : tool.running
+        ? tool.queued
+          ? 'queued'
+          : 'running'
+        : tool.ended === false
+          ? 'stopped'
+          : 'done'
+  const tag: WorkRowTag | undefined =
+    state === 'pending'
+      ? { label: 'Pending' }
+      : state === 'stopped'
+        ? { label: 'Stopped' }
+        : state === 'running' && tool.movable
+          ? { label: 'Run in background', action: 'background' }
+          : undefined
+  return {
+    icon: workRowIcon(tool),
+    title: tool.title,
+    state,
+    shimmer: state === 'running',
+    ...(tag ? { tag } : {}),
+  }
+}
+
+/**
+ * Thoughts back to back read as one: each run folds into its first, which keeps its place and identity and is given
+ * the text of all of them (`merged`), a blank line between. `text` gives a thought's words, or null for anything else.
+ */
+export function mergeThoughts<T>(
+  items: readonly T[],
+  text: (item: T) => string | null,
+  merged: (first: T, text: string, run: readonly T[]) => T,
+): T[] {
+  const out: T[] = []
+  let run: T[] = []
+  const flush = () => {
+    if (run.length === 1) out.push(run[0]!)
+    else if (run.length)
+      out.push(
+        merged(
+          run[0]!,
+          run
+            .map((item) => text(item)!.trim())
+            .filter(Boolean)
+            .join('\n\n'),
+          run,
+        ),
+      )
+    run = []
+  }
+  for (const item of items) {
+    if (text(item) === null) {
+      flush()
+      out.push(item)
+    } else run.push(item)
+  }
+  flush()
+  return out
+}

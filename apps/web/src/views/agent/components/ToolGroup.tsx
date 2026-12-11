@@ -28,8 +28,9 @@ import { type ToolResult, type ToolUse } from '../types'
 import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
 import { ShadowPre } from './ShadowPre'
-import { ToolIcon } from './ToolIcon'
+import { ToolIcon, WorkRowIcon } from './ToolIcon'
 import { ThinkingRow } from './ThinkingRow'
+import { mergeThoughts, toolWorkRow } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
 import { RamuToolBody } from './RamuToolBody'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
@@ -340,9 +341,16 @@ function ToolGroupBody({
       ref={bodyRef}
       className={`tool-group-body [&.fade-scroll]:max-h-[320px] [&.fade-scroll]:overflow-x-hidden [&.fade-scroll_>_*]:flex-none [&_.tool]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:flex [&_.tool_>_[data-slot='collapsible-trigger']]:w-full [&_.tool_>_[data-slot='collapsible-trigger']]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']:hover]:flex [&_.tool_>_[data-slot='collapsible-trigger']:hover]:w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:max-w-full [&_.tool_>_[data-slot='collapsible-trigger']:hover]:min-w-0 [&_.tool_>_[data-slot='collapsible-trigger']:hover]:h-auto [&_.tool_>_[data-slot='collapsible-trigger']:hover]:justify-start [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[border:0] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_.tool_>_[data-slot='collapsible-trigger']:hover]:[box-shadow:none] [&_.tool_>_[data-slot='collapsible-trigger']:hover]:whitespace-nowrap [&_.tool-summary]:flex-initial [&_.tool-summary]:min-w-0 [&_.tool-summary]:overflow-hidden [&_.tool-summary]:text-ellipsis [&_.tool-summary]:whitespace-nowrap [&_.tool_>_[data-slot='collapsible-trigger']_>_.tool-icon]:flex-none [&_.tool_>_[data-slot='collapsible-trigger']_>_.caret]:flex-none [&>.tool]:[content-visibility:auto] [&>.tool]:[contain-intrinsic-size:auto_26px] flex flex-col m-[2px_0_0] p-0 [border:0] bg-transparent gap-0 [border-radius:0] fade-scroll [--fade-top:0px] [--fade-bottom:0px] [mask-image:linear-gradient(to_bottom,_transparent_0,_#000_var(--fade-top),_#000_calc(100%_-_var(--fade-bottom)),_transparent_100%)] [transition:--fade-top_0.14s_ease-out,_--fade-bottom_0.14s_ease-out] overflow-y-auto`}
     >
-      {entries.map((t, index) => {
+      {/* Thoughts back to back read as one row, named by the first so it stays as the person left it. */}
+      {mergeThoughts<{ entry: ToolEntry; text?: string; live?: boolean }>(
+        entries.map((entry) => ({ entry })),
+        ({ entry }) => (entry.kind === 'thinking' ? entry.text : null),
+        (first, text, run) => ({ ...first, text, live: run.some(({ entry }) => entry === thought) }),
+      ).map(({ entry: t, text, live }, index) => {
         if (t.kind === 'thinking')
-          return <ThinkingRow key={`thinking-${index}`} text={t.text} event={t} active={t === thought} />
+          return (
+            <ThinkingRow key={`thinking-${index}`} text={text ?? t.text} event={t} active={live ?? t === thought} />
+          )
         if (t.kind === 'background-command-end')
           return <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
         return <ToolCall key={t.toolUseId} tool={t} {...call} />
@@ -367,17 +375,22 @@ const ToolCall = memo(function ToolCall({
   const shown = toolRow(t, r, cwd, active)
   const { toolRunning, summary, row, file, line } = shown
   const failed = failedResult(t, r)
-  const state = failed
-    ? 'Failed'
-    : t.status === 'pending' && active
-      ? 'Pending'
-      : toolRunning
-        ? 'Running'
-        : !r || r.running
-          ? 'Stopped'
-          : 'Completed'
   const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
   const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
+  // The row as the phone draws it too: its mark, its line, how it stands and the quiet tag beside it.
+  const model = toolWorkRow({
+    name: t.name,
+    kind: toolKind(t),
+    title: queued ? summary : line,
+    ramu: !!ramuTool(t),
+    image: !!(r?.content ?? t.content)?.some((c) => c.type === 'image'),
+    failed,
+    running: toolRunning,
+    queued: !!queued,
+    pending: t.status === 'pending' && active,
+    ended: !!r && !r.running,
+    movable,
+  })
   const approval = approvals?.get(t.toolUseId)
   const approvalInfo = approval ? approvalOutcome(approval.outcome, approval.pattern) : null
   return (
@@ -391,13 +404,13 @@ const ToolCall = memo(function ToolCall({
       {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
       <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
         {/* A failed call wears the failed status glyph in place of its tool's icon, as a thread or a check does. */}
-        {failed ? (
-          <StatusGlyph status="failed" className="tool-icon" />
+        {model.icon === 'failed' ? (
+          <WorkRowIcon icon="failed" />
         ) : (
           <ToolIcon tool={t} content={r?.content ?? t.content} className={TOOL_ICON_CLASS} />
         )}
-        <ActivityText active={toolRunning && !queued} className={TOOL_SUMMARY_CLASS}>
-          {queued ? summary : line}
+        <ActivityText active={model.shimmer} className={TOOL_SUMMARY_CLASS}>
+          {model.title}
         </ActivityText>
         {file && <FileToolCounts added={file.added} removed={file.removed} />}
         {approvalInfo && (
@@ -416,7 +429,7 @@ const ToolCall = memo(function ToolCall({
             {translate(approvalInfo.markLabel)}
           </span>
         )}
-        {state === 'Failed' && !toolRunning && !row && <ToolFailureNote output={r?.summary} />}
+        {model.state === 'failed' && !toolRunning && !row && <ToolFailureNote output={r?.summary} />}
         {queued && (
           <span
             className="tool-state text-caption flex-none text-muted-foreground"
@@ -425,8 +438,8 @@ const ToolCall = memo(function ToolCall({
             {translate(queued.short, queued.values)}
           </span>
         )}
-        {(state === 'Pending' || state === 'Stopped') && (
-          <span className="tool-state text-caption flex-none text-muted-foreground">{translate(state)}</span>
+        {model.tag && !model.tag.action && (
+          <span className="tool-state text-caption flex-none text-muted-foreground">{translate(model.tag.label)}</span>
         )}
         <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>

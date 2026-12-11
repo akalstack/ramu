@@ -1082,7 +1082,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Memory and learning': 'Memori dan pembelajaran',
   'Hosts and phones': 'Host dan ponsel',
   'Chat apps': 'Aplikasi chat',
-  'Open threads': 'Thread terbuka',
   'Linked chat apps': 'Aplikasi chat yang ditautkan',
   'Link a chat app': 'Tautkan aplikasi chat',
   'Loading chat apps…': 'Memuat aplikasi chat…',
@@ -11284,7 +11283,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What the agent reads': 'Yang dibaca agen',
   'Working it out': 'Lagi menimbang',
   'Reasoned for {0}': 'Menimbang selama {0}',
-  'Thought for {0}': 'Mikir selama {0}',
   'Worked for {0}': 'Dikerjakan selama {0}',
   'Failed after {0}': 'Gagal setelah {0}',
   'Working on goal': 'Mengerjakan goal',
@@ -11357,4 +11355,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Good evening': 'Selamat malam',
   'Ask a question, start work in a project, review pull requests or check on your threads.': 'Tanyakan sesuatu, mulai kerja di proyek, tinjau pull request, atau cek thread-mu.',
   'Ask Ramu anything': 'Tanya Ramu apa saja',
+  'A thread is working': 'Ada thread yang sedang berjalan',
+  'No chats match these filters': 'Tidak ada obrolan yang cocok dengan filter ini',
 }
