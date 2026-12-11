@@ -14922,6 +14922,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     react: hooks.react,
     '@ramu/shared/pullRequests': pullRequests,
     '@ramu/shared/pullRequestAccess': access,
+    '@ramu/shared/pullRequestViews': sharedModule('pullRequestViews'),
     '../runtime/pullRequestList': list,
     '../runtime/pullRequestCopy': {
       pullRequestCopy: { read: (_host, _method, closed) => (closed ? undefined : repos), keep() {} },
@@ -14947,6 +14948,10 @@ test('every pull request row opens in full on the phone, a repository in no proj
     'expo-clipboard': { setStringAsync: async () => {} },
     './ui': new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) }),
     './Overlays': { useTabActions: () => null },
+    './PullRequestViewsSheet': {
+      PullRequestViewsSheet: 'PullRequestViewsSheet',
+      usePullRequestViews: () => ({ views: [], setViews() {} }),
+    },
   })
   const render = () => hooks.render(() => Pulls({}))
   // The list mounts only the rows near the screen; the search, chips and notices sit in its header.
