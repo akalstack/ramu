@@ -1,3 +1,4 @@
+import type { ChecksProposal } from './checkSetup'
 import type { PullRequestInfo } from './types'
 import type { ShipActivity, ShipProjectStatus } from './types/ship'
 
@@ -311,6 +312,13 @@ export type DeliveryAction =
   | { action: 'revert' }
   /** **Fix with agent**: the thread's agent gets the failed step's output, fixes it, commits, and the delivery goes on. */
   | { action: 'fix' }
+  /**
+   * The card a first Deliver shows when the project has no checks: deliver without them (and, with `always`, stop
+   * asking in this project), set them up, use what Set up checks found (or the person's edit of it), or cancel that.
+   */
+  | { action: 'checks'; choice: 'skip'; always?: boolean }
+  | { action: 'checks'; choice: 'setup' | 'cancel' }
+  | { action: 'checks'; choice: 'use'; edited?: { repoId: string; checks: string[] }[] }
 
 /** Who asked to deliver; `ramu-chat` stays for deliveries an earlier host's main chat asked for. */
 export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'other' | 'parent' | 'auto'
@@ -359,6 +367,17 @@ export type DeliveryNote =
   | { step: 'blocked'; reason: string }
   /** Landed, so Ramu moved the thread to Done. */
   | { step: 'done' }
+  /** The project has no checks in these repositories, so the person is asked before it lands. */
+  | { step: 'checks-missing'; repos: string[] }
+  /** Set up checks is reading the build files and CI and trying the commands it found. */
+  | { step: 'finding-checks' }
+  /** What Set up checks found, for the person to use, edit or cancel. */
+  | { step: 'checks-proposed'; proposals: ChecksProposal[] }
+  | { step: 'checks-cancelled' }
+  /** The person delivers without checks; `always` when they asked not to be asked again in this project. */
+  | { step: 'checks-skipped'; always?: boolean }
+  /** The checks the person approved, committed to `file` on the thread's branch so they land with it. */
+  | { step: 'checks-saved'; checks: string[]; files: string[] }
 
 /** Where a thread waits in its repository's line to deliver, as the thread shows it. */
 export interface DeliveryPlace {

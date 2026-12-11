@@ -10,6 +10,7 @@ import { pullRequestStatus } from '../src/workspace/forge'
 import { committedDeliverConfig, committedShipConfig, committedStackCommand } from '../src/workspace/projectConfig'
 import { hasWork } from '../src/background/delivery'
 import { landBatch, revertLanding } from '../src/background/lander'
+import { findChecks, saveChecks } from '../src/background/checkSetup'
 import type { LandResult } from '../src/background/delivery'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 
@@ -28,6 +29,7 @@ vi.mock('../src/workspace/projectConfig', () => ({
 }))
 vi.mock('../src/background/delivery', () => ({ hasWork: vi.fn(), landOnMain: vi.fn() }))
 vi.mock('../src/background/lander', () => ({ landBatch: vi.fn(), revertLanding: vi.fn() }))
+vi.mock('../src/background/checkSetup', () => ({ findChecks: vi.fn(), saveChecks: vi.fn() }))
 
 /** The lander's answer for each thread's agent in a batch. */
 const batch = (results: Record<string, LandResult>) => new Map(Object.entries(results))
@@ -627,7 +629,7 @@ describe('delivering every finished thread', () => {
   })
 
   it('notes who asked when the person delivers, and each check with its command and result', async () => {
-    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge' })
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', checks: ['pnpm test'] })
     vi.mocked(landBatch).mockImplementation(async (input) => {
       await input.run('/lander', 'pnpm rpc-results')
       return batch({ session: landedAs('abc') })
@@ -855,12 +857,117 @@ describe('delivering every finished thread', () => {
     expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({ push: true, checks: ['pnpm verify'] })
   })
 
+  describe('a first Deliver in a project with no checks', () => {
+    const steps = () => noted().map((entry) => entry.step)
+    beforeEach(() => {
+      const agents = ship as unknown as { agents: { list: (taskId: string) => AgentSessionInfo[] } }
+      agents.agents.list = () => [session]
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'push' })
+      vi.mocked(landBatch).mockResolvedValue(batch({ session: landedAs('abc') }))
+    })
+
+    it('asks on its card before landing, lands without checks when told, and asks again next time', async () => {
+      const answer = await ship.deliver('task', undefined, 'thread')
+      expect(answer).toMatchObject({ mode: 'push', checks: 'asking', place: null })
+      expect(steps()).toEqual(['requested', 'checks-missing'])
+      expect(noted()[1]).toMatchObject({ repos: ['shop'] })
+      expect(await ship.doneHold('task')).toBe('delivering')
+      // Pressing Deliver again keeps the one card.
+      expect((await ship.deliver('task')).deliveryId).toBe(answer.deliveryId)
+      await ship.deliveryAction('task', { action: 'checks', choice: 'skip' })
+      await settle()
+      expect(steps()).toEqual(['requested', 'checks-missing', 'checks-skipped', 'queued', 'merging', 'landed'])
+      expect(new Set(noted().map((entry) => entry.deliveryId))).toEqual(new Set([answer.deliveryId]))
+      expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({ checks: [] })
+      expect((await ship.deliver('task')).checks).toBe('asking')
+    })
+
+    it('stops asking in the project once the person says so', async () => {
+      await ship.deliver('task')
+      await ship.deliveryAction('task', { action: 'checks', choice: 'skip', always: true })
+      await settle()
+      expect(noted().find((entry) => entry.step === 'checks-skipped')).toMatchObject({ always: true })
+      expect((await ship.deliver('task')).checks).toBeUndefined()
+    })
+
+    it('sets up checks, and lands with the ones the person approved, committed on the thread’s branch', async () => {
+      const proposal = {
+        repoId: 'repo',
+        repo: 'shop',
+        file: 'ramu.json',
+        checks: ['npm ci', 'npm test'],
+        tried: [
+          { command: 'npm ci', ok: true },
+          { command: 'npm test', ok: true },
+          { command: 'npm run lint', ok: false, output: 'lint failed' },
+        ],
+        diff: '+{}',
+      }
+      let found!: () => void
+      vi.mocked(findChecks).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            found = () => resolve({ proposal, change: { checks: proposal.checks, test: 'npm test' } })
+          }),
+      )
+      vi.mocked(saveChecks).mockResolvedValue('ramu.json')
+      await ship.deliver('task')
+      await expect(ship.deliveryAction('task', { action: 'checks', choice: 'use' })).rejects.toThrow(
+        'has not found any checks yet',
+      )
+      await ship.deliveryAction('task', { action: 'checks', choice: 'setup' })
+      expect(steps().at(-1)).toBe('finding-checks')
+      expect(vi.mocked(findChecks).mock.calls[0]![0]).toMatchObject({ root: '/repo', repoId: 'repo', repo: 'shop' })
+      found()
+      await settle()
+      expect(noted().at(-1)).toMatchObject({ step: 'checks-proposed', proposals: [proposal] })
+      await ship.deliveryAction('task', {
+        action: 'checks',
+        choice: 'use',
+        edited: [{ repoId: 'repo', checks: ['npm ci', 'npm test', 'npm run build'] }],
+      })
+      expect(saveChecks).toHaveBeenCalledWith('/repo', 'ramu.json', {
+        checks: ['npm ci', 'npm test', 'npm run build'],
+        test: 'npm test',
+      })
+      await settle()
+      expect(noted().find((entry) => entry.step === 'checks-saved')).toMatchObject({ files: ['ramu.json'] })
+      expect(vi.mocked(landBatch).mock.calls[0]![0]).toMatchObject({
+        checks: ['npm ci', 'npm test', 'npm run build'],
+      })
+      expect(steps().at(-1)).toBe('landed')
+    })
+
+    it('goes back to the choice when the person cancels setting up', async () => {
+      vi.mocked(findChecks).mockImplementation(
+        ({ signal }) =>
+          new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('cancelled')))),
+      )
+      await ship.deliver('task')
+      await ship.deliveryAction('task', { action: 'checks', choice: 'setup' })
+      await ship.deliveryAction('task', { action: 'checks', choice: 'cancel' })
+      await settle()
+      expect(steps()).toEqual(['requested', 'checks-missing', 'finding-checks', 'checks-cancelled'])
+      expect(landBatch).not.toHaveBeenCalled()
+    })
+
+    it('does not ask a project with checks, or a pull-request project', async () => {
+      vi.mocked(committedStackCommand).mockImplementation(async (_root, which) =>
+        which === 'test' ? 'npm test' : null,
+      )
+      expect((await ship.deliver('task')).checks).toBeUndefined()
+      vi.mocked(committedStackCommand).mockResolvedValue(null)
+      vi.mocked(committedDeliverConfig).mockResolvedValue({})
+      expect((await ship.deliver('task')).checks).toBeUndefined()
+    })
+  })
+
   it('opens a pull request when Deliver has no mode, and when the repository rules out landing on main', async () => {
     const agents = ship as unknown as { agents: { list: (taskId: string) => AgentSessionInfo[] } }
     agents.agents.list = () => [session]
     expect((await ship.deliver('task')).mode).toBe('pr')
     expect(texts().at(-1)).toContain('The person chose Deliver')
-    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge' })
+    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', checks: ['pnpm test'] })
     vi.mocked(committedShipConfig).mockResolvedValue({ finishLine: 'merged' })
     expect((await ship.deliver('task')).mode).toBe('pr')
     expect(landBatch).not.toHaveBeenCalled()
@@ -896,7 +1003,7 @@ describe('delivering every finished thread', () => {
     beforeEach(() => {
       vi.mocked(git).mockResolvedValue('')
       vi.mocked(headOid).mockResolvedValue('h1')
-      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge' })
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', checks: ['pnpm test'] })
     })
 
     it('stops a thread waiting in line, again harmlessly, and delivers it again in the same card', async () => {
@@ -1083,7 +1190,7 @@ describe('delivering every finished thread', () => {
     })
 
     it('hands a failure to the agent by itself once when the repository asks for it, then waits for the person', async () => {
-      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', autoFix: true })
+      vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', autoFix: true, checks: ['pnpm test'] })
       const conflict: LandResult = { kind: 'conflict', branch: 'fix', defaultBranch: 'main', files: ['a.ts'] }
       vi.mocked(landBatch).mockResolvedValueOnce(batch({ session: conflict }))
       await ship.deliver('task')

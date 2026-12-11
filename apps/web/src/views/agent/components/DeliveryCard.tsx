@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
   DELIVERY_TITLES,
+  checksStage,
   deliveryLines,
   deliveryOutcome,
   stepDuration,
@@ -44,6 +45,7 @@ import { DeliveryQueueDialog } from '../../../live/DeliveryQueueDialog'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostTask } from '../../../workspace/workspace'
 import { deliveryAction } from '../../../workspace/deliverThread'
+import { ChecksSetup } from './ChecksSetup'
 
 /** The thread's newest delivery card: only it offers controls, so an older card reads as history. */
 export const LatestDelivery = createContext<string | null>(null)
@@ -89,6 +91,7 @@ export function DeliveryCardView({
   const { invoke } = useHost()
   const outcome = deliveryOutcome(entries)
   const lines = deliveryLines(entries)
+  const checks = checksStage(entries)
   const now = useNow(outcome === 'running')
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<'ci' | 'checks' | 'retry-checks' | 'revert' | null>(null)
@@ -150,7 +153,17 @@ export function DeliveryCardView({
           />
         ))}
       </ol>
-      {controls && (
+      {controls && checks && task && (
+        <ChecksSetup
+          stage={checks}
+          act={(action) =>
+            deliveryAction(invoke, task.id, action)
+              .then(() => {})
+              .catch((error: unknown) => notifyError(errorText(error), t('Deliver')))
+          }
+        />
+      )}
+      {controls && !checks && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5" data-delivery-actions>
           {outcome === 'running' && !fixing && (
             <>

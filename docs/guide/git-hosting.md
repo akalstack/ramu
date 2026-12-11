@@ -109,6 +109,11 @@ Each repository has one lander. A ready thread runs only the project's quick che
 - **Main moved meanwhile:** if the batch merges cleanly and the new commits touched none of its files, only the quick check reruns; otherwise the full suite does. If the Git host's main also moved, the lander merges it in first.
 - **A real conflict** goes back to the owning thread with the files. The other threads land without it.
 
+The full suite is `deliver.checks`, or the stack's `test` and `build` when there are none. When a repository has neither, a Deliver that lands on main (yours or an agent's) asks first on its card:
+
+- **Set up checks** reads the repository's build files on main (`package.json` with its lockfile, `go.mod`, `Cargo.toml`, `pyproject.toml`, `Makefile`, `Gemfile`, its scripts) and prefers what its CI already runs (`.github/workflows`, `.gitlab-ci.yml`, `bitbucket-pipelines.yml`). A short agent step is asked only when that leaves the commands unclear. Ramu tries each command once in a clean checkout of main, taking its turn with other heavy commands, and shows the ones that pass, the ones that failed, and the change to `ramu.json` (`deliver.checks`, plus `stack.test`, `stack.build` and `stack.quickCheck` where missing). **Use these checks** commits that change on the thread's branch, so it lands with this delivery, which runs them. **Edit** changes the list first; **Cancel** goes back to the choice.
+- **Deliver without checks** lands it now and asks again next time, unless you tick **Don't ask again for this project**.
+
 Files listed in `deliver.generated` are rebuilt by their command after every batch (such as `pnpm --filter @ramu/shared rpc-results`). Files in `deliver.keyed` (translation catalogs with one key per line) keep both sides' keys on a conflict. A thread handed work back rejoins the line once its fixing turn ends.
 
 **Full suite before main**, in the project's delivery settings, picks where the suite runs: **On this host**, **On CI** or **Automatic** (CI while this host is busy). `deliver.fullSuite` in `ramu.json` sets the same; your choice wins. On CI the lander pushes a temporary `ramu-land/<commit>` branch and waits up to 90 minutes for its checks. CI only verifies; the lander still moves main.

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { DELIVERY_TITLES, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
+import { DELIVERY_TITLES, checksStage, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import type { DeliveryAction } from '@ramu/shared/ship'
 import { Check, CircleX, GitMerge, RotateCcw, TriangleAlert, Wrench } from '../icons'
@@ -8,6 +8,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
+import { ChecksSetup } from './ChecksSetup'
 import { Spinner } from './Spinner'
 import { Button, T } from './ui'
 
@@ -31,6 +32,7 @@ export function DeliveryCard({
   const [busy, setBusy] = useState(false)
   const outcome = deliveryOutcome(entries)
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
+  const checks = checksStage(entries)
   const act = (action: DeliveryAction) => {
     if (!computerId || !taskId) return
     setBusy(true)
@@ -93,6 +95,17 @@ export function DeliveryCard({
           ) : null}
         </View>
       ))}
+      {computerId && taskId && checks ? (
+        <ChecksSetup
+          stage={checks}
+          act={(action) =>
+            store
+              .invoke(computerId, 'threads.deliveryAction', taskId, action)
+              .then(() => {})
+              .catch((error: unknown) => showError(error as string))
+          }
+        />
+      ) : null}
       {computerId && taskId && (outcome === 'failed' || outcome === 'blocked') ? (
         <View style={{ flexDirection: 'row', gap: space.s, marginTop: space.xs }}>
           <Button

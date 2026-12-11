@@ -1,3 +1,4 @@
+import type { ChecksProposal } from '../checkSetup'
 import type { DeliveryEntry, DeliveryRequester, DeliverySkip } from '../ship'
 import type { AgentEvent } from '../types/agent'
 
@@ -26,12 +27,27 @@ export function foldDeliveries(events: readonly AgentEvent[]): Map<AgentEvent, D
 }
 
 /** Steps after which nothing more happens in this delivery, until the person tries it again. */
-const ENDS = new Set<DeliveryEntry['step']>(['returned', 'blocked', 'done', 'stopped', 'landed', 'reverted'])
+const ENDS = new Set<DeliveryEntry['step']>([
+  'returned',
+  'blocked',
+  'done',
+  'stopped',
+  'landed',
+  'reverted',
+  // Waiting for the person to choose on the card.
+  'checks-missing',
+  'checks-cancelled',
+  'checks-proposed',
+])
 /** What the person did to a delivery: noted between its steps, never the step under way. */
 const ASIDES = new Set<DeliveryEntry['step']>(['skipped', 'unskipped', 'moved'])
 
-/** How a delivery stands: under way, landed, went back to the thread, could not land, stopped, or reverted. */
-export type DeliveryOutcome = 'running' | 'landed' | 'returned' | 'failed' | 'blocked' | 'stopped' | 'reverted'
+/**
+ * How a delivery stands: under way, landed, went back to the thread, could not land, stopped, or reverted; or, for a
+ * project with no checks, asking how to go on (`checks`) or showing the checks Set up checks found (`proposed`).
+ */
+export type DeliveryOutcome =
+  'running' | 'landed' | 'returned' | 'failed' | 'blocked' | 'stopped' | 'reverted' | 'checks' | 'proposed'
 
 export function deliveryOutcome(entries: readonly DeliveryEntry[]): DeliveryOutcome {
   if (entries.some((entry) => entry.step === 'reverted')) return 'reverted'
@@ -40,7 +56,23 @@ export function deliveryOutcome(entries: readonly DeliveryEntry[]): DeliveryOutc
   if (last?.step === 'returned') return last.waiting ? 'failed' : 'returned'
   if (last?.step === 'blocked') return 'blocked'
   if (last?.step === 'stopped') return 'stopped'
+  if (last?.step === 'checks-missing' || last?.step === 'checks-cancelled') return 'checks'
+  if (last?.step === 'checks-proposed') return 'proposed'
   return 'running'
+}
+
+/**
+ * Where a delivery's checks card stands, for its controls: asking how to go on, finding checks (Cancel), or showing
+ * what it found. Null once the person chose and the delivery went on, or when the project had checks.
+ */
+export type ChecksStage = { stage: 'ask' } | { stage: 'finding' } | { stage: 'proposed'; proposals: ChecksProposal[] }
+
+export function checksStage(entries: readonly DeliveryEntry[]): ChecksStage | null {
+  const last = entries.findLast((entry) => !ASIDES.has(entry.step))
+  if (last?.step === 'checks-missing' || last?.step === 'checks-cancelled') return { stage: 'ask' }
+  if (last?.step === 'finding-checks') return { stage: 'finding' }
+  if (last?.step === 'checks-proposed') return { stage: 'proposed', proposals: last.proposals }
+  return null
 }
 
 /** One line of the card: an English catalog key with `{0}`-style places, how it went, and what it adds below. */
@@ -200,7 +232,7 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
     })
   })
   // Asked and not yet in line: the next step shows as pending, so the card never stops at what the person did.
-  if (running && (current.step === 'requested' || current.step === 'retried')) {
+  if (running && JOINING.has(current.step)) {
     const last = lines.at(-1)
     if (last) last.state = 'done'
     lines.push({ label: 'Joining the line', state: 'live', at: current.at, step: 'queued' })
@@ -208,8 +240,12 @@ export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
   return lines
 }
 
+/** Steps after which the delivery joins its line next. */
+const JOINING = new Set<DeliveryEntry['step']>(['requested', 'retried', 'checks-skipped', 'checks-saved'])
+
 /** Steps that take time, so their lines say how long. */
 const TIMED = new Set<DeliveryEntry['step']>([
+  'finding-checks',
   'fixing',
   'queued',
   'merging',
@@ -363,6 +399,50 @@ function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
       return { label: 'Could not land', state: 'failed', detail: entry.reason }
     case 'done':
       return { label: 'Moved to Done' }
+    case 'checks-missing':
+      return {
+        label: 'This project has no checks to run before landing',
+        state: 'warning',
+        ...(entry.repos.length > 1 ? { detail: entry.repos.join('\n') } : {}),
+      }
+    case 'finding-checks':
+      return { label: live ? 'Finding the project’s checks and trying them' : 'Found and tried the project’s checks' }
+    case 'checks-proposed': {
+      const tried = entry.proposals.flatMap((proposal) => proposal.tried)
+      const passed = entry.proposals.reduce((count, proposal) => count + proposal.checks.length, 0)
+      const failed = tried.filter((check) => !check.ok)
+      const errors = entry.proposals.flatMap((proposal) => (proposal.error ? [proposal.error] : []))
+      return {
+        label: passed ? (passed === 1 ? 'Found 1 check that passes' : 'Found {0} checks that pass') : 'No check passed',
+        ...(passed > 1 ? { values: { 0: passed } } : {}),
+        ...(passed ? {} : { state: 'failed' as const }),
+        ...(failed.length || errors.length
+          ? { detail: [...errors, ...failed.map((check) => check.command)].join('\n') }
+          : {}),
+        ...(tried.length
+          ? {
+              output: tried
+                .map((check) => [`$ ${check.command}`, check.ok ? 'passed' : check.output || 'failed'].join('\n'))
+                .join('\n\n'),
+            }
+          : {}),
+      }
+    }
+    case 'checks-cancelled':
+      return { label: 'You cancelled setting up checks' }
+    case 'checks-skipped':
+      return {
+        label: entry.always
+          ? 'You chose to deliver without checks, and not to be asked again in this project'
+          : 'You chose to deliver without checks',
+        state: 'warning',
+      }
+    case 'checks-saved':
+      return {
+        label: 'Saved the checks to {0} on the thread’s branch',
+        values: { 0: entry.files.join(', ') },
+        detail: entry.checks.join('\n'),
+      }
   }
 }
 
@@ -375,6 +455,8 @@ export const DELIVERY_TITLES: Record<DeliveryOutcome, string> = {
   blocked: 'Delivery stopped',
   stopped: 'You stopped this delivery',
   reverted: 'Delivered, then reverted',
+  checks: 'No checks set up',
+  proposed: 'Checks to run before landing',
 }
 
 /** How long a step took or has run, short: "42s", "3m", "1h 5m". */

@@ -39,6 +39,7 @@ import {
   type ShipStep,
 } from '@ramu/shared/ship'
 import type { ShipActivity, ShipProjectStatus } from '@ramu/shared/types/ship'
+import type { ChecksChange, ChecksProposal } from '@ramu/shared/checkSetup'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { commitBranchInfo, currentBranch, git, headOid, publishRemote, push } from '../workspace/git'
@@ -53,6 +54,7 @@ import {
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { hasWork, landOnMain, type CheckRun, type LandResult } from './delivery'
 import { landBatch, revertLanding, type SuiteRun } from './lander'
+import { findChecks, saveChecks, type FoundChecks } from './checkSetup'
 import { coversPath } from '../agent/covers'
 import type { PullRequestWatchService, ShipRounds } from './pullRequestWatches'
 
@@ -82,6 +84,12 @@ const FAILURE = 'delivery-failure:'
 const LANDINGS = 'delivery-landings:'
 const LANDINGS_KEPT = 30
 const ARCHIVE_AFTER = 'ship-archive-after'
+/** A first Deliver in a project with no checks, waiting for the person on its card. */
+const CHECKS_ASK = 'deliver-checks-ask:'
+/** Projects whose person chose not to be asked about checks again. */
+const CHECKS_UNASKED = 'deliver-checks-unasked:'
+/** One command Set up checks tries may take this long; a first install of a large project is slow. */
+const SETUP_TIMEOUT = 30 * 60_000
 /** A recommendation reads Git history and may ask the Git host, so it is kept this long per project. */
 const RECOMMENDATION_TTL = 10 * 60_000
 /** Commits on the default branch read to tell whether anyone else works on a repository. */
@@ -125,6 +133,31 @@ interface QueueEntry {
   skip?: { what: 'checks'; heads: Record<string, string> }
   /** Handed to the agent to fix from its card: it joins the line again in the same card once that turn ends. */
   keepCard?: boolean
+  /**
+   * Checks the person approved on the card by repository, run in place of the default branch's (which has none yet):
+   * they are committed on the thread's branch and reach main as it lands.
+   */
+  checks?: Record<string, string[]>
+}
+
+/** How a delivery goes on in the same card: tried again, handed to the agent, or going on after the checks card. */
+interface DeliverAgain {
+  deliveryId?: string
+  fixing?: boolean
+  /** It goes on after the person chose on the checks card, which already noted the request. */
+  continued?: boolean
+  checks?: Record<string, string[]>
+}
+
+/** A first Deliver asking about checks, from its card until the person chooses. */
+interface ChecksAsk {
+  sessionId: string
+  deliveryId: string
+  mode: DeliveryMode
+  by: DeliveryRequester
+  repos: { repoId: string; repo: string }[]
+  state: 'asking' | 'finding' | 'proposed'
+  found?: { repoId: string; file: string; change: ChecksChange }[]
 }
 
 /** A delivery's failure as the thread's agent is told it to fix. */
@@ -275,6 +308,8 @@ export interface ShipHost {
   heavy?<T>(taskId: string, command: string, work: () => Promise<T>): Promise<T>
   /** The host is under memory or processor pressure, so `auto` sends a batch's full suite to CI. */
   busy?(): boolean
+  /** A short agent step for Set up checks, when detection leaves the commands open; answers with a JSON array. */
+  resolveChecks?(taskId: string, prompt: string, signal: AbortSignal): Promise<string>
 }
 
 /** Replies Ship posted on one pull request. */
@@ -507,7 +542,7 @@ export class ShipService implements ShipRounds {
     /** Who asked, for the delivery's first line in the thread's transcript. */
     by: DeliveryRequester = automatic ? 'auto' : 'thread',
     /** The person tried this delivery again, or had the agent fix it: its steps go on in the same card. */
-    again?: { deliveryId?: string; fixing?: boolean },
+    again?: DeliverAgain,
   ): Promise<{ finishLine: FinishLine; instructions: string }> {
     const session = this.agents.get(sessionId)
     if (session.parentId) throw new Error('Ship from the thread itself, not a helper.')
@@ -657,7 +692,7 @@ export class ShipService implements ShipRounds {
   }
 
   /** Puts a thread at the end of its project's line to land on main, once; a thread handed a fix keeps its count. */
-  private enqueue(sessionId: string, by: DeliveryRequester, again?: { deliveryId?: string; fixing?: boolean }): void {
+  private enqueue(sessionId: string, by: DeliveryRequester, again?: DeliverAgain): void {
     const session = this.agents.get(sessionId)
     const { projectId } = this.workspace.getTask(session.taskId)
     const queue = this.queue()
@@ -677,6 +712,7 @@ export class ShipService implements ShipRounds {
       deliveryId: again?.deliveryId ?? randomUUID(),
       // Fixing first: it joins the line once the agent's turn ends.
       ...(again?.fixing ? { returned: { at: Date.now(), started: false }, keepCard: true } : {}),
+      ...((again?.checks ?? existing?.checks) ? { checks: again?.checks ?? existing?.checks } : {}),
     }
     this.saveQueue([...queue.filter((candidate) => candidate.sessionId !== sessionId), entry])
     if (!again?.fixing) this.workspace.setAppState(`${FAILURE}${session.taskId}`, null)
@@ -688,7 +724,7 @@ export class ShipService implements ShipRounds {
       this.note(entry, { step: 'fixing' })
       return
     }
-    this.note(entry, again?.deliveryId ? { step: 'retried' } : { step: 'requested', by })
+    if (!again?.continued) this.note(entry, again?.deliveryId ? { step: 'retried' } : { step: 'requested', by })
     this.noteQueued(entry)
   }
 
@@ -768,8 +804,8 @@ export class ShipService implements ShipRounds {
     taskId: string,
     asked?: DeliveryMode,
     by: DeliveryRequester = 'person',
-    again?: { deliveryId?: string; skip?: 'checks'; fixing?: boolean },
-  ): Promise<{ mode: DeliveryMode; place: DeliveryPlace | null; deliveryId?: string }> {
+    again?: DeliverAgain & { skip?: 'checks' },
+  ): Promise<{ mode: DeliveryMode; place: DeliveryPlace | null; deliveryId?: string; checks?: 'asking' }> {
     const main = this.agents
       .list(taskId)
       .filter((session) => !session.parentId)
@@ -804,6 +840,10 @@ export class ShipService implements ShipRounds {
       )
       return { mode, place: null }
     }
+    if (!again) {
+      const asking = await this.askForChecks(taskId, main.id, mode, by)
+      if (asking) return { mode, place: null, deliveryId: asking, checks: 'asking' }
+    }
     const push = mode === 'push' && !limits.some((config) => config?.push === false)
     const run = await this.start(main.id, 'main', false, 'main', by, again)
     if (viaPullRequest(run.finishLine)) throw new Error('This project ships through pull requests only.')
@@ -814,6 +854,164 @@ export class ShipService implements ShipRounds {
     this.pumpQueue()
     const deliveryId = this.entryOf(taskId)?.deliveryId
     return { mode, place: this.deliveryPlace(taskId), ...(deliveryId ? { deliveryId } : {}) }
+  }
+
+  // ---- A first Deliver with no checks ----
+
+  private checksAsk(taskId: string): ChecksAsk | null {
+    return this.workspace.getAppState<ChecksAsk | null>(`${CHECKS_ASK}${taskId}`, null)
+  }
+
+  private saveChecksAsk(taskId: string, ask: ChecksAsk | null): void {
+    this.workspace.setAppState(`${CHECKS_ASK}${taskId}`, ask)
+    this.changed()
+  }
+
+  /**
+   * A Deliver landing on main in a repository with no checks asks the person first, on its card: set them up, or
+   * deliver without them. Returns the card's delivery id while it asks; null when it goes ahead.
+   */
+  private async askForChecks(
+    taskId: string,
+    sessionId: string,
+    mode: DeliveryMode,
+    by: DeliveryRequester,
+  ): Promise<string | null> {
+    const asking = this.checksAsk(taskId)
+    if (asking) return asking.deliveryId
+    const entry = this.entryOf(taskId)
+    if (entry && !entry.returned) return null
+    const { projectId } = this.workspace.getTask(taskId)
+    if (this.workspace.getAppState<boolean>(`${CHECKS_UNASKED}${projectId}`, false)) return null
+    const repos: ChecksAsk['repos'] = []
+    for (const binding of this.checkouts(sessionId)) {
+      if (repos.some((repo) => repo.repoId === binding.repoId)) continue
+      const root = this.workspace.getRepository(binding.repoId).root
+      const checks = await this.fullSuite(root, await committedDeliverConfig(root)).catch(() => [])
+      if (!checks.length) repos.push({ repoId: binding.repoId, repo: binding.repoName })
+    }
+    if (!repos.length) return null
+    const deliveryId = randomUUID()
+    this.saveChecksAsk(taskId, { sessionId, deliveryId, mode, by, repos, state: 'asking' })
+    this.workspace.setAppState(`${LAST}${taskId}`, { ...this.last(taskId), deliveryId })
+    this.note({ sessionId, deliveryId }, { step: 'requested', by })
+    this.note({ sessionId, deliveryId }, { step: 'checks-missing', repos: repos.map((repo) => repo.repo) })
+    return deliveryId
+  }
+
+  /** Set up checks running now, by thread, so Cancel can end it. */
+  private readonly setups = new Map<string, AbortController>()
+
+  /** The person's choice on the checks card. */
+  private async checksChoice(taskId: string, action: Extract<DeliveryAction, { action: 'checks' }>): Promise<void> {
+    const ask = this.checksAsk(taskId)
+    if (!ask) throw new Error('This delivery is not waiting for a choice about checks.')
+    const card = { sessionId: ask.sessionId, deliveryId: ask.deliveryId }
+    if (action.choice === 'setup') {
+      if (ask.state === 'finding') return
+      this.saveChecksAsk(taskId, { ...ask, state: 'finding', found: undefined })
+      this.note(card, { step: 'finding-checks' })
+      void this.setUpChecks(taskId, ask)
+      return
+    }
+    if (action.choice === 'cancel') {
+      this.setups.get(taskId)?.abort()
+      this.saveChecksAsk(taskId, { ...ask, state: 'asking', found: undefined })
+      this.note(card, { step: 'checks-cancelled' })
+      return
+    }
+    if (action.choice === 'skip') {
+      this.setups.get(taskId)?.abort()
+      if (action.always)
+        this.workspace.setAppState(`${CHECKS_UNASKED}${this.workspace.getTask(taskId).projectId}`, true)
+      this.saveChecksAsk(taskId, null)
+      this.note(card, { step: 'checks-skipped', ...(action.always ? { always: true } : {}) })
+      await this.goOn(taskId, ask)
+      return
+    }
+    if (action.choice !== 'use') return
+    if (ask.state !== 'proposed' || !ask.found) throw new Error('Set up checks has not found any checks yet.')
+    const checkouts = this.checkouts(ask.sessionId)
+    const approved: Record<string, string[]> = {}
+    const files: string[] = []
+    for (const found of ask.found) {
+      const edited = action.edited?.find((item) => item.repoId === found.repoId)?.checks
+      const change = edited ? editedChange(found.change, edited) : found.change
+      if (!change.checks.length) continue
+      const cwd = checkouts.find((binding) => binding.repoId === found.repoId)?.cwd
+      if (!cwd) continue
+      files.push(await saveChecks(cwd, found.file, change))
+      approved[found.repoId] = change.checks
+    }
+    if (!files.length) throw new Error('There are no checks to use. Edit them, or deliver without checks.')
+    this.saveChecksAsk(taskId, null)
+    this.note(card, { step: 'checks-saved', checks: Object.values(approved).flat(), files: [...new Set(files)] })
+    await this.goOn(taskId, ask, approved)
+  }
+
+  /** The delivery the checks card held goes on in the same card, as the Deliver that started it asked. */
+  private async goOn(taskId: string, ask: ChecksAsk, checks?: Record<string, string[]>): Promise<void> {
+    try {
+      await this.deliver(taskId, ask.mode, ask.by, {
+        deliveryId: ask.deliveryId,
+        continued: true,
+        ...(checks ? { checks } : {}),
+      })
+    } catch (error) {
+      this.note(
+        { sessionId: ask.sessionId, deliveryId: ask.deliveryId },
+        { step: 'blocked', reason: error instanceof Error ? error.message : String(error) },
+      )
+      throw error
+    }
+  }
+
+  /** Finds and tries each repository's checks, then shows what passed on the card. */
+  private async setUpChecks(taskId: string, ask: ChecksAsk): Promise<void> {
+    const control = new AbortController()
+    this.setups.set(taskId, control)
+    const run = (cwd: string, command: string, signal: AbortSignal) => {
+      const work = () => this.runCheck(cwd, command, SETUP_TIMEOUT, signal)
+      return this.host.heavy ? this.host.heavy(taskId, command, work) : work()
+    }
+    const resolve = this.host.resolveChecks
+    const found: (FoundChecks & { repoId: string })[] = []
+    const proposals: ChecksProposal[] = []
+    for (const repo of ask.repos) {
+      if (control.signal.aborted) break
+      try {
+        const result = await findChecks(
+          { root: this.workspace.getRepository(repo.repoId).root, ...repo, signal: control.signal },
+          { run, ...(resolve ? { resolve: (prompt, signal) => resolve(taskId, prompt, signal) } : {}) },
+        )
+        found.push({ ...result, repoId: repo.repoId })
+        proposals.push(result.proposal)
+      } catch (error) {
+        proposals.push({
+          ...repo,
+          file: 'ramu.json',
+          checks: [],
+          tried: [],
+          diff: '',
+          error: redact(error instanceof Error ? error.message : String(error)),
+        })
+      }
+    }
+    if (this.setups.get(taskId) === control) this.setups.delete(taskId)
+    const current = this.checksAsk(taskId)
+    // Cancelled, or the person chose another way while it ran.
+    if (control.signal.aborted || current?.deliveryId !== ask.deliveryId || current.state !== 'finding') return
+    this.saveChecksAsk(taskId, {
+      ...current,
+      state: 'proposed',
+      found: [
+        ...found.map((item) => ({ repoId: item.repoId, file: item.proposal.file, change: item.change })),
+        ...proposals
+          .filter((proposal) => !found.some((item) => item.repoId === proposal.repoId))
+          .map((proposal) => ({ repoId: proposal.repoId, file: proposal.file, change: { checks: [] } })),
+      ],
+    })
+    this.note({ sessionId: ask.sessionId, deliveryId: ask.deliveryId }, { step: 'checks-proposed', proposals })
   }
 
   /** Every thread in a line to deliver, in order, with where it is: for the line's view and `thread_board`. */
@@ -888,6 +1086,7 @@ export class ShipService implements ShipRounds {
     else if (action.action === 'retry') await this.retry(taskId, action.skip)
     else if (action.action === 'move') this.moveInLine(taskId, action.position)
     else if (action.action === 'fix') await this.fix(taskId)
+    else if (action.action === 'checks') await this.checksChoice(taskId, action)
     else await this.revert(taskId)
     return this.deliveryPlace(taskId)
   }
@@ -1173,7 +1372,7 @@ export class ShipService implements ShipRounds {
    * its own branch is not delivering it. Null when nothing holds it.
    */
   async doneHold(taskId: string): Promise<'delivering' | 'undelivered' | null> {
-    if (this.deliveryPlace(taskId)) return 'delivering'
+    if (this.deliveryPlace(taskId) || this.checksAsk(taskId)) return 'delivering'
     const main = this.agents
       .list(taskId)
       .filter((session) => !session.parentId)
@@ -1497,9 +1696,10 @@ export class ShipService implements ShipRounds {
   }
 
   /** The full suite for a repository: its committed `deliver.checks`, else the stack's test and build. */
-  private async fullSuite(root: string, deliver: DeliverConfig): Promise<string[]> {
+  private async fullSuite(root: string, deliver: DeliverConfig, approved?: string[]): Promise<string[]> {
     return (
       deliver.checks ??
+      approved ??
       (await Promise.all([committedStackCommand(root, 'test'), committedStackCommand(root, 'build')])).filter(
         (command): command is string => !!command,
       )
@@ -1542,7 +1742,8 @@ export class ShipService implements ShipRounds {
   private async landTogether(repoId: string, batch: QueueEntry[], control: LandingControl): Promise<void> {
     const root = this.workspace.getRepository(repoId).root
     const deliver = await committedDeliverConfig(root)
-    const checks = await this.fullSuite(root, deliver)
+    const approved = batch.find((entry) => entry.checks?.[repoId]?.length)?.checks?.[repoId]
+    const checks = await this.fullSuite(root, deliver, approved)
     const quickCheck = await committedStackCommand(root, 'quickCheck').catch(() => null)
     const defaultBranch = (await commitBranchInfo(root).catch(() => ({ defaultBranch: null }))).defaultBranch
     const members: { entry: QueueEntry; run: ShipRun; title: string; cwd: string; repo: string }[] = []
@@ -1781,7 +1982,7 @@ export class ShipService implements ShipRounds {
         root,
         message: task.title,
         push: entry.push ?? options.push,
-        checks: await this.fullSuite(root, deliver),
+        checks: await this.fullSuite(root, deliver, entry.checks?.[binding.repoId]),
         run: (cwd, command) => this.check([entry.taskId], control, cwd, command, SUITE_TIMEOUT),
         settle: { generated: deliver.generated ?? [], keyed: deliver.keyed ?? [] },
         onStep: (step) => this.step(entry.taskId, step),
@@ -2585,4 +2786,13 @@ export function registerShipTools(server: McpServer, ship: ShipService, sessionI
         return ship.start(sessionId, finishLine)
       }),
   )
+}
+
+/** The person's edit of the proposed checks: their list, and the stack's commands only where the list still has them. */
+function editedChange(proposed: ChecksChange, checks: string[]): ChecksChange {
+  const kept = (command: string | undefined) => (command && checks.includes(command) ? command : undefined)
+  const test = kept(proposed.test)
+  const build = kept(proposed.build)
+  const quickCheck = kept(proposed.quickCheck)
+  return { checks, ...(test ? { test } : {}), ...(build ? { build } : {}), ...(quickCheck ? { quickCheck } : {}) }
 }
