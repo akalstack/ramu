@@ -120,6 +120,7 @@ import { AddProjectDialog } from './workspace/AddProjectDialog'
 import { DeliveryDialogHost, openDelivery } from './live/DeliveryDialogs'
 import { ThreadProgress } from './workspace/ThreadProgress'
 import { NewThread, newThreadFromLink } from './NewThread'
+import { ChatStart } from './chat/ChatStart'
 import { promptLinkProject, type PromptLink } from '@ramu/shared/promptLink'
 import { BootScreen } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
@@ -145,6 +146,7 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
+import { NEW_CHAT } from './workspace/workspaceModel'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -632,8 +634,10 @@ function Shell() {
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
+  // A new chat has no project or pane: it draws on the start screen until its first message makes it.
+  const chatStarting = ws.composing === NEW_CHAT
   const startProject =
-    section !== 'threads' || !threadShown || landing
+    section !== 'threads' || !threadShown || landing || chatStarting
       ? null
       : (composingProject ?? (!ui.activeTaskId ? NO_PROJECT : null))
   const panes = new Map<string, string>()
@@ -943,7 +947,11 @@ function Shell() {
             {pageShown ? (
               <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
             ) : (
-              <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
+              <TaskHeader
+                key={shownHost}
+                starting={chatStarting ? 'chat' : !!startProject || landing}
+                tools={toolButtons}
+              />
             )}
           </div>
           <div className="flex h-full min-w-0">
@@ -996,9 +1004,12 @@ function Shell() {
                     <SectionMount section="threads" active={section === 'threads'}>
                       {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
                         `work`, the old Threads page, opens the same. */}
-                      {(landing || ui.sidebar === 'work') && (
-                        <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
-                      )}
+                      {(landing || ui.sidebar === 'work') &&
+                        (chatStarting ? (
+                          <ChatStart />
+                        ) : (
+                          <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
+                        ))}
                     </SectionMount>
                     <SectionMount section="needs-you" active={section === 'needs-you'}>
                       <NeedsYouPage />
@@ -1151,7 +1162,7 @@ function OpenThreadMenu({
   )
 }
 
-function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode }) {
+function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: ReactNode }) {
   const { viewOnly, canWrite } = useHostWriteAccess()
   useLanguage()
   const computers = useComputers()
@@ -1202,7 +1213,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
             )}
             {starting && (
               <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
-                {t('New thread')}
+                {starting === 'chat' ? t('New chat') : t('New thread')}
               </span>
             )}
             {!starting && isProject && project && ctx && (

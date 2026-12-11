@@ -154,3 +154,14 @@
     transform: scale(0.97);
   }
 }
+
+/* A new chat's message box glides from the middle of the empty chat to where the chat keeps it once the first message
+   is sent (a view transition, see ChatStart); the rest of the pane crossfades quickly around it. */
+::view-transition-group(chat-composer) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+}

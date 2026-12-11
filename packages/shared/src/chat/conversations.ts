@@ -7,10 +7,17 @@ import { NO_PROJECT, type Task } from '../types/workspace'
 export const IN_APP_CHAT_ID = 'ramu-chat'
 
 type ConversationTask = Pick<Task, 'projectId' | 'channel'>
-type ListedTask = ConversationTask & Pick<Task, 'id' | 'reportsTo'>
+type ListedTask = ConversationTask & Pick<Task, 'id' | 'reportsTo'> & Partial<Pick<Task, 'providers'>>
 
 /** A chat with Ramu inside the app, as the host marks it; never read from a title. */
 export const isInAppChat = (task: ConversationTask) => task.projectId === NO_PROJECT && task.channel?.inApp === true
+
+/**
+ * A chat in the app nobody has written in yet: the task list says no agent has worked in it. Lists leave it out, so
+ * opening New chat and leaving never adds an empty row; a list that cannot say (no `providers`) keeps it.
+ */
+export const isUnwrittenChat = (task: ConversationTask & Partial<Pick<Task, 'providers'>>) =>
+  isInAppChat(task) && task.providers?.length === 0
 
 /** A conversation's own long-lived thread: a chat inside the app, or a chat app's conversation, with no project. */
 export const isConversation = (task: ConversationTask) => task.projectId === NO_PROJECT && !!task.channel
@@ -40,8 +47,8 @@ export const groupRows = <T extends Pick<Task, 'id'>>(group: ConversationGroup<T
 /**
  * The Chats section that leads the thread list, and the threads below it: each host's chats inside the app first, then
  * each chat app's conversations under that app, in the order the list meets them. A conversation stays in its group
- * whatever it is doing, so it is never listed twice, and a thread reporting back to a chat on its host (`reportsTo`,
- * from the task list) is listed under that chat instead of below.
+ * whatever it is doing, so it is never listed twice; a chat nobody has written in is not listed at all. A thread
+ * reporting back to a chat on its host (`reportsTo`, from the task list) is listed under that chat instead of below.
  */
 export function chatsSection<T extends ListedTask>(
   tasks: readonly T[],
@@ -53,6 +60,7 @@ export function chatsSection<T extends ListedTask>(
   const chats = new Map<string, ConversationGroup<T>>()
   const others: T[] = []
   for (const task of tasks) {
+    if (isUnwrittenChat(task)) continue
     if (!isConversation(task) || !task.channel) {
       others.push(task)
       continue

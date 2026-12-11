@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 import type { Computer, Project, Task } from '@ramu/shared/types'
-import { chatsLayout, chatsSection, groupRows } from '@ramu/shared/chat/conversations'
+import { chatsLayout, chatsSection, groupRows, isUnwrittenChat } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
 import { Row } from '@/components/list-row'
@@ -267,7 +267,7 @@ function ThreadList({
       groupRows(group).map((row) => row.task.id),
     ),
   )
-  const rest = listed.filter((task) => !inChats.has(task.id))
+  const rest = listed.filter((task) => !inChats.has(task.id) && !isUnwrittenChat(task))
   const openOn = (owner: string, taskId: string) => {
     if (owner === host.id) openThread(ws, taskId)
     else select(owner, { kind: 'task', taskId })
@@ -293,7 +293,6 @@ function ThreadList({
         preferred={hosts.includes(host.id) ? host.id : (hosts[0] ?? host.id)}
         many={many}
         quiet={show !== 'all' || !!query.trim() || !!project || !!identity}
-        open={openOn}
         rows={(rows) => <ChatRows rows={rows} filtering={!!query.trim()} {...props} />}
       />
       <ThreadRows tasks={rest} {...props} />

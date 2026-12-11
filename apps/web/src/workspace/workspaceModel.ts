@@ -156,9 +156,15 @@ export const savedSidebar = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiS
 export const startsInThreads = (sidebar: WorkspaceUiState['sidebar']): WorkspaceUiState['sidebar'] =>
   sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : 'projects'
 
-/** No project and Auto have no project pane to open, so their drafts stay on the New thread box. */
+/**
+ * What the start screen composes when it starts a chat with Ramu rather than a thread: the chat is made on the host only
+ * once its first message is sent, so an unsent one leaves nothing behind.
+ */
+export const NEW_CHAT = 'new-chat'
+
+/** No project, Auto and a new chat have no project pane to open, so their drafts stay on the start screen. */
 export function composesOnHome(destination: string): boolean {
-  return destination === NO_PROJECT || destination === AUTO_PROJECT
+  return destination === NO_PROJECT || destination === AUTO_PROJECT || destination === NEW_CHAT
 }
 
 export const EMPTY_TASK_UI: TaskUiState = { views: [], activeViewId: null }

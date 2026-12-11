@@ -8,6 +8,7 @@ import {
   type WaitingThread,
 } from '@ramu/shared/needsYouOrder'
 import { Button } from '@/components/desktop-button'
+import { ArrowRight } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
@@ -89,9 +90,13 @@ export function sendThenNext<Context>(
   }
 }
 
+/** What the header's next step says: that it opens a thread waiting on the person, and how many wait. */
+export const nextWaitingLabel = (others: number) =>
+  others === 1 ? t('Next: 1 thread needs you') : t('Next: {0} threads need you', { 0: others })
+
 /**
  * In a thread's header, once the thread on screen no longer waits on the person and others do: open the next one,
- * with how many wait.
+ * saying how many wait.
  */
 export function NextWaitingButton({ taskId }: { taskId: string }) {
   useLanguage()
@@ -107,7 +112,8 @@ export function NextWaitingButton({ taskId }: { taskId: string }) {
       })}
       onClick={go}
     >
-      {t('Next waiting ({0})', { 0: others })}
+      {nextWaitingLabel(others)}
+      <ArrowRight data-icon="inline-end" />
     </Button>
   )
 }
