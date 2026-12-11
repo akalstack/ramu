@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import type { IssueList } from '@ramu/shared/issues'
+import { ISSUE_PAGE_MAX, issueListLimit, type IssueList } from '@ramu/shared/issues'
 import { contentStorage } from '../storage'
 import { ISSUE_LIMIT, issueLists, type IssueListState } from './issueLists'
 import { useStore } from './store'
@@ -9,6 +9,8 @@ import { useStore } from './store'
 const EVERY = 120_000
 
 const issues = issueLists(contentStorage)
+/** Pages Load more reached per state while the app runs; every read of that state asks for them all. */
+const pages = new Map<IssueListState, number>()
 
 /**
  * Every paired host's issues for one state as this phone last read them, read again from the online hosts every couple
@@ -22,13 +24,21 @@ export function useHostIssues(state: IssueListState) {
     .filter((pc) => pc.status === 'online')
     .map((pc) => pc.id)
     .join(',')
+  const [loadingMore, setLoadingMore] = useState(false)
   const read = useCallback(
-    (force: boolean) =>
+    (force: boolean, due = false) =>
       issues.read(
         online.split(',').filter(Boolean),
         state,
-        (host, skipCache) => store.invoke(host, 'issues.list', { state, limit: ISSUE_LIMIT }, skipCache),
+        (host, skipCache) =>
+          store.invoke(
+            host,
+            'issues.list',
+            { state, limit: issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1) },
+            skipCache,
+          ),
         force,
+        due,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the online hosts and state; invoke is stable
     [online, state],
@@ -52,8 +62,23 @@ export function useHostIssues(state: IssueListState) {
     const list = issues.get(pc.id, state)
     return list ? [{ host: pc.id, list, stale: !onlineHosts.includes(pc.id) }] : []
   })
+  const limit = issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1)
   return {
     lists,
+    /** Whether a host has issues past what it sent: Load more asks every host for a larger page. */
+    more: limit < ISSUE_PAGE_MAX && lists.some(({ list, stale }) => !stale && list.more),
+    loadingMore,
+    /** Trackers whose lists hold only their first issues. */
+    capped: [...new Set(lists.flatMap(({ list }) => list.capped ?? []))],
+    loadMore: async () => {
+      pages.set(state, (pages.get(state) ?? 1) + 1)
+      setLoadingMore(true)
+      try {
+        await read(false, true)
+      } finally {
+        setLoadingMore(false)
+      }
+    },
     // Only a page with nothing kept waits; kept lists show while the hosts read again.
     loaded: lists.length > 0 || onlineHosts.every((host) => issues.settled(host, state)),
     /** Whether a paired host has a tracker connected, as last read for any state; kept while the hosts read again. */

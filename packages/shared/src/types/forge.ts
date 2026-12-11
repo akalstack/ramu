@@ -207,6 +207,13 @@ export interface PullRequestList {
   pullRequests: PullRequestSummary[]
   /** Threads already working on each pull request, by URL, so a row can open them instead of starting another. */
   threads?: Record<string, { taskId: string; title: string }[]>
+  /** Where the open and the closed list continue past the rows given; a list with no cursor was read to its end. */
+  more?: import('../listPages').ListMore
+  /**
+   * Lists the host cannot page, by state, with how many rows they hold: the page says it shows the first ones instead
+   * of offering more.
+   */
+  capped?: Partial<Record<import('../listPages').ListState, number>>
 }
 
 /** One repository's pull requests on the Pull requests page, with the project it belongs to. */
@@ -225,6 +232,22 @@ export interface RepositoryPullRequests extends PullRequestList {
    * account that found them.
    */
   outside?: boolean
+}
+
+/** The next page of one repository's list on the Pull requests page: its cursor as the last page left it. */
+export interface PullRequestPageRequest {
+  repoId: string
+  cursor: import('../listPages').ListCursor
+}
+
+/** One repository's next page, with Ramu's own state for its rows, and where its list continues (null at its end). */
+export interface PullRequestPage
+  extends
+    Pick<RepositoryPullRequests, 'repoId' | 'pullRequests' | 'local'>,
+    Required<Pick<PullRequestList, 'threads'>> {
+  cursor: import('../listPages').ListCursor | null
+  /** Why this page could not be read; the cursor is the one asked with, so Load more can try again. */
+  error?: string
 }
 
 /** One file a pull request changes, as its full view lists them. */
@@ -708,6 +731,15 @@ export interface IssueSummary {
   url: string
   labels: string[]
   updatedAt: number
+}
+
+/** Issues a picker offers at most; a repository with more says so, and its search finds the rest. */
+export const ISSUE_CHOICES = 50
+
+/** A picker's issues, and whether the repository has more than it lists. */
+export interface IssueChoices {
+  issues: IssueSummary[]
+  truncated: boolean
 }
 
 /** The issue a chat was started from. */

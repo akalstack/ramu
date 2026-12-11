@@ -210,7 +210,9 @@ vi.mock('@tanstack/react-query', () => ({
           }
         : queryKey[0] === 'start-route'
           ? null
-          : [],
+          : queryKey[0] === 'forge-issues'
+            ? { issues: [], truncated: [] }
+            : [],
   }),
 }))
 import { NewThread } from '../src/NewThread'

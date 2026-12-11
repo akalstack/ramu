@@ -3,6 +3,9 @@ import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
+import { usePullRequestPages } from './pullRequestPages'
+import { LoadMoreRow } from '@/components/load-more-row'
+import { cappedPullRequestLists, hasMorePullRequests } from '@ramu/shared/pullRequestPages'
 import { PullRequestViewsMenu } from './PullRequestViews'
 import { useQueries } from '@tanstack/react-query'
 import {
@@ -175,10 +178,15 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
  * that host is offline, as Needs you's count does not.
  */
 export function useOpenPullRequestRows(): MergedPullRequestRow[] {
-  const lists = useHostsPullRequests(false).filter(
-    ({ host }) => host.status === 'connected' || host.status === 'connecting',
+  const all = useHostsPullRequests(false)
+  const { repositories } = usePullRequestPages(all, false)
+  return mergedPullRequestRows(
+    all.flatMap(({ host }, index) =>
+      host.status === 'connected' || host.status === 'connecting'
+        ? [{ host: host.id, repositories: repositories[index] ?? [] }]
+        : [],
+    ),
   )
-  return mergedPullRequestRows(lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })))
 }
 
 const repoLabel = pullRequestRepoDisplay
@@ -219,6 +227,9 @@ export function PullRequestsPage() {
   const open = useHostsPullRequests(false)
   const closed = useHostsPullRequests(true, state === 'closed')
   const lists = state === 'closed' ? closed : open
+  const openPages = usePullRequestPages(open, false)
+  const closedPages = usePullRequestPages(closed, true)
+  const pages = state === 'closed' ? closedPages : openPages
   const hosts = lists.map((entry) => entry.host)
   const manyHosts = hosts.length > 1
   const hostName = (id: string) => hosts.find((host) => host.id === id)?.name ?? ''
@@ -277,7 +288,7 @@ export function PullRequestsPage() {
     return () => window.removeEventListener('ramu:git-updated', refresh)
   }, [])
 
-  const hostLists = lists.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] }))
+  const hostLists = lists.map(({ host }, index) => ({ host: host.id, repositories: pages.repositories[index] ?? [] }))
   // Each host's repositories, labelled with the host when the page lists several.
   const repositories: (RepositoryPullRequests & { host: string })[] = hostLists.flatMap(({ host, repositories }) =>
     repositories.map((repo) => ({ ...repo, host })),
@@ -352,9 +363,15 @@ export function PullRequestsPage() {
   const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
   const updatedAt = Math.max(0, ...lists.map(({ query }) => query.dataUpdatedAt))
   const openMerged = mergedPullRequestRows(
-    open.map(({ host, query }) => ({ host: host.id, repositories: query.data ?? [] })),
+    open.map(({ host }, index) => ({ host: host.id, repositories: openPages.repositories[index] ?? [] })),
     preferred,
   ).filter((row) => row.pr.state === 'open')
+  const listState = state === 'closed' ? 'closed' : 'open'
+  const inScopeRepos = repositories.filter(inScope)
+  const moreToLoad = hasMorePullRequests(inScopeRepos, listState)
+  const cappedNotes = cappedPullRequestLists(inScopeRepos, listState).map(({ repoName, count }) =>
+    t('Showing the first {0} pull requests of {1}', { '0': String(count), '1': repoName }),
+  )
   const openCount = openMerged.length
   const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
   const needsYouInScope = scoped.filter((row) => row.pr.state === 'open' && pullRequestNeedsYou(row)).length
@@ -909,6 +926,17 @@ export function PullRequestsPage() {
                 )
               })}
               {empty}
+              {/* After the rows, or after the empty state when the pages read so far hold none that match. */}
+              {settled && (
+                <LoadMoreRow
+                  label={t('Load more pull requests')}
+                  more={moreToLoad}
+                  loading={pages.loading}
+                  error={pages.error}
+                  notes={cappedNotes}
+                  onLoadMore={() => void pages.loadMore()}
+                />
+              )}
             </div>
           </>
         }

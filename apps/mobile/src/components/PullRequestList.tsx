@@ -14,7 +14,7 @@ import {
   MessageSquare,
   SlidersHorizontal,
 } from '../icons'
-import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
+import type { ForgeService, PullRequestPageRequest, RepositoryPullRequests } from '@ramu/shared/types'
 import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   FORGE_NAMES,
@@ -44,6 +44,9 @@ import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { LegendList } from '@legendapp/list/react-native'
+import { cappedPullRequestLists, hasMorePullRequests } from '@ramu/shared/pullRequestPages'
+import { usePullRequestPages } from '../runtime/pullRequestPages'
+import { LoadMoreRow } from './LoadMoreRow'
 import {
   Header,
   HeaderMenu,
@@ -184,6 +187,20 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     }, [onlineKey, load]),
   )
 
+  // Load more reads past each repository's first page; the pages read stay through a refresh.
+  const readPages = (host: string, requests: PullRequestPageRequest[]) =>
+    store.invoke(host, 'forge.pullRequestPage', requests)
+  const openPages = usePullRequestPages(
+    Object.fromEntries(Object.entries(lists).map(([host, entry]) => [host, entry.open])),
+    false,
+    readPages,
+  )
+  const closedPages = usePullRequestPages(
+    Object.fromEntries(Object.entries(lists).map(([host, entry]) => [host, entry.closed])),
+    true,
+    readPages,
+  )
+  const pages = closed ? closedPages : openPages
   const hostIds = store.computers.map((pc) => pc.id).join('\n')
   const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
   const multi = store.computers.length > 1
@@ -194,7 +211,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // A pull request whose repository several hosts have shows once, opening where its thread is.
   const rowsOf = (which: 'open' | 'closed'): MergedPullRequestRow[] =>
     mergedPullRequestRows(
-      Object.entries(lists).map(([host, entry]) => ({ host, repositories: entry[which] ?? [] })),
+      Object.keys(lists).map((host) => ({
+        host,
+        repositories: (which === 'open' ? openPages : closedPages).repositories[host] ?? [],
+      })),
       online.map((pc) => pc.id),
     )
       .filter(
@@ -210,8 +230,17 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         return source ? { ...row, ...source } : row
       })
   const openRows = rowsOf('open')
-  const repositories = Object.entries(lists).flatMap(([host, entry]) =>
-    (entry.open ?? []).map((item) => ({ ...item, host })),
+  const repositories = Object.entries(openPages.repositories).flatMap(([host, entry]) =>
+    (entry ?? []).map((item) => ({ ...item, host })),
+  )
+  // Load more and the lists the host cannot page, for the repositories this list shows.
+  const shownRepositories = Object.entries(pages.repositories).flatMap(([host, entry]) =>
+    (entry ?? []).filter((item) => (!repo || (host === repo.computer && item.repoId === repo.repoId)) && inScope(item)),
+  )
+  const listState = closed ? 'closed' : 'open'
+  const moreToLoad = hasMorePullRequests(shownRepositories, listState)
+  const cappedNotes = cappedPullRequestLists(shownRepositories, listState).map(({ repoName, count }) =>
+    say('Showing the first {0} pull requests of {1}', { 0: String(count), 1: repoName }),
   )
   const services = [...new Set(repositories.map((item) => item.service ?? 'github'))]
   // One choice per repository, however many hosts have it.
@@ -493,6 +522,16 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     estimatedItemSize: 60,
     keyboardShouldPersistTaps: 'handled' as const,
     ListEmptyComponent: empty,
+    ListFooterComponent: !waiting ? (
+      <LoadMoreRow
+        label={say('Load more pull requests')}
+        more={moreToLoad}
+        loading={pages.loading}
+        error={pages.error}
+        notes={cappedNotes}
+        onLoadMore={() => void pages.loadMore()}
+      />
+    ) : null,
     refreshControl,
   }
   const sheets = (

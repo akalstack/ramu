@@ -47,20 +47,21 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
     available: (hosts: readonly string[]) => hosts.some((host) => get(host, 'open')?.available === true),
     /**
      * Reads these hosts again, keeping each list until its answer replaces it; a failed read keeps it too. Reads
-     * already under way are shared.
+     * already under way are shared. `due` reads even a list read moments ago, as Load more does.
      */
     read(
       hosts: readonly string[],
       state: IssueListState,
       ask: (host: string, force: boolean) => Promise<IssueList>,
       force = false,
+      due = false,
     ): Promise<void> {
       return Promise.all(
         hosts.map((host) => {
           const key = keyOf(host, state)
           const running = reading.get(key)
           if (running) return running
-          if (!force && now() - (readAt.get(key) ?? -Infinity) < FRESH) return undefined
+          if (!force && !due && now() - (readAt.get(key) ?? -Infinity) < FRESH) return undefined
           readAt.set(key, now())
           const done = ask(host, force)
             .then(

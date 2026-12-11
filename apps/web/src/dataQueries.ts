@@ -63,6 +63,7 @@ const extraDataQueries = new Set<string>([
   'forge.watchStatus',
   'skills.availability',
   'forge.issues',
+  'forge.issueChoices',
   'forge.issueLink',
   'agent.goal',
   'agent.scope',

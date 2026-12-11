@@ -7,7 +7,7 @@ import type {
   ForgeRepositorySummary,
   ForgeStatus,
   IssueLink,
-  IssueSummary,
+  IssueChoices,
   MergeOptions,
   MergeQueueRemoval,
   PublishRepositoryInput,
@@ -78,6 +78,19 @@ export interface ForgeAdapter {
   productionAddress?(cwd: string): Promise<string | null>
   /** The repository's open pull requests, and the latest closed and merged ones when asked. */
   listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList>
+  /**
+   * The pull requests after `cursor`, which a list read here gave, and where that list continues; null at its end.
+   * `elsewhere` names another repository on the same server (`owner/repo`), read as the checkout's account.
+   */
+  pullRequestPage(
+    cwd: string,
+    cursor: import('@ramu/shared/listPages').ListCursor,
+    elsewhere?: string,
+  ): Promise<{
+    viewer: string | null
+    pullRequests: PullRequestSummary[]
+    cursor: import('@ramu/shared/listPages').ListCursor | null
+  }>
   /** The merge methods the repository allows and what still blocks merging `url`. */
   mergeOptions(cwd: string, url: string): Promise<MergeOptions>
   /** Merge (now or once checks pass), close, reopen, mark ready or draft, or update the branch of `url`. */
@@ -159,7 +172,8 @@ export interface ForgeAdapter {
   searchPeople?(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]>
   /** Runs the failed checks of the head commit again; returns how many runs were started. */
   rerunChecks(cwd: string, url: string): Promise<number>
-  listIssues(cwd: string, search: string): Promise<IssueSummary[]>
+  /** Open issues matching `search`, newest change first, up to `ISSUE_CHOICES`. */
+  listIssues(cwd: string, search: string): Promise<IssueChoices>
   issueDetails(cwd: string, number: number): Promise<{ title: string; url: string; prompt: string }>
   publishRepository(cwd: string, input: PublishRepositoryInput): Promise<void>
   /** Repositories to clone from a server this host has access to; `origin` names an Enterprise server. */

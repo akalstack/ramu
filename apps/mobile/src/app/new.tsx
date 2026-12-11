@@ -7,6 +7,7 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { translate } from '@ramu/shared/i18n'
 import {
   DEFAULT_AGENT_SETTINGS,
+  ISSUE_CHOICES,
   type AgentSettings,
   type IssueLink,
   type IssueSummary,
@@ -404,6 +405,8 @@ export default function NewChat() {
   // to the issue once the host makes it, so its pull request closes it. They are read only when the picker opens.
   const [issues, setIssues] = useState<(IssueSummary & { repoId: string; repoName: string })[] | null>(null)
   const [issue, setIssue] = useState<IssueLink | null>(null)
+  // Repositories with more open issues than the picker lists.
+  const [truncatedIssues, setTruncatedIssues] = useState<string[]>([])
   const issueProject = project && project.kind !== 'workspace' && !offline ? rawId(project.id) : null
   useEffect(() => {
     setIssues(null)
@@ -416,12 +419,20 @@ export default function NewChat() {
     const lists = await Promise.all(
       repos.map((repo) =>
         store
-          .invoke(selected, 'forge.issues', repo.id, '')
-          .then((found) => found.map((entry) => ({ ...entry, repoId: repo.id, repoName: repo.name })))
-          .catch(() => []),
+          .invoke(selected, 'forge.issueChoices', repo.id, '')
+          // A host from before `forge.issueChoices` lists the issues alone.
+          .catch(() =>
+            store.invoke(selected, 'forge.issues', repo.id, '').then((found) => ({ issues: found, truncated: false })),
+          )
+          .then((found) => ({
+            issues: found.issues.map((entry) => ({ ...entry, repoId: repo.id, repoName: repo.name })),
+            truncated: found.truncated ? [repo.name] : [],
+          }))
+          .catch(() => ({ issues: [], truncated: [] })),
       ),
     )
-    setIssues(lists.flat())
+    setTruncatedIssues(lists.flatMap((list) => list.truncated))
+    setIssues(lists.flatMap((list) => list.issues))
   }
   const [trackedIssue, setTrackedIssue] = useState<string | null>(null)
   useEffect(() => {
@@ -1137,6 +1148,14 @@ export default function NewChat() {
               onPress={() => void pickIssue(entry)}
             />
           ))}
+          {issues?.length && truncatedIssues.length ? (
+            <T size={font.caption} tone="text2" style={{ padding: space.m }}>
+              {say('Showing the {0} most recently updated open issues of {1}', {
+                0: String(ISSUE_CHOICES),
+                1: truncatedIssues.join(', '),
+              })}
+            </T>
+          ) : null}
         </SheetGroup>
       </Sheet>
       <Sheet open={picker === 'host'} onClose={() => setPicker(null)} title={t.computers}>

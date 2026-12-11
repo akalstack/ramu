@@ -31,6 +31,7 @@ export function Combobox({
   disabled = false,
   title,
   bare = false,
+  note,
 }: {
   label: string
   value: string
@@ -46,6 +47,8 @@ export function Combobox({
   title?: string
   /** Skip the field-style trigger so `className` supplies the whole look, e.g. a composer chip. */
   bare?: boolean
+  /** A line under the options, such as that they are only the first ones the source gave. */
+  note?: string
 }) {
   useLanguage()
   const field = useSettingsField()
@@ -125,6 +128,7 @@ export function Combobox({
                 {t('{0} more. Type to narrow the list.', { '0': hidden })}
               </p>
             )}
+            {note && <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{note}</p>}
           </CommandList>
         </Command>
       </PopoverContent>

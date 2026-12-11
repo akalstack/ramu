@@ -3,7 +3,12 @@
 // `forge/route.ts` picks one from a checkout's remote.
 // The operations below dispatch through it; GitHub's account and connection helpers are exported as they are.
 import { mapBounded } from '@ramu/shared/mapBounded'
-import { listInvolvedPullRequests as githubInvolved, listPullRequests as githubPullRequests } from './forge/githubPulls'
+import {
+  listInvolvedPullRequests as githubInvolved,
+  listPullRequests as githubPullRequests,
+  pullRequestPage as githubPullRequestPage,
+} from './forge/githubPulls'
+import type { ListCursor } from '@ramu/shared/listPages'
 import type {
   ForgeCheck,
   ForgeRepositorySummary,
@@ -182,6 +187,9 @@ export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Pr
 }
 export const listPullRequests = async (cwd: string, options: { includeClosed: boolean }) =>
   (await adapterFor(cwd)).listPullRequests(cwd, options)
+/** The pull requests after a list's cursor; `elsewhere` (`owner/repo`) reads another GitHub repository. */
+export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere?: string) =>
+  elsewhere ? githubPullRequestPage(cwd, cursor, elsewhere) : (await adapterFor(cwd)).pullRequestPage(cwd, cursor)
 export const mergeOptions = async (cwd: string, url: string) => (await adapterFor(cwd)).mergeOptions(cwd, url)
 export const pullRequestAction = async (cwd: string, url: string, action: PullRequestAction) =>
   changing(cwd, (await adapterFor(cwd)).pullRequestAction(cwd, url, action))

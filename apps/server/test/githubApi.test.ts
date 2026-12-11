@@ -158,9 +158,28 @@ describe('direct GitHub API access', () => {
         { number: 1, title: 'Bug', html_url: 'u1', labels: [{ name: 'bug' }], updated_at: '2026-01-01' },
         { number: 2, title: 'A PR', html_url: 'u2', pull_request: {} },
       ])
-    expect(await listIssuesDirect(access, '', fetchImpl)).toEqual([
-      { number: 1, title: 'Bug', url: 'u1', labels: ['bug'], updatedAt: '2026-01-01' },
-    ])
+    expect(await listIssuesDirect(access, '', fetchImpl)).toEqual({
+      issues: [{ number: 1, title: 'Bug', url: 'u1', labels: ['bug'], updatedAt: '2026-01-01' }],
+      truncated: false,
+    })
+  })
+
+  it('says the issue list is truncated when the repository has more than a picker lists', async () => {
+    const asked: string[] = []
+    const fetchImpl: ApiFetch = async (url) => {
+      asked.push(url)
+      return json(
+        Array.from({ length: 51 }, (_, index) => ({
+          number: index + 1,
+          title: `#${index + 1}`,
+          html_url: `u${index}`,
+        })),
+      )
+    }
+    const found = await listIssuesDirect(access, '', fetchImpl)
+    expect(found.issues).toHaveLength(50)
+    expect(found.truncated).toBe(true)
+    expect(asked[0]).toContain('per_page=51')
   })
 
   it('fetches a job log from its signed location without the token', async () => {

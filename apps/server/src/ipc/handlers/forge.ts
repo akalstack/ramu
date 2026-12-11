@@ -18,7 +18,9 @@ import type {
   ForgeTokenService,
   IssueLink,
   PublishRepositoryInput,
+  IssueChoices,
   PullRequestAction,
+  PullRequestPageRequest,
   PullRequestWrite,
   PullRequestFeedbackKind,
   PullRequestHandoff,
@@ -40,6 +42,7 @@ import { azureSummary, verifyAzureToken } from '../../workspace/forge/azure'
 import * as git from '../../workspace/git'
 import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
 import { id } from '../schemas'
+import { LIST_DEPTH } from '@ramu/shared/listPages'
 import type { HandlerContext, RegisterHandlers } from '../types'
 
 const issueNumber = z.number().int().positive()
@@ -122,6 +125,14 @@ async function verifyServiceAccount(input: ForgeSaveServiceAccountInput): Promis
 const issueKey = (taskId: string) => `issue:${taskId}`
 
 const prUrl = z.string().url().max(2000)
+/** Where a repository's pull request list continues, as a page of it gave it. */
+const listCursor = z.strictObject({
+  state: z.enum(['open', 'closed']),
+  before: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  seen: z.array(z.union([z.number().int().min(0), z.string().max(2_000)])).max(LIST_DEPTH),
+  delivered: z.number().int().min(0).max(LIST_DEPTH),
+  token: z.string().max(2_000).nullable(),
+})
 /**
  * A project's repository id, or an `outside:` id for a repository no project holds: `outside:<owner>/<repo>` on GitHub,
  * `outside:<service>@<server>/<path>` elsewhere (longer than `id` allows, and only in those shapes).
@@ -303,6 +314,15 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     }
   }
   const repoRoot = (repoId: string) => workspace.getRepository(repoId).root
+  /** A picker's issues; a plain folder (not yet initialized as a repository) has none, and `gh` would only fail. */
+  const issueChoices = async (repoId: string, search: string): Promise<IssueChoices> => {
+    const root = repoRoot(repoId)
+    const isRepository = await access(join(root, '.git')).then(
+      () => true,
+      () => false,
+    )
+    return isRepository ? forge.listIssues(root, search) : { issues: [], truncated: false }
+  }
   const guides = new ReviewGuides(workspace)
   /** Who wrote a comment from the person's view: their own account, Ramu posting as them, or someone else. */
   const sourceOf = (repoId: string, url: string) => {
@@ -788,6 +808,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         return ctx.pullRequestIndex.overview({ includeClosed, force })
       },
     },
+    'forge.pullRequestPage': {
+      args: z.tuple([z.array(z.strictObject({ repoId: pullRequestRepo, cursor: listCursor })).max(200)]),
+      run: (requests: PullRequestPageRequest[]) => {
+        if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable on this host.')
+        return ctx.pullRequestIndex.page(requests)
+      },
+    },
     'forge.mergeOptions': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
@@ -1153,17 +1180,14 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         return comments.map((comment) => ({ ...comment, source: from(comment) }))
       },
     },
+    'forge.issueChoices': {
+      args: z.tuple([id, z.string().max(500)]),
+      run: (repoId: string, search: string) => issueChoices(repoId, search),
+    },
+    // Phone builds released before `forge.issueChoices` still ask for the issues alone.
     'forge.issues': {
       args: z.tuple([id, z.string().max(500)]),
-      // A plain folder (not yet initialized as a repository) has no issues; `gh` would only fail.
-      run: async (repoId: string, search: string) => {
-        const root = repoRoot(repoId)
-        const isRepository = await access(join(root, '.git')).then(
-          () => true,
-          () => false,
-        )
-        return isRepository ? forge.listIssues(root, search) : []
-      },
+      run: async (repoId: string, search: string) => (await issueChoices(repoId, search)).issues,
     },
     'forge.issue': {
       args: z.tuple([id, issueNumber]),

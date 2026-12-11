@@ -14,7 +14,7 @@ import type {
   ForgeRepositoryAccount,
   ForgeRepositorySummary,
   ForgeStatus,
-  IssueSummary,
+  IssueChoices,
   MergeMethod,
   MergeOptions,
   MergedPullRequest,
@@ -36,6 +36,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
@@ -50,6 +51,14 @@ import {
   type InvolvedPullRequest,
 } from './adapter'
 import { enrichOpen } from './enrich'
+import {
+  LIST_PAGE,
+  advanceCursor,
+  boundaryIso,
+  firstCursor,
+  type ListCursor,
+  type ListState,
+} from '@ramu/shared/listPages'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
@@ -467,24 +476,28 @@ interface RawIssue {
   content?: { raw?: string }
 }
 
-export async function listIssues(cwd: string, search: string): Promise<IssueSummary[]> {
+export async function listIssues(cwd: string, search: string): Promise<IssueChoices> {
   const a = await access(cwd)
   const text = search.trim().replaceAll('"', '\\"')
   const query = q(`(state="new" OR state="open")${text ? ` AND title~"${text}"` : ''}`)
   // A repository with its issue tracker turned off answers 404: no issues, not a failure.
-  const page = await repoApi<{ values: RawIssue[] }>(a, `/issues?q=${query}&sort=-updated_on&pagelen=30`).catch(
-    (error) => {
-      if (error instanceof ForgeError && /could not find/.test(error.message)) return { values: [] }
-      throw error
-    },
-  )
-  return page.values.map((issue) => ({
-    number: issue.id,
-    title: issue.title,
-    url: issue.links.html.href,
-    labels: issue.kind ? [issue.kind] : [],
-    updatedAt: issue.updated_on ? Date.parse(issue.updated_on) : 0,
-  }))
+  const page = await repoApi<{ values: RawIssue[]; next?: string }>(
+    a,
+    `/issues?q=${query}&sort=-updated_on&pagelen=${ISSUE_CHOICES}`,
+  ).catch((error) => {
+    if (error instanceof ForgeError && /could not find/.test(error.message)) return { values: [] as RawIssue[] }
+    throw error
+  })
+  return {
+    issues: page.values.map((issue) => ({
+      number: issue.id,
+      title: issue.title,
+      url: issue.links.html.href,
+      labels: issue.kind ? [issue.kind] : [],
+      updatedAt: issue.updated_on ? Date.parse(issue.updated_on) : 0,
+    })),
+    truncated: 'next' in page && !!page.next,
+  }
 }
 
 export async function issueDetails(cwd: string, number: number) {
@@ -960,60 +973,127 @@ const viewerParticipated = (raw: RawListPullRequest | undefined, viewer: RawUser
 export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
-    const list = (states: string[], count: number) =>
-      repoApi<{ values: RawListPullRequest[] }>(
-        a,
-        `/pullrequests?${states.map((state) => `state=${state}`).join('&')}&sort=-updated_on&pagelen=${count}&${LIST_FIELDS}`,
-      ).then((page) => page.values)
     const [viewer, open, closed] = await Promise.all([
       viewerOf(a),
-      list(['OPEN'], 50),
-      options.includeClosed ? list(['MERGED', 'DECLINED'], 30) : [],
+      listPage(a, ['OPEN'], LIST_PAGE),
+      options.includeClosed ? listPage(a, ['MERGED', 'DECLINED'], CLOSED_PAGE) : null,
     ])
-    const rawByUrl = new Map(open.map((entry) => [entry.links.html.href, entry]))
+    const cursorOf = (state: ListState, page: RawPage | null) =>
+      page &&
+      firstCursor(
+        state,
+        { rows: page.values.map((raw) => parseListPullRequest(raw, viewer)), next: page.next ? '' : null },
+        'updated',
+      )
+    const openCursor = cursorOf('open', open)
+    const closedCursor = cursorOf('closed', closed)
     return {
       availability: 'ready',
       service: 'bitbucket',
       viewer: userName(viewer),
-      pullRequests: await enrichOpen(
-        [...open, ...closed].map((raw) => parseListPullRequest(raw, viewer)),
-        async (pr) => {
-          const [checks, comments] = await Promise.all([checksOf(a, pr.number), readComments(a, pr.number)])
-          const raw = rawByUrl.get(pr.url)
-          const hasViewerComment =
-            !!viewer?.uuid &&
-            comments.some((comment) => !comment.deleted && !comment.pending && comment.user?.uuid === viewer.uuid)
-          let viewerReview = pr.viewerReview
-          if (
-            raw &&
-            viewer &&
-            pr.group === 'review' &&
-            (pr.viewerReview || hasViewerComment || viewerParticipated(raw, viewer))
-          ) {
-            const fingerprint = `${pr.updatedAt}\0${pr.headCommit ?? ''}`
-            const activity = await bitbucketActivityCache
-              .read(pr.url, fingerprint, () =>
-                repoApi<{ values?: RawActivity[] }>(a, `/pullrequests/${pr.number}/activity?pagelen=50`).then(
-                  (page) => page.values ?? [],
-                ),
-              )
-              .catch(() => null)
-            if (activity) viewerReview = bitbucketViewerReview(raw, viewer, activity, comments) ?? viewerReview
-          }
-          return {
-            checks: checksRollup(checks),
-            // Top-level comments nobody resolved are the open threads, as the review threads read them.
-            openThreads: comments.filter((comment) => !comment.parent && !comment.deleted && !comment.resolution)
-              .length,
-            ...(viewerReview ? { viewerReview } : {}),
-          }
-        },
-      ),
+      pullRequests: await pullRequestRows(a, viewer, [...open.values, ...(closed?.values ?? [])]),
+      ...(openCursor || closedCursor
+        ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
+        : {}),
     }
   } catch (error) {
     if (error instanceof ForgeError && error.availability)
       return { availability: error.availability, service: 'bitbucket', viewer: null, pullRequests: [] }
     throw error
+  }
+}
+
+/** Merged and declined pull requests the first page of that list holds. */
+const CLOSED_PAGE = 30
+
+interface RawPage {
+  values: RawListPullRequest[]
+  next?: string
+}
+
+/** One page of pull requests in `states`, newest change first, updated at or before `before` when given. */
+const listPage = (a: Access, states: string[], count: number, before?: number, page?: number) =>
+  repoApi<RawPage>(
+    a,
+    `/pullrequests?${states.map((state) => `state=${state}`).join('&')}&sort=-updated_on&pagelen=${count}${
+      before === undefined ? '' : `&q=${q(`updated_on < ${boundaryIso(before)}`)}`
+    }${page ? `&page=${page}` : ''}&${LIST_FIELDS}`,
+  ).then((answer) => ({ values: answer.values ?? [], ...(answer.next ? { next: answer.next } : {}) }))
+
+/** List rows with their checks, open threads and the account's own review read for the newest open ones. */
+async function pullRequestRows(a: Access, viewer: RawUser | null, raws: RawListPullRequest[]) {
+  const rawByUrl = new Map(
+    raws.filter((entry) => entry.state === 'OPEN').map((entry) => [entry.links.html.href, entry]),
+  )
+  return enrichOpen(
+    raws.map((raw) => parseListPullRequest(raw, viewer)),
+    async (pr) => {
+      const [checks, comments] = await Promise.all([checksOf(a, pr.number), readComments(a, pr.number)])
+      const raw = rawByUrl.get(pr.url)
+      const hasViewerComment =
+        !!viewer?.uuid &&
+        comments.some((comment) => !comment.deleted && !comment.pending && comment.user?.uuid === viewer.uuid)
+      let viewerReview = pr.viewerReview
+      if (
+        raw &&
+        viewer &&
+        pr.group === 'review' &&
+        (pr.viewerReview || hasViewerComment || viewerParticipated(raw, viewer))
+      ) {
+        const fingerprint = `${pr.updatedAt}\0${pr.headCommit ?? ''}`
+        const activity = await bitbucketActivityCache
+          .read(pr.url, fingerprint, () =>
+            repoApi<{ values?: RawActivity[] }>(a, `/pullrequests/${pr.number}/activity?pagelen=50`).then(
+              (page) => page.values ?? [],
+            ),
+          )
+          .catch(() => null)
+        if (activity) viewerReview = bitbucketViewerReview(raw, viewer, activity, comments) ?? viewerReview
+      }
+      return {
+        checks: checksRollup(checks),
+        // Top-level comments nobody resolved are the open threads, as the review threads read them.
+        openThreads: comments.filter((comment) => !comment.parent && !comment.deleted && !comment.resolution).length,
+        ...(viewerReview ? { viewerReview } : {}),
+      }
+    },
+  )
+}
+
+/**
+ * The pull requests after `cursor`, newest change first: a fresh query up to the cursor's time, or the next page of
+ * the one that started there.
+ */
+export async function pullRequestPage(
+  cwd: string,
+  cursor: ListCursor,
+): Promise<{ viewer: string | null; pullRequests: PullRequestSummary[]; cursor: ListCursor | null }> {
+  const a = await access(cwd)
+  const page = Number(cursor.token) || 1
+  const [viewer, raw] = await Promise.all([
+    viewerOf(a),
+    listPage(
+      a,
+      cursor.state === 'open' ? ['OPEN'] : ['MERGED', 'DECLINED'],
+      LIST_PAGE,
+      cursor.before < Number.MAX_SAFE_INTEGER ? cursor.before : undefined,
+      page,
+    ),
+  ])
+  const next = advanceCursor(
+    cursor,
+    { rows: raw.values.map((entry) => parseListPullRequest(entry, viewer)), next: raw.next ? String(page + 1) : null },
+    'updated',
+  )
+  const wanted = new Set(next.rows.map((pr) => pr.number))
+  return {
+    viewer: userName(viewer),
+    pullRequests: await pullRequestRows(
+      a,
+      viewer,
+      raw.values.filter((entry) => wanted.has(entry.id)),
+    ),
+    cursor: next.cursor,
   }
 }
 
@@ -1980,6 +2060,7 @@ registerForgeAdapter({
   createPullRequest,
   checksFeedback,
   listPullRequests,
+  pullRequestPage,
   mergeOptions,
   pullRequestAction,
   pullRequestBody,

@@ -14,7 +14,7 @@ import type {
   ForgeRepositoryAccount,
   ForgeRepositorySummary,
   ForgeStatus,
-  IssueSummary,
+  IssueChoices,
   MergeMethod,
   MergeOptions,
   MergedPullRequest,
@@ -38,6 +38,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { currentBranch, git } from '../git'
@@ -51,6 +52,7 @@ import {
 } from './adapter'
 import { textPatch } from './textPatch'
 import { enrichOpen } from './enrich'
+import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor } from '@ramu/shared/listPages'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
@@ -472,22 +474,24 @@ export const htmlText = (html: string) =>
     .trim()
 
 /** Work items still open in the repository's project, newest change first; Azure Boards plays the issue tracker. */
-export async function listIssues(cwd: string, search: string): Promise<IssueSummary[]> {
+export async function listIssues(cwd: string, search: string): Promise<IssueChoices> {
   const a = await access(cwd)
   const text = search.trim().slice(0, 200).replaceAll("'", "''")
   const query =
     "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] NOT IN ('Closed', 'Done', 'Removed', 'Resolved', 'Completed')" +
     (text ? ` AND [System.Title] CONTAINS '${text}'` : '') +
     ' ORDER BY [System.ChangedDate] DESC'
-  const found = await projectApi<{ workItems?: { id: number }[] }>(a, '/wit/wiql?$top=30', {
+  // One more than is listed tells whether there are more.
+  const found = await projectApi<{ workItems?: { id: number }[] }>(a, `/wit/wiql?$top=${ISSUE_CHOICES + 1}`, {
     method: 'POST',
     body: { query },
   })
-  const ids = (found.workItems ?? []).slice(0, 30).map((item) => item.id)
-  if (!ids.length) return []
+  const truncated = (found.workItems ?? []).length > ISSUE_CHOICES
+  const ids = (found.workItems ?? []).slice(0, ISSUE_CHOICES).map((item) => item.id)
+  if (!ids.length) return { issues: [], truncated }
   const fields = ['System.Title', 'System.WorkItemType', 'System.ChangedDate', 'System.Tags'].join(',')
   const items = await projectApi<{ value: RawWorkItem[] }>(a, `/wit/workitems?ids=${ids.join(',')}&fields=${fields}`)
-  return items.value
+  const issues = items.value
     .map((item) => ({
       number: item.id,
       title: field(item, 'System.Title'),
@@ -501,6 +505,7 @@ export async function listIssues(cwd: string, search: string): Promise<IssueSumm
       updatedAt: Date.parse(field(item, 'System.ChangedDate')) || 0,
     }))
     .sort((x, y) => y.updatedAt - x.updatedAt)
+  return { issues, truncated }
 }
 
 export async function issueDetails(cwd: string, number: number) {
@@ -935,46 +940,96 @@ export function azureViewerReview(
 export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
-    const list = (status: string, top: number) =>
-      repoApi<{ value: RawListPullRequest[] }>(a, `/pullrequests?searchCriteria.status=${status}&$top=${top}`).then(
-        (page) => page.value,
-      )
     const [viewer, open, completed, abandoned] = await Promise.all([
       viewerOf(a),
-      list('active', 50),
-      options.includeClosed ? list('completed', 20) : [],
-      options.includeClosed ? list('abandoned', 10) : [],
+      listPage(a, 'active', LIST_PAGE),
+      options.includeClosed ? listPage(a, 'completed', COMPLETED_PAGE) : [],
+      options.includeClosed ? listPage(a, 'abandoned', ABANDONED_PAGE) : [],
     ])
     const viewerId = viewer?.id ?? null
+    // Azure DevOps lists newest created first and continues by offset; its closed list is two lists, so it stays capped.
+    const openCursor = firstCursor(
+      'open',
+      {
+        rows: open.map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
+        next: open.length >= LIST_PAGE ? String(open.length) : null,
+      },
+      'native',
+    )
+    const closedCapped =
+      completed.length >= COMPLETED_PAGE || abandoned.length >= ABANDONED_PAGE ? completed.length + abandoned.length : 0
     return {
       availability: 'ready',
       service: 'azure',
       viewer: viewer?.providerDisplayName ?? null,
-      pullRequests: await enrichOpen(
-        [...open, ...completed, ...abandoned].map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
-        async (pr) => {
-          const [statuses, threads] = await Promise.all([
-            repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
-            repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
-          ])
-          const viewerReview =
-            pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
-          return {
-            checks: checksRollup(
-              statuses
-                .map((status) => ({ state: statusState(status.state) }))
-                .filter((check) => check.state !== 'skipped'),
-            ),
-            openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
-            ...(viewerReview ? { viewerReview } : {}),
-          }
-        },
-      ),
+      pullRequests: await pullRequestRows(a, viewerId, [...open, ...completed, ...abandoned]),
+      ...(openCursor ? { more: { open: openCursor } } : {}),
+      ...(closedCapped ? { capped: { closed: closedCapped } } : {}),
     }
   } catch (error) {
     if (error instanceof ForgeError && error.availability)
       return { availability: error.availability, service: 'azure', viewer: null, pullRequests: [] }
     throw error
+  }
+}
+
+const COMPLETED_PAGE = 20
+const ABANDONED_PAGE = 10
+
+const listPage = (a: Access, status: string, top: number, skip = 0) =>
+  repoApi<{ value: RawListPullRequest[] }>(
+    a,
+    `/pullrequests?searchCriteria.status=${status}&$top=${top}${skip ? `&$skip=${skip}` : ''}`,
+  ).then((page) => page.value)
+
+/** List rows with their checks, open threads and the account's own review read for the newest open ones. */
+const pullRequestRows = (a: Access, viewerId: string | null, raws: RawListPullRequest[]) =>
+  enrichOpen(
+    raws.map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
+    async (pr) => {
+      const [statuses, threads] = await Promise.all([
+        repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
+        repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
+      ])
+      const viewerReview =
+        pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
+      return {
+        checks: checksRollup(
+          statuses.map((status) => ({ state: statusState(status.state) })).filter((check) => check.state !== 'skipped'),
+        ),
+        openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
+        ...(viewerReview ? { viewerReview } : {}),
+      }
+    },
+  )
+
+/** The active pull requests after `cursor`, in Azure DevOps' own order (newest created first), by offset. */
+export async function pullRequestPage(
+  cwd: string,
+  cursor: ListCursor,
+): Promise<{ viewer: string | null; pullRequests: PullRequestSummary[]; cursor: ListCursor | null }> {
+  if (cursor.state !== 'open') throw new Error('Azure DevOps lists only its first closed pull requests.')
+  const a = await access(cwd)
+  const skip = Number(cursor.token) || 0
+  const [viewer, raws] = await Promise.all([viewerOf(a), listPage(a, 'active', LIST_PAGE, skip)])
+  const viewerId = viewer?.id ?? null
+  const next = advanceCursor(
+    cursor,
+    {
+      rows: raws.map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
+      next: raws.length >= LIST_PAGE ? String(skip + raws.length) : null,
+    },
+    'native',
+  )
+  const wanted = new Set(next.rows.map((pr) => pr.number))
+  return {
+    viewer: viewer?.providerDisplayName ?? null,
+    pullRequests: await pullRequestRows(
+      a,
+      viewerId,
+      raws.filter((raw) => wanted.has(raw.pullRequestId)),
+    ),
+    cursor: next.cursor,
   }
 }
 
@@ -1921,6 +1976,7 @@ registerForgeAdapter({
   createPullRequest,
   checksFeedback,
   listPullRequests,
+  pullRequestPage,
   mergeOptions,
   pullRequestAction,
   pullRequestBody,
