@@ -75,7 +75,6 @@ import {
   startedThreadRules,
 } from '@ramu/shared/startedThreads'
 import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import type { WorkCardAnswer, WorkCardClaim } from '@ramu/shared/workCards'
 import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
@@ -102,7 +101,6 @@ import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } fr
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
-import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
 import type { RunningMatch, SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import { FOLLOW_UP_LABEL_MAX } from '@ramu/shared/chat/followUps'
 import { FOLLOW_UP_NOTE_MAX, FOLLOW_UP_THREADS_MAX, FollowUps } from './followUps'
@@ -467,7 +465,7 @@ interface SkillRun {
 
 /** What the starter of a race does once every racer has reported. */
 const RACE_FOLLOW_UP =
-  'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports give their checks. Land the best one (deliver it, or merge its branch as the project delivers), mark the others done with thread_update, and tell the person in a few lines which won and why.'
+  'The race is in. Compare the racers side by side: thread_list gives each one’s branch, head and changed files, and their reports say how the project’s quick check last came out. Land the best one (deliver it, or merge its branch as the project delivers), mark the others done with thread_update, and tell the person in a few lines which won and why.'
 
 /** How far back a new start's usage estimate looks at the threads agents started here. */
 const TYPICAL_WINDOW_MS = 30 * 24 * 3_600_000
@@ -6034,6 +6032,7 @@ With continue (the default), a thread with no project moves into this project wh
       reporting.add(pair)
       const title = this.workspace.getTask(row.targetTaskId).title
       const delivery = await this.delivery(row.targetTaskId)
+      const checked = this.quickChecked(row.targetTaskId)
       const summary = await this.reportSummary(row.targetTaskId)
       const completion = FINAL.has(outcome.status) ? await this.completionLine(row.targetTaskId) : ''
       const due = FINAL.has(outcome.status)
@@ -6049,7 +6048,7 @@ With continue (the default), a thread with no project moves into this project wh
               : REPORTS[outcome.status as ThreadReportOutcome]
         }.`,
         outcome.error && outcome.error !== NOT_STARTED ? said : '',
-        deliveryLine(delivery),
+        deliveryLine(delivery, checked),
         // Ramu does not deliver a thread that reports back, so its finished work waits on this thread.
         outcome.status === 'completed' &&
         (delivery.delivery === 'local' || delivery.delivery === 'pushed') &&
@@ -6108,6 +6107,7 @@ With continue (the default), a thread with no project moves into this project wh
               row.targetTaskId,
               { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
               summary.lifecycle,
+              checked,
             ),
             gatherMs,
           )
@@ -6124,31 +6124,22 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * What the report's short form is built from, beside the thread's own words: its lifecycle state, with checks and
-   * pushes read now rather than from the list's last look, and what its report claimed that Ramu did not observe.
+   * pushes read now rather than from the list's last look.
    */
-  private async reportSummary(taskId: string): Promise<Pick<ThreadReportOrigin, 'lifecycle' | 'unobserved'>> {
-    let lifecycle: ThreadLifecycle | undefined
+  private async reportSummary(taskId: string): Promise<Pick<ThreadReportOrigin, 'lifecycle'>> {
     try {
       const tasks = (await this.invoke('tasks.list', [{ recentDone: 0, keep: [taskId] }])) as Task[]
       const task = tasks.find((entry) => entry.id === taskId)
-      if (task) {
-        const mains = this.agents.list(taskId).filter((session) => !session.parentId)
-        const facts = this.lifecycleFacts
-          ? await this.lifecycleFacts.observe(task, mains).catch(() => task.lifecycle)
-          : task.lifecycle
-        lifecycle = threadLifecycle(task, task.goalState, facts)
-      }
+      if (!task) return {}
+      const mains = this.agents.list(taskId).filter((session) => !session.parentId)
+      const facts = this.lifecycleFacts
+        ? await this.lifecycleFacts.observe(task, mains).catch(() => task.lifecycle)
+        : task.lifecycle
+      return { lifecycle: threadLifecycle(task, task.goalState, facts) }
     } catch {
       // The list cannot be read now; the report goes without its state.
+      return {}
     }
-    let unobserved: WorkCardClaim[] = []
-    try {
-      const answer = (await this.invoke('threads.card', [taskId])) as WorkCardAnswer
-      if ('card' in answer) unobserved = answer.card.unobserved
-    } catch {
-      // No card on this host: nothing to compare the report with.
-    }
-    return { ...(lifecycle ? { lifecycle } : {}), ...(unobserved.length ? { unobserved } : {}) }
   }
 
   /**
@@ -6250,16 +6241,11 @@ With continue (the default), a thread with no project moves into this project wh
 
   /**
    * What a report says the thread delivered: its branch, its head commit and where that stands against its base on the
-   * remote, and its checks. A branch with no commits of its own reports nothing committed, never its base's commit.
+   * remote. A branch with no commits of its own reports nothing committed, never its base's commit.
    */
   private async delivery(taskId: string): Promise<Delivery> {
     const place = this.threadPlace(taskId)
     const facts = await this.checkoutFacts(taskId)
-    const events = this.agents
-      .list(taskId)
-      .filter((session) => !session.parentId)
-      .flatMap((session) => this.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null))
-    const checks = observedChecks(events)
     const own = facts.head ? await this.ownCommits(taskId) : null
     const landed = facts.head && own !== 0 ? await this.landedOn(taskId) : null
     const ramuLanded = facts.head && own !== 0 ? this.deliveries?.landedOn(taskId) : null
@@ -6279,8 +6265,20 @@ With continue (the default), a thread with no project moves into this project wh
       ...(facts.pushed !== undefined && own !== 0 ? { pushed: facts.pushed } : {}),
       ...(landed ? { landed } : ramuLanded ? { landed: `origin/${ramuLanded.branch}` } : {}),
       ...(delivery ? { delivery } : {}),
-      ...(checks.length ? { checks } : {}),
     }
+  }
+
+  /**
+   * How the project's quick check last came out for the thread, when Ramu ran it after the thread's latest turn that
+   * changed files: the one thing a report says about checks. Null when it never ran, or was left out under load.
+   */
+  private quickChecked(taskId: string): 'passed' | 'failed' | null {
+    const main = this.agents
+      .list(taskId)
+      .filter((session) => !session.parentId)
+      .at(-1)
+    const quick = main ? this.agents.getGoal(main.id)?.quick : undefined
+    return quick && !quick.skipped ? (quick.ok ? 'passed' : 'failed') : null
   }
 
   /**
@@ -6632,8 +6630,11 @@ function sameReport(saved: string, next: string): boolean {
 
 type Delivery = Pick<
   Extract<MessageOrigin, { kind: 'thread-report' }>,
-  'branch' | 'commit' | 'pushed' | 'landed' | 'checks' | 'delivery'
+  'branch' | 'commit' | 'pushed' | 'landed' | 'delivery'
 >
+
+/** How the project's quick check last came out, as Ramu saw it; null when it did not see one. */
+type Checked = 'passed' | 'failed' | null
 
 /**
  * The delivery state with what the thread's lifecycle adds to Git's reading: its place in the line to land, or its pull
@@ -6666,8 +6667,7 @@ function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
         ? `pull request ${delivered.url}${delivered.via === 'merged' ? ', merged' : ''}`
         : `commit ${delivered.commit ?? ''} is on the remote`
     }.`
-  if (lifecycle.state === 'verified')
-    return `Ramu saw its checks pass after the last change: ${lifecycle.verified?.checks.join(', ')}.`
+  if (lifecycle.state === 'verified') return 'Ramu saw its checks pass after the last change.'
   return ''
 }
 
@@ -6678,11 +6678,10 @@ function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
 export function reportBrief(
   title: string,
   taskId: string,
-  { branch, commit, pushed, landed, checks, delivery }: Delivery,
+  { branch, commit, pushed, landed, delivery }: Delivery,
   lifecycle: ThreadLifecycle | undefined,
+  checked: Checked = null,
 ): string {
-  const failed = checks?.some((check) => check.verdict === 'failed')
-  const passed = !!checks?.length && checks.every((check) => check.verdict === 'passed')
   const delivered = lifecycle?.state === 'delivered' || delivery === 'landed'
   const parts = [
     'finished',
@@ -6692,7 +6691,7 @@ export function reportBrief(
       : commit
         ? `commit ${commit.slice(0, 7)}${landed ? ` on ${landed.replace(/^[^/]+\//, '')}` : pushed ? ', pushed' : ''}`
         : '',
-    failed ? 'checks failed' : passed ? 'checks passed' : '',
+    checked ? `checks ${checked}` : '',
     delivered
       ? 'delivered'
       : delivery === 'queued'
@@ -6706,8 +6705,11 @@ export function reportBrief(
   return `"${title}" (threadId ${taskId}): ${parts.join(' · ')}`
 }
 
-/** The report line an agent reads about what the thread delivered. */
-function deliveryLine({ branch, commit, pushed, landed, checks, delivery }: Delivery): string {
+/**
+ * The report line an agent reads about what the thread delivered. Of its checks it says only how the project's quick
+ * check last came out: the runs along the way, an early failure beside a later pass, told the reader nothing.
+ */
+function deliveryLine({ branch, commit, pushed, landed, delivery }: Delivery, checked: Checked): string {
   const parts = [
     branch ? `Branch ${branch}` : '',
     delivery === 'none'
@@ -6717,9 +6719,7 @@ function deliveryLine({ branch, commit, pushed, landed, checks, delivery }: Deli
           ? `landed on ${landed.replace(/^[^/]+\//, '')} as ${commit.slice(0, 7)}`
           : `commit ${commit}${pushed === undefined ? '' : pushed ? ', pushed' : ', not pushed'}`
         : '',
-    checks?.length
-      ? `checks: ${checks.map((check) => `${check.command} ${check.verdict === 'masked' ? 'status unknown' : check.verdict}`).join('; ')}`
-      : '',
+    checked ? `checks ${checked}` : '',
   ].filter(Boolean)
   return parts.length ? `${parts.join(' · ')}.` : ''
 }

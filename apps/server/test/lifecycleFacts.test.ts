@@ -50,14 +50,14 @@ describe('LifecycleFactsService', () => {
     const { cwd } = worktree()
     const session = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
     expect(await service(cwd, run('1', 'pnpm test')).observe({ id: 't1' }, session)).toEqual({
-      verified: { checks: ['pnpm test'] },
+      verified: { checks: [] },
     })
     expect(
       await service(cwd, [...run('1', 'pnpm test'), ...run('2', 'pnpm lint', true)]).observe({ id: 't1' }, session),
     ).toEqual({})
     // The goal's own check passing verifies it too; its failing never does.
     expect(await service(cwd, [], { command: 'pnpm check', ok: true }).observe({ id: 't1' }, session)).toEqual({
-      verified: { checks: ['pnpm check'] },
+      verified: { checks: [] },
     })
     expect(
       await service(cwd, run('1', 'pnpm test'), { command: 'pnpm check', ok: false }).observe({ id: 't1' }, session),

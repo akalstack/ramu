@@ -47,7 +47,7 @@ test('a thread in the Deliver line shows its place on the path to main, with the
 })
 
 test('a finished thread waits at Deliver, saying the person presses it when the project does not deliver by itself', () => {
-  const journey = chatJourney(chat({ lifecycle: { state: 'verified', verified: { checks: ['pnpm test'] } } }), main)
+  const journey = chatJourney(chat({ lifecycle: { state: 'verified', verified: { checks: [] } } }), main)
   assert.equal(journey.steps[2].state, 'current')
   assert.equal(journey.steps[2].note.label, 'Waits for you to press Deliver')
   assert.equal(journey.rule.label, 'Nothing leaves this thread until you press Deliver.')

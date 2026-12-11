@@ -1705,68 +1705,32 @@ describe('related threads', () => {
     expect(submitted).toEqual([])
   })
 
-  it('reports each check with its result, short name, exit code and time', async () => {
+  it('says of a thread’s checks only how the quick check last came out, never the runs along the way', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = sessions.get('started-1')!
     child.state = 'idle'
     db.exec('PRAGMA foreign_keys = OFF')
-    const record = [
-      {
-        kind: 'tool-use',
-        toolUseId: 'a',
-        name: 'Bash',
-        summary: '',
-        input: '{"command":"pnpm --filter @ramu/web test"}',
-        at: 1_000,
-      },
-      {
-        kind: 'tool-result',
-        toolUseId: 'a',
-        isError: false,
-        summary: '',
-        content: [{ type: 'text', text: 'Tests  4 passed (4)' }],
-        at: 13_000,
-      },
-      {
-        kind: 'tool-use',
-        toolUseId: 'b',
-        name: 'Bash',
-        summary: '',
-        input: '{"command":"pnpm typecheck | tail -3"}',
-        at: 14_000,
-      },
-      {
-        kind: 'tool-result',
-        toolUseId: 'b',
-        isError: false,
-        summary: '',
-        content: [{ type: 'text', text: 'error TS2322: nope' }],
-        at: 15_000,
-      },
-      { kind: 'text', text: 'Done.' },
-    ] as AgentEvent[]
-    // The report's last message is read from the record; its checks from the agent's events.
+    // An early failure and a later pass of the same check: history that only misled on the report.
+    const run = (id: string, isError: boolean) =>
+      [
+        { kind: 'tool-use', toolUseId: id, name: 'Bash', summary: '', input: '{"command":"pnpm typecheck"}' },
+        { kind: 'tool-result', toolUseId: id, isError, summary: '', content: [{ type: 'text', text: '' }] },
+      ] as AgentEvent[]
+    const record = [...run('a', true), ...run('b', false), { kind: 'text', text: 'Done.' }] as AgentEvent[]
     record.forEach((event, index) =>
       db
         .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
         .run(child.id, index + 1, JSON.stringify(event)),
     )
     events.set(child.id, record)
+    sessionGoals.set(child.id, { quick: { command: 'pnpm typecheck', ok: true, output: '', at: 1 } } as never)
     await service.tick()
     await service.tick()
-    expect(submitted[0]!.from).toMatchObject({
-      checks: [
-        {
-          command: 'pnpm --filter @ramu/web test',
-          verdict: 'passed',
-          label: 'web tests',
-          exitCode: 0,
-          durationMs: 12_000,
-        },
-        { command: 'pnpm typecheck', verdict: 'failed', label: 'typecheck', durationMs: 1_000 },
-      ],
-    })
+    expect(submitted[0]!.from).not.toHaveProperty('checks')
+    expect(submitted[0]!.from).not.toHaveProperty('unobserved')
+    expect(submitted[0]!.text).toContain('checks passed')
+    expect(submitted[0]!.text).not.toContain('pnpm typecheck')
   })
 
   /** The thread's agent finishes with `text` as its last message, as the host records it. */
@@ -1870,7 +1834,7 @@ describe('related threads', () => {
     expect(brief).toContain('the person did not write it')
   })
 
-  it('sends one final report with the checks the thread ran when it finishes and is then stopped', async () => {
+  it('sends one final report when the thread finishes and is then stopped', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     const child = sessions.get('started-1')!
@@ -1886,8 +1850,9 @@ describe('related threads', () => {
     )
     await service.tick()
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.from).toMatchObject({ checks: [{ command: 'pnpm test', verdict: 'passed' }] })
-    expect(submitted[0]!.text).toContain('checks: pnpm test passed')
+    // The runs along the way are not reported, and with no quick check seen the report says nothing of checks.
+    expect(submitted[0]!.from).not.toHaveProperty('checks')
+    expect(submitted[0]!.text).not.toContain('checks')
     // Marking it done ends it again as interrupted, with the same last words: that is not news.
     child.state = 'restored'
     await service.tick()
@@ -2980,7 +2945,8 @@ describe('work cards', () => {
     } as AgentEvent)
     const answer = await reader.read(taskId)
     expect(cardReads.filter((id) => id === sessionId)).toHaveLength(2)
-    expect('card' in answer && answer.card.checks.map((check) => check.verdict)).toEqual(['running'])
+    // The checks it ran are not listed: the card sends the list empty, for devices that still read it.
+    expect('card' in answer && answer.card.checks).toEqual([])
   })
 
   it('“CI is red on main in ramu, fix it” shows a card for a thread in the right project, from host state', async () => {
@@ -3012,13 +2978,10 @@ describe('work cards', () => {
       identity: { name: 'Work' },
       host: 'studio',
       files: [],
-      checks: [{ command: 'pnpm test', verdict: 'masked' }],
+      // Neither the checks it ran nor what its report claimed is listed.
+      checks: [],
       changeable: true,
-      // The report claims a file and a passing test the host never saw.
-      unobserved: [
-        { kind: 'file', text: 'src/ci.ts' },
-        { kind: 'check', text: 'pnpm test' },
-      ],
+      unobserved: [],
     })
   })
 

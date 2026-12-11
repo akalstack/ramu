@@ -9,16 +9,13 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportAsk,
-  reportCheckSummary,
   reportCommit,
-  reportChecks,
   reportDelivery,
   reportPictures,
   reportShow,
   reportState,
   reportWords,
   shortReport,
-  type ReportCheck,
   type ReportLive,
 } from '@ramu/shared/chat/threadReport'
 import { nextAction, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -102,9 +99,6 @@ import {
   Play,
   CirclePause,
   CircleAlert,
-  CircleX,
-  CircleHelp,
-  Clock,
   AppWindow,
   FolderOpen,
   ListTree,
@@ -1464,15 +1458,6 @@ function MessageCard({
   )
 }
 
-const CHECK_ICONS: Record<ReportCheck['verdict'], LucideIcon> = {
-  passed: CircleCheck,
-  failed: CircleX,
-  running: Clock,
-  stale: CircleAlert,
-  masked: CircleHelp,
-  'no-tests': CircleAlert,
-}
-
 /** The thread's words longer than this, or on more lines, show clamped until Show more. */
 const LONG_REPORT_WORDS = 240
 
@@ -1518,17 +1503,14 @@ function ThreadReportCard({
   const state = REPORT_STATES[stateKey]
   const where = reportDelivery(report, say, live)
   const commit = reportCommit(report)
-  const checks = reportChecks(report, say)
-  const summary = reportCheckSummary(report, say)
   const words = reportWords(report)
   const short = shortReport(report, say)
-  const notes = report.unobserved?.length ? short.notes.slice(-report.unobserved.length) : []
   const pullRequest = short.link?.kind === 'url' ? short.link : null
   const folded = show === 'line' && !open
   const pictures = folded ? [] : reportPictures(report)
   const message = words.message ?? ''
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
-  const expandable = folded || longMessage || checks.length > 0 || notes.length > 0
+  const expandable = folded || longMessage
   const deliverable =
     !!lifecycle &&
     !!thread &&
@@ -1594,22 +1576,6 @@ function ThreadReportCard({
               </T>
             </Pressable>
           ) : null}
-          {summary ? (
-            <CardLine
-              icon={
-                summary.tone === 'bad' ? (
-                  <CircleX size={13} color={c.bad} />
-                ) : summary.tone === 'good' ? (
-                  <CircleCheck size={13} color={c.ok} />
-                ) : (
-                  <CircleHelp size={13} color={c.text2} />
-                )
-              }
-              tone={cardTone(summary.tone)}
-            >
-              {summary.text}
-            </CardLine>
-          ) : null}
           {words.reason ? (
             <View accessibilityRole="alert">
               <CardLine
@@ -1640,57 +1606,9 @@ function ThreadReportCard({
               ))}
             </View>
           ) : null}
-          <Collapse open={open}>
-            <View style={{ gap: 2 }}>
-              {checks.map((check) => {
-                const Icon = CHECK_ICONS[check.verdict]
-                return (
-                  <Pressable
-                    key={check.command}
-                    onLongPress={() => void copyText(check.command)}
-                    accessibilityLabel={`${check.label}: ${check.status}`}
-                    accessibilityHint={say('Long press to copy the command')}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-                  >
-                    <View style={{ width: 16, alignItems: 'center' }}>
-                      <Icon size={13} color={c[cardTone(check.tone)]} />
-                    </View>
-                    <T size={font.caption} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-                      {check.label}
-                    </T>
-                    {check.verdict !== 'passed' && check.verdict !== 'failed' ? (
-                      <T size={font.caption} tone="text2">
-                        {check.status}
-                      </T>
-                    ) : null}
-                    {check.duration ? (
-                      <T size={font.caption} tone="text2">
-                        {check.duration}
-                      </T>
-                    ) : null}
-                  </Pressable>
-                )
-              })}
-              {notes.map((note) => (
-                <T key={note} size={font.caption} tone="need" style={{ paddingLeft: 16 + space.s }}>
-                  {note}
-                </T>
-              ))}
-            </View>
-          </Collapse>
         </CardBody>
       ) : null}
-      <CardActions
-        more={
-          expandable
-            ? {
-                open,
-                onToggle: () => setOpen((value) => !value),
-                ...(notes.length ? { label: say('Show more · {0} notes', { 0: notes.length }) } : {}),
-              }
-            : undefined
-        }
-      >
+      <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" /> : null}
         {deliverable ? <CardAction label={say('Deliver')} onPress={deliver} tone="accent" busy={delivering} /> : null}
         {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}

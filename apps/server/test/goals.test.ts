@@ -840,10 +840,10 @@ describe('goal completion evidence', () => {
       }),
     ).rejects.toThrow('pnpm typecheck')
     expect(service.getGoal(id)?.status).toBe('active')
-    expect(await service.updateGoal(id, 'completed', 'All done', evidence)).toMatchObject({
-      status: 'completed',
-      evidence,
-    })
+    const done = await service.updateGoal(id, 'completed', 'All done', evidence)
+    // The checks decided the claim and are not kept: the goal holds only the files it named.
+    expect(done).toMatchObject({ status: 'completed', evidence: { changedFiles: [] } })
+    expect(done.evidence).not.toHaveProperty('checks')
   })
 
   it.each(['objective', 'verify', 'instructions', 'pause'] as const)(
@@ -932,7 +932,7 @@ describe('goal completion evidence', () => {
       expect(service.getGoal(id)?.check).toBeUndefined()
       verifyResult = pass
       await tick()
-      expect(service.getGoal(id)).toMatchObject({ status: 'completed', evidence })
+      expect(service.getGoal(id)).toMatchObject({ status: 'completed', evidence: { changedFiles: [] } })
       expect(service.getGoal(id)?.reason).toContain('Replacement claim')
       expect(verifyCalls).toHaveLength(2)
     },
@@ -1044,7 +1044,11 @@ describe('goal verification command', () => {
     await tick()
     expect(verifyCalls).toEqual([{ cwd: '/tmp', command: 'pnpm test', signal: expect.any(AbortSignal) }])
     const goal = service.getGoal(id)!
-    expect(goal).toMatchObject({ status: 'completed', evidence, check: { command: 'pnpm test', ok: true } })
+    expect(goal).toMatchObject({
+      status: 'completed',
+      evidence: { changedFiles: [] },
+      check: { command: 'pnpm test', ok: true },
+    })
     expect(goal.claim).toBeUndefined()
     expect(goal.reason).toContain('Verified: `pnpm test` passed.')
     expect(prompts).toHaveLength(1)

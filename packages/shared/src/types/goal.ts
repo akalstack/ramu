@@ -74,6 +74,11 @@ export interface GoalEvidence {
    */
   unlisted?: string[]
 }
+/**
+ * What a goal keeps of that report once it was accepted: the files, never the checks. The checks are read when the
+ * agent reports them, to accept or refuse the claim, and a list of them kept afterwards only read as history.
+ */
+export type GoalFiles = Omit<GoalEvidence, 'checks'>
 /** The result of the goal's verification command, run by Ramu after a completion claim. */
 export interface GoalCheck {
   command: string
@@ -107,12 +112,12 @@ export interface ChatGoal {
   retryDelay?: number
   /** A command the user set. When the agent claims completion Ramu runs it in the workspace; only a pass completes the goal. */
   verify?: string
-  /** The evidence the agent gave; kept on a completed goal. */
-  evidence?: GoalEvidence
+  /** The files the agent's accepted report named; kept on a completed goal. */
+  evidence?: GoalFiles
   /** A completion claim waiting for the verification command to run after the agent's turn ends. */
   claim?: {
     reason: string
-    evidence: GoalEvidence
+    evidence: GoalFiles
     at: number
     /** Fingerprint of instruction/request events when evidence was accepted; survives restart. */
     inputState: string

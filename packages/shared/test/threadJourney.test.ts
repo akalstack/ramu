@@ -22,12 +22,9 @@ describe('threadJourney', () => {
   })
 
   it('waits at Deliver once verified, saying who delivers it', () => {
-    const path = journey(
-      { state: 'verified', verified: { checks: ['pnpm test'] } },
-      { finishLine: 'main', autoShip: true },
-    )
+    const path = journey({ state: 'verified', verified: { checks: [] } }, { finishLine: 'main', autoShip: true })
     expect(states(path)).toEqual(['work:done', 'verify:done', 'deliver:current', 'land:todo'])
-    expect(path?.steps[1]?.note).toEqual({ label: 'Checks passed: {0}', values: { 0: 'pnpm test' } })
+    expect(path?.steps[1]?.note).toBeUndefined()
     expect(path?.steps[2]?.note?.label).toBe('Ramu delivers it by itself')
   })
 

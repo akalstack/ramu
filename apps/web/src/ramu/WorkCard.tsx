@@ -1,17 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import type { WorkCheckVerdict } from '@ramu/shared/workCards'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { useHost } from '../workspace/HostProvider'
-
-export const CHECK_TONE: Record<WorkCheckVerdict, string> = {
-  passed: 'text-ok',
-  failed: 'text-bad',
-  running: 'text-muted-foreground',
-  stale: 'text-need',
-  masked: 'text-muted-foreground',
-  'no-tests': 'text-need',
-}
 
 /** A thread's card read from the current host, again every few seconds while it works or waits. */
 export function useThreadCard(threadId: string | null) {

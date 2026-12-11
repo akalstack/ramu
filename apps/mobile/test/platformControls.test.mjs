@@ -15276,53 +15276,54 @@ test('a thread near its usage limit warns above the message box only while the h
   assert.deepEqual(asked, [false, false, false], 'usage is not read when nothing would show it')
 })
 
-test('the phone thread inspector caps long checks behind Show more and leaves changes to their own screen', async () => {
+test('the phone goal sheet shows the goal with its controls and no list of checks, and reads without controls offline', async () => {
   const sharedTypes = await import('../../../packages/shared/src/types/goal.ts')
   const hooks = hookHarness()
-  const card = {
-    checks: Array.from({ length: 8 }, (_, i) => ({ command: `pnpm test s-${i}`, verdict: 'passed' })),
-    files: Array.from({ length: 11 }, (_, i) => ({ repoName: 'ramu', path: `src/f-${i}.ts`, status: 'modified' })),
-  }
-  const { ThreadInspector } = load('components/ThreadInspector.tsx', 'ios', {
+  let online = true
+  let cardReads = 0
+  const { ThreadGoal } = load('components/ThreadGoal.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/types': { ...sharedTypes, DEFAULT_GOAL_PREFERENCES: { mode: 'auto', maxTurns: 10 } },
-    '@ramu/shared/workCards': {
-      INSPECTOR_CHECKS_SHOWN: 5,
-      WORK_CHECK_LABELS: { passed: 'Passed' },
-      WORK_GOAL_LABELS: { active: 'Working toward it' },
-      checkSummary: () => [{ verdict: 'passed', count: 8, label: '{0} passed' }],
-      inspectorChecks: (checks) => checks,
-    },
+    '@ramu/shared/workCards': { WORK_GOAL_LABELS: { active: 'Working toward it' } },
     '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
     '../runtime/store': {
       useStore: () => ({
         appPreferences: { a: { goals: { maxTurns: 10 } } },
-        isOnline: () => true,
-        invoke: async () => ({ card }),
+        isOnline: () => online,
+        invoke: async () => {
+          cardReads += 1
+          return { card: { checks: [{ command: 'pnpm test', verdict: 'failed' }] } }
+        },
       }),
     },
     './GoalSheet': { GoalSheet: 'GoalSheet' },
     './confirmClearGoal': { confirmClearGoal() {} },
   })
-  const chat = { id: 'c1', computerId: 'a', taskId: 't1', status: 'running', goal: null }
-  hooks.render(() => ThreadInspector({ chat, open: true, onClose() {} }))
+  const goal = { id: 'g', objective: 'Ship the header', status: 'active', turns: 2, reason: '', updatedAt: 1 }
+  const chat = { id: 'c1', computerId: 'a', taskId: 't1', status: 'running', goal }
+  const texts = (tree) =>
+    tree
+      .filter((node) => node.type === 'T')
+      .map((node) =>
+        []
+          .concat(node.props.children)
+          .flat()
+          .filter((part) => part !== null && part !== undefined)
+          .join(''),
+      )
+      .join(' | ')
+  hooks.render(() => ThreadGoal({ chat, open: true, onClose() {} }))
   await settle()
-  const tree = nodes(hooks.render(() => ThreadInspector({ chat, open: true, onClose() {} })))
-  const texts = tree
-    .filter((node) => node.type === 'T')
-    .map((node) =>
-      []
-        .concat(node.props.children)
-        .flat()
-        .filter((part) => part !== null && part !== undefined)
-        .join(''),
-    )
-    .join(' | ')
-  assert.match(texts, /pnpm test s-4/)
-  assert.doesNotMatch(texts, /pnpm test s-5/)
-  assert.ok(tree.some((node) => node.type === 'Button' && node.props.title === 'Show 3 more'))
-  assert.doesNotMatch(texts, /src\/f-0\.ts/)
-  assert.doesNotMatch(texts, /Changes/)
+  const shown = nodes(hooks.render(() => ThreadGoal({ chat, open: true, onClose() {} })))
+  assert.ok(shown.some((node) => node.type === 'GoalSheet' && node.props.goal === goal))
+  // The sheet is the goal alone: it reads no card, so no check the thread ran can show.
+  assert.equal(cardReads, 0)
+  assert.doesNotMatch(texts(shown), /pnpm test|Checks/)
+  online = false
+  const offline = nodes(hooks.render(() => ThreadGoal({ chat, open: true, onClose() {} })))
+  assert.ok(!offline.some((node) => node.type === 'GoalSheet'))
+  assert.match(texts(offline), /Working toward it/)
+  assert.match(texts(offline), /Reconnect to use these controls\./)
 })
 
 test('only a page list whose own child is the scroll view sits in the native scroll-edge marker', () => {

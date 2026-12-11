@@ -10,6 +10,7 @@ import {
   type ChatGoal,
   type GoalCheck,
   type GoalEvidence,
+  type GoalFiles,
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
@@ -744,7 +745,9 @@ export class GoalManager {
       evidence!,
       snapshot && baseline ? { snapshot, changed: changedSince(baseline, snapshot), cwd: session.cwd } : null,
     )
-    if (unlisted.length) evidence = { ...evidence!, unlisted }
+    // Only the files are kept: the checks were read just now to accept the claim, and are not history to show.
+    const { checks: _checks, ...files } = evidence!
+    const kept: GoalFiles = unlisted.length ? { ...files, unlisted } : files
     const current = this.getGoal(id)
     if (
       !current ||
@@ -762,14 +765,14 @@ export class GoalManager {
         ...current,
         status: 'active',
         reason: `Completion reported; waiting for \`${current.verify}\` to pass.`,
-        claim: { reason: text, evidence: evidence!, at: Date.now(), inputState: this.inputState(id) },
+        claim: { reason: text, evidence: kept, at: Date.now(), inputState: this.inputState(id) },
         updatedAt: Date.now(),
       })!
     return this.saveGoal(id, {
       ...current,
       status: 'completed',
       reason: text,
-      evidence,
+      evidence: kept,
       claim: undefined,
       updatedAt: Date.now(),
     })!

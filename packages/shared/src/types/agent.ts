@@ -1,7 +1,6 @@
 import type { ChatGoal } from './goal'
 import type { Routine } from './routine'
 import type { UsageReading } from './usage'
-import type { WorkCheck } from '../workCards'
 import type { OutwardAction } from '../outwardActions'
 
 export type AgentProvider = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'antigravity'
@@ -390,14 +389,10 @@ export interface ThreadReportOrigin {
   landed?: string
   /** Where its committed work stands, read from Git when it reported; absent from older hosts. */
   delivery?: ReportDelivery
-  /** The checks it ran, newest run of each, as the host observed their exit codes. */
-  checks?: WorkCheck[]
   /** The follow-up notes this report completed: every thread they waited for has now reported. */
   followUps?: string[]
   /** Where the thread is in its run as the report went out: verified, delivered with its link, or how it ended. */
   lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
-  /** What its report claimed that Ramu did not observe: a file it did not see change, a check it did not see pass. */
-  unobserved?: import('../workCards').WorkCardClaim[]
 }
 
 /**

@@ -75,9 +75,9 @@ it('says a finished thread in one line for the digest', () => {
         commit: 'abc1234def',
         pushed: false,
         delivery: 'local',
-        checks: [{ command: 'pnpm test', verdict: 'passed' }],
       },
       undefined,
+      'passed',
     ),
   ).toBe(
     '"Fix login" (threadId t1): finished · branch ramu/fix-login · commit abc1234 · checks passed · ready to deliver',
@@ -97,9 +97,9 @@ it('says a finished thread in one line for the digest', () => {
         commit: '1234567',
         pushed: true,
         delivery: 'pushed',
-        checks: [{ command: 'x', verdict: 'failed' }],
       },
       undefined,
+      'failed',
     ),
   ).toBe('"Broken" (threadId t4): finished · branch b · commit 1234567, pushed · checks failed · ready to deliver')
 })

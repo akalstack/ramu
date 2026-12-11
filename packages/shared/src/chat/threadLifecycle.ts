@@ -61,7 +61,8 @@ export interface ThreadLifecycle {
   goal?: 'active' | 'verifying'
   /**
    * Facts the host observed, kept whatever the state, so a client that recomputes the state from fresher live parts
-   * keeps them: the checks Ramu saw pass after the last change, and what was delivered.
+   * keeps them: that Ramu saw its checks pass after the last change, and what was delivered. `checks` is always empty:
+   * which checks ran is not kept, and the list stays for devices that still read it.
    */
   verified?: { checks: string[] }
   delivered?: LifecycleDelivery

@@ -67,10 +67,6 @@ it('shows the verification result without the completion evidence, and nothing f
         status: 'completed',
         check: { ...failed, ok: true, code: 0, output: '' },
         evidence: {
-          checks: [
-            { name: 'pnpm test', passed: true },
-            { name: 'lint', passed: false },
-          ],
           changedFiles: Array.from({ length: 10 }, (_, i) => `src/f${i}.ts`),
         },
       }),

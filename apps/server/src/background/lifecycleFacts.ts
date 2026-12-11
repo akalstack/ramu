@@ -97,22 +97,19 @@ export class LifecycleFactsService {
   }
 
   /**
-   * Checks Ramu saw pass after the last change: every check's newest run passed (none failed, ran before the last edit
-   * or still runs), or the goal's own check passed. Hidden exit statuses and empty test runs prove nothing either way.
+   * Whether Ramu saw the thread's checks pass after the last change: every check's newest run passed (none failed, ran
+   * before the last edit or still runs), or the goal's own check passed. Hidden exit statuses and empty test runs prove
+   * nothing either way. Only that they passed is kept, never which ran: `checks` stays empty.
    */
   private verified(mains: readonly AgentSessionInfo[]): LifecycleFacts['verified'] {
+    const goal = mains.length ? this.host.agents.goalOf(mains.at(-1)!.id) : null
+    if (goal?.check) return goal.check.ok ? { checks: [] } : undefined
     const events: AgentEvent[] = mains.flatMap((session) =>
       this.host.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null),
     )
     const checks = observedChecks(events)
-    const goal = mains.length ? this.host.agents.goalOf(mains.at(-1)!.id) : null
-    const goalCheck = goal?.check?.ok ? [goal.check.command] : []
     const blocking = checks.some((check) => ['failed', 'stale', 'running'].includes(check.verdict))
-    const passed = checks.filter((check) => check.verdict === 'passed').map((check) => check.command)
-    if (goal?.check && !goal.check.ok) return undefined
-    if (blocking && !goalCheck.length) return undefined
-    const all = [...new Set([...goalCheck, ...(blocking ? [] : passed)])]
-    return all.length ? { checks: all.slice(0, 5) } : undefined
+    return !blocking && checks.some((check) => check.verdict === 'passed') ? { checks: [] } : undefined
   }
 
   /**

@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '../src/types'
 import {
   cardGlyph,
-  cardProgress,
   checkName,
   cardChangeable,
   changedFiles,
-  checkShortLabel,
   deployState,
   masksStatus,
   mergeOrder,
@@ -18,7 +16,6 @@ import {
   splitProblem,
   threadCardAction,
   toolCommand,
-  unobservedClaims,
 } from '../src/workCards'
 
 let ids = 0
@@ -182,37 +179,6 @@ describe('checks from exit codes', () => {
     expect(observedChecks(events)).toEqual([])
   })
 
-  it('keeps each check’s short name, its own exit code and how long it ran', () => {
-    const timed = (
-      command: string,
-      start: number,
-      end: number,
-      result: { isError?: boolean; output?: string } = {},
-    ) => {
-      const [use, done] = run(command, result)
-      return [
-        { ...use, at: start },
-        { ...done, at: end },
-      ] as AgentEvent[]
-    }
-    const events = [
-      ...timed('pnpm --filter @ramu/web test', 1_000, 43_000),
-      ...timed('pnpm typecheck', 50_000, 52_500, { isError: true, output: 'Exit code 2\nerror TS2322: nope' }),
-      ...run('pnpm test:desktop-smoke'),
-    ]
-    expect(observedChecks(events)).toEqual([
-      {
-        command: 'pnpm --filter @ramu/web test',
-        verdict: 'passed',
-        label: 'web tests',
-        exitCode: 0,
-        durationMs: 42_000,
-      },
-      { command: 'pnpm typecheck', verdict: 'failed', label: 'typecheck', exitCode: 2, durationMs: 2_500 },
-      { command: 'pnpm test:desktop-smoke', verdict: 'passed', label: 'desktop smoke', exitCode: 0 },
-    ])
-  })
-
   it('reads a piped check’s result from what its tool printed, and leaves it unknown when it printed neither', () => {
     const events = [
       ...run('pnpm --filter @ramu/web test 2>&1 | tail -5', {
@@ -228,8 +194,6 @@ describe('checks from exit codes', () => {
       { command: 'pnpm typecheck', verdict: 'failed' },
       { command: 'pnpm lint', verdict: 'masked' },
     ])
-    // A hidden exit status has no exit code of its own, whatever the run printed.
-    expect(observedChecks(events).every((check) => check.exitCode === undefined)).toBe(true)
   })
 
   it('counts a file written through a diff as an edit', () => {
@@ -271,36 +235,6 @@ describe('the card’s files and claims', () => {
     expect(cardChangeable({ status: 'running' }, files)).toBe(false)
     expect(cardChangeable({ status: 'running' }, [])).toBe(true)
     expect(cardChangeable({ status: 'archived' }, [])).toBe(false)
-  })
-
-  it('marks files and passing checks the report claims that the host did not see', () => {
-    const files = [{ repoName: 'ramu', path: 'src/ci.ts', status: 'modified' as const }]
-    const checks = [
-      { command: 'pnpm test', verdict: 'passed' as const },
-      { command: 'pnpm lint || true', verdict: 'masked' as const },
-    ]
-    expect(
-      unobservedClaims(
-        {
-          changedFiles: ['./src/ci.ts', '/work/ramu/src/ci.ts', 'src/other.ts'],
-          checks: [
-            { name: 'pnpm test', passed: true },
-            { name: 'pnpm lint', passed: true },
-            { name: 'pnpm e2e', passed: false },
-          ],
-        },
-        files,
-        checks,
-      ),
-    ).toEqual([
-      { kind: 'file', text: 'src/other.ts' },
-      { kind: 'check', text: 'pnpm lint' },
-    ])
-    expect(unobservedClaims(null, files, checks)).toEqual([])
-    // A file a script changed is not in Changes, but the checkout shows it changed, so the claim stands.
-    expect(
-      unobservedClaims({ changedFiles: ['src/generated.ts'], checks: [] }, files, checks, ['src/generated.ts']),
-    ).toEqual([])
   })
 
   it('follows a production deploy request to its answer', () => {
@@ -412,47 +346,6 @@ describe('the live strip', () => {
     expect(cardGlyph({ state: 'running', working: true, waiting: null })).toBe('running')
     expect(cardGlyph({ state: 'idle', working: false, waiting: null, goal: { status: 'completed' } })).toBe('done')
     expect(cardGlyph({ state: 'idle', working: false, waiting: null })).toBe('idle')
-  })
-
-  it('measures the hairline by goal turns, else by checks that passed, and leaves it empty when nothing measured it', () => {
-    const goal = { objective: 'x', status: 'active' as const, checked: null, turns: 5, limit: 20 }
-    expect(cardProgress({ state: 'running', checks: [], goal })).toBe(0.25)
-    expect(
-      cardProgress({
-        state: 'running',
-        goal: null,
-        checks: [
-          { command: 'pnpm test', verdict: 'passed' },
-          { command: 'pnpm lint', verdict: 'failed' },
-          { command: 'x', verdict: 'masked' },
-        ],
-      }),
-    ).toBe(0.5)
-    expect(cardProgress({ state: 'running', checks: [], goal: null })).toBeNull()
-    expect(cardProgress({ state: 'ready-for-review', checks: [], goal: null })).toBe(1)
-  })
-})
-
-describe('a check’s short name', () => {
-  it('names what it runs and the one package it runs in', () => {
-    expect(checkShortLabel('pnpm --filter @ramu/web test')).toBe('web tests')
-    expect(checkShortLabel('pnpm --filter=@ramu/server typecheck')).toBe('server typecheck')
-    expect(checkShortLabel('pnpm test:desktop-smoke')).toBe('desktop smoke')
-    expect(checkShortLabel('pnpm build')).toBe('build')
-    expect(checkShortLabel('vitest run test/a.test.ts')).toBe('tests')
-    expect(checkShortLabel('pnpm --filter @ramu/server exec vitest run test/threads.test.ts')).toBe('server tests')
-  })
-
-  it('leaves out a filter that names a set of packages', () => {
-    expect(
-      checkShortLabel(
-        'pnpm --filter "{apps/**}[origin/main]" --filter "{packages/**}[origin/main]" --workspace-concurrency=1 typecheck',
-      ),
-    ).toBe('typecheck')
-  })
-
-  it('joins the checks of one command line', () => {
-    expect(checkShortLabel('pnpm lint && pnpm --filter @ramu/web test')).toBe('lint + web tests')
   })
 })
 

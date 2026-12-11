@@ -1,7 +1,6 @@
 import type { ReportDelivery, ThreadReportOrigin, ThreadReportOutcome } from '../types'
 import { ordinal, type TranslationValues } from '../i18n'
 import type { DeliveryPlace } from '../ship'
-import { checkLabelParts, claimLine, WORK_CHECK_LABELS, type WorkCheck } from '../workCards'
 import type { StatusKind } from '../tokens'
 import { asksPerson, landedLine, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
 
@@ -20,16 +19,7 @@ export const REPORT_STATUS: Record<ThreadReportOutcome, { label: string; tone: R
   cancelled: { label: 'Stopped', tone: 'muted' },
 }
 
-const CHECK_TONE: Record<WorkCheck['verdict'], ReportTone> = {
-  passed: 'good',
-  failed: 'bad',
-  running: 'muted',
-  stale: 'warn',
-  masked: 'warn',
-  'no-tests': 'warn',
-}
-
-/** One point on a report's short form: where its work is, or how its checks went. */
+/** One point on a report's short form: where its work is. */
 export interface ReportFact {
   text: string
   /** Set on a branch or commit, which read in the code font. */
@@ -45,10 +35,8 @@ export interface ShortReport {
   result: { text: string; tone: ReportTone }
   /** Where to see the work: its pull request's page, or its commit. */
   link?: { kind: 'url'; url: string; text: string } | { kind: 'commit'; text: string; label: string }
-  /** At most three facts that matter most, in order: where the work went, then its checks. */
+  /** Where the work went, in at most three facts. */
   points: ReportFact[]
-  /** Warnings, one line each: checks whose result says nothing, claims Ramu did not observe. */
-  notes: string[]
 }
 
 /**
@@ -74,12 +62,10 @@ export function reportCommit(report: Report): string | null {
 const landedPoint = (commit: string, line: ReturnType<typeof landedLine>, say: Say) =>
   line ? { line: say(line.label, line.values), commit } : null
 
-/** A report's checks that say nothing either way, with why. */
-const DOUBTFUL_CHECKS: ReadonlySet<WorkCheck['verdict']> = new Set(['masked', 'no-tests', 'stale', 'running'])
-
 /**
- * The short form of a report: the result line from its lifecycle state, the pull request or commit, the points that
- * matter (pushed or not, checks passed or failed), and every warning folded into `notes`.
+ * The short form of a report: the result line from its lifecycle state, the pull request or commit, and where its work
+ * stands (pushed or not, landed). It says nothing of the checks the thread ran along the way: an earlier failure beside
+ * a later pass only misled.
  */
 export function shortReport(reported: Report, say: Say): ShortReport {
   const report = gitFacts(reported)
@@ -113,38 +99,16 @@ export function shortReport(reported: Report, say: Say): ShortReport {
   else if (report.pushed === false) points.push({ text: say('Not pushed yet'), tone: 'warn' })
   else if (report.pushed && report.branch && !delivered?.url)
     points.push({ text: say('Pushed from {0}', { 0: report.branch }), tone: 'good' })
-  const checks = report.checks ?? []
-  for (const check of checks.filter((entry) => entry.verdict === 'failed'))
-    points.push({
-      text: say('Failed: {0}', { 0: check.command }),
-      tone: 'bad',
-      label: `${check.command}: ${say(WORK_CHECK_LABELS.failed)}`,
-    })
-  const passed = checks.filter((entry) => entry.verdict === 'passed').map((entry) => entry.command)
-  if (passed.length)
-    points.push({
-      text:
-        passed.length === 1 ? say('Passed: {0}', { 0: passed[0]! }) : say('{0} checks passed', { 0: passed.length }),
-      tone: 'good',
-      label: passed.join(', '),
-    })
-  const notes = [
-    ...checks
-      .filter((check) => DOUBTFUL_CHECKS.has(check.verdict))
-      .map((check) => `${check.command}: ${say(WORK_CHECK_LABELS[check.verdict])}`),
-    ...(report.unobserved ?? []).map((claim) => say(claimLine(claim), { 0: claim.text })),
-  ]
-  return { result, ...(link ? { link } : {}), points: points.slice(0, 3), notes }
+  return { result, ...(link ? { link } : {}), points: points.slice(0, 3) }
 }
 
 /**
  * Whether a report asks something of the person: a thread that failed, was stopped or waits on them (a decision or a
- * question), or a check that failed. Such a report shows open, with why and what to do, wherever it appears.
+ * question). Such a report shows open, with why and what to do, wherever it appears.
  */
 export function reportNeedsYou(report: Report): boolean {
   if (report.outcome === 'failed' || report.outcome === 'cancelled' || report.outcome === 'needs-input') return true
-  if (report.lifecycle?.state === 'waiting' && asksPerson(report.lifecycle.waiting)) return true
-  return (report.checks ?? []).some((check) => check.verdict === 'failed')
+  return report.lifecycle?.state === 'waiting' && asksPerson(report.lifecycle.waiting)
 }
 
 /**
@@ -247,7 +211,7 @@ export function reportState(report: Report, live?: ReportLive | null): ReportSta
     if (lifecycle.state === 'running' && !lifecycle.outcome) return 'working'
     if (lifecycle.state === 'waiting' || lifecycle.state === 'queued') return 'waiting'
   }
-  if (report.outcome === 'failed' || (report.checks ?? []).some((check) => check.verdict === 'failed')) return 'failed'
+  if (report.outcome === 'failed') return 'failed'
   if (report.outcome === 'needs-input') return 'needs-you'
   if (report.outcome === 'completed' && !report.midWork) return 'done'
   return 'waiting'
@@ -310,87 +274,6 @@ export function reportDelivery(
         ? say(REPORT_DELIVERY_LABELS.landed, { 0: base })
         : say(REPORT_DELIVERY_LABELS[state])
   return { state, text, tone: DELIVERY_TONE[state] }
-}
-
-/** A check on the card: its short name, its full command for a tooltip or copy, its verdict and how long it took. */
-export interface ReportCheck {
-  label: string
-  command: string
-  verdict: WorkCheck['verdict']
-  tone: ReportTone
-  /** Its verdict in words, for a screen reader beside the icon. */
-  status: string
-  duration?: string
-}
-
-/** How long a check ran, short: "<1s", "42s", "3m 5s". */
-export function checkDuration(ms: number, say: Say): string {
-  if (ms < 1000) return say('<1s')
-  const seconds = Math.round(ms / 1000)
-  if (seconds < 60) return say('{0}s', { 0: seconds })
-  return say('{0}m {1}s', { 0: Math.floor(seconds / 60), 1: seconds % 60 })
-}
-
-/** A check's short name in the person's language, from its command; older hosts' checks get the same name. */
-export function checkTitle(check: Pick<WorkCheck, 'command' | 'label'>, say: Say): string {
-  const parts = checkLabelParts(check.command)
-  if (!parts.length) return check.label ?? check.command
-  return parts
-    .map((part) => {
-      const what = part.script ?? say(part.kind)
-      return part.scope ? say('{0} {1}', { 0: part.scope, 1: what }) : what
-    })
-    .join(' + ')
-}
-
-/** The report's checks as the card lists them when opened: failures first, then the rest in the order they ran. */
-export function reportChecks(report: Report, say: Say): ReportCheck[] {
-  const checks = report.checks ?? []
-  return [
-    ...checks.filter((check) => check.verdict === 'failed'),
-    ...checks.filter((check) => check.verdict !== 'failed'),
-  ].map((check) => ({
-    label: checkTitle(check, say),
-    command: check.command,
-    verdict: check.verdict,
-    tone: CHECK_TONE[check.verdict],
-    status: say(WORK_CHECK_LABELS[check.verdict]),
-    ...(check.durationMs !== undefined ? { duration: checkDuration(check.durationMs, say) } : {}),
-  }))
-}
-
-/** Checks that neither passed nor failed, said by what they are: one by its name, several by how many. */
-const OPEN_CHECKS: Record<Exclude<WorkCheck['verdict'], 'passed' | 'failed'>, { one: string; many: string }> = {
-  running: { one: '{0} still running', many: '{0} checks still running' },
-  stale: { one: '{0} ran before the last edit', many: '{0} checks ran before the last edit' },
-  masked: { one: '{0} gave no result', many: '{0} checks gave no result' },
-  'no-tests': { one: '{0} ran no tests', many: '{0} checks ran no tests' },
-}
-
-/**
- * The card's one line about checks: a failure names the check ("typecheck failed", or how many failed), otherwise how
- * many passed, then each kind of check that did neither in words ("tests still running"). Null without checks.
- */
-export function reportCheckSummary(report: Report, say: Say): { text: string; tone: ReportTone } | null {
-  const checks = report.checks ?? []
-  if (!checks.length) return null
-  const failed = checks.filter((check) => check.verdict === 'failed')
-  if (failed.length === 1) return { text: say('{0} failed', { 0: checkTitle(failed[0]!, say) }), tone: 'bad' }
-  if (failed.length) return { text: say('{0} checks failed', { 0: failed.length }), tone: 'bad' }
-  const passed = checks.filter((check) => check.verdict === 'passed').length
-  const open = (Object.keys(OPEN_CHECKS) as (keyof typeof OPEN_CHECKS)[])
-    .map((verdict) => ({ verdict, each: checks.filter((check) => check.verdict === verdict) }))
-    .filter((group) => group.each.length)
-  const parts = [
-    passed ? (passed === 1 ? say('1 check passed') : say('{0} checks passed', { 0: passed })) : '',
-    ...open.map(({ verdict, each }) =>
-      each.length === 1
-        ? say(OPEN_CHECKS[verdict].one, { 0: checkTitle(each[0]!, say) })
-        : say(OPEN_CHECKS[verdict].many, { 0: each.length }),
-    ),
-  ].filter(Boolean)
-  const doubtful = open.some((group) => group.verdict !== 'running')
-  return { text: parts.join(' · '), tone: doubtful ? 'warn' : passed ? 'good' : 'muted' }
 }
 
 /**
