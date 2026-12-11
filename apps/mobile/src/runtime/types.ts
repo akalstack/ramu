@@ -310,6 +310,15 @@ export type TranscriptItem = (
   | { kind: 'goal'; id: string; objective: string; turns: number; detail?: string }
   /** What a learning review saved or would save from the turn above it, with Apply, Dismiss or Undo. */
   | { kind: 'learning'; id: string; jobId: string; line: import('@ramu/shared/learningReviews').LearningLine }
+  /** The notes of the person's memory the turn above used and saved, with Not relevant and Undo. */
+  | {
+      kind: 'memory'
+      id: string
+      used: import('@ramu/shared/chat/memoryUse').MemoryNoteRef[]
+      saved: import('@ramu/shared/chat/memoryUse').SavedMemoryNote[]
+      /** The message that started the turn, which a "Not relevant" mark is made for. */
+      request: string
+    }
   /** Turn boundary from a provider result or a terminal state; drives the Worked-for fold and is never drawn. */
   | {
       kind: 'end'

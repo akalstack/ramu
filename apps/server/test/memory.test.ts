@@ -6,6 +6,7 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import {
   MemoryService,
+  dismissalWeight,
   memoryIndex,
   rank,
   registerMemoryTools,
@@ -359,6 +360,68 @@ it('matches plurals and points a message at memories the index left out, without
   expect(memory.get(bun.id).useCount).toBe(1) // only the explicit search above counted
   ws.setAppState('app-preferences', { memory: { enabled: false, dream: true, staleAfterDays: 90 } })
   expect(memory.relevant(null, 'add a dependency with bun')).toBe('')
+})
+
+it('"Not relevant" lowers a note only for requests like the one it was marked for, and stays out of its history', () => {
+  const bun = memory.save(
+    note('Package manager is bun', 'Add dependencies with bun add in the package folder', {
+      kind: 'project',
+      tags: ['dependencies'],
+    }),
+    agent,
+  ).memory
+  const pnpm = memory.save(
+    note('Dependencies go through pnpm', 'Add dependencies with pnpm add in the workspace root', {
+      kind: 'project',
+      tags: ['dependencies'],
+    }),
+    agent,
+  ).memory
+  // Enough other notes that the session index leaves these two out and the message hint offers them.
+  for (let i = 0; i < 400; i++)
+    db.prepare(
+      "INSERT INTO memories (id, project_id, kind, title, content, tags, importance, status, source, created_at, updated_at, use_count) VALUES (?, NULL, 'project', ?, 'details', '[]', 4, 'active', '{\"actor\":\"agent\"}', ?, ?, 5)",
+    ).run(`f${i}`, `Filler note ${i} about the dashboard layout`, Date.now(), Date.now())
+  const request = 'Add zod as a dependency of the web app'
+  expect(memory.relevant(null, request)).toContain(bun.id)
+  memory.notRelevant(bun.id, request)
+  memory.notRelevant(bun.id, request) // pressed again: still one mark
+  expect({
+    ...(db.prepare("SELECT COUNT(*) AS n FROM memory_events WHERE action = 'not-relevant'").get() as object),
+  }).toEqual({ n: 1 })
+  // The hint leaves it out for the same kind of request, and search ranks the other note first.
+  expect(memory.relevant(null, 'Add zod as a dependency of the server app')).not.toContain(bun.id)
+  expect(memory.relevant(null, 'Add zod as a dependency of the server app')).toContain(pnpm.id)
+  expect(memory.search(null, 'add zod dependency web app').map((m) => m.id)[0]).toBe(pnpm.id)
+  // An unrelated request still gets it.
+  expect(memory.relevant(null, 'Which package manager should bun scripts use')).toContain(bun.id)
+  expect(memory.history(bun.id).map((entry) => entry.action)).toEqual(['add'])
+  expect(() => memory.notRelevant('missing', request)).toThrow()
+})
+
+it('weighs a dismissal by how alike the requests are', () => {
+  const marked = ['Fix the flaky login test in the web app']
+  expect(dismissalWeight(undefined, 'anything')).toBe(1)
+  expect(dismissalWeight(marked, 'Fix the flaky login test in the mobile app')).toBe(0.25)
+  expect(dismissalWeight([...marked, ...marked], 'fix flaky login test web')).toBe(0.0625)
+  expect(dismissalWeight(marked, 'Write the release notes for 2.1')).toBe(1)
+})
+
+it('undoes an agent save from the chat: a new note is archived, a rewritten one gets its text back', () => {
+  const added = memory.save(note('Reply in Indonesian', 'Answer in Indonesian unless asked otherwise'), agent).memory
+  expect(memory.undoAgentChange(added.id).status).toBe('archived')
+  const kept = memory.save(note('Run tests per package', 'Run vitest in the package that changed'), agent).memory
+  memory.save(
+    note('Run tests per package', 'Run vitest only for the changed package, never all'),
+    agent,
+    kept.id,
+    'more exact',
+  )
+  const undone = memory.undoAgentChange(kept.id)
+  expect(undone).toMatchObject({ status: 'active', content: 'Run vitest in the package that changed' })
+  expect(memory.history(kept.id)[0]).toMatchObject({ action: 'update', actor: 'user', reason: 'undone by you' })
+  // A note the person changed since is theirs; Undo leaves it alone.
+  expect(() => memory.undoAgentChange(kept.id)).toThrow(/changed since/)
 })
 
 it('reminds the agent to save a standing preference when a message states one', () => {

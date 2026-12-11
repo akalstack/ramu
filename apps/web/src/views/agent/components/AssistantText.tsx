@@ -3,6 +3,7 @@ import { chatMarkdownComponents } from '../../../chat/ChatMarkdown'
 import { ChatLink } from '../../../chat/ChatReferences'
 import { remarkChatReferences, SKILL_REFERENCE_PREFIX, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { useLanguage } from '../../../i18n'
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { memo, useMemo, useState } from 'react'
 import { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -48,6 +49,8 @@ export const AssistantText = memo(function AssistantText({
   // in one piece just as the turn ended fades in too, but only while it is new: a row shown again later (a folded turn
   // opened) appears settled.
   const [justArrived] = useState(() => fresh && e.at !== undefined && Date.now() - e.at < JUST_ARRIVED_MS)
+  // The agent's citations of memory notes become the memory line at the end of the turn, never text in the reply.
+  const text = useMemo(() => stripMemoryMarks(e.text), [e.text])
   // Stable component identities: a fresh `a` function every tick would remount every link.
   const components = useMemo<Components>(
     () => ({
@@ -94,17 +97,17 @@ export const AssistantText = memo(function AssistantText({
               }
               components={components}
             >
-              {e.text}
+              {text}
             </MarkdownText>
           </BubbleContent>
         </Bubble>
         {actions && !generating && (
           <MessageActions latest={latest} className="mt-2">
             <MessageTime at={e.at} />
-            <CopyButton text={e.text} markdown />
-            <MessageQuoteActions text={e.text} />
+            <CopyButton text={text} markdown />
+            <MessageQuoteActions text={text} />
             {forkSeq !== undefined &&
-              (inChat ? <StartThreadButton seq={forkSeq} text={e.text} /> : <ForkFromHereButton seq={forkSeq} />)}
+              (inChat ? <StartThreadButton seq={forkSeq} text={text} /> : <ForkFromHereButton seq={forkSeq} />)}
           </MessageActions>
         )}
       </MessageContent>

@@ -44,6 +44,7 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
 vi.mock('../src/Changes', () => ({ TurnChanges: () => null }))
 vi.mock('../src/learning/TurnLearning', () => ({ TurnLearning: () => null }))
+vi.mock('../src/learning/TurnMemory', () => ({ TurnMemory: () => null }))
 
 const { TranscriptTurn } = await import('../src/views/agent/components/TranscriptTurn')
 const { reduceTranscript } = await import('../src/views/agent/lib/transcriptModel')

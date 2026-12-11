@@ -259,6 +259,7 @@ import { AttachmentTextSheet } from './AttachmentTextSheet'
 import AttachmentVideo from './AttachmentVideo'
 import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
+import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
 import { LiveChatCard } from './LiveCard'
 import { SplitCard } from './SplitCard'
@@ -1154,6 +1155,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'learning':
       return <LearningTurnLine item={item} computerId={chat.computerId} />
+    case 'memory':
+      return <MemoryTurnLine item={item} computerId={chat.computerId} />
     case 'end':
       return null
   }

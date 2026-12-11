@@ -26,6 +26,7 @@ import { sameTurnProps } from '../lib/turnProps'
 import { Fragment, memo, useLayoutEffect, useRef } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnLearning } from '../../../learning/TurnLearning'
+import { TurnMemory } from '../../../learning/TurnMemory'
 
 type TurnReview = React.ComponentProps<typeof TurnChanges>['reviews'][number]
 
@@ -439,6 +440,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         )
       })}
       {partChanges(parts.length)}
+      {/* After the turn's answer, once its work is done: while it runs, more notes may still be read or saved. */}
+      {finished && !resumed && (
+        <TurnMemory user={turn.user} items={turn.items} results={ctx.results} readOnly={ctx.readOnly} />
+      )}
       {turn.ended && (
         <TurnLearning
           sessionId={ctx.sessionId}

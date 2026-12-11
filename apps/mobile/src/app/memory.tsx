@@ -7,12 +7,12 @@ import { MemoryManager } from '../components/MemoryManager'
 
 /**
  * What agents remember on a host, to search, add, edit, delete and restore from its history. Settings links here;
- * `host` opens it on that host.
+ * `host` opens it on that host, and `note` opens that note.
  */
 export default function MemoryScreen() {
   const say = useSay()
   const edge = useScrolledUnderBar()
-  const params = useLocalSearchParams<{ host?: string }>()
+  const params = useLocalSearchParams<{ host?: string; note?: string }>()
   return (
     <Screen>
       <Header large scrollEdge collapsed={edge.scrolled} title={say('Memory')} />
@@ -25,7 +25,10 @@ export default function MemoryScreen() {
         scrollEventThrottle={16}
       >
         <LargeTitle>{say('Memory')}</LargeTitle>
-        <MemoryManager {...(params.host ? { initialHost: params.host } : {})} />
+        <MemoryManager
+          {...(params.host ? { initialHost: params.host } : {})}
+          {...(params.note ? { initialNote: params.note } : {})}
+        />
       </PageScrollView>
     </Screen>
   )

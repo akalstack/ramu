@@ -1,4 +1,5 @@
 import { translate } from '@ramu/shared/i18n'
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
@@ -6033,7 +6034,7 @@ With continue (the default), a thread with no project moves into this project wh
         "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'text' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
       )
       .get(sessionId) as { text: string | null } | undefined
-    return row?.text ? clipText(row.text, chars) : ''
+    return row?.text ? clipText(stripMemoryMarks(row.text), chars) : ''
   }
 
   /** Changes whenever the thread records anything, without reading its events. */
