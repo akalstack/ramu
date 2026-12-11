@@ -3155,7 +3155,7 @@ describe('follow-ups', () => {
   })
 
   it('holds a request open while a settled thread works again, and puts what needs the person first', async () => {
-    const chat = await chatIn()
+    await chatIn()
     const out = await tools('chat').call('thread_start', {
       threads: [
         { prompt: 'API part', project: api.id },
