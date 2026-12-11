@@ -393,6 +393,15 @@ export interface ThreadReportOrigin {
   followUps?: string[]
   /** Where the thread is in its run as the report went out: verified, delivered with its link, or how it ended. */
   lifecycle?: import('../chat/threadLifecycle').ThreadLifecycle
+  /** How the project's quick check went on its last change, when it ran. */
+  quickCheck?: 'passed' | 'failed'
+}
+
+/** One request whose threads were started together and report back as one, by the id its start card carries. */
+export interface ReportRequest {
+  id: string
+  /** The person's request in one line. */
+  text: string
 }
 
 /**
@@ -406,6 +415,11 @@ export type MessageOrigin =
        * a client that does not know them shows this report alone.
        */
       also?: ThreadReportOrigin[]
+      /**
+       * Set when these are every report of threads started together for one request, held until all had settled: the
+       * person reads them as that request's combined report.
+       */
+      request?: ReportRequest
     })
   | {
       kind: 'thread-message'
@@ -590,7 +604,12 @@ type AgentEventBody =
   | { kind: 'goal'; goal: ChatGoal | null }
   | { kind: 'routine'; routine: Routine }
   /** Threads this thread's agent started; each opens on its own. */
-  | { kind: 'threads-started'; threads: StartedThread[] }
+  | {
+      kind: 'threads-started'
+      threads: StartedThread[]
+      /** Threads started together for one request report back once, all together, as that request's report. */
+      request?: ReportRequest
+    }
   /**
    * An agent archived a thread with `thread_archive`; `afterTurn` when the thread archived itself, which happens once
    * its turn ends. The card offers Undo.

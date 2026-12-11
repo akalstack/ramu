@@ -11413,4 +11413,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Make a token with them and use Replace credential.': 'Buat token dengan cakupan itu lalu pakai Ganti kredensial.',
   'Missing {scope}': 'Tidak punya {scope}',
   'Couldn’t load checks': 'Check tidak bisa dimuat',
+  '{0} threads settled · {1} need you': '{0} thread selesai berjalan · {1} perlu tindakanmu',
+  'All {0} threads finished': 'Semua {0} thread selesai',
+  'All {1} settled · {2} need you': 'Semua {1} selesai berjalan · {2} perlu tindakanmu',
+  'All {1} settled': 'Semua {1} selesai berjalan',
+  '{0} of {1} settled · {2} need you': '{0} dari {1} selesai berjalan · {2} perlu tindakanmu',
+  '{0} of {1} settled · one report when all are': '{0} dari {1} selesai berjalan · satu laporan setelah semuanya selesai',
+  '{0} threads · one report when all settle': '{0} thread · satu laporan setelah semuanya selesai',
+  'Landed or on its way': 'Sudah masuk atau sedang dikirim',
 }

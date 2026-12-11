@@ -171,7 +171,7 @@ export function EventRow({
     case 'routine':
       return <RoutineChatCard routine={e.routine} />
     case 'threads-started':
-      return <ThreadsStartedCard threads={e.threads} />
+      return <ThreadsStartedCard threads={e.threads} {...(e.request ? { request: e.request } : {})} />
     case 'thread-archived':
     case 'thread-done':
       return <ThreadArchivedCard event={e} />

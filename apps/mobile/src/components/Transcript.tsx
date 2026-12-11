@@ -151,6 +151,12 @@ import { useSay } from '../i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHeadline } from '@ramu/shared/chat/threadReports'
+import {
+  REQUEST_SECTION_LABELS,
+  requestHeadline,
+  requestProgress,
+  requestSections,
+} from '@ramu/shared/chat/requestReport'
 import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
 import { endedOnError, reportAnswered } from '../runtime/turns'
@@ -1079,7 +1085,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'inline-ui':
       return <InlineUiCard surface={item.surface} chat={chat} />
     case 'threads':
-      return <StartedThreadsCard threads={item.threads} chat={chat} />
+      return <StartedThreadsCard threads={item.threads} request={item.request} chat={chat} />
     case 'live':
       return <LiveChatCard host={chat.computerId} card={item.card} />
     case 'pull-request-writes':
@@ -1209,7 +1215,15 @@ const STARTED_STATUS: Partial<Record<import('@ramu/shared/types').TaskStatus, { 
  * so its reports stop coming here; a long press on one that reports back offers Don't report back, making it the
  * person's own.
  */
-function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/types').StartedThread[]; chat: Chat }) {
+function StartedThreadsCard({
+  threads,
+  request,
+  chat,
+}: {
+  threads: import('@ramu/shared/types').StartedThread[]
+  request?: import('@ramu/shared/types').ReportRequest
+  chat: Chat
+}) {
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
@@ -1222,13 +1236,33 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
   // Let go here before the host's list says so; a refusal takes the entry out again.
   const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
   const followed = threads.every((thread) => thread.followed)
-  const title = followed
-    ? threads.length === 1
-      ? say('Following a thread')
-      : say('Following {0} threads', { '0': threads.length })
-    : threads.length === 1
-      ? say('Started a thread')
-      : say('Started {0} threads', { '0': threads.length })
+  // Threads started together for one request are headed by it, with how many have settled, in one line that changes
+  // in place; their one combined report follows when the last settles.
+  const progress = request
+    ? requestProgress(
+        threads.flatMap((thread) => {
+          const live = startedLive(thread, store.chats, chat.computerId)
+          return live
+            ? [
+                threadLifecycle(
+                  live,
+                  live.goal ? { ...live.goal, verifying: !!live.goal.claim } : live.goalState,
+                  live.lifecycle,
+                ),
+              ]
+            : []
+        }),
+      )
+    : null
+  const title = request
+    ? request.text
+    : followed
+      ? threads.length === 1
+        ? say('Following a thread')
+        : say('Following {0} threads', { '0': threads.length })
+      : threads.length === 1
+        ? say('Started a thread')
+        : say('Started {0} threads', { '0': threads.length })
   const open = openStartedIds(threads, store.chats, chat.computerId)
   const canAct = !store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
   const failed = (reason: unknown) =>
@@ -1296,7 +1330,17 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
   }
   return (
     <TranscriptCard label={title}>
-      <CardHeader icon={<GitFork size={16} color={c.text2} />} title={title} />
+      <CardHeader
+        icon={<GitFork size={16} color={c.text2} />}
+        title={title}
+        {...(request
+          ? {
+              meta: progress
+                ? say(progress.text, progress.values)
+                : say('{0} threads · one report when all settle', { '0': threads.length }),
+            }
+          : {})}
+      />
       {threads.map((thread, index) => {
         const live = startedLive(thread, store.chats, chat.computerId)
         const status = live ? STARTED_STATUS[live.status] : undefined
@@ -1435,7 +1479,9 @@ function ThreadMessageCards({
   const say = useSay()
   if (from.kind !== 'thread-report' || !from.also?.length)
     return <ThreadMessageCard from={from} chat={chat} answered={answered} at={at} />
-  const { also, ...first } = from
+  const { also, request, ...first } = from
+  if (request)
+    return <RequestReportCard request={request} reports={[first, ...also]} chat={chat} at={at} answered={answered} />
   const headline = reportsHeadline([first, ...also])
   return (
     <View style={{ marginVertical: space.s, gap: space.s }}>
@@ -1446,6 +1492,55 @@ function ThreadMessageCards({
         <ThreadMessageCard key={report.taskId} from={report} chat={chat} answered={answered} at={at} grouped />
       ))}
     </View>
+  )
+}
+
+/**
+ * Every report of threads started together for one request, as one card, as on the desktop: the request and how it
+ * went, then what needs the person, what landed, what is done and what was skipped, a folded line a thread that opens
+ * to its full report.
+ */
+function RequestReportCard({
+  request,
+  reports,
+  chat,
+  answered,
+  at,
+}: {
+  request: import('@ramu/shared/types').ReportRequest
+  reports: import('@ramu/shared/types').ThreadReportOrigin[]
+  chat: Chat
+  answered: boolean
+  at?: number
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const headline = requestHeadline(reports)
+  return (
+    <TranscriptCard label={request.text}>
+      <CardHeader
+        icon={<GitFork size={16} color={c.text2} />}
+        title={request.text}
+        meta={say(headline.text, headline.values)}
+        at={at}
+      />
+      <View style={{ gap: space.s, paddingHorizontal: space.s, paddingBottom: space.s }}>
+        {requestSections(reports).map(({ section, reports: entries }) => (
+          <View key={section} style={{ gap: space.xs }} accessibilityLabel={say(REQUEST_SECTION_LABELS[section])}>
+            <T
+              size={font.caption}
+              tone={section === 'needs-you' ? 'need' : 'text2'}
+              style={{ paddingHorizontal: space.xs }}
+            >
+              {say(REQUEST_SECTION_LABELS[section])}
+            </T>
+            {entries.map((report) => (
+              <ThreadMessageCard key={report.taskId} from={report} chat={chat} answered={answered} grouped />
+            ))}
+          </View>
+        ))}
+      </View>
+    </TranscriptCard>
   )
 }
 

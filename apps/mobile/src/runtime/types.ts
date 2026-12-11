@@ -165,7 +165,12 @@ export type TranscriptItem = (
   /** An agent's inline card at its newest version, drawn with the app's own controls. */
   | { kind: 'inline-ui'; id: string; surface: import('@ramu/shared/chat/inlineUi').InlineSurface }
   /** Threads this thread's agent started; each row opens one. */
-  | { kind: 'threads'; id: string; threads: import('@ramu/shared/types').StartedThread[] }
+  | {
+      kind: 'threads'
+      id: string
+      threads: import('@ramu/shared/types').StartedThread[]
+      request?: import('@ramu/shared/types').ReportRequest
+    }
   /** A project's Live card the agent showed. */
   | { kind: 'live'; id: string; card: import('@ramu/shared/types/deploy').LiveCard }
   | { kind: 'pull-request-writes'; id: string; cardId: string }

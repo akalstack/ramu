@@ -36,6 +36,7 @@ import type {
   McpConnection,
   SetupOmission,
   Routine,
+  ReportRequest,
   StartedThread,
   ThreadHelperSummary,
 } from '@ramu/shared/types'
@@ -610,8 +611,8 @@ export class AgentService {
   }
 
   /** Threads this thread's agent started appear in it as one card that opens each of them. */
-  threadsStarted(sessionId: string, threads: StartedThread[]): void {
-    this.record(sessionId, { kind: 'threads-started', threads })
+  threadsStarted(sessionId: string, threads: StartedThread[], request?: ReportRequest): void {
+    this.record(sessionId, { kind: 'threads-started', threads, ...(request ? { request } : {}) })
   }
 
   /**

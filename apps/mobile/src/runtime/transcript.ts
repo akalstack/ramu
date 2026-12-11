@@ -289,7 +289,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'inline-ui') {
       if (!e.surface.deleted && cards.get(e.surface.surfaceId) === e.surface)
         items.push({ kind: 'inline-ui', id, surface: e.surface })
-    } else if (e.kind === 'threads-started') items.push({ kind: 'threads', id, threads: e.threads })
+    } else if (e.kind === 'threads-started')
+      items.push({ kind: 'threads', id, threads: e.threads, ...(e.request ? { request: e.request } : {}) })
     else if (e.kind === 'live') items.push({ kind: 'live', id, card: e.card })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'work-split') items.push({ kind: 'work-split', id, splitId: e.splitId })

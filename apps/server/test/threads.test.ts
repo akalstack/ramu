@@ -3133,22 +3133,58 @@ describe('follow-ups', () => {
     ])
     finish('started-1', 'API done.')
     await service.tick()
-    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
-    expect(submitted.at(-1)!.text).not.toContain('follow-up is due')
-    expect(submitted.at(-1)!.from).not.toHaveProperty('followUps')
+    // Started together, they report together: the first one's report waits for the other.
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(0)
     expect(ws.getTask(chat.id).followUps![0]!.reported).toEqual([ids[0]])
     finish('started-2', 'Web done.')
     await service.tick()
-    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(2)
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
     const last = submitted.at(-1)!
-    expect(last).toMatchObject({ id: 'chat', from: { kind: 'thread-report', taskId: ids[1] } })
+    expect(last).toMatchObject({
+      id: 'chat',
+      from: { kind: 'thread-report', taskId: ids[0], also: [expect.objectContaining({ taskId: ids[1] })] },
+    })
+    expect(last.from).toHaveProperty('request.text', 'API part · Web part')
+    expect(last.text).toContain('Every thread you started for "API part · Web part" has settled (2)')
     expect(last.text).toContain('Your follow-up is due')
     expect(last.text).toContain('Verify both commits are on main, then push.')
-    expect(last.from).toMatchObject({ followUps: ['Verify both commits are on main, then push.'] })
     // It fires once and is gone.
     expect(ws.getTask(chat.id).followUps).toEqual([])
     await service.tick()
     expect(submitted.filter((entry) => entry.text.includes('follow-up is due'))).toHaveLength(1)
+  })
+
+  it('holds a request open while a settled thread works again, and puts what needs the person first', async () => {
+    const chat = await chatIn()
+    const out = await tools('chat').call('thread_start', {
+      threads: [
+        { prompt: 'API part', project: api.id },
+        { prompt: 'Web part', project: web.id },
+      ],
+      request: 'Add dark mode',
+    })
+    const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
+    expect(out.note).toContain('one combined report')
+    expect(recorded.at(-1)).toMatchObject({ id: 'chat' })
+    finish('started-1', 'API done.')
+    await service.tick()
+    // The other thread works again after the first settled: nothing goes yet.
+    sessions.get('started-2')!.state = 'running'
+    await service.tick()
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(0)
+    sessions.get('started-2')!.state = 'failed'
+    await service.tick()
+    await service.tick()
+    const sent = submitted.filter((entry) => entry.id === 'chat')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.from).toHaveProperty('request.text', 'Add dark mode')
+    // The failure is listed under "Needs you", ahead of the finished thread.
+    const text = sent[0]!.text
+    expect(text.indexOf('Needs you:')).toBeGreaterThan(-1)
+    expect(text.indexOf(ids[1])).toBeLessThan(text.indexOf(ids[0]))
+    // Once sent, a later report from either thread goes on its own, as for a thread started alone.
+    await service.tick()
+    expect(submitted.filter((entry) => entry.id === 'chat')).toHaveLength(1)
   })
 
   it('waits past a thread that asks the person, and counts archived threads as done', async () => {
