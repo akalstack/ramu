@@ -175,6 +175,7 @@ import {
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
 import {
+  STANDALONE,
   providerNames,
   type Chat,
   type NoteIcon,
@@ -1090,7 +1091,14 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'work-split':
       return <SplitCard splitId={item.splitId} computerId={chat.computerId} />
     case 'delivery':
-      return <DeliveryCard entries={item.entries} computerId={chat.computerId} taskId={chat.taskId} />
+      return (
+        <DeliveryCard
+          entries={item.entries}
+          computerId={chat.computerId}
+          taskId={chat.taskId}
+          projectId={chat.projectId === STANDALONE ? undefined : chat.projectId.slice(chat.projectId.indexOf(':') + 1)}
+        />
+      )
     case 'review-draft':
       return <ReviewDraftCard item={item} chat={chat} />
     case 'recording':

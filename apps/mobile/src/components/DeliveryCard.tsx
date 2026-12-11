@@ -1,17 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { DELIVERY_TITLES, checksStage, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
 import type { DeliveryAction } from '@ramu/shared/ship'
-import { Check, CircleX, GitMerge, RotateCcw, TriangleAlert, Wrench } from '../icons'
+import { PRE_LAND_REVIEW_TITLE } from '@ramu/shared/landingReview'
+import { Check, CircleX, FileDiff, GitMerge, RotateCcw, TriangleAlert, Wrench } from '../icons'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { ChecksSetup } from './ChecksSetup'
+import { LandingPreviewSheet } from './LandingPreviewSheet'
 import { Spinner } from './Spinner'
-import { Button, T } from './ui'
+import { Button, T, Toggle } from './ui'
 
 /**
  * A thread's delivery through its repository's line, as on the desktop: one card where it started, each finished step a
@@ -21,17 +23,21 @@ export function DeliveryCard({
   entries,
   computerId,
   taskId,
+  projectId,
 }: {
   entries: DeliveryEntry[]
   /** Where the thread runs, for Fix with agent and Retry on a failed delivery; without it the card only reads. */
   computerId?: string
   taskId?: string
+  /** The thread's project on its host, for the pre-land review switch. */
+  projectId?: string
 }) {
   const { c } = useTheme()
   const say = useSay()
   const store = useStore()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const outcome = deliveryOutcome(entries)
   const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
   const checks = checksStage(entries)
@@ -89,6 +95,11 @@ export function DeliveryCard({
             >
               {say(line.label, line.values)}
             </T>
+            {line.cost ? (
+              <T size={font.caption} tone="text3" accessibilityLabel={say('What the review cost')}>
+                {line.cost}
+              </T>
+            ) : null}
           </View>
           {line.links?.length && computerId ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginLeft: 13 + space.s }}>
@@ -153,6 +164,71 @@ export function DeliveryCard({
           />
         </View>
       ) : null}
+      {computerId && taskId && (outcome === 'running' || failed) ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginTop: space.xs }}>
+          <Button
+            size="sm"
+            kind="secondary"
+            icon={FileDiff}
+            title={say('Preview landing')}
+            onPress={() => setPreviewing(true)}
+          />
+          {projectId ? <ReviewSwitch hostId={computerId} projectId={projectId} /> : null}
+        </View>
+      ) : null}
+      {computerId && taskId ? (
+        <LandingPreviewSheet
+          hostId={computerId}
+          target={{ threadId: taskId }}
+          open={previewing}
+          onClose={() => setPreviewing(false)}
+        />
+      ) : null}
+    </View>
+  )
+}
+
+/** The project's pre-land review, switched on the card; hidden on a host too old to review. */
+function ReviewSwitch({ hostId, projectId }: { hostId: string; projectId: string }) {
+  const say = useSay()
+  const store = useStore()
+  const runtime = useRef(store)
+  runtime.current = store
+  const [on, setOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let current = true
+    runtime.current.invoke(hostId, 'ship.project', projectId).then(
+      (status) => current && setOn(status.preLandReview ?? null),
+      () => undefined,
+    )
+    return () => {
+      current = false
+    }
+  }, [hostId, projectId])
+  if (on === null) return null
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: 'auto' }}>
+      <T size={font.caption} tone="text2">
+        {say(PRE_LAND_REVIEW_TITLE)}
+      </T>
+      <Toggle
+        accessibilityLabel={say(PRE_LAND_REVIEW_TITLE)}
+        value={on}
+        disabled={busy}
+        onValueChange={(next) => {
+          setBusy(true)
+          setOn(next)
+          void runtime.current
+            .invoke(hostId, 'ship.setPreLandReview', projectId, next)
+            .then((status) => setOn(status.preLandReview ?? next))
+            .catch((error: unknown) => {
+              setOn(!next)
+              showError(error as string)
+            })
+            .finally(() => setBusy(false))
+        }}
+      />
     </View>
   )
 }

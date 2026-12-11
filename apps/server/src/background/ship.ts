@@ -1907,8 +1907,15 @@ export class ShipService implements ShipRounds {
           if (!review) this.reviews.delete(key)
         })
       }
-      const review = await pending
-      if (input.control.stop.signal.aborted) return null
+      // Skipping the checks or stopping the landing while the review runs ends the wait for it, as it does the checks'.
+      let watch: ReturnType<typeof setInterval> | undefined
+      const cut = new Promise<null>((resolve) => {
+        watch = setInterval(() => {
+          if (input.control.skipped.has('checks') || input.control.stop.signal.aborted) resolve(null)
+        }, 1000)
+      })
+      const review = await Promise.race([pending, cut]).finally(() => clearInterval(watch))
+      if (input.control.stop.signal.aborted || input.control.skipped.has('checks')) return null
       const blocked = review?.findings.some((finding) => finding.severity === 'blocking')
       for (const entry of entries)
         this.note(entry, {

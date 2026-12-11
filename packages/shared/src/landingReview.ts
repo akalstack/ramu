@@ -2,6 +2,11 @@
 // main) for security problems, regressions and missing tests. It runs beside the checks, so it adds no wait when they
 // are slower. A blocking finding goes back to the thread that brought the file, as a failing check does.
 
+/** The setting's name and what it does, the same in Deliver settings and on a delivery card, on every device. */
+export const PRE_LAND_REVIEW_TITLE = 'Review before landing'
+export const PRE_LAND_REVIEW_HELP =
+  'A model reads the change about to land for security problems, regressions and missing tests while the checks run. Blocking findings go back to the thread; each review costs a few cents.'
+
 /** The command a blocking review reads as, in a failed delivery and on its card. */
 export const PRE_LAND_REVIEW = 'Pre-land review'
 

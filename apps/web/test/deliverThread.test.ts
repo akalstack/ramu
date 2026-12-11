@@ -25,9 +25,11 @@ vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined, useWorkspace: () => ({ tasks: [] }) }))
 vi.mock('../src/navigation/openThread', () => ({ openThread: vi.fn() }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
+const project = vi.hoisted(() => ({ status: { deliverMode: 'push' } as Record<string, unknown> }))
 vi.mock('@tanstack/react-query', async (original) => ({
   ...(await original<typeof import('@tanstack/react-query')>()),
-  useQuery: () => ({ data: { deliverMode: 'push' } }),
+  useQuery: () => ({ data: project.status }),
+  useQueryClient: () => ({ setQueryData: vi.fn() }),
 }))
 
 /** What the pending store holds for a thread now, read the way a component reads it. */
@@ -106,6 +108,13 @@ describe('the Ready to deliver card', () => {
     expect(html).toContain('data-step-state="live"')
   })
 
+  it('offers Preview landing beside Deliver where the project lands on main', () => {
+    const html = renderToStaticMarkup(
+      createElement(DeliverFooter, { task: task(), pending: undefined, filesChanged: 3 }),
+    )
+    expect(html).toContain('Preview landing')
+  })
+
   it('says why Deliver failed', () => {
     const html = renderToStaticMarkup(
       createElement(DeliverFooter, {
@@ -139,6 +148,32 @@ describe('the Delivering card’s controls', () => {
     expect(html).toContain('Stop')
     expect(html).toContain('Move to front')
     expect(html).toContain('Deliver queue')
+    expect(html).toContain('Preview landing')
+  })
+
+  it('switches the project’s pre-land review on the card, and shows what a review cost', () => {
+    project.status = { deliverMode: 'push', preLandReview: true }
+    try {
+      const html = card(
+        [
+          { step: 'merging', at: 1 },
+          {
+            step: 'review',
+            state: 'passed',
+            review: { findings: [{ severity: 'note', kind: 'tests', text: 'No test for refunds' }], costUsd: 0.04 },
+            at: 2,
+          },
+          { step: 'checking', command: 'pnpm test', at: 3 },
+        ],
+        { delivery: { position: 1, state: 'landing', step: 'checking' } },
+      )
+      expect(html).toContain('Review passed with 1 note')
+      expect(html).toContain('· $0.04')
+      expect(html).toContain('No test for refunds')
+      expect(html).toContain('aria-label="Review before landing"')
+    } finally {
+      project.status = { deliverMode: 'push' }
+    }
   })
 
   it('offers to land without waiting for CI, with the run’s link, while CI runs', () => {

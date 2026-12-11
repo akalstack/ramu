@@ -131,3 +131,14 @@ describe('duplicate keys in a keyed file', () => {
     expect(dedupeKeys(file(["  'B': 'one',"]), null)).toMatchObject({ removed: 0 })
   })
 })
+
+describe('conflictGroup', () => {
+  it('needs the person and offers every file a side while markers are left', () => {
+    expect(conflictGroup(3, 1)).toEqual({ left: 2, needsYou: true, resolveAll: true, stageResolved: true })
+    expect(conflictGroup(2, 0)).toEqual({ left: 2, needsYou: true, resolveAll: true, stageResolved: false })
+  })
+
+  it('offers only staging once no file has markers, so a side cannot overwrite the resolution', () => {
+    expect(conflictGroup(6, 6)).toEqual({ left: 0, needsYou: false, resolveAll: false, stageResolved: true })
+  })
+})

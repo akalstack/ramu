@@ -1,5 +1,5 @@
 import type { ChecksProposal } from '../checkSetup'
-import { PRE_LAND_REVIEW, findingLine, reviewCost } from '../landingReview'
+import { PRE_LAND_REVIEW, findingLine, reviewCost } from '@ramu/shared/landingReview'
 import type { DeliveryEntry, DeliveryRequester, DeliverySkip, DeliveryThread } from '../ship'
 import type { AgentEvent } from '../types/agent'
 

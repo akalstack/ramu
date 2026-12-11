@@ -665,7 +665,11 @@ describe('delivering every finished thread', () => {
   })
 
   it('reviews the change about to land only when the project turned it on, noting it and its cost on the card', async () => {
-    vi.mocked(committedDeliverConfig).mockResolvedValue({ mode: 'merge', checks: ['pnpm test'], keyed: ['locales/*.ts'] })
+    vi.mocked(committedDeliverConfig).mockResolvedValue({
+      mode: 'merge',
+      checks: ['pnpm test'],
+      keyed: ['locales/*.ts'],
+    })
     vi.mocked(git).mockImplementation(async (_cwd, args) =>
       args[0] === 'diff' ? 'diff --git a/a.ts b/a.ts\n+token = "x"\n' : 'git@github.com:ana/shop.git\n',
     )

@@ -55,3 +55,23 @@ export function previewSummary(preview: Pick<LandingPreview, 'files' | 'threads'
     conflicts: preview.threads.filter((thread) => thread.conflict?.length).length,
   }
 }
+
+export type DiffTone = 'add' | 'remove' | 'meta' | 'context'
+
+const toneOf = (line: string): DiffTone =>
+  line.startsWith('+') && !line.startsWith('+++')
+    ? 'add'
+    : line.startsWith('-') && !line.startsWith('---')
+      ? 'remove'
+      : line.startsWith('@@') || line.startsWith('diff ') || line.startsWith('+++') || line.startsWith('---')
+        ? 'meta'
+        : 'context'
+
+/** A diff's lines as a preview shows them, each with its tone, at most `max`; `more` counts the lines left out. */
+export function shownDiffLines(diff: string, max: number): { lines: { text: string; tone: DiffTone }[]; more: number } {
+  const all = diff.replace(/\n$/, '').split('\n')
+  return {
+    lines: all.slice(0, max).map((text) => ({ text, tone: toneOf(text) })),
+    more: Math.max(0, all.length - max),
+  }
+}

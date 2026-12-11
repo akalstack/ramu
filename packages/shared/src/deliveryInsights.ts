@@ -1,7 +1,8 @@
 // How Deliver has gone for a repository lately, read from its delivery cards' steps: how long work waits in line and in
 // its checks, why work went back to its thread, and which checks take longest.
+import { stepDuration } from '@ramu/shared/chat/deliveryTimeline'
 import type { FlakyTest } from './flakyTests'
-import { PRE_LAND_REVIEW } from './landingReview'
+import { PRE_LAND_REVIEW } from '@ramu/shared/landingReview'
 import type { DeliveryEntry } from './ship'
 
 /** Why a delivery did not land on its first go, or what held it up. */
@@ -150,3 +151,20 @@ export function deliveryInsights(
     flakyTests: (options.flakyTests ?? []).filter((test) => test.lastSeen >= since),
   }
 }
+
+type Translate = (key: string, values?: Record<string, string | number>) => string
+
+/** The headline numbers as label and value, the same on every device. */
+export function insightRows(insights: DeliveryInsights, t: Translate): [string, string][] {
+  const spreadText = (value: Spread | null) =>
+    value ? t('{0} median · {1} p90', { 0: stepDuration(value.median), 1: stepDuration(value.p90) }) : t('No data yet')
+  return [
+    [t('Delivered'), t('{0} of {1} landed', { 0: insights.landed, 1: insights.deliveries })],
+    [t('Time in line'), spreadText(insights.inLine)],
+    [t('Time in checks'), spreadText(insights.inChecks)],
+  ]
+}
+
+/** A slow check's timing, as its row says it. */
+export const checkTiming = (check: DeliveryInsights['slowestChecks'][number], t: Translate) =>
+  t('{0} median · {1} max', { 0: stepDuration(check.median), 1: stepDuration(check.max) })
