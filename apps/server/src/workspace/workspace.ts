@@ -86,7 +86,10 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
     FROM (SELECT * FROM chat_follow_ups WHERE task_id = t.id ORDER BY created_at, rowid) u) AS followUps,
   COALESCE(
     (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
-      WHERE l.target_task_id = t.id AND l.target_session_id IS NOT NULL
+      -- A thread parked until there is room or another thread lands reports once it starts, so it lists under its
+      -- chat from the moment it is made rather than appearing there only when its agent begins.
+      WHERE l.target_task_id = t.id
+        AND (l.target_session_id IS NOT NULL OR EXISTS (SELECT 1 FROM app_state p WHERE p.key = 'room-start:' || t.id))
         AND ${takesReports('ls.state', 'l.source_task_id')}),
     (SELECT f.follower_task_id FROM thread_followers f WHERE f.target_task_id = t.id
       AND ${takesReports(

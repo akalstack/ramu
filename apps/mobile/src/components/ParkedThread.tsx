@@ -149,7 +149,7 @@ export function ParkedBrief({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <GitBranch size={14} color={c.text2} />
           <T size={font.caption} tone="text2" style={{ flex: 1 }}>
-            {say('Starts once “{0}” has stopped, on its latest commit', { 0: parked.waiting.title })}
+            {say('Starts once “{0}” is delivered or marked done, on its latest commit', { 0: parked.waiting.title })}
           </T>
         </View>
       ) : null}

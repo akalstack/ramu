@@ -55,12 +55,18 @@ export function TaskEnd({
   task,
   unread,
   done,
+  ready = false,
   timeOnly = false,
   children,
 }: {
   task: Task
   unread: boolean
   done: boolean
+  /**
+   * Finished with work that has not landed: its row says Ready to deliver, so the end leaves out the check that would
+   * read as all done.
+   */
+  ready?: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
   /**
@@ -75,7 +81,7 @@ export function TaskEnd({
   const held = useHeld(isWorking(status)) && (!status || status.kind === 'finished')
   const mark = held ? (
     <WorkingDot label={t('Agent working')} />
-  ) : status ? (
+  ) : ready ? null : status ? (
     <StatusMark task={task} status={status} />
   ) : done ? (
     <StatusGlyph status="done" label={t('Done')} className="task-state" />

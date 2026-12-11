@@ -116,8 +116,8 @@ export class LifecycleFactsService {
   }
 
   /**
-   * Commits on the thread's own branch that the remote branch its base tracks does not hold, read with no fetch: what
-   * Deliver would take. None while the branch has no commits of its own, or once its head is on the base.
+   * Commits on the thread's own branch that the remote branch its base tracks does not hold (the local base when there
+   * is no remote), read with no fetch: what Deliver would take. None while the branch has no commits of its own, or once its head is on the base.
    */
   private async undelivered(taskId: string): Promise<LifecycleFacts['undelivered']> {
     for (const binding of this.host.workspace.listBindings(taskId)) {
@@ -130,7 +130,12 @@ export class LifecycleFactsService {
         const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
         if (!start || !head || start === head) continue
         const upstream = await baseUpstream(binding.cwd, binding.baseRef)
-        const commits = Number((await git(binding.cwd, ['rev-list', '--count', `${upstream}..HEAD`])).trim())
+        // A repository with no remote delivers by merging into its local base, so that is what the work waits for.
+        const base = await git(binding.cwd, ['rev-parse', '--verify', '--quiet', upstream]).then(
+          () => upstream,
+          () => binding.baseRef!,
+        )
+        const commits = Number((await git(binding.cwd, ['rev-list', '--count', `${base}..HEAD`])).trim())
         if (commits > 0) return { commits }
       } catch {
         // Not readable now: Deliver is not offered until it is.

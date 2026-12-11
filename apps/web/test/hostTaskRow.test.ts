@@ -195,13 +195,23 @@ it('adds a context line only when there is a project or branch to name', () => {
   const plain = TaskRow({ task })
   expect(lines(plain)).toHaveLength(0)
   expect(elements(plain).find((node) => node.props.role === 'button')!.props.className).toContain('min-h-[30px]')
-  const branched = { ...task, branch: 'ramu/fix-login' }
+  const branched = { ...task, branch: 'feat/fix-login' }
   const tree = TaskRow({ task: branched, projectName: 'Shop' })
   expect(lines(tree)).toHaveLength(1)
   expect(elements(tree).find((node) => node.props.role === 'button')!.props.className).toContain('min-h-11')
-  expect(renderToStaticMarkup(tree)).toMatch(/Remote thread.*Shop.*ramu\/fix-login/)
+  expect(renderToStaticMarkup(tree)).toMatch(/Remote thread.*Shop.*feat\/fix-login/)
   // Under its project's own header the branch shows too.
-  expect(renderToStaticMarkup(TaskRow({ task: branched }))).toContain('ramu/fix-login')
+  expect(renderToStaticMarkup(TaskRow({ task: branched }))).toContain('feat/fix-login')
+  // The branch Ramu named after the thread repeats its title, so it stays out of the row.
+  const derived = renderToStaticMarkup(
+    TaskRow({ task: { ...task, mode: 'worktree', branch: 'ramu/fix-login' }, wide: true }),
+  )
+  expect(derived).not.toContain('ramu/fix-login')
+  // Nor does a mark stand in for it: the worktree mark is for a branch not known yet.
+  expect(derived).not.toContain('Isolated worktree')
+  expect(renderToStaticMarkup(TaskRow({ task: { ...task, mode: 'worktree', branch: undefined } }))).toContain(
+    'Isolated worktree',
+  )
 })
 
 it('names its host first, only when there is more than one', () => {
@@ -261,13 +271,119 @@ it('reads a row’s second line as project or chat app · host, then its branch,
   state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
   const branched = { ...task, branch: 'feat/x' }
   expect(renderToStaticMarkup(TaskRow({ task: branched, projectName: 'ramu', wide: true }))).toMatch(
-    /task-detail.*ramu · mac-mini.*task-branch[^>]*title="feat\/x".*feat\/.*>x</,
+    /task-detail.*ramu · mac-mini.*task-branch[^>]*title="feat\/x".*aria-label="feat\/x".*>feat\/x</,
+  )
+  // A long branch is cut in the middle: its start truncates, its end keeps its width.
+  const long = renderToStaticMarkup(
+    TaskRow({ task: { ...task, branch: 'feat/payments-reconciliation-worker-v2' }, projectName: 'ramu', wide: true }),
+  )
+  expect(long).toMatch(
+    /class="min-w-0 truncate"[^>]*>feat\/payments-reconciliati<\/span><span class="flex-none"[^>]*>on-worker-v2</,
   )
   // A chat app conversation's thread has no project: the chat app takes the project's place.
   const conversation = { ...branched, projectId: NO_PROJECT, channel: { id: 'c1', name: 'Telegram' } }
   const html = renderToStaticMarkup(TaskRow({ task: conversation, projectName: 'No project', wide: true }))
   expect(html).toMatch(/Telegram · mac-mini.*task-branch/)
   expect(html).not.toContain('No project')
+})
+
+it('names what a waiting thread waits on in place of its branch, one clipped part beside the place', () => {
+  const html = renderToStaticMarkup(
+    TaskRow({
+      task: {
+        ...task,
+        executionState: undefined,
+        branch: 'ramu/split-sidebar-into-chats-and-threads-sec',
+        waitsOn: { threadId: 'other', title: 'Remove three-dot menu from Chats sidebar header' },
+      } as Task,
+      projectName: 'ramu',
+      wide: true,
+    }),
+  )
+  expect(html).toMatch(/task-detail[^"]*overflow-hidden.*ramu.*task-state-word[^>]*>Waiting on &quot;\{0\}&quot;</)
+  expect(html).not.toContain('task-branch')
+})
+
+it('gives the slot after the place to the status of every wait on work, with the branch out of it', () => {
+  const branch = 'ramu/remove-t3-code-look-rule-from-ui-md'
+  const cases: [string, Partial<Task>, RegExp][] = [
+    [
+      'waiting on a thread',
+      { executionState: undefined, waitsOn: { threadId: 'x', title: 'A long title' } },
+      /Waiting on &quot;\{0\}&quot;/,
+    ],
+    ['in line to deliver', { delivery: { state: 'queued', position: 2 } }, /In line to deliver · \{2\}/],
+    ['delivering', { delivery: { state: 'landing', position: 1, step: 'ci' } }, /Delivering</],
+    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } } as Partial<Task>, /Waiting for room/],
+    [
+      'checks running',
+      { helperSummary: { active: 1, commands: 1, commandNames: ['pnpm test'] } } as Partial<Task>,
+      /Checks running · \{0\}/,
+    ],
+    ['at a usage limit', { waitingUntil: Date.now() + 60_000 }, /Limit reached/],
+  ]
+  for (const [name, extra, word] of cases) {
+    const html = renderToStaticMarkup(
+      TaskRow({ task: { ...task, branch, ...extra } as Task, projectName: 'ramu', wide: true }),
+    )
+    expect(html, name).toMatch(new RegExp(`task-detail[^"]*overflow-hidden.*task-state-word[^>]*>[^<]*${word.source}`))
+    expect(html, name).not.toContain('task-branch')
+  }
+  // A short state word keeps a branch the person chose beside it, each part clipping in its own box.
+  const working = renderToStaticMarkup(
+    TaskRow({ task: { ...task, branch: 'feat/payments-v2', status: 'running' }, projectName: 'ramu', wide: true }),
+  )
+  expect(working).toMatch(/task-branch[^"]*overflow-hidden.*task-state-word[^>]*>Working</)
+  // Working while it delivers reads as one word, the delivery, with its step in the tooltip.
+  const both = renderToStaticMarkup(
+    TaskRow({
+      task: { ...task, branch, status: 'running', delivery: { state: 'landing', position: 1, step: 'ci' } } as Task,
+      projectName: 'ramu',
+      wide: true,
+    }),
+  )
+  expect(both.match(/task-state-word/g)).toHaveLength(1)
+  expect(both).toMatch(/title="Delivering · waiting for CI"[^>]*>Delivering</)
+  expect(both).not.toContain('>Working<')
+  // A pull request keeps its stage beside the status, clipped in its own box.
+  const pr = renderToStaticMarkup(
+    TaskRow({
+      task: {
+        ...task,
+        branch,
+        delivery: { state: 'queued', position: 2 },
+        pullRequest: { number: 119, stage: 'review', url: 'https://example.com/pr/119' },
+      } as unknown as Task,
+      projectName: 'ramu',
+      wide: true,
+    }),
+  )
+  // The status word is the delivery, so the pull request gives its number alone.
+  expect(pr).toMatch(/task-fact[^"]*overflow-hidden.*#119.*task-state-word[^>]*>In line to deliver/)
+  // With no other status, its stage is the row's status word, and the fact keeps its number.
+  const review = renderToStaticMarkup(
+    TaskRow({
+      task: {
+        ...task,
+        executionState: 'idle',
+        pullRequest: { number: 119, stage: 'review-required', url: 'https://example.com/pr/119' },
+      } as unknown as Task,
+      projectName: 'ramu',
+      wide: true,
+    }),
+  )
+  expect(review).toMatch(/#119<\/span><\/span>.*task-state-word[^>]*>Waiting on review</)
+})
+
+it('reads finished work that has not landed as Ready to deliver, not as a done check', () => {
+  const ready = {
+    ...task,
+    branch: 'ramu/remove-t3-code-look-rule-from-ui-md',
+    executionState: 'idle',
+    lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
+  } as Task
+  const html = renderToStaticMarkup(TaskRow({ task: ready, projectName: 'ramu', wide: true }))
+  expect(html).toMatch(/task-state-word[^"]*text-foreground[^>]*>Ready to deliver</)
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {
@@ -349,4 +465,12 @@ it('ends a wide row’s second line with its state word in its colour, after its
   // The word stays on hover and focus; only the time gives way to the actions.
   const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
   expect(row.props.className).not.toContain('task-state-word]:hidden')
+})
+
+it('marks an unread wide row with a dot, and leaves a read one without it', () => {
+  const unread = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
+  expect(unread).toMatch(/task-unread[^>]*aria-label="Unread"/)
+  state.store = { ...remoteStore(), unread: new Set() }
+  const read = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
+  expect(read).not.toContain('task-unread')
 })

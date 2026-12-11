@@ -107,7 +107,7 @@ import { openComputer } from './chat/openComputer'
 import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, type Task } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
-import { showThreads } from './sidebar/threadFilters'
+import { filteredHost, showThreads } from './sidebar/threadFilters'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { CheckoutSwitcher, NavigationMemory } from './workspace/ProjectSwitcher'
 import { OpenProjectActions } from './workspace/ProjectActions'
@@ -427,9 +427,15 @@ function Shell() {
   // Saved project actions join the command list, so they show in the palette and their shortcuts work everywhere.
   const actionContext = ui.activeTaskId
   const projectActions = useProjectActions(actionContext ? ws.projectOf(actionContext)?.id : undefined)
-  /** New thread, on the host the window is scoped to, else on the one on screen in Threads. */
+  /** The host the sidebar's list is narrowed to, while it is still paired: New thread starts there. */
+  const listHost = () => {
+    const only = filteredHost()
+    return only && computers?.computers.some((computer) => computer.id === only) ? only : null
+  }
+  /** New thread, on the host the window is scoped to, else the one the list is narrowed to, else the one on screen. */
   const startThread = () => {
-    if (computers?.scope) select(computers.scope, { kind: 'new' })
+    const there = computers?.scope ?? listHost()
+    if (there && (computers?.scope || there !== shownHost)) select(there, { kind: 'new' })
     else {
       if (section !== 'threads') ws.showSection('projects')
       ws.newTask()
@@ -441,7 +447,9 @@ function Shell() {
         {
           ...ws,
           newTask: (projectId) => {
-            if (projectId === undefined && computers?.scope) select(computers.scope, { kind: 'new' })
+            const there = computers?.scope ?? listHost()
+            if (projectId === undefined && there && (computers?.scope || there !== shownHost))
+              select(there, { kind: 'new' })
             else ws.newTask(projectId)
           },
         },

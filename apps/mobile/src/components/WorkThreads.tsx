@@ -52,6 +52,7 @@ import { rowGoal } from '../runtime/rowGoal'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { HostChip } from './HostChip'
+import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { SEARCH_HEIGHT } from './ListSearch'
 import { useBulkThreadActions } from './BulkThreadActions'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
@@ -102,6 +103,9 @@ const DONE_KEY = 'section:done'
  * opens each host's resources and disk; `hostsOpen` opens it at once, for a link that asks for the hosts. Projects and
  * their menus are in New thread's project picker, as on the desktop.
  */
+/** Whether the list shows only the selected host, kept with this device's other list preferences. */
+const ONE_HOST_KEY = 'pref-device:threadsOneHost'
+
 export function WorkThreads() {
   const { c } = useTheme()
   // The first read's progress line sits about where the empty list's note will.
@@ -112,9 +116,11 @@ export function WorkThreads() {
   const store = useStore()
   const { projects, selected, computers, outbox: allOutbox } = store
   const chats = store.chats
-  // With several hosts the list merges all of them by default; picking one host shows just that host.
-  const multi = computers.length > 1
-  const [allHosts, setAllHosts] = useState(true)
+  // With several hosts the list merges all of them by default; picking one host shows just that host, remembered on
+  // this device, and New starts there since picking it selects it.
+  const multi = showsHost(computers.length)
+  const allHosts = store.drafts?.[ONE_HOST_KEY] !== '1'
+  const setAllHosts = (all: boolean) => store.setDraft(ONE_HOST_KEY, all ? '0' : '1')
   const merged = multi && allHosts
   // A message being delivered to a connected computer is in the outbox for a moment; only stuck ones (offline or uncertain) belong here.
   const outbox = allOutbox.filter(

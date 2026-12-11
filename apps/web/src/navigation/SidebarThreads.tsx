@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 import type { Computer, Project, Task } from '@ramu/shared/types'
 import { chatsLayout, chatsSection, groupRows } from '@ramu/shared/chat/conversations'
@@ -21,8 +21,11 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { HostScope, useWorkspace } from '../workspace/workspace'
 import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
+import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { ramuHosts } from './hostGroups'
-import { chatThreadList } from './threadFold'
+import { chatThreadList, NESTED_THREADS_SHOWN } from './threadFold'
+import { chatThreadGroups } from '@ramu/shared/chat/chatThreads'
+import { deviceStorage } from '../deviceStorage'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { WorkLive } from '../live/WorkLive'
@@ -58,7 +61,7 @@ export function SidebarThreads() {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const hosts = ramuHosts(computers, ownHostId())
-  const many = hosts.length > 1
+  const many = showsHost(hosts.length)
   const [query, setQuery] = useState('')
   const { show, project, host: only, identity } = useThreadFilters()
   // A host that is no longer paired cannot narrow the list.
@@ -286,11 +289,12 @@ function ThreadList({
       <SidebarChats
         groups={chats.groups}
         hosts={hosts}
-        preferred={host.id}
+        // Narrowed to one host, its list starts new chats there.
+        preferred={hosts.includes(host.id) ? host.id : (hosts[0] ?? host.id)}
         many={many}
         quiet={show !== 'all' || !!query.trim() || !!project || !!identity}
         open={openOn}
-        rows={(rows) => rows.map(({ task, depth }) => <ThreadRow key={task.id} task={task} depth={depth} {...props} />)}
+        rows={(rows) => <ChatRows rows={rows} filtering={!!query.trim()} {...props} />}
       />
       <ThreadRows tasks={rest} {...props} />
     </>
@@ -306,6 +310,8 @@ function ThreadList({
 function ThreadRow({
   task,
   depth = 0,
+  summary,
+  subthreads,
   sourceOf,
   many,
   selected,
@@ -313,6 +319,8 @@ function ThreadRow({
 }: {
   task: Task
   depth?: number
+  summary?: string
+  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   sourceOf: Map<string, HostThreads>
   many: boolean
   selected: string | null
@@ -343,6 +351,8 @@ function ThreadRow({
         // With several hosts each row says which one it is on, since the list no longer groups them.
         hideHost={!many}
         chat={chat}
+        summary={summary}
+        subthreads={subthreads}
       />
     </HostScope>
   )
@@ -350,6 +360,8 @@ function ThreadRow({
 
 function ThreadRows({
   tasks,
+  depth = 0,
+  shown,
   sourceOf,
   many,
   query,
@@ -357,6 +369,10 @@ function ThreadRows({
   open,
 }: {
   tasks: Task[]
+  /** One level in under the chat these threads report to. */
+  depth?: number
+  /** How many of each part show before Show more. */
+  shown?: number
   sourceOf: Map<string, HostThreads>
   many: boolean
   query: string
@@ -367,10 +383,18 @@ function ThreadRows({
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
   const [moreDone, setMoreDone] = useState(false)
-  const list = chatThreadList(tasks, { query, selected, moreLive: more, doneOpen, moreDone })
+  const list = chatThreadList(tasks, { query, selected, moreLive: more, doneOpen, moreDone, shown })
   const filtering = !!query.trim()
   const thread = (task: Task) => (
-    <ThreadRow key={task.id} task={task} sourceOf={sourceOf} many={many} selected={selected} open={open} />
+    <ThreadRow
+      key={task.id}
+      task={task}
+      depth={depth}
+      sourceOf={sourceOf}
+      many={many}
+      selected={selected}
+      open={open}
+    />
   )
   // A busy list shows its first few threads and the rest wait behind one row.
   const quiet = (key: string, title: string, onClick: () => void, opens?: boolean) => (
@@ -380,6 +404,7 @@ function ThreadRows({
       title={title}
       aria-expanded={opens}
       className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
+      style={depth ? { paddingLeft: `${8 + depth * 14}px` } : undefined}
       onClick={onClick}
     />
   )
@@ -400,4 +425,106 @@ function ThreadRows({
       : list.doneFolds && quiet('done-less', t('Show less'), () => setMoreDone(false)),
   ].filter(Boolean)
   return <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>
+}
+
+/** Where whether a chat's threads are folded is kept, per chat, on this device across windows and restarts. */
+const chatFoldKey = (host: string, taskId: string) => `ramu.chat-threads-folded:${host}:${taskId}`
+
+function useChatFolded(key: string): [boolean, (folded: boolean) => void] {
+  const folded = useSyncExternalStore(
+    (listener) => deviceStorage.subscribe((changed) => changed === key && listener()),
+    () => deviceStorage.getItem(key) === '1',
+    () => false,
+  )
+  return [folded, (next) => (next ? deviceStorage.setItem(key, '1') : deviceStorage.removeItem(key))]
+}
+
+type ListProps = {
+  sourceOf: Map<string, HostThreads>
+  many: boolean
+  query: string
+  selected: string | null
+  open: (task: Task) => void
+}
+
+/** A Chats group's rows: each chat, then the threads that report to it, folded as `ChatWithThreads` says. */
+function ChatRows({
+  rows,
+  filtering,
+  ...props
+}: ListProps & { rows: { task: Task; depth: number }[]; filtering: boolean }) {
+  const chats: { chat: Task; threads: Task[] }[] = []
+  for (const { task, depth } of rows) {
+    if (depth === 0) chats.push({ chat: task, threads: [] })
+    else chats.at(-1)?.threads.push(task)
+  }
+  return chats.map(({ chat, threads }) => (
+    <ChatWithThreads key={chat.id} chat={chat} threads={threads} filtering={filtering} {...props} />
+  ))
+}
+
+/**
+ * A chat and the threads reporting to it, one level in: what needs the person, then what runs, then what is ready to
+ * deliver, three at a time behind Show more, with done ones behind one "N done" row. The chevron on the chat folds
+ * them away like a folder, remembered per chat; folded, the chat's line says how many there are and how many need the
+ * person, and it opens again by itself when one of them starts needing the person or is opened.
+ */
+function ChatWithThreads({
+  chat,
+  threads,
+  filtering,
+  ...props
+}: ListProps & { chat: Task; threads: Task[]; filtering: boolean }) {
+  useLanguage()
+  const host = props.sourceOf.get(chat.id)?.host ?? ''
+  const [folded, setFolded] = useChatFolded(chatFoldKey(host, chat.id))
+  const groups = chatThreadGroups(threads)
+  const live = groups.reduce((sum, group) => sum + group.threads.length, 0)
+  const needing = groups.find((group) => group.key === 'needs-you')?.threads ?? []
+  const needingIds = needing.map((task) => task.id).join(',')
+  // Opens by itself when a thread starts needing the person, not for one that already did when the list was drawn.
+  const seen = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const ids = new Set(needingIds ? needingIds.split(',') : [])
+    const before = seen.current
+    seen.current = ids
+    if (before && folded && [...ids].some((id) => !before.has(id))) setFolded(false)
+  }, [needingIds, folded, setFolded])
+  // Opening one of them shows them, so the thread on screen is in the list; folding them afterwards is the person's
+  // choice and holds.
+  const shownChild = threads.some((task) => task.id === props.selected) ? props.selected : null
+  const shownBefore = useRef<string | null>(null)
+  useEffect(() => {
+    if (shownChild && shownChild !== shownBefore.current && folded) setFolded(false)
+    shownBefore.current = shownChild
+  }, [shownChild, folded, setFolded])
+  // A filter shows them whatever the fold says.
+  const open = !folded || filtering
+  const toggle = useHandler(() => setFolded(!folded))
+  const subthreads = useMemo(
+    () =>
+      threads.length ? { count: live || threads.length, open, onToggle: toggle, attention: !!needingIds } : undefined,
+    [threads.length, live, open, toggle, needingIds],
+  )
+  const summary = open
+    ? undefined
+    : [
+        live === 1 ? t('1 thread') : t('{0} threads', { 0: live }),
+        needing.length === 1 ? t('1 needs you') : needing.length ? t('{0} need you', { 0: needing.length }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+  return (
+    <>
+      <ThreadRow task={chat} summary={live ? summary : undefined} subthreads={subthreads} {...props} />
+      {open && threads.length > 0 && (
+        // A quiet 1px guide under the chat's leading edge, from its first thread to its last, says they belong to it.
+        // It is drawn over the rows and never changes with hover or selection.
+        <div className="chat-threads relative">
+          <ThreadRows tasks={threads} depth={1} shown={NESTED_THREADS_SHOWN} {...props} />
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-0 left-2 w-px bg-(--line-2)" />
+        </div>
+      )}
+    </>
+  )
 }

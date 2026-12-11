@@ -1,6 +1,13 @@
 import { cn } from 'cn'
-import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { showsStateWord, splitBranch, threadRowFact } from '@ramu/shared/chat/threadRowFact'
+import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail, type PullRequestTone } from '@ramu/shared/pullRequests'
+import {
+  deliveryRowWord,
+  derivedBranch,
+  showsHost,
+  showsStateWord,
+  threadRowFact,
+  threadRowStatus,
+} from '@ramu/shared/chat/threadRowFact'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
 import { listedThreadIds } from './ThreadList'
@@ -12,7 +19,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
-  ChevronDown,
+  ChevronRight,
   Clock,
   GitBranch,
   GitFork,
@@ -48,13 +55,16 @@ import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
+import { StatusGlyph } from '@/components/status-glyph'
 import { ProjectIcon } from '../../components/project-icon'
 import { roomAction, statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
 import { canOpenOffline } from '../../workspace/selectionRoute'
 import { shownDone } from '@ramu/shared/chat/threadDone'
+import { threadDeliverable } from '../../workspace/deliverThread'
 
 /**
  * One thread in the sidebar, on whichever host it lives: the host comes from the nearest `HostScope` (or the store on
@@ -70,6 +80,7 @@ export function TaskRow({
   hideAgents = false,
   subthreads,
   line,
+  summary,
   hideHost = false,
   onOpen,
   wide,
@@ -84,6 +95,8 @@ export function TaskRow({
    * failure. Null says nothing there, and no branch either.
    */
   line?: { text: string; tone?: 'bad' } | null
+  /** A short note after the row's place, such as what a folded chat's threads are doing ("5 threads · 1 needs you"). */
+  summary?: string
   /** Every row in the list is on the same host, which the list already names. */
   hideHost?: boolean
   hidePin?: boolean
@@ -94,7 +107,7 @@ export function TaskRow({
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
   hideAgents?: boolean
   /** The threads this one started, listed under it, and whether they are showing. */
-  subthreads?: { count: number; open: boolean; onToggle: () => void }
+  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
   /**
@@ -123,7 +136,7 @@ export function TaskRow({
   const computers = useComputers()
   // With one host its name would be the same on every row.
   const hostName =
-    !hideHost && computers && computers.computers.length > 1
+    !hideHost && computers && showsHost(computers.computers.length)
       ? computers.computers.find((c) => c.id === host.id)?.name
       : undefined
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
@@ -169,7 +182,9 @@ export function TaskRow({
     const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
     return binding?.taskBranch ?? binding?.checkedOut ?? null
   })
-  const branch = line !== undefined ? null : (task.branch ?? boundBranch)
+  // A branch Ramu named after the thread repeats its title; the thread's details and header say it.
+  const ownBranch = line !== undefined ? null : (task.branch ?? boundBranch)
+  const branch = ownBranch && !derivedBranch(ownBranch, task.title) ? ownBranch : null
   // A thread waiting on the person says what for on its second line, in place of where its work lands.
   const request = rowRequest(task)
   const context = !!place || !!branch || !!request || !!line
@@ -210,7 +225,8 @@ export function TaskRow({
         </span>
       )}
       {/* Waiting in its project's line to land on main: its place, or that it is landing now. */}
-      {task.delivery && (
+      {/* A wide row says it in its status word. */}
+      {task.delivery && !wide && (
         <span
           className="flex flex-none items-center gap-0.5 text-caption tabular-nums text-muted-foreground"
           title={deliveryLabel(task.delivery)}
@@ -246,8 +262,9 @@ export function TaskRow({
               <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={12} />
             </span>
           )
-        : task.mode === 'worktree' &&
-          !branch && (
+        : // A worktree whose branch is not known yet; a branch the row leaves out is still there.
+          task.mode === 'worktree' &&
+          !ownBranch && (
             <span className="flex flex-none items-center" title={t('Isolated worktree')}>
               <GitBranch
                 size={12}
@@ -385,6 +402,8 @@ export function TaskRow({
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : shownItems)
 
   const status = threadStatus(task, unread, task.goalState)
+  // Finished with committed work its base branch does not hold yet: it reads as waiting on Deliver, not as all done.
+  const ready = (!status || status.kind === 'finished') && threadDeliverable(task)
   const actionButtons = (
     <>
       {roomAction(task) && (
@@ -472,12 +491,44 @@ export function TaskRow({
       )}
     </>
   )
-  const reason = wide ? wideState(task, status, request, line) : null
+  const state = wide ? wideState(task, status, request, line, ready) : null
+  // One status word: one that asks the person, then a delivery under way or in line (it says more than the Working
+  // beside it), then the state, and with none of those the pull request's stage, which its fact then shows.
+  const pick = threadRowStatus({
+    state: state?.word ? { asks: state.tone === 'need' || state.tone === 'bad' } : null,
+    delivery: line === undefined ? task.delivery : null,
+    pullRequest: !!task.pullRequest,
+  })
+  const delivered = pick === 'delivery' && task.delivery ? deliveryRowWord(task.delivery) : null
+  const reason = delivered
+    ? {
+        word: t(delivered.text, delivered.values),
+        tone: task.delivery?.state === 'landing' ? ('run' as const) : undefined,
+        title: t(delivered.full, delivered.fullValues),
+      }
+    : pick === 'state'
+      ? state
+      : pick === 'pull-request' && task.pullRequest
+        ? {
+            word: pullRequestStageDetail(task.pullRequest, t),
+            tone: PULL_REQUEST_WORD_TONE[PULL_REQUEST_STAGE_TONE[task.pullRequest.stage]],
+          }
+        : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = task.projectId === NO_PROJECT ? task.channel?.name : projectName
-  const fact = threadRowFact({ pullRequest: task.pullRequest, branch })
+  // One part owns the slot after the place. While the thread waits on something other than the person (another
+  // thread, room, its place in the deliver line or a delivery step, its checks, a limit) its status says more than its
+  // branch, and both would not fit: the branch gives way and the status takes the line. A pull request stays, since
+  // its stage is part of what the thread waits for; otherwise the branch shows beside a short state word.
+  const statusOwnsLine = waitsOnWork(task)
+  const fact = threadRowFact({
+    pullRequest: task.pullRequest,
+    branch: statusOwnsLine ? null : branch,
+    title: task.title,
+  })
+  const placeText = [chip, hostName, summary].filter(Boolean).join(' · ')
   const wideContent = (
-    <TaskEnd task={task} unread={unread} done={done} timeOnly>
+    <TaskEnd task={task} unread={unread} done={done} ready={ready} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end. Nothing leads
@@ -485,24 +536,43 @@ export function TaskRow({
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
-            {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap text-foreground')}
+            {/* Unread reads bright with a small dot; read, the title dims, except on the row that is open. */}
+            {title(
+              cn(
+                'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
+                unread ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
+              ),
+            )}
+            {unread && (
+              <span
+                className="task-unread size-1.5 flex-none self-center rounded-full bg-foreground"
+                role="img"
+                aria-label={t('Unread')}
+              />
+            )}
             {end}
             <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
               <NeedsYouAction task={task} disabled={unavailable} />
               {actionButtons}
             </span>
           </span>
-          <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 text-caption leading-4 text-muted-foreground">
-            {(chip || hostName) && (
+          {/* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
+              and never draws over the part beside it; the line keeps its height. */}
+          <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
+            {placeText && (
               <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
                 {chip && projectMark}
-                <span className="truncate">{[chip, hostName].filter(Boolean).join(' · ')}</span>
+                <span className="truncate">{placeText}</span>
               </span>
             )}
-            {(chip || hostName) && fact && <span aria-hidden="true">·</span>}
+            {placeText && fact && (
+              <span className="flex-none" aria-hidden="true">
+                ·
+              </span>
+            )}
             {fact?.kind === 'pull-request' ? (
               <span
-                className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1"
+                className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-hidden"
                 role="img"
                 aria-label={t('Pull request #{0}: {1}', {
                   '0': String(fact.pullRequest.number),
@@ -513,14 +583,13 @@ export function TaskRow({
                 <span className="flex-none tabular-nums" aria-hidden="true">
                   #{fact.pullRequest.number}
                 </span>
-                <span className="truncate" aria-hidden="true">
-                  {pullRequestStageDetail(fact.pullRequest, t)}
-                </span>
               </span>
             ) : fact?.kind === 'branch' ? (
               <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
             ) : null}
-            <span className="ml-auto flex min-w-0 max-w-[60%] flex-none items-center gap-1.5">
+            {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
+                than the line itself is cut. */}
+            <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
               {reason?.word && (
                 <span
                   className={cn(
@@ -528,6 +597,7 @@ export function TaskRow({
                     reason.tone === 'need' && 'text-need',
                     reason.tone === 'bad' && 'text-bad',
                     reason.tone === 'run' && 'text-(--run)',
+                    reason.tone === 'ready' && 'text-foreground',
                   )}
                   title={reason.title}
                 >
@@ -601,7 +671,13 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
+                  <TaskEnd
+                    task={task}
+                    unread={unread}
+                    done={done}
+                    ready={ready}
+                    timeOnly={line !== undefined || !!chat}
+                  >
                     <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                       {actionButtons}
                     </span>
@@ -634,17 +710,7 @@ export function TaskRow({
                           {line.text}
                         </span>
                       )}
-                      {!request && branch && (
-                        <span className="task-branch flex min-w-0 items-center gap-0.5">
-                          <GitBranch
-                            size={11}
-                            className="flex-none"
-                            aria-label={task.mode === 'worktree' ? t('Isolated worktree') : undefined}
-                            aria-hidden={task.mode === 'worktree' ? undefined : true}
-                          />
-                          <span className="truncate">{branch}</span>
-                        </span>
-                      )}
+                      {!request && branch && <BranchFact branch={branch} worktree={task.mode === 'worktree'} />}
                     </span>
                     {subthreads && <SubthreadsToggle {...subthreads} />}
                     {markers}
@@ -696,17 +762,33 @@ const WIDE_ROW_CLASS =
 const INDENT_PX = 14
 const MAX_INDENT = 3
 
-/** Shows or hides the threads a thread started, listed under it, with how many there are. */
-function SubthreadsToggle({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
+/**
+ * Shows or hides the threads a thread started, listed under it, with how many there are, like a folder's disclosure.
+ * `attention` marks it amber while one of them needs the person, so a folded list never hides that.
+ */
+function SubthreadsToggle({
+  count,
+  open,
+  onToggle,
+  attention = false,
+}: {
+  count: number
+  open: boolean
+  onToggle: () => void
+  attention?: boolean
+}) {
   useLanguage()
   const label = open ? t('Hide {0} threads it started', { 0: count }) : t('Show {0} threads it started', { 0: count })
   return (
     <Button
       variant="ghost"
       size="xs"
-      className="h-4 min-h-4 flex-none gap-0.5 rounded-(--radius-s) px-1 text-caption tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground"
+      className={cn(
+        'h-4 min-h-4 flex-none gap-0.5 rounded-(--radius-s) px-1 text-caption tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground',
+        attention && 'text-need hover:text-need',
+      )}
       aria-expanded={open}
-      aria-label={label}
+      aria-label={attention ? `${label} · ${t('A thread needs you')}` : label}
       title={label}
       onClick={(e) => {
         e.stopPropagation()
@@ -714,8 +796,9 @@ function SubthreadsToggle({ count, open, onToggle }: { count: number; open: bool
       }}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <ChevronDown size={11} aria-hidden className={`transition-transform${open ? '' : ' -rotate-90'}`} />
+      <ChevronRight size={11} aria-hidden className={`transition-transform${open ? ' rotate-90' : ''}`} />
       {count}
+      {attention && <StatusGlyph status="needs-you" size={8} label={null} />}
     </Button>
   )
 }
@@ -730,8 +813,15 @@ function wideState(
   status: ThreadStatus | null,
   request: ThreadInputRequest | null,
   line: { text: string; tone?: 'bad' } | null | undefined,
-): { word?: string; tone?: 'need' | 'bad' | 'run'; title?: string } {
+  ready: boolean,
+): { word?: string; tone?: 'need' | 'bad' | 'run' | 'ready'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
+  if (ready)
+    return {
+      word: t('Ready to deliver'),
+      tone: 'ready',
+      title: t('Finished with committed work that has not landed yet. Deliver it to land it.'),
+    }
   const kind = status ? statusKind(status) : null
   const tone = kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : kind === 'running' ? 'run' : undefined
   if (status?.kind === 'waiting') return { word: t(status.short, status.values), title: t(status.full, status.values) }
@@ -746,22 +836,49 @@ function wideState(
   return { word, tone, title: [word, detail].filter(Boolean).join(' · ') || undefined }
 }
 
+/** A pull request's stage as a row's status word takes the colour of the state it is like. */
+const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'run' | undefined> = {
+  bad: 'bad',
+  warn: 'need',
+  accent: 'run',
+  ok: undefined,
+  muted: undefined,
+}
+
+/** Whether the thread waits on something other than the person, whose words then take the branch's place on its row. */
+function waitsOnWork(task: Task): boolean {
+  const wait = threadLifecycle(task, task.goalState).waiting
+  return !!wait && wait.on !== 'person'
+}
+
+/** How much of a branch's end stays when its name is cut in the middle. */
+const BRANCH_TAIL = 12
+
 /**
- * A branch cut in the middle: its start gives way first, so the distinctive end stays readable. A worktree's branch
- * says so in its icon's label.
+ * A branch cut in the middle with one ellipsis, as the phone cuts it, so both its prefix ("feat/") and its distinctive
+ * end stay readable. The end keeps its width inside the box, which clips it only on a line too narrow for it. A
+ * worktree's branch says so in its icon's label.
  */
 function BranchFact({ branch, worktree }: { branch: string; worktree: boolean }) {
-  const { head, tail } = splitBranch(branch)
+  const cut = branch.length > BRANCH_TAIL * 2 ? branch.length - BRANCH_TAIL : branch.length
   return (
-    <span className="task-branch flex min-w-0 flex-[1_1_0] items-center gap-0.5" title={branch}>
+    <span className="task-branch flex min-w-0 flex-[1_1_0] items-center gap-0.5 overflow-hidden" title={branch}>
       <GitBranch
         size={11}
         className="flex-none"
         aria-label={worktree ? t('Isolated worktree') : undefined}
         aria-hidden={worktree ? undefined : true}
       />
-      <span className="truncate">{head}</span>
-      <span className="flex-none whitespace-nowrap">{tail}</span>
+      <span className="flex min-w-0 overflow-hidden whitespace-nowrap" aria-label={branch}>
+        <span className="min-w-0 truncate" aria-hidden="true">
+          {branch.slice(0, cut)}
+        </span>
+        {cut < branch.length && (
+          <span className="flex-none" aria-hidden="true">
+            {branch.slice(cut)}
+          </span>
+        )}
+      </span>
     </span>
   )
 }
