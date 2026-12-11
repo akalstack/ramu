@@ -1084,7 +1084,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Memory and learning': 'Memori dan pembelajaran',
   'Hosts and phones': 'Host dan ponsel',
   'Chat apps': 'Aplikasi chat',
-  'Open threads': 'Thread terbuka',
   'Linked chat apps': 'Aplikasi chat yang ditautkan',
   'Link a chat app': 'Tautkan aplikasi chat',
   'Loading chat apps…': 'Memuat aplikasi chat…',
