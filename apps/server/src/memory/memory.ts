@@ -124,6 +124,8 @@ export function rank(
   memories: Memory[],
   query: string,
   now = Date.now(),
+  /** Lowers a note the person marked not relevant for a similar request. */
+  weight: (m: Memory) => number = () => 1,
 ): { memory: Memory; score: number; matched: number; rare: number }[] {
   const terms = [...new Set(tokens(query))]
   const docs = memories.map((memory) => ({
@@ -156,7 +158,7 @@ export function rank(
         const idf = Math.log(1 + (docs.length - df.get(t)! + 0.5) / (df.get(t)! + 0.5))
         relevance += (idf * (tf * 2.2)) / (tf + 1.2 * (0.25 + (0.75 * words.length) / avg))
       }
-      return { memory, score: relevance * (0.6 + 0.4 * strength(memory, now)), matched, rare }
+      return { memory, score: relevance * (0.6 + 0.4 * strength(memory, now)) * weight(memory), matched, rare }
     })
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score)
@@ -243,11 +245,41 @@ export function statesPreference(message: string): boolean {
   return PREFERENCE.test(message.slice(0, RELEVANT_QUERY))
 }
 
+/** The action a "Not relevant" mark is recorded under. It is feedback on ranking, not a revision, so history leaves it out. */
+const NOT_RELEVANT = 'not-relevant'
+/** How long a "Not relevant" mark lowers a note: by then the work it was about has usually moved on. */
+const DISMISSAL_DAYS = 180
+/** The words of the request a mark was made for, kept to compare later requests with. */
+const DISMISSAL_QUERY = 2000
+
+/** Whether a request is like one the person marked a note not relevant for. */
+const similarRequest = (a: string, b: string) => {
+  const s = similarity(a, b)
+  return s.jaccard >= 0.2 || s.overlap >= 0.5
+}
+
+/**
+ * How much a note's ranking is lowered for `query`: each "Not relevant" mark made for a similar request quarters it, so
+ * a note dismissed for one topic still ranks normally for another.
+ */
+export function dismissalWeight(dismissals: readonly string[] | undefined, query: string): number {
+  if (!dismissals?.length || !query.trim()) return 1
+  const similar = dismissals.filter((request) => similarRequest(request, query)).length
+  return Math.pow(0.25, Math.min(similar, 3))
+}
+
 /**
  * Notes about what the message asks that the session index left out. The title or tags must share a word with the message,
  * since words like "answer" or the project's name match many bodies; a single shared word counts only when few notes use it.
  */
-export function relevantMemories(memories: Memory[], message: string, shown: Set<string>, now = Date.now()): Memory[] {
+export function relevantMemories(
+  memories: Memory[],
+  message: string,
+  shown: Set<string>,
+  now = Date.now(),
+  /** The requests each note was marked not relevant for, by note id. */
+  dismissals: ReadonlyMap<string, readonly string[]> = new Map(),
+): Memory[] {
   const query = message.slice(0, RELEVANT_QUERY)
   const terms = [...new Set(tokens(query))]
   if (!terms.length) return []
@@ -255,8 +287,9 @@ export function relevantMemories(memories: Memory[], message: string, shown: Set
     const words = [...tokens(m.title), ...m.tags.flatMap(tokens)]
     return terms.some((t) => words.some((w) => w === t || (t.length > 3 && w.startsWith(t))))
   }
+  // A hint the person already called not relevant for a request like this one is left out, not just ranked lower.
   return rank(
-    memories.filter((m) => !shown.has(m.id)),
+    memories.filter((m) => !shown.has(m.id) && dismissalWeight(dismissals.get(m.id), query) === 1),
     query,
     now,
   )
@@ -712,11 +745,14 @@ export class MemoryService {
   }
 
   search(projectId: string | null, query: string, limit = 8, kind?: MemoryKind, tags?: string[]): Memory[] {
+    const dismissals = this.dismissals()
     const found = rank(
       this.active(projectId).filter(
         (m) => (!kind || m.kind === kind) && (!tags?.length || tags.every((tag) => m.tags.includes(tag))),
       ),
       query,
+      Date.now(),
+      (m) => dismissalWeight(dismissals.get(m.id), query),
     )
       .slice(0, limit)
       .map((r) => r.memory)
@@ -1185,8 +1221,16 @@ export class MemoryService {
   ): { action: string; actor: string; reason: string | null; before: Partial<Memory> | null; at: number }[] {
     return (
       this.db
-        .prepare('SELECT action, actor, reason, before, at FROM memory_events WHERE memory_id = ? ORDER BY id DESC')
-        .all(id) as { action: string; actor: string; reason: string | null; before: string | null; at: number }[]
+        .prepare(
+          'SELECT action, actor, reason, before, at FROM memory_events WHERE memory_id = ? AND action != ? ORDER BY id DESC',
+        )
+        .all(id, NOT_RELEVANT) as {
+        action: string
+        actor: string
+        reason: string | null
+        before: string | null
+        at: number
+      }[]
     ).map((e) => ({ ...e, before: e.before ? JSON.parse(e.before) : null }))
   }
 
@@ -1209,6 +1253,67 @@ export class MemoryService {
       id,
       'Restored earlier revision',
     ).memory
+  }
+
+  /**
+   * The person's "Not relevant" on a note a turn used, with the request it was used for. Later requests like it rank the
+   * note lower in search and stop offering it as a hint; the note itself is unchanged.
+   */
+  notRelevant(id: string, request: string): void {
+    this.get(id)
+    const words = request.slice(0, DISMISSAL_QUERY)
+    // The same chip pressed again, on another device or after a reload, is the same mark, not a stronger one.
+    const marked = this.db
+      .prepare('SELECT 1 FROM memory_events WHERE memory_id = ? AND action = ? AND reason = ?')
+      .get(id, NOT_RELEVANT, words)
+    if (marked) return
+    this.db
+      .prepare('INSERT INTO memory_events (memory_id, action, actor, reason, at) VALUES (?, ?, ?, ?, ?)')
+      .run(id, NOT_RELEVANT, 'user', words, Date.now())
+  }
+
+  /** The requests each note was marked not relevant for, recently enough to still count. */
+  private dismissals(now = Date.now()): Map<string, string[]> {
+    const rows = this.db
+      .prepare('SELECT memory_id, reason FROM memory_events WHERE action = ? AND at > ?')
+      .all(NOT_RELEVANT, now - DISMISSAL_DAYS * DAY) as { memory_id: string; reason: string | null }[]
+    const byNote = new Map<string, string[]>()
+    for (const row of rows)
+      if (row.reason) byNote.set(row.memory_id, [...(byNote.get(row.memory_id) ?? []), row.reason])
+    return byNote
+  }
+
+  /**
+   * Undo from the chat for what an agent just did to a note: a note it added is archived, a note it rewrote gets its
+   * previous text back. A note the person changed since is left alone, since Undo would overwrite their change.
+   */
+  undoAgentChange(id: string): Memory {
+    const current = this.get(id)
+    const [latest] = this.history(id)
+    if (!latest?.actor.startsWith('agent') || current.status !== 'active')
+      throw new Error('This note changed since; open it in Memory to edit it.')
+    if (latest.action === 'add') return this.archive(id, { actor: 'user' }, 'undone by you')
+    const before = latest.before
+    if (latest.action !== 'update' || !before?.title || !before.content)
+      throw new Error('This note changed since; open it in Memory to edit it.')
+    this.record(current, 'update', { actor: 'user' }, 'undone by you')
+    // The text goes back as it was, protection included: an agent cannot rewrite a protected note, so the earlier text
+    // had the same standing as the current one.
+    this.db
+      .prepare(
+        'UPDATE memories SET kind = ?, title = ?, content = ?, tags = ?, importance = ?, updated_at = ? WHERE id = ?',
+      )
+      .run(
+        before.kind ?? current.kind,
+        before.title,
+        before.content,
+        JSON.stringify(before.tags ?? current.tags),
+        before.importance ?? current.importance,
+        Math.max(Date.now(), current.updatedAt + 1),
+        id,
+      )
+    this.touch()
+    return this.get(id)
   }
 
   private record(m: Memory, action: string, actor: Actor, reason: string | null): void {
@@ -1299,7 +1404,9 @@ export class MemoryService {
   }
   private changesSince(at: number): number {
     return (
-      this.db.prepare("SELECT COUNT(*) AS n FROM memory_events WHERE at > ? AND actor != 'dream'").get(at) as {
+      this.db
+        .prepare("SELECT COUNT(*) AS n FROM memory_events WHERE at > ? AND actor != 'dream' AND action != ?")
+        .get(at, NOT_RELEVANT) as {
         n: number
       }
     ).n
@@ -1523,6 +1630,7 @@ ${JSON.stringify(data)}
     if (!this.enabled()) return { protocol: '', index: '' }
     const protocol = `Ramu keeps a long-term memory shared by every provider and thread (Claude, Codex, OpenCode and others). Use Ramu's MCP tools memory_search, memory_save, memory_update and memory_forget for it, not a provider-specific memory file, so the next agent benefits from what you learn. If your runtime defers tool discovery, discover them before concluding they are unavailable.
 - Pinned memories below apply to every task; follow them without searching. Before substantial work, check the index below and memory_search for the task's topic. A message may list memories that match it; memory_read the ones that apply.
+- When your reply or work follows a memory, cite it once in your reply as [memory:<id>] right after the sentence it shaped. Ramu removes the marker and shows the person which of their notes you used. Cite only notes you actually followed, never ones you merely saw.
 - Save what will matter in a future conversation: the user's role and preferences (user), corrections and confirmed approaches with the reason why (feedback), ongoing work, decisions and deadlines (project), and where to find outside resources (reference). ${KEEP_RULE}
 - ${SCOPE_RULE} Use scope project for this project, global for what applies everywhere. Save the person's own words and corrections, not your opinion of what they would like.
 - ${TITLE_RULE} Write absolute dates, never relative ones. Do not save secrets. Before saving, check the index and memory_search: when a note on the topic exists, correct or extend it with memory_update instead of saving another.
@@ -1554,7 +1662,7 @@ ${this.dir ? `- The notes are also stored as markdown in ${this.dir} (USER.md fo
     if (!this.enabled()) return ''
     const now = Date.now()
     const memories = this.active(projectId)
-    const hits = relevantMemories(memories, message, memoryIndex(memories, now).shown, now)
+    const hits = relevantMemories(memories, message, memoryIndex(memories, now).shown, now, this.dismissals(now))
     const lines = hits.length
       ? [
           `Ramu memories that may apply to this message. memory_read the ones that do; ignore the rest.\n${hits.map((m) => `- ${label(m)}`).join('\n')}`,

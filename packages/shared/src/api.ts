@@ -1289,6 +1289,10 @@ export interface RamuMethods extends ArtifactMethods {
   'memory.history'(
     id: string,
   ): { action: string; actor: string; reason: string | null; before: Partial<Memory> | null; at: number }[]
+  /** The person's "Not relevant" on a note a turn used: later requests like `request` rank it lower. */
+  'memory.notRelevant'(id: string, request: string): void
+  /** Undo from the chat for an agent's save or rewrite of a note, refused when the note changed since. */
+  'memory.undoChange'(id: string): Memory
   'memory.dream'(): MemorySnapshot
   /**
    * Keeps notes another host sent under their own ids: a copy the person chose, or personal notes following them. A note

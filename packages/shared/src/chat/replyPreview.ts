@@ -1,3 +1,5 @@
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+
 /** How much of a reply a thread row keeps: enough for two lines at large text. */
 const PREVIEW_CHARS = 160
 
@@ -6,7 +8,7 @@ const PREVIEW_CHARS = 160
  * out and links keep their text, so the row reads like the reply's first sentences. Empty when nothing readable is left.
  */
 export function replyPreview(text: string): string {
-  const plain = text
+  const plain = stripMemoryMarks(text)
     .replace(/```[\s\S]*?(```|$)/g, ' ')
     .replace(/^\s*\|.*\|\s*$/gm, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')

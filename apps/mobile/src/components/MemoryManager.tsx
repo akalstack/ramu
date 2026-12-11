@@ -35,7 +35,7 @@ const errorText = (reason: unknown) => (reason instanceof Error ? reason.message
  * or restore it, and read its history with Restore for an earlier revision. Every change shows at once and goes back,
  * with the host's reason, if the host refuses it. A host this phone may only view shows the notes without changes.
  */
-export function MemoryManager({ initialHost }: { initialHost?: string }) {
+export function MemoryManager({ initialHost, initialNote }: { initialHost?: string; initialNote?: string }) {
   const say = useSay()
   const store = useStore()
   const runtime = useRef(store)
@@ -50,7 +50,8 @@ export function MemoryManager({ initialHost }: { initialHost?: string }) {
   const [memories, setMemories] = useState<{ host: string; list: Memory[] } | null>(null)
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
+  // A note opened from a thread's memory line shows in its sheet once the list has it.
+  const [open, setOpen] = useState<string | null>(initialNote ?? null)
   const [editing, setEditing] = useState<{ id?: string; draft: MemoryInput } | null>(null)
   const [history, setHistory] = useState<{ id: string; entries: MemoryHistoryEntry[] } | null>(null)
   const [pickingHost, setPickingHost] = useState(false)

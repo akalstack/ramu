@@ -1,5 +1,6 @@
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { ListToolbar, useListView } from './ListView'
+import { onMemoryNote, takeMemoryNote } from './memoryFocus'
 import { Input, Textarea } from '@/components/desktop-input'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
@@ -122,6 +123,27 @@ export function MemoryBrowser() {
   })
   const [editing, setEditing] = useState<{ id?: string; hostId: string; input: MemoryInput } | null>(null)
   const [importing, setImporting] = useState(false)
+  // A note opened from a thread's memory chip shows alone, whichever filter or status it needs.
+  const [focus, setFocus] = useState(takeMemoryNote)
+  useEffect(
+    () =>
+      onMemoryNote((id) => {
+        takeMemoryNote()
+        setFocus(id)
+      }),
+    [],
+  )
+  const { setQuery } = view
+  useEffect(() => {
+    if (!focus || !hosts) return
+    setFocus(null)
+    const row = rows.find((candidate) => candidate.memory.id === focus)
+    if (!row) return
+    setStatus(row.memory.status)
+    setScope('all')
+    setHostFilter('all')
+    setQuery(row.memory.title)
+  }, [focus, hosts, rows, setQuery])
   const reload = useCallback(
     () =>
       Promise.all(

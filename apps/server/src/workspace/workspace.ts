@@ -1,5 +1,6 @@
 // Project / task / binding model. Every surface (editor, diff, terminal, agent)
 // takes its working directory from a RepositoryBinding, never from the repo root.
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
@@ -825,7 +826,7 @@ export class Workspace {
          ORDER BY e.seq DESC LIMIT 1`,
       )
       .get(taskId) as { text: string | null } | undefined
-    return row?.text ?? null
+    return row?.text == null ? null : stripMemoryMarks(row.text)
   }
 
   /** When each thread's last result came, from its main sessions' result events. */

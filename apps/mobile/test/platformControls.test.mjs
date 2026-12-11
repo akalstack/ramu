@@ -9019,7 +9019,12 @@ function sharedModule(path) {
       module,
       exports: module.exports,
       URL,
-      require: (id) => sharedModule(posix.normalize(posix.join(posix.dirname(path), id))),
+      require: (id) =>
+        sharedModule(
+          id.startsWith('@ramu/shared/')
+            ? id.slice('@ramu/shared/'.length)
+            : posix.normalize(posix.join(posix.dirname(path), id)),
+        ),
     },
   )
   return module.exports

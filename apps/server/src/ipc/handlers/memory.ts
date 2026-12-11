@@ -188,6 +188,11 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   'memory.restore': { args: z.tuple([id]), run: (memoryId: string) => need(memory).restore(memoryId) },
   'memory.delete': { args: z.tuple([id]), run: (memoryId: string) => need(memory).delete(memoryId) },
   'memory.history': { args: z.tuple([id]), run: (memoryId: string) => need(memory).history(memoryId) },
+  'memory.notRelevant': {
+    args: z.tuple([id, z.string().max(20_000)]),
+    run: (memoryId: string, request: string) => need(memory).notRelevant(memoryId, request),
+  },
+  'memory.undoChange': { args: z.tuple([id]), run: (memoryId: string) => need(memory).undoAgentChange(memoryId) },
   'memory.importSources': { args: z.tuple([]), run: () => importSources() },
   'memory.importPreview': {
     args: z.tuple([z.object({ tool: z.enum(MEMORY_IMPORT_TOOLS), path: z.string().max(4_000).optional() })]),

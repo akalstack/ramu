@@ -23,6 +23,7 @@ vi.mock('../src/views/agent/components/ThinkingRow', () => ({
 }))
 vi.mock('../src/Changes', () => ({ TurnChanges: () => createElement('aside', {}, 'Changes card') }))
 vi.mock('../src/learning/TurnLearning', () => ({ TurnLearning: () => null }))
+vi.mock('../src/learning/TurnMemory', () => ({ TurnMemory: () => null }))
 vi.mock('../src/views/agent/components/AgentGroup', () => ({ AgentGroup: () => null }))
 vi.mock('../src/views/agent/components/AgentTaskRow', () => ({ AgentTaskRow: () => null }))
 vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: () => createElement('div', {}, 'Tool work') }))

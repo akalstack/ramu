@@ -8,6 +8,7 @@ import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresen
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { describeRamuTool, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { stripMemoryMarks, turnMemory } from '@ramu/shared/chat/memoryUse'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem, TranscriptToolApproval } from './types'
 import type { OutboxItem } from './store'
@@ -147,6 +148,28 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
   const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
+  // Where the turn whose memory line comes next began: after the last end of a turn.
+  let turnFrom = 0
+  /** The line under a turn's work naming the notes it used and saved, as on the desktop; nothing when there are none. */
+  const memoryLine = (end: number, id: string): TranscriptItem[] => {
+    const turn = events.slice(turnFrom, end).filter((event) => !event.agentId)
+    turnFrom = end + 1
+    const memory = turnMemory(turn, (toolUseId) => {
+      const result = results.get(`:${toolUseId}`)
+      return result && !result.running ? { text: result.summary, failed: result.isError } : undefined
+    })
+    if (!memory.used.length && !memory.saved.length) return []
+    const request = turn.findLast((event) => event.kind === 'user')
+    return [
+      {
+        kind: 'memory',
+        id: `${id}-memory`,
+        used: memory.used,
+        saved: memory.saved,
+        request: request?.kind === 'user' ? visibleText(request.text) : '',
+      },
+    ]
+  }
   // The row of each document's newest version, so an older row can scroll to it.
   const latestItem = new Map<string, string>()
   events.forEach((e, index) => {
@@ -330,7 +353,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       // A reply that only repeats why the turn failed: the error card below says it.
       if (e.text.trim() && !echoes.has(e)) {
         const seq = seqs?.[index]
-        items.push({ kind: 'text', id, text: e.text, ...(seq !== undefined && !e.agentId ? { seq } : {}) })
+        items.push({
+          kind: 'text',
+          id,
+          text: stripMemoryMarks(e.text),
+          ...(seq !== undefined && !e.agentId ? { seq } : {}),
+        })
       }
     } else if (e.kind === 'thinking' && e.text.trim()) items.push({ kind: 'thinking', id, text: e.text })
     else if (e.kind === 'earlier-work') items.push({ ...e, id })
@@ -573,7 +601,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(carried.has(e) ? { carried: true as const } : {}),
         ...(carriedOn.has(e) ? { continues: true as const } : {}),
       })
-    } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state))
+      items.push(...memoryLine(index, id))
+    } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state)) {
       items.push({
         kind: 'end',
         id,
@@ -581,6 +610,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         interrupted: e.state === 'stopped',
         ...(e.state === 'failed' ? { failed: true } : {}),
       })
+      items.push(...memoryLine(index, id))
+    }
     // Keep exact event positions even for requests whose IDs are provider-owned.
     for (let i = before; i < items.length; i++) {
       items[i] = {
