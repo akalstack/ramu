@@ -43,7 +43,7 @@ export function CreatePullRequest({
   }>({ reviewers: [], assignees: [], labels: [], milestone: null })
   const [picking, setPicking] = useState<PullRequestPickerKind | null>(null)
   const [query, setQuery] = useState('')
-  const { candidates } = usePullRequestCandidates(open ? computerId : '', taskId, repoId, null)
+  const { candidates, read } = usePullRequestCandidates(open ? computerId : '', taskId, repoId, null)
   const offered = candidates ? { ...candidates, current: picks } : null
   useEffect(() => {
     if (!open) return
@@ -118,6 +118,7 @@ export function CreatePullRequest({
             )
           }
           onPicked={() => setPicking(null)}
+          onRetry={() => read(true)}
         />
       </Sheet>
     )

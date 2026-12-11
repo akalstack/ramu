@@ -8,6 +8,8 @@ import {
   filterPickOptions,
   labelColor,
   offersPick,
+  peopleFromRecent,
+  pickProblem,
   pickWrite,
   singlePick,
   searchesPeople,
@@ -21,6 +23,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { CommentAvatar } from './CommentAvatar'
+import { ForgeProblemNote } from './ForgeProblemNote'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Card, Divider, Sheet, T, tap } from './ui'
 
@@ -147,6 +150,7 @@ export function PickerOptions({
   query,
   onChange,
   onPicked,
+  onRetry,
 }: {
   source: PickerSource
   kind: PullRequestPickerKind
@@ -156,6 +160,8 @@ export function PickerOptions({
   onChange: (next: string[]) => void
   /** After a milestone is picked: one choice, so the picker is done. */
   onPicked?: () => void
+  /** Reads the lists again past the host's cache, for a list that failed to arrive. */
+  onRetry?: () => Promise<unknown>
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -166,6 +172,11 @@ export function PickerOptions({
   const isChosen = (value: string) => chosen.some((entry) => entry.toLowerCase() === value.toLowerCase())
   return (
     <>
+      <ForgeProblemNote
+        problem={pickProblem(kind, candidates)}
+        recent={peopleFromRecent(kind, candidates)}
+        onRetry={onRetry}
+      />
       {chosen.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingHorizontal: space.l }}>
           {chosen.map((value) => (
@@ -422,6 +433,7 @@ export function PullRequestPeopleCard({
             query={query}
             onChange={(next) => void change(picking, next)}
             onPicked={close}
+            onRetry={() => read(true)}
           />
         </Sheet>
       ) : null}

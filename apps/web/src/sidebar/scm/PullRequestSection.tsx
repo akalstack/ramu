@@ -14,6 +14,7 @@ import type {
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../../Menu'
+import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { t } from '../../i18n'
 import { keptPullRequestRead } from '../../git/keptPullRequests'
 import { ipcQueryKeyOn } from '../../dataQueries'
@@ -191,6 +192,13 @@ export function PullRequestSection({
   }
 
   const failing = !!pr?.checks.some((check) => check.state === 'failure')
+  // Checks the service refused or failed to send are said as such, never as "No checks".
+  const checksProblem = problemOf(pr?.problems, 'checks')
+  const checksProblemText = checksProblem
+    ? checksProblem.kind === 'unavailable'
+      ? t('Couldn’t load checks')
+      : t(forgeProblemText(checksProblem).title, forgeProblemText(checksProblem).values)
+    : ''
   // On the default branch only commits the remote lacks can be proposed; they move to a new branch.
   // A merged pull request is finished.
   const onBase = !!branchInfo.data && status.branch === branchInfo.data.defaultBranch
@@ -298,6 +306,10 @@ export function PullRequestSection({
                   {checksSummary(pr.checks)}
                 </span>
               </>
+            ) : checksProblem ? (
+              <span className="truncate text-need" title={checksProblemText}>
+                {checksProblemText}
+              </span>
             ) : (
               <span>{t('No checks')}</span>
             )}

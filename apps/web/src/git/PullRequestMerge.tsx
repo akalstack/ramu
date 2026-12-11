@@ -7,6 +7,7 @@ import { ChipMenu } from '@/components/chip-menu'
 import type { ForgeService, MergeMethod } from '@ramu/shared/types'
 import type { PullRequestMergeOffer } from '@ramu/shared/pullRequests'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
+import { ForgeProblemNote } from './ForgeProblemNote'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { finishThreads } from '../chat/FinishThreadDialog'
@@ -164,6 +165,14 @@ export function MergeBlock({ form, draft }: { form: MergeForm; draft: boolean })
           ))}
         </ul>
       )}
+      {form.options.data?.problems?.map((problem) => (
+        <ForgeProblemNote
+          key={`${problem.what}:${problem.kind}`}
+          problem={problem}
+          className=""
+          onRetry={() => form.options.refetch()}
+        />
+      ))}
       {form.queue && (
         <p className="m-0 text-caption text-muted-foreground">
           {t('This branch merges through a queue. The hosting service merges the pull request in its turn.')}

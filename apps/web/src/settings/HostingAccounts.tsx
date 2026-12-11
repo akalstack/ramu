@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { InlineAction } from '../components/inline-action'
 import { ExternalLink } from '@/icons'
+import { missingScopes } from '@ramu/shared/forgeScopes'
+import { MissingScopes, ScopeList } from './ForgeScopes'
 import type {
+  ForgeService,
   AzureSummary,
   BitbucketSummary,
   ForgeConnectionSummary,
@@ -70,7 +73,10 @@ function TokenForm({
   submitLabel = t('Connect'),
   onSave,
   onCancel,
+  host,
 }: {
+  /** The service, whose scopes the form lists. */
+  host: ForgeService
   title: string
   instructions: string
   /** The page that makes the token, from what the field holds; `null` until the field says enough. */
@@ -142,6 +148,7 @@ function TokenForm({
             <ExternalLink data-icon="inline-end" />
           </Button>
         </div>
+        <ScopeList host={host} />
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1.5">
             {/* One span, so the stacked label style keeps "optional" on the label's line. */}
@@ -333,6 +340,16 @@ export function HostingAccounts() {
   const hasCli = (summary?.accounts.length ?? 0) > 0
   // Only a further GitHub account asks which identity it is for; the first one is for every identity.
   const further = saved.length > 0 || hasCli
+  // Classic tokens say their scopes; a fine-grained token says none and is judged per repository.
+  const githubMissing = [
+    ...saved
+      .filter((connection) => connection.enabled)
+      .map((connection) => ({ account: connection.login ?? connection.origin, scopes: connection.scopes })),
+    ...(summary?.accounts ?? []).map((account) => ({ account: account.login, scopes: account.scopes })),
+  ].flatMap(({ account, scopes }) => {
+    const missing = missingScopes('github', scopes)
+    return missing.length ? [{ account, missing }] : []
+  })
 
   return (
     <>
@@ -370,6 +387,9 @@ export function HostingAccounts() {
           )}
         </span>
       </SettingsRow>
+      {githubMissing.map(({ account, missing }) => (
+        <MissingScopes key={account} host="github" account={account} missing={missing} />
+      ))}
       {storeLocked && (
         <p
           role="status"
@@ -394,6 +414,7 @@ export function HostingAccounts() {
       {form && canAdminister && (
         <TokenForm
           key={form.replace?.id ?? 'new'}
+          host="github"
           title={form.replace ? t('Replace credential') : t('Connect GitHub')}
           instructions={t(
             'Create a fine-grained token limited to the repositories you need; the page opens with the permissions Ramu uses chosen. For GitHub Enterprise, change the server first.',
@@ -685,6 +706,25 @@ function tokenHeadline(
 
 type ServiceSummary = GitlabSummary | BitbucketSummary | AzureSummary
 
+/** Each checked account of a service whose token lacks scopes Ramu uses, saved or given in the environment. */
+function scopeWarnings(summary: ServiceSummary | null): { account: string | null; missing: string[] }[] {
+  if (!summary) return []
+  const named = (login: string | null, name: string | null) => login ?? name
+  const saved = (summary.saved ?? []).map((account) => ({
+    account: named(account.login, account.name),
+    missing: account.missingScopes ?? [],
+  }))
+  const others =
+    'accounts' in summary
+      ? summary.accounts
+          .filter((account) => account.source !== 'saved')
+          .map((account) => ({ account: named(account.login, account.origin), missing: account.missingScopes ?? [] }))
+      : !summary.saved?.length && summary.source === 'environment'
+        ? [{ account: summary.login, missing: summary.missingScopes ?? [] }]
+        : []
+  return [...saved, ...others].filter((entry) => entry.missing.length > 0)
+}
+
 /**
  * A service whose accounts are saved on the host (GitLab, Bitbucket Cloud, Azure DevOps), the same way for each: its
  * state, each saved account with its identity and actions, and the form that adds another account or replaces one's
@@ -851,10 +891,14 @@ function ServiceAccountsRow<S extends ServiceSummary>({
           )}
         </span>
       </SettingsRow>
+      {scopeWarnings(summary).map(({ account, missing }) => (
+        <MissingScopes key={account ?? ''} host={service} account={account} missing={missing} />
+      ))}
       {form && canAdminister && (
         <TokenForm
           key={form.replace?.id ?? 'new'}
           {...formProps}
+          host={service}
           title={replacing ? t('Replace credential') : t('Connect {0}', { 0: title })}
           field={{ ...formProps.field, locked: !!form.replace }}
           initial={form.replace ? (form.replace.name ?? '') : initial}
@@ -965,7 +1009,7 @@ function BitbucketRow({ canAdminister }: { canAdminister: boolean }) {
       legacySaved={(summary) => summary.source === 'saved'}
       form={{
         instructions: t(
-          'Create an Atlassian API token with Bitbucket scopes for repositories, pull requests, pipelines and issues, then paste it here with the email of that account.',
+          'Create an Atlassian API token with the Bitbucket scopes listed here, then paste it with the email of that account.',
         ),
         tokenLink: () => BITBUCKET_TOKEN_LINK,
         tokenLinkLabel: t('Create token on Atlassian'),
@@ -1002,9 +1046,7 @@ function AzureRow({ canAdminister }: { canAdminister: boolean }) {
       connected={(summary) => !!summary.source}
       legacySaved={(summary) => summary.source === 'saved'}
       form={{
-        instructions: t(
-          'Create a personal access token with Code (read and write), Build (read) and Work Items (read) scopes in the organization.',
-        ),
+        instructions: t('Create a personal access token in the organization with the scopes listed here.'),
         tokenLink: azureTokenLink,
         tokenLinkLabel: t('Create token on Azure DevOps'),
         field: { label: t('Organization'), type: 'text', required: true, placeholder: 'contoso' },

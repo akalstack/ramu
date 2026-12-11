@@ -7,6 +7,7 @@ import type {
   AzureSummary,
   BitbucketSummary,
   ForgeConnectionSummary,
+  ForgeService,
   ForgeSavedConnection,
   ForgeServiceAccount,
   GitlabSummary,
@@ -15,6 +16,8 @@ import type {
 import { ChevronRight, ExternalLink } from '../icons'
 import { ago, useSay } from '../i18n'
 import { openLink } from '../runtime/feedback'
+import { missingScopes } from '@ramu/shared/forgeScopes'
+import { ScopeList, missingScopesLine } from './ForgeScopes'
 import {
   TOKEN_FORMS,
   gitlabHeadline,
@@ -270,6 +273,10 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
         ]
       : []
   const open = (title: string, items: Action[]) => items.length && setActions({ title, items })
+  const withMissing = (detail: string, host: ForgeService, missing: readonly string[] | undefined) => {
+    const line = missingScopesLine(say, host, missing)
+    return line ? `${detail}\n${line}` : detail
+  }
 
   const services: {
     key: Service
@@ -280,6 +287,8 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
     hasSaved: boolean
     /** Each saved account, on a host that keeps several. */
     saved?: ForgeServiceAccount[]
+    /** Scopes a token not listed as a saved account (a CLI sign-in or the environment's) lacks. */
+    missing?: string[]
   }[] = [
     {
       key: 'gitlab',
@@ -289,6 +298,9 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       connected: !!gitlab?.accounts.length,
       hasSaved: !!gitlab?.accounts.some((account) => account.source === 'saved'),
       saved: gitlab?.saved,
+      missing: gitlab?.accounts
+        .filter((account) => account.source !== 'saved')
+        .flatMap((account) => account.missingScopes ?? []),
     },
     {
       key: 'bitbucket',
@@ -304,6 +316,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       connected: !!bitbucket?.source,
       hasSaved: bitbucket?.source === 'saved',
       saved: bitbucket?.saved,
+      missing: bitbucket?.source === 'environment' ? bitbucket.missingScopes : undefined,
     },
     {
       key: 'azure',
@@ -319,6 +332,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
       connected: !!azure?.source,
       hasSaved: azure?.source === 'saved',
       saved: azure?.saved,
+      missing: azure?.source === 'environment' ? azure.missingScopes : undefined,
     },
   ]
 
@@ -332,8 +346,8 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
               key={connection.id}
               brand="github"
               title={`${connection.login ?? say('Unknown account')} · ${connection.origin}`}
-              detail={words.savedDetail(connection)}
-              need={connection.state !== 'connected'}
+              detail={withMissing(words.savedDetail(connection), 'github', missingScopes('github', connection.scopes))}
+              need={connection.state !== 'connected' || missingScopes('github', connection.scopes).length > 0}
               disabled={busy}
               onPress={() => open(connection.login ?? connection.origin, savedActions(connection))}
             />
@@ -345,8 +359,12 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
                 key={`cli:${account.host}:${account.login}`}
                 brand="github"
                 title={`${account.login} · ${account.host}`}
-                detail={`${say('GitHub CLI')} · ${words.accountDetail(account)}`}
-                need={account.state !== 'ok'}
+                detail={withMissing(
+                  `${say('GitHub CLI')} · ${words.accountDetail(account)}`,
+                  'github',
+                  missingScopes('github', account.scopes),
+                )}
+                need={account.state !== 'ok' || missingScopes('github', account.scopes).length > 0}
                 disabled={busy || !items.length}
                 onPress={items.length ? () => open(account.login, items) : undefined}
               />
@@ -376,8 +394,8 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
                 key={service.key}
                 brand={service.brand}
                 title={service.title}
-                detail={service.detail}
-                need={!!failed[service.key]}
+                detail={withMissing(service.detail, service.key, service.missing)}
+                need={!!failed[service.key] || !!service.missing?.length}
                 disabled={busy || !items.length}
                 onPress={items.length ? () => open(service.title, items) : undefined}
               />,
@@ -389,8 +407,12 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
                     key={`${service.key}:${account.id}`}
                     brand={service.brand}
                     title={account.login && account.name ? `${name} · ${account.name}` : name}
-                    detail={words.serviceAccountDetail(account, sharesGroup(service.key, account, accounts))}
-                    need={account.state === 'failed'}
+                    detail={withMissing(
+                      words.serviceAccountDetail(account, sharesGroup(service.key, account, accounts)),
+                      service.key,
+                      account.missingScopes,
+                    )}
+                    need={account.state === 'failed' || !!account.missingScopes?.length}
                     disabled={busy || !accountItems.length}
                     onPress={accountItems.length ? () => open(name, accountItems) : undefined}
                   />
@@ -542,6 +564,7 @@ function TokenSheet({
         <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
           {say(copy.instructions)}
         </T>
+        <ScopeList host={form.service} />
         <Button
           kind="secondary"
           icon={ExternalLink}
