@@ -2107,6 +2107,13 @@ export interface RamuMethods extends ArtifactMethods {
     repoId: string,
     url: string,
   ): { files: import('./types').PullRequestFile[]; more: boolean; head?: string } | null
+  /** The review guide kept for the pull request, for whichever head it was written at; null when none was written. */
+  'forge.reviewGuide'(taskId: string, repoId: string, url: string): import('./reviewGuide').ReviewGuide | null
+  /**
+   * Writes a review guide for the pull request's current head with a model (the thread's, or the writing model), or
+   * returns the kept one when it is already for that head.
+   */
+  'forge.writeReviewGuide'(taskId: string, repoId: string, url: string): import('./reviewGuide').ReviewGuide
   /** Marks a file viewed or not on the service, where it keeps that (GitHub); the person's own tick. */
   'forge.setFileViewed'(taskId: string, repoId: string, url: string, path: string, viewed: boolean): void
   /** How many commits `head` is ahead of `since` on the pull request; null where the service cannot say. */

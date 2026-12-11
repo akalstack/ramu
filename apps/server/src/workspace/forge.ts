@@ -10,6 +10,7 @@ import type {
   ForgeStatus,
   IssueLink,
   MergeQueueRemoval,
+  PullRequestFile,
   PullRequestInfo,
   PublishRepositoryInput,
   PullRequestAction,
@@ -176,7 +177,10 @@ export const pullRequestTimeline = async (cwd: string, url: string) =>
  * yet. The head is read first: a push landing between the two reads leaves the files newer than the head they name,
  * never older, so the reviewer is offered the push again instead of approving a head they did not see.
  */
-export const pullRequestFiles = async (cwd: string, url: string) => {
+export const pullRequestFiles = async (
+  cwd: string,
+  url: string,
+): Promise<{ files: PullRequestFile[]; more: boolean; head?: string } | null> => {
   const adapter = await adapterFor(cwd)
   if (!adapter.pullRequestFiles) return null
   const head = (await pullRequestStatus(cwd, url, true).catch(() => null))?.pullRequest?.headCommit

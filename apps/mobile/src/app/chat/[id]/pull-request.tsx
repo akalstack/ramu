@@ -9,6 +9,7 @@ import { CommentAvatar } from '../../../components/CommentAvatar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
+import { ReviewGuideCard } from '../../../components/ReviewGuideCard'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
 import { Alert, RefreshControl, View, type ScrollViewInstance } from 'react-native'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
@@ -265,7 +266,7 @@ export default function PullRequestScreen() {
   const shownFilesRef = useRef(files)
   shownFilesRef.current = files
   const [newCount, setNewCount] = useState<number | null>(null)
-  const [tab, setTab] = useState<'overview' | 'files'>('overview')
+  const [tab, setTab] = useState<'overview' | 'files' | 'guide'>('overview')
   // A link to one of this pull request's files opens Files changed at that file.
   const [focusFile, setFocusFile] = useState<{ path: string; key: number } | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -1194,6 +1195,7 @@ export default function PullRequestScreen() {
                 options={[
                   { key: 'overview', label: say('Overview') },
                   { key: 'files', label: say('Files changed'), count: files?.files.length ?? 0 },
+                  { key: 'guide', label: say('Guide') },
                 ]}
               />
 
@@ -1590,6 +1592,19 @@ export default function PullRequestScreen() {
                     )}
                   </View>
                 </>
+              ) : tab === 'guide' ? (
+                <ReviewGuideCard
+                  computerId={computerId}
+                  taskId={taskId}
+                  repoId={repoId}
+                  url={url}
+                  head={files?.head ?? pr.headCommit}
+                  canWrite={canWrite}
+                  onOpen={(stop) => {
+                    setTab('files')
+                    setFocusFile({ path: stop.path, key: Date.now() })
+                  }}
+                />
               ) : files?.files.length ? (
                 <View style={{ gap: space.s }}>
                   {moved ? (

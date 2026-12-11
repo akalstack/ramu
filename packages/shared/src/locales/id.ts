@@ -1464,6 +1464,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} new commits': '{0} commit baru',
   'New commits': 'Commit baru',
   Load: 'Muat',
+  Guide: 'Panduan',
+  'The guide could not be read.': 'Panduan tidak bisa dibaca.',
+  'Review guide': 'Panduan review',
+  'An agent reads the diff and writes a tour: what the pull request does, the files to read closely first and why, and the mechanical changes last.':
+    'Agen membaca diff dan menulis tur: apa yang dilakukan pull request ini, file yang perlu dibaca teliti lebih dulu beserta alasannya, dan perubahan mekanis di akhir.',
+  'Write the guide': 'Tulis panduan',
+  'Write again for the latest commit': 'Tulis ulang untuk commit terbaru',
+  'Writing…': 'Menulis…',
+  'Written by {0} · {1}': 'Ditulis oleh {0} · {1}',
+  'Written for an earlier commit.': 'Ditulis untuk commit sebelumnya.',
+  'Read closely first': 'Baca teliti lebih dulu',
+  'Mechanical changes': 'Perubahan mekanis',
+  'Open in Files changed': 'Buka di Berkas berubah',
   'Load them before you approve or request changes, so the review is of what you saw.':
     'Muat dulu sebelum menyetujui atau meminta perubahan, supaya review sesuai dengan yang kamu lihat.',
   'This pull request has new commits since you loaded it. Load them, look them over, and submit again.':

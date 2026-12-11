@@ -375,6 +375,7 @@ export function FileDiff({
             ) : (
               <Fragment key={index}>
                 <tr
+                  data-new-line={row.new}
                   className={cn(
                     'group/line',
                     row.kind === 'add' && 'bg-[color-mix(in_srgb,var(--ok)_12%,transparent)]',
@@ -500,6 +501,7 @@ export function PullRequestFiles({
   service,
   writeThread,
   commits,
+  focus,
 }: {
   taskId: string
   repoId: string
@@ -507,6 +509,8 @@ export function PullRequestFiles({
   service: ForgeService
   /** Newer commits than the diff shows, offered in the toolbar. */
   commits: NewCommits
+  /** A file (and line on its new side) to open and scroll to, such as a review guide's stop; each `key` once. */
+  focus?: { path: string; line?: number; key: number } | null
   /** Posts a reply, a thread's status or a comment's edit, showing it at once; throws what the service refused. */
   writeThread: (write: PullRequestWrite) => Promise<void>
   threads: PullRequestThread[]
@@ -529,6 +533,33 @@ export function PullRequestFiles({
   // Files ticked as read, kept on this device as the Changes tab keeps its own; a file that changed is unticked.
   const { viewedFiles, markViewed } = useViewedFiles(`pull-request:${url}`)
   const data = files.data
+  const focusKey = focus?.key
+  useEffect(() => {
+    if (!focus || !data?.files.some((file) => file.path === focus.path)) return
+    setQuery('')
+    setClosed((current) => {
+      // Before any file was folded by hand, the later ones start folded (none when shown one at a time).
+      const lines = data.files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+      const oneByOne = isLargeDiff(data.files.length, lines) && !showAll
+      const next = new Set(current ?? (oneByOne ? [] : data.files.slice(OPEN_AT_FIRST).map((file) => file.path)))
+      next.delete(focus.path)
+      return next
+    })
+    setActivePath(focus.path)
+    setVisited((current) => new Set(current).add(focus.path))
+    const section = () => document.getElementById(`pull-request-file-${encodeURIComponent(focus.path)}`)
+    const frame = requestAnimationFrame(() => section()?.scrollIntoView({ block: 'start', behavior: scrollMotion() }))
+    // The file's diff is drawn once it nears the screen, so its line is looked for after the scroll brought it there.
+    const timer = setTimeout(() => {
+      const row = focus.line ? section()?.querySelector(`[data-new-line="${focus.line}"]`) : null
+      row?.scrollIntoView({ block: 'center', behavior: scrollMotion() })
+    }, 350)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per requested stop (`focus.key`) once files are in
+  }, [focusKey, !!data])
   // On GitHub the ticks are the account's own there: set on GitHub, read back with the files, and shown at once while
   // the change is sent. Elsewhere they stay on this device.
   const { invoke } = useHost()

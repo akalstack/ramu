@@ -5,7 +5,8 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { avatarDataUrl } from '../../workspace/forge/avatars'
-import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, type AgentSettings } from '@ramu/shared/types'
+import { ReviewGuides } from '../../background/reviewGuides'
 import { FORGE_NAMES, inOutsidePlace, outsidePlace, outsideRepository } from '@ramu/shared/pullRequests'
 import { unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import type {
@@ -287,6 +288,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     }
   }
   const repoRoot = (repoId: string) => workspace.getRepository(repoId).root
+  const guides = new ReviewGuides(workspace)
   /** Who wrote a comment from the person's view: their own account, Ramu posting as them, or someone else. */
   const sourceOf = (repoId: string, url: string) => {
     const ramu = new Set([
@@ -679,6 +681,49 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
         return redacted(() => forge.pullRequestFiles(cwd, url))
+      },
+    },
+    'forge.reviewGuide': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: (_taskId: string, _repoId: string, url: string) => guides.get(url),
+    },
+    'forge.writeReviewGuide': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        // The thread's model writes it, as it writes pull request drafts; with no thread, the writing model or a light
+        // run of the default one.
+        let thread: AgentSettings | null = null
+        try {
+          thread = agents.list(taskId).findLast((entry) => !entry.parentId)?.settings ?? null
+        } catch {
+          // A project view or a repository no project holds has no thread.
+        }
+        const settings = writingSettings(workspace, ctx.storedPreferences(), thread) ?? {
+          ...DEFAULT_AGENT_SETTINGS,
+          effort: 'low' as const,
+        }
+        return redacted(() =>
+          guides.write(url, {
+            read: async () => {
+              const files = await forge.pullRequestFiles(cwd, url)
+              if (!files) return null
+              const [status, body] = await Promise.all([
+                forge.pullRequestStatus(cwd, url).catch(() => null),
+                forge.pullRequestBody(cwd, url).catch(() => ''),
+              ])
+              return { title: status?.pullRequest?.title ?? '', body, head: files.head ?? null, files: files.files }
+            },
+            ask: async (prompt) => {
+              const answer = await agents.analyze(prompt, settings, 20_000, {
+                purpose: 'review',
+                timeoutMs: 180_000,
+                defer: false,
+              })
+              return { message: answer.message, model: answer.model }
+            },
+          }),
+        )
       },
     },
     'forge.setFileViewed': {
