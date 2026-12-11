@@ -8746,6 +8746,13 @@ for (const os of ['ios', 'android']) {
         PageScrollView: 'PageScrollView',
         useScrolledUnderBar: () => ({ scrolled: false }),
       },
+      '../runtime/useLoadState': {
+        useLoadState: (input) => ({
+          state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
+          skeleton: false,
+          refreshing: false,
+        }),
+      },
       '../i18n': { useT: () => ({ routines: 'Routines', newRoutine: 'New routine' }), useSay: () => (text) => text },
       'react-native': { RefreshControl: 'RefreshControl' },
     })
@@ -8793,6 +8800,13 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
         LargeTitle: 'LargeTitle',
         PageScrollView: 'PageScrollView',
         useScrolledUnderBar: () => ({ scrolled: false }),
+      },
+      '../runtime/useLoadState': {
+        useLoadState: (input) => ({
+          state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
+          skeleton: false,
+          refreshing: false,
+        }),
       },
       '../i18n': { useSay: () => (text) => text, ago: () => '' },
       'react-native': { RefreshControl: 'RefreshControl', Linking: { openURL: async () => {} }, View: 'View' },

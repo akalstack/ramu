@@ -1,3 +1,4 @@
+import { useLoadState } from '../runtime/useLoadState'
 import { ListSkeleton } from './Skeleton'
 import { useCallback, useMemo, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
@@ -52,7 +53,11 @@ export function WorkRoutines() {
   const hasReminders =
     filter === 'reminders' || hosts.some((host) => auto.of(host.id).routines.some((routine) => isReminder(routine)))
   const anyOnline = hosts.some((host) => host.status === 'online')
-  const loaded = hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online')
+  // Routines the phone holds show at once; only a first read from a host in reach, with none held, waits on a skeleton.
+  const load = useLoadState({
+    hasData: entries.length > 0,
+    loading: !hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online'),
+  })
   const errors = hosts.flatMap((host) => {
     const error = auto.of(host.id).error
     return error ? [merged ? `${host.name}: ${error}` : error] : []
@@ -138,7 +143,7 @@ export function WorkRoutines() {
               />
             ))}
           </View>
-        ) : loaded || !anyOnline ? (
+        ) : load.state === 'empty' ? (
           // New routine is the header's (Android's floating) button; the empty list only says what routines do.
           <Nothing
             icon={CalendarClock}
