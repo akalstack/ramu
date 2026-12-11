@@ -2,8 +2,8 @@ import { View } from 'react-native'
 import { forgeBrand } from '@ramu/shared/brands'
 import {
   FORGE_NAMES,
-  PULL_REQUEST_STAGE_LABEL,
   pullRequestRef,
+  pullRequestRowTime,
   type MergedPullRequestRow,
   pullRequestWaitingDetail,
 } from '@ramu/shared/pullRequests'
@@ -81,7 +81,7 @@ export function PullRequestListRow({
             tone={stage.tone}
             numberOfLines={1}
           >
-            {say(stage.label)}
+            {say(stage.label, stage.values)}
           </T>
           {checks ? <StatusGlyph status={checks === 'failure' ? 'failed' : 'running'} size={12} label={null} /> : null}
           <T
@@ -91,7 +91,7 @@ export function PullRequestListRow({
             numberOfLines={1}
             style={{ fontVariant: ['tabular-nums'] }}
           >
-            {ago(pr.updatedAt)}
+            {ago(pullRequestRowTime(pr))}
           </T>
         </View>
       }
@@ -154,7 +154,7 @@ export function PullRequestListRow({
         pullRequestRepoLabel(row),
         FORGE_NAMES[row.service],
         pr.author ?? null,
-        waiting ?? say(PULL_REQUEST_STAGE_LABEL[row.stage]),
+        waiting ?? say(stage.label, stage.values),
         checks ? say(checks === 'failure' ? 'Checks failing' : 'Checks running') : null,
         pr.openThreads ? `${pr.openThreads} ${say('Open review threads')}` : null,
         hostName ? say('On {0}', { 0: hostName }) : null,

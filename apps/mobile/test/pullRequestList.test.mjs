@@ -55,6 +55,51 @@ test('row stage matches the desktop StageWord wording, colour and running indica
     tone: 'text2',
     running: false,
   })
+  assert.deepEqual(
+    pullRequestRowStage(row(1, 'review', 'review-required', { viewerReview: { current: true, reviewedAt: 1000 } })),
+    {
+      label: 'Waiting on author',
+      tone: 'text2',
+      running: false,
+    },
+  )
+  assert.deepEqual(
+    pullRequestRowStage(
+      row(1, 'review', 'review-required', {
+        viewerReview: { current: false, reviewedAt: 1000, latestCommitAt: 2000 },
+      }),
+    ),
+    {
+      label: 'New commits since your review',
+      tone: 'need',
+      running: false,
+    },
+  )
+  assert.deepEqual(
+    pullRequestRowStage(
+      row(1, 'review', 'review-required', {
+        viewerReview: { current: true, reviewedAt: 1000, latestReplyAt: 2000, replyCount: 2 },
+      }),
+    ),
+    {
+      label: '{0} new replies',
+      values: { 0: 2 },
+      tone: 'need',
+      running: false,
+    },
+  )
+  assert.deepEqual(
+    pullRequestRowStage(
+      row(1, 'review', 'review-required', {
+        viewerReview: { current: true, reviewedAt: 1000, reRequestedAt: 3000 },
+      }),
+    ),
+    {
+      label: 'Re-review requested',
+      tone: 'need',
+      running: false,
+    },
+  )
   assert.deepEqual(pullRequestRowStage(row(1, 'mine', 'checks-failing')), {
     label: 'Checks failing',
     tone: 'bad',
@@ -115,7 +160,11 @@ function loadRow() {
           font: { caption: 12, control: 13, rowSecondary: 13.5 },
           useTheme: () => ({ c: { text3: 'text3' } }),
         },
-        '../i18n': { ago: () => '2h', useSay: () => (text) => text },
+        '../i18n': {
+          ago: (at) => (at === 4500 ? '5m' : '2h'),
+          useSay: () => (text, values) =>
+            values ? text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? '')) : text,
+        },
         './ui': { T: 'T' },
         './ListRow': { ListRow: 'ListRow' },
         './Logos': { BrandIcon: 'BrandIcon' },
@@ -213,4 +262,24 @@ test('PullRequestListRow places PR state and checks beside time on the first lin
   })
   assert.ok(flat(compact.props.detailRow).some((n) => n.type === 'T' && n.props.children === 'ramu #42'))
   assert.equal(compact.props.end, undefined)
+
+  // A reviewed PR with new replies shows the reply count label and the reply timestamp, not updatedAt.
+  const withReplies = PullRequestListRow({
+    row: {
+      ...entry,
+      stage: 'review-required',
+      pr: {
+        ...entry.pr,
+        group: 'review',
+        updatedAt: 1000,
+        viewerReview: { verdict: 'comment', current: true, reviewedAt: 2000, latestReplyAt: 4500, replyCount: 3 },
+      },
+    },
+    elsewhere: 0,
+    onOpen() {},
+    onMenu() {},
+  })
+  const replyMeta = flat(withReplies.props.meta)
+  assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '3 new replies' && n.props.tone === 'need'))
+  assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '5m'))
 })

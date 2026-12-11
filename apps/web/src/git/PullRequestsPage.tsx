@@ -52,6 +52,8 @@ import {
   pullRequestRef,
   pullRequestRepoDisplay,
   pullRequestRepoKey,
+  pullRequestReviewFollowUp,
+  pullRequestRowTime,
   pullRequestWaitingDetail,
   reviewedByYou,
   sortPullRequestRows,
@@ -441,12 +443,14 @@ export function PullRequestsPage() {
       entry.stage !== 'checks-pending' &&
       (pr.checks === 'failure' || pr.checks === 'pending')
     const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
+    const followUp = pullRequestReviewFollowUp(pr)
     const stageWord = (
       <StageWord
         stage={entry.stage}
         reviewed={reviewedByYou(pr, entry.stage)}
         asked={pr.group === 'review'}
         yours={group === 'review' || group === 'yours'}
+        followUp={followUp}
         title={waiting ?? undefined}
       />
     )
@@ -550,7 +554,7 @@ export function PullRequestsPage() {
                 </span>
               )}
             </span>
-            <span className="inline-block min-w-7 text-right">{timeAgo(pr.updatedAt)}</span>
+            <span className="inline-block min-w-7 text-right">{timeAgo(pullRequestRowTime(pr))}</span>
           </span>
         }
         selected={selected?.pr.url === pr.url}

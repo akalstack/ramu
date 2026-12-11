@@ -1,6 +1,7 @@
 // Bitbucket Cloud pull requests, build statuses and issues through its REST API (2.0). There is no official CLI, so
 // the credential is the one saved in Settings or given in the environment (see bitbucketCredentials.ts). Like the
 // other adapters, Git runs with argument arrays only, and the credential is sent only to api.bitbucket.org.
+import { mapBounded } from '@ramu/shared/mapBounded'
 import type {
   BitbucketSummary,
   ForgeServiceAccount,
@@ -19,6 +20,7 @@ import type {
   PullRequestFile,
   PullRequestList,
   PullRequestSummary,
+  PullRequestViewerReview,
   PullRequestThread,
   PullRequestTimelineEvent,
   ReviewCommentDraft,
@@ -45,6 +47,7 @@ import {
   type InvolvedPullRequest,
 } from './adapter'
 import { enrichOpen } from './enrich'
+import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { bitbucketPick, savedBitbucketCredentials, type BitbucketCredential } from './bitbucketCredentials'
@@ -598,7 +601,10 @@ const userName = (user: RawUser | null | undefined) => user?.username ?? user?.n
 interface RawListPullRequest extends RawPullRequest {
   author?: RawUser | null
   reviewers?: RawUser[]
-  participants?: (NonNullable<RawPullRequest['participants']>[number] & { user?: RawUser })[]
+  participants?: (NonNullable<RawPullRequest['participants']>[number] & {
+    user?: RawUser
+    participated_on?: string | null
+  })[]
   updated_on?: string
   close_source_branch?: boolean
   description?: string
@@ -653,6 +659,130 @@ const viewerOf = (a: Access) => bitbucketApi<RawUser>(a.credential, '/user').cat
 // The list leaves reviewers and participants out unless asked for.
 const LIST_FIELDS = `fields=${q('+values.participants,+values.reviewers')}`
 
+const bitbucketActivityCache = new ReviewActivityCache<RawActivity[]>(5 * 60_000)
+const bitbucketCommentsCache = new ReviewActivityCache<RawComment[]>(5 * 60_000)
+
+/** Drops cached Bitbucket post-review activity reads, for tests or after local writes. */
+export const forgetBitbucketActivityCache = () => {
+  bitbucketActivityCache.forget()
+  bitbucketCommentsCache.forget()
+}
+
+/**
+ * Extracts the person's latest review time and post-review commits, replies and re-requests from a Bitbucket pull
+ * request's activity feed and comments. `activity` is in Bitbucket's newest-first order.
+ */
+export function bitbucketViewerReview(
+  raw: Pick<RawListPullRequest, 'participants' | 'source' | 'updated_on'>,
+  viewer: RawUser | null,
+  activity: RawActivity[],
+  comments: RawComment[] = [],
+): PullRequestViewerReview | undefined {
+  if (!viewer?.uuid) return undefined
+  const same = (user: RawUser | null | undefined) => !!user?.uuid && user.uuid === viewer.uuid
+  const own = (raw.participants ?? []).find((entry) => same(entry.user))
+  const ownVerdict: ReviewVerdict | null = own?.approved
+    ? 'approve'
+    : own?.state === 'changes_requested'
+      ? 'request-changes'
+      : null
+  const oldestFirst = [...activity].reverse()
+  let latestReviewAt = 0
+  let activityVerdict: ReviewVerdict | null = null
+  let latestCommentAt = 0
+  let latestCommitAt = 0
+  let reRequestedAt = 0
+  let head: string | undefined
+  for (const entry of oldestFirst) {
+    if (entry.approval && same(entry.approval.user)) {
+      const at = activityTime(entry.approval.date)
+      if (at >= latestReviewAt) {
+        latestReviewAt = at
+        activityVerdict = 'approve'
+      }
+    }
+    if (entry.changes_request && same(entry.changes_request.user)) {
+      const at = activityTime(entry.changes_request.date)
+      if (at >= latestReviewAt) {
+        latestReviewAt = at
+        activityVerdict = 'request-changes'
+      }
+    }
+    if (entry.comment && !entry.comment.deleted && !entry.comment.pending && same(entry.comment.user)) {
+      const at = activityTime(entry.comment.created_on)
+      if (at > latestCommentAt) latestCommentAt = at
+    }
+    if (entry.update) {
+      const at = activityTime(entry.update.date)
+      const hash = entry.update.source?.commit?.hash
+      if (head && hash && hash !== head && at > latestCommitAt) latestCommitAt = at
+      if (hash) head = hash
+      if (entry.update.changes?.reviewers?.added?.some(same) && at > reRequestedAt) reRequestedAt = at
+    }
+  }
+  const sourceComments: RawComment[] = comments.length
+    ? comments
+    : oldestFirst.flatMap((entry) => (entry.comment ? [entry.comment] : []))
+  const live = sourceComments.filter((comment) => !comment.deleted && !comment.pending)
+  for (const comment of live) {
+    if (same(comment.user)) {
+      const at = activityTime(comment.created_on)
+      if (at > latestCommentAt) latestCommentAt = at
+    }
+  }
+  const verdict = ownVerdict ?? activityVerdict ?? (latestCommentAt > 0 ? 'comment' : null)
+  if (!verdict) return undefined
+  const participatedAt = own?.participated_on ? activityTime(own.participated_on) : 0
+  const reviewedAt = Math.max(latestReviewAt, latestCommentAt) || participatedAt
+  if (!reviewedAt) return { verdict, current: true }
+  // If HEAD moved after the last update in the activity page, treat that as new commits too.
+  if (head && raw.source.commit?.hash && head !== raw.source.commit.hash) {
+    latestCommitAt = Math.max(latestCommitAt, activityTime(raw.updated_on))
+  }
+  const byId = new Map(live.map((comment) => [comment.id, comment]))
+  const rootOf = (comment: RawComment) => {
+    let current = comment
+    for (let depth = 0; current.parent && depth < 100; depth++) {
+      const parent = byId.get(current.parent.id)
+      if (!parent) return null
+      current = parent
+    }
+    return current.parent ? null : current
+  }
+  const threads = new Map<number, RawComment[]>()
+  for (const comment of live) {
+    const root = rootOf(comment)
+    if (!root) continue
+    const list = threads.get(root.id)
+    if (list) list.push(comment)
+    else threads.set(root.id, [comment])
+  }
+  let latestReplyAt = 0
+  let replyCount = 0
+  for (const threadComments of threads.values()) {
+    if (!threadComments.some((comment) => same(comment.user))) continue
+    for (const comment of threadComments) {
+      if (same(comment.user)) continue
+      const at = activityTime(comment.created_on)
+      if (at > reviewedAt) {
+        replyCount++
+        if (at > latestReplyAt) latestReplyAt = at
+      }
+    }
+  }
+  return {
+    verdict,
+    current: !(latestCommitAt > reviewedAt),
+    reviewedAt,
+    ...(latestCommitAt > 0 ? { latestCommitAt } : {}),
+    ...(latestReplyAt > 0 ? { latestReplyAt, replyCount } : {}),
+    ...(reRequestedAt > 0 ? { reRequestedAt } : {}),
+  }
+}
+
+const viewerParticipated = (raw: RawListPullRequest | undefined, viewer: RawUser | null) =>
+  !!viewer?.uuid && !!(raw?.participants ?? []).find((entry) => entry.user?.uuid === viewer.uuid)?.participated_on
+
 export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
@@ -666,6 +796,7 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       list(['OPEN'], 50),
       options.includeClosed ? list(['MERGED', 'DECLINED'], 30) : [],
     ])
+    const rawByUrl = new Map(open.map((entry) => [entry.links.html.href, entry]))
     return {
       availability: 'ready',
       service: 'bitbucket',
@@ -674,11 +805,33 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
         [...open, ...closed].map((raw) => parseListPullRequest(raw, viewer)),
         async (pr) => {
           const [checks, comments] = await Promise.all([checksOf(a, pr.number), readComments(a, pr.number)])
+          const raw = rawByUrl.get(pr.url)
+          const hasViewerComment =
+            !!viewer?.uuid &&
+            comments.some((comment) => !comment.deleted && !comment.pending && comment.user?.uuid === viewer.uuid)
+          let viewerReview = pr.viewerReview
+          if (
+            raw &&
+            viewer &&
+            pr.group === 'review' &&
+            (pr.viewerReview || hasViewerComment || viewerParticipated(raw, viewer))
+          ) {
+            const fingerprint = `${pr.updatedAt}\0${pr.headCommit ?? ''}`
+            const activity = await bitbucketActivityCache
+              .read(pr.url, fingerprint, () =>
+                repoApi<{ values?: RawActivity[] }>(a, `/pullrequests/${pr.number}/activity?pagelen=50`).then(
+                  (page) => page.values ?? [],
+                ),
+              )
+              .catch(() => null)
+            if (activity) viewerReview = bitbucketViewerReview(raw, viewer, activity, comments) ?? viewerReview
+          }
           return {
             checks: checksRollup(checks),
             // Top-level comments nobody resolved are the open threads, as the review threads read them.
             openThreads: comments.filter((comment) => !comment.parent && !comment.deleted && !comment.resolution)
               .length,
+            ...(viewerReview ? { viewerReview } : {}),
           }
         },
       ),
@@ -744,13 +897,16 @@ async function accountInvolvedPullRequests(credential: Target): Promise<Involved
     ),
   )
   const seen = new Set<string>()
-  return [...(await authored), ...reviews.flat()]
-    .filter((raw) => !seen.has(raw.links.html.href) && seen.add(raw.links.html.href))
-    .flatMap((raw): InvolvedPullRequest[] => {
-      const repository = raw.destination.repository?.full_name
-      if (!repository) return []
-      return [
-        {
+  const unique = [...(await authored), ...reviews.flat()].filter(
+    (raw) => !seen.has(raw.links.html.href) && seen.add(raw.links.html.href),
+  )
+  const items = unique.flatMap((raw): { raw: RawListPullRequest; item: InvolvedPullRequest }[] => {
+    const repository = raw.destination.repository?.full_name
+    if (!repository) return []
+    return [
+      {
+        raw,
+        item: {
           service: 'bitbucket',
           origin: 'bitbucket.org',
           repository,
@@ -758,8 +914,37 @@ async function accountInvolvedPullRequests(credential: Target): Promise<Involved
           viewer: userName(viewer),
           pr: parseListPullRequest(raw, viewer),
         },
-      ]
-    })
+      },
+    ]
+  })
+  return await mapBounded(items, 4, async ({ raw, item }): Promise<InvolvedPullRequest> => {
+    if (item.pr.group !== 'review' || (!item.pr.viewerReview && !viewerParticipated(raw, viewer))) return item
+    const [workspace, slug] = item.repository.split('/')
+    if (!workspace || !slug) return item
+    const repoPath = `/repositories/${q(workspace)}/${q(slug)}`
+    const fingerprint = `${item.pr.updatedAt}\0${item.pr.headCommit ?? ''}`
+    const [activity, comments] = await Promise.all([
+      bitbucketActivityCache
+        .read(item.pr.url, fingerprint, () =>
+          bitbucketApi<{ values?: RawActivity[] }>(
+            credential,
+            `${repoPath}/pullrequests/${item.pr.number}/activity?pagelen=50`,
+          ).then((page) => page.values ?? []),
+        )
+        .catch(() => null),
+      bitbucketCommentsCache
+        .read(item.pr.url, fingerprint, () =>
+          bitbucketApi<{ values?: RawComment[] }>(
+            credential,
+            `${repoPath}/pullrequests/${item.pr.number}/comments?pagelen=100`,
+          ).then((page) => page.values ?? []),
+        )
+        .catch(() => [] as RawComment[]),
+    ])
+    if (!activity) return item
+    const viewerReview = bitbucketViewerReview(raw, viewer, activity, comments)
+    return viewerReview ? { ...item, pr: { ...item.pr, viewerReview } } : item
+  })
 }
 
 function idOf(url: string): number {
@@ -936,7 +1121,13 @@ interface RawActivity {
   comment?: RawComment & { links?: { html?: { href?: string } } }
   approval?: { date?: string; user?: RawUser }
   changes_request?: { date?: string; user?: RawUser }
-  update?: { state?: string; date?: string; author?: RawUser; source?: { commit?: { hash?: string } | null } }
+  update?: {
+    state?: string
+    date?: string
+    author?: RawUser
+    source?: { commit?: { hash?: string } | null }
+    changes?: { reviewers?: { added?: RawUser[] } }
+  }
 }
 
 const STATE_EVENT: Record<string, PullRequestTimelineEvent['kind']> = {

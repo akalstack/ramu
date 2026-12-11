@@ -17,6 +17,7 @@ import type { PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import {
   PULL_REQUEST_STAGE_TONE,
   pullRequestGlyph,
+  pullRequestReviewFollowUp,
   pullRequestStageWord,
   reviewedByYou,
   type PullRequestTone,
@@ -110,15 +111,18 @@ export function StageText({
   size = font.caption,
 }: {
   stage: PullRequestStage
-  pr?: Pick<PullRequestSummary, 'group' | 'viewerReview'>
+  pr?: Pick<PullRequestSummary, 'group' | 'viewerReview'> & Partial<Pick<PullRequestSummary, 'updatedAt'>>
   size?: number
 }) {
   const say = useSay()
   const { c } = useTheme()
   const reviewed = pr ? reviewedByYou(pr, stage) : false
-  const word = pullRequestStageWord(stage, { reviewed, asked: pr?.group === 'review' })
+  const followUp = pr
+    ? pullRequestReviewFollowUp({ group: pr.group, viewerReview: pr.viewerReview, updatedAt: pr.updatedAt ?? 0 })
+    : null
+  const word = pullRequestStageWord(stage, { reviewed, asked: pr?.group === 'review', followUp })
   const requested = !reviewed && pr?.group === 'review' && stage === 'review-required'
-  const tone = requested ? 'warn' : PULL_REQUEST_STAGE_TONE[stage]
+  const tone = followUp && followUp.kind !== 'unknown' ? word.tone : requested ? 'warn' : PULL_REQUEST_STAGE_TONE[stage]
   const Icon = STAGE_ICON[stage]
   const color = c[paletteTone(tone)]
   const wash =
@@ -146,7 +150,7 @@ export function StageText({
     >
       <Icon size={size - 1} color={color} strokeWidth={2.2} />
       <T size={size - 1} weight="600" tone={paletteTone(tone)} numberOfLines={1}>
-        {say(word.label)}
+        {say(word.label, word.values)}
       </T>
     </View>
   )

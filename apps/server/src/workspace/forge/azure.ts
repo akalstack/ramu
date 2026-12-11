@@ -22,6 +22,7 @@ import type {
   PullRequestList,
   PullRequestMergeability,
   PullRequestSummary,
+  PullRequestViewerReview,
   PullRequestThread,
   PullRequestTimelineEvent,
   ReviewCommentDraft,
@@ -48,6 +49,7 @@ import {
 } from './adapter'
 import { textPatch } from './textPatch'
 import { enrichOpen } from './enrich'
+import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { azurePick, savedAzureCredentials, type AzureCredential } from './azureCredentials'
@@ -776,6 +778,100 @@ const viewerOf = (a: Access) =>
     .then((data) => data.authenticatedUser ?? null)
     .catch(() => null)
 
+const azureThreadsCache = new ReviewActivityCache<RawThread[]>(60_000)
+
+/** Drops cached Azure DevOps post-review thread reads, for tests or after local writes. */
+export const forgetAzureActivityCache = () => azureThreadsCache.forget()
+
+/**
+ * Extracts the person's latest review time and post-review commits, replies and re-requests from an Azure DevOps pull
+ * request's threads (which carry human comments alongside VoteUpdate, ReviewersUpdate and RefUpdate system threads).
+ */
+export function azureViewerReview(
+  threads: RawThread[],
+  viewerId: string | null,
+  existingVerdict?: ReviewVerdict,
+): PullRequestViewerReview | undefined {
+  if (!viewerId) return existingVerdict ? { verdict: existingVerdict, current: true } : undefined
+  const property = (thread: RawThread, name: string) => {
+    const value = thread.properties?.[name]?.$value
+    return value === undefined ? undefined : String(value)
+  }
+  let latestVoteAt = 0
+  let latestVoteVerdict: ReviewVerdict | null = null
+  let latestCommentAt = 0
+  let latestCommitAt = 0
+  let reRequestedAt = 0
+  for (const thread of threads) {
+    if (thread.isDeleted) continue
+    const type = property(thread, 'CodeReviewThreadType')
+    const at = Date.parse(thread.publishedDate ?? thread.comments?.[0]?.publishedDate ?? '') || 0
+    if (type === 'VoteUpdate') {
+      const voter = thread.identities?.[property(thread, 'CodeReviewVotedByIdentity') ?? '']
+      const vote = Number(property(thread, 'CodeReviewVoteResult') ?? '0')
+      if (voter?.id === viewerId) {
+        if (vote !== 0) {
+          const verdict = verdictOfVote(vote)
+          if (verdict && at >= latestVoteAt) {
+            latestVoteAt = at
+            latestVoteVerdict = verdict
+          }
+        } else {
+          const initiator = thread.identities?.[property(thread, 'CodeReviewVotedByInitiatorIdentity') ?? '']
+          if (initiator?.id && initiator.id !== viewerId && at > reRequestedAt) reRequestedAt = at
+        }
+      }
+    } else if (type === 'ReviewersUpdate') {
+      const added = property(thread, 'CodeReviewReviewersUpdatedAddedIdentity')
+      if (added) {
+        for (const key of added.match(/\d+/g) ?? []) {
+          if (thread.identities?.[key]?.id === viewerId && at > reRequestedAt) reRequestedAt = at
+        }
+      }
+    } else if (type === 'RefUpdate') {
+      if (at > latestCommitAt) latestCommitAt = at
+    } else if (type === undefined) {
+      for (const comment of thread.comments ?? []) {
+        if (comment.isDeleted || comment.commentType === 'system' || !comment.content?.trim()) continue
+        if (comment.author?.id === viewerId) {
+          const cat = Date.parse(comment.publishedDate ?? '') || at
+          if (cat > latestCommentAt) latestCommentAt = cat
+        }
+      }
+    }
+  }
+  const verdict = existingVerdict ?? latestVoteVerdict ?? (latestCommentAt > 0 ? 'comment' : null)
+  if (!verdict) return undefined
+  const reviewedAt = Math.max(latestVoteAt, latestCommentAt)
+  if (!reviewedAt) return { verdict, current: true }
+  let latestReplyAt = 0
+  let replyCount = 0
+  for (const thread of threads) {
+    if (thread.isDeleted || property(thread, 'CodeReviewThreadType') !== undefined) continue
+    const at = Date.parse(thread.publishedDate ?? thread.comments?.[0]?.publishedDate ?? '') || 0
+    const comments = (thread.comments ?? []).filter(
+      (comment) => !comment.isDeleted && comment.commentType !== 'system' && comment.content?.trim(),
+    )
+    if (!comments.some((comment) => comment.author?.id === viewerId)) continue
+    for (const comment of comments) {
+      if (comment.author?.id === viewerId) continue
+      const cat = Date.parse(comment.publishedDate ?? '') || at
+      if (cat > reviewedAt) {
+        replyCount++
+        if (cat > latestReplyAt) latestReplyAt = cat
+      }
+    }
+  }
+  return {
+    verdict,
+    current: !(latestCommitAt > reviewedAt),
+    reviewedAt,
+    ...(latestCommitAt > 0 ? { latestCommitAt } : {}),
+    ...(latestReplyAt > 0 ? { latestReplyAt, replyCount } : {}),
+    ...(reRequestedAt > 0 ? { reRequestedAt } : {}),
+  }
+}
+
 export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
@@ -801,6 +897,8 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
             repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
             repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
           ])
+          const viewerReview =
+            pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
           return {
             checks: checksRollup(
               statuses
@@ -808,6 +906,7 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
                 .filter((check) => check.state !== 'skipped'),
             ),
             openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
+            ...(viewerReview ? { viewerReview } : {}),
           }
         },
       ),
@@ -864,7 +963,7 @@ export async function azureInvolvedPullRequests(
             `/${q(organization)}/_apis/git/pullrequests?searchCriteria.status=active&searchCriteria.${criterion}=${q(viewer.id!)}&$top=50`,
           ).then((page) => page.value ?? [])
         const [created, review] = await Promise.all([search('creatorId'), search('reviewerId')])
-        return [...created, ...review].flatMap((raw): InvolvedPullRequest[] => {
+        const items = [...created, ...review].flatMap((raw): { repo: AzureRepository; item: InvolvedPullRequest }[] => {
           const project = raw.repository?.project?.name
           const name = raw.repository?.name
           if (!project || !name) return []
@@ -872,14 +971,31 @@ export async function azureInvolvedPullRequests(
           const pr = parseListPullRequest(raw, repo, viewer.id!)
           return [
             {
-              service: 'azure',
-              origin: 'dev.azure.com',
-              repository: `${organization}/${project}/${name}`,
-              remote: webBase(repo),
-              viewer: viewer.providerDisplayName ?? null,
-              pr,
+              repo,
+              item: {
+                service: 'azure',
+                origin: 'dev.azure.com',
+                repository: `${organization}/${project}/${name}`,
+                remote: webBase(repo),
+                viewer: viewer.providerDisplayName ?? null,
+                pr,
+              },
             },
           ]
+        })
+        return await mapBounded(items, 4, async ({ repo, item }): Promise<InvolvedPullRequest> => {
+          if (item.pr.group !== 'review' || !item.pr.viewerReview) return item
+          const threads = await azureThreadsCache
+            .read(item.pr.url, item.pr.headCommit ?? '', () =>
+              azureApi<{ value?: RawThread[] }>(
+                credential,
+                `${projectPath(repo)}/_apis/git/repositories/${q(repo.repo)}/pullrequests/${item.pr.number}/threads`,
+              ).then((page) => page.value ?? []),
+            )
+            .catch(() => null)
+          if (!threads) return item
+          const viewerReview = azureViewerReview(threads, viewer.id!, item.pr.viewerReview.verdict)
+          return viewerReview ? { ...item, pr: { ...item.pr, viewerReview } } : item
         })
       } catch (error) {
         console.error(`Pull requests in ${organization}:`, redactSecrets(String((error as Error).message)))

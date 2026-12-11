@@ -2,6 +2,7 @@ import {
   PULL_REQUEST_FILTERS,
   pullRequestGroupOf,
   pullRequestRepoDisplay,
+  pullRequestReviewFollowUp,
   pullRequestStageWord,
   reviewedByYou,
   type MergedPullRequestRow,
@@ -52,6 +53,7 @@ export const PHONE_PULL_REQUEST_FILTERS: PullRequestFilter[] = [
  */
 export function pullRequestRowStage(row: Pick<PullRequestRow, 'pr' | 'stage'>): {
   label: string
+  values?: Record<string, string | number>
   tone: 'ok' | 'need' | 'bad' | 'text2' | 'accent'
   running: boolean
 } {
@@ -60,9 +62,11 @@ export function pullRequestRowStage(row: Pick<PullRequestRow, 'pr' | 'stage'>): 
     reviewed: reviewedByYou(row.pr, row.stage),
     asked: row.pr.group === 'review',
     yours: group === 'review' || group === 'yours',
+    followUp: pullRequestReviewFollowUp(row.pr),
   })
   return {
     label: word.label,
+    ...(word.values ? { values: word.values } : {}),
     tone: word.tone === 'warn' ? 'need' : word.tone === 'muted' ? 'text2' : word.tone,
     running: word.running,
   }

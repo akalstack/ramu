@@ -53,6 +53,93 @@ describe('GitHub pull request lists', () => {
     expect(parseListPullRequest(raw({ state: 'MERGED' }), 'me', new Set()).state).toBe('merged')
   })
 
+  it('extracts viewer review time and post-review commits, replies and re-requests', () => {
+    const reviewedAt = '2026-11-01T10:00:00Z'
+    const commitAt = '2026-11-01T11:00:00Z'
+    const replyAt = '2026-11-01T12:00:00Z'
+    const reRequestAt = '2026-11-01T13:00:00Z'
+    const updated = parseListPullRequest(
+      raw({
+        author: { login: 'bo' },
+        headRefOid: 'def',
+        viewerLatestReview: { state: 'CHANGES_REQUESTED', submittedAt: reviewedAt, commit: { oid: 'abc' } },
+        commits: {
+          nodes: [{ commit: { committedDate: '2026-11-01T09:00:00Z', pushedDate: commitAt, statusCheckRollup: null } }],
+        },
+        reviewThreads: {
+          nodes: [
+            {
+              isResolved: false,
+              firstComment: { nodes: [{ id: 'c1', author: { login: 'Me' }, createdAt: '2026-11-01T09:50:00Z' }] },
+              recentComments: {
+                nodes: [
+                  { id: 'c1', author: { login: 'Me' }, createdAt: '2026-11-01T09:50:00Z' },
+                  { id: 'c2', author: { login: 'bo' }, createdAt: '2026-11-01T11:30:00Z' },
+                  { id: 'c3', author: { login: 'cy' }, createdAt: replyAt },
+                ],
+              },
+            },
+            // Another reviewer's thread should not count as replies to the viewer.
+            {
+              isResolved: false,
+              recentComments: { nodes: [{ id: 'c4', author: { login: 'bo' }, createdAt: replyAt }] },
+            },
+          ],
+        },
+        reviewRequestEvents: {
+          nodes: [
+            { createdAt: '2026-11-01T08:00:00Z', requestedReviewer: { login: 'me' } },
+            { createdAt: reRequestAt, requestedReviewer: { login: 'Me' } },
+          ],
+        },
+      }),
+      'me',
+      new Set(),
+    )
+    expect(updated.group).toBe('review')
+    expect(updated.viewerReview).toEqual({
+      verdict: 'request-changes',
+      current: false,
+      reviewedAt: Date.parse(reviewedAt),
+      latestCommitAt: Date.parse(commitAt),
+      latestReplyAt: Date.parse(replyAt),
+      replyCount: 2,
+      reRequestedAt: Date.parse(reRequestAt),
+    })
+
+    // Same commit OID guards against author clock skew on committedDate.
+    const sameCommit = parseListPullRequest(
+      raw({
+        author: { login: 'bo' },
+        headRefOid: 'abc',
+        viewerLatestReview: { state: 'APPROVED', submittedAt: reviewedAt, commit: { oid: 'abc' } },
+        commits: {
+          nodes: [{ commit: { committedDate: '2026-11-01T10:05:00Z', statusCheckRollup: null } }],
+        },
+      }),
+      'me',
+      new Set([12]),
+    )
+    expect(sameCommit.viewerReview).toEqual({
+      verdict: 'approve',
+      current: true,
+      reviewedAt: Date.parse(reviewedAt),
+      latestCommitAt: Date.parse(reviewedAt),
+    })
+
+    // Without submittedAt, reviewedAt is omitted so callers fall back safely.
+    const unknown = parseListPullRequest(
+      raw({
+        author: { login: 'bo' },
+        headRefOid: 'abc',
+        viewerLatestReview: { state: 'APPROVED', commit: { oid: 'abc' } },
+      }),
+      'me',
+      new Set([12]),
+    )
+    expect(unknown.viewerReview).toEqual({ verdict: 'approve', current: true })
+  })
+
   it('lists who approved and who asked for changes from each reviewer’s latest review', () => {
     const reviewed = parseListPullRequest(
       raw({

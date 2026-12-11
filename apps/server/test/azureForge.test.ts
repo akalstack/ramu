@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import {
   azureApi,
   azureMergeOptions,
+  azureViewerReview,
   htmlText,
   parseAzureRemote,
   parseChecks,
@@ -881,4 +882,87 @@ it('reads the viewer’s own vote as their review, so the page can offer to rese
     current: true,
   })
   expect(parseListPullRequest(listRow, repo, 'u-ana').viewerReview).toBeUndefined()
+})
+
+it('extracts viewer review time and post-review commits, replies and re-requests from Azure threads', () => {
+  const t = (iso: string) => Date.parse(iso)
+  const threads = [
+    {
+      id: 1,
+      publishedDate: '2026-11-01T10:00:00Z',
+      properties: {
+        CodeReviewThreadType: { $value: 'VoteUpdate' },
+        CodeReviewVoteResult: { $value: -5 },
+        CodeReviewVotedByIdentity: { $value: '1' },
+      },
+      identities: { '1': { id: 'u-bo', displayName: 'Bo' } },
+    },
+    {
+      id: 2,
+      publishedDate: '2026-11-01T11:00:00Z',
+      properties: {
+        CodeReviewThreadType: { $value: 'RefUpdate' },
+        CodeReviewRefUpdatedByIdentity: { $value: '1' },
+      },
+      identities: { '1': { id: 'u-ana', displayName: 'Ana' } },
+    },
+    {
+      id: 3,
+      publishedDate: '2026-11-01T09:50:00Z',
+      comments: [
+        {
+          id: 1,
+          commentType: 'text',
+          content: 'Please add a test',
+          publishedDate: '2026-11-01T09:50:00Z',
+          author: { id: 'u-bo', displayName: 'Bo' },
+        },
+        {
+          id: 2,
+          commentType: 'text',
+          content: 'Added!',
+          publishedDate: '2026-11-01T12:00:00Z',
+          author: { id: 'u-ana', displayName: 'Ana' },
+        },
+      ],
+    },
+    {
+      id: 4,
+      publishedDate: '2026-11-01T12:30:00Z',
+      comments: [
+        {
+          id: 1,
+          commentType: 'text',
+          content: 'Unrelated thread',
+          publishedDate: '2026-11-01T12:30:00Z',
+          author: { id: 'u-cy', displayName: 'Cy' },
+        },
+      ],
+    },
+    {
+      id: 5,
+      publishedDate: '2026-11-01T13:00:00Z',
+      properties: {
+        CodeReviewThreadType: { $value: 'VoteUpdate' },
+        CodeReviewVoteResult: { $value: 0 },
+        CodeReviewVotedByIdentity: { $value: '1' },
+        CodeReviewVotedByInitiatorIdentity: { $value: '2' },
+      },
+      identities: {
+        '1': { id: 'u-bo', displayName: 'Bo' },
+        '2': { id: 'u-ana', displayName: 'Ana' },
+      },
+    },
+  ]
+  expect(azureViewerReview(threads, 'u-bo', 'request-changes')).toEqual({
+    verdict: 'request-changes',
+    current: false,
+    reviewedAt: t('2026-11-01T10:00:00Z'),
+    latestCommitAt: t('2026-11-01T11:00:00Z'),
+    latestReplyAt: t('2026-11-01T12:00:00Z'),
+    replyCount: 1,
+    reRequestedAt: t('2026-11-01T13:00:00Z'),
+  })
+  // When no review timestamp is found in threads, reviewedAt is omitted so callers fall back safely.
+  expect(azureViewerReview([], 'u-bo', 'approve')).toEqual({ verdict: 'approve', current: true })
 })

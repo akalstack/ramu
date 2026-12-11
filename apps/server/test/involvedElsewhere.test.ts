@@ -2,12 +2,18 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { gitlabInvolvedPullRequests, gitlabProjectOf } from '../src/workspace/forge/gitlab'
+import { forgetGitlabActivityCache, gitlabInvolvedPullRequests, gitlabProjectOf } from '../src/workspace/forge/gitlab'
 import { standInCheckout } from '../src/workspace/forge/standIn'
-import { bitbucketInvolvedPullRequests } from '../src/workspace/forge/bitbucket'
-import { azureInvolvedPullRequests } from '../src/workspace/forge/azure'
+import { bitbucketInvolvedPullRequests, forgetBitbucketActivityCache } from '../src/workspace/forge/bitbucket'
+import { azureInvolvedPullRequests, forgetAzureActivityCache } from '../src/workspace/forge/azure'
+import { ReviewActivityCache } from '../src/workspace/forge/reviewActivityCache'
 
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  forgetGitlabActivityCache()
+  forgetBitbucketActivityCache()
+  forgetAzureActivityCache()
+})
 
 const json = (value: unknown) => new Response(JSON.stringify(value))
 
@@ -27,6 +33,7 @@ it('lists GitLab merge requests the account opened, is assigned or reviews, once
   const fetch = vi.fn(async (address: string) => {
     const url = new URL(address)
     if (url.pathname === '/api/v4/user') return json({ username: 'ada' })
+    if (url.pathname.startsWith('/api/v4/projects/')) return json([])
     const scope = url.searchParams.get('scope')
     if (scope === 'created_by_me') return json([mr(1, 'team/apps/site', 'ada')])
     if (scope === 'assigned_to_me') return json([mr(1, 'team/apps/site', 'ada'), mr(3, 'ops/infra', 'budi')])
@@ -144,4 +151,62 @@ it('reaches a repository no project holds through a folder that has only its rem
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+it('caches per-PR post-review activity by URL and fingerprint, and never caches failures', async () => {
+  let clock = 1000
+  const cache = new ReviewActivityCache<number>(60_000, 10, () => clock)
+  let calls = 0
+  expect(await cache.read('u/1', 'fp1', async () => ++calls)).toBe(1)
+  // Same fingerprint within TTL reuses cached value.
+  expect(await cache.read('u/1', 'fp1', async () => ++calls)).toBe(1)
+  // Fingerprint change invalidates immediately.
+  expect(await cache.read('u/1', 'fp2', async () => ++calls)).toBe(2)
+  // Expiry invalidates after TTL.
+  clock += 60_000
+  expect(await cache.read('u/1', 'fp2', async () => ++calls)).toBe(3)
+  // Failures are never cached.
+  await expect(cache.read('u/2', 'fp1', async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom')
+  expect(await cache.read('u/2', 'fp1', async () => 99)).toBe(99)
+})
+
+it('enriches reviewed outside Bitbucket PRs with post-review activity and reuses the cache', async () => {
+  vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'bb-token')
+  const me = { uuid: '{me}', username: 'ada' }
+  const pull = {
+    id: 94,
+    title: 'Add spec endpoint',
+    state: 'OPEN',
+    updated_on: '2026-12-10T10:00:00Z',
+    source: { branch: { name: 'feat' }, commit: { hash: 'h1' }, repository: { full_name: 'ws/bop' } },
+    destination: { branch: { name: 'main' }, repository: { full_name: 'ws/bop' } },
+    links: { html: { href: 'https://bitbucket.org/ws/bop/pull-requests/94' } },
+    author: { uuid: '{budi}', username: 'budi' },
+    reviewers: [me],
+    participants: [{ role: 'REVIEWER', approved: true, state: 'approved', user: me }],
+  }
+  let activityReads = 0
+  const fetch = vi.fn(async (address: string) => {
+    const url = new URL(address)
+    const path = url.pathname.replace('/2.0', '')
+    if (path === '/user') return json(me)
+    if (path === '/pullrequests/%7Bme%7D' || path === '/pullrequests/{me}') return json({ values: [] })
+    if (path === '/repositories') return json({ values: [{ full_name: 'ws/bop' }] })
+    if (path === '/repositories/ws/bop/pullrequests') return json({ values: [pull] })
+    if (path === '/repositories/ws/bop/pullrequests/94/activity') {
+      activityReads++
+      return json({ values: [{ approval: { date: '2026-12-10T09:00:00Z', user: me } }] })
+    }
+    if (path === '/repositories/ws/bop/pullrequests/94/comments') return json({ values: [] })
+    return json({ values: [] })
+  })
+  const first = await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })
+  expect(first[0]?.pr.viewerReview).toEqual({
+    verdict: 'approve',
+    current: true,
+    reviewedAt: Date.parse('2026-12-10T09:00:00Z'),
+  })
+  // Second refresh with same updated_on + headCommit hits the cache.
+  await bitbucketInvolvedPullRequests({ fetch: fetch as unknown as typeof globalThis.fetch })
+  expect(activityReads).toBe(1)
 })
