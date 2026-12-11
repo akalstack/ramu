@@ -1,0 +1,176 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DeliveryEntry } from '@ramu/shared/ship'
+import type { Task } from '@ramu/shared/types'
+import { DeliveryCardView } from '../src/views/agent/components/DeliveryCard'
+import { DeliverFooter } from '../src/views/agent/components/DeliverFooter'
+import {
+  clearDeliveryError,
+  deliverThread,
+  settlePendingDelivery,
+  usePendingDelivery,
+  type PendingDelivery,
+} from '../src/workspace/deliverThread'
+
+vi.mock('../src/i18n', () => ({
+  useLanguage() {},
+  t: (value: string, args: Record<string, unknown> = {}) =>
+    value.replace(/\{(\w+)\}/g, (_, key: string) => {
+      const found = args[key]
+      return typeof found === 'object' && found && 'ordinal' in found ? `#${String(found.ordinal)}` : String(found)
+    }),
+}))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined, useWorkspace: () => ({ tasks: [] }) }))
+vi.mock('../src/navigation/openThread', () => ({ openThread: vi.fn() }))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
+vi.mock('@tanstack/react-query', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-query')>()),
+  useQuery: () => ({ data: { deliverMode: 'push' } }),
+}))
+
+/** What the pending store holds for a thread now, read the way a component reads it. */
+function pendingOf(taskId: string): PendingDelivery | undefined {
+  let seen: PendingDelivery | undefined
+  renderToStaticMarkup(
+    createElement(() => {
+      seen = usePendingDelivery(taskId)
+      return null
+    }),
+  )
+  return seen
+}
+
+const task = (more: Partial<Task> = {}) =>
+  ({ id: 'task', projectId: 'project', title: 'Cart totals', delivery: null, ...more }) as Task
+
+afterEach(() => {
+  settlePendingDelivery('task')
+  clearDeliveryError('task')
+})
+
+describe('pressing Deliver', () => {
+  it('shows the thread as delivering before the host answers, and hands over to the host’s card', async () => {
+    let answer!: (value: unknown) => void
+    const invoke = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const call = deliverThread(invoke as never, 'task')
+    expect(pendingOf('task')).toMatchObject({ taskId: 'task' })
+    expect(invoke).toHaveBeenCalledWith('threads.deliver', 'task', undefined)
+    answer({ mode: 'merge', place: { position: 1, state: 'queued' }, deliveryId: 'd1' })
+    await call
+    expect(pendingOf('task')).toMatchObject({ deliveryId: 'd1' })
+    settlePendingDelivery('task')
+    expect(pendingOf('task')).toBeUndefined()
+  })
+
+  it('takes the delivering state back with the host’s reason when it refuses', async () => {
+    const invoke = vi.fn(async () => {
+      throw new Error('The thread is still working.')
+    })
+    await expect(deliverThread(invoke as never, 'task', 'push')).rejects.toThrow('still working')
+    expect(pendingOf('task')).toMatchObject({ error: 'The thread is still working.' })
+    // An error stays until the person dismisses it or tries again; settling does not hide it.
+    settlePendingDelivery('task')
+    expect(pendingOf('task')?.error).toBeDefined()
+  })
+
+  it('leaves a pull request to the thread’s own turn: no pending card', async () => {
+    const invoke = vi.fn(async () => ({ mode: 'pr', place: null }))
+    await deliverThread(invoke as never, 'task')
+    expect(pendingOf('task')).toBeUndefined()
+  })
+})
+
+describe('the Ready to deliver card', () => {
+  it('summarises the work and offers the project’s way to deliver with the others in its menu', () => {
+    const html = renderToStaticMarkup(
+      createElement(DeliverFooter, {
+        task: task({ lifecycle: { state: 'verified', verified: { checks: ['pnpm test'] } } }),
+        pending: undefined,
+        filesChanged: 3,
+      }),
+    )
+    expect(html).toContain('Ready to deliver')
+    expect(html).toContain('3 files changed · Checks passed · Lands on main and pushes')
+    expect(html).toContain('Deliver')
+  })
+
+  it('turns into the Delivering card in place the moment Deliver is pressed', () => {
+    const html = renderToStaticMarkup(
+      createElement(DeliverFooter, { task: task(), pending: { taskId: 'task', at: Date.now() }, filesChanged: 3 }),
+    )
+    expect(html).not.toContain('Ready to deliver')
+    expect(html).toContain('You asked to deliver')
+    expect(html).toContain('Joining the line')
+    expect(html).toContain('data-step-state="live"')
+  })
+
+  it('says why Deliver failed', () => {
+    const html = renderToStaticMarkup(
+      createElement(DeliverFooter, {
+        task: task(),
+        pending: { taskId: 'task', at: 1, error: 'This thread has no Git checkout to deliver.' },
+        filesChanged: null,
+      }),
+    )
+    expect(html).toContain('Ready to deliver')
+    expect(html).toContain('This thread has no Git checkout to deliver.')
+  })
+})
+
+describe('the Delivering card’s controls', () => {
+  const card = (entries: DeliveryEntry[], more: Partial<Task> = {}) =>
+    renderToStaticMarkup(
+      createElement(DeliveryCardView, { entries, deliveryId: 'd1', task: task(more), controls: true }),
+    )
+
+  it('offers Stop, Move to front and the queue while waiting in line, with its place', () => {
+    const html = card(
+      [
+        { step: 'requested', by: 'person', at: 1 },
+        { step: 'queued', position: 2, at: 2 },
+      ],
+      {
+        delivery: { position: 2, state: 'queued', length: 3 },
+      },
+    )
+    expect(html).toContain('#2 in line')
+    expect(html).toContain('Stop')
+    expect(html).toContain('Move to front')
+    expect(html).toContain('Deliver queue')
+  })
+
+  it('offers to land without waiting for CI, with the run’s link, while CI runs', () => {
+    const html = card([{ step: 'ci', url: 'https://ci.example/run/7', at: Date.now() - 180_000 }], {
+      delivery: { position: 1, state: 'landing', step: 'ci' },
+    })
+    expect(html).toContain('Waiting for CI')
+    expect(html).toContain('· 3m')
+    expect(html).toContain('href="https://ci.example/run/7"')
+    expect(html).toContain('Land without waiting for CI')
+  })
+
+  it('offers Fix with agent, Retry and landing without checks on a failed check, with its output open', () => {
+    const html = card([
+      { step: 'checking', command: 'pnpm test', at: 1 },
+      { step: 'check', command: 'pnpm test', ok: false, output: 'FAIL cart.test.ts', at: 2 },
+      { step: 'returned', reason: 'checks', command: 'pnpm test', waiting: true, at: 3 },
+    ])
+    expect(html).toContain('Delivery failed')
+    expect(html).toContain('Fix with agent')
+    expect(html).toContain('Retry')
+    expect(html).toContain('Land without checks')
+    expect(html).toContain('FAIL cart.test.ts')
+  })
+
+  it('offers Deliver again once stopped, Revert once landed, and nothing on an older card', () => {
+    expect(card([{ step: 'stopped', at: 1 }])).toContain('Deliver again')
+    const landed: DeliveryEntry[] = [{ step: 'landed', branch: 'main', commit: 'abc1234', pushed: true, at: 1 }]
+    expect(card(landed)).toContain('Revert')
+    const older = renderToStaticMarkup(
+      createElement(DeliveryCardView, { entries: landed, deliveryId: 'd0', task: task(), controls: false }),
+    )
+    expect(older).not.toContain('data-delivery-actions')
+  })
+})

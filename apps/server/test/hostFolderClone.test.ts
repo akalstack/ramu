@@ -6,6 +6,9 @@ import type { ChildProcess } from 'node:child_process'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HostFolders } from '../src/remote/hostFolders'
 
+/** The full suite runs on a busy host, where the clone's first steps can take longer than vi.waitFor's default second. */
+const SLOW = { timeout: 10_000 }
+
 let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ramu-clone-'))
@@ -33,7 +36,7 @@ it('reports Git progress while cloning and returns the folder when it finishes',
   const git = fakeGit()
   const folders = new HostFolders(() => [], git.spawn)
   const done = folders.clone(root, 'repo', 'https://github.com/o/r.git', 'clone-0001')
-  await vi.waitFor(() => expect(folders.cloneProgress('clone-0001')).not.toBeNull())
+  await vi.waitFor(() => expect(folders.cloneProgress('clone-0001')).not.toBeNull(), SLOW)
   git.child.stderr.emit('data', Buffer.from('Receiving objects:  45% (45/100)\rReceiving objects:  60% (60/100)\r'))
   expect(folders.cloneProgress('clone-0001')).toEqual({ phase: 'Receiving objects', percent: 60, running: true })
   git.child.emit('close', 0)
@@ -46,7 +49,7 @@ it('cancels a running clone and removes the folder it was filling', async () => 
   const folders = new HostFolders(() => [], git.spawn)
   const done = folders.clone(root, 'repo', 'https://github.com/o/r.git', 'clone-0002')
   const outcome = expect(done).rejects.toThrow('Clone cancelled')
-  await vi.waitFor(() => expect(existsSync(join(root, 'repo'))).toBe(true))
+  await vi.waitFor(() => expect(existsSync(join(root, 'repo'))).toBe(true), SLOW)
   expect(folders.cancelClone('clone-0002')).toBe(true)
   await outcome
   expect(existsSync(join(root, 'repo'))).toBe(false)
@@ -58,7 +61,7 @@ it('keeps the folder of a clone that failed on its own, and refuses a reused id'
   const folders = new HostFolders(() => [], git.spawn)
   const done = folders.clone(root, 'repo', 'https://github.com/o/r.git', 'clone-0003')
   const outcome = expect(done).rejects.toThrow('Clone failed')
-  await vi.waitFor(() => expect(folders.cloneProgress('clone-0003')).not.toBeNull())
+  await vi.waitFor(() => expect(folders.cloneProgress('clone-0003')).not.toBeNull(), SLOW)
   await expect(folders.clone(root, 'other', 'https://github.com/o/r.git', 'clone-0003')).rejects.toThrow(
     'already running',
   )

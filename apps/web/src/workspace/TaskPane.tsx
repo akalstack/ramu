@@ -1,5 +1,7 @@
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
+import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
 import { ParkedThreadView, useParkedThread } from '../chat/ParkedThread'
 import { startingThreads, useStartingThread } from './startingThreads'
 import { useHostStart } from './hostStart'
@@ -770,9 +772,23 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
   const task = ws.task(taskId)
   if (parked.data && task) return <ParkedThreadView task={task} parked={parked.data} />
   if (parked.isPending && task?.hold?.kind === 'room') return null
+  // A chat or thread nobody has written in yet: the box waits in the middle under what it is for, not at the bottom of
+  // an empty pane.
+  const chat = !!task && isInAppChat(task)
   return (
     <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6">
-      <div className="new-chat-inner m-[auto_auto_0] w-full max-w-[var(--chat-column-width)] flex flex-col gap-2.5">
+      <div
+        className={`new-chat-inner m-auto w-full max-w-[var(--chat-column-width)] flex flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}
+      >
+        {chat ? (
+          <ChatGreeting />
+        ) : (
+          task && (
+            <h1 className="m-0 text-center text-hero leading-[1.3] font-semibold tracking-[-0.022em] break-words">
+              {task.title}
+            </h1>
+          )
+        )}
         {/* Work that waits for room without a brief of its own (a routine's run) still says so here. */}
         <HostNotes task={task} readOnly={false} />
         <Composer
@@ -784,7 +800,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
           onChange={setPrompt}
           onSubmit={start}
           disabled={busy || !ready}
-          placeholder={t('What should the agent do?')}
+          placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
           submitLabel="Start session"
         />
         {error && <div className="error text-bad">{error}</div>}

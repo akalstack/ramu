@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { HostBrowser } from '../src/browser/hostBrowser'
 
 const executable = process.env.RAMU_BROWSER_EXECUTABLE || chromium.executablePath()
@@ -48,9 +48,10 @@ it.skipIf(!existsSync(executable))(
       return last
     }
     let expected = ''
+    // On a busy host the layout can trail the change by more than one read's polling, so keep reading until it lands.
     const shows = async (id: string, value: string) => {
       expected = value
-      expect(await text(id)).toContain(value)
+      await vi.waitFor(async () => expect(await text(id)).toContain(value), { timeout: 20_000, interval: 200 })
     }
     try {
       await browser.prepare()

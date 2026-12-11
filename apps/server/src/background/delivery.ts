@@ -29,6 +29,8 @@ export interface LandInput {
   settle?: ConflictSettling
   /** Told as each step starts, for the thread's row and the line's view. */
   onStep?(step: DeliveryStep): void
+  /** The person stopped the delivery: it ends before main moves, with the thread's branch as it was. */
+  signal?: AbortSignal
 }
 
 export interface ConflictSettling {
@@ -49,6 +51,9 @@ export type LandResult =
       files: string[]
       /** Conflicted files Ramu settled itself: rebuilt, or merged by key. */
       settled: string[]
+      /** The landing's own change on the default branch, from one commit to another, which Revert takes back. */
+      from?: string
+      to?: string
     }
   /** Nothing on the thread's branch that main lacks. */
   | { kind: 'nothing' }
@@ -59,6 +64,8 @@ export type LandResult =
   | { kind: 'blocked'; reason: string }
   /** Nothing wrong with the thread's branch: main moved or needs attention itself, so it stays in line and Ramu tries again. */
   | { kind: 'wait'; reason: string }
+  /** Stopped before it landed; main and the thread's branch are as they were. */
+  | { kind: 'stopped' }
 
 const CHECK_OUTPUT = 4000
 /** Times main may move under a landing (a person's commit, a push from elsewhere) before it gives up. */
@@ -111,7 +118,14 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
   const { remote } = await publishRemote(root, defaultBranch)
   const pushing = input.push && remote !== null
   const settled: string[] = []
+  // Merging main in moves the thread's branch; a stop puts it back where the thread left it.
+  const start = await headOid(cwd)
+  const stopped = async (): Promise<LandResult> => {
+    if (start && (await headOid(cwd)) !== start) await git(cwd, ['reset', '--quiet', '--hard', start]).catch(() => {})
+    return { kind: 'stopped' }
+  }
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    if (input.signal?.aborted) return stopped()
     const remoteRef = remote ? `refs/remotes/${remote}/${defaultBranch}` : null
     if (pushing)
       await git(root, ['fetch', '--quiet', '--no-tags', remote, `+refs/heads/${defaultBranch}:${remoteRef}`]).catch(
@@ -156,11 +170,15 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
     }
     if (input.checks.length) input.onStep?.('checking')
     for (const command of input.checks) {
+      if (input.signal?.aborted) return stopped()
       const result = await input.run(cwd, command)
+      if (input.signal?.aborted) return stopped()
       if (!result.ok) return { kind: 'checks', command, output: clipText(result.output.trim(), CHECK_OUTPUT) }
     }
     const oid = await headOid(cwd)
     if (!oid) return { kind: 'blocked', reason: 'The thread’s branch has no commits.' }
+    // The last moment a stop applies: from here main moves.
+    if (input.signal?.aborted) return stopped()
     input.onStep?.('landing')
     const before = (
       await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${defaultBranch}`]).catch(() => '')
@@ -173,7 +191,15 @@ export async function landOnMain(input: LandInput): Promise<LandResult> {
       if (moved === 'moved') continue
       if (moved !== 'done') return { kind: 'blocked', reason: moved }
     }
-    const landed = { kind: 'landed' as const, branch, defaultBranch, oid, files, settled: [...new Set(settled)] }
+    const landed = {
+      kind: 'landed' as const,
+      branch,
+      defaultBranch,
+      oid,
+      files,
+      settled: [...new Set(settled)],
+      ...(before ? { from: before, to: oid } : {}),
+    }
     if (!pushing) return { ...landed, pushed: false }
     try {
       await git(root, ['push', '--quiet', remote, `${oid}:refs/heads/${defaultBranch}`])

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { deliveryLines, deliveryOutcome, foldDeliveries } from '../src/chat/deliveryTimeline'
+import {
+  checkLabel,
+  deliveryLines,
+  deliveryOutcome,
+  foldDeliveries,
+  stepDuration,
+  type DeliveryLine,
+} from '../src/chat/deliveryTimeline'
 import { shownDone } from '../src/chat/threadDone'
 import type { DeliveryEntry } from '../src/ship'
 import type { AgentEvent } from '../src/types/agent'
@@ -33,39 +40,73 @@ describe('foldDeliveries', () => {
   })
 })
 
+/** A line as the card reads it: its words, places and state. */
+const read = (line: DeliveryLine) => [line.label, line.values, line.state]
+
 describe('deliveryLines', () => {
-  it('says who asked, the place in line, and keeps the step under way live', () => {
+  it('says who asked, the place in line, and keeps the step under way live with what can be skipped', () => {
     const lines = deliveryLines([
       { step: 'requested', by: 'ramu-chat', at: 1 },
       { step: 'queued', position: 3, at: 2 },
       { step: 'merging', with: ['Header', 'Footer'], at: 3 },
       { step: 'checking', command: 'pnpm test', at: 4 },
     ])
-    expect(lines).toEqual([
-      { label: 'Ramu’s chat asked to deliver', state: 'done' },
-      { label: 'In line · {0} ahead', values: { 0: 2 }, state: 'done' },
-      { label: 'Merging main, with {0} other threads', values: { 0: 2 }, detail: 'Header\nFooter', state: 'done' },
-      { label: 'Running {0}', values: { 0: 'pnpm test' }, state: 'live' },
+    expect(lines.map(read)).toEqual([
+      ['Ramu’s chat asked to deliver', undefined, 'done'],
+      ['In line · {0} ahead', { 0: 2 }, 'done'],
+      ['Merged main, with {0} other threads', { 0: 2 }, 'done'],
+      ['Running the tests', undefined, 'live'],
     ])
+    expect(lines[1]!.ms).toBe(1)
+    expect(lines[2]!.detail).toBe('Header\nFooter')
+    expect(lines.at(-1)).toMatchObject({ skip: 'checks', output: '$ pnpm test', at: 4 })
+    expect(lines.at(-1)!.ms).toBeUndefined()
   })
 
-  it('reads a check as its result once it ended, then the landing and the move to Done', () => {
+  it('names a single other thread in the batch in the singular', () => {
+    const lines = deliveryLines([{ step: 'merging', with: ['Header'], at: 1 }])
+    expect(lines.map(read)).toEqual([['Merging main, with 1 other thread', { 0: 1 }, 'live']])
+  })
+
+  it('shows a pending step right after the person asks, so the card never stops at their click', () => {
+    const lines = deliveryLines([{ step: 'requested', by: 'person', at: 1 }])
+    expect(lines.map(read)).toEqual([
+      ['You asked to deliver', undefined, 'done'],
+      ['Joining the line', undefined, 'live'],
+    ])
+    expect(deliveryOutcome([{ step: 'requested', by: 'person', at: 1 }])).toBe('running')
+  })
+
+  it('reads a check as its result in plain words with how long it took, the raw command kept in its output', () => {
     const entries: DeliveryEntry[] = [
       { step: 'requested', by: 'auto', at: 1 },
-      { step: 'checking', command: 'pnpm test', at: 2 },
-      { step: 'check', command: 'pnpm test', ok: true, at: 3 },
-      { step: 'landing', at: 4 },
-      { step: 'landed', branch: 'main', commit: '8ecc67fc1bb6', pushed: true, at: 5 },
-      { step: 'done', at: 6 },
+      { step: 'merging', at: 2_000 },
+      { step: 'checking', command: 'pnpm install --frozen-lockfile && pnpm test', at: 4_000 },
+      { step: 'check', command: 'pnpm install --frozen-lockfile && pnpm test', ok: true, at: 64_000 },
+      { step: 'landing', at: 65_000 },
+      { step: 'landed', branch: 'main', commit: '8ecc67fc1bb6', pushed: true, at: 66_000 },
+      { step: 'done', at: 67_000 },
     ]
     expect(deliveryOutcome(entries)).toBe('landed')
-    expect(deliveryLines(entries).map((line) => [line.label, line.values, line.state])).toEqual([
+    const lines = deliveryLines(entries)
+    expect(lines.map(read)).toEqual([
       ['Goal verified, so Ramu is delivering', undefined, 'done'],
-      ['{0} passed', { 0: 'pnpm test' }, 'done'],
-      ['Landing on main', undefined, 'done'],
+      ['Merged main into the branch', undefined, 'done'],
+      ['Installed dependencies and ran checks', undefined, 'done'],
       ['Landed on {0} as {1}, pushed', { 0: 'main', 1: '8ecc67f' }, 'done'],
       ['Moved to Done', undefined, 'done'],
     ])
+    expect(lines[1]!.ms).toBe(2_000)
+    expect(lines[2]).toMatchObject({ ms: 60_000, output: '$ pnpm install --frozen-lockfile && pnpm test' })
+    expect(stepDuration(lines[2]!.ms!)).toBe('1m')
+  })
+
+  it('names single checks by what they do', () => {
+    expect(checkLabel('pnpm typecheck', 'done')).toBe('Type-checked')
+    expect(checkLabel('pnpm build', 'failed')).toBe('Build failed')
+    expect(checkLabel('cargo clippy', 'live')).toBe('Linting')
+    expect(checkLabel('./run-everything.sh', 'done')).toBe('Checks passed')
+    expect(checkLabel('pnpm lint && pnpm test', 'done')).toBe('Checks passed')
   })
 
   it('shows a failing check with its log and a hand-back with the conflicted files, and nothing live after', () => {
@@ -75,21 +116,112 @@ describe('deliveryLines', () => {
       { step: 'returned', reason: 'checks', command: 'pnpm test', at: 3 },
     ]
     expect(deliveryOutcome(failed)).toBe('returned')
-    expect(deliveryLines(failed)).toEqual([
-      { label: '{0} failed', values: { 0: 'pnpm test' }, state: 'failed', detail: 'FAIL a.test.ts' },
-      { label: '{0} failed, handed back to the thread', values: { 0: 'pnpm test' }, state: 'failed' },
+    const lines = deliveryLines(failed)
+    expect(lines.map(read)).toEqual([
+      ['Tests failed', undefined, 'failed'],
+      ['Checks failed, handed back to the thread', undefined, 'failed'],
     ])
+    expect(lines[0]!.output).toBe('$ pnpm test\nFAIL a.test.ts')
     const conflict: DeliveryEntry[] = [
       { step: 'merging', at: 1 },
       { step: 'returned', reason: 'conflict', files: ['a.ts', 'b.ts'], at: 2 },
     ]
-    expect(deliveryLines(conflict).at(-1)).toEqual({
+    expect(deliveryLines(conflict).at(-1)).toMatchObject({
       label: 'Conflicts with main, handed back to the thread',
       state: 'failed',
       detail: 'a.ts\nb.ts',
     })
     expect(deliveryLines(conflict)[0]!.state).toBe('done')
     expect(deliveryOutcome([{ step: 'blocked', reason: 'main moved', at: 1 }])).toBe('blocked')
+  })
+
+  it('keeps one line for the wait for CI with its run, offers to skip it, and reads a skip as a risk taken', () => {
+    const waiting: DeliveryEntry[] = [
+      { step: 'merging', at: 1 },
+      { step: 'ci', at: 2 },
+      { step: 'ci', url: 'https://ci.example/run/1', at: 3 },
+    ]
+    expect(deliveryLines(waiting).map(read).at(-1)).toEqual(['Waiting for CI', undefined, 'live'])
+    expect(deliveryLines(waiting).at(-1)).toMatchObject({ skip: 'ci', url: 'https://ci.example/run/1', at: 2 })
+    const skipped: DeliveryEntry[] = [
+      ...waiting,
+      { step: 'skipped', skip: 'ci', at: 4 },
+      { step: 'landing', at: 5 },
+      { step: 'landed', branch: 'main', commit: 'abcdef1', pushed: true, skipped: ['ci'], at: 6 },
+    ]
+    expect(deliveryLines(skipped).map(read).slice(1)).toEqual([
+      ['Did not wait for CI', undefined, 'warning'],
+      ['You chose to land without waiting for CI', undefined, 'warning'],
+      ['Landed on {0} as {1}, pushed', { 0: 'main', 1: 'abcdef1' }, 'warning'],
+    ])
+    expect(deliveryLines(skipped).at(-1)!.detail).toBe('Landed without waiting for CI, as you chose.')
+    // A skip noted while CI is still the step under way leaves it live.
+    expect(deliveryLines([...waiting, { step: 'skipped', skip: 'ci', at: 4 }]).map(read)[1]).toEqual([
+      'Waiting for CI',
+      undefined,
+      'live',
+    ])
+  })
+
+  it('reads a failure waiting for the person, and the agent fixing it, in the same card', () => {
+    const failed: DeliveryEntry[] = [
+      { step: 'checking', command: 'pnpm test', at: 1 },
+      { step: 'check', command: 'pnpm test', ok: false, output: 'FAIL', at: 2 },
+      { step: 'returned', reason: 'checks', command: 'pnpm test', waiting: true, at: 3 },
+    ]
+    expect(deliveryOutcome(failed)).toBe('failed')
+    expect(deliveryLines(failed).map(read).at(-1)).toEqual(['Checks failed', undefined, 'failed'])
+    const fixing: DeliveryEntry[] = [...failed, { step: 'fixing', at: 4 }]
+    expect(deliveryOutcome(fixing)).toBe('running')
+    expect(deliveryLines(fixing).map(read).at(-1)).toEqual([
+      'The agent is fixing it, then it rejoins the line',
+      undefined,
+      'live',
+    ])
+    expect(deliveryLines([...fixing, { step: 'queued', position: 1, again: true, at: 9 }]).at(-2)).toMatchObject({
+      label: 'The agent fixed it',
+      ms: 5,
+    })
+  })
+
+  it('does not read checks the person stopped as having run', () => {
+    const lines = deliveryLines([
+      { step: 'checking', command: 'pnpm test', at: 1 },
+      { step: 'stopped', at: 5 },
+    ])
+    expect(lines.map(read)).toEqual([
+      ['Stopped the checks', undefined, 'done'],
+      ['You stopped it; the branch and its commits are as they were', undefined, 'done'],
+    ])
+  })
+
+  it('reads a stop, a retry in the same card, a move in line and a revert', () => {
+    const stopped: DeliveryEntry[] = [
+      { step: 'requested', by: 'person', at: 1 },
+      { step: 'queued', position: 2, at: 2 },
+      { step: 'moved', position: 1, at: 3 },
+      { step: 'stopped', at: 4 },
+    ]
+    expect(deliveryOutcome(stopped)).toBe('stopped')
+    expect(deliveryLines(stopped).map(read).slice(2)).toEqual([
+      ['You moved it to the front of the line', undefined, 'done'],
+      ['You stopped it; the branch and its commits are as they were', undefined, 'done'],
+    ])
+    const again: DeliveryEntry[] = [...stopped, { step: 'retried', at: 5 }]
+    expect(deliveryOutcome(again)).toBe('running')
+    expect(deliveryLines(again).map(read).at(-1)).toEqual(['Joining the line', undefined, 'live'])
+    const reverted: DeliveryEntry[] = [
+      { step: 'landed', branch: 'main', commit: 'abc1234', pushed: false, at: 1 },
+      { step: 'reverting', at: 2 },
+    ]
+    expect(deliveryLines(reverted).map(read).at(-1)).toEqual(['Reverting the landing', undefined, 'live'])
+    const done = [...reverted, { step: 'reverted', branch: 'main', commit: 'def5678', pushed: true, at: 3 } as const]
+    expect(deliveryOutcome(done)).toBe('reverted')
+    expect(deliveryLines(done).map(read).at(-1)).toEqual([
+      'Reverted on {0} as {1}, pushed',
+      { 0: 'main', 1: 'def5678' },
+      'done',
+    ])
   })
 })
 

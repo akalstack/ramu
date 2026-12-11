@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { chatThreadList } from '../src/navigation/threadFold'
+import { chatThreadList, NESTED_THREADS_SHOWN } from '../src/navigation/threadFold'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -76,5 +76,30 @@ describe('chatThreadList', () => {
   it('leaves archived threads out', () => {
     const list = chatThreadList([task('gone', { status: 'archived' }), done('a', 1)], rest)
     expect(list.doneCount).toBe(1)
+  })
+
+  it('shows three threads under a chat, needs you first, then running, then finished work waiting to land', () => {
+    const threads = [
+      task('ready', {
+        executionState: 'idle',
+        lastActiveAt: 5000,
+        lifecycle: { state: 'running', outcome: 'finished', undelivered: { commits: 1 } },
+      }),
+      task('working', { status: 'running', lastActiveAt: 4000 }),
+      task('waiting', {
+        waitsOn: { threadId: 'other', title: 'Other' },
+        executionState: undefined,
+        lastActiveAt: 3000,
+      }),
+      task('question', { status: 'needs-input', lastActiveAt: 2000 }),
+      done('landed', 6000),
+    ]
+    const list = chatThreadList(threads, { ...rest, shown: NESTED_THREADS_SHOWN })
+    expect(ids(list.live)).toEqual(['question', 'working', 'waiting'])
+    expect(list.liveHidden).toBe(1)
+    expect(list.doneCount).toBe(1)
+    const all = chatThreadList(threads, { ...rest, shown: NESTED_THREADS_SHOWN, moreLive: true })
+    expect(ids(all.live)).toEqual(['question', 'working', 'waiting', 'ready'])
+    expect(all.liveFolds).toBe(true)
   })
 })

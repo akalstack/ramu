@@ -685,6 +685,8 @@ describe('OpenCode Auto permissions', () => {
       runner.setTools({ url: 'http://127.0.0.1:1/mcp', token: 'test' })
       try {
         await runner.start('Do work', null)
+        // The ask arrives on the stream, which a busy host may deliver after start returns.
+        await settle(events, 'permission-request')
         expect(events).toContainEqual(expect.objectContaining({ kind: 'permission-request', toolName: action }))
         expect(replies).toEqual([])
         runner.replyPermission('p1', false)

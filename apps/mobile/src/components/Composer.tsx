@@ -63,6 +63,7 @@ import {
   Quote,
   Send,
   ShieldCheck,
+  LockOpen,
   Square,
   X,
   Camera,
@@ -112,26 +113,25 @@ import { modelTags } from '@ramu/shared/providers/modelTags'
 import { modelLabel as pickerLabel, modelSearchText, shortModelName } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { accessLevelIcon } from './AccessLevel'
 
 const ACCESS_MODES = [
   {
     key: 'edits',
     label: 'Allow edits',
     help: 'Edits files on its own. Asks before every command.',
-    icon: accessLevelIcon(1),
+    icon: Pencil,
   },
   {
     key: 'auto',
     label: 'Auto',
     help: 'Handles routine steps on its own where the provider can tell them apart. Asks before anything else.',
-    icon: accessLevelIcon(2),
+    icon: ShieldCheck,
   },
   {
     key: 'full',
     label: 'Full access',
     help: 'Edits and runs commands without stopping to ask.',
-    icon: accessLevelIcon(3),
+    icon: LockOpen,
   },
 ] as const
 import { useKeyboardHeight } from './Keyboard'

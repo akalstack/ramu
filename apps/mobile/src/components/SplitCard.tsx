@@ -1,6 +1,7 @@
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { CircleAlert, CircleCheck, GitPullRequest } from '../icons'
@@ -136,10 +137,17 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
               part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
               part.branch ?? '',
+              [part.model, part.effort].filter(Boolean).join(' · '),
+              part.access ? say(ACCESS_LABELS[part.access]) : '',
             ]
               .filter(Boolean)
               .join(' · ')}
           </T>
+          {part.goal ? (
+            <T size={font.caption} tone="text2" numberOfLines={3}>
+              {say('Goal: {0}', { 0: part.goal })}
+            </T>
+          ) : null}
           {part.error ? <ActionError size={font.caption}>{part.error}</ActionError> : null}
           {part.match && part.state === 'proposed' ? (
             <View style={{ gap: space.xs }}>

@@ -14,8 +14,8 @@ import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { providerName } from '@ramu/shared/providers/providers'
 import { t, useLanguage } from '../../i18n'
+import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
-import { formatDuration } from '../../views/agent/lib/format'
 import { useHost } from '../../workspace/HostProvider'
 import { ipcQueryKeyOn, cachedDataOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
@@ -272,10 +272,11 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
 function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [])
-  return <>{workingHeadline([], t, { elapsed: formatDuration(Math.max(0, now - since)), goal })}</>
+  }, [since])
+  return <>{workingHeadline([], t, { elapsed: elapsedText(Math.max(0, now - since)), goal })}</>
 }
 
 /** One named fact: its label in the left column, the value beside it. */

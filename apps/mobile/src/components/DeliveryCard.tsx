@@ -1,21 +1,44 @@
+import { useState } from 'react'
 import { View } from 'react-native'
 import { DELIVERY_TITLES, deliveryLines, deliveryOutcome } from '@ramu/shared/chat/deliveryTimeline'
 import type { DeliveryEntry } from '@ramu/shared/ship'
-import { Check, CircleX, GitMerge } from '../icons'
+import type { DeliveryAction } from '@ramu/shared/ship'
+import { Check, CircleX, GitMerge, RotateCcw, TriangleAlert, Wrench } from '../icons'
+import { useStore } from '../runtime/store'
+import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Spinner } from './Spinner'
-import { T } from './ui'
+import { Button, T } from './ui'
 
 /**
  * A thread's delivery through its repository's line, as on the desktop: one card where it started, each finished step a
  * line and the step under way last, so the history still reads once it has landed or gone back to the thread.
  */
-export function DeliveryCard({ entries }: { entries: DeliveryEntry[] }) {
+export function DeliveryCard({
+  entries,
+  computerId,
+  taskId,
+}: {
+  entries: DeliveryEntry[]
+  /** Where the thread runs, for Fix with agent and Retry on a failed delivery; without it the card only reads. */
+  computerId?: string
+  taskId?: string
+}) {
   const { c } = useTheme()
   const say = useSay()
+  const store = useStore()
+  const [busy, setBusy] = useState(false)
   const outcome = deliveryOutcome(entries)
-  const failed = outcome === 'returned' || outcome === 'blocked'
+  const failed = outcome === 'returned' || outcome === 'failed' || outcome === 'blocked'
+  const act = (action: DeliveryAction) => {
+    if (!computerId || !taskId) return
+    setBusy(true)
+    void store
+      .invoke(computerId, 'threads.deliveryAction', taskId, action)
+      .catch((error: unknown) => showError(error as string))
+      .finally(() => setBusy(false))
+  }
   return (
     <View
       style={{
@@ -41,12 +64,22 @@ export function DeliveryCard({ entries }: { entries: DeliveryEntry[] }) {
               <Spinner size={13} color={c.text} />
             ) : line.state === 'failed' ? (
               <CircleX size={13} color={c.bad} />
+            ) : line.state === 'warning' ? (
+              <TriangleAlert size={13} color={c.need} />
             ) : (
               <Check size={13} color={c.text2} />
             )}
             <T
               size={font.caption}
-              tone={line.state === 'failed' ? 'bad' : line.state === 'live' ? 'text' : 'text2'}
+              tone={
+                line.state === 'failed'
+                  ? 'bad'
+                  : line.state === 'warning'
+                    ? 'need'
+                    : line.state === 'live'
+                      ? 'text'
+                      : 'text2'
+              }
               style={{ flex: 1 }}
               numberOfLines={1}
             >
@@ -60,6 +93,25 @@ export function DeliveryCard({ entries }: { entries: DeliveryEntry[] }) {
           ) : null}
         </View>
       ))}
+      {computerId && taskId && (outcome === 'failed' || outcome === 'blocked') ? (
+        <View style={{ flexDirection: 'row', gap: space.s, marginTop: space.xs }}>
+          <Button
+            size="sm"
+            icon={Wrench}
+            title={say('Fix with agent')}
+            busy={busy}
+            onPress={() => act({ action: 'fix' })}
+          />
+          <Button
+            size="sm"
+            kind="secondary"
+            icon={RotateCcw}
+            title={say('Retry')}
+            disabled={busy}
+            onPress={() => act({ action: 'retry' })}
+          />
+        </View>
+      ) : null}
     </View>
   )
 }

@@ -174,7 +174,7 @@ export function EventRow({
     case 'thread-room-started':
       return <ThreadStartedLaterNote event={e} />
     case 'delivery':
-      return <DeliveryCard event={e} />
+      return <DeliveryCard event={e} taskId={taskId} interactive={!readOnly} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
     case 'live':

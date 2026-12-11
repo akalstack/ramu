@@ -731,6 +731,7 @@ function ChatView({
               (text, values) => translate(shown.language, text, values),
               chat?.awaited,
               nextSent,
+              chat?.executionState ?? (chat?.status === 'failed' ? 'failed' : undefined),
             ),
             reviews,
             chat?.sessionId,
@@ -747,6 +748,7 @@ function ChatView({
   }, [
     chat?.items,
     chat?.status,
+    chat?.executionState,
     chat?.awaited,
     chat?.sessionId,
     nextSent,

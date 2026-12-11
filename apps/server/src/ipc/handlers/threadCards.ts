@@ -1,3 +1,4 @@
+import type { DeliveryAction } from '@ramu/shared/ship'
 import { z } from 'zod'
 import type { AgentSettings } from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
@@ -91,6 +92,29 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
         if (!ctx.ship) throw new Error('This host cannot deliver threads.')
         return ctx.ship.deliver(threadId, mode)
       },
+    },
+    // The Delivering card's and the line view's controls; the service checks each against the delivery's state now.
+    'threads.deliveryAction': {
+      args: z.tuple([
+        id,
+        z.discriminatedUnion('action', [
+          z.object({ action: z.literal('stop') }).strict(),
+          z.object({ action: z.literal('retry'), skip: z.literal('checks').optional() }).strict(),
+          z.object({ action: z.literal('skip'), skip: z.enum(['ci', 'checks']) }).strict(),
+          z.object({ action: z.literal('move'), position: z.number().int().min(1).max(1000) }).strict(),
+          z.object({ action: z.literal('revert') }).strict(),
+          z.object({ action: z.literal('fix') }).strict(),
+        ]),
+      ]),
+      run: async (threadId: string, action: DeliveryAction) => {
+        if (!ctx.ship) throw new Error('This host cannot deliver threads.')
+        ctx.workspace.getTask(threadId)
+        return { place: await ctx.ship.deliveryAction(threadId, action) }
+      },
+    },
+    'threads.deliveryQueues': {
+      args: z.tuple([]),
+      run: () => ctx.ship?.deliveryQueues() ?? [],
     },
     // Take over from the board: the thread's own turn stops, so the person writes the next message.
     'threads.takeOver': {

@@ -27,6 +27,8 @@ export interface BatchBranch {
   cwd: string
   /** Its thread's title: the commit message for work it left uncommitted, and the merge's subject. */
   message: string
+  /** Added to its merge commit's message, such as that the person let it land without its checks. */
+  note?: string
 }
 
 /** A suite run on one candidate commit; `command` names what failed. */
@@ -51,6 +53,8 @@ export interface BatchInput {
   suite(cwd: string, oid: string, checks: string[]): Promise<SuiteRun>
   /** Told as each step starts, for every branch it concerns. */
   onStep?(ids: string[], step: DeliveryStep): void
+  /** The person stopped the batch: it ends before main moves, and the branches not landed yet come back as stopped. */
+  signal?: AbortSignal
 }
 
 /** Times main may move under a verified batch before the lander gives up on this round. */
@@ -122,7 +126,14 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       name,
     )
 
+  const stopAll = (items: { branch: BatchBranch }[]) => {
+    for (const item of items) results.set(item.branch.id, { kind: 'stopped' })
+  }
   while (pending.length) {
+    if (input.signal?.aborted) {
+      stopAll(pending)
+      break
+    }
     step(pending, 'merging')
     const base = await resolveBase()
     if (typeof base !== 'string' || !base) {
@@ -135,6 +146,10 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       break
     }
     const candidate = await build(base, pending)
+    if (input.signal?.aborted) {
+      stopAll(pending)
+      break
+    }
     for (const conflict of candidate.conflicts)
       results.set(conflict.branch.id, { kind: 'conflict', branch: conflict.name, defaultBranch, files: conflict.files })
     for (const branch of candidate.nothing) results.set(branch.id, { kind: 'nothing' })
@@ -162,6 +177,11 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       outcome = await input.suite(input.workdir, candidate.oid, input.checks)
     }
 
+    // The last moment a stop applies: from here main moves.
+    if (input.signal?.aborted) {
+      stopAll(candidate.merged)
+      break
+    }
     if (outcome.ok) {
       step(candidate.merged, 'landing')
       const landed = await moveMain(candidate.oid)
@@ -210,6 +230,10 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
     const good = candidate.merged.slice(0, passing)
     const goodRun = runs.get(passing)
     let next = candidate.merged.slice(culprit + 1)
+    if (input.signal?.aborted) {
+      stopAll([...good, ...next])
+      break
+    }
     if (good.length && goodRun) {
       step(good, 'landing')
       const landed = await moveMain(goodRun.oid)
@@ -308,7 +332,14 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
       }
       const settled: string[] = []
       try {
-        await git(cwd, ['merge', '--no-ff', '--no-edit', '-m', `${item.branch.message}\n\nMerge ${item.name}`, head])
+        await git(cwd, [
+          'merge',
+          '--no-ff',
+          '--no-edit',
+          '-m',
+          [item.branch.message, item.branch.note, `Merge ${item.name}`].filter(Boolean).join('\n\n'),
+          head,
+        ])
       } catch (error) {
         if (!(await operation(cwd))) {
           candidate.failed = { ok: false, command: `git merge ${item.name}`, output: clip(error) }
@@ -371,9 +402,83 @@ export async function landBatch(input: BatchInput): Promise<Map<string, LandResu
         pushed,
         files,
         settled: [...new Set(item.settled)],
+        from: `${item.oid}^1`,
+        to: item.oid,
       })
     }
   }
+}
+
+export interface RevertInput {
+  root: string
+  workdir: string
+  /** The landing's own change: Revert applies its reverse on top of the default branch as it is now. */
+  from: string
+  to: string
+  message: string
+  push: boolean
+}
+
+/**
+ * Takes a landing back with one revert commit on the default branch, made in the lander's worktree and moved like a
+ * landing: main only fast-forwards, and it is pushed when the landing was. Work that landed after it stays; a revert
+ * that clashes with it needs a person.
+ */
+export async function revertLanding(
+  input: RevertInput,
+): Promise<{ kind: 'reverted'; branch: string; oid: string; pushed: boolean } | { kind: 'blocked'; reason: string }> {
+  const { root } = input
+  const defaultBranch = (await commitBranchInfo(root)).defaultBranch
+  if (!defaultBranch) return { kind: 'blocked', reason: 'The repository has no main branch.' }
+  const { remote } = await publishRemote(root, defaultBranch)
+  const pushing = input.push && remote !== null
+  const remoteRef = remote ? `refs/remotes/${remote}/${defaultBranch}` : null
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    if (pushing)
+      await git(root, ['fetch', '--quiet', '--no-tags', remote!, `+refs/heads/${defaultBranch}:${remoteRef}`]).catch(
+        () => {},
+      )
+    const local = (
+      await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${defaultBranch}`]).catch(() => '')
+    ).trim()
+    const upstream = pushing
+      ? (await git(root, ['rev-parse', '--verify', '--quiet', remoteRef!]).catch(() => '')).trim()
+      : ''
+    const base = upstream && local && (await isAncestor(root, local, upstream)) ? upstream : local || upstream
+    if (!base) return { kind: 'blocked', reason: 'The repository has no main branch.' }
+    await checkoutDetached(root, input.workdir, base)
+    const cwd = input.workdir
+    const patch = await git(cwd, ['diff', '--binary', '--full-index', input.from, input.to])
+    if (!patch.trim()) return { kind: 'blocked', reason: 'The landing changed nothing to revert.' }
+    try {
+      await git(cwd, ['apply', '--reverse', '--3way', '--index', '-'], { input: patch })
+    } catch (error) {
+      await git(cwd, ['reset', '--quiet', '--hard']).catch(() => {})
+      return {
+        kind: 'blocked',
+        reason: `Later work on ${defaultBranch} changed the same lines, so it cannot be reverted cleanly: ${clip(error)}`,
+      }
+    }
+    if (!(await git(cwd, ['status', '--porcelain'])).trim())
+      return { kind: 'blocked', reason: `${defaultBranch} no longer holds this landing’s change.` }
+    await git(cwd, ['commit', '--quiet', '-m', input.message])
+    const oid = (await headOid(cwd))!
+    if (pushing) {
+      try {
+        await git(root, ['push', '--quiet', remote!, `${oid}:refs/heads/${defaultBranch}`])
+      } catch (error) {
+        if (/\b(rejected|non-fast-forward|fetch first)\b/i.test(String(error))) continue
+        return { kind: 'blocked', reason: `The push to ${defaultBranch} failed: ${clip(error)}` }
+      }
+      await git(root, ['update-ref', remoteRef!, oid]).catch(() => {})
+      await fastForward(root, defaultBranch, oid).catch(() => 'moved')
+      return { kind: 'reverted', branch: defaultBranch, oid, pushed: true }
+    }
+    const moved = await fastForward(root, defaultBranch, oid)
+    if (moved === 'done') return { kind: 'reverted', branch: defaultBranch, oid, pushed: false }
+    if (moved !== 'moved') return { kind: 'blocked', reason: moved }
+  }
+  return { kind: 'blocked', reason: `${defaultBranch} kept moving; try Revert again in a moment.` }
 }
 
 /**

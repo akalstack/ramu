@@ -39,6 +39,10 @@ const part = (extra: Partial<WorkSplitPart> & Pick<WorkSplitPart, 'id' | 'job'>)
   pullRequest: null,
   match: null,
   error: null,
+  goal: null,
+  access: null,
+  model: null,
+  effort: null,
   ...extra,
 })
 
@@ -285,4 +289,28 @@ it('names the linked host a part runs on, opens no thread there from here, and s
   expect(html).toContain('>Stop<')
   expect(html).toContain('Map rebases on Style')
   expect(html).not.toContain('Rebase on the other')
+})
+
+it('shows a part’s goal, and its own model and access where it names them', () => {
+  const html = render(
+    split({
+      parts: [
+        part({
+          id: 'api',
+          job: 'Add deliveryEta to orders',
+          goal: 'The API tests pass',
+          access: 'edits',
+          model: 'small',
+          effort: 'high',
+        }),
+        part({ id: 'web', job: 'Show the ETA on the order page', needs: ['api'] }),
+      ],
+    }),
+  )
+  expect(html).toContain('Goal: The API tests pass')
+  expect(html).toContain('small · high')
+  expect(html).toContain('Allow edits')
+  // A part with no goal or choice of its own shows neither.
+  expect(html.match(/Goal: /g)).toHaveLength(1)
+  expect(html.match(/Allow edits/g)).toHaveLength(1)
 })

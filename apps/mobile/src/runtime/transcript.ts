@@ -21,7 +21,7 @@ import {
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
-import { failedResult, failureEchoes, goalCarriedOn, resultStopped, resumedTurns } from '@ramu/shared/chat/turnResult'
+import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
@@ -542,16 +542,25 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     } else if (e.kind === 'result') {
       // The provider's reason, in the same card as any other error.
       if (failedResult(e)) items.push({ kind: 'error', id: `${id}-error`, message: e.text })
+      const stop = reportedStop(e)
+      const failed = e.isError && !stop
       items.push({
         kind: 'end',
         id,
         ended: true,
-        interrupted: resultStopped(e),
+        interrupted: stop,
+        ...(failed ? { failed: true } : {}),
         ...(carried.has(e) ? { carried: true as const } : {}),
         ...(carriedOn.has(e) ? { continues: true as const } : {}),
       })
     } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state))
-      items.push({ kind: 'end', id, ended: false, interrupted: false })
+      items.push({
+        kind: 'end',
+        id,
+        ended: false,
+        interrupted: e.state === 'stopped',
+        ...(e.state === 'failed' ? { failed: true } : {}),
+      })
     // Keep exact event positions even for requests whose IDs are provider-owned.
     for (let i = before; i < items.length; i++) {
       items[i] = {

@@ -27,6 +27,8 @@ export interface ShipProjectStatus {
    * `deliver.fullSuite`, and the place that applies (the choice, else the repository's, else this host).
    */
   fullSuite: { chosen: FullSuitePlace | null; repository: FullSuitePlace | null; place: FullSuitePlace }
+  /** What Deliver does by default: the repositories' committed `deliver.mode`, held to their limits; older hosts omit it. */
+  deliverMode?: import('../ship').DeliveryMode
 }
 
 /** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */

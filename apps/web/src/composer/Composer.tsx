@@ -29,6 +29,7 @@ import {
   usePendingAttachments,
 } from './pendingAttachments'
 import { keepAttachmentImage } from './attachmentImages'
+import { uniqueFiles } from './uniqueFiles'
 import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
@@ -303,8 +304,9 @@ export function Composer({
   const uploadQueue = useRef(Promise.resolve())
   const pendingUploads = useRef(0)
   const pastedCount = useRef(0)
-  const importFiles = (files?: File[], dropped = false): Promise<boolean> => {
+  const importFiles = (given?: File[], dropped = false): Promise<boolean> => {
     if (viewOnly || !onAttachmentsChange) return Promise.resolve(false)
+    let files = given && uniqueFiles(given, (file) => ramu.pathForFile(file))
     if (!files && !isLocal)
       return new Promise<boolean>((resolve) => {
         const picker = document.createElement('input')

@@ -10,17 +10,9 @@ export const QUEUED_MESSAGE_CLASS =
 export const WORKING_CLASS =
   'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] p-[4px_0] min-h-6 flex items-center'
 
-/** Disclosure caret that rotates when its collapsible is open. */
+/** Disclosure caret (right arrow) that turns down when its collapsible is open. */
 export const CARET_CLASS =
-  "caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
-
-/**
- * A work row's disclosure (a call, a group, a thought): the down chevron every expandable row in the app uses, flipped
- * to point up while the row is open. It shows on hover, on keyboard focus and while open, so a closed list of calls
- * reads as words alone.
- */
-export const TOOL_DISCLOSURE_CLASS =
-  "tool-disclosure flex-none text-muted-foreground opacity-0 [transition:opacity_0.15s_var(--ease),_rotate_0.15s_var(--ease)] motion-reduce:transition-none [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:rotate-180"
+  "caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] motion-reduce:transition-none"
 
 /**
  * A status accent down an element's leading edge: a straight bar drawn inside it, so it stays a bar where the element

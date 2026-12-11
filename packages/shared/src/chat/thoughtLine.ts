@@ -32,7 +32,7 @@ export function thoughtBlock(text: string): number {
   return text.split(/\n\s*\n/).filter((block) => replyPreview(block).length > 0).length
 }
 
-/** A thought shorter than this reads just "Reasoning"; a longer one says how long it took. */
+/** A thought shorter than this reads just "Thought"; a longer one says how long it took. */
 export const LONG_THOUGHT_MS = 1000
 
 /** When a thought on screen started streaming, and how long it took once it ended. */
@@ -53,12 +53,12 @@ export function tickThought(clock: ThoughtClock, live: boolean, now: number): Th
 }
 
 /**
- * What a thought's row is titled: "Working it out" while it streams, then "Reasoned for 4s" when it took a while, or
- * "Reasoning".
+ * What a thought's row is titled: "Thinking" while it streams, then "Thought for 4s" when it took a while, or
+ * "Thought".
  */
-export type ThoughtTitle = { label: 'Working it out' | 'Reasoning' } | { label: 'Reasoned for {0}'; took: number }
+export type ThoughtTitle = { label: 'Thinking' | 'Thought' } | { label: 'Thought for {0}'; took: number }
 
 export function thoughtTitle(live: boolean, took: number | null): ThoughtTitle {
-  if (live) return { label: 'Working it out' }
-  return took !== null && took >= LONG_THOUGHT_MS ? { label: 'Reasoned for {0}', took } : { label: 'Reasoning' }
+  if (live) return { label: 'Thinking' }
+  return took !== null && took >= LONG_THOUGHT_MS ? { label: 'Thought for {0}', took } : { label: 'Thought' }
 }

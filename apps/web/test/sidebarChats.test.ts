@@ -1,13 +1,30 @@
-import { createElement } from 'react'
+import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { IN_APP_CHAT_ID, chatsSection } from '@ramu/shared/chat/conversations'
 import { NO_PROJECT, type ChannelsSummary, type Task } from '@ramu/shared/types'
 import { SidebarChats } from '../src/navigation/SidebarChats'
 import { ipcQueryKeyOn } from '../src/dataQueries'
 
-vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => async () => ({}) }))
+const state = vi.hoisted(() => ({
+  buttons: [] as ComponentProps<'button'>[],
+  invoked: [] as string[],
+  select: vi.fn(),
+}))
+vi.mock('../src/git/hostQuery', () => ({
+  queryInvokerFor: () => async (method: string) => {
+    state.invoked.push(method)
+    return {}
+  },
+}))
+vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))
+vi.mock('@/components/desktop-button', () => ({
+  Button: ({ variant: _v, size: _s, ...props }: ComponentProps<'button'> & { variant?: string; size?: string }) => {
+    state.buttons.push(props)
+    return createElement('button', props)
+  },
+}))
 vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/i18n', async (original) => ({
@@ -50,7 +67,6 @@ function render(tasks: Task[], summary: Partial<ChannelsSummary> | null) {
         preferred: HOST,
         many: false,
         quiet: false,
-        open() {},
         rows: (list: { task: Task; depth: number }[]) =>
           list.map(({ task, depth }) => createElement('span', { key: task.id }, `row:${task.id}:${depth}`)),
       }),
@@ -58,6 +74,12 @@ function render(tasks: Task[], summary: Partial<ChannelsSummary> | null) {
   )
   return { html, rest }
 }
+
+beforeEach(() => {
+  state.buttons = []
+  state.invoked = []
+  vi.clearAllMocks()
+})
 
 it('leads with Chats: the chats in the app, then each chat app, and keeps a busy chat out of the threads below', () => {
   const { html, rest } = render(
@@ -97,4 +119,20 @@ it('lists the threads reporting to a chat under it, and not below', () => {
   expect(html).toContain('row:fix:1')
   expect(html.indexOf('row:plan:0')).toBeLessThan(html.indexOf('row:fix:1'))
   expect(rest.map((task) => task.id)).toEqual(['own', 'elsewhere'])
+})
+
+it('lists no row for a new chat until its first message, and "+" opens its screen without making one', () => {
+  // The task list says no agent has worked in it: nobody has written in it yet.
+  const unsent = render([thread('work'), chat('fresh', { providers: [] })], { inAppChat: true })
+  expect(unsent.html).not.toContain('row:fresh')
+  expect(unsent.rest.map((task) => task.id)).toEqual(['work'])
+  expect(unsent.html).toContain('Start a chat')
+  // Once its first message is sent, it lists like any chat.
+  expect(render([chat('fresh', { providers: ['claude-code'] })], { inAppChat: true }).html).toContain('row:fresh:0')
+  // A list that cannot say who worked in a chat keeps it.
+  expect(render([chat('older')], { inAppChat: true }).html).toContain('row:older:0')
+
+  state.buttons.find((button) => button['aria-label'] === 'New chat')!.onClick!({} as never)
+  expect(state.select).toHaveBeenCalledWith(HOST, { kind: 'new', projectId: 'new-chat' })
+  expect(state.invoked).not.toContain('chats.start')
 })

@@ -6482,7 +6482,7 @@ test('a tool group and a single tool open with the same animation, and a group k
   assert.equal(find(view.block(single), 'Collapse').props.open, true)
 })
 
-test('a failed tool row wears the failed glyph and the failed edge, and flips its down chevron', () => {
+test('a failed tool row wears the failed glyph and the failed edge, and uses a right arrow', () => {
   const view = chatView()
   const failed = {
     kind: 'tool',
@@ -6498,7 +6498,7 @@ test('a failed tool row wears the failed glyph and the failed edge, and flips it
   const glyph = nodes(tree).find((node) => node.type === 'StatusGlyph' || node.type?.name === 'StatusGlyph')
   assert.equal(glyph?.props.status, 'failed')
   assert.equal(tree.props.style?.borderLeftWidth, 2)
-  assert.equal(find(tree, 'Disclosure').props.flip, true)
+  assert.equal(find(tree, 'Disclosure').props.flip, undefined)
   assert.equal(find(tree, 'CircleX'), undefined)
 })
 
@@ -7373,7 +7373,11 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/hostLabel': { shortHostName: (name) => name },
       '@ramu/shared/chat/threadStatus': status,
       '@ramu/shared/chat/threadProviders': providers,
-      '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os),
+      '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
+        '../workspaceDefaults': workspaceDefaults,
+        '../i18n': { ordinal: (position) => ({ ordinal: position }) },
+        './threadLifecycle': { DELIVERY_STEP_LABELS: { ci: 'Delivering · waiting for CI' } },
+      }),
       '@ramu/shared/types': { NO_PROJECT: 'no-project' },
       '@ramu/shared/pullRequests': {
         PULL_REQUEST_STAGE_TONE: { review: 'accent' },
@@ -7470,6 +7474,14 @@ for (const os of ['ios', 'android']) {
     const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
     assert.ok(says('main') && says('ramu'))
+    // The branch Ramu named after the thread repeats its title, so the row leaves it to the thread's details.
+    tree = ChatRow({ chat: { ...placed, branch: 'ramu/fix-the-login-bug' } })
+    assert.ok(!nodes(tree).some((node) => String(node.props?.children).includes('ramu/fix-the-login-bug')))
+    // At work while it delivers, the row says one status word: the delivery, with its step for VoiceOver.
+    tree = ChatRow({ chat: { ...placed, status: 'running', delivery: { state: 'landing', position: 1, step: 'ci' } } })
+    assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
+    assert.ok(says('Delivering'))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /Delivering · waiting for CI/)
     // Two lines, also before the first reply: no placeholder line for a reply that has not come.
     assert.ok(!says('No replies yet'))
     // Every row is the same height, whatever it carries; its pull request is the one fact after the project.
@@ -7479,7 +7491,9 @@ for (const os of ['ios', 'android']) {
       chat: { ...placed, branch: 'feat/a-very-long-branch-name', pullRequest: { number: 231, stage: 'review' } },
     })
     assert.equal(height(), 60)
-    assert.ok(nodes(tree).some((node) => /^#231 /.test(node.props?.children ?? '')))
+    // The fact names the pull request; its stage is the row's one status word when nothing else is.
+    assert.ok(says('#231'))
+    assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
     assert.ok(!says('feat/a-very-long-branch-name'))
     // A thread outside any project leaves the project out and keeps its branch alone.
     tree = ChatRow({ chat: { ...placed, projectId: 'no-project' } })
@@ -7865,14 +7879,14 @@ test('the phone’s working time stops while its host is away and is right at on
     render()
     return find(render(), 'Shimmer')?.props.children
   }
-  assert.equal(shown(), `On it · ${elapsedText(9000)}`)
+  assert.equal(shown(), `Working · ${elapsedText(9000)}`)
   assert.equal(ticks.size, 1)
   online = false
   assert.equal(shown(), undefined)
   assert.equal(ticks.size, 0)
   now = 71_000
   online = true
-  assert.equal(shown(), `On it · ${elapsedText(70_000)}`)
+  assert.equal(shown(), `Working · ${elapsedText(70_000)}`)
   assert.equal(ticks.size, 1)
   hooks.dispose()
 })
@@ -11851,6 +11865,7 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
     'react-native': { Platform: { OS: 'ios', Version: 26 }, UIManager: { hasViewManagerConfig: () => true } },
   })
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
     '../runtime/identities': {
       IDENTITY_VIEW_KEY: 'pref-device:identityView',
       useHostsIdentities: () => new Map(),
@@ -11943,6 +11958,7 @@ test('the status filters offer only statuses with threads listed, so a failed th
   })
   let chats = [thread('old', 'failed', 5), thread('busy', 'running'), thread('idle', 'idle')]
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
     '../runtime/identities': {
       IDENTITY_VIEW_KEY: 'pref-device:identityView',
       useHostsIdentities: () => new Map(),
@@ -12026,6 +12042,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
   ])
   let drafts = {}
   const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
     '../runtime/identities': {
       IDENTITY_VIEW_KEY: 'pref-device:identityView',
       useHostsIdentities: () => identities,
@@ -12976,7 +12993,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     [...list.data].map((row) => [row.kind, row.text ?? row.label]),
     [
       ['user', 'Find the flaky test'],
-      ['summary', 'On it'],
+      ['summary', 'Working'],
       ['tool', undefined],
     ],
   )
@@ -12992,7 +13009,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     [...list.data].map((row) => [row.kind, row.text ?? row.label]),
     [
       ['user', 'Find the flaky test'],
-      ['summary', 'Read a file · 1m 0s'],
+      ['summary', 'Worked for 1m'],
       ['text', 'It was the clock.'],
     ],
   )

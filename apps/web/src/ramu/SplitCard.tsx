@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
@@ -351,7 +352,16 @@ function PartDetails({
         </span>
         {part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
         {part.branch && <span className="min-w-0 truncate font-mono">{part.branch}</span>}
+        {part.model && (
+          <span className="min-w-0 truncate">{[part.model, part.effort].filter(Boolean).join(' · ')}</span>
+        )}
+        {part.access && <span>{t(ACCESS_LABELS[part.access])}</span>}
       </div>
+      {part.goal && (
+        <div className="line-clamp-3 min-w-0 text-caption break-words text-muted-foreground" title={part.goal}>
+          {t('Goal: {0}', { 0: part.goal })}
+        </div>
+      )}
       {part.error && <div className="text-caption break-words text-bad">{part.error}</div>}
       {matched && (
         <div className="flex min-w-0 items-start gap-1.5 text-caption text-muted-foreground">

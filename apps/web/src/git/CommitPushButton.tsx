@@ -1,6 +1,5 @@
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
-import { useState } from 'react'
 import { ChevronDown, CloudUpload, GitMerge, GitPullRequest, LoaderCircle } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
@@ -13,7 +12,11 @@ import { useAnyGitBusy } from './gitBusy'
 import { useGitChangeCount } from './useGitChangeCount'
 import { useAnyPullRequestSupport } from './usePullRequestSupport'
 import { useHost } from '../workspace/HostProvider'
-import { deliverThread, threadDeliverable } from '../workspace/deliverThread'
+import { DELIVERY_STEP_LABELS } from '@ramu/shared/chat/threadLifecycle'
+import { ordinal } from '@ramu/shared/i18n'
+import type { DeliveryMode } from '@ramu/shared/ship'
+import { deliverThread, threadDeliverable, usePendingDelivery } from '../workspace/deliverThread'
+import { deliverMenu, useDeliverMode } from '../views/agent/components/DeliverFooter'
 
 /** The commit and push report their own failures; this is for anything around them, which would otherwise end in silence. */
 const failed = (reason: unknown) => notifyError(errorText(reason), t('Commit & Push'))
@@ -27,7 +30,6 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
-  const [delivering, setDelivering] = useState(false)
   const bindings = (ws.bindings[taskId] ?? []).filter((binding) => !binding.folderOnly)
   const changes = useGitChangeCount(taskId, bindings)
   // Spinning only while git is really working; choosing in the popup, or cancelling it, leaves the button alone.
@@ -40,14 +42,14 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
     bindings.map((binding) => binding.repoId),
   )
   const task = ws.tasks.find((entry) => entry.id === taskId)
+  const pending = usePendingDelivery(taskId)
+  const mode = useDeliverMode(task?.projectId)
   const deliverable = !!task && threadDeliverable(task)
+  // Delivering: from the moment Deliver is pressed, the header says where it stands and brings its card into view.
+  if ((pending && !pending.error) || task?.delivery) return <DeliveryStatus taskId={taskId} />
   if (!changes && !busy && !deliverable) return null
-  const deliver = () => {
-    setDelivering(true)
-    void deliverThread(invoke, taskId)
-      .catch((reason: unknown) => notifyError(errorText(reason), t('Deliver')))
-      .finally(() => setDelivering(false))
-  }
+  const deliver = (chosen?: DeliveryMode) =>
+    void deliverThread(invoke, taskId, chosen).catch((reason: unknown) => notifyError(errorText(reason), t('Deliver')))
   const commitItems = [
     ...(changes || busy
       ? [
@@ -79,7 +81,10 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
       : []),
   ]
   const items = deliverable
-    ? commitItems
+    ? [
+        ...deliverMenu(mode, deliver),
+        ...(commitItems.length ? [{ key: 'commit-separator', separator: true as const }, ...commitItems] : []),
+      ]
     : [
         {
           key: 'push',
@@ -105,15 +110,10 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
           variant="ghost"
           size="sm"
           className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 ${items.length ? 'rounded-r-none pr-2' : ''} text-foreground`}
-          disabled={delivering}
           title={t('Deliver this thread along the project’s delivery')}
-          onClick={deliver}
+          onClick={() => deliver()}
         >
-          {delivering ? (
-            <LoaderCircle size={13} className="spin [animation:spin_0.9s_linear_infinite]" />
-          ) : (
-            <GitMerge size={13} />
-          )}
+          <GitMerge size={13} />
           <span className="header-label">{t('Deliver')}</span>
         </Button>
       ) : (
@@ -141,7 +141,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
           />
           <Menu
             disabled={busy}
-            label={deliverable ? t('Commit actions') : t('More commit actions')}
+            label={deliverable ? t('Deliver another way') : t('More commit actions')}
             icon={<ChevronDown size={12} />}
             className={`${GHOST_TEXT_BUTTON_CLASS} h-auto rounded-l-none px-1.5 text-muted-foreground`}
             align="end"
@@ -150,5 +150,32 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
         </>
       )}
     </span>
+  )
+}
+
+/** The header while a thread delivers: where it stands in a word or two, bringing its card into view when pressed. */
+function DeliveryStatus({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const place = ws.tasks.find((entry) => entry.id === taskId)?.delivery
+  const label = !place
+    ? t('Delivering · joining the line')
+    : place.state === 'landing' && place.step
+      ? t(DELIVERY_STEP_LABELS[place.step])
+      : place.position > 1
+        ? t('Delivering · {2} in line', { 2: ordinal(place.position) })
+        : t('Delivering · next in line')
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 text-foreground`}
+      title={t('Show the delivery')}
+      data-git-action="delivering"
+      onClick={() => window.dispatchEvent(new CustomEvent('ramu:show-delivery', { detail: { taskId } }))}
+    >
+      <LoaderCircle size={13} className="spin [animation:spin_0.9s_linear_infinite]" />
+      <span className="header-label">{label}</span>
+    </Button>
   )
 }

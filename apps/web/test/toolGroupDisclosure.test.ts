@@ -116,7 +116,7 @@ it('headlines a live group with its newest thought when the agent is thinking af
   // The paragraph still being written waits; the one before it is the newest finished thought.
   expect(html).toContain('First idea')
   expect(html).not.toContain('Check the config next')
-  expect(html).not.toContain('Working it out')
+  expect(html).not.toContain('Thinking')
   expect(html).toContain('lucide-lightbulb')
 })
 
@@ -274,9 +274,9 @@ it('marks a failed call with the failed glyph, a failed edge and words that say 
   expect(html).toContain('Error: 2 tests failed')
 })
 
-it('opens rows with the down chevron that flips, not a turning side chevron', () => {
+it('opens rows with a right arrow that turns down when open', () => {
   const html = render([{ kind: 'thinking', text: 'Inspect the files' }, tool])
-  expect(html).toContain('lucide-chevron-down')
-  expect(html).toContain('tool-disclosure')
-  expect(html).not.toContain('lucide-chevron-right')
+  expect(html).toContain('lucide-chevron-right')
+  expect(html).toContain('caret')
+  expect(html).not.toContain('lucide-chevron-down')
 })

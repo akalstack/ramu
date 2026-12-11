@@ -8,7 +8,14 @@ vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), invokeOn: vi.fn(), inv
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   t: (text: string, values: Record<string, unknown> = {}) =>
-    text.replace(/\{(\w+)\}/g, (_all, key: string) => String(values[key])),
+    text.replace(/\{(\w+)\}/g, (_all, key: string) => {
+      const value = values[key]
+      return typeof value === 'object' && value && 'ordinal' in value ? `#${String(value.ordinal)}` : String(value)
+    }),
+}))
+vi.mock('@tanstack/react-query', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-query')>()),
+  useQuery: () => ({ data: { deliverMode: 'push' } }),
 }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: state.tasks, bindings: { t1: [{ repoId: 'r1' }] }, setSidebar: vi.fn() }),
@@ -52,23 +59,25 @@ beforeEach(() => {
   state.changes = 0
 })
 
-it('makes Deliver the header’s main action while the branch has commits to deliver, with Commit & Push in its menu', () => {
+it('makes Deliver the header’s main action while the branch has commits to deliver, with its other ways and Commit & Push in its menu', () => {
   state.changes = 3
   const html = header()
   expect(html).toContain('data-git-action="deliver"')
   expect(html).toContain('>Deliver<')
-  expect(html).toMatch(/data-menu="Commit actions">push,pull-request</)
+  expect(html).toMatch(
+    /data-menu="Deliver another way">deliver:merge,deliver:push,deliver:pr,commit-separator,push,pull-request</,
+  )
   // The progress area beside the title does not offer it a second time.
   expect(progress()).not.toContain('>Deliver<')
 })
 
-it('shows Deliver alone when everything is committed', () => {
+it('offers only the ways to deliver when everything is committed', () => {
   const html = header()
   expect(html).toContain('data-git-action="deliver"')
-  expect(html).not.toContain('data-menu')
+  expect(html).toMatch(/data-menu="Deliver another way">deliver:merge,deliver:push,deliver:pr</)
 })
 
-it('goes back to Commit & Push once the thread is in line, and shows its place there', () => {
+it('says where the delivery stands in the header once the thread is in line, instead of offering Deliver', () => {
   state.changes = 1
   state.tasks = [
     thread({
@@ -76,9 +85,11 @@ it('goes back to Commit & Push once the thread is in line, and shows its place t
       lifecycle: { state: 'waiting', waiting: { on: 'delivery', position: 2 }, undelivered: { commits: 2 } } as never,
     }),
   ]
-  expect(header()).toContain('data-git-action="commit-push"')
+  expect(header()).toContain('data-git-action="delivering"')
+  expect(header()).toContain('Delivering · #2 in line')
   expect(header()).not.toContain('>Deliver<')
-  expect(progress()).toContain('In line to deliver · ')
+  // The header says it once; the progress area beside the title does not repeat it.
+  expect(progress()).not.toContain('in line')
 })
 
 it('shows where it landed, and hides Deliver, once it is on main', () => {

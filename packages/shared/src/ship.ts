@@ -293,6 +293,25 @@ export function recommendDelivery(facts: DeliveryFacts): DeliveryRecommendation 
 /** What a delivery does now: merging the default branch in, rebuilding generated files, running checks, landing. */
 export type DeliveryStep = 'merging' | 'regenerating' | 'checking' | 'ci' | 'bisecting' | 'landing'
 
+/** A step the person may tell a delivery to go without: waiting for CI, or the project's checks before landing. */
+export type DeliverySkip = 'ci' | 'checks'
+
+/** How Deliver takes a thread's work: a pull request, landing on main here, or landing and pushing. */
+export type DeliveryMode = 'pr' | 'merge' | 'push'
+
+/**
+ * What the person can do with a delivery from its card or the line's view: stop it before it lands, try it again
+ * (optionally without its checks), let it land without CI or its checks, move it in its line, or revert it once landed.
+ */
+export type DeliveryAction =
+  | { action: 'stop' }
+  | { action: 'retry'; skip?: 'checks' }
+  | { action: 'skip'; skip: DeliverySkip }
+  | { action: 'move'; position: number }
+  | { action: 'revert' }
+  /** **Fix with agent**: the thread's agent gets the failed step's output, fixes it, commits, and the delivery goes on. */
+  | { action: 'fix' }
+
 /** Who asked to deliver; `ramu-chat` stays for deliveries an earlier host's main chat asked for. */
 export type DeliveryRequester = 'person' | 'thread' | 'ramu-chat' | 'other' | 'parent' | 'auto'
 
@@ -309,14 +328,34 @@ export type DeliveryNote =
   | { step: 'queued'; position: number; again?: boolean }
   /** Landing with other threads in one batch, by their titles. */
   | { step: 'merging'; with?: string[] }
-  | { step: 'regenerating' | 'ci' | 'bisecting' | 'landing' }
+  | { step: 'regenerating' | 'bisecting' | 'landing' }
+  /** Waiting for the repository's CI on the batch, with the run's address once CI reports it. */
+  | { step: 'ci'; url?: string }
   /** A check under way, named by its command when known. */
   | { step: 'checking'; command?: string }
   /** How a check ended, with the end of its log when it failed. */
   | { step: 'check'; command: string; ok: boolean; output?: string }
-  | { step: 'landed'; branch: string; commit: string; pushed: boolean; settled?: string[] }
-  /** Went back to the thread: a conflict in `files`, or the failing `command`. */
-  | { step: 'returned'; reason: 'conflict' | 'checks'; files?: string[]; command?: string }
+  | { step: 'landed'; branch: string; commit: string; pushed: boolean; settled?: string[]; skipped?: DeliverySkip[] }
+  /** The person let it go without CI or its checks; the risk is theirs, so the card and the landing say so. */
+  | { step: 'skipped'; skip: DeliverySkip }
+  /** New commits came after a skip, so the checks run again for them. */
+  | { step: 'unskipped'; skip: DeliverySkip }
+  /** The person stopped it before it landed; the thread's branch and commits are as they were. */
+  | { step: 'stopped' }
+  /** The person asked to try it again. */
+  | { step: 'retried' }
+  /** The person moved it in its line. */
+  | { step: 'moved'; position: number }
+  /** The person reverted what landed: a revert commit on the default branch, pushed when the landing was. */
+  | { step: 'reverting' }
+  | { step: 'reverted'; branch: string; commit: string; pushed: boolean }
+  /**
+   * Went back to the thread: a conflict in `files`, or the failing `command`. `waiting` when it waits for the person
+   * to choose Fix with agent instead of being handed to the agent by itself.
+   */
+  | { step: 'returned'; reason: 'conflict' | 'checks'; files?: string[]; command?: string; waiting?: boolean }
+  /** The thread's agent is fixing what failed; the delivery joins the line again once its turn ends. */
+  | { step: 'fixing' }
   | { step: 'blocked'; reason: string }
   /** Landed, so Ramu moved the thread to Done. */
   | { step: 'done' }
@@ -328,6 +367,30 @@ export interface DeliveryPlace {
   state: 'queued' | 'landing'
   /** The step of the delivery under way, while `state` is `landing`; an older host leaves it out. */
   step?: DeliveryStep
+  /** Threads in the same line, itself included; an older host leaves it out. */
+  length?: number
+}
+
+/** Where Ramu landed a thread's work, and whether the person reverted it since. */
+export interface LandedWork {
+  branch: string
+  commit: string
+  at: number
+  /** The landing's own change on the default branch, from one commit to another, which Revert takes back. */
+  from?: string
+  to?: string
+  repoId?: string
+  pushed?: boolean
+  deliveryId?: string
+  reverted?: { commit: string; at: number }
+}
+
+/** One repository's line to land on main, in order, for the Deliver queue view. */
+export interface DeliveryQueue {
+  repoId: string
+  repo: string
+  projectId: string
+  items: { taskId: string; title: string; place: DeliveryPlace }[]
 }
 
 /**

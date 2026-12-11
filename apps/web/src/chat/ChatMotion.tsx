@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
-import { workingHeadline, type TurnCall } from '@ramu/shared/chat/turnHeadline'
+import { workingHeadline, type TurnCall, type WorkingWait } from '@ramu/shared/chat/turnHeadline'
 import { t as translate } from '../i18n'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { reducedMotion } from '../workspace/panelMotion'
@@ -96,34 +96,77 @@ export function ChatStatus({
   since,
   calls = [],
   goal = false,
+  starting = false,
+  thinking = false,
+  waitingOn,
 }: {
   label: string
   compacting?: boolean
   enter?: boolean
-  /** When the running turn began: the line says what the turn is doing and counts on ("Running tests · 12s"). */
+  /** When the running turn began: the line says what the turn is doing and counts on ("Running pnpm test · 12s"). */
   since?: number | null
   /** The turn's calls so far, which name what it is doing. */
   calls?: readonly TurnCall[]
   /** A goal is active: the time is the goal's, which runs on across its turns. */
   goal?: boolean
+  /** The agent session is still starting. */
+  starting?: boolean
+  /** The agent is actively reasoning before a tool or reply. */
+  thinking?: boolean
+  /** Sub-agents or awaited background commands holding the turn. */
+  waitingOn?: readonly WorkingWait[]
 }) {
   return (
     <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
       <ChatFade identity={label} animate={enter}>
-        <WorkingText>{since ? <WorkingClock since={since} calls={calls} goal={goal} /> : label}</WorkingText>
+        <WorkingText>
+          {since ? (
+            <WorkingClock
+              since={since}
+              calls={calls}
+              goal={goal}
+              starting={starting}
+              thinking={thinking}
+              waitingOn={waitingOn}
+            />
+          ) : (
+            label
+          )}
+        </WorkingText>
       </ChatFade>
     </div>
   )
 }
 
 /** What the turn is doing and for how long, counting on once a second. */
-function WorkingClock({ since, calls, goal }: { since: number; calls: readonly TurnCall[]; goal: boolean }) {
+function WorkingClock({
+  since,
+  calls,
+  goal,
+  starting,
+  thinking,
+  waitingOn,
+}: {
+  since: number
+  calls: readonly TurnCall[]
+  goal: boolean
+  starting: boolean
+  thinking: boolean
+  waitingOn?: readonly WorkingWait[]
+}) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [since])
-  return workingHeadline(calls, translate, { elapsed: elapsedText(now - since), goal })
+  return workingHeadline(calls, translate, {
+    elapsed: elapsedText(now - since),
+    goal,
+    starting,
+    thinking,
+    waitingOn,
+  })
 }
 
 /**

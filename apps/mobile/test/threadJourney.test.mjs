@@ -42,7 +42,7 @@ test('a thread in the Deliver line shows its place on the path to main, with the
   )
   assert.equal(journey.route, 'main')
   assert.deepEqual(states(journey), ['work:done', 'verify:skipped', 'deliver:current', 'land:todo'])
-  assert.deepEqual(journey.steps[2].note, { label: 'Running {0}', values: { 0: 'pnpm test' } })
+  assert.deepEqual(journey.steps[2].note, { label: 'Running the tests' })
   assert.deepEqual(journey.steps[2].detail, { label: 'Landing with {0} other threads', values: { 0: 2 } })
 })
 

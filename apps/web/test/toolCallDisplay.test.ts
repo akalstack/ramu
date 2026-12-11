@@ -145,11 +145,11 @@ it('reads a finished turn as the conversation: replies, what needed the person a
   expect(html).not.toContain('<details>')
   expect(html).not.toContain('Tools:')
   expect(html).not.toContain('Thought')
-  expect(html).toContain('Ran tests · 30s')
+  expect(html).toContain('Worked for 30s')
   expect(html).toContain('I will check the files.')
   expect(html).toContain('question')
   expect(html).toContain('The files are fixed.')
-  expect(html.indexOf('Ran tests')).toBeLessThan(html.indexOf('I will check the files.'))
+  expect(html.indexOf('Worked for 30s')).toBeLessThan(html.indexOf('I will check the files.'))
 })
 
 it('keeps a failed call in view, since nothing else shows it', () => {

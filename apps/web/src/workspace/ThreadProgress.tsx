@@ -1,24 +1,18 @@
 import { useState } from 'react'
 import {
-  DELIVERY_STEP_LABELS,
   NEXT_ACTION_LABELS,
   nextAction,
   progressStep,
   threadLifecycle,
   type NextAction,
 } from '@ramu/shared/chat/threadLifecycle'
-import { ordinal } from '@ramu/shared/i18n'
 import type { Task } from '@ramu/shared/types'
-import { cn } from 'cn'
 import { GitMerge } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { RowButton } from '@/components/row-button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { notifyError } from '../chat/Notifications'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { openThread } from '../navigation/openThread'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
@@ -38,8 +32,8 @@ function focusAnswer() {
 /**
  * The header's one next action beside the lifecycle chip, which already names the step: **Answer**, **Reply**,
  * **Continue**, **Resume goal**, **Review
- * changes**, **Deliver**, **Open PR** or **Archive**. While it waits in a line to deliver, the line's place opens the
- * line itself.
+ * changes**, **Deliver**, **Open PR** or **Archive**. While it delivers, the header's Deliver control says where it stands
+ * instead.
  */
 export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boolean }) {
   useLanguage()
@@ -88,7 +82,6 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   }
   return (
     <span className="flex flex-none items-center gap-2 no-drag [-webkit-app-region:no-drag]">
-      {task.delivery && <DeliveryLine task={task} />}
       {!task.delivery && landed && (
         <span
           className="inline-flex flex-none items-center gap-1 text-caption text-ok"
@@ -109,66 +102,5 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
         </Button>
       )}
     </span>
-  )
-}
-
-/** The thread's place in its repository's line to deliver, opening the line: each thread in order with its step. */
-function DeliveryLine({ task }: { task: Task }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const place = task.delivery!
-  const line = ws.tasks
-    .filter((other) => other.projectId === task.projectId && other.delivery)
-    .sort((a, b) => a.delivery!.position - b.delivery!.position || a.lastActiveAt - b.lastActiveAt)
-  const stepOf = (other: Task) =>
-    other.delivery!.state === 'landing' && other.delivery!.step
-      ? t(DELIVERY_STEP_LABELS[other.delivery!.step])
-      : t('In line to deliver · {2}', { 2: ordinal(other.delivery!.position) })
-  return (
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={250}
-        render={<Button variant="ghost" size="xs" className="gap-1 px-1.5 font-normal" />}
-      >
-        <GitMerge size={12} aria-hidden="true" />
-        {stepOf(task)}
-      </PopoverTrigger>
-      <PopoverContent
-        side="bottom"
-        align="start"
-        sideOffset={6}
-        className="w-[300px] max-w-[calc(100vw-24px)] gap-1 rounded-(--radius-m) bg-card p-2 text-control shadow-(--shadow-float) ring-0"
-      >
-        <p className="m-0 px-1 pb-1 text-caption text-muted-foreground">
-          {t('Ramu delivers one thread at a time per repository.')}
-        </p>
-        <ol className="m-0 flex list-none flex-col p-0">
-          {line.map((other) => (
-            <li key={other.id}>
-              <RowButton
-                size="sm"
-                aria-current={other.id === task.id ? 'true' : undefined}
-                className={cn(other.id === task.id && 'font-medium text-foreground')}
-                onClick={() => openThread(ws, other.id)}
-              >
-                <span className="w-4 flex-none text-right text-caption text-muted-foreground">
-                  {other.delivery!.position}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{other.title}</span>
-                <span className="flex-none text-caption text-muted-foreground">
-                  {other.delivery!.state === 'landing' ? stepOf(other) : t('Waiting')}
-                </span>
-              </RowButton>
-            </li>
-          ))}
-        </ol>
-        {place.position > 1 && (
-          <p className="m-0 px-1 pt-1 text-caption text-muted-foreground">
-            {t('It delivers by itself when the threads ahead of it are done.')}
-          </p>
-        )}
-      </PopoverContent>
-    </Popover>
   )
 }

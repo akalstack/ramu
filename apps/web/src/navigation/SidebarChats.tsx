@@ -19,6 +19,8 @@ import { Menu } from '../Menu'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { useComputers } from '../workspace/computers'
+import { useHostSelection } from '../workspace/HostSelection'
+import { NEW_CHAT } from '../workspace/workspaceModel'
 import { onHostEvent } from '../workspace/workspace'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
@@ -67,12 +69,6 @@ export function useInAppChatHosts(hosts: readonly string[]): (host: string) => b
   }
 }
 
-/** Starts a chat on `host` and opens it; with chats off there, turns them on first. */
-export async function startChat(host: string, open: (host: string, taskId: string) => void): Promise<void> {
-  const { taskId } = await queryInvokerFor(host)('chats.start')
-  open(host, taskId)
-}
-
 /**
  * The Chats section that leads the thread list: the person's chats inside the app, then each linked chat app's
  * conversations under the app's name and mark. A conversation stays here whatever it is doing; the folded heading
@@ -84,7 +80,6 @@ export function SidebarChats({
   preferred,
   many,
   quiet,
-  open,
   rows,
 }: {
   groups: ConversationGroup<Task>[]
@@ -94,7 +89,6 @@ export function SidebarChats({
   many: boolean
   /** Filtering or listing archived threads: no Start a chat row. */
   quiet: boolean
-  open: (host: string, taskId: string) => void
   /** Draws a group's rows: each chat, then the threads reporting to it one level in. */
   rows: (rows: { task: Task; depth: number }[]) => ReactNode
 }) {
@@ -104,15 +98,15 @@ export function SidebarChats({
   const [folded, setFolded] = useFolded()
   const [error, setError] = useState<string | null>(null)
   const queries = useQueryClient()
+  const { select } = useHostSelection()
   const body = useId()
   if (!layout.shown) return null
   const chatHost = layout.chatHost
+  // Opens a new chat's screen; the chat itself is made on the host when its first message is sent.
   const start = () => {
     if (!chatHost) return
     setError(null)
-    void startChat(chatHost, open).catch((cause: unknown) =>
-      setError(`${t('Could not start a chat')}: ${errorText(cause)}`),
-    )
+    select(chatHost, { kind: 'new', projectId: NEW_CHAT })
   }
   const attention = chatsAttention(
     layout.groups.flatMap((group) => groupRows(group).map((row) => row.task)),
