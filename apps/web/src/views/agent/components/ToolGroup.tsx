@@ -15,7 +15,7 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FoldPanel } from '../../../chat/FoldPanel'
 import { blockOpenKeys, EventSequences, useKeptOpen, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
-import { Check, ChevronDown, Lightbulb, X } from '@/icons'
+import { Check, ChevronRight, Lightbulb, X } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
@@ -34,9 +34,9 @@ import type { ToolEntry } from '../lib/toolThinking'
 import { RamuToolBody } from './RamuToolBody'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
 import {
+  CARET_CLASS,
   GHOST_TEXT_BUTTON_CLASS,
   TOOL_CARD_CLASS,
-  TOOL_DISCLOSURE_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_FAILED_EDGE_CLASS,
   TOOL_ICON_CLASS,
@@ -200,7 +200,7 @@ export const ToolGroup = memo(function ToolGroup({
       ? queuedHeadline(hold, primaryTool.toolUseId)
       : null
   const headline = thought
-    ? thoughtLine(thought.text, true) || translate('Working it out')
+    ? thoughtLine(thought.text, true) || translate('Thinking')
     : running || live
       ? // The call itself, as its row reads ("Running pnpm test"), never a count of one.
         (waitingHeadline ??
@@ -261,7 +261,7 @@ export const ToolGroup = memo(function ToolGroup({
                 {status.failed > 1 && <span aria-hidden="true">{status.failed}</span>}
               </span>
             )}
-            <ChevronDown size={13} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
+            <ChevronRight size={13} className={CARET_CLASS} aria-hidden="true" />
           </CollapsibleTrigger>
         )}
         {/* One line under the headline: a closed group's latest failure, so a failed step is never hidden behind "Ran 5
@@ -426,7 +426,7 @@ const ToolCall = memo(function ToolCall({
         {(state === 'Pending' || state === 'Stopped') && (
           <span className="tool-state text-caption flex-none text-muted-foreground">{translate(state)}</span>
         )}
-        <ChevronDown size={12} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
+        <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
       <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[t, r]}>
         <ToolCallDetail

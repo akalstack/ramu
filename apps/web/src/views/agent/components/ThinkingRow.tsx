@@ -2,7 +2,7 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FoldPanel } from '../../../chat/FoldPanel'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, Lightbulb } from '@/icons'
+import { ChevronRight, Lightbulb } from '@/icons'
 import { NEW_THOUGHT, thoughtBlock, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
 import { useChatFade } from '../../../chat/ChatMotion'
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
@@ -14,11 +14,11 @@ import { scrollMotion } from '../../../workspace/panelMotion'
 import { useScrollFade } from '../hooks/useScrollFade'
 import { formatDuration } from '../lib/format'
 import { WorkingText } from './WorkingText'
-import { DISCLOSURE_ROW_CLASS, TOOL_DISCLOSURE_CLASS, TOOL_DISCLOSURE_PANEL_CLASS, TOOL_ICON_CLASS } from '../styles'
+import { CARET_CLASS, DISCLOSURE_ROW_CLASS, TOOL_DISCLOSURE_PANEL_CLASS, TOOL_ICON_CLASS } from '../styles'
 
 /**
- * Reasoning the provider shared, as a titled row ("Working it out" while it streams, then "Reasoning" or "Reasoned for
- * 4s") with the thought quoted beneath it while closed: the newest finished paragraph, shimmering, as it streams; its
+ * Reasoning the provider shared, as a titled row ("Thinking" while it streams, then "Thought" or "Thought for 4s")
+ * with the thought quoted beneath it while closed: the newest finished paragraph, shimmering, as it streams; its
  * opening, two lines at most, once it ends. Opened, the quote gives way to the whole thought as markdown, each new
  * block fading in while it streams.
  */
@@ -35,7 +35,7 @@ export function ThinkingRow({ text, event, active = false }: { text: string; eve
   useEffect(() => setTiming((current) => tickThought(current, active, Date.now())), [active])
   const heading = thoughtTitle(active, timing.took)
   const title =
-    heading.label === 'Reasoned for {0}'
+    heading.label === 'Thought for {0}'
       ? translate(heading.label, { '0': formatDuration(heading.took) })
       : translate(heading.label)
   // Follow the newest line while thinking streams, until the reader scrolls up in it.
@@ -62,7 +62,7 @@ export function ThinkingRow({ text, event, active = false }: { text: string; eve
         <Lightbulb size={14} className={TOOL_ICON_CLASS} />
         {/* Not a tool-summary: a tool group shrinks those, and the title must always read in full. */}
         <span className="flex-none whitespace-nowrap font-sans text-chat text-inherit">{title}</span>
-        <ChevronDown size={12} className={TOOL_DISCLOSURE_CLASS} aria-hidden="true" />
+        <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
       {/* Quoted under the title rather than beside it, so the title never hides and a finished thought gets two lines. */}
       {!open && line && (
