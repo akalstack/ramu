@@ -1,4 +1,4 @@
-import type { DeliveryEntry, DeliveryRequester } from '../ship'
+import type { DeliveryEntry, DeliveryRequester, DeliverySkip } from '../ship'
 import type { AgentEvent } from '../types/agent'
 
 export type DeliveryEvent = Extract<AgentEvent, { kind: 'delivery' }>
@@ -25,17 +25,21 @@ export function foldDeliveries(events: readonly AgentEvent[]): Map<AgentEvent, D
   return folded
 }
 
-/** Steps after which nothing more happens in this delivery. */
-const ENDS = new Set<DeliveryEntry['step']>(['returned', 'blocked', 'done'])
+/** Steps after which nothing more happens in this delivery, until the person tries it again. */
+const ENDS = new Set<DeliveryEntry['step']>(['returned', 'blocked', 'done', 'stopped', 'landed', 'reverted'])
+/** What the person did to a delivery: noted between its steps, never the step under way. */
+const ASIDES = new Set<DeliveryEntry['step']>(['skipped', 'unskipped', 'moved'])
 
-/** How a delivery stands: still under way, landed, went back to the thread, or could not land. */
-export type DeliveryOutcome = 'running' | 'landed' | 'returned' | 'blocked'
+/** How a delivery stands: under way, landed, went back to the thread, could not land, stopped, or reverted. */
+export type DeliveryOutcome = 'running' | 'landed' | 'returned' | 'failed' | 'blocked' | 'stopped' | 'reverted'
 
 export function deliveryOutcome(entries: readonly DeliveryEntry[]): DeliveryOutcome {
-  const last = entries.at(-1)
+  if (entries.some((entry) => entry.step === 'reverted')) return 'reverted'
   if (entries.some((entry) => entry.step === 'landed')) return 'landed'
-  if (last?.step === 'returned') return 'returned'
+  const last = entries.findLast((entry) => !ASIDES.has(entry.step))
+  if (last?.step === 'returned') return last.waiting ? 'failed' : 'returned'
   if (last?.step === 'blocked') return 'blocked'
+  if (last?.step === 'stopped') return 'stopped'
   return 'running'
 }
 
@@ -43,10 +47,24 @@ export function deliveryOutcome(entries: readonly DeliveryEntry[]): DeliveryOutc
 export interface DeliveryLine {
   label: string
   values?: Record<string, string | number>
-  /** `live` is the step under way now; a finished step is `done`, or `failed` when it went wrong. */
-  state: 'done' | 'live' | 'failed'
-  /** Files or a check's log, shown under the line. */
+  /**
+   * `live` is the step under way now; a finished step is `done`, `failed` when it went wrong, or `warning` for a risk
+   * the person took, such as landing without CI.
+   */
+  state: 'done' | 'live' | 'failed' | 'warning'
+  /** Files or a reason, shown under the line. */
   detail?: string
+  /** The step's full output: the raw command and its log, shown when the person expands the line. */
+  output?: string
+  /** When the step started, and how long it took once it ended. */
+  at: number
+  ms?: number
+  /** A live step the person may tell the delivery to go without. */
+  skip?: DeliverySkip
+  /** The CI run to open while waiting for it. */
+  url?: string
+  /** The step this line stands for, so its card offers the right actions. */
+  step: DeliveryEntry['step']
 }
 
 const REQUESTED: Record<DeliveryRequester, string> = {
@@ -58,12 +76,72 @@ const REQUESTED: Record<DeliveryRequester, string> = {
   auto: 'Goal verified, so Ramu is delivering',
 }
 
-const STEP: Record<'regenerating' | 'ci' | 'bisecting' | 'landing', string> = {
-  regenerating: 'Rebuilding generated files',
-  ci: 'Waiting for CI',
-  bisecting: 'Finding the branch that fails',
-  landing: 'Landing on main',
+/** Each step as it reads while under way, and once finished. */
+const STEP: Record<'regenerating' | 'bisecting' | 'landing' | 'reverting', { live: string; done: string }> = {
+  regenerating: { live: 'Rebuilding generated files', done: 'Rebuilt generated files' },
+  bisecting: { live: 'Finding the branch that fails', done: 'Found the branch that fails' },
+  landing: { live: 'Landing on main', done: 'Landed on main' },
+  reverting: { live: 'Reverting the landing', done: 'Reverted the landing' },
 }
+
+type CheckKind = 'install' | 'generate' | 'typecheck' | 'lint' | 'format' | 'test' | 'build' | 'other'
+
+const CHECK_KINDS: [CheckKind, RegExp][] = [
+  ['install', /\b(install|ci|i)\b|\bbundle\b|\bpip\b.*\binstall\b|\bgo mod download\b/],
+  ['generate', /\b(generate|codegen|gen|rpc-results|prisma)\b/],
+  ['typecheck', /\b(typecheck|type-check|tsc|mypy|pyright)\b/],
+  ['lint', /\b(lint|eslint|clippy|ruff|vet)\b/],
+  ['format', /\b(format|prettier|fmt)\b/],
+  ['test', /\b(test|tests|vitest|jest|pytest|spec)\b/],
+  ['build', /\b(build|compile)\b/],
+]
+
+/** What a check command does, read from each of its parts: `pnpm install && pnpm test` installs and tests. */
+export function checkKinds(command: string): CheckKind[] {
+  const kinds = command
+    .split(/&&|\|\||;|\n/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => CHECK_KINDS.find(([, pattern]) => pattern.test(part))?.[0] ?? 'other')
+  return [...new Set(kinds)]
+}
+
+const CHECK_LABELS: Record<Exclude<CheckKind, 'other'>, { live: string; done: string; failed: string }> = {
+  install: {
+    live: 'Installing dependencies',
+    done: 'Installed dependencies',
+    failed: 'Installing dependencies failed',
+  },
+  generate: {
+    live: 'Rebuilding generated files',
+    done: 'Rebuilt generated files',
+    failed: 'Rebuilding generated files failed',
+  },
+  typecheck: { live: 'Type-checking', done: 'Type-checked', failed: 'Type check failed' },
+  lint: { live: 'Linting', done: 'Linted', failed: 'Lint failed' },
+  format: { live: 'Checking formatting', done: 'Checked formatting', failed: 'Formatting check failed' },
+  test: { live: 'Running the tests', done: 'Ran the tests', failed: 'Tests failed' },
+  build: { live: 'Building', done: 'Built the project', failed: 'Build failed' },
+}
+
+/**
+ * A check as a person reads it, not as the shell does: `pnpm install --frozen-lockfile && pnpm test` reads "Installed
+ * dependencies and ran checks". The raw command stays in the step's output.
+ */
+export function checkLabel(command: string | undefined, state: 'live' | 'done' | 'failed'): string {
+  const kinds = command ? checkKinds(command) : []
+  const known = kinds.filter((kind): kind is Exclude<CheckKind, 'other'> => kind !== 'other')
+  if (kinds.includes('install') && kinds.length > 1)
+    return state === 'live'
+      ? 'Installing dependencies and running checks'
+      : state === 'done'
+        ? 'Installed dependencies and ran checks'
+        : 'Installing dependencies or checks failed'
+  if (known.length === 1 && kinds.length === 1) return CHECK_LABELS[known[0]!][state]
+  return state === 'live' ? 'Running checks' : state === 'done' ? 'Checks passed' : 'Checks failed'
+}
+
+const isCi = (command: string | undefined) => !command || command === 'CI' || command.startsWith('CI:')
 
 const FILES_SHOWN = 8
 const files = (list: readonly string[] | undefined) =>
@@ -71,29 +149,123 @@ const files = (list: readonly string[] | undefined) =>
     ? list.slice(0, FILES_SHOWN).join('\n') + (list.length > FILES_SHOWN ? `\n+${list.length - FILES_SHOWN}` : '')
     : undefined
 
+const SKIPPED: Record<DeliverySkip, string> = {
+  ci: 'You chose to land without waiting for CI',
+  checks: 'You chose to land without checks',
+}
+
+const LANDED_WITHOUT: Record<DeliverySkip, string> = {
+  ci: 'Landed without waiting for CI, as you chose.',
+  checks: 'Landed without its checks, as you chose.',
+}
+
+type Draft = Omit<DeliveryLine, 'state' | 'at' | 'step'> & { state?: DeliveryLine['state'] }
+
 /**
- * The card's lines, oldest first. A check that started and ended reads as one line, its result; the newest entry of a
- * delivery still under way is live.
+ * The card's lines, oldest first. A check that started and ended reads as one line, its result, with how long it took;
+ * the newest step of a delivery still under way is live. What the person did along the way (a skip, a move) reads
+ * between the steps without ending the one under way.
  */
-export function deliveryLines(entries: readonly DeliveryEntry[]): DeliveryLine[] {
+export function deliveryLines(given: readonly DeliveryEntry[]): DeliveryLine[] {
+  const entries = joinCi(given)
   const lines: DeliveryLine[] = []
-  const running = deliveryOutcome(entries) === 'running' && !ENDS.has(entries.at(-1)?.step ?? 'done')
+  const steps = entries.filter((entry) => !ASIDES.has(entry.step))
+  const current = steps.at(-1)
+  const running = !!current && !ENDS.has(current.step)
   entries.forEach((entry, index) => {
-    const next = entries[index + 1]
-    // A check's start is folded into the line that says how it ended.
+    const next = entries.slice(index + 1).find((candidate) => !ASIDES.has(candidate.step))
+    // A check's start, and the wait for CI, fold into the line that says how it ended.
     if (entry.step === 'checking' && next?.step === 'check' && (!entry.command || entry.command === next.command))
       return
-    const line = lineOf(entry)
+    if (entry.step === 'ci' && next?.step === 'check' && isCi(next.command)) return
+    if (entry.step === 'landing' && next?.step === 'landed') return
+    const live = running && entry === current
+    const started = entry.step === 'check' ? (startOf(entries, index) ?? entry.at) : entry.at
+    let line = lineOf(entry, live)
     if (!line) return
-    lines.push({ ...line, state: line.state ?? (running && index === entries.length - 1 ? 'live' : 'done') })
+    // A step the person skipped while it ran reads as skipped, not as passed.
+    const skip = entry.step === 'ci' ? 'ci' : entry.step === 'checking' ? 'checks' : null
+    if (skip && !live && skippedAfter(entries, index, skip))
+      line = { ...line, label: skip === 'ci' ? 'Did not wait for CI' : 'Skipped the checks', state: 'warning' }
+    const ended = TIMED.has(entry.step) ? (entry.step === 'check' ? entry.at : next?.at) : undefined
+    lines.push({
+      ...line,
+      state: line.state ?? (live ? 'live' : 'done'),
+      at: started,
+      ...(ended !== undefined && ended > started && !live ? { ms: ended - started } : {}),
+      step: entry.step,
+    })
   })
+  // Asked and not yet in line: the next step shows as pending, so the card never stops at what the person did.
+  if (running && (current.step === 'requested' || current.step === 'retried')) {
+    const last = lines.at(-1)
+    if (last) last.state = 'done'
+    lines.push({ label: 'Joining the line', state: 'live', at: current.at, step: 'queued' })
+  }
   return lines
 }
 
-function lineOf(entry: DeliveryEntry): (Omit<DeliveryLine, 'state'> & { state?: DeliveryLine['state'] }) | null {
+/** Steps that take time, so their lines say how long. */
+const TIMED = new Set<DeliveryEntry['step']>([
+  'fixing',
+  'queued',
+  'merging',
+  'regenerating',
+  'checking',
+  'check',
+  'ci',
+  'bisecting',
+  'landing',
+  'reverting',
+])
+
+/** A later notice of the same wait for CI, such as its run's address, joins the first one. */
+function joinCi(entries: readonly DeliveryEntry[]): DeliveryEntry[] {
+  const joined: DeliveryEntry[] = []
+  let wait: Extract<DeliveryEntry, { step: 'ci' }> | null = null
+  for (const entry of entries) {
+    if (entry.step === 'ci' && wait) {
+      if (entry.url) wait.url = entry.url
+      continue
+    }
+    if (entry.step === 'ci') {
+      wait = { ...entry }
+      joined.push(wait)
+      continue
+    }
+    if (!ASIDES.has(entry.step)) wait = null
+    joined.push(entry)
+  }
+  return joined
+}
+
+/** Whether the person skipped the step at `index` before the next step began. */
+function skippedAfter(entries: readonly DeliveryEntry[], index: number, skip: DeliverySkip): boolean {
+  for (const entry of entries.slice(index + 1)) {
+    if (!ASIDES.has(entry.step)) return false
+    if (entry.step === 'skipped' && entry.skip === skip) return true
+  }
+  return false
+}
+
+/** When the check that ended at `index` started: its `checking`, or the wait for CI it ends. */
+function startOf(entries: readonly DeliveryEntry[], index: number): number | undefined {
+  const entry = entries[index]!
+  for (let at = index - 1; at >= 0; at--) {
+    const before = entries[at]!
+    if (ASIDES.has(before.step)) continue
+    if (before.step === 'checking' || before.step === 'ci') return before.at
+    break
+  }
+  return entry.step === 'check' ? undefined : entry.at
+}
+
+function lineOf(entry: DeliveryEntry, live: boolean): Draft | null {
   switch (entry.step) {
     case 'requested':
       return { label: REQUESTED[entry.by] }
+    case 'retried':
+      return { label: 'You asked to try again' }
     case 'queued':
       return entry.position > 1
         ? { label: entry.again ? 'Back in line · {0} ahead' : 'In line · {0} ahead', values: { 0: entry.position - 1 } }
@@ -101,41 +273,82 @@ function lineOf(entry: DeliveryEntry): (Omit<DeliveryLine, 'state'> & { state?: 
     case 'merging':
       return entry.with?.length
         ? {
-            label: 'Merging main, with {0} other threads',
+            label: live ? 'Merging main, with {0} other threads' : 'Merged main, with {0} other threads',
             values: { 0: entry.with.length },
             detail: entry.with.join('\n'),
           }
-        : { label: 'Merging main' }
+        : { label: live ? 'Merging main into the branch' : 'Merged main into the branch' }
     case 'regenerating':
-    case 'ci':
     case 'bisecting':
     case 'landing':
-      return { label: STEP[entry.step] }
+    case 'reverting':
+      return { label: live ? STEP[entry.step].live : STEP[entry.step].done }
+    case 'ci':
+      return {
+        label: live ? 'Waiting for CI' : 'Waited for CI',
+        ...(live ? { skip: 'ci' as const } : {}),
+        ...(entry.url ? { url: entry.url } : {}),
+      }
     case 'checking':
-      return entry.command ? { label: 'Running {0}', values: { 0: entry.command } } : { label: 'Running checks' }
-    case 'check':
+      return {
+        label: checkLabel(entry.command, live ? 'live' : 'done'),
+        ...(entry.command ? { output: `$ ${entry.command}` } : {}),
+        ...(live ? { skip: 'checks' as const } : {}),
+      }
+    case 'check': {
+      if (isCi(entry.command))
+        return entry.ok
+          ? { label: 'CI passed' }
+          : {
+              label: entry.command?.startsWith('CI:') ? 'CI failed: {0}' : 'CI failed',
+              ...(entry.command?.startsWith('CI:') ? { values: { 0: entry.command.slice(3).trim() } } : {}),
+              state: 'failed',
+              ...(entry.output ? { output: entry.output } : {}),
+            }
+      const output = [`$ ${entry.command}`, entry.output].filter(Boolean).join('\n')
       return entry.ok
-        ? { label: '{0} passed', values: { 0: entry.command || 'Checks' } }
-        : {
-            label: '{0} failed',
-            values: { 0: entry.command || 'Checks' },
-            state: 'failed',
-            ...(entry.output ? { detail: entry.output } : {}),
-          }
+        ? { label: checkLabel(entry.command, 'done'), output }
+        : { label: checkLabel(entry.command, 'failed'), state: 'failed', output }
+    }
     case 'landed':
       return {
         label: entry.pushed ? 'Landed on {0} as {1}, pushed' : 'Landed on {0} as {1}',
         values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
-        ...(entry.settled?.length ? { detail: files(entry.settled) } : {}),
+        ...(entry.skipped?.length || entry.settled?.length
+          ? {
+              detail: [
+                ...(entry.skipped ?? []).map((skip) => LANDED_WITHOUT[skip]),
+                ...(entry.settled?.length ? [files(entry.settled)!] : []),
+              ].join('\n'),
+            }
+          : {}),
+        ...(entry.skipped?.length ? { state: 'warning' as const } : {}),
+      }
+    case 'skipped':
+      return { label: SKIPPED[entry.skip], state: 'warning' }
+    case 'unskipped':
+      return { label: 'New commits since you skipped, so its checks run again' }
+    case 'moved':
+      return entry.position > 1
+        ? { label: 'You moved it to place {0} in line', values: { 0: entry.position } }
+        : { label: 'You moved it to the front of the line' }
+    case 'stopped':
+      return { label: 'You stopped it; the branch and its commits are as they were' }
+    case 'reverted':
+      return {
+        label: entry.pushed ? 'Reverted on {0} as {1}, pushed' : 'Reverted on {0} as {1}',
+        values: { 0: entry.branch, 1: entry.commit.slice(0, 7) },
       }
     case 'returned':
+      if (entry.waiting)
+        return entry.reason === 'conflict'
+          ? { label: 'Conflicts with main', state: 'failed', detail: files(entry.files) }
+          : { label: 'Checks failed', state: 'failed' }
       return entry.reason === 'conflict'
         ? { label: 'Conflicts with main, handed back to the thread', state: 'failed', detail: files(entry.files) }
-        : {
-            label: '{0} failed, handed back to the thread',
-            values: { 0: entry.command || 'Checks' },
-            state: 'failed',
-          }
+        : { label: 'Checks failed, handed back to the thread', state: 'failed' }
+    case 'fixing':
+      return { label: live ? 'The agent is fixing it, then it rejoins the line' : 'The agent fixed it' }
     case 'blocked':
       return { label: 'Could not land', state: 'failed', detail: entry.reason }
     case 'done':
@@ -148,5 +361,17 @@ export const DELIVERY_TITLES: Record<DeliveryOutcome, string> = {
   running: 'Delivering',
   landed: 'Delivered',
   returned: 'Delivery handed back',
+  failed: 'Delivery failed',
   blocked: 'Delivery stopped',
+  stopped: 'You stopped this delivery',
+  reverted: 'Delivered, then reverted',
+}
+
+/** How long a step took or has run, short: "42s", "3m", "1h 5m". */
+export function stepDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
