@@ -1,8 +1,9 @@
-import { KIND_VERB, toolKind } from './agentTools'
-import { toolVerb } from './toolStatus'
+import { KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
+import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
+import { toolVerb } from '@ramu/shared/chat/toolStatus'
 import type { AgentEvent, AgentSessionState } from '../types'
 import type { TurnCall } from './turnHeadline'
-import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from './turnResult'
+import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from '@ramu/shared/chat/turnResult'
 
 export { TURN_OUTPUT_KINDS }
 
@@ -88,19 +89,53 @@ function lateSteerAt(events: readonly AgentEvent[], result: number): number | nu
   return null
 }
 
-const COMMAND_KEYS = ['command', 'query', 'pattern', 'url', 'description']
-const PATH_KEYS = ['file_path', 'absolute_path', 'path', 'dir_path']
+const COMMAND_KEYS = [
+  'command',
+  'cmd',
+  'CommandLine',
+  'command_line',
+  'commandLine',
+  'query',
+  'Query',
+  'pattern',
+  'Pattern',
+  'url',
+  'Url',
+  'URL',
+  'uri',
+  'description',
+]
+const PATH_KEYS = [
+  'file_path',
+  'filePath',
+  'absolute_path',
+  'path',
+  'Path',
+  'notebook_path',
+  'TargetPath',
+  'DestinationPath',
+  'dir_path',
+  'SearchPath',
+  'search_path',
+  'DirectoryPath',
+]
 
-/** A string argument of a JSON tool input, read even when a long input arrived cut short. */
-function argument(summary: string, keys: string[]): string | undefined {
+/** A string (or Codex argv command) argument of a JSON tool input, read even when a long input arrived cut short. */
+function argument(summary: string, keys: readonly string[]): string | undefined {
   let input: Record<string, unknown> | null = null
   try {
-    input = JSON.parse(summary) as Record<string, unknown>
+    const parsed = JSON.parse(summary) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed as Record<string, unknown>
   } catch {}
   for (const key of keys) {
     const raw = input
       ? input[key]
       : /^"((?:[^"\\]|\\.)*)/.exec(summary.split(`"${key}"`)[1]?.replace(/^\s*:\s*/, '') ?? '')?.[1]
+    if (Array.isArray(raw) && raw.every((part) => typeof part === 'string')) {
+      const parts = raw as string[]
+      const script = parts.length === 3 && /^-l?c$/.test(parts[1]!) ? parts[2]! : parts.join(' ')
+      if (script.trim()) return script
+    }
     let value = raw
     if (!input && typeof raw === 'string')
       try {
@@ -115,12 +150,37 @@ function argument(summary: string, keys: string[]): string | undefined {
  * The command, file or query a tool works on, in one short line. Some providers summarise a call as its JSON input, whose
  * first line is just "{", so the telling argument is read from it instead: a file by its name, a command as written.
  */
-export function toolStepDetail(event: { summary: string; locations?: { path: string }[] }): string {
+export function toolStepDetail(event: { summary: string; input?: string; locations?: { path: string }[] }): string {
   const summary = event.summary.trim()
-  if (!/^[{[]/.test(summary)) return summary.split('\n')[0]!.slice(0, 80)
-  const path = argument(summary, PATH_KEYS) ?? event.locations?.[0]?.path
-  const line = argument(summary, COMMAND_KEYS) ?? (path ? path.split(/[\\/]/).filter(Boolean).at(-1) : undefined)
-  return (line ?? '').trim().split('\n')[0]!.slice(0, 80)
+  if (summary && !/^[{[]/.test(summary)) return summary.split('\n')[0]!.slice(0, 80)
+  for (const raw of [event.input?.trim(), summary]) {
+    if (!raw || !/^[{[]/.test(raw)) continue
+    const path = argument(raw, PATH_KEYS) ?? event.locations?.[0]?.path
+    const line = argument(raw, COMMAND_KEYS) ?? (path ? path.split(/[\\/]/).filter(Boolean).at(-1) : undefined)
+    if (line?.trim()) return line.trim().split('\n')[0]!.slice(0, 80)
+  }
+  const path = event.locations?.[0]?.path
+  return path ? (path.split(/[\\/]/).filter(Boolean).at(-1) ?? '').slice(0, 80) : ''
+}
+
+function stepLabel(
+  event: Extract<AgentEvent, { kind: 'tool-use' }>,
+  running: boolean,
+): { label: string; detail: string } {
+  const call = ramuTool(event)
+  if (call) {
+    const row = describeRamuTool(call)
+    return { label: running ? row.running : row.done, detail: row.subject ?? '' }
+  }
+  const normalized = event.name.toLowerCase().replace(/[^a-z]/g, '')
+  const baseVerb = /^(websearch|searchweb)$/.test(normalized)
+    ? 'Searched the web'
+    : /^(write|writefile|createfile|writetofile)$/.test(normalized)
+      ? 'Wrote'
+      : /^(glob|list|ls|listfiles|listdir|findbyname)$/.test(normalized)
+        ? 'Listed'
+        : KIND_VERB[toolKind(event)]
+  return { label: toolVerb(baseVerb, running), detail: toolStepDetail(event) }
 }
 
 /** One action of the running turn, for the working sheet: what it did and whether it has finished. */
@@ -135,18 +195,18 @@ export function turnSteps(events: readonly AgentEvent[], limit = 6): TurnStep[] 
   for (let index = events.length - 1; index >= 0 && steps.length < limit; index--) {
     const event = events[index]!
     if (event.agentId) continue
-    if (event.kind === 'user') break
+    if (event.kind === 'user' && !event.steered) break
     if (event.kind === 'tool-result' && !event.running) finished.add(event.toolUseId)
     else if (event.kind === 'tool-use') {
       const done = finished.has(event.toolUseId)
-      const detail = toolStepDetail(event)
-      steps.push({ label: toolVerb(KIND_VERB[toolKind(event)], !done), done, ...(detail ? { detail } : {}) })
+      const { label, detail } = stepLabel(event, !done)
+      steps.push({ label, done, ...(detail ? { detail } : {}) })
     }
   }
   return steps.reverse()
 }
 
-/** "12s", "1m 05s", "1h 02m": how long the turn has been working. */
+/** "0s", "12s", "1m 05s", "1h 02m": live ticking elapsed time (zero-padded so digits don't jitter). */
 export function elapsedText(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return `${seconds}s`
@@ -155,7 +215,22 @@ export function elapsedText(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
 }
 
-/** What the agent is doing now, for the line above the composer: "Running" + "pnpm test", or "Working". */
+/** "<1s", "35s", "1m", "12m 48s", "1h", "1h 5m": human duration for finished turns, thoughts and tasks. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return '<1s'
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) {
+    const rem = seconds % 60
+    return rem === 0 ? `${minutes}m` : `${minutes}m ${rem}s`
+  }
+  const hours = Math.floor(minutes / 60)
+  const rem = minutes % 60
+  return rem === 0 ? `${hours}h` : `${hours}h ${rem}m`
+}
+
+/** What the agent is doing now, for the line above the composer: "Running" + "pnpm test", "Thinking", or "Working". */
 export interface AgentStep {
   label: string
   /** The command, file or query of the running tool. */
@@ -166,16 +241,56 @@ export function currentStep(state: AgentSessionState | undefined, events: readon
   if (state === 'starting') return { label: 'Starting…' }
   if (state !== 'running') return null
   const finished = new Set<string>()
+  let sawTextOrTool = false
+  let sawThinking = false
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index]!
     if (event.agentId) continue
-    if (event.kind === 'tool-result' && !event.running) finished.add(event.toolUseId)
-    else if (event.kind === 'tool-use' && !finished.has(event.toolUseId)) {
-      const detail = toolStepDetail(event)
-      return { label: toolVerb(KIND_VERB[toolKind(event)], true), ...(detail ? { detail } : {}) }
-    } else if (event.kind === 'user' || event.kind === 'result') break
+    if (event.kind === 'tool-result' && !event.running) {
+      finished.add(event.toolUseId)
+      sawTextOrTool = true
+    } else if (event.kind === 'tool-use') {
+      if (!finished.has(event.toolUseId)) {
+        const { label, detail } = stepLabel(event, true)
+        return { label, ...(detail ? { detail } : {}) }
+      }
+      sawTextOrTool = true
+    } else if (event.kind === 'thinking') {
+      if (!sawTextOrTool) sawThinking = true
+    } else if (event.kind === 'text' || event.kind === 'content') {
+      sawTextOrTool = true
+    } else if ((event.kind === 'user' && !event.steered) || event.kind === 'result') break
   }
+  if (sawThinking) return { label: 'Thinking' }
   return { label: agentActivityLabel(state) ?? 'Working' }
+}
+
+/**
+ * Whether the main agent's latest turn is actively thinking (streaming a thinking block or before its first tool/reply).
+ */
+export function isTurnThinking(events: readonly AgentEvent[]): boolean {
+  const finished = new Set<string>()
+  let sawOutput = false
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.agentId) continue
+    if (event.kind === 'tool-result' && !event.running) {
+      finished.add(event.toolUseId)
+      sawOutput = true
+    } else if (event.kind === 'tool-use') {
+      if (!finished.has(event.toolUseId)) return false
+      sawOutput = true
+    } else if (event.kind === 'thinking') {
+      return !sawOutput
+    } else if (event.kind === 'text' || event.kind === 'content') {
+      return false
+    } else if (event.kind === 'result') {
+      return false
+    } else if (event.kind === 'user' && !event.steered) {
+      return !sawOutput
+    }
+  }
+  return !sawOutput
 }
 
 /**
@@ -188,22 +303,61 @@ export function steerWaitLine(step: AgentStep | null | undefined): { text: strin
     : { text: 'Steering · sends after the current tool call' }
 }
 
-/** A provider's tool call as a turn call: the file it touched, or the command or query it ran. */
+/** A provider's tool call as a turn call: the file it touched, or the command, query or URL it acted on. */
 export function turnCall(event: Extract<AgentEvent, { kind: 'tool-use' }>, running: boolean): TurnCall {
-  const subject = event.locations?.[0]?.path ?? toolStepDetail(event)
-  return { kind: toolKind(event), running, ...(subject ? { subject } : {}) }
+  const call = ramuTool(event)
+  const ramu = call ? describeRamuTool(call) : undefined
+  const kind = toolKind(event)
+  let subject: string | undefined
+  if (ramu) subject = ramu.subject
+  else if (kind === 'execute') {
+    const fromInput = event.input
+      ? argument(event.input, ['command', 'cmd', 'CommandLine', 'command_line', 'commandLine'])
+      : undefined
+    subject = fromInput ?? toolStepDetail(event)
+  } else if (kind === 'read' || kind === 'edit' || kind === 'delete' || kind === 'move') {
+    const fromInput = event.input ? argument(event.input, PATH_KEYS) : undefined
+    subject = event.locations?.[0]?.path ?? fromInput ?? toolStepDetail(event)
+  } else if (kind === 'fetch') {
+    const fromInput = event.input ? argument(event.input, ['url', 'Url', 'URL', 'uri']) : undefined
+    subject = fromInput ?? toolStepDetail(event)
+  } else {
+    subject = event.locations?.[0]?.path ?? toolStepDetail(event)
+  }
+  return {
+    kind,
+    name: event.name,
+    running,
+    ...(subject ? { subject } : {}),
+    ...(ramu ? { label: ramu.running } : {}),
+  }
 }
 
-/** The main agent's calls since the person's last message, oldest first, each marked running until its result. */
+/** The main agent's calls in the latest turn (across steers and carried-on turns), oldest first, each marked running until its result. */
 export function turnCalls(events: readonly AgentEvent[]): TurnCall[] {
+  const carriedOn = resumedTurns(events)
   const finished = new Set<string>()
   const calls: TurnCall[] = []
+  let ended = false
+  let sawLaterWork = false
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index]!
     if (event.agentId) continue
-    if (event.kind === 'user' && !event.steered) break
+    if (event.kind === 'user' && !event.steered) {
+      if (automaticMessage(event)) continue
+      break
+    }
+    if (event.kind === 'result') {
+      if (!sawLaterWork) {
+        ended = true
+        continue
+      }
+      if (!carriedOn.has(event)) break
+      continue
+    }
+    if (TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work') sawLaterWork = true
     if (event.kind === 'tool-result' && !event.running) finished.add(event.toolUseId)
-    else if (event.kind === 'tool-use') calls.push(turnCall(event, !finished.has(event.toolUseId)))
+    else if (event.kind === 'tool-use') calls.push(turnCall(event, !ended && !finished.has(event.toolUseId)))
   }
   return calls.reverse()
 }

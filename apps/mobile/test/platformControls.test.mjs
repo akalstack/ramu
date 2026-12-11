@@ -6482,7 +6482,7 @@ test('a tool group and a single tool open with the same animation, and a group k
   assert.equal(find(view.block(single), 'Collapse').props.open, true)
 })
 
-test('a failed tool row wears the failed glyph and the failed edge, and flips its down chevron', () => {
+test('a failed tool row wears the failed glyph and the failed edge, and uses a right arrow', () => {
   const view = chatView()
   const failed = {
     kind: 'tool',
@@ -6498,7 +6498,7 @@ test('a failed tool row wears the failed glyph and the failed edge, and flips it
   const glyph = nodes(tree).find((node) => node.type === 'StatusGlyph' || node.type?.name === 'StatusGlyph')
   assert.equal(glyph?.props.status, 'failed')
   assert.equal(tree.props.style?.borderLeftWidth, 2)
-  assert.equal(find(tree, 'Disclosure').props.flip, true)
+  assert.equal(find(tree, 'Disclosure').props.flip, undefined)
   assert.equal(find(tree, 'CircleX'), undefined)
 })
 
@@ -7865,14 +7865,14 @@ test('the phone’s working time stops while its host is away and is right at on
     render()
     return find(render(), 'Shimmer')?.props.children
   }
-  assert.equal(shown(), `On it · ${elapsedText(9000)}`)
+  assert.equal(shown(), `Working · ${elapsedText(9000)}`)
   assert.equal(ticks.size, 1)
   online = false
   assert.equal(shown(), undefined)
   assert.equal(ticks.size, 0)
   now = 71_000
   online = true
-  assert.equal(shown(), `On it · ${elapsedText(70_000)}`)
+  assert.equal(shown(), `Working · ${elapsedText(70_000)}`)
   assert.equal(ticks.size, 1)
   hooks.dispose()
 })
@@ -12979,7 +12979,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     [...list.data].map((row) => [row.kind, row.text ?? row.label]),
     [
       ['user', 'Find the flaky test'],
-      ['summary', 'On it'],
+      ['summary', 'Working'],
       ['tool', undefined],
     ],
   )
@@ -12995,7 +12995,7 @@ test('a helper reads as a thread: its task as the first message, its work folded
     [...list.data].map((row) => [row.kind, row.text ?? row.label]),
     [
       ['user', 'Find the flaky test'],
-      ['summary', 'Read a file · 1m 0s'],
+      ['summary', 'Worked for 1m'],
       ['text', 'It was the clock.'],
     ],
   )

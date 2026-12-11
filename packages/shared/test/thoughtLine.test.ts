@@ -51,8 +51,8 @@ it('times a thought from when it is first seen streaming until it ends', () => {
 })
 
 it('titles a thought by whether it streams and how long it took', () => {
-  expect(thoughtTitle(true, null)).toEqual({ label: 'Working it out' })
-  expect(thoughtTitle(false, null)).toEqual({ label: 'Reasoning' })
-  expect(thoughtTitle(false, LONG_THOUGHT_MS - 1)).toEqual({ label: 'Reasoning' })
-  expect(thoughtTitle(false, 4200)).toEqual({ label: 'Reasoned for {0}', took: 4200 })
+  expect(thoughtTitle(true, null)).toEqual({ label: 'Thinking' })
+  expect(thoughtTitle(false, null)).toEqual({ label: 'Thought' })
+  expect(thoughtTitle(false, LONG_THOUGHT_MS - 1)).toEqual({ label: 'Thought' })
+  expect(thoughtTitle(false, 4200)).toEqual({ label: 'Thought for {0}', took: 4200 })
 })

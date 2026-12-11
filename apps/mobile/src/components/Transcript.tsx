@@ -45,6 +45,7 @@ import { summarizeTools, toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { attachmentPreview } from '../runtime/attachmentPreviews'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
+import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { NEW_THOUGHT, thoughtEnding, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
 import { FileIcon } from './FileIcon'
 import { OutwardDetail } from './OutwardDetail'
@@ -1896,14 +1897,16 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
 /**
  * The top of a turn the host has not reported yet, from the moment a message goes out: the same row the turn's own
  * headline takes once it arrives, so the chat does not move up when that row replaces this one. Without `since` (the
- * host has not taken the message yet) it says only "On it".
+ * host has not taken the message yet) it says only "Thinking".
  */
 export function TurnStarting({ since, computerId }: { since?: number; computerId: string }) {
+  const say = useSay()
+  const label = say('Thinking')
   return (
     <TurnSummary
-      label="On it"
+      label={label}
       memoryKey="turn-starting"
-      running={since === undefined ? undefined : { since, text: 'On it · {0}' }}
+      running={since === undefined ? undefined : { since, text: `${label} · {0}` }}
       empty
       computerId={computerId}
     >
@@ -1912,7 +1915,7 @@ export function TurnStarting({ since, computerId }: { since?: number; computerId
   )
 }
 
-/** "Changed 4 files · 12m 48s": a finished turn's routine steps, collapsed until tapped. */
+/** "Worked for 12m 48s": a finished turn's routine steps, collapsed until tapped. */
 function TurnSummary({
   label,
   memoryKey,
@@ -1971,10 +1974,14 @@ function TurnSummary({
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
         <T size={font.control} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
           {!running
-            ? say(label)
+            ? label
             : since !== undefined
-              ? say(running.text, { 0: formatDuration(Math.max(0, now - since)) })
-              : `${say('Last known')} · ${say('On it')}`}
+              ? (() => {
+                  const time = elapsedText(Math.max(0, now - since))
+                  const at = running.text.lastIndexOf('{0}')
+                  return at >= 0 ? `${running.text.slice(0, at)}${time}${running.text.slice(at + 3)}` : running.text
+                })()
+              : `${say('Last known')} · ${label}`}
         </T>
         {empty ? null : <Disclosure open={open} color={c.text2} />}
       </Pressable>
@@ -2346,7 +2353,7 @@ function ToolGroup({
   const lastThought = live && !thought ? item.entries.findLast((entry) => entry.kind === 'thinking') : undefined
   const lastThoughtLine = lastThought ? thoughtEnding(lastThought.text) : ''
   const headline = thought
-    ? thoughtLine(thought.text, true) || say('Working it out')
+    ? thoughtLine(thought.text, true) || say('Thinking')
     : queued
       ? say(queued.full, queued.values)
       : live || running || failed
@@ -2423,7 +2430,7 @@ function ToolGroup({
             ) : null}
           </View>
         ) : null}
-        <Disclosure open={open} color={c.text2} flip />
+        <Disclosure open={open} color={c.text2} />
       </Pressable>
       {/* One line under the headline: why the latest step failed, or while the group is live its latest thought. The
           live group keeps that line even when it is empty, so the end of the chat does not move as thoughts and steps
@@ -2682,7 +2689,7 @@ function ToolRow({
             }}
           />
         ) : null}
-        {openable ? <Disclosure open={open} color={c.text2} flip /> : null}
+        {openable ? <Disclosure open={open} color={c.text2} /> : null}
       </Pressable>
       {open ? null : failed ? (
         <ToolFailureLines output={item.detail} />
@@ -4533,7 +4540,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
   useEffect(() => setTiming((current) => tickThought(current, live, Date.now())), [live])
   const heading = thoughtTitle(live, timing.took)
   const title =
-    heading.label === 'Reasoned for {0}' ? say(heading.label, { 0: formatDuration(heading.took) }) : say(heading.label)
+    heading.label === 'Thought for {0}' ? say(heading.label, { 0: formatDuration(heading.took) }) : say(heading.label)
   return (
     <View>
       <Pressable
@@ -4552,7 +4559,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
           <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
             {title}
           </T>
-          <Disclosure open={open} color={c.text2} flip />
+          <Disclosure open={open} color={c.text2} />
         </View>
         {/* Quoted under the title, as on the desktop: the newest finished paragraph while it streams, then its opening
             in two lines at most. A thought still on its first paragraph has no line yet, so only the title shows. */}

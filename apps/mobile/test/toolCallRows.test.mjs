@@ -26,7 +26,7 @@ test('showing tool calls leaves the folded turns as they are', () => {
 test('a finished turn keeps its summary line with nothing to open, and the replies it folded', () => {
   const rows = conversationRows(foldTurns(transcript(finished), false, false), 'hidden')
   assert.deepEqual(kinds(rows), ['user', 'summary', 'text:looking', 'text:done!'])
-  assert.equal(rows[1].label, 'Ran a command · 1m 5s')
+  assert.equal(rows[1].label, 'Worked for 1m 5s')
   assert.deepEqual(rows[1].items, [])
 })
 
@@ -71,6 +71,6 @@ test('a steered turn keeps one summary line: "Continued for" is its work too', (
   )
   assert.deepEqual(
     rows.map((row) => (row.kind === 'user' ? `user:${row.text}` : row.kind === 'summary' ? row.label : row.kind)),
-    ['user:go', 'Ran 2 commands · 40s', 'user:also add tests', 'text', 'user:thanks', 'Ran a command · 3s', 'text'],
+    ['user:go', 'Worked for 40s', 'user:also add tests', 'text', 'user:thanks', 'Worked for 3s', 'text'],
   )
 })

@@ -9,7 +9,7 @@ import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 
 const NOTHING: readonly string[] = []
 
-/** "Changed 4 files · 35s": the run's steps fold into one line naming what it came to; the answer stays visible. */
+/** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
 export function TurnSummary({
   label,
   memoryKey,
@@ -51,9 +51,9 @@ export function TurnSummary({
 }
 
 /**
- * "Editing 3 files · 12s" at the top of a turn still running, drawn as the summary it becomes: when the turn ends the
- * same line names what it came to ("Changed 3 files · 38s") and the steps under it fold, so nothing above the answer
- * moves. It does not shimmer: the working line at the end of the turn does, and two moving lines would compete.
+ * "Editing file.ts · 12s" at the top of a turn still running, drawn as the summary it becomes: when the turn ends the
+ * same line reads "Worked for 38s" and the steps under it fold, so nothing above the answer moves. It does not shimmer:
+ * the working line at the end of the turn does, and two moving lines would compete.
  */
 export function TurnRunning({ label }: { label: string }) {
   useLanguage()

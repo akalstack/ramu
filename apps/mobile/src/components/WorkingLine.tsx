@@ -107,8 +107,17 @@ export function WorkingLine({
             ? workingHeadline([], (text, values) => translate(language, text, values), {
                 elapsed: elapsedText(now - since),
                 goal: chat.goal?.status === 'active',
+                thinking: chat.step?.label === 'Thinking',
               })
-            : t(working ? (chat.compacting ? 'Compacting context…' : (chat.activityLabel ?? 'Working')) : 'Sending…')}
+            : t(
+                working
+                  ? chat.compacting
+                    ? 'Compacting context…'
+                    : chat.step?.label === 'Thinking'
+                      ? 'Thinking'
+                      : (chat.activityLabel ?? 'Working')
+                  : 'Sending…',
+              )}
         </Shimmer>
       </View>
     )

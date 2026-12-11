@@ -17,7 +17,10 @@ export type Turn = {
   user: Block | null
   items: Block[]
   ended: boolean
+  /** Stopped by the person or reported as interrupted by the provider. */
   interrupted?: boolean
+  /** Ended with an error rather than a clean answer or user stop. */
+  failed?: boolean
   startedAt?: number
   /** Its start is not loaded yet, so how long it took is not known. */
   cut?: boolean
@@ -61,6 +64,8 @@ export interface TranscriptContext {
   /** Whether the chat's session can take messages. */
   live: boolean
   working: boolean
+  /** The agent session is still starting. */
+  starting?: boolean
   /** The host is unreachable, so it cannot say the turn still runs: the turn stays open, and nothing counts. */
   offline: boolean
   needsInput: boolean
@@ -72,8 +77,16 @@ export interface TranscriptContext {
   toolCalls?: import('@ramu/shared/chat/toolCallDisplay').ToolCallDisplay
   /** Whether the last turn was stopped by you or reported as interrupted. */
   stopped: boolean
+  /** Whether the session is currently in the failed state. */
+  failed?: boolean
+  /** Whether the thread has an active goal whose clock spans turns. */
+  goalActive?: boolean
+  /** Server/event-derived start time of the current run, used when a running turn's start is not loaded yet. */
+  turnStartedAt?: number | null
   /** Sub-agents are still at work, which keeps the thread working after the main agent's result. */
   helpersWorking: boolean
+  /** Active sub-agents or awaited background commands holding the turn. */
+  waitingOn?: readonly import('@ramu/shared/chat/turnHeadline').WorkingWait[]
   /** The newest assistant message, which keeps its hover actions visible. */
   latestAssistant: Block | undefined
   /** The newest report from another thread, which stays open after the agent answered it. */

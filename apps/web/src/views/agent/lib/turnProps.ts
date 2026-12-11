@@ -52,6 +52,12 @@ const OWN_ENTRIES: Partial<{
   statusGroup: (turn, a, b) => !holds(turn, a) && !holds(turn, b),
   latestAssistant: (turn, a, b) => !ownBlocks(turn).some((block) => block === a || block === b),
   latestReport: (turn, a, b) => !ownBlocks(turn).some((block) => block === a || block === b),
+  waitingOn: (_turn, a, b) =>
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.length === b.length &&
+      a.every((entry, index) => entry.name === b[index]!.name && entry.isCommand === b[index]!.isCommand)),
 }
 
 /**

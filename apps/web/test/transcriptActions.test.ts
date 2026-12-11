@@ -8,7 +8,7 @@ import { TranscriptTurn } from '../src/views/agent/components/TranscriptTurn'
 
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
-  t: (text: string) => text,
+  t: (text: string, values: Record<string, string> = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? ''),
   currentLanguage: () => 'en',
   formatLocale: () => 'en-US',
 }))
@@ -61,11 +61,15 @@ const user: ChatBlock = { kind: 'event', event: { kind: 'user', text: 'Fix the f
 const render = ({
   ended = false,
   working = true,
+  starting = false,
   needsInput = false,
   isLast = true,
   helpersWorking = false,
+  waitingOn = undefined as TranscriptContext['waitingOn'],
   stopped = false,
+  failed = false,
   offline = false,
+  turnStartedAt = undefined as number | null | undefined,
   clock = {} as Partial<Turn>,
   opening = user,
   latestReport = undefined as ChatBlock | undefined,
@@ -86,12 +90,16 @@ const render = ({
     liveText: null,
     live: true,
     working,
+    starting,
     offline,
     needsInput,
     busyAgent: working || needsInput,
     statusGroup: tools,
     stopped,
+    failed,
+    turnStartedAt,
     helpersWorking,
+    waitingOn,
     latestAssistant: answer,
     latestReport,
     hasSourceSeq: false,
@@ -139,43 +147,77 @@ it.each([{ ended: true }, { working: false }, { isLast: false }])(
 const summary = (html: string) => /<summary>(.*?)<\/summary>/.exec(html)?.[1]
 const clock = { startedAt: 1_000, endedAt: 31_000 }
 
-it('names the turn by what it came to only once the thread has stopped working', () => {
-  expect(summary(render({ ended: true, working: false, clock }))).toBe('Ran a command · 30s')
-  // The agent picked the work up again after its result: the line says what the turn is doing, counting on.
-  expect(summary(render({ ended: true, working: true, clock }))).toMatch(/^Running a command · \d/)
-  // Sub-agents the turn started are still running after the main agent's result.
-  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(
-    /^Running a command · \d/,
+it('folds a finished turn under Worked for … once the thread has stopped working', () => {
+  expect(summary(render({ ended: true, working: false, clock }))).toBe('Worked for 30s')
+  // Very short turns report <1s rather than rounding up to 1s.
+  expect(summary(render({ ended: true, working: false, clock: { startedAt: 1_000, endedAt: 1_400 } }))).toBe(
+    'Worked for &lt;1s',
   )
+  // The agent picked the work up again after its result: no old tool reads as running, and the line counts on.
+  expect(summary(render({ ended: true, working: true, clock }))).toMatch(/^Working · \d/)
+  // Sub-agents or awaited background commands the turn started name what the turn waits on.
+  expect(
+    summary(
+      render({
+        ended: true,
+        working: false,
+        helpersWorking: true,
+        waitingOn: [{ name: 'pnpm test', isCommand: true }],
+        clock,
+      }),
+    ),
+  ).toMatch(/^Waiting on pnpm test · \d/)
   // An earlier turn is done whatever the thread is doing now.
-  expect(summary(render({ ended: true, working: true, isLast: false, clock }))).toBe('Ran a command · 30s')
+  expect(summary(render({ ended: true, working: true, isLast: false, clock }))).toBe('Worked for 30s')
 })
 
 it('keeps a running turn open without counting while its host is unreachable', () => {
   const html = render({ working: true, offline: true, clock: { startedAt: 1_000 } })
-  expect(html).toContain('Last known · Running a command')
-  expect(html).not.toMatch(/Running a command · \d/)
+  expect(html).toContain('Last known · Running git status')
+  expect(html).not.toMatch(/Running git status · \d/)
   // Its steps stay in view: the turn did not end, the host is only out of reach.
   expect(html).toContain('I will check the files.')
   expect(summary(html)).toBeUndefined()
 })
 
-it('keeps a stopped turn stopped while sub-agents wind down, and one that failed never reads as working', () => {
+it('distinguishes stopped and failed turns from missing results, and keeps awaited work live without a result', () => {
+  // Explicit stop evidence (thread stopped or turn interrupted) stays Stopped even if helpers are winding down.
   expect(summary(render({ ended: true, working: false, helpersWorking: true, stopped: true, clock }))).toBe(
-    'Stopped after {0}',
+    'Stopped after 30s',
   )
   expect(summary(render({ ended: true, working: true, clock: { ...clock, interrupted: true } }))).toBe(
-    'Stopped after {0}',
+    'Stopped after 30s',
   )
-  // No result arrived: the session failed or was stopped under the turn.
-  expect(summary(render({ ended: false, working: false, clock }))).toBe('Stopped after {0}')
+  expect(summary(render({ ended: false, working: false, stopped: true, clock }))).toBe('Stopped after 30s')
+  expect(summary(render({ ended: false, working: false, clock: { ...clock, interrupted: true } }))).toBe(
+    'Stopped after 30s',
+  )
+  // Explicit failure evidence reports Failed after ….
+  expect(summary(render({ ended: true, working: false, clock: { ...clock, failed: true } }))).toBe('Failed after 30s')
+  expect(summary(render({ ended: false, working: false, failed: true, clock }))).toBe('Failed after 30s')
+  // No result arrived while idle and with no stop/failure evidence: neutral Worked for …, never inferred as Stopped.
+  expect(summary(render({ ended: false, working: false, clock }))).toBe('Worked for 30s')
+  // No result arrived yet while waiting on an awaited background command: keeps counting as Waiting on ….
+  expect(
+    summary(
+      render({
+        ended: false,
+        working: false,
+        helpersWorking: true,
+        waitingOn: [{ name: './gradlew assembleRelease', isCommand: true }],
+        clock,
+      }),
+    ),
+  ).toMatch(/^Waiting on \.\/gradlew assembleRelease · \d/)
+  // No result arrived yet while the thread is still busy (catching up): stays unfolded and running.
+  const busyHtml = render({ ended: false, working: true, clock: { startedAt: 1_000 } })
+  expect(summary(busyHtml)).toBeUndefined()
+  expect(busyHtml).toContain('Running git status')
 })
 
-it('reads work the agent picked up by itself, as after a background command, as its own outcome', () => {
-  expect(summary(render({ ended: true, working: false, clock }))).toBe('Ran a command · 30s')
-  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(
-    /^Running a command · \d/,
-  )
+it('reads work the agent picked up by itself, as after a background command, as Worked for once settled', () => {
+  expect(summary(render({ ended: true, working: false, clock }))).toBe('Worked for 30s')
+  expect(summary(render({ ended: true, working: false, helpersWorking: true, clock }))).toMatch(/^Working · \d/)
 })
 
 it('keeps a changes card where its work ended, before a message steered in after it', () => {
@@ -226,14 +268,19 @@ it('keeps a changes card where its work ended, before a message steered in after
   expect(html.indexOf('Changes card')).toBeLessThan(html.indexOf('Also fix the tests'))
 })
 
-it('counts a running turn at its top, where its outcome line will be, with the steps under it', () => {
+it('counts a running turn at its top with its live action, then folds into Worked for …', () => {
   const html = render({ clock: { startedAt: Date.now() - 3000 } })
-  expect(html).toMatch(/Running a command · \ds/)
-  expect(html.indexOf('Running a command')).toBeLessThan(html.indexOf('I will check the files.'))
-  // A turn that has ended folds under what it came to instead.
+  expect(html).toMatch(/Running git status · \ds/)
+  expect(html.indexOf('Running git status')).toBeLessThan(html.indexOf('I will check the files.'))
+  // Reloading mid-turn on a cut page keeps counting from the server's turnStartedAt.
+  const cutLive = render({ clock: { cut: true }, turnStartedAt: Date.now() - 5000 })
+  expect(cutLive).toMatch(/Running git status · \ds/)
+  // Starting state reads Starting… instead of an active tool or generic label.
+  expect(render({ starting: true, clock: { startedAt: Date.now() - 1000 } })).toMatch(/Starting… · \ds/)
+  // A turn that has ended folds under Worked for … instead.
   const ended = render({ ended: true, working: false, clock: { startedAt: 1, endedAt: 3000 } })
-  expect(ended).not.toContain('Running a command')
-  expect(summary(ended)).toBe('Ran a command · 3s')
+  expect(ended).not.toContain('Running git status')
+  expect(summary(ended)).toBe('Worked for 3s')
 })
 
 it('folds a report the agent replied to, but keeps the newest report and a running turn open', () => {
