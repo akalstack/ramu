@@ -20,6 +20,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { statusText, useScopedHosts } from '../workspace/computers'
 import { DeviceIcon } from '@/components/device-icon'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { useLoadState } from '../lib/useLoadState'
 import { PageView } from './PageView'
 import { takePendingPage, type PageTarget } from './openPage'
 import { ImportPageDialog } from './ImportPageDialog'
@@ -213,6 +214,7 @@ export function PagesPage() {
   )
   // Whether any artifact is kept at all, beyond what this search and kind show.
   const any = connected.some((entry) => lists[entry.id]?.kinds.length)
+  const load = useLoadState({ hasData: any, loading })
   const offline = hosts.filter((entry) => entry.status !== 'connected')
   // The kind filter appears once there is more than one kind to tell apart.
   const kinds = ARTIFACT_KINDS.filter(
@@ -356,7 +358,7 @@ export function PagesPage() {
                     .join(' · ')}
                 </InlineNote>
               ))}
-              {loading && !any && <ContentSkeleton />}
+              {load.state === 'first-load' && <ContentSkeleton />}
               {any && !shown.length && (
                 <p role="status" className="m-0 px-2 py-6 text-center text-control text-muted-foreground">
                   {t('No matches')}
@@ -375,7 +377,7 @@ export function PagesPage() {
                   {recentShown.map(row)}
                 </RowSection>
               )}
-              {!loading && !any && (
+              {load.state === 'empty' && (
                 <Empty className={PAGE_EMPTY_CLASS}>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">

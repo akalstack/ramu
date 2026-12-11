@@ -29,6 +29,7 @@ import { DeliverQueueButton } from '../live/DeliveryQueueDialog'
 import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
@@ -345,6 +346,7 @@ export function PullRequestsPage() {
   const loading = lists.some(({ query }) => query.isLoading)
   const fetching = lists.some(({ query }) => query.isFetching)
   const settled = lists.some(({ query }) => query.isSuccess) && !loading
+  const load = useLoadState({ hasData: rows.length > 0, loading })
   // A host that is offline or could not answer has a notice above the list; the other hosts' pull requests still show.
   const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
   const updatedAt = Math.max(0, ...lists.map(({ query }) => query.dataUpdatedAt))
@@ -855,7 +857,7 @@ export function PullRequestsPage() {
                   retrying={refreshing}
                 />
               </div>
-              {loading && !rows.length && <ContentSkeleton />}
+              {load.state === 'first-load' && <ContentSkeleton />}
               {groups.map((entry) => {
                 if (entry.kind === 'all') {
                   return (

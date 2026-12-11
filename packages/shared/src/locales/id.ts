@@ -1185,6 +1185,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'One entry per person, on every chat app and in groups. Ramu fills it in when someone introduces themselves.':
     'Satu entri per orang, di semua aplikasi chat dan di grup. Ramu mengisinya sendiri saat seseorang berkenalan.',
   'Loading people…': 'Memuat orang…',
+  'Loading threads…': 'Memuat thread…',
   'People Ramu talks to show here, with the owner first.':
     'Orang yang diajak bicara Ramu muncul di sini, dengan pemilik paling atas.',
   'Called': 'Dipanggil',

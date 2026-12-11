@@ -1,5 +1,5 @@
+import { ListSkeleton } from './Skeleton'
 import { ActionError } from './Screen'
-import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
@@ -74,7 +74,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
   const [removing, setRemoving] = useState<Identity | null>(null)
   if (!snapshot)
     return online ? (
-      <Spinner style={{ padding: space.l }} />
+      <ListSkeleton rows={3} />
     ) : (
       <T tone="text2" style={{ padding: space.l }}>
         {t('Reconnect this host to see its identities.')}

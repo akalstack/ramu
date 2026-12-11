@@ -1,3 +1,4 @@
+import { ListSkeleton } from './Skeleton'
 import { useCallback, useMemo, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -144,7 +145,9 @@ export function WorkRoutines() {
             title={t.noRoutines}
             detail={viewOnly ? '' : anyOnline ? `${t.noRoutinesHint} ${t.routinesHint}` : t.offlineNeeded}
           />
-        ) : null}
+        ) : (
+          <ListSkeleton rows={4} rowHeight={56} />
+        )}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
       {viewOnly ? null : <FloatingActionButton icon={Plus} label={t.newRoutine} onPress={create} />}

@@ -198,7 +198,7 @@ export function CardActions({
           <T size={font.caption} tone="text2">
             {more.open ? say('Show less') : (more.label ?? say('Show more'))}
           </T>
-          <Disclosure open={more.open} size={12} color={c.text2} />
+          <Disclosure open={more.open} size={12} color={c.text2} flip />
         </Pressable>
       ) : null}
     </View>

@@ -50,7 +50,7 @@ import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { ListSearch } from '../components/ListSearch'
 import { useSay } from '../i18n'
-import { PageLoader } from '../components/PageLoader'
+import { ListSkeleton } from '../components/Skeleton'
 import { DeliveryChoice } from '../components/DeliveryChoice'
 import { FolderCrumbs } from '../components/FolderCrumbs'
 
@@ -382,7 +382,7 @@ export default function HostFolders() {
               places === null || (opening && !places.some((place) => place.path === opening)) ? (
                 error ? null : (
                   <View style={{ alignItems: 'center', gap: space.s, margin: space.xl }}>
-                    <PageLoader />
+                    <ListSkeleton />
                     <T size={font.caption} tone="text2">
                       {say('Loading folders…')}
                     </T>

@@ -7,6 +7,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/page-header'
 import { RowButton } from '@/components/row-button'
 import { ContentSkeleton } from '@/components/content-skeleton'
+import { useLoadState } from '../lib/useLoadState'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
@@ -230,6 +231,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
     <TriageRow key={entry.id} item={entry} selected={entry.id === selected} onSelect={() => setChosen(entry.id)} />
   )
   const empty = !pending && !triage.items.count && !triage.offline.length
+  const load = useLoadState({ hasData: triage.groups.length > 0, loading: pending })
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1">
       <ListDetail
@@ -242,7 +244,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
           >
             {notices}
             {/* Nothing is drawn above the rows while hosts answer: a line there would push the row under the pointer down. */}
-            {pending && !triage.groups.length && <ContentSkeleton rows={3} label={t('Loading…')} />}
+            {load.state === 'first-load' && <ContentSkeleton rows={3} label={t('Loading…')} />}
             {triage.groups.map(({ group, items }) => (
               <section key={group} aria-label={t(TRIAGE_TITLES[group])} className="flex flex-col">
                 <h2 className="m-0 px-2 pt-3 pb-1 text-caption font-medium text-muted-foreground">
@@ -251,7 +253,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
                 {items.map(row)}
               </section>
             ))}
-            {pending && triage.groups.length > 0 && (
+            {load.refreshing && (
               <p role="status" className="m-0 px-2 pt-3 text-caption text-muted-foreground">
                 {t('Loading…')}
               </p>

@@ -18,7 +18,7 @@ import {
 import { Header, HeaderButton, Screen, PageScrollView as ScrollView, Revealed } from '../../../components/Screen'
 import { Button, Card, Divider, IconButton, Pill, SectionLabel, T, tap } from '../../../components/ui'
 import { FileJumpSheet } from '../../../components/LargeDiff'
-import { PageLoader } from '../../../components/PageLoader'
+import { ListSkeleton } from '../../../components/Skeleton'
 
 /** Files listed before Show all; the rest mount only when asked for. */
 const SHOWN_FIRST = 100
@@ -200,7 +200,7 @@ export default function Revision() {
               {error}
             </T>
           ) : !files ? (
-            <PageLoader style={{ marginTop: space.l }} />
+            <ListSkeleton style={{ marginTop: space.l }} />
           ) : rows.length ? (
             <View style={{ marginHorizontal: -space.l }}>
               {(showAll ? rows : rows.slice(0, SHOWN_FIRST)).map((file, index) => {

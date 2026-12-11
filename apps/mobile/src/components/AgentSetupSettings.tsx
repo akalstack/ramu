@@ -1,5 +1,5 @@
+import { ListSkeleton } from './Skeleton'
 import { ActionError } from './Screen'
-import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
@@ -152,7 +152,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
       ) : null}
       {kind === 'mcp' ? (
         <Card style={{ marginHorizontal: space.l }}>
-          {setup === null && online ? <Spinner style={{ padding: space.m }} /> : null}
+          {setup === null && online ? <ListSkeleton rows={3} /> : null}
           {setup && !setup.mcp.length && !mcp?.providerManaged?.length ? (
             <Row style={{ paddingVertical: space.m }}>
               <RowLabel title={t('No MCP servers found yet.')} />
@@ -196,7 +196,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
         </Card>
       ) : (
         <Card style={{ marginHorizontal: space.l }}>
-          {skills === null && online ? <Spinner style={{ padding: space.m }} /> : null}
+          {skills === null && online ? <ListSkeleton rows={3} /> : null}
           {skills && !skills.length ? (
             <Row style={{ paddingVertical: space.m }}>
               <RowLabel
@@ -319,7 +319,7 @@ export function MemoryList({ hostId }: { hostId: string }) {
         <BottomSearch value={query} onChangeText={setQuery} placeholder={t('Search memories')} />
       </View>
       <Card style={{ marginHorizontal: space.l }}>
-        {memories === null && online ? <Spinner style={{ padding: space.m }} /> : null}
+        {memories === null && online ? <ListSkeleton rows={3} /> : null}
         {memories && !shown.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel title={archived ? t('Nothing archived') : t('No memories yet')} />

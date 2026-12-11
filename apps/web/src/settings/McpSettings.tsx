@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentProvider, Project } from '@ramu/shared/types'
@@ -688,7 +689,7 @@ export function McpSettings() {
           {t(notice)}
         </p>
       )}
-      {!data && !query.error && <p role="status">{t('Loading…')}</p>}
+      {!data && !query.error && <ContentSkeleton rows={3} />}
       <ListToolbar view={view} label={t('Search MCP servers')} />
       <ListCount view={view} />
       {data && view.empty !== 'ok' && (

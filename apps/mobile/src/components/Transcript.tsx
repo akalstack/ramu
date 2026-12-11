@@ -2583,57 +2583,63 @@ function ToolRow({
   return (
     // A failed call carries the failed tone down its leading edge, so it stands out in a column of quiet rows.
     <View style={failed ? { borderLeftWidth: 2, borderLeftColor: c.bad, paddingLeft: space.s } : undefined}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open, disabled: !openable }}
-        disabled={!openable}
-        onPress={() => {
-          tap()
-          setOpen((o) => !o)
-        }}
-        // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
-        hitSlop={{ top: 4, bottom: 4 }}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
-        }}
-      >
-        {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. A failed one
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open, disabled: !openable }}
+          disabled={!openable}
+          onPress={() => {
+            tap()
+            setOpen((o) => !o)
+          }}
+          // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
+          hitSlop={{ top: 4, bottom: 4 }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.s,
+            ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
+          }}
+        >
+          {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. A failed one
             wears the failed glyph, as a thread or a check does. */}
-        <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={say('Failed')} />
-        {/* One line in the chat's own sans and one quiet colour, as the desktop's tool rows read: the verb, then what it
+          <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={say('Failed')} />
+          {/* One line in the chat's own sans and one quiet colour, as the desktop's tool rows read: the verb, then what it
             ran or touched, cut at the end. Only code and output blocks are monospace. */}
-        <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
-          <ActivityText active={model.shimmer}>{model.title}</ActivityText>
-        </View>
-        {item.file?.added || item.file?.removed ? (
-          <T size={font.caption} mono>
-            {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
-            {item.file.added && item.file.removed ? ' ' : null}
-            {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
-          </T>
-        ) : null}
-        {approvalInfo ? (
-          <View
-            accessibilityLabel={say(approvalInfo.label)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
-          >
-            {approvalInfo.state === 'allowed' ? (
-              <Check size={12} color={c.ok} />
-            ) : (
-              <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
-            )}
-            <T
-              size={font.caption}
-              tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
-            >
-              {say(approvalInfo.markLabel)}
-            </T>
+          <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
+            <ActivityText active={model.shimmer}>{model.title}</ActivityText>
           </View>
-        ) : null}
-        {/* A quiet tag beside the line, in the row's own muted tone: pressing it sends the command to the background. */}
+          {item.file?.added || item.file?.removed ? (
+            <T size={font.caption} mono>
+              {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
+              {item.file.added && item.file.removed ? ' ' : null}
+              {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
+            </T>
+          ) : null}
+          {approvalInfo ? (
+            <View
+              accessibilityLabel={say(approvalInfo.label)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+            >
+              {approvalInfo.state === 'allowed' ? (
+                <Check size={12} color={c.ok} />
+              ) : (
+                <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
+              )}
+              <T
+                size={font.caption}
+                tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
+              >
+                {say(approvalInfo.markLabel)}
+              </T>
+            </View>
+          ) : null}
+          {openable ? <Disclosure open={open} color={c.text2} /> : null}
+        </Pressable>
+        {/* A quiet tag beside the line, in the row's own muted tone: pressing it sends the command to the background.
+            It sits beside the row's button rather than in it, so pressing it never opens the row. */}
         {model.tag?.action === 'background' && background ? (
           <Pressable
             accessibilityRole="button"
@@ -2644,21 +2650,22 @@ function ToolRow({
               tap()
               background(item.id)
             }}
-            style={{
+            style={({ pressed }) => ({
+              flexShrink: 0,
+              opacity: pressed ? 0.6 : 1,
               paddingHorizontal: 6,
               paddingVertical: 1,
               borderRadius: radius.s,
               borderWidth: StyleSheet.hairlineWidth,
               borderColor: c.line,
-            }}
+            })}
           >
             <T size={font.caption} tone="text2" numberOfLines={1}>
               {say(model.tag.label)}
             </T>
           </Pressable>
         ) : null}
-        {openable ? <Disclosure open={open} color={c.text2} /> : null}
-      </Pressable>
+      </View>
       {open ? null : failed ? (
         <ToolFailureLines output={item.detail} />
       ) : alone && live ? (

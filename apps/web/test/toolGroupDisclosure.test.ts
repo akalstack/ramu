@@ -280,3 +280,22 @@ it('opens rows with a right arrow that turns down when open', () => {
   expect(html).toContain('caret')
   expect(html).not.toContain('lucide-chevron-down')
 })
+
+it("offers a running command's Run in background as the row's quiet tag, outside the row's toggle", () => {
+  const bash = { kind: 'tool-use' as const, toolUseId: 'bash', name: 'Bash', summary: 'pnpm dev' }
+  const html = renderToStaticMarkup(
+    createElement(ToolGroup, {
+      tools: [bash],
+      results: new Map(),
+      cwd: '',
+      active: true,
+      onBackground: () => {},
+    }),
+  )
+  const tag = html.indexOf('Run in background')
+  expect(tag).toBeGreaterThan(-1)
+  // Closed: the tag is on the row's line, not in its folded detail, and not inside the row's own button.
+  expect(html.indexOf('aria-expanded="false"')).toBeLessThan(tag)
+  expect(html.slice(html.lastIndexOf('<button', tag), tag)).toContain('border-line')
+  expect(html.slice(html.lastIndexOf('<button', tag), tag)).not.toContain('aria-expanded="')
+})

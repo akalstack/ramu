@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../components/Skeleton'
 import { Spinner } from '../components/Spinner'
 import { copyText } from '../runtime/feedback'
 import { BottomSearch } from '../components/BottomSearch'
@@ -925,7 +926,7 @@ export default function Explorer() {
             ListFooterComponent={
               !searching && folder ? (
                 <View>
-                  {listed === undefined && folderLoading ? <Spinner style={{ padding: space.m }} /> : null}
+                  {listed === undefined && folderLoading ? <ListSkeleton /> : null}
                   {listed?.length === 0 && rows.length > 0 ? (
                     <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
                       {t.explorerEmptyFolder}
@@ -1133,7 +1134,7 @@ export default function Explorer() {
                             onPress={() => setMoving({ ...moving, folder: entry.path })}
                           />
                         ))}
-                      {!listed ? <Spinner style={{ padding: space.m }} /> : null}
+                      {!listed ? <ListSkeleton /> : null}
                     </SheetGroup>
                     <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
                       <Button

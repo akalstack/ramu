@@ -20,7 +20,7 @@ import { useStore } from '../runtime/store'
 import { Hint, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { PageLoader } from './PageLoader'
+import { ListSkeleton } from './Skeleton'
 
 type Status = ReturnType<RamuMethods['computer.status']>
 
@@ -79,7 +79,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
         {say('This computer is not reachable, so Computer use cannot be shown.')}
       </T>
     )
-  if (!status && !error) return <PageLoader style={{ margin: space.xl }} />
+  if (!status && !error) return <ListSkeleton style={{ margin: space.xl }} />
   if (!status)
     return (
       <T tone="bad" style={{ padding: space.xl }}>

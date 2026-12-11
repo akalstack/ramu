@@ -68,7 +68,7 @@ import { PULL_REQUEST_ROW_TEXT_INSET, PullRequestListRow } from './PullRequestLi
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
-import { PageLoader } from './PageLoader'
+import { ListSkeleton } from './Skeleton'
 import { ListPane } from './ListPane'
 
 /** The repository picker's choice: everything, one hosting service whole, or one repository on every host. */
@@ -375,7 +375,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     </>
   )
   const empty = waiting ? (
-    <PageLoader style={{ marginVertical: space.xl }} />
+    <ListSkeleton style={{ marginVertical: space.xl }} />
   ) : (
     <Nothing
       icon={GitPullRequest}

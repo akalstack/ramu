@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Input, Textarea } from '@/components/desktop-input'
 import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
@@ -256,7 +257,7 @@ export function SkillsSection({
       />
       {error && <Quiet alert>{error}</Quiet>}
       {!skills ? (
-        <Quiet>{t('Loading skills…')}</Quiet>
+        <ContentSkeleton rows={3} label={t('Loading skills…')} />
       ) : (
         <>
           <WaitingTools

@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -100,7 +101,7 @@ export function PeopleSection({
       {people.error ? (
         <Quiet alert>{errorText(people.error)}</Quiet>
       ) : !people.data ? (
-        <Quiet>{t('Loading people…')}</Quiet>
+        <ContentSkeleton rows={3} label={t('Loading people…')} />
       ) : list.length ? (
         <SettingsCardList>
           {list.map((person) => (

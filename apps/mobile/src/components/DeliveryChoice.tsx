@@ -1,4 +1,4 @@
-import { Spinner } from './Spinner'
+import { ListSkeleton } from './Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import {
@@ -81,7 +81,7 @@ export function DeliveryChoice({
         <T size={font.caption} tone="text2">
           {say('How should finished work in this project be delivered? You can change this later in Delivery….')}
         </T>
-        {!ship ? <Spinner /> : null}
+        {!ship ? <ListSkeleton rows={2} /> : null}
         {ship && recommended && finishLine && options ? (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>

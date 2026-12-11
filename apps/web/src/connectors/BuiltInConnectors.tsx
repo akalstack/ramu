@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, RefreshCw, Server } from '@/icons'
 import {
@@ -207,7 +208,7 @@ export function BuiltInConnectors({
       />
       {error && <Quiet alert>{error}</Quiet>}
       {!installed || !listings ? (
-        <Quiet>{t('Loading services…')}</Quiet>
+        <ContentSkeleton rows={3} label={t('Loading services…')} />
       ) : (
         <>
           {setup.length > 0 && (

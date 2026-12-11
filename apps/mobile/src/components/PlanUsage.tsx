@@ -1,3 +1,4 @@
+import { ListSkeleton } from './Skeleton'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
@@ -214,6 +215,8 @@ export function PlanLimits({
     setAccounts((all) => ({ ...all, [id]: rows }))
     setErrors((all) => ({ ...all, [id]: '' }))
   }
+  // Nothing read yet from a host in reach: a first load, not an empty list.
+  const firstRead = hosts.some((id) => store.isOnline(id) && accounts[id] === undefined && !errors[id])
   const key = JSON.stringify(hosts)
   const connectionKey = JSON.stringify(hosts.map((id) => store.isOnline(id)))
   useEffect(() => {
@@ -383,6 +386,8 @@ export function PlanLimits({
             </Card>
           </View>
         ))
+      ) : firstRead ? (
+        <ListSkeleton rows={3} rowHeight={64} label={say('Reading usage…')} />
       ) : (
         <T tone="text2" style={{ padding: space.l }}>
           {say('No usage reported yet. It appears once a provider runs.')}

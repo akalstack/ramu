@@ -1,3 +1,4 @@
+import { ListSkeleton } from './Skeleton'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
@@ -272,7 +273,8 @@ export function CostDashboard() {
         )}
       </Sheet>
       {!summary ? (
-        <Hint>{say('Reading usage…')}</Hint>
+        // A first reading only: another period or host keeps the last one on screen while it loads.
+        <ListSkeleton rows={4} rowHeight={56} label={say('Reading usage…')} />
       ) : !summary.turns ? (
         <Hint>
           {filter.provider || host

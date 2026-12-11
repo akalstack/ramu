@@ -5,6 +5,8 @@ import { chatsLayout, chatsSection, groupRows, isUnwrittenChat, withTheirChats }
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
 import { Row } from '@/components/list-row'
+import { ContentSkeleton } from '@/components/content-skeleton'
+import { useLoadState } from '../lib/useLoadState'
 import { SearchField } from '@/components/search-field'
 import { ListFilter } from '@/icons'
 import { formatKeys } from '../commands'
@@ -81,6 +83,14 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
   const identityOf = (host: string, task: Task) =>
     threadIdentity(identities[sources.findIndex((source) => source.host === host)] ?? null, task.projectId)
   const filtered = show !== 'all' || !!onlyHost || !!onlyProject || !!onlyIdentity
+  // Known threads (a host's store, or its last known overview) list at once; only a host's very first read, with
+  // nothing known yet, shows placeholder rows, and only once it has lasted.
+  const load = useLoadState({
+    hasData: sources.some((source) => source.tasks.length > 0),
+    loading: sources.some(
+      (source) => !source.store && hosts.find((host) => host.id === source.host)?.status === 'connected',
+    ),
+  })
   const items: MenuEntry[] = [
     ...(['all', 'needs-you', 'running', 'archived'] as const).map((key) => ({
       key,
@@ -183,6 +193,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           icon={<ListFilter size={15} />}
         />
       </div>
+      {load.state === 'first-load' && <ContentSkeleton rows={6} label={t('Loading threads…')} />}
       <ThreadList
         sources={sources}
         many={many}

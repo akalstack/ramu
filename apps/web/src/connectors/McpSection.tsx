@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Globe, Plug, Plus, RefreshCw, SquareTerminal, X } from '@/icons'
 import {
@@ -256,7 +257,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
       <div className={cn('grid min-w-0 border-t border-line', open && 'grid-cols-[minmax(0,1fr)_340px]')}>
         <div className={cn('flex min-w-0 flex-col pb-2', open && 'border-r border-line pr-4')}>
           {!status ? (
-            <Quiet>{t('Loading MCP servers…')}</Quiet>
+            <ContentSkeleton rows={3} label={t('Loading MCP servers…')} />
           ) : (
             <>
               <WaitingTools

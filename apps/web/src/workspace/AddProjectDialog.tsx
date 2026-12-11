@@ -1,3 +1,4 @@
+import { ContentSkeleton } from '@/components/content-skeleton'
 import { RowButton } from '@/components/row-button'
 import { t, useLanguage } from '../i18n'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -647,11 +648,7 @@ function HostFolderDialog() {
               </Button>
             </form>
           )}
-          {!places && !error && (
-            <p className="m-0 flex items-center gap-2 p-[2px_6px] text-caption text-muted-foreground">
-              <Loader2 size={13} className="animate-spin" /> {t('Loading folders…')}
-            </p>
-          )}
+          {!places && !error && <ContentSkeleton rows={4} label={t('Loading folders…')} className="p-0" />}
           {lookingFor ? (
             <>
               {shownMatches.map((folder) => (

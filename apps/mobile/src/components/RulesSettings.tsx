@@ -1,4 +1,4 @@
-import { Spinner } from './Spinner'
+import { ListSkeleton } from './Skeleton'
 import { BottomSearch } from './BottomSearch'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -69,7 +69,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
       </T>
       {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}
       {error ? <T tone="bad">{error}</T> : null}
-      {loading ? <Spinner /> : null}
+      {loading ? <ListSkeleton rows={3} /> : null}
       <View style={{ flexDirection: 'row', gap: space.s }}>
         <Button
           title={t('New rule')}

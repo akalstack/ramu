@@ -1,11 +1,11 @@
-import { Spinner } from '../../../components/Spinner'
+import { ListSkeleton } from '../../../components/Skeleton'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { useChat, useStore } from '../../../runtime/store'
 import { useSay } from '../../../i18n'
-import { font, space, useTheme } from '../../../theme'
+import { font, space } from '../../../theme'
 import { ActionError, Header, PageScrollView, Screen } from '../../../components/Screen'
 import { ReadableColumn } from '../../../components/ReadableColumn'
 import { PullRequestGlyph, StageText } from '../../../components/PullRequestParts'
@@ -24,7 +24,6 @@ export default function ThreadPullRequests() {
   const store = useStore()
   const router = useRouter()
   const say = useSay()
-  const { c } = useTheme()
   const [linked, setLinked] = useState<TaskPullRequest[] | null>(null)
   const [reference, setReference] = useState('')
   const [busy, setBusy] = useState(false)
@@ -73,7 +72,7 @@ export default function ThreadPullRequests() {
             })}
           </T>
           {linked === null ? (
-            <Spinner color={c.text2} />
+            <ListSkeleton rows={2} />
           ) : linked.length ? (
             <Card>
               {[...linked].reverse().map((pr, index) => (

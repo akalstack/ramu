@@ -1,5 +1,5 @@
+import { ListSkeleton } from './Skeleton'
 import { ActionError } from './Screen'
-import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
@@ -160,7 +160,7 @@ export function McpServers({ hostId }: { hostId: string }) {
       </SectionLabel>
       {error ? <ActionError style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>{error}</ActionError> : null}
       <Card style={{ marginHorizontal: space.l }}>
-        {!status && !error ? <Spinner style={{ padding: space.m }} /> : null}
+        {!status && !error ? <ListSkeleton rows={3} /> : null}
         {status && !connections.length ? (
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel

@@ -1,3 +1,4 @@
+import { ListSkeleton } from './Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { Memory, MemoryInput } from '@ramu/shared/types'
@@ -24,7 +25,6 @@ import {
 import { ChoiceRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Nothing } from './NeedsYouParts'
-import { Spinner } from './Spinner'
 import { Button, Card, Chip, Divider, Row, Segmented, Sheet, T, TextField, tap } from './ui'
 
 const GLOBAL = 'global'
@@ -210,7 +210,7 @@ export function MemoryManager({ initialHost }: { initialHost?: string }) {
           {say('{0} is offline', { 0: hostName })}
         </T>
       ) : list === null ? (
-        <Spinner style={{ padding: space.l }} />
+        <ListSkeleton rows={4} />
       ) : !shown.length ? (
         <Nothing
           icon={Brain}
