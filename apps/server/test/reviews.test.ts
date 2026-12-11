@@ -121,6 +121,81 @@ describe('saved reviews and live workspaces', () => {
       newContent: 'from upstream\nagent line\n',
     })
   }, 60_000)
+  describe('a turn that brings main in', () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' })
+    /** A feature branch with one commit of its own, and main moved on with fresh commits (dated now). */
+    const diverged = () => {
+      git('init', '-q', '-b', 'main')
+      git('config', 'user.name', 't')
+      git('config', 'user.email', 't@t')
+      for (const name of ['upstream.txt', 'shared.txt', 'own.txt', 'mine.txt']) writeFileSync(join(cwd, name), 'base\n')
+      git('add', '-A')
+      git('commit', '-qm', 'base')
+      git('checkout', '-qb', 'feature')
+      writeFileSync(join(cwd, 'mine.txt'), 'feature work\n')
+      git('commit', '-qam', 'feature work')
+      git('checkout', '-q', 'main')
+      writeFileSync(join(cwd, 'upstream.txt'), 'from main\n')
+      writeFileSync(join(cwd, 'shared.txt'), 'from main\n')
+      writeFileSync(join(cwd, 'added-upstream.txt'), 'new on main\n')
+      git('add', '-A')
+      git('commit', '-qm', 'main moved on')
+      git('checkout', '-q', 'feature')
+    }
+    const turn = async (work: () => void) => {
+      const id = await service.begin(review.taskId, { cwd } as never)
+      service.bind(id, 'session')
+      work()
+      await service.complete('session')
+      return service.get(id).files
+    }
+
+    it('leaves out a merge commit’s upstream files, even when main’s commits are newer than the turn', async () => {
+      diverged()
+      const files = await turn(() => {
+        git('merge', '-q', '--no-edit', 'main')
+        writeFileSync(join(cwd, 'shared.txt'), 'from main\nagent line\n')
+        writeFileSync(join(cwd, 'own.txt'), 'agent edit\n')
+        git('commit', '-qam', 'agent commit after the merge')
+      })
+      expect(files.map((f) => f.path).sort()).toEqual(['own.txt', 'shared.txt'])
+      expect(files.find((f) => f.path === 'shared.txt')).toMatchObject({
+        oldContent: 'from main\n',
+        newContent: 'from main\nagent line\n',
+      })
+    }, 60_000)
+
+    it('leaves out what a rebase onto main brought in', async () => {
+      diverged()
+      const files = await turn(() => {
+        git('rebase', '-q', 'main')
+        writeFileSync(join(cwd, 'own.txt'), 'agent edit\n')
+      })
+      expect(files.map((f) => f.path)).toEqual(['own.txt'])
+    }, 60_000)
+
+    it('leaves out a pull --rebase from a remote', async () => {
+      diverged()
+      const remote = join(dir, 'remote.git')
+      execFileSync('git', ['clone', '-q', '--bare', cwd, remote], { stdio: 'ignore' })
+      git('remote', 'add', 'origin', remote)
+      git('fetch', '-q', 'origin')
+      const files = await turn(() => {
+        git('pull', '-q', '--rebase', 'origin', 'main')
+        writeFileSync(join(cwd, 'own.txt'), 'agent edit\n')
+      })
+      expect(files.map((f) => f.path)).toEqual(['own.txt'])
+    }, 60_000)
+
+    it('still counts commits the agent made itself without merging', async () => {
+      diverged()
+      const files = await turn(() => {
+        writeFileSync(join(cwd, 'own.txt'), 'agent edit\n')
+        git('commit', '-qam', 'agent commit')
+      })
+      expect(files.map((f) => f.path)).toEqual(['own.txt'])
+    }, 60_000)
+  })
   it('records added and removed line counts from the run, independent of current edits', async () => {
     expect(review.files.find((f) => f.path === 'changed.txt')).toMatchObject({ addedLines: 1, removedLines: 1 })
     expect(review.files.find((f) => f.path === 'added.txt')).toMatchObject({ addedLines: 1, removedLines: 0 })
