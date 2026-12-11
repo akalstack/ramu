@@ -19,6 +19,8 @@ const MAX_TIMER_MS = 2_147_483_647
 const ORIGIN: MessageOrigin = {
   kind: 'ramu',
   title: 'Compacted this idle thread while its prompt cache was still warm',
+  // Upkeep that asks nothing of the agent: a thread the person stopped is compacted like any other.
+  asked: true,
 }
 
 /** What IdleCompaction needs from the rest of the service. */

@@ -645,6 +645,16 @@ export class SessionStore {
     return !!row?.doneAt
   }
 
+  /** Whether the session's thread is archived, where nothing Ramu notices by itself is kept for it. */
+  threadArchived(id: string): boolean {
+    const row = this.db
+      .prepare(
+        'SELECT t.archived_at AS archivedAt FROM agent_sessions s JOIN tasks t ON t.id = s.task_id WHERE s.id = ?',
+      )
+      .get(id) as { archivedAt: number | null } | undefined
+    return !!row?.archivedAt
+  }
+
   /** The latest recorded state of one sub-agent. */
   task(id: string, agentId: string): AgentTask | null {
     const row = this.db

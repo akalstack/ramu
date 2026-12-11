@@ -41,3 +41,18 @@ it('falls back to the last line, or the exit code alone, and is null for no outp
   expect(toolFailureLine('Exit code 137', say)).toBe('Exit code 137')
   expect(toolFailureLine('', say)).toBeNull()
 })
+
+it("says a known refusal of a Ramu tool in the person's words", () => {
+  expect(toolFailureLine('{"error":"No active goal. Only the user can resume a paused goal."}', say)).toBe(
+    'Goal is paused; only you can resume it',
+  )
+  expect(toolFailureLine('Error: Only the user can resume this goal.', say)).toBe(
+    'Goal is paused; only you can resume it',
+  )
+  // The raw output stays what an opened row shows.
+  expect(toolFailure('{"error":"No active goal. Only the user can resume a paused goal."}').lines).toEqual([
+    '{"error":"No active goal. Only the user can resume a paused goal."}',
+  ])
+  // Anything else still reads as it was printed.
+  expect(toolFailureLine('Error: no goal here', say)).toBe('Error: no goal here')
+})

@@ -83,7 +83,7 @@ import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
-import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
+import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import {
@@ -2774,7 +2774,7 @@ With continue (the default), a thread with no project moves into this project wh
           [],
           undefined,
           false,
-          ramuMessage('Delivery did not start'),
+          askedMessage('Delivery did not start'),
         )
         .catch((sendError: unknown) => console.error(`A thread's delivery did not start: ${messageOf(sendError)}`))
     }
@@ -3351,7 +3351,7 @@ With continue (the default), a thread with no project moves into this project wh
       )
       const target = decision.reuse ? this.latestSession(match.taskId) : undefined
       if (target) {
-        await this.agents.submit(target.id, request.prompt, 'queue', [], undefined, false, ramuMessage(request.title))
+        await this.agents.submit(target.id, request.prompt, 'queue', [], undefined, false, askedMessage(request.title))
         this.changed()
         return { taskId: match.taskId, sessionId: target.id, continued: true }
       }

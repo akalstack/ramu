@@ -1,4 +1,5 @@
 import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
+import { messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
 import type { AgentEvent, AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
@@ -53,6 +54,8 @@ export interface MessageDispatcherHost
   shutdown(): AgentService['shutdown']
   /** The session rests after a turn the person stopped. */
   stoppedByPerson(id: string): boolean
+  /** The session's thread is archived. */
+  threadArchived?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
   threadCommand?(id: string, text: string): boolean
 }
@@ -295,11 +298,26 @@ export class MessageDispatcher {
     const queued = this.host
       .queued(id)
       .filter((entry) => !about || entry.about !== about || entry.held || entry.sending)
-    if (this.host.threadDone(id)) return this.updateQueue(id, [...queued, message], true)
+    const decision = this.decide(id, false, from, false)
+    if (decision === 'drop') return
+    if (decision === 'hold') return this.updateQueue(id, [...queued, message], true)
     this.updateQueue(id, [...queued, message])
     this.workspaceQueue.add(id)
     this.wakeWorkspaceQueue()
     if (!update && !this.host.queuePaused(id)) void this.steerBackground(id, message.id)
+  }
+
+  /** Whether a message may reach the thread in the state it is in; see `messageDecision`. */
+  private decide(id: string, fromUser: boolean, from: MessageOrigin | undefined, review: boolean): MessageDecision {
+    const source = messageSource(fromUser, from, review)
+    if (source === 'person') return 'deliver'
+    return messageDecision(source, {
+      done: this.host.threadDone(id),
+      archived: this.host.threadArchived?.(id) ?? false,
+      paused: this.host.queuePaused(id),
+      stopped: this.host.stoppedByPerson(id),
+      writing: WRITING_STATES.includes(this.host.get(id).state),
+    })
   }
 
   /** Steers a background message into the running turn once its checkout is on its branch; otherwise it stays queued. */
@@ -394,20 +412,11 @@ export class MessageDispatcher {
       ...(from ? { from } : {}),
       ...(update ? { joins: true as const } : {}),
     })
-    // A done thread takes no turn the person did not start; other agents' messages wait in a paused queue.
-    if (!fromUser && !reviewId && this.host.threadDone(id)) {
-      this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
-      return 'queued'
-    }
-    // Nor does a thread the person stopped or paused take a turn another thread's agent starts: its message waits in
-    // the paused queue, and the person's next message there sends it along.
-    if (
-      !fromUser &&
-      !reviewId &&
-      from?.kind === 'thread-message' &&
-      !WRITING_STATES.includes(session.state) &&
-      (this.host.queuePaused(id) || this.host.stoppedByPerson(id))
-    ) {
+    // A thread the person finished, put away, stopped or paused takes no turn they did not start or ask for: the
+    // message waits in the paused queue, and their next message there sends it along.
+    const decision = this.decide(id, fromUser, from, !!reviewId)
+    if (decision === 'drop') return 'queued'
+    if (decision === 'hold') {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
       return 'queued'
     }

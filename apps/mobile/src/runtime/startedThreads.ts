@@ -3,7 +3,7 @@
 import type { StartedThread, Task } from '@ramu/shared/types'
 import { parentThreadId } from '@ramu/shared/workThreads'
 
-type Live = Pick<Task, 'status' | 'doneAt' | 'followedBy'> & { computerId: string; taskId: string }
+type Live = Pick<Task, 'status' | 'doneAt' | 'followedBy' | 'hold'> & { computerId: string; taskId: string }
 
 /** The host's live copy of a started thread; one on another host, or one that failed to start, has none here. */
 export function startedLive<C extends Live>(
@@ -24,6 +24,17 @@ export function openStartedIds(
   return threads.flatMap((thread) => {
     const live = startedLive(thread, chats, computerId)
     return live && !live.doneAt && live.status !== 'archived' ? [live.taskId] : []
+  })
+}
+
+/**
+ * Whether Stop has anything to stop among the started threads still going: one at work, asking, or waiting on its
+ * host. A thread that finished its turn has nothing left for it.
+ */
+export function anyStoppable(threads: readonly StartedThread[], chats: readonly Live[], computerId: string): boolean {
+  return threads.some((thread) => {
+    const live = startedLive(thread, chats, computerId)
+    return !!live && !live.doneAt && (live.status === 'running' || live.status === 'needs-input' || !!live.hold)
   })
 }
 

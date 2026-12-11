@@ -62,6 +62,18 @@ describe('what becomes of a message sent to a thread', () => {
     expect(await dispatcher.submit('session', 'Carry on', 'queue', [], undefined, true)).toBe('started')
   })
 
+  it('holds what Ramu noticed by itself for a stopped thread, and still sends what was asked of it', async () => {
+    stopped = true
+    const noticed = { kind: 'ramu' as const, title: 'Failing checks on {0}', values: { '0': 'url' } }
+    expect(await dispatcher.submit('session', 'Checks failed', 'queue', [], undefined, false, noticed)).toBe('queued')
+    dispatcher.enqueueBackground('session', 'Review comments', { cwd: '/repo', branch: 'work' }, noticed)
+    expect(send).not.toHaveBeenCalled()
+    expect(messages.map((message) => message.text)).toEqual(['Checks failed', 'Review comments'])
+    messages = []
+    const asked = { kind: 'ramu' as const, title: 'Ramu is delivering this thread', asked: true as const }
+    expect(await dispatcher.submit('session', 'Deliver it now', 'queue', [], undefined, false, asked)).toBe('started')
+  })
+
   it('lets another thread’s message start a turn on a thread that simply finished', async () => {
     const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
     expect(await dispatcher.submit('session', 'New work', 'queue', [], undefined, false, from)).toBe('started')

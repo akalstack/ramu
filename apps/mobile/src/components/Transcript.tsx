@@ -151,14 +151,21 @@ import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { helperModelLabel } from '@ramu/shared/chat/helperPresentation'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
-import { toolFailureLine } from '@ramu/shared/chat/toolFailure'
+import { knownToolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { groupMarkIndex } from '@ramu/shared/chat/agentTools'
 import { endedOnError, formatDuration, reportAnswered } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { TurnDiff } from './TurnDiff'
-import { STOP_STARTED_MAX, followsStarted, openStartedIds, reportsBack, startedLive } from '../runtime/startedThreads'
+import {
+  STOP_STARTED_MAX,
+  anyStoppable,
+  followsStarted,
+  openStartedIds,
+  reportsBack,
+  startedLive,
+} from '../runtime/startedThreads'
 import { accountName } from '@ramu/shared/providers/providers'
 import {
   providerNames,
@@ -1327,7 +1334,9 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
             </T>
           ) : (
             <>
-              <CardAction label={say('Stop')} onPress={() => act(false)} busy={busy} />
+              {anyStoppable(threads, store.chats, chat.computerId) ? (
+                <CardAction label={say('Stop')} onPress={() => act(false)} busy={busy} />
+              ) : null}
               <CardAction label={say('Undo')} onPress={confirmUndo} busy={busy} />
             </>
           )}
@@ -2533,7 +2542,14 @@ function ToolFailureLines({ output }: { output: string | undefined }) {
   const line = toolFailureLine(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} mono tone="bad" numberOfLines={2} style={{ marginLeft: 22, marginBottom: 4 }}>
+    // A refusal said in the person's words reads as words; what a command printed stays in the terminal's face.
+    <T
+      size={font.caption}
+      mono={knownToolFailure(output, say) === null}
+      tone="bad"
+      numberOfLines={2}
+      style={{ marginLeft: 22, marginBottom: 4 }}
+    >
       {line}
     </T>
   )

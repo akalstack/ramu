@@ -337,6 +337,7 @@ export class AgentService {
       questionStatus: (...a) => parts.requests.questionStatus(...a),
       queuePaused: (...a) => parts.store.queuePaused(...a),
       stoppedByPerson: (id: string) => this.stoppedByPerson(id),
+      threadArchived: (...a) => parts.store.threadArchived(...a),
       queued: (...a) => parts.store.queued(...a),
       threadDone: (...a) => parts.store.threadDone(...a),
       record: (...a) => parts.recorder.record(...a),

@@ -311,6 +311,12 @@ export function StartedThreadsActions({
     return task && !task.doneAt && task.status !== 'archived'
   })
   if (!undone && !open.length) return null
+  // Stop is for threads with something to stop: one at work, asking, or waiting on its host. A thread that finished its
+  // turn has nothing left for it.
+  const stoppable = open.some((thread) => {
+    const task = ws.task(thread.taskId)
+    return !!task && (task.status === 'running' || task.status === 'needs-input' || !!task.hold)
+  })
   const act = (undo: boolean) => {
     if (!canWrite()) return
     setBusy(true)
@@ -328,7 +334,7 @@ export function StartedThreadsActions({
     <span className="px-2 text-caption text-muted-foreground">{t('Undone')}</span>
   ) : (
     <>
-      {stop && (
+      {stop && stoppable && (
         <Button variant="ghost" size="xs" disabled={busy || viewOnly} onClick={() => act(false)}>
           <Square data-icon="inline-start" />
           {t('Stop')}

@@ -445,6 +445,11 @@ export type MessageOrigin =
       detail?: string
       /** It carries on the turn before (the commands that turn waited on ended), so that turn's clock keeps running. */
       continues?: true
+      /**
+       * It is part of something asked of this thread just now (Deliver, a fix the person chose), or upkeep that changes
+       * nothing for them, so it reaches a thread the person stopped or paused; what Ramu only noticed waits there.
+       */
+      asked?: true
     }
 
 export interface QueuedMessage {

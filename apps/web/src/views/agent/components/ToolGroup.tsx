@@ -18,7 +18,7 @@ import { Button } from '@/components/desktop-button'
 import { Check, ChevronDown, Lightbulb, X } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
-import { toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
+import { knownToolFailure, toolFailure, toolFailureLine } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
@@ -105,9 +105,11 @@ function ToolFailureNote({ output }: { output: string | undefined }) {
   const line = toolFailureLine(output, translate)
   if (!line) return null
   const { exit, lines } = toolFailure(output)
+  // A refusal said in the person's words reads as words; what a command printed stays in the terminal's face.
+  const known = knownToolFailure(output, translate) !== null
   return (
     <span
-      className="tool-failure tool-state min-w-0 flex-initial truncate font-mono text-caption text-bad"
+      className={`tool-failure tool-state min-w-0 flex-initial truncate text-caption text-bad ${known ? '' : 'font-mono'}`}
       title={[exit !== undefined ? translate('Exit code {0}', { 0: exit }) : '', ...lines].filter(Boolean).join('\n')}
     >
       {line}
@@ -271,7 +273,7 @@ export const ToolGroup = memo(function ToolGroup({
         {entries.length > 1 && !open && !running && lastFailed && (failedStep || lastFailedLine) ? (
           <div
             // Its words line up with the headline's, after the failed edge.
-            className="mb-1 ml-[6px] min-w-0 truncate border-l-2 border-l-bad pl-[14px] text-caption text-muted-foreground"
+            className={`${TOOL_FAILED_EDGE_CLASS} mb-1 ml-[6px] min-w-0 truncate pl-4 text-caption text-muted-foreground`}
             title={[failedStep, lastFailedLine].filter(Boolean).join('\n')}
           >
             {failedStep && `${failedStep}${lastFailedLine ? ': ' : ''}`}
@@ -384,7 +386,7 @@ const ToolCall = memo(function ToolCall({
       memoryKey={`tool:${t.toolUseId}`}
       data-tool-use-id={t.toolUseId}
       data-failed={failed || undefined}
-      className={`${failed ? TOOL_FAILED_EDGE_CLASS : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)`}
+      className={`${failed ? `${TOOL_FAILED_EDGE_CLASS} pl-2.5` : ''} tool [&[data-open]_>_.tool-failure]:hidden [&_[data-slot='collapsible-trigger']]:flex [&_[data-slot='collapsible-trigger']]:items-center [&_[data-slot='collapsible-trigger']]:cursor-pointer [&_[data-slot='collapsible-trigger']]:[list-style:none] [&_[data-slot='collapsible-trigger']]:min-w-0 [&_[data-slot='collapsible-trigger']]:m-0 [&_[data-slot='collapsible-trigger']]:p-[4px_6px] [&_[data-slot='collapsible-trigger']]:rounded-(--radius-s) [&_[data-slot='collapsible-trigger']]:gap-2 [&_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_[data-slot='collapsible-trigger']:hover]:bg-hover [&_.caret]:text-muted-foreground [&_.caret]:flex-none [&_.caret]:[transition:transform_0.15s_var(--ease)] [&[data-open]_.caret]:[transform:rotate(90deg)] [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:m-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground text-control text-muted-foreground rounded-(--radius-s)`}
     >
       {/* Normal weight, as the group's own line: a button's default medium made each tool read bolder. */}
       <CollapsibleTrigger render={<Button variant="ghost" className="font-normal" />}>
