@@ -93,6 +93,10 @@ CREATE TRIGGER IF NOT EXISTS turn_costs_update AFTER UPDATE OF session_id, seq, 
     INSERT OR REPLACE INTO turn_costs ${turnCostsOf(NEW_EVENT)};
   END;`
 
+/** Indexes for what is read per thread; see the migration that adds them. */
+const THREAD_LOOKUPS = `CREATE INDEX IF NOT EXISTS sessions_by_task ON agent_sessions(task_id, parent_session_id);
+CREATE INDEX IF NOT EXISTS routine_runs_by_task ON routine_runs(task_id);`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -159,6 +163,9 @@ const MIGRATIONS: Migration[] = [
   // kept beside the profile (`agent/eventBodies.ts`). The version stops an older Ramu, which would show the short forms
   // as they are, from opening it.
   () => {},
+  // A thread's sessions and routine runs looked up by thread: the thread list asks for them once per thread, and without
+  // these each ask read every session and every run.
+  (db) => db.exec(THREAD_LOOKUPS),
 ]
 
 /**
@@ -509,6 +516,8 @@ CREATE INDEX reviews_by_session ON change_reviews(session_id, created_at);
 CREATE INDEX reviews_by_time ON change_reviews(created_at);
 
 CREATE INDEX sessions_by_parent ON agent_sessions(parent_session_id);
+
+${THREAD_LOOKUPS}
 
 CREATE INDEX memories_by_scope ON memories(status, project_id);
 

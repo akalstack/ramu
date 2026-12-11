@@ -29,7 +29,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2012)
+  expect(versionOf(path)).toBe(2013)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -201,7 +201,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2012)
+  expect(versionOf(path)).toBe(2013)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -273,7 +273,24 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2012)
+  expect(versionOf(path)).toBe(2013)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
+})
+
+it('looks up a thread’s sessions and routine runs by thread, in a new profile and an upgraded one', () => {
+  const plan = (db: DatabaseSync, sql: string) =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((row) => row.detail).join('\n')
+  const sessions = "SELECT id FROM agent_sessions WHERE task_id = 't' AND parent_session_id IS NULL"
+  const runs = "SELECT routine_id FROM routine_runs WHERE task_id = 't' LIMIT 1"
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  old.exec('DROP INDEX sessions_by_task; DROP INDEX routine_runs_by_task; PRAGMA user_version = 2012')
+  old.close()
+  for (const db of [openDb(':memory:'), openDb(path)]) {
+    expect(plan(db, sessions)).toContain('sessions_by_task')
+    expect(plan(db, runs)).toContain('routine_runs_by_task')
+    db.close()
+  }
 })
