@@ -1,4 +1,10 @@
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+// Hermes, the phone app's engine, has no Intl.Segmenter; there whole code points still keep surrogate pairs together.
+const graphemes =
+  typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+
+function characters(text: string): string[] {
+  return graphemes ? Array.from(graphemes.segment(text), ({ segment }) => segment) : Array.from(text)
+}
 
 /**
  * Shortens `text` to at most `max` UTF-16 units without cutting through a character: a plain `slice` can leave half of
@@ -8,7 +14,7 @@ export function clipText(text: string, max: number): string {
   if (text.length <= max) return text
   let clipped = ''
   // Segmenting a megabyte of text just to keep forty characters would be wasted work.
-  for (const { segment } of graphemes.segment(text.slice(0, max * 2 + 64))) {
+  for (const segment of characters(text.slice(0, max * 2 + 64))) {
     if (clipped.length + segment.length > max) break
     clipped += segment
   }
@@ -18,7 +24,7 @@ export function clipText(text: string, max: number): string {
 /** The last `max` UTF-16 units of `text`, starting on a whole character, for keeping the end of a long transcript. */
 export function clipTextEnd(text: string, max: number): string {
   if (text.length <= max) return text
-  const parts = [...graphemes.segment(text.slice(-(max * 2 + 64)))].map(({ segment }) => segment)
+  const parts = characters(text.slice(-(max * 2 + 64)))
   let clipped = ''
   for (let index = parts.length - 1; index >= 0; index--) {
     if (clipped.length + parts[index]!.length > max) break

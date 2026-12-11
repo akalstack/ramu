@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { clipText, clipTextEnd, clipTextMiddle } from '../src/text'
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
@@ -22,4 +22,18 @@ it('keeps the start and end of a long name around an ellipsis, within the limit'
   expect(a.length).toBeLessThanOrEqual(24)
   expect(a).not.toBe(b)
   expect(clipTextMiddle('main', 24)).toBe('main')
+})
+
+it('loads and keeps surrogate pairs whole where Intl.Segmenter is missing, as on the phone', async () => {
+  vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined })
+  vi.resetModules()
+  try {
+    const text = await import('../src/text')
+    expect(text.clipText('ab😀cd', 3)).toBe('ab')
+    expect(text.clipText('ab😀cd', 4)).toBe('ab😀')
+    expect(text.clipTextEnd('ab😀cd', 3)).toBe('cd')
+  } finally {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  }
 })
