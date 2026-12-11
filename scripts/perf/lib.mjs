@@ -100,6 +100,54 @@ export function percentile(values, share) {
 }
 
 /**
+ * Picks which budget set applies: `local` (physical Mac target) or `ci` (virtualized GitHub runner).
+ * `PERF_RUNNER=ci` or `PERF_RUNNER=local` overrides; otherwise `CI=true` selects `ci`.
+ */
+export function selectPerfRunner(env = process.env) {
+  if (env.PERF_RUNNER === 'ci' || env.PERF_RUNNER === 'local') return env.PERF_RUNNER
+  return env.CI === 'true' || env.CI === '1' ? 'ci' : 'local'
+}
+
+/**
+ * Evaluates measured metrics against the active runner's limits while keeping both local and CI limits on each entry
+ * so logs and JSON reports show drift against the real physical-Mac target.
+ */
+export function evaluateBudgets(measured, budgets, { baseline = false, runner = 'local' } = {}) {
+  const headroom = baseline ? 1 : budgets.checkHeadroom.limit
+  const results = Object.fromEntries(
+    Object.entries(measured).map(([name, actual]) => {
+      const limit = budgets[name].limit
+      const ciLimit = budgets.ci?.[name] ?? limit
+      const activeLimit = runner === 'ci' ? ciLimit : limit
+      const maxAllowed = round(activeLimit * headroom)
+      return [
+        name,
+        {
+          actual,
+          limit,
+          ciLimit,
+          pass: typeof actual === 'number' && actual <= maxAllowed,
+        },
+      ]
+    }),
+  )
+  return { runner, headroom, results }
+}
+
+/** Formats every metric beside both local and CI limits so CI and local logs show drift at a glance. */
+export function formatBudgetLines(results, { runner, headroom }) {
+  const lines = [`Budget summary (runner=${runner}${headroom > 1 ? `, headroom=x${headroom}` : ''}):`]
+  for (const [name, budget] of Object.entries(results)) {
+    const activeLimit = runner === 'ci' ? budget.ciLimit : budget.limit
+    const maxAllowed = round(activeLimit * headroom)
+    lines.push(
+      `  ${name}: ${budget.actual} (local ${budget.limit}, ci ${budget.ciLimit}, max ${maxAllowed}) ${budget.pass ? 'PASS' : 'FAIL'}`,
+    )
+  }
+  return lines
+}
+
+/**
  * A connection to the service's socket. `subscription`, when given, is sent as the phone sends it, and every event
  * frame is counted.
  */
