@@ -11,6 +11,7 @@ import {
 } from '@ramu/shared/workspace/hostFolders'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { hostDrives, withDeadline } from './hostDrives'
+import { alternateCloneUrl, cloneServer, transportOf, transportRefusal, type CloneTransport } from './cloneTransport'
 
 /** A Git checkout keeps `.git` as a folder, or as a file in a linked worktree or submodule. */
 const isRepository = (path: string) =>
@@ -28,6 +29,20 @@ export interface CloneProgress {
   phase: string
   percent: number | null
   running: boolean
+  /** The transport the clone is using now. */
+  transport?: CloneTransport
+  /** The first transport was refused and the clone went on over the other one. */
+  fellBack?: boolean
+}
+/** How long a clone that fell back keeps its outcome, for the client's last read. */
+const FINISHED_MS = 60_000
+
+/** What the host knows about reaching Git servers: saved HTTPS sign-ins and the transport that last worked. */
+export interface CloneTransports {
+  /** Git environment carrying the signed-in credentials for an HTTPS address; null to use the host's own helpers. */
+  httpsCredentials(url: string): Promise<Record<string, string> | null>
+  remembered(server: string): CloneTransport | undefined
+  remember(server: string, transport: CloneTransport): void
 }
 /** A client-chosen id for one clone, so its progress can be read and it can be cancelled. */
 export const CLONE_ID = /^[A-Za-z0-9_-]{8,64}$/
@@ -77,21 +92,27 @@ const unreadable = (path: string, error: unknown): Error => {
 
 interface RunningClone {
   progress: CloneProgress
+  cancelled: boolean
   cancel(): void
 }
-export type GitSpawner = (args: string[]) => ChildProcess
+export type GitSpawner = (args: string[], env?: Record<string, string>) => ChildProcess
 
 export class HostFolders {
   private readonly clones = new Map<string, RunningClone>()
+  private readonly finished = new Map<string, CloneProgress>()
   constructor(
     private projectRoots: () => string[],
-    private readonly spawnGit: GitSpawner = (args) =>
-      spawn('git', args, { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'ignore', 'pipe'] }),
+    private readonly spawnGit: GitSpawner = (args, env) =>
+      spawn('git', args, {
+        env: { ...process.env, ...env, GIT_TERMINAL_PROMPT: '0' },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      }),
     private readonly idleMs = CLONE_IDLE_MS,
     private readonly entryMs = ENTRY_MS,
+    private readonly transports?: CloneTransports,
   ) {}
   cloneProgress(cloneId: string): CloneProgress | null {
-    return this.clones.get(cloneId)?.progress ?? null
+    return this.clones.get(cloneId)?.progress ?? this.finished.get(cloneId) ?? null
   }
   /** Stops a running clone and removes the folder it was filling. False when no such clone is running. */
   cancelClone(cloneId: string): boolean {
@@ -247,31 +268,89 @@ export class HostFolders {
         throw new Error('Use credentials configured on the host instead of embedding them in a URL')
     }
     const path = await this.create(parent, name)
-    const child = this.spawnGit(['clone', '--progress', '--', url, path])
-    const progress: CloneProgress = { phase: 'Starting', percent: null, running: true }
-    let cancelled = false
-    let idle: ReturnType<typeof setTimeout> | undefined
-    const stop = () => {
-      clearTimeout(idle)
-      if (cloneId) this.clones.delete(cloneId)
-      progress.running = false
+    const progress: CloneProgress = { phase: 'Starting', percent: null, running: true, transport: transportOf(url) }
+    const running: RunningClone = {
+      progress,
+      cancelled: false,
+      cancel: () => {
+        running.cancelled = true
+      },
     }
+    if (cloneId) {
+      this.finished.delete(cloneId)
+      this.clones.set(cloneId, running)
+    }
+    const server = cloneServer(url)
+    const alternate = alternateCloneUrl(url)
+    // The transport that worked for this server last time goes first, so a host without SSH keys stops trying SSH.
+    const remembered = server ? this.transports?.remembered(server) : undefined
+    const first = alternate && remembered && remembered !== transportOf(url) ? alternate : url
+    const second = first === url ? alternate : url
+    try {
+      let outcome = await this.attempt(first, path, running)
+      let used = first
+      // At most one fallback, and only when the transport itself refused: never a loop between the two.
+      if (outcome.kind === 'refused' && second && !running.cancelled) {
+        progress.phase = transportOf(second) === 'https' ? 'Retrying over HTTPS' : 'Retrying over SSH'
+        progress.percent = null
+        progress.transport = transportOf(second)
+        progress.fellBack = true
+        outcome = await this.attempt(second, path, running)
+        used = second
+      }
+      if (running.cancelled) {
+        // A deliberate cancel leaves nothing behind; a failure keeps the folder for inspection.
+        await rm(path, { recursive: true, force: true }).catch(() => {})
+        throw new Error('Clone cancelled')
+      }
+      if (outcome.kind !== 'done')
+        throw new Error(
+          'Clone failed. Check the URL and Git credentials on the host. The destination folder was kept for inspection.',
+        )
+      if (server) this.transports?.remember(server, transportOf(used))
+      if (cloneId && progress.fellBack) {
+        // Read once more by the client after the clone returns, to say which transport worked.
+        this.finished.set(cloneId, {
+          phase: transportOf(used) === 'https' ? 'Cloned over HTTPS' : 'Cloned over SSH',
+          percent: null,
+          running: false,
+          transport: transportOf(used),
+          fellBack: true,
+        })
+        setTimeout(() => this.finished.delete(cloneId), FINISHED_MS).unref?.()
+      }
+      return path
+    } finally {
+      progress.running = false
+      if (cloneId) this.clones.delete(cloneId)
+    }
+  }
+
+  /** One `git clone` into `path`, with HTTPS credentials from the host's saved sign-in when it has one. */
+  private async attempt(
+    url: string,
+    path: string,
+    running: RunningClone,
+  ): Promise<{ kind: 'done' } | { kind: 'refused' } | { kind: 'failed' }> {
+    const env = transportOf(url) === 'https' ? await this.transports?.httpsCredentials(url).catch(() => null) : null
+    if (running.cancelled) return { kind: 'failed' }
+    const child = this.spawnGit(['clone', '--progress', '--', url, path], env ?? undefined)
+    const { progress } = running
+    let idle: ReturnType<typeof setTimeout> | undefined
     const watch = () => {
       clearTimeout(idle)
       idle = setTimeout(() => child.kill('SIGTERM'), this.idleMs)
     }
-    if (cloneId)
-      this.clones.set(cloneId, {
-        progress,
-        cancel: () => {
-          cancelled = true
-          child.kill('SIGTERM')
-        },
-      })
+    running.cancel = () => {
+      running.cancelled = true
+      child.kill('SIGTERM')
+    }
     watch()
     let buffer = ''
+    let errors = ''
     child.stderr?.on('data', (chunk: Buffer) => {
       watch()
+      errors = (errors + chunk.toString()).slice(-8000)
       // Git redraws a progress line with carriage returns; read the latest complete one.
       buffer = (buffer + chunk.toString()).slice(-4000)
       const lines = buffer.split(/[\r\n]+/)
@@ -284,20 +363,12 @@ export class HostFolders {
         }
       }
     })
-    const outcome = await new Promise<'done' | 'failed'>((resolve) => {
-      child.once('error', () => resolve('failed'))
-      child.once('close', (code) => resolve(code === 0 ? 'done' : 'failed'))
+    const code = await new Promise<number | null>((resolve) => {
+      child.once('error', () => resolve(-1))
+      child.once('close', (exit) => resolve(exit))
     })
-    stop()
-    if (cancelled) {
-      // A deliberate cancel leaves nothing behind; a failure keeps the folder for inspection.
-      await rm(path, { recursive: true, force: true }).catch(() => {})
-      throw new Error('Clone cancelled')
-    }
-    if (outcome === 'failed')
-      throw new Error(
-        'Clone failed. Check the URL and Git credentials on the host. The destination folder was kept for inspection.',
-      )
-    return path
+    clearTimeout(idle)
+    if (code === 0) return { kind: 'done' }
+    return transportRefusal(errors) ? { kind: 'refused' } : { kind: 'failed' }
   }
 }

@@ -2581,6 +2581,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Receiving objects': 'Menerima objek',
   'Resolving deltas': 'Menyelesaikan delta',
   'Updating files': 'Memperbarui file',
+  'Retrying over HTTPS': 'Mencoba lagi lewat HTTPS',
+  'Retrying over SSH': 'Mencoba lagi lewat SSH',
+  'Cloned over HTTPS': 'Dikloning lewat HTTPS',
+  'Cloned over SSH': 'Dikloning lewat SSH',
+  'SSH was refused, so the repository was cloned over HTTPS. Ramu tries HTTPS first for this server from now on.':
+    'SSH ditolak, jadi repositori dikloning lewat HTTPS. Mulai sekarang Ramu mencoba HTTPS dulu untuk server ini.',
+  'HTTPS was refused, so the repository was cloned over SSH. Ramu tries SSH first for this server from now on.':
+    'HTTPS ditolak, jadi repositori dikloning lewat SSH. Mulai sekarang Ramu mencoba SSH dulu untuk server ini.',
   'GitHub server': 'Server GitHub',
   '(attachments only)': '(hanya lampiran)',
   '(optional)': '(opsional)',
