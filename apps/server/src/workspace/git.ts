@@ -156,6 +156,10 @@ export async function topLevel(dir: string): Promise<string> {
 }
 
 export async function currentBranch(cwd: string): Promise<string | null> {
+  // Opening a thread asks for its branch several times, and each Git start blocks the service while it forks: read HEAD
+  // where it can be read, and ask Git only for a subfolder, a detached HEAD or a format the file does not hold.
+  const read = await checkedOutBranch(cwd)
+  if (read) return read
   const out = (await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')).trim()
   return out || null
 }

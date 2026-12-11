@@ -463,6 +463,16 @@ describe('path guard', () => {
   })
 })
 
+describe('current branch', () => {
+  it('names the branch from the root, a subfolder and nothing when detached', async () => {
+    expect(await git.currentBranch(web)).toBe('main')
+    mkdirSync(join(api, 'src'))
+    expect(await git.currentBranch(join(api, 'src'))).toBe('develop')
+    sh(web, 'checkout', '-q', '--detach')
+    expect(await git.currentBranch(web)).toBeNull()
+  })
+})
+
 describe('git porcelain v2 parsing', () => {
   it('handles staged, unstaged, untracked, renames and spaces', async () => {
     const root = realpathSync(web)

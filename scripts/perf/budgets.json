@@ -1,0 +1,23 @@
+{
+  "idleCpuPercent": {
+    "limit": 2,
+    "note": "Desktop app (main, renderer, GPU and helpers) plus service, averaged over the idle window."
+  },
+  "rssMbFiveThreads": {
+    "limit": 1536,
+    "note": "Desktop app plus service resident memory with 5 threads open and streaming."
+  },
+  "threadOpenP95Ms": { "limit": 100, "note": "Click on a sidebar thread to its transcript painted, 95th percentile." },
+  "typingInputToPaintP95Ms": {
+    "limit": 50,
+    "note": "Key press in the composer to the next paint while 3 threads stream, 95th percentile."
+  },
+  "typingLongTaskMaxMs": {
+    "limit": 100,
+    "note": "Longest renderer task while typing in the composer during the same load."
+  },
+  "checkHeadroom": {
+    "limit": 1.5,
+    "note": "perf:check fails only above limit x headroom, so machine noise does not trip it."
+  }
+}
