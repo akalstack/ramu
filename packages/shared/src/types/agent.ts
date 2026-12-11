@@ -465,6 +465,11 @@ export interface QueuedMessage {
    * agent: it goes along with the next message, or with the other updates once the agent is free.
    */
   joins?: true
+  /**
+   * A finished thread's report in one line. When several reports go to the agent together it reads these lines as one
+   * digest in place of each report's full text.
+   */
+  brief?: string
   /** Background feedback must still belong to the checked-out branch when it is sent. */
   checkout?: { cwd: string; branch: string }
   /**

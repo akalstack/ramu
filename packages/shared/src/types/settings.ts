@@ -2,6 +2,7 @@ import { DEFAULT_WORKSPACE_PREFERENCES, type WorkspaceDefaults } from '../worksp
 import type { ProviderConfiguration } from '../providers/providers'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '../chat/noticeRouting'
 import type { WorkModelChoice } from '../providers/workModel'
+import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '../reportGathering'
 import { DEFAULT_STARTED_THREAD_RULES } from '../startedThreads'
 import type { AgentProvider, AgentSettings, ReasoningEffort } from './agent'
 import {
@@ -204,6 +205,11 @@ export interface AppPreferences extends WorkspaceDefaults {
    * null is a quarter of this host's cores.
    */
   heavyCommandsAtOnce: number | null
+  /**
+   * How many seconds a finished thread's report waits for the others before the thread that started them is woken
+   * once with all of them; 0 wakes it for each. A thread that needs the person never waits.
+   */
+  reportsTogetherSeconds: number
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
   advisor: AdvisorPreferences
@@ -282,6 +288,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   keepAwake: false,
   agentsAtOnce: null,
   heavyCommandsAtOnce: null,
+  reportsTogetherSeconds: DEFAULT_REPORTS_TOGETHER_SECONDS,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
   advisor: DEFAULT_ADVISOR_PREFERENCES,

@@ -74,6 +74,57 @@ describe('what becomes of a message sent to a thread', () => {
     expect(await dispatcher.submit('session', 'Deliver it now', 'queue', [], undefined, false, asked)).toBe('started')
   })
 
+  it('gathers finished reports for an idle thread and wakes it once with all of them', async () => {
+    vi.useFakeTimers()
+    try {
+      const report = (taskId: string) => ({
+        kind: 'thread-report' as const,
+        taskId,
+        title: taskId,
+        outcome: 'completed' as const,
+      })
+      dispatcher.submitGathered('session', 'Report A in full', report('a'), '"A" (threadId a): finished', 75_000)
+      await vi.advanceTimersByTimeAsync(40_000)
+      dispatcher.submitGathered('session', 'Report B in full', report('b'), '"B" (threadId b): finished', 75_000)
+      expect(send).not.toHaveBeenCalled()
+      // The first report's wait is the one that counts: the second does not start it over.
+      await vi.advanceTimersByTimeAsync(35_000)
+      expect(send).toHaveBeenCalledOnce()
+      const sent = send.mock.calls[0]![1] as string
+      expect(sent).toContain('2 threads you started or follow have finished')
+      expect(sent).toContain('- "A" (threadId a): finished\n- "B" (threadId b): finished')
+      expect(sent).not.toContain('in full')
+      expect(messages).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends a lone gathered report in full, and takes gathered reports along with one that needs the person', async () => {
+    vi.useFakeTimers()
+    try {
+      const done = { kind: 'thread-report' as const, taskId: 'a', title: 'A', outcome: 'completed' as const }
+      dispatcher.submitGathered('session', 'Report A in full', done, '"A" (threadId a): finished', 75_000)
+      const asks = { kind: 'thread-report' as const, taskId: 'b', title: 'B', outcome: 'needs-input' as const }
+      await dispatcher.submit('session', 'B waits for the person', 'queue', [], undefined, false, asks, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(send).toHaveBeenCalledOnce()
+      const sent = send.mock.calls[0]![1] as string
+      expect(sent).toContain('Report A in full')
+      expect(sent).toContain('B waits for the person')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a gathered report in the paused queue of a stopped thread', () => {
+    stopped = true
+    const done = { kind: 'thread-report' as const, taskId: 'a', title: 'A', outcome: 'completed' as const }
+    expect(dispatcher.submitGathered('session', 'Report A', done, 'A: finished', 0)).toBe('queued')
+    expect(send).not.toHaveBeenCalled()
+    expect(messages.map((message) => message.text)).toEqual(['Report A'])
+  })
+
   it('lets another thread’s message start a turn on a thread that simply finished', async () => {
     const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
     expect(await dispatcher.submit('session', 'New work', 'queue', [], undefined, false, from)).toBe('started')

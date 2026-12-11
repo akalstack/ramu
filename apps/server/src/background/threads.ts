@@ -1,4 +1,5 @@
 import { translate } from '@ramu/shared/i18n'
+import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { deliveryChoices, type DeliveryRequester } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { createHash, randomUUID } from 'node:crypto'
@@ -5915,6 +5916,14 @@ With continue (the default), a thread with no project moves into this project wh
     else void this.tick().catch((error: unknown) => console.error('Thread report:', error))
   }
 
+  private regathered = false
+
+  /** How long a finished thread's report waits for the others, from the host's setting; 0 sends each at once. */
+  private gatherMs(): number {
+    const seconds = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).reportsTogetherSeconds
+    return (typeof seconds === 'number' ? Math.min(600, Math.max(0, seconds)) : DEFAULT_REPORTS_TOGETHER_SECONDS) * 1000
+  }
+
   /** Each link's thread as it stood when last checked, so an unchanged one is not looked into again. */
   private readonly checkedLinks = new Map<string, string>()
   /** Tells each starting thread once about every finished, failed, stopped or waiting thread it started. */
@@ -5956,6 +5965,17 @@ With continue (the default), a thread with no project moves into this project wh
           .prepare('UPDATE thread_followers SET reported = ? WHERE follower_task_id = ? AND target_task_id = ?')
           .run(signature, row.follower_task_id, row.target_task_id),
     }))
+    // Reports gathered before a restart lost their timer with it: each thread still holding some gets a new one.
+    if (!this.regathered) {
+      this.regathered = true
+      for (const row of [...links, ...follows]) {
+        try {
+          this.agents.gatherReports(row.source().id, this.gatherMs())
+        } catch {
+          // The starting thread is gone; nothing waits for it.
+        }
+      }
+    }
     // A chat that both started a thread and follows it gets its report once, through whichever row comes first.
     const reporting = new Set<string>()
     for (const row of [...links, ...follows]) {
@@ -6068,9 +6088,28 @@ With continue (the default), a thread with no project moves into this project wh
       // A helper's final answer is what the asking agent waits for: it goes into the turn running now rather than
       // waiting as an update for the next one, and starts a turn when the agent is idle, as any report does.
       const answer = FINAL.has(outcome.status) && isHelperThread(this.db, row.targetTaskId)
-      await this.agents
-        .submit(source.id, text, answer ? 'steer' : 'queue', [], undefined, false, from, !answer)
-        .catch((error) => console.error('Thread report:', error))
+      // A finished thread asks nothing of the one that started it right now: its report waits a little for the others,
+      // so a chat that started five threads is woken once with all five. One that needs the person, failed, stopped,
+      // answers a helper's question or makes a follow-up due goes at once and takes the waiting ones along.
+      const gatherMs = outcome.status === 'completed' && !answer && !due.length ? this.gatherMs() : 0
+      try {
+        if (gatherMs)
+          this.agents.submitGathered(
+            source.id,
+            text,
+            from,
+            reportBrief(
+              title,
+              row.targetTaskId,
+              { ...delivery, ...withLine(delivery.delivery, summary.lifecycle) },
+              summary.lifecycle,
+            ),
+            gatherMs,
+          )
+        else await this.agents.submit(source.id, text, answer ? 'steer' : 'queue', [], undefined, false, from, !answer)
+      } catch (error) {
+        console.error('Thread report:', error)
+      }
       if (outcome.status === 'completed')
         await this.settleReported(row.targetTaskId, source.id).catch((error: unknown) =>
           console.error('Thread report:', error),
@@ -6625,6 +6664,41 @@ function lifecycleLine(lifecycle: ThreadLifecycle | undefined): string {
   if (lifecycle.state === 'verified')
     return `Ramu saw its checks pass after the last change: ${lifecycle.verified?.checks.join(', ')}.`
   return ''
+}
+
+/**
+ * A finished thread's report as the one line a digest of several shows: its title, where its work is, whether its
+ * checks passed, and whether it waits to be delivered.
+ */
+export function reportBrief(
+  title: string,
+  taskId: string,
+  { branch, commit, pushed, landed, checks, delivery }: Delivery,
+  lifecycle: ThreadLifecycle | undefined,
+): string {
+  const failed = checks?.some((check) => check.verdict === 'failed')
+  const passed = !!checks?.length && checks.every((check) => check.verdict === 'passed')
+  const delivered = lifecycle?.state === 'delivered' || delivery === 'landed'
+  const parts = [
+    'finished',
+    branch ? `branch ${branch}` : '',
+    delivery === 'none'
+      ? 'nothing committed'
+      : commit
+        ? `commit ${commit.slice(0, 7)}${landed ? ` on ${landed.replace(/^[^/]+\//, '')}` : pushed ? ', pushed' : ''}`
+        : '',
+    failed ? 'checks failed' : passed ? 'checks passed' : '',
+    delivered
+      ? 'delivered'
+      : delivery === 'queued'
+        ? 'in line to land'
+        : delivery === 'pull-request'
+          ? 'pull request open'
+          : delivery === 'local' || delivery === 'pushed'
+            ? 'ready to deliver'
+            : '',
+  ].filter(Boolean)
+  return `"${title}" (threadId ${taskId}): ${parts.join(' · ')}`
 }
 
 /** The report line an agent reads about what the thread delivered. */

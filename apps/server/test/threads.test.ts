@@ -53,7 +53,7 @@ let locationsAsked: { name: string; parent: string }[]
 let pickedParent: string | null
 let projectsFolder: string
 let createdIn: string[]
-let submitted: { id: string; text: string; mode: string; from?: MessageOrigin }[]
+let submitted: { id: string; text: string; mode: string; from?: MessageOrigin; brief?: string }[]
 let recorded: { id: string; threads: unknown[] }[]
 let archiveCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
 let doneCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
@@ -251,6 +251,12 @@ beforeEach(async () => {
         return sessions.get(id)?.state !== 'running' ? 'started' : mode === 'steer' ? 'steered' : 'queued'
       },
     ),
+    // A finished report gathered for its starting thread reads here as the queued update it becomes.
+    submitGathered: (id: string, text: string, from: MessageOrigin, brief: string) => {
+      submitted.push({ id, text, mode: 'queue', from, brief })
+      return 'queued'
+    },
+    gatherReports: () => {},
     analyze: vi.fn(async () => ({ message: '{"projectIds":[],"reason":""}' })),
     validateSettings: vi.fn(async (settings: AgentSettings) => {
       if (settings.provider === 'cursor') throw new Error('Not installed here')
@@ -3703,6 +3709,8 @@ describe('a thread with a goal that ends its turn mid-work', () => {
   it('leaves a thread without a goal as it was', async () => {
     await ended('Installing dependencies now…', { goal: false })
     expect(submitted.at(-1)!.text).toContain('it finished')
+    // A finished report is gathered with the others, and carries the one line a digest of them shows.
+    expect(submitted.at(-1)!.brief).toMatch(/^".+" \(threadId .+\): finished/)
   })
 })
 

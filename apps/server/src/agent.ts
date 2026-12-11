@@ -1175,6 +1175,14 @@ export class AgentService {
     return this.parts.dispatcher.submit(...args)
   }
 
+  submitGathered(...args: Parameters<MessageDispatcher['submitGathered']>) {
+    return this.parts.dispatcher.submitGathered(...args)
+  }
+
+  gatherReports(...args: Parameters<MessageDispatcher['gather']>) {
+    return this.parts.dispatcher.gather(...args)
+  }
+
   enqueueBackground(...args: Parameters<MessageDispatcher['enqueueBackground']>) {
     return this.parts.dispatcher.enqueueBackground(...args)
   }

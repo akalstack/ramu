@@ -19,6 +19,7 @@ import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
 import { countryChoices } from '@ramu/shared/countries'
 import { NOTICE_KINDS, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
+import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import { QUIET_CHECK_HOURS } from '@ramu/shared/goneQuiet'
 import type { AgentProvider, ProviderSwitch, TaskSize } from '@ramu/shared/types'
 import {
@@ -977,6 +978,14 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
             ...[1, 2, 3, 4, 6, 8].map((count) => ({ value: count, label: String(count) })),
           ],
         },
+        {
+          kind: 'choice',
+          path: 'reportsTogetherSeconds',
+          title: 'Gather thread reports',
+          help: 'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
+          words: 'thread reports batch digest together wake parent chat finished follow up notify once',
+          options: [...REPORTS_TOGETHER_CHOICES],
+        },
       ],
     },
     {
@@ -1029,6 +1038,7 @@ const FROM_CATALOG = new Set([
   'fallback.switchAt',
   'agentsAtOnce',
   'heavyCommandsAtOnce',
+  'reportsTogetherSeconds',
   'memory.staleAfterDays',
   'intelligence.learning',
   'intelligence.dailyReviews',

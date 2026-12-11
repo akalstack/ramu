@@ -307,6 +307,43 @@ export class MessageDispatcher {
     if (!update && !this.host.queuePaused(id)) void this.steerBackground(id, message.id)
   }
 
+  /** Threads holding finished reports that go out together, and the timer that sends them. */
+  private readonly gathering = new Map<string, ReturnType<typeof setTimeout>>()
+
+  /**
+   * A finished thread's report to the thread that started or follows it. It asks for nothing at once, so it waits in
+   * the queue for `delayMs` and goes with whatever else arrives meanwhile, as one turn: other finished reports, a
+   * report that needs the person (which wakes the thread at once and takes these along), or the person's own message.
+   * A thread at work gets it when its turn ends, as any update. Several read as one digest of their `brief` lines.
+   */
+  submitGathered(id: string, text: string, from: MessageOrigin, brief: string, delayMs: number): Delivery {
+    const session = this.host.get(id)
+    const decision = this.decide(id, false, from, false)
+    if (decision === 'drop') return 'queued'
+    const message: QueuedMessage = { id: randomUUID(), text, mode: 'queue', from, joins: true, brief }
+    if (decision === 'hold') {
+      this.updateQueue(id, [...this.host.queued(id), message], true)
+      return 'queued'
+    }
+    this.updateQueue(id, [...this.host.queued(id), message])
+    if (!WRITING_STATES.includes(session.state)) this.gather(id, delayMs)
+    return 'queued'
+  }
+
+  /** Sends the reports gathered for a thread once `delayMs` has passed; one timer a thread, set by its first report. */
+  gather(id: string, delayMs: number): void {
+    if (this.gathering.has(id) || !this.host.queued(id).some((message) => message.brief)) return
+    const timer = setTimeout(
+      () => {
+        this.gathering.delete(id)
+        void this.dispatchQueued(id)
+      },
+      Math.max(0, delayMs),
+    )
+    timer.unref?.()
+    this.gathering.set(id, timer)
+  }
+
   /** Whether a message may reach the thread in the state it is in; see `messageDecision`. */
   private decide(id: string, fromUser: boolean, from: MessageOrigin | undefined, review: boolean): MessageDecision {
     const source = messageSource(fromUser, from, review)

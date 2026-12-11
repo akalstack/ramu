@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { askedMessage, ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { messageDecision, messageSource, type MessageSource, type ThreadRest } from '../src/agent/automatedDelivery'
+import { reportBrief } from '../src/background/threads'
 
 const resting: ThreadRest = { done: false, archived: false, paused: false, stopped: false, writing: false }
 const automated: MessageSource[] = ['asked', 'peer', 'report', 'watch']
@@ -62,4 +63,43 @@ it('keeps nothing Ramu noticed about an archived thread, and holds the rest', ()
   expect(messageDecision('watch', { ...resting, archived: true, done: true })).toBe('drop')
   for (const source of ['asked', 'peer', 'report'] as const)
     expect(messageDecision(source, { ...resting, archived: true })).toBe('hold')
+})
+
+it('says a finished thread in one line for the digest', () => {
+  expect(
+    reportBrief(
+      'Fix login',
+      't1',
+      {
+        branch: 'ramu/fix-login',
+        commit: 'abc1234def',
+        pushed: false,
+        delivery: 'local',
+        checks: [{ command: 'pnpm test', verdict: 'passed' }],
+      },
+      undefined,
+    ),
+  ).toBe(
+    '"Fix login" (threadId t1): finished · branch ramu/fix-login · commit abc1234 · checks passed · ready to deliver',
+  )
+  expect(reportBrief('Notes', 't2', { delivery: 'none' }, undefined)).toBe(
+    '"Notes" (threadId t2): finished · nothing committed',
+  )
+  expect(
+    reportBrief('Landed', 't3', { commit: 'fedcba987', landed: 'origin/main', delivery: 'landed' }, undefined),
+  ).toBe('"Landed" (threadId t3): finished · commit fedcba9 on main · delivered')
+  expect(
+    reportBrief(
+      'Broken',
+      't4',
+      {
+        branch: 'b',
+        commit: '1234567',
+        pushed: true,
+        delivery: 'pushed',
+        checks: [{ command: 'x', verdict: 'failed' }],
+      },
+      undefined,
+    ),
+  ).toBe('"Broken" (threadId t4): finished · branch b · commit 1234567, pushed · checks failed · ready to deliver')
 })
