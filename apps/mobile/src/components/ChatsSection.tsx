@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import type { ConversationGroup } from '@ramu/shared/chat/conversations'
+import { chatAppFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
 import { MessagesSquare, Plus, Power } from '../icons'
@@ -9,7 +10,6 @@ import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { RamuGlyph } from './AnimatedMark'
 import { BrandIcon } from './Logos'
 import { Disclosure } from './Motion'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -155,43 +155,65 @@ export function ChatsHead({
   )
 }
 
-/** A group's quiet name under Chats: Ramu's mark for the chats in the app, or a chat app's name and mark. */
-export function ChatsGroupLabel({
+/** Where this phone remembers that a chat app's group is folded. */
+export const chatAppFoldedKey = (group: Pick<ConversationGroup<Chat>, 'key'>) => `pref-device:${chatAppFoldKey(group)}`
+
+/**
+ * One linked chat app's heading under Chats: its mark, name and count ("Telegram · 4"). A tap folds its conversations
+ * away, remembered on this phone; folded, it carries the mark of a chat inside that needs the person or works.
+ */
+export function ChatAppHead({
   group,
+  count,
+  folded,
+  attention,
   hostName,
   kind,
 }: {
   group: ConversationGroup<Chat>
-  /** Set when several hosts are shown, so each host's chats in the app say where they are. */
+  count: number
+  folded: boolean
+  attention: 'needs-you' | 'running' | null
+  /** Set when another shown host links an app of the same name, so each says where it is. */
   hostName: string | undefined
   kind: ChannelKind | undefined
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const name = group.kind === 'in-app' ? (hostName ? say('Chat on {0}', { 0: hostName }) : say('Chat')) : group.name
+  const store = useStore()
+  const name = hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name
   return (
-    <View
-      accessibilityRole="header"
-      style={{
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name} · ${count}`}
+      accessibilityState={{ expanded: !folded }}
+      onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
+        minHeight: 36,
         paddingHorizontal: space.l,
-        paddingTop: space.s,
-        paddingBottom: 2,
-      }}
+        paddingTop: space.xs,
+        opacity: pressed ? 0.6 : 1,
+      })}
     >
-      {group.kind === 'in-app' ? (
-        <RamuGlyph size={12} color={c.text2} />
-      ) : kind ? (
-        <BrandIcon brand={kind} size={12} />
-      ) : (
-        <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />
-      )}
+      {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />}
       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
         {name}
       </T>
-    </View>
+      <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+        {`· ${count}`}
+      </T>
+      <Disclosure open={!folded} size={12} color={c.text2} />
+      {folded && attention ? (
+        <StatusGlyph
+          status={attention}
+          size={12}
+          label={attention === 'needs-you' ? say('A chat needs you') : say('A chat is working')}
+        />
+      ) : null}
+    </Pressable>
   )
 }
 

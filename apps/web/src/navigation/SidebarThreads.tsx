@@ -317,7 +317,6 @@ function ThreadList({
         hosts={hosts}
         // Narrowed to one host, its list starts new chats there.
         preferred={hosts.includes(host.id) ? host.id : (hosts[0] ?? host.id)}
-        many={many}
         quiet={quiet}
         rows={(rows) => <ChatRows rows={rows} filtering={!!query.trim()} {...props} />}
       />
@@ -345,6 +344,7 @@ function ThreadRow({
   depth = 0,
   summary,
   subthreads,
+  inChats = false,
   sourceOf,
   many,
   selected,
@@ -352,6 +352,8 @@ function ThreadRow({
 }: {
   task: Task
   depth?: number
+  /** A conversation's own row in the Chats section. */
+  inChats?: boolean
   summary?: string
   subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   sourceOf: Map<string, HostThreads>
@@ -386,6 +388,7 @@ function ThreadRow({
         chat={chat}
         summary={summary}
         subthreads={subthreads}
+        inChats={inChats}
       />
     </HostScope>
   )
@@ -549,7 +552,7 @@ function ChatWithThreads({
         .join(' · ')
   return (
     <>
-      <ThreadRow task={chat} summary={live ? summary : undefined} subthreads={subthreads} {...props} />
+      <ThreadRow task={chat} inChats summary={live ? summary : undefined} subthreads={subthreads} {...props} />
       {open && threads.length > 0 && (
         // A quiet 1px guide under the chat's leading edge, from its first thread to its last, says they belong to it.
         // It is drawn over the rows and never changes with hover or selection.

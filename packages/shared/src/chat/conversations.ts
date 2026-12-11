@@ -91,6 +91,82 @@ export function chatsSection<T extends ListedTask>(
   return { groups: [...inApp.values(), ...apps.values()], rest }
 }
 
+/** A chat's row at depth 0, or a thread reporting to the chat above it at depth 1. */
+export interface ChatRow<T> {
+  task: T
+  depth: number
+}
+
+/** One linked chat app's conversations under Chats, as a group that folds under the app's name, mark and count. */
+export interface ChatAppPart<T> {
+  group: ConversationGroup<T>
+  /** Each conversation, the most recently active first, with the threads reporting to it under it. */
+  rows: ChatRow<T>[]
+  /** How many conversations it holds, for its heading ("Telegram · 4"). */
+  count: number
+  /** Another shown host links an app of the same name, so the heading names this one's host to tell them apart. */
+  namesHost: boolean
+}
+
+/**
+ * The Chats section's parts, the same on the desktop and the phone. `own`: every host's chats in the app as one list
+ * with no heading, the most recently active first. `apps`: each linked chat app's conversations as a group of its own,
+ * the most recently active first inside. Either way each chat has the threads that report to it right under it.
+ */
+export function chatsParts<T extends Pick<Task, 'id' | 'lastActiveAt'>>(
+  groups: readonly ConversationGroup<T>[],
+): { own: ChatRow<T>[]; apps: ChatAppPart<T>[] } {
+  const byRecency = (list: readonly ConversationGroup<T>[]): ChatRow<T>[] =>
+    list
+      .flatMap((group) => group.tasks.map((task) => ({ task, work: group.work[task.id] ?? [] })))
+      .sort((a, b) => b.task.lastActiveAt - a.task.lastActiveAt)
+      .flatMap(({ task, work }) => [{ task, depth: 0 }, ...work.map((thread) => ({ task: thread, depth: 1 }))])
+  const apps = groups.filter((group) => group.kind === 'chat-app')
+  return {
+    own: byRecency(groups.filter((group) => group.kind === 'in-app')),
+    apps: apps.map((group) => ({
+      group,
+      rows: byRecency([group]),
+      count: group.tasks.length,
+      namesHost: apps.some((other) => other !== group && other.name === group.name),
+    })),
+  }
+}
+
+/** The key a chat app's group keeps its fold under on a device: one per linked app and host. */
+export const chatAppFoldKey = (group: Pick<ConversationGroup<unknown>, 'key'>) => `chat-app-folded:${group.key}`
+
+/** The threads of a chat app's group that need the person: its conversations and the threads reporting to them. */
+export const needingIn = <T extends Pick<Task, 'id'>>(
+  rows: readonly ChatRow<T>[],
+  needOf: (task: T) => Need,
+): string[] => rows.filter((row) => needOf(row.task) === 'needs-you').map((row) => row.task.id)
+
+/**
+ * Whether a folded group opens by itself: a thread inside started needing the person since `before` was read. Never on
+ * the first read (`before` null), so a group the person folded stays folded when the list is first drawn, and never for
+ * one that already needed them when they folded it.
+ */
+export const newlyNeeding = (before: ReadonlySet<string> | null | undefined, needing: readonly string[]): boolean =>
+  !!before && needing.some((id) => !before.has(id))
+
+/**
+ * The folded chat app groups to open now, for a list that draws every group from one place: `seen` holds what each
+ * group needed at the last read and is brought up to date here.
+ */
+export function chatAppsToOpen(
+  seen: Map<string, ReadonlySet<string>>,
+  groups: readonly { key: string; folded: boolean; needing: readonly string[] }[],
+): string[] {
+  const open = groups
+    .filter((group) => group.folded && newlyNeeding(seen.get(group.key), group.needing))
+    .map((group) => group.key)
+  const shown = new Set(groups.map((group) => group.key))
+  for (const key of [...seen.keys()]) if (!shown.has(key)) seen.delete(key)
+  for (const group of groups) seen.set(group.key, new Set(group.needing))
+  return open
+}
+
 /**
  * What a narrowed list keeps of one host's threads: every match, and the chat a match reports to even when the chat
  * itself does not match, so a thread a chat started stays under that chat instead of moving to the threads below.
