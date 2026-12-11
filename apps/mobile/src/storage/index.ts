@@ -356,3 +356,7 @@ export const contentStorage = {
     else new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).writeSync(value)
   },
 }
+const crashesKey = 'ramu.mobile.crashes'
+/** Crashes caught before they reached a host, as stored text; `problemReports.ts` reads and sends them. */
+export const readPendingCrashesText = () => readSmall(crashesKey)
+export const savePendingCrashesText = (text: string) => writeSmall(crashesKey, text)

@@ -228,6 +228,11 @@ export class ResourceTools {
     }
   }
 
+  /** This host's report with every thread named, as a problem report keeps it. */
+  diagnostic() {
+    return this.localReport(() => true, true, {})
+  }
+
   /** What a paired host may read here: the host's figures and the threads it started here, the rest added up. */
   forHost(deviceId: string, options: { detail?: boolean; threadId?: string }) {
     return this.localReport((taskId) => this.deps.ownedByHost(deviceId, taskId), false, options)

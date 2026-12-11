@@ -1,5 +1,20 @@
 # Diagnostics
 
+## Report a problem
+
+When you have to work around Ramu (a stuck thread, a wrong agent limit, an approval you didn't expect, disk filling up, a lost report, a crash or slowness), report it in a few seconds:
+
+- On the desktop: the command palette (**Report a problem…**), **Help → Report a problem…**, or a thread's **⋯** menu, which attaches that thread.
+- On the phone: a thread's action sheet, or **Settings → Diagnostics → Report a problem**.
+
+Write one line, pick a category and press Enter. The desktop attaches a picture of the window; the phone offers your last screenshot from the past half hour.
+
+The host adds what it knew at that moment: the app, host and phone versions, the end of `background.log` and the service's recent errors, resources (memory, CPU, swap, the agent limit and why, queued commands), disk use of Ramu's folders and worktrees, the attached thread's state, goal and last turn, the running threads and each repository's line to land on main. Secrets are removed the way they are from terminal output an agent reads. Everything stays on that host in `problems/` inside Ramu's folder; nothing is uploaded.
+
+Uncaught errors in the background service, the desktop window and the phone, and a desktop window that crashes, add a **Crash** entry by themselves. The same crash again counts on its open entry instead of adding another.
+
+**Settings → About → Diagnostics → Problems** (on the phone, **Settings → Diagnostics → Problems**) lists them newest first. Open one to read its diagnostics, mark it fixed with the commit that fixed it, or **Copy for an agent**, a Markdown brief to paste into a thread. Agents read the same log with `problems_list` and `problem_read` (see `tool_guide` topic `problems`), so you can ask a thread to fix today's open problems.
+
 ## Crash reports
 
 **Settings → About → Keep local crash reports** is off by default. With it on, Ramu keeps error metadata and Electron crash dumps on this computer only; nothing is uploaded. Restart Ramu after changing it.

@@ -122,6 +122,11 @@ export class CommandQueue {
     return [...this.running.values()].map(({ id, taskId, command }) => ({ id, taskId, command }))
   }
 
+  /** The commands waiting for room, first in line first, for a problem report. */
+  waiting(): { taskId: string; command: string; app: boolean; since: number }[] {
+    return this.line.map(({ taskId, command, app, since }) => ({ taskId, command, app, since }))
+  }
+
   /** App and browser launches running now, of how many may. */
   /** The threads with a heavy command or an app launch running now. */
   runningTasks(): Set<string> {

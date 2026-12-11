@@ -28,6 +28,7 @@ import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
 import { SYMBOL_CODES } from './shortcutOverrides'
 import { setShowAccountNames, showAccountNames } from './settings/accountNames'
+import { openReportProblem } from './problems/reportProblem'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -65,6 +66,8 @@ export interface ShellControls {
   openDelivery?(projectId: string, name: string): void
   /** The bound `invoke` of the host on screen (`useHost().invoke`); thread and Git commands run there. */
   invoke?: RamuBridge['invoke']
+  /** The host on screen, which keeps a problem reported from here. */
+  hostId?: string
 }
 
 /** The palette's command for each section the app shows. */
@@ -657,6 +660,16 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       keys: 'mod+alt+p',
       run: () => taskId && commitAndPush(ws, taskId),
       when: hasTask,
+    },
+    {
+      id: 'app.report-problem',
+      title: t('Report a problem…'),
+      category: t('Help'),
+      // The thread on screen is what a report usually is about; the form lets the person leave it out.
+      run: () => {
+        const task = taskId ? ws.tasks.find((entry) => entry.id === taskId) : undefined
+        openReportProblem({ hostId: shell.hostId, ...(task ? { taskId: task.id, title: task.title } : {}) })
+      },
     },
     {
       id: 'app.reload-window',

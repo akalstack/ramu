@@ -137,6 +137,8 @@ const KNOWN = new Set([
   'recording_stop',
   'resources_free',
   'resources_status',
+  'problems_list',
+  'problem_read',
   'review_drafts',
   'settings_change',
   'settings_find',
@@ -427,6 +429,10 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     }
     case 'storage_status':
       return reply('Read disk use', 'Reading disk use', 'search')
+    case 'problems_list':
+      return reply('Read the problem log', 'Reading the problem log', 'search')
+    case 'problem_read':
+      return reply('Read a problem', 'Reading a problem', 'search')
     case 'storage_free':
       return reply('Freed up space', 'Freeing up space', 'wrench', undefined, [
         { label: 'Why', value: text(args.why) ?? '' },

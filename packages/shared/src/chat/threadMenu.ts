@@ -16,6 +16,7 @@ export type ThreadMenuAction =
   | 'done'
   | 'archive'
   | 'close'
+  | 'report-problem'
   | 'delete'
 
 export interface ThreadMenuFacts {
@@ -51,6 +52,8 @@ export function threadMenuActions(facts: ThreadMenuFacts): ThreadMenuAction[] {
     // Archive, or Unarchive once it is archived.
     ...(!facts.kept ? ['archive' as const] : []),
     ...close,
+    // Reports name the thread and attach its state; the problem log is the host owner's.
+    'report-problem',
     ...(!facts.kept ? ['delete' as const] : []),
   ]
 }

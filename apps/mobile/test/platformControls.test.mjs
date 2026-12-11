@@ -2724,6 +2724,7 @@ for (const os of ['ios', 'android']) {
         'Follow in chat…',
         'Mark done',
         'Archive',
+        'Report a problem…',
         'Delete…',
       ],
     )
