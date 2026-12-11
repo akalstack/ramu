@@ -128,7 +128,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Agent menyalakan iOS Simulator dan emulator Android di host ini lalu memeriksa aplikasi yang dibuatnya.',
   'Held by a thread': 'Dipakai sebuah thread',
   Setup: 'Penyiapan',
-  'Show archived threads': 'Tampilkan thread yang diarsipkan',
   'Taps and typing': 'Ketuk dan ketik',
   'That didn’t work': 'Tidak berhasil',
   'This model isn’t available': 'Model ini tidak tersedia',

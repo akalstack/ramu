@@ -50,7 +50,7 @@ import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
 import { revealFound } from '../lib/revealFound'
-import { showArchivedThreads } from '../work/showArchivedThreads'
+import { ARCHIVED_THREADS_EVENT, showArchivedThreads } from '../work/showArchivedThreads'
 
 export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
 
@@ -148,10 +148,19 @@ export function SettingsPage({
   const choose = (result: SettingsSearchResult) => {
     if (result.kind === 'page') return open({ section: result.section, title: result.title })
     setQuery('')
-    // Unsaved changes keep Settings open beneath the view rather than discarding them.
-    if (!changes) onClose()
     showArchivedThreads()
   }
+  // The Archived threads page opens in place of Settings, from its search or the Threads page's row alike. Unsaved
+  // changes keep Settings open beneath it rather than discarding them.
+  const latest = useRef({ changes, onClose })
+  latest.current = { changes, onClose }
+  useEffect(() => {
+    const leave = () => {
+      if (!latest.current.changes) latest.current.onClose()
+    }
+    window.addEventListener(ARCHIVED_THREADS_EVENT, leave)
+    return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, leave)
+  }, [])
   /**
    * Scrolls to the row with this title and highlights it. A section can still be loading its host settings, so the row is
    * looked for over a few frames; the highlight starts once the scroll settles, so it is seen rather than spent mid-scroll.

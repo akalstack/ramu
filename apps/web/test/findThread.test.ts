@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { deletedThreadText, findThread } from '../src/navigation/findThread'
+import { deletedOpenThreads, deletedThreadText, deletingHere, findThread } from '../src/navigation/findThread'
 
 const task = (id: string) => ({ id, title: id }) as Task
 
@@ -39,4 +39,15 @@ it('opens a thread an agent archived even when the window does not hold it, neve
 
 it('says a thread that is gone was deleted', () => {
   expect(deletedThreadText()).toBe('This thread was deleted.')
+})
+
+it('finds the threads open in tabs that the host deleted, keeping archived ones and other tabs open', () => {
+  const held = [task('open'), task('deleted'), task('archived'), task('closed-deleted')]
+  const listed = new Set(['open', 'archived'])
+  expect(deletedOpenThreads(['open', 'deleted', 'archived', 'project:p'], held, listed)).toEqual([task('deleted')])
+})
+
+it('closes the tab of a thread this window deleted without saying so', () => {
+  deletingHere('mine')
+  expect(deletedOpenThreads(['mine'], [task('mine')], new Set())).toEqual([])
 })

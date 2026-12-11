@@ -1,3 +1,4 @@
+import { deletingHere } from '../navigation/findThread'
 import { animateThreadListChange } from '../workspace/threadListMotion'
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
@@ -95,6 +96,7 @@ export function DeleteThreadDialog({
           setBusy(true)
           setError(null)
           try {
+            deletingHere(task.id)
             if (commands.length) await host.invoke('tasks.delete', task.id, removeFiles, removalReview(commands))
             else await host.invoke('tasks.delete', task.id, removeFiles)
             if (latest.current === approvedScope) await onDeleted()

@@ -1,7 +1,10 @@
 // A thread named by a link may not be among the threads this window holds: it holds the open ones and the newest
 // finished ones, and reads older finished threads only when their list is paged to.
 import { threadListOptions } from '@ramu/shared/doneThreads'
+import type { Task } from '@ramu/shared/types'
+import { notify } from '@/components/app-toaster'
 import { t } from '../i18n'
+import { TOAST_MS } from '../chat/notificationCenter'
 import type { HostApi } from '../workspace/HostProvider'
 import type { WorkspaceApi } from '../workspace/workspace'
 
@@ -12,6 +15,31 @@ type Store = Pick<WorkspaceApi, 'task' | 'showTask'>
  * only a deleted thread is gone.
  */
 export const deletedThreadText = () => t('This thread was deleted.')
+
+/** Threads this window deleted: their tabs close without a notice, since the person just chose it. */
+const deletedHere = new Set<string>()
+
+/** Marks a thread this window is about to delete. */
+export const deletingHere = (taskId: string) => void deletedHere.add(taskId)
+
+/**
+ * The threads open in tabs that a fresh read of the host no longer lists: deleted elsewhere (another device, an agent,
+ * cleanup). Archived threads are still listed, so they stay open. Contexts that are not threads, threads this window
+ * never held and threads it deleted itself are left out.
+ */
+export function deletedOpenThreads(
+  openTaskIds: readonly string[],
+  held: readonly Pick<Task, 'id' | 'title'>[],
+  listed: ReadonlySet<string>,
+): Pick<Task, 'id' | 'title'>[] {
+  const open = new Set(openTaskIds)
+  return held.filter((task) => open.has(task.id) && !listed.has(task.id) && !deletedHere.has(task.id))
+}
+
+/** Says, for a thread open in a tab, that it was deleted, rather than closing its tab without a word. */
+export function sayThreadDeleted(task: Pick<Task, 'title'>): void {
+  notify.add({ timeout: TOAST_MS.info, title: deletedThreadText(), description: task.title })
+}
 
 /**
  * Whether the thread exists on the host, reading it from there when this window does not hold it, so a link to an

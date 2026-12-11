@@ -1,3 +1,4 @@
+import { deletingHere } from '../navigation/findThread'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Archive, ArchiveRestore, Trash2 } from '@/icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -165,6 +166,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
       key,
       setTimeout(() => {
         pendingDeletes.delete(key)
+        deletingHere(task.id)
         void invokerFor(host)('tasks.delete', task.id, true).catch((error: unknown) => {
           hide(key, false)
           notifyError(errorText(error), t('Delete'))
