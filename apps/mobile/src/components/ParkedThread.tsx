@@ -156,7 +156,7 @@ export function ParkedConversation({
             : say('Sends when it starts · waiting for room')}
         </T>
         {editing === null && !readOnly ? (
-          <IconButton icon={Pencil} size={14} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
+          <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
         ) : null}
         {after && !readOnly ? (
           <Pressable
