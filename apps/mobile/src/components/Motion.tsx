@@ -1,6 +1,15 @@
 import { CHAT_MOTION, SENT_MOTION, TOOL_MOTION } from '@ramu/shared/chat/presentation'
 import { MOTION } from '@ramu/shared/tokens'
-import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react'
 import { AccessibilityInfo, LayoutAnimation, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Reanimated, {
   cancelAnimation,
@@ -273,13 +282,17 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
   const reveal = useContext(RevealOpened)
   const panel = useRef<ComponentRef<typeof View>>(null)
   // Set when the reader opens it, until the panel has its size: one drawn already open is not theirs to follow.
+  // A layout effect, because the panel's size can arrive before the effect below has run.
   const opening = useRef(false)
+  const shown = useRef(open)
+  useLayoutEffect(() => {
+    opening.current = open && !shown.current
+    shown.current = open
+  }, [open])
   useEffect(() => {
     const opened = open && !wasOpen.current
     wasOpen.current = open
-    if (opened) opening.current = true
     if (!open) {
-      opening.current = false
       cancelAnimation(opacity)
       opacity.value = 0
       return

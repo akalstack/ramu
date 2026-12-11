@@ -33,7 +33,7 @@ const OPENED_UNDER = 32
  * How far the transcript scrolls to show what a pressed row opened, by the rule the desktop uses (`revealShift`).
  * `panel` and `list` are where the opened part and the list are on the screen; `covered` is how much of the list's end
  * the message box and the keyboard cover. Zero when it all shows already. Negative, back up, when the list kept its
- * end in view as a part taller than the view opened and took the pressed row above the top: that row comes back.
+ * end in view as the part opened and so took the pressed row above the top: that row comes back.
  */
 export function openedShift(
   panel: { top: number; height: number },
@@ -44,6 +44,6 @@ export function openedShift(
   const top = panel.top - list.top
   const header = top - OPENED_UNDER
   const view = list.height - covered
-  if (header < REVEAL_PAD_PX && panel.height + OPENED_UNDER + 2 * REVEAL_PAD_PX > view) return header - REVEAL_PAD_PX
+  if (header < REVEAL_PAD_PX) return header - REVEAL_PAD_PX
   return revealShift(header, top + panel.height, view)
 }

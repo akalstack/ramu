@@ -207,6 +207,9 @@ const shownApprovals = new Set<string>()
 /** How long a message the host took may wait for its turn to be reported before the end of the chat stops saying Working. */
 const STARTING_GRACE_MS = 15_000
 
+/** How long after a row opens the list has finished placing it. */
+const OPENED_SETTLE_MS = 250
+
 export default function ChatScreen() {
   const { id, from, started, approve, view, tab } = useLocalSearchParams<{
     id: string
@@ -425,21 +428,35 @@ function ChatView({
   // What a row opened by hand shows is what the reader wants to read: the list scrolls just far enough to show it, as
   // the desktop does, or puts the row at the top when what opened is taller than the view. Moved off its end that way,
   // the list stops following until they tap Scroll to latest or scroll back down themselves.
+  const revealing = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => void (revealing.current && clearTimeout(revealing.current)), [])
   const revealOpened = useCallback(
     (panel: ComponentRef<typeof View>) => {
-      const list = scroll.current
-      const box = list?.getNativeScrollRef() as ComponentRef<typeof View> | null | undefined
-      if (!list || !box?.measureInWindow) return
-      panel.measureInWindow((_x, top, _width, height) =>
-        box.measureInWindow((_listX, listTop, _listWidth, listHeight) => {
-          const shift = openedShift(
-            { top, height },
-            { top: listTop, height: listHeight },
-            endInset.get() + keyboard.height,
-          )
-          if (shift) void list.scrollToOffset({ offset: list.getState().scroll + shift, animated: !reducedMotion })
-        }),
-      )
+      const reveal = () => {
+        const list = scroll.current
+        const box = list?.getNativeScrollRef() as ComponentRef<typeof View> | null | undefined
+        if (!list || !box?.measureInWindow) return
+        panel.measureInWindow((_x, top, _width, height) =>
+          box.measureInWindow((_listX, listTop, _listWidth, listHeight) => {
+            const shift = openedShift(
+              { top, height },
+              { top: listTop, height: listHeight },
+              endInset.get() + keyboard.height,
+            )
+            // Back up to the pressed row undoes a move the list made, so it is not drawn as one.
+            if (shift)
+              void list.scrollToOffset({
+                offset: list.getState().scroll + shift,
+                animated: shift > 0 && !reducedMotion,
+              })
+          }),
+        )
+      }
+      // The list settles the taller row over the next frames (it keeps its end, or the rows below, where they were),
+      // and that can carry the pressed row off the top after the first look: a second look puts it back.
+      requestAnimationFrame(reveal)
+      if (revealing.current) clearTimeout(revealing.current)
+      revealing.current = setTimeout(reveal, OPENED_SETTLE_MS)
     },
     [endInset, keyboard.height, reducedMotion],
   )

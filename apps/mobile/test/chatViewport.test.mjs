@@ -63,8 +63,8 @@ test('opening a row scrolls just far enough to show what it opened, and never pu
   assert.equal(openedShift({ top: 630, height: 2000 }, list, 120), 630 - 100 - 32 - 16)
   // The list kept its end in view as that tall panel opened, which took the row above the top: it comes back down.
   assert.equal(openedShift({ top: -1300, height: 2000 }, list, 120), -1300 - 100 - 32 - 16)
-  // A short panel whose row is above the top is where the reader scrolled it: left alone.
-  assert.equal(openedShift({ top: 110, height: 200 }, list, 120), 0)
+  // A short panel does the same: the row the reader pressed was in view, so only the list can have moved it.
+  assert.equal(openedShift({ top: 110, height: 200 }, list, 120), 110 - 100 - 32 - 16)
   // Not laid out yet.
   assert.equal(openedShift({ top: 630, height: 0 }, list, 120), 0)
 })
