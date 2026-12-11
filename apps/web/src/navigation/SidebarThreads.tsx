@@ -467,7 +467,7 @@ function ChatRows({
  * A chat and the threads reporting to it, one level in: what needs the person, then what runs, then what is ready to
  * deliver, three at a time behind Show more, with done ones behind one "N done" row. The chevron on the chat folds
  * them away like a folder, remembered per chat; folded, the chat's line says how many there are and how many need the
- * person, and it opens again by itself when one of them starts needing the person.
+ * person, and it opens again by itself when one of them starts needing the person or is opened.
  */
 function ChatWithThreads({
   chat,
@@ -490,8 +490,16 @@ function ChatWithThreads({
     seen.current = ids
     if (before && folded && [...ids].some((id) => !before.has(id))) setFolded(false)
   }, [needingIds, folded, setFolded])
-  // A filter, or the thread on screen being one of them, shows them whatever the fold says.
-  const open = !folded || filtering || threads.some((task) => task.id === props.selected)
+  // Opening one of them shows them, so the thread on screen is in the list; folding them afterwards is the person's
+  // choice and holds.
+  const shownChild = threads.some((task) => task.id === props.selected) ? props.selected : null
+  const shownBefore = useRef<string | null>(null)
+  useEffect(() => {
+    if (shownChild && shownChild !== shownBefore.current && folded) setFolded(false)
+    shownBefore.current = shownChild
+  }, [shownChild, folded, setFolded])
+  // A filter shows them whatever the fold says.
+  const open = !folded || filtering
   const toggle = useHandler(() => setFolded(!folded))
   const subthreads = useMemo(
     () =>
