@@ -86,3 +86,19 @@ export function deliveryRowWord(place: DeliveryPlace): {
 
 /** Whether rows name the host each thread runs on: only with more than one, or every row would say the same. */
 export const showsHost = (hostCount: number): boolean => hostCount > 1
+
+/**
+ * The place a thread row names before its fact, the same on the desktop and the phone: its project, or for a
+ * conversation outside any project its chat app's name. A conversation listed under Chats names none: the section
+ * says it is a chat and a chat app's group names the app, so its second line keeps only what adds something.
+ */
+export function threadRowPlace(row: {
+  /** The project's name; none for a thread outside any project. */
+  project?: string
+  /** The conversation's chat app, or Chat for one in the app. */
+  channel?: string
+  /** The row is a conversation in the Chats section. */
+  inChats?: boolean
+}): string | undefined {
+  return row.project ?? (row.inChats ? undefined : row.channel)
+}

@@ -91,6 +91,38 @@ export function chatsSection<T extends ListedTask>(
   return { groups: [...inApp.values(), ...apps.values()], rest }
 }
 
+/** A chat's row at depth 0, or a thread reporting to the chat above it at depth 1. */
+export interface ChatRow<T> {
+  task: T
+  depth: number
+}
+
+/**
+ * The Chats section's parts. `own`: every host's chats in the app as one list with no heading, the most recently
+ * active first. `apps`: each linked chat app's conversations as a group of its own under the app's name, which folds,
+ * the most recently active first inside. Either way each chat has the threads that report to it right under it.
+ */
+export function chatsParts<T extends Pick<Task, 'id' | 'lastActiveAt'>>(
+  groups: readonly ConversationGroup<T>[],
+): { own: ChatRow<T>[]; apps: { group: ConversationGroup<T>; rows: ChatRow<T>[] }[] } {
+  const byRecency = (list: readonly ConversationGroup<T>[]): ChatRow<T>[] =>
+    list
+      .flatMap((group) => group.tasks.map((task) => ({ task, work: group.work[task.id] ?? [] })))
+      .sort((a, b) => b.task.lastActiveAt - a.task.lastActiveAt)
+      .flatMap(({ task, work }) => [{ task, depth: 0 }, ...work.map((thread) => ({ task: thread, depth: 1 }))])
+  return {
+    own: byRecency(groups.filter((group) => group.kind === 'in-app')),
+    apps: groups.filter((group) => group.kind === 'chat-app').map((group) => ({ group, rows: byRecency([group]) })),
+  }
+}
+
+/**
+ * The chats of a folded group that started needing the person since `before` was read, which open the group by
+ * themselves; none on the first read (`before` null), so a group the person folded stays folded when the list is drawn.
+ */
+export const newlyNeeding = (before: ReadonlySet<string> | null, needing: readonly string[]): boolean =>
+  !!before && needing.some((id) => !before.has(id))
+
 /**
  * What a narrowed list keeps of one host's threads: every match, and the chat a match reports to even when the chat
  * itself does not match, so a thread a chat started stays under that chat instead of moving to the threads below.

@@ -4,6 +4,7 @@ import {
   deliveryRowWord,
   derivedBranch,
   showsHost,
+  threadRowPlace,
   showsStateWord,
   threadRowFact,
   threadRowStatus,
@@ -85,6 +86,7 @@ export function TaskRow({
   onOpen,
   wide,
   chat,
+  inChats = false,
 }: {
   task: Task
   projectName?: string
@@ -120,6 +122,11 @@ export function TaskRow({
    * menu, renaming and actions are the same as every other thread row's.
    */
   chat?: { selected: boolean; open: () => void }
+  /**
+   * A conversation's row in the Chats section, which already says what it is: the row leaves its chat app's name out,
+   * and reads in one line when its second line would be empty.
+   */
+  inChats?: boolean
 }) {
   useLanguage()
   // The row reads only its own facts from its store, so another thread changing there leaves it alone.
@@ -515,7 +522,11 @@ export function TaskRow({
           }
         : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
-  const chip = task.projectId === NO_PROJECT ? task.channel?.name : projectName
+  const chip = threadRowPlace({
+    project: task.projectId === NO_PROJECT ? undefined : projectName,
+    channel: task.channel?.name,
+    inChats,
+  })
   // One part owns the slot after the place. While the thread waits on something other than the person (another
   // thread, room, its place in the deliver line or a delivery step, its checks, a limit) its status says more than its
   // branch, and both would not fit: the branch gives way and the status takes the line. A pull request stays, since
@@ -558,7 +569,12 @@ export function TaskRow({
           </span>
           {/* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
               and never draws over the part beside it; the line keeps its height. */}
-          <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
+          <span
+            className={cn(
+              'task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground',
+              inChats && DETAIL_WHEN_FILLED,
+            )}
+          >
             {placeText && (
               <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
                 {chip && projectMark}
@@ -604,7 +620,7 @@ export function TaskRow({
                   {reason.word}
                 </span>
               )}
-              <span className="flex flex-none items-center gap-1 empty:hidden">
+              <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
                 {subthreads && <SubthreadsToggle {...subthreads} />}
                 {markers}
                 {agents}
@@ -635,7 +651,7 @@ export function TaskRow({
                   contextMenu.onContextMenu(e)
                 }
           }
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${wide ? `${WIDE_ROW_CLASS}${inChats ? ` ${ONE_LINE_WHEN_BARE}` : ''}` : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={depth ? { paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * INDENT_PX}px` } : undefined}
           role="button"
           tabIndex={0}
@@ -757,6 +773,15 @@ export function TaskRow({
  */
 const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
+
+/** What a row's second line can hold: its place, its fact, its state word and its small marks. */
+const DETAIL_PARTS = '.task-place,.task-fact,.task-branch,.task-state-word,.task-marks>*'
+
+/** A conversation's second line leaves the row when it holds none of its parts. */
+const DETAIL_WHEN_FILLED = `[&:not(:has(${DETAIL_PARTS}))]:hidden`
+
+/** A conversation's row with nothing on its second line is one line tall, its title centred. */
+const ONE_LINE_WHEN_BARE = `[&:not(:has(:is(${DETAIL_PARTS})))]:h-8 [&:not(:has(:is(${DETAIL_PARTS})))]:min-h-8`
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
