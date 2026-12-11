@@ -1,11 +1,14 @@
-// The sidebar thread list's filter, remembered per window for as long as it is open, so Settings and the command menu
-// can open the list already narrowed (a project's threads, the archived ones). The host it narrows to is remembered on
+// The sidebar thread list's filter, remembered per window for as long as it is open, so Settings can open the list
+// already narrowed (a project's threads). The host it narrows to is remembered on
 // the device, across windows and restarts, and new chats and threads start there.
 import { useSyncExternalStore } from 'react'
 import { deviceStorage } from '../deviceStorage'
 
-/** Which threads the list shows: every open one, only those that need the person or run, or the archived ones. */
-export type ThreadShow = 'all' | 'needs-you' | 'running' | 'archived'
+/**
+ * Which threads the list shows: every open one, or only those that need the person or run. Archived threads are never
+ * listed; the Archived threads page holds them.
+ */
+export type ThreadShow = 'all' | 'needs-you' | 'running'
 
 export interface ThreadFilters {
   show: ThreadShow
@@ -22,7 +25,7 @@ const KEY = 'ramu:thread-filters'
 const HOST_KEY = 'ramu.thread-host'
 /** Set while this window writes the host, so its own change is not read back as another window's. */
 let writing = false
-const SHOWS: readonly ThreadShow[] = ['all', 'needs-you', 'running', 'archived']
+const SHOWS: readonly ThreadShow[] = ['all', 'needs-you', 'running']
 const listeners = new Set<() => void>()
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : null)
@@ -84,13 +87,12 @@ export function useThreadFilters(): ThreadFilters {
 }
 
 /**
- * Opens the sidebar's thread list narrowed as asked: Settings → Projects opens a project's threads this way, and the
- * command menu and Settings search open the archived ones. Filters not named are cleared, so the list shows what was
- * asked; the host stays as this device keeps it unless one is named.
+ * Opens the sidebar's thread list narrowed as asked: Settings → Projects opens a project's threads this way. Filters
+ * not named are cleared, so the list shows what was asked; the host stays as this device keeps it unless one is named.
  */
-export function showThreads(request: { archived?: boolean; project?: string; host?: string }): void {
+export function showThreads(request: { project?: string; host?: string }): void {
   setThreadFilters({
-    show: request.archived ? 'archived' : 'all',
+    show: 'all',
     project: request.project ?? null,
     ...(request.host ? { host: request.host } : {}),
     identity: null,

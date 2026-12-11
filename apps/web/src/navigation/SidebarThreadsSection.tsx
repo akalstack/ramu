@@ -37,7 +37,7 @@ export function SidebarThreadsSection({
 }: {
   /** The threads the section lists, for its empty state and the folded heading's mark. */
   tasks: readonly Task[]
-  /** Filtering or listing archived threads: no Start a thread row. */
+  /** Filtering: no Start a thread row. */
   quiet: boolean
   /** The "+" button's name and tooltip: New thread with its shortcut. */
   newThreadLabel: string

@@ -30,7 +30,7 @@ export function useNavHistory({
   const latest = useRef({ ws, host, select })
   latest.current = { ws, host, select }
   const travel = useRef({
-    // A thread deleted or archived since is skipped; another host's is checked once that host is on screen.
+    // A thread deleted since is skipped (an archived one still opens, read-only); another host's is checked once that host is on screen.
     usable: (entry: NavLocation) => {
       const { ws: store, host: shown } = latest.current
       if (entry.host !== shown || !entry.taskId) return true

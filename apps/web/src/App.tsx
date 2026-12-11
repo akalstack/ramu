@@ -90,6 +90,8 @@ import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
 import { UsageDialog } from './usage/UsageDialog'
+import { ArchivedThreadsDialog } from './work/ArchivedThreadsDialog'
+import { ARCHIVED_THREADS_EVENT, showArchivedThreads } from './work/showArchivedThreads'
 import { SidebarThreads } from './navigation/SidebarThreads'
 import { ListColumnProvider, SectionMount } from './navigation/SectionLayout'
 import {
@@ -109,7 +111,7 @@ import { openComputer } from './chat/openComputer'
 import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, type Task } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
-import { filteredHost, showThreads } from './sidebar/threadFilters'
+import { filteredHost } from './sidebar/threadFilters'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { CheckoutSwitcher, NavigationMemory } from './workspace/ProjectSwitcher'
 import { OpenProjectActions } from './workspace/ProjectActions'
@@ -345,6 +347,16 @@ function Shell() {
   // Usage opens over the window, as Settings does, so its charts and tables have room.
   const [usageOpen, setUsageOpen] = useState(false)
   const [searchingChats, setSearchingChats] = useState(false)
+  // Archived threads list nowhere else; their page opens over the window from Settings, the command menu or search.
+  const [archivedOpen, setArchivedOpen] = useState(false)
+  useEffect(() => {
+    const open = () => {
+      setSearchingChats(false)
+      setArchivedOpen(true)
+    }
+    window.addEventListener(ARCHIVED_THREADS_EVENT, open)
+    return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, open)
+  }, [])
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
     const open = () => setConnectingPhone(true)
@@ -488,9 +500,9 @@ function Shell() {
       // ⌘K is left to the editor's own chords while a file has focus.
       {
         id: 'chat.archived',
-        title: t('Show archived threads'),
+        title: t('Archived threads'),
         category: t('Thread'),
-        run: () => showThreads({ archived: true }),
+        run: showArchivedThreads,
       },
       // ⌘K searches every host: threads, pull requests, settings and actions.
       {
@@ -556,7 +568,7 @@ function Shell() {
     () => applyShortcutOverrides(builtCommands, shortcutOverrides),
     [builtCommands, shortcutOverrides],
   )
-  useKeybindings(commands, palette === null && !settingsOpen && !searchingChats)
+  useKeybindings(commands, palette === null && !settingsOpen && !searchingChats && !archivedOpen)
   useEffect(() => {
     const openFile = () => setPalette('files')
     window.addEventListener('ramu:open-file', openFile)
@@ -1071,6 +1083,7 @@ function Shell() {
           {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
           {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
           {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
+          {archivedOpen && <ArchivedThreadsDialog onClose={() => setArchivedOpen(false)} />}
           <Notifications />
           <WindowViewerLayer />
           <PageNotices />

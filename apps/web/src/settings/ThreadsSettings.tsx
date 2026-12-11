@@ -4,6 +4,8 @@ import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
+import { Button } from '@/components/desktop-button'
+import { showArchivedThreads } from '../work/showArchivedThreads'
 
 /**
  * Settings → Threads: sending messages, how threads start other threads, and what happens while agents work. Autonomy
@@ -75,6 +77,15 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         title="Suggest tools while threads run"
         description="Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you."
       />
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Archived threads')}
+          help={t('Archived threads are in no list. Open, unarchive or delete them here.')}
+        />
+        <Button size="sm" variant="secondary" onClick={showArchivedThreads}>
+          {t('Open')}
+        </Button>
+      </SettingsRow>
       <SettingsAdvanced>
         <SettingsRow setting="threadsPerRequest">
           <SettingsLabel

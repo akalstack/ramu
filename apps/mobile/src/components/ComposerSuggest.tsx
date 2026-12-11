@@ -397,7 +397,8 @@ export function useComposerSuggest({
     ]
     const names = data?.names ?? {}
     const threads = store.chats
-      .filter((entry) => entry.computerId === computerId)
+      // An archived thread the phone holds because it is open is not offered: archived threads are listed nowhere.
+      .filter((entry) => entry.computerId === computerId && entry.status !== 'archived')
       .map((entry) => ({
         id: entry.taskId,
         title: entry.title,

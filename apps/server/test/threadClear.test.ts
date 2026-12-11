@@ -59,7 +59,7 @@ describe('ThreadClear', () => {
       mode: 'current',
     })
     expect(agents.clearInto).toHaveBeenCalledWith('s1', 's-t2')
-    expect(workspace.setArchived).toHaveBeenCalledWith('t2', true)
+    expect(workspace.setArchived).toHaveBeenCalledWith('t2', true, { kind: 'ramu' })
     expect(changed).toHaveBeenCalledOnce()
   })
 

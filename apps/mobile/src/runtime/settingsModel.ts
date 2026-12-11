@@ -1198,10 +1198,7 @@ export function applyValue(snapshot: SettingsSnapshot, path: string, value: unkn
   }
 }
 
-/**
- * A settings row on a page, a whole page (`page`, when its own name matches), or the Threads list's Archived filter,
- * which search still finds.
- */
+/** A settings row on a page, a whole page (`page`, when its own name matches), or the Archived threads screen. */
 export type SearchHit = { section: SettingsSection; title: string; page?: true } | { view: 'archived'; title: string }
 
 const ARCHIVED_VIEW = { title: 'Archived threads', words: 'archived archive history restore unarchive delete threads' }

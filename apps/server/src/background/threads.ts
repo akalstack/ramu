@@ -1,3 +1,4 @@
+import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { translate } from '@ramu/shared/i18n'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -301,6 +302,13 @@ function sinceMs(since: string | number): number {
 }
 const OFF =
   'Starting threads from agents is turned off on this host. The person can turn on Let threads start threads in Settings → Threads.'
+
+/** A thread's agent archived it, named as it was then, should that thread be gone by the time someone looks. */
+const archivedByThread = (task: { id: string; title: string }): ArchivedBy => ({
+  kind: 'thread',
+  taskId: task.id,
+  title: task.title.slice(0, 200),
+})
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 
@@ -2618,7 +2626,7 @@ With continue (the default), a thread with no project moves into this project wh
         note: 'This thread is archived when this turn ends, after its final message reaches whoever follows it. End your turn now with a short final message. A later message from the person keeps it open.',
       }
     }
-    await this.invoke('tasks.archive', [task.id, true])
+    await this.invoke('tasks.archive', [task.id, true, archivedByThread(this.workspace.getTask(caller.taskId))])
     this.changed()
     this.agents.threadArchived(sessionId, { taskId: task.id, title: task.title })
     return { archived: true, threadId: task.id, title: task.title, note: 'The person sees a card here with Undo.' }
@@ -2651,6 +2659,15 @@ With continue (the default), a thread with no project moves into this project wh
       )
       .get(sessionId) as { seq: number | null } | undefined
     return row?.seq ?? 0
+  }
+
+  /** The thread whose turn asked to be archived once it ends: the thread itself, by its own call. */
+  private archivedByTurn(sessionId: string): ArchivedBy {
+    try {
+      return archivedByThread(this.workspace.getTask(this.agents.get(sessionId).taskId))
+    } catch {
+      return { kind: 'ramu' }
+    }
   }
 
   /** Keeps this thread's wish to be archived or marked done once its turn ends, so it holds across a restart. */
@@ -3104,7 +3121,10 @@ With continue (the default), a thread with no project moves into this project wh
       // A thread that joined the line this turn moves to Done once it lands, not before.
       if (wish.done && (await this.ship?.doneHold(taskId).catch(() => null)) === 'delivering') continue
       try {
-        await this.invoke(wish.done ? 'tasks.done' : 'tasks.archive', [taskId, true])
+        await this.invoke(
+          wish.done ? 'tasks.done' : 'tasks.archive',
+          wish.done ? [taskId, true] : [taskId, true, this.archivedByTurn(wish.sessionId)],
+        )
         this.changed()
       } catch (error) {
         console.error(`A thread to be ${wish.done ? 'marked done' : 'archived'} stayed open: ${messageOf(error)}`)
@@ -6777,7 +6797,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (await this.ship?.doneHold(taskId).catch(() => null)) return
     await this.invoke('tasks.done', [taskId, true])
     if (throwaway && !unsaved.length) {
-      await this.invoke('tasks.archive', [taskId, true])
+      await this.invoke('tasks.archive', [taskId, true, { kind: 'ramu' }])
       this.agents.threadArchived(sourceSessionId, { taskId, title: task.title })
     } else this.agents.threadDone(sourceSessionId, { taskId, title: task.title, reason: 'delivered' })
     this.changed()

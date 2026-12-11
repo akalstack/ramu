@@ -73,7 +73,7 @@ export class ThreadClear {
     }
     // A manual title, so automatic naming keeps it.
     this.workspace.renameTask(archive.id, title)
-    this.workspace.setArchived(archive.id, true)
+    this.workspace.setArchived(archive.id, true, { kind: 'ramu' })
     this.changed()
     return { cleared: true, archiveTaskId: archive.id }
   }

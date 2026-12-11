@@ -22,7 +22,7 @@ import { useContextMenu } from '../Menu'
 import { useWorkspace } from '../workspace/workspace'
 import { notifyError } from './Notifications'
 import { openThread } from '../navigation/openThread'
-import { findThread } from '../navigation/findThread'
+import { deletedThreadText, findThread } from '../navigation/findThread'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 
@@ -47,8 +47,7 @@ function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
       onOpen={(event) => {
         event.preventDefault()
         void findThread(ws, invoke, taskId).then(
-          (found) =>
-            found ? openThread(ws, taskId) : notifyError('This thread is no longer available.', 'Open thread'),
+          (found) => (found ? openThread(ws, taskId) : notifyError(deletedThreadText(), t('Open thread'))),
           (error: unknown) => notifyError(errorText(error), 'Open thread'),
         )
       }}
@@ -155,7 +154,7 @@ export function ChatLink({
           event.preventDefault()
           void findThread(ws, invoke, thread.taskId).then(
             (found) => {
-              if (!found) return notifyError('This thread is no longer available.', 'Open thread')
+              if (!found) return notifyError(deletedThreadText(), t('Open thread'))
               ws.openTask(thread.taskId)
               ws.openView(thread.taskId, {
                 kind: 'agent',

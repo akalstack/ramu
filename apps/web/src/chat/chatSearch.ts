@@ -1,6 +1,11 @@
 import type { Task } from '@ramu/shared/types'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
 
-/** Every chat a title search should consider: live ones first, then archived. Empty-query lists should still use live chats only. */
-export function searchableChats(tasks: Task[]): Task[] {
-  return [...tasks.filter((task) => task.status !== 'archived'), ...tasks.filter((task) => task.status === 'archived')]
+/**
+ * Every thread a title search considers: the live ones, then, only when the person asks to include them, the archived
+ * ones, which no list shows otherwise.
+ */
+export function searchableChats(tasks: readonly Task[], includeArchived = false): Task[] {
+  const live = tasks.filter((task) => !isArchivedThread(task))
+  return includeArchived ? [...live, ...tasks.filter(isArchivedThread)] : live
 }

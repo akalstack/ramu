@@ -98,6 +98,7 @@ import {
   keepNewerTasks,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
+import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 
 /** Reads one store runs at once per host; well under the calls one host connection allows in flight. */
@@ -641,15 +642,17 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     if (!newest()) return null
     setProjects(ps)
     setRepos(rs)
-    setTasks((current) => keepNewerTasks(current, chats))
-    threadsShown(chats)
-    setWorkspaces(isolated)
-    saveOfflineCopy(hostId, { projects: ps, tasks: chats, workspaces: isolated, repos: rs })
     const known = new Set([
       ...chats.map((t) => t.id),
       ...ps.map((p) => projectCtx(p.id)),
       ...isolated.map((w) => worktreeCtx(w.id)),
     ])
+    for (const gone of deletedOpenThreads(snapshot.current.ui.openTaskIds, heldTasks.current, known))
+      sayThreadDeleted(gone)
+    setTasks((current) => keepNewerTasks(current, chats))
+    threadsShown(chats)
+    setWorkspaces(isolated)
+    saveOfflineCopy(hostId, { projects: ps, tasks: chats, workspaces: isolated, repos: rs })
     setUi((u) => {
       const openTaskIds = u.openTaskIds.filter((id) => known.has(id))
       return {

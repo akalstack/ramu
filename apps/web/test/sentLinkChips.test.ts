@@ -77,10 +77,10 @@ it('draws a thread and a pull request in a sent message as chips that open them'
   await vi.waitFor(() => expect(state.opened).toEqual(['task-1']))
 })
 
-it('says a thread that is gone cannot open, and opens a whole-thread link an agent wrote', async () => {
+it('says a deleted thread was deleted, and opens a whole-thread link an agent wrote', async () => {
   renderToStaticMarkup(createElement(ChatLink, { href: 'ramu-thread:gone', children: 'Old work' }))
   state.chips[0]!.onOpen!({ preventDefault() {} })
-  await vi.waitFor(() => expect(state.errors).toEqual(['This thread is no longer available.']))
+  await vi.waitFor(() => expect(state.errors).toEqual(['This thread was deleted.']))
   expect(state.opened).toEqual([])
   renderToStaticMarkup(createElement(ChatLink, { href: 'ramu-thread:task-1', children: 'Fix login' }))
   expect(state.chips[1]).toMatchObject({ chip: { kind: 'thread' }, label: 'Fix login' })

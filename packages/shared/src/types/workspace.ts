@@ -190,6 +190,10 @@ export interface Task {
   pinnedAt: number | null
   /** When the user marked this thread done, or null while it is active. */
   doneAt?: number | null
+  /** When it was archived; null or absent while it is not, and on threads archived before this was recorded. */
+  archivedAt?: number | null
+  /** Who archived it, for the bar an archived thread opens with; null when that was not recorded. */
+  archivedBy?: import('../archivedThreads').ArchivedBy | null
   /**
    * When the thread last moved: its newest message or the end of its newest turn, whichever is later, or its creation.
    * A thread that just finished a long turn reads as recent rather than as old as the message that started it. A

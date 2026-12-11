@@ -1,3 +1,4 @@
+import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -301,7 +302,8 @@ beforeEach(async () => {
     if (method === 'tasks.create') return ws.createTask(args[0] as Parameters<Workspace['createTask']>[0])
     if (method === 'tasks.setup') return ws.setupTask(args[0] as string)
     if (method === 'tasks.rename') return ws.renameTask(args[0] as string, args[1] as string)
-    if (method === 'tasks.archive') return void ws.setArchived(args[0] as string, args[1] as boolean)
+    if (method === 'tasks.archive')
+      return void ws.setArchived(args[0] as string, args[1] as boolean, args[2] as ArchivedBy | undefined)
     if (method === 'tasks.done') return ws.setDone(args[0] as string, args[1] as boolean)
     if (method === 'tasks.doneImpact') return doneImpact
     if (method === 'folders.addProject') return ws.addProjectFromFolder(args[0] as string)
@@ -2404,6 +2406,8 @@ describe('thread_archive', () => {
     expect(submitted[0]).toMatchObject({ id: 'caller', from: { kind: 'thread-report', taskId: child } })
     expect(submitted[0]!.text).toContain('Merged and pushed.')
     expect(ws.getTask(child).status).toBe('archived')
+    // The thread archived itself, so its own title names who did.
+    expect(ws.getTask(child).archivedBy).toEqual({ kind: 'thread', taskId: child, title: ws.getTask(child).title })
   })
 
   it('keeps a thread that asked to be archived open when the person writes to it, or it takes that back', async () => {
@@ -2428,9 +2432,12 @@ describe('thread_archive', () => {
     const { chat, other } = await ramuChat()
     expect(await tools('chat').call('thread_archive', { threadId: other.id })).toMatchObject({ archived: true })
     expect(ws.getTask(other.id).status).toBe('archived')
+    expect(ws.getTask(other.id).archivedBy).toEqual({ kind: 'thread', taskId: chat.id, title: 'Ramu' })
+    expect(ws.getTask(other.id).archivedAt).toEqual(expect.any(Number))
     expect(archiveCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar' }])
     expect(await tools('chat').call('thread_unarchive', { threadId: other.id })).toMatchObject({ archived: false })
     expect(ws.getTask(other.id).status).not.toBe('archived')
+    expect(ws.getTask(other.id)).toMatchObject({ archivedAt: null, archivedBy: null })
     expect(ws.getTask(chat.id).status).not.toBe('archived')
   })
 
