@@ -88,6 +88,10 @@ export interface ProviderStatus {
   updateCompatibility?: CompatibilityResult
 }
 
+/** Agents installed, turned on and not known to be signed out: the ones a new thread can start on. */
+export const connectedCount = (statuses: readonly Pick<ProviderStatus, 'enabled' | 'installed' | 'signIn'>[]) =>
+  statuses.filter((status) => status.enabled && status.installed && status.signIn?.default?.signedIn !== false).length
+
 /**
  * Accounts a chat may run on, in the order they are tried. The order the person arranged (`accountOrder`) decides; logins
  * missing from it follow in the order they were added, with the default login ahead of them. Without an arrangement the

@@ -9,7 +9,7 @@ import { PersonalMemorySync } from './workspace/PersonalMemorySync'
 import { DeliveryNotifier } from './workspace/DeliveryNotifier'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
 import { openBrowser, presentBrowser } from './views/browserPane'
-import { Onboarding } from './onboarding/Onboarding'
+import { FIRST_RUN_EVENT, Onboarding } from './onboarding/Onboarding'
 import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
 import { AppUpdateButton } from './settings/AppUpdates'
@@ -391,6 +391,7 @@ function Shell() {
     }
     const off = ramu.on('menu:action', ({ action }) => {
       if (action === 'report-problem') return openReportProblem()
+      if (action === 'first-run') return window.dispatchEvent(new Event(FIRST_RUN_EVENT))
       window.dispatchEvent(
         new CustomEvent('ramu:settings', {
           detail:

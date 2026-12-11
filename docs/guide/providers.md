@@ -12,12 +12,7 @@ Ramu runs the agent tools you already use, with your own accounts. It stores no 
 | Cursor      | **Login** in Settings (browser sign-in), or set `CURSOR_API_KEY`                                                                           |
 | Antigravity | Install the Antigravity CLI (`agy` 1.5 or newer), or **Settings → Accounts → Antigravity → Install runtime**; then **Login** |
 
-A new profile opens a four-step setup:
-
-1. **Sign in** finds installed tools, turns each on or off, and picks the **Default agent** for new threads.
-2. **A second look** turns on [Review before pull requests](working-with-agents.md#review-before-pull-requests). It is on by default when two providers are signed in.
-3. **Access** picks the **Default access** for new threads (**Full access** unless you choose another).
-4. **While you're away** keeps the host working when the app is closed, turns on notifications, pairs your phone and offers the optional [Ramu account](account.md).
+A new host opens [Getting started](getting-started.md). Its first step finds installed tools, counts the ones already signed in as connected, turns each on or off and picks the **Default agent** for new threads. [Review before pull requests](working-with-agents.md#review-before-pull-requests), the **Default access** for new threads (**Full access** unless you choose another) and the features that spend tokens keep their defaults until you change them in Settings.
 
 Everything else is in Settings. **Settings → Accounts** handles sign-in, accounts, updates and executable paths (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_CURSOR_BIN`, `RAMU_ANTIGRAVITY_BIN`).
 

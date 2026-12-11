@@ -29,6 +29,7 @@ import { DIFF_STEP_KEYS, canStepDiff, stepDiff } from './git/diffSteps'
 import { SYMBOL_CODES } from './shortcutOverrides'
 import { setShowAccountNames, showAccountNames } from './settings/accountNames'
 import { openReportProblem } from './problems/reportProblem'
+import { FIRST_RUN_EVENT } from './onboarding/Onboarding'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -660,6 +661,12 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       keys: 'mod+alt+p',
       run: () => taskId && commitAndPush(ws, taskId),
       when: hasTask,
+    },
+    {
+      id: 'app.first-run',
+      title: t('Getting started'),
+      category: t('Help'),
+      run: () => window.dispatchEvent(new Event(FIRST_RUN_EVENT)),
     },
     {
       id: 'app.report-problem',
