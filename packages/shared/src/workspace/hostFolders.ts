@@ -134,6 +134,20 @@ export interface CloneStep {
   percent: number | null
 }
 
+/** The last read of a clone the host retried over the other transport: which one worked. */
+export interface CloneOutcome {
+  transport?: 'ssh' | 'https'
+  fellBack?: boolean
+}
+
+/** What to tell the person after a clone that worked only over the other transport, as an English copy key. */
+export function cloneFallbackNotice(outcome: CloneOutcome | null): string | null {
+  if (!outcome?.fellBack) return null
+  return outcome.transport === 'https'
+    ? 'SSH was refused, so the repository was cloned over HTTPS. Ramu tries HTTPS first for this server from now on.'
+    : 'HTTPS was refused, so the repository was cloned over SSH. Ramu tries SSH first for this server from now on.'
+}
+
 const SEPARATORS = /[\\/]+/
 
 /** The last part of a host path, whichever separator the host uses; a filesystem root names itself. */

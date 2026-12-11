@@ -25,6 +25,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
   PullRequestSummary,
+  MergedPullRequest,
 } from '@ramu/shared/types'
 
 /**
@@ -81,6 +82,17 @@ export interface ForgeAdapter {
   mergeOptions(cwd: string, url: string): Promise<MergeOptions>
   /** Merge (now or once checks pass), close, reopen, mark ready or draft, or update the branch of `url`. */
   pullRequestAction(cwd: string, url: string, action: PullRequestAction): Promise<void>
+  /** What merged pull request `url` put on its base branch; throws when it is not merged. */
+  mergedPullRequest(cwd: string, url: string): Promise<MergedPullRequest>
+  /**
+   * The service's own revert, where it has one: a branch `branch` from the base with the revert on it, opened as a pull
+   * request. Null when the service cannot revert it cleanly, so the local revert runs and names the conflicts.
+   */
+  nativeRevert?(
+    cwd: string,
+    merged: MergedPullRequest,
+    input: { branch: string; title: string; body: string },
+  ): Promise<{ url: string; number: number } | null>
   /** The description of `url`, for the first message of a thread opened on it. */
   pullRequestBody(cwd: string, url: string): Promise<string>
   /**

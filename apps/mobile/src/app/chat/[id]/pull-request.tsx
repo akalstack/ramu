@@ -35,6 +35,7 @@ import {
   PencilLine,
   RefreshCcw,
   RotateCcw,
+  Undo2,
   Share as ShareIcon,
   SquareArrowOutUpRight,
   Tag,
@@ -79,6 +80,7 @@ import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { canWriteHost } from '../../../runtime/viewerAccess'
 import { openPullRequestThread } from '../../../runtime/pullRequestThread'
+import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { useSay } from '../../../i18n'
 import {
   ActionError,
@@ -616,6 +618,31 @@ export default function PullRequestScreen() {
       'threads',
     )
 
+  /**
+   * Opens a pull request reverting this merged one. A revert that conflicts goes on in a new thread on its branch, which
+   * opens; a permission the account lacks is named.
+   */
+  const revert = () =>
+    run('revert', async () => {
+      setNotice(null)
+      if (!projectId) throw new Error(say('This checkout is not part of a project.'))
+      const outcome = await store.invoke(
+        computerId,
+        'thread.beginRevert',
+        taskId,
+        repoId,
+        url,
+        projectId,
+        store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
+      )
+      const [text, values] = revertOutcomeText(outcome)
+      setNotice(say(text, values))
+      if (outcome.kind === 'conflicts' && outcome.taskId) {
+        await store.refresh(computerId, new Set([outcome.taskId])).catch(() => {})
+        openTask(outcome.taskId)
+      }
+    })
+
   /** Hands the open review threads to the thread working on this pull request, as one round. */
   const sendThreadsToAgent = (threadTaskId: string, kind: 'checks' | 'reviews' = 'reviews') =>
     run(
@@ -1043,6 +1070,16 @@ export default function PullRequestScreen() {
           section: 'link',
           run: () => void shareContent({ url: pr.url, message: `${pr.title}\n${pr.url}` }),
         },
+        pr.state === 'merged' && canWrite && !outside
+          ? {
+              key: 'revert',
+              label: busy === 'revert' ? say('Reverting…') : say('Revert'),
+              icon: Undo2,
+              symbol: 'arrow.uturn.backward',
+              section: 'state',
+              run: () => void revert(),
+            }
+          : null,
         open && canWrite
           ? {
               key: 'close',

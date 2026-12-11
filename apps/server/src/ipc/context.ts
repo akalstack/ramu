@@ -25,6 +25,7 @@ import { BitbucketCredentials, configureBitbucketCredentials } from '../workspac
 import { AzureCredentials, configureAzureCredentials } from '../workspace/forge/azureCredentials'
 import { GitlabCredentials, configureGitlabCredentials } from '../workspace/forge/gitlabCredentials'
 import { configureForgeAccounts } from '../workspace/forge'
+import { hostCloneTransports } from '../remote/cloneCredentials'
 import { ACCOUNT_USAGE_INTERVAL_MS, AccountUsage } from '../providers/accountUsage'
 import { onAcpPlanChange } from '../providers/acp'
 import { codexUsage } from '../providers/codex'
@@ -40,7 +41,20 @@ import type { HandlerContext, RuntimeHost, Services } from './types'
 /** Builds the services and helpers every handler group shares, and wires them into the agent service. */
 export function createHandlerContext(host: RuntimeHost, services: Services): HandlerContext {
   const { workspace, agents, memory, learning } = services
-  const hostFolders = new HostFolders(() => workspace.listProjects().flatMap((p) => (p.root ? [p.root] : [])))
+  let forgeAccountsRef: ForgeAccountStore | null = null
+  const hostFolders = new HostFolders(
+    () => workspace.listProjects().flatMap((p) => (p.root ? [p.root] : [])),
+    undefined,
+    undefined,
+    undefined,
+    hostCloneTransports(
+      {
+        get: (key, fallback) => workspace.getAppState(key, fallback),
+        set: (key, value) => workspace.setAppState(key, value),
+      },
+      () => forgeAccountsRef,
+    ),
+  )
   const activity = new ActivityService((items) => host.send('activity:changed', items))
   configureProviderAccounts(join(host.userData, 'provider-accounts'))
   const environment = new ProviderEnvironmentStore(
@@ -86,6 +100,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     setInterval(() => void refreshTokens(), 60_000).unref()
   }
   configureForgeAccounts(forgeAccounts)
+  forgeAccountsRef = forgeAccounts
   const bitbucket = new BitbucketCredentials(
     (key, fallback) => workspace.getAppState(key, fallback),
     (key, value) => workspace.setAppState(key, value),

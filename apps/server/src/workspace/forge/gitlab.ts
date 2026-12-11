@@ -23,6 +23,7 @@ import type {
   IssueSummary,
   MergeMethod,
   MergeOptions,
+  MergedPullRequest,
   MergeQueueRemoval,
   MergeRules,
   PublishRepositoryInput,
@@ -1377,6 +1378,76 @@ interface RawProjectSettings {
 
 const readMergeRequest = (a: Access, url: string) => projectApi<RawOneMergeRequest>(a, `/merge_requests/${iidOf(url)}`)
 
+interface RawMergedRequest extends RawOneMergeRequest {
+  merge_commit_sha?: string | null
+  squash_commit_sha?: string | null
+}
+
+/**
+ * What a merged merge request put on its target branch: its merge commit, else its squashed commit, else (a
+ * fast-forward merge) its head, which then sits on the target; the commit titles tell a run of fast-forwarded commits.
+ */
+export async function mergedPullRequest(cwd: string, url: string): Promise<MergedPullRequest> {
+  const a = await access(cwd)
+  const mr = await projectApi<RawMergedRequest>(a, `/merge_requests/${iidOf(url)}`)
+  const mergeCommit = mr.merge_commit_sha || mr.squash_commit_sha || mr.sha
+  if (mr.state !== 'merged' || !mergeCommit)
+    throw new Error('This merge request is not merged, so there is nothing to revert.')
+  const fastForward = !mr.merge_commit_sha && !mr.squash_commit_sha
+  const commits = fastForward
+    ? await projectApi<{ title: string }[]>(a, `/merge_requests/${mr.iid}/commits?per_page=100`).catch(() => [])
+    : []
+  return {
+    number: mr.iid,
+    title: mr.title,
+    url: mr.web_url,
+    baseBranch: mr.target_branch,
+    mergeCommit,
+    // GitLab lists a merge request's commits newest first.
+    commitTitles: commits.map((commit) => commit.title).reverse(),
+  }
+}
+
+/**
+ * GitLab's own revert: a branch from the target, the merge request's commit reverted onto it (a merge commit against
+ * its first parent, as GitLab's Revert button does), and a merge request for it. A run of fast-forwarded commits is left
+ * to the local revert, and so is a revert GitLab cannot apply cleanly, after its branch is removed again.
+ */
+export async function nativeRevert(
+  cwd: string,
+  merged: MergedPullRequest,
+  input: { branch: string; title: string; body: string },
+): Promise<{ url: string; number: number } | null> {
+  if (merged.commitTitles.length > 1) return null
+  const a = await access(cwd)
+  await projectApi(a, '/repository/branches', {
+    method: 'POST',
+    body: { branch: input.branch, ref: merged.baseBranch },
+  })
+  try {
+    await projectApi(a, `/repository/commits/${merged.mergeCommit}/revert`, {
+      method: 'POST',
+      body: { branch: input.branch },
+    })
+  } catch (error) {
+    await projectApi(a, `/repository/branches/${encode(input.branch)}`, { method: 'DELETE' }).catch(() => {})
+    // 400 is GitLab's answer for a revert that does not apply; a refusal or an outage is the person's to see.
+    if (error instanceof ForgeError && error.status === 400) return null
+    throw error
+  }
+  const opened = await projectApi<{ iid: number; web_url: string }>(a, '/merge_requests', {
+    method: 'POST',
+    body: {
+      source_branch: input.branch,
+      target_branch: merged.baseBranch,
+      title: input.title,
+      description: input.body,
+      remove_source_branch: true,
+    },
+  })
+  return { url: opened.web_url, number: opened.iid }
+}
+
 const BLOCKED_BY: Record<string, string> = {
   not_approved: 'It needs approval before it can merge.',
   requested_changes: 'A reviewer requested changes.',
@@ -2167,6 +2238,8 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
 /** GitLab behind the shared adapter boundary, chosen for checkouts whose remote is a GitLab server. */
 registerForgeAdapter({
   id: 'gitlab',
+  mergedPullRequest,
+  nativeRevert,
   mergeQueueRemoval,
   commitsBetween,
   repositoryAccount,

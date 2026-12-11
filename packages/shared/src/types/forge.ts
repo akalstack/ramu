@@ -327,6 +327,37 @@ export type PullRequestAction =
   /** Merge with `method` once required checks pass, where the service can. */
   | { kind: 'auto-merge'; method: MergeMethod; deleteBranch: boolean }
 
+/**
+ * What a merged pull request put on its base branch, read from its service so it can be reverted: the commit the merge
+ * made (a merge commit, the squashed commit, or the last of the rebased ones) and the titles of the pull request's
+ * commits, oldest first, which tell a rebase merge's run of commits apart from a single squashed one.
+ */
+export interface MergedPullRequest {
+  number: number
+  title: string
+  url: string
+  baseBranch: string
+  mergeCommit: string
+  commitTitles: string[]
+}
+
+/**
+ * How opening a revert went: the new pull request; a revert that conflicts with what the base branch has now, handed to
+ * a new thread on a branch made from the base; or a permission the account lacks, named.
+ */
+export type PullRequestRevert =
+  | { kind: 'opened'; url: string; number: number; title: string; branch: string; native: boolean }
+  | {
+      kind: 'conflicts'
+      title: string
+      branch: string
+      base: string
+      files: string[]
+      /** The new thread resolving them, once one was started. */
+      taskId?: string
+    }
+  | { kind: 'missing-permission'; problem: Extract<ForgeProblem, { kind: 'missing-permission' }> }
+
 /** One review thread, the same shape on every hosting service. */
 export interface PullRequestThread {
   id: string

@@ -33,6 +33,7 @@ import { performWrite, unsupportedWrite } from '../../background/pullRequestWrit
 import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import * as forge from '../../workspace/forge'
 import { pullRequestLink } from '../../workspace/forge/githubPulls'
+import { revertPullRequest, type RevertOutcome } from '../../workspace/forge/revert'
 import { gitlabApi, gitlabSummary } from '../../workspace/forge/gitlab'
 import { bitbucketApi, bitbucketSummary } from '../../workspace/forge/bitbucket'
 import { azureSummary, verifyAzureToken } from '../../workspace/forge/azure'
@@ -826,6 +827,22 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
               ?.watchMerge(thread, checkout, repoId, base)
               .catch((error: unknown) => console.error('Could not follow CI on the merge:', error))
         }
+      },
+    },
+    'forge.revertPullRequest': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string): Promise<RevertOutcome> => {
+        // The revert is made with Git in a checkout of the repository itself, which a repository no project holds lacks.
+        if (outsideRepository(repoId))
+          throw new Error('Clone this repository as a project to revert its pull requests.')
+        const cwd = gitCwdOf(taskId, repoId)
+        await guardForge(ctx, taskId, cwd, 'Reverting this pull request')
+        const outcome = await redacted(() => revertPullRequest(cwd, url))
+        if (outcome.kind === 'opened') {
+          ctx.pullRequestIndex?.invalidate(repoId)
+          void ctx.pullRequestIndex?.tick()
+        }
+        return outcome
       },
     },
     'forge.updateBranch': {

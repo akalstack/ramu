@@ -46,6 +46,8 @@ When it can't tell, it asks, offering **New project**, **No project** and the ma
 
 **Where a new project goes:** the folder you last chose, else where most of your projects are, else an existing projects folder (`~/Projects`, `~/Developer`, `~/Code`, `~/src`), else a new `~/Projects`, never your home folder itself. A card shows the folder with **Change…**, **Create project** and **Not now**. With Full access it asks only the first time on a host.
 
+**Cloning over SSH or HTTPS:** when the host refuses a clone over SSH (no key, an unknown or changed host key), Ramu tries once over HTTPS with the account you signed in to for that server (GitHub, GitLab or Azure DevOps in **Settings → Git**, else the host's own Git credentials), and the reverse when HTTPS is refused. It says which one worked and tries that one first for the server next time. A missing repository or an unreachable server is not retried.
+
 **Choosing a folder:** on this computer, **Open a folder** uses the system dialog. For another host, for a clone and on the phone, Ramu shows the host's folder browser, starting at your home folder, the root and each mounted drive. You can type a path (`~` works). System folders such as `/usr` or `C:\Windows` can't be projects. Only owner devices can browse. To limit browsing, start the host with `RAMU_BROWSE_ROOTS` set to the allowed folders, separated by `:` (`;` on Windows).
 
 ## Threads overview

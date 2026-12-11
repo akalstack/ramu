@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CloneStep } from '@ramu/shared/workspace/hostFolders'
+import { cloneFallbackNotice, type CloneStep } from '@ramu/shared/workspace/hostFolders'
+import { notify } from '@/components/app-toaster'
+import { t } from '../i18n'
 import { invokerFor } from '../ipc'
 
 const newCloneId = () => `clone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -31,7 +33,16 @@ export function useClone(host: string) {
         800,
       )
       try {
-        return await invoke('folders.clone', parent, name, url, id)
+        const path = await invoke('folders.clone', parent, name, url, id)
+        // A clone that worked only over the other transport says so once, so the remote it set is no surprise.
+        void invoke('folders.cloneProgress', id).then(
+          (outcome) => {
+            const notice = cloneFallbackNotice(outcome)
+            if (notice) notify.add({ type: 'info', title: t(notice) })
+          },
+          () => {},
+        )
+        return path
       } finally {
         clearInterval(timer)
         if (active.current?.id === id) {

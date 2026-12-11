@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
-import type { PendingThreadStart, PullRequestHandoff } from '@ramu/shared/types'
+import type { PendingThreadStart, PullRequestHandoff, PullRequestRevert } from '@ramu/shared/types'
 import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
@@ -183,6 +183,38 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
         pending.set(task.id, entry)
         void finish(task.id, entry, true)
         return { task }
+      },
+    },
+    // A revert that conflicts goes on in a new worktree on its branch, whose agent resolves it and opens the pull request.
+    'thread.beginRevert': {
+      args: z.tuple([id, id, z.string().url().max(2000), id, z.unknown().optional()]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+        projectId: string,
+        settings: unknown,
+      ): Promise<PullRequestRevert> => {
+        const revert = part('forge.revertPullRequest')
+        const outcome = (await revert.run(...revert.args.parse([taskId, repoId, url]))) as PullRequestRevert & {
+          prompt?: string
+        }
+        if (outcome.kind !== 'conflicts') return outcome
+        const { prompt, ...conflicts } = outcome
+        const from = { kind: 'ramu', title: 'Finish the revert {0}', values: { 0: conflicts.title } }
+        const start: unknown[] = [prompt ?? '', settings, [], [], from]
+        part('agent.start').args.parse(['task', ...start])
+        const input = {
+          projectId,
+          title: conflicts.title,
+          mode: 'worktree' as const,
+          checkout: { repoId, branch: conflicts.branch },
+        }
+        const task = await create(input, undefined, start)
+        const entry: Pending = { start, state: 'setting-up', at: Date.now() }
+        pending.set(task.id, entry)
+        void finish(task.id, entry, true)
+        return { ...conflicts, taskId: task.id }
       },
     },
     'thread.pendingStart': {

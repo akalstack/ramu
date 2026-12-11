@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
+import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
 import { ReviewGuidePanel } from './ReviewGuide'
@@ -36,6 +37,7 @@ import {
   RotateCcw,
   SquareArrowOutUpRight,
   TriangleAlert,
+  Undo2,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ContentSkeleton } from '@/components/content-skeleton'
@@ -315,6 +317,24 @@ export function PullRequestView({
       setBusy(null)
     }
   }
+
+  /**
+   * Opens a pull request reverting this merged one. A revert that conflicts goes on in a new thread on its branch, which
+   * opens; a permission the account lacks is named.
+   */
+  const revert = () =>
+    run('revert', async () => {
+      setNotice(null)
+      const projectId = ws.projectOf(taskId)?.id
+      if (!projectId) throw new Error(t('This checkout is not part of a project.'))
+      const outcome = await invoke('thread.beginRevert', taskId, view.repoId, view.url, projectId, initialSettings)
+      const [text, values] = revertOutcomeText(outcome)
+      setNotice({ text: t(text, values), warn: outcome.kind !== 'opened' })
+      if (outcome.kind === 'conflicts' && outcome.taskId) {
+        void ws.refresh().catch(() => {})
+        ws.openTask(outcome.taskId)
+      }
+    })
 
   const openThread = (purpose: 'work' | 'review') =>
     run(
@@ -637,6 +657,20 @@ export function PullRequestView({
                       : t('Update branch')}
                 </Button>
               )}
+            {pr.state === 'merged' && !outside && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!!busy}
+                title={t('Opens a pull request that reverts this one, on a new branch from {0}', {
+                  '0': pr.baseBranch,
+                })}
+                onClick={() => void revert()}
+              >
+                <Undo2 size={13} />
+                {busy === 'revert' ? t('Reverting…') : t('Revert')}
+              </Button>
+            )}
             {!open && pr.state === 'closed' && (
               <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void act({ kind: 'reopen' })}>
                 {t('Reopen')}

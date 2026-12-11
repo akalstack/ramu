@@ -319,7 +319,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'undo',
     label: 'Open pull requests',
     detail: 'Only when the project’s finish line is a pull request; otherwise only when the person asks.',
-    tools: ['pull_request_open', 'pull_request_update'],
+    tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert'],
   },
   {
     id: 'archive',
