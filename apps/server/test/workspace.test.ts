@@ -406,10 +406,14 @@ describe('isolated worktrees (optional)', () => {
     const rApi = await ws.addRepository(project.id, api)
     let running = 0,
       most = 0
+    // Each call waits for the other repository's to start (or a second, when they run one after another), so how far
+    // they overlap does not depend on how busy the machine is.
     const overlapping =
       <A extends unknown[], R>(real: (...args: A) => Promise<R>) =>
       async (...args: A) => {
         most = Math.max(most, ++running)
+        for (let waited = 0; running < 2 && most < 2 && waited < 1_000; waited += 10)
+          await new Promise((resolve) => setTimeout(resolve, 10))
         try {
           return await real(...args)
         } finally {
