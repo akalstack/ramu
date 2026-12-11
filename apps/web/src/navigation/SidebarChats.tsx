@@ -8,14 +8,13 @@ import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
-import { MessagesSquare, MoreHorizontal, Plus } from '@/icons'
+import { MessagesSquare, Plus } from '@/icons'
 import { RamuGlyph } from '../Brand'
 import { deviceStorage } from '../deviceStorage'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { Menu } from '../Menu'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { useComputers } from '../workspace/computers'
@@ -97,7 +96,6 @@ export function SidebarChats({
   const layout = chatsLayout(groups, hosts, inAppOn, preferred)
   const [folded, setFolded] = useFolded()
   const [error, setError] = useState<string | null>(null)
-  const queries = useQueryClient()
   const { select } = useHostSelection()
   const body = useId()
   if (!layout.shown) return null
@@ -133,26 +131,6 @@ export function SidebarChats({
           >
             <Plus size={14} />
           </Button>
-          <Menu
-            standard
-            label={t('Chats actions')}
-            align="end"
-            className={ICON_BUTTON_CLASS}
-            icon={<MoreHorizontal size={14} />}
-            items={[
-              {
-                key: 'off',
-                label: t('Turn off chat in Ramu'),
-                onSelect: () => {
-                  setError(null)
-                  void queryInvokerFor(chatHost!)('chats.enable', false).then(
-                    () => queries.invalidateQueries({ queryKey: channelsKey(chatHost!) }),
-                    (cause: unknown) => setError(errorText(cause)),
-                  )
-                },
-              },
-            ]}
-          />
         </SectionHead>
       )}
       {error && <p className="m-0 px-2 pb-1 text-caption text-bad">{error}</p>}
