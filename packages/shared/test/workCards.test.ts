@@ -8,7 +8,6 @@ import {
   changedFiles,
   checkShortLabel,
   deployState,
-  inspectorChecks,
   masksStatus,
   mergeOrder,
   observedChecks,
@@ -413,23 +412,6 @@ describe('the live strip', () => {
     expect(cardGlyph({ state: 'running', working: true, waiting: null })).toBe('running')
     expect(cardGlyph({ state: 'idle', working: false, waiting: null, goal: { status: 'completed' } })).toBe('done')
     expect(cardGlyph({ state: 'idle', working: false, waiting: null })).toBe('idle')
-  })
-
-  it('cleans and prioritizes checks for the thread inspector: drops non-checks, deduplicates, and puts failures first', () => {
-    const cleaned = inspectorChecks([
-      { command: "python3 - <<'EOF'\np='apps/web/test/a.ts'\nEOF", verdict: 'masked' },
-      { command: "cat >> apps/server/test/git.test.ts <<'EOF'\nhello\nEOF", verdict: 'failed' },
-      { command: 'xcodebuild -version 2>&1 | head -1', verdict: 'masked' },
-      { command: 'source /tmp/env.sh; cd /repo && pnpm build 2>&1 | tail -5', verdict: 'masked' },
-      { command: 'pnpm typecheck', verdict: 'passed' },
-      { command: 'pnpm test', verdict: 'failed' },
-      { command: 'cd /repo && pnpm build', verdict: 'passed' },
-    ])
-    expect(cleaned).toEqual([
-      { command: 'pnpm test', verdict: 'failed' },
-      { command: 'pnpm build', verdict: 'passed' },
-      { command: 'pnpm typecheck', verdict: 'passed' },
-    ])
   })
 
   it('measures the hairline by goal turns, else by checks that passed, and leaves it empty when nothing measured it', () => {

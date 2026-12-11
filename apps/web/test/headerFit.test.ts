@@ -25,7 +25,7 @@ describe('the thread header row', () => {
 
   it('moves only secondary actions into More when compact, keeping questions and the primary chips in the row', () => {
     const header = readFileSync(new URL('../src/views/agent/components/AgentHeader.tsx', import.meta.url), 'utf8')
-    for (const key of ['aside', 'agents', 'inspector']) expect(header).toContain(`key: '${key}'`)
+    for (const key of ['aside', 'agents']) expect(header).toContain(`key: '${key}'`)
     expect(header).toMatch(/\{pendingQuestionCount > 0 && \(/)
     // They stay in the row, in that order; a chat, which has no project, shows neither.
     expect(header).toMatch(

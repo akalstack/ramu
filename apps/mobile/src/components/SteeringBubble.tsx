@@ -42,6 +42,7 @@ export function SteeringAnswers({ chatId, message }: { chatId: string; message: 
 export function SteeringFooter({
   chatId,
   message,
+  parts = [message],
   readOnly,
   editing,
   onEdit,
@@ -49,6 +50,8 @@ export function SteeringFooter({
 }: {
   chatId: string
   message: QueuedMessage
+  /** The queue's own messages this one stands for, when several from one sender wait as one. */
+  parts?: QueuedMessage[]
   readOnly: boolean
   /** Open in the message box, held on the host until it is saved or cancelled. */
   editing: boolean
@@ -58,6 +61,8 @@ export function SteeringFooter({
 }) {
   const say = useSay()
   const { removeQueued, sendQueuedNow } = useStore()
+  const several = parts.length > 1
+  const line = steerWaitLine(step, parts.length)
   return (
     <MessageFooter
       end
@@ -78,10 +83,7 @@ export function SteeringFooter({
                 ? say('Held while editing')
                 : message.sending
                   ? say('Sending…')
-                  : (() => {
-                      const line = steerWaitLine(step)
-                      return say(line.text, line.values)
-                    })()}
+                  : say(line.text, line.values)}
           </T>
           {readOnly || editing || message.sending ? null : (
             <>
@@ -95,13 +97,19 @@ export function SteeringFooter({
                   onPress={() => sendQueuedNow(chatId, message.id)}
                 />
               )}
-              <IconButton icon={Pencil} label={say('Edit steering message')} size={28} tone="text2" onPress={onEdit} />
               <IconButton
-                icon={Trash2}
-                label={say('Remove steering message')}
+                icon={Pencil}
+                label={several ? say('Edit the latest message') : say('Edit steering message')}
                 size={28}
                 tone="text2"
-                onPress={() => removeQueued(chatId, message.id)}
+                onPress={onEdit}
+              />
+              <IconButton
+                icon={Trash2}
+                label={several ? say('Remove these messages') : say('Remove steering message')}
+                size={28}
+                tone="text2"
+                onPress={() => parts.forEach((part) => removeQueued(chatId, part.id))}
               />
             </>
           )}

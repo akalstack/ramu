@@ -123,7 +123,7 @@ import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
-import { ThreadInspector } from '../../../components/ThreadInspector'
+import { ThreadGoal } from '../../../components/ThreadGoal'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
@@ -134,6 +134,7 @@ import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../componen
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { SteeringAnswers, SteeringFooter, isSteeringAnswers } from '../../../components/SteeringBubble'
+import { steerGroups } from '@ramu/shared/chat/steerGroups'
 import { useQueuedEdit } from '../../../components/queuedEdit'
 import { confirmClearGoal } from '../../../components/confirmClearGoal'
 import { QueuedOpening } from '../../../components/QueuedOpening'
@@ -263,7 +264,7 @@ function ChatView({
   const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
-  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [goalOpen, setGoalOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
@@ -295,6 +296,7 @@ function ChatView({
   const aliases = useRef(new Map<string, string>())
   const handedOver = useRef<{ id: string; text: string }[]>([])
   const steeringShown = useRef<QueuedMessage[]>([])
+  const steerParts = useRef(new Map<string, QueuedMessage[]>())
   // The keys the list showed last render, so a row that replaces others can keep one of their keys.
   const shownKeys = useRef<string[]>([])
   // When a message from here last reached the host, by this phone's clock, and whether one was still on its way.
@@ -952,9 +954,11 @@ function ChatView({
             <SteeringFooter
               chatId={chat!.id}
               message={steer}
+              parts={steerParts.current.get(steer.id)}
               readOnly={viewOnly || offline}
               editing={queuedEdit.edit?.id === steer.id}
-              onEdit={() => queuedEdit.open(steer)}
+              // Of several waiting as one, the latest opens: held, it leaves the others as they are.
+              onEdit={() => queuedEdit.open(steerParts.current.get(steer.id)?.at(-1) ?? steer)}
               step={chat!.step}
             />
           ) : undefined
@@ -1112,7 +1116,10 @@ function ChatView({
   // A message on its way is a row of the list, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
-  const steering = (chat.queue ?? []).filter((message) => message.mode === 'steer')
+  // Several steers in a row from one sender wait as one row, as the host sends them as one message.
+  const steerShown = steerGroups((chat.queue ?? []).filter((message) => message.mode === 'steer'))
+  const steering = steerShown.map((group) => group.message)
+  steerParts.current = new Map(steerShown.map((group) => [group.message.id, group.parts]))
   const steers = steering.map((message) => ({ id: message.id, text: visibleText(message.text) }))
   // A row already on screen keeps its key: renaming it would lose its measured height and move the text.
   const drawn = new Set(shownKeys.current)
@@ -1744,7 +1751,7 @@ function ChatView({
               ) : null
             }
           />
-          <ThreadInspector chat={chat} open={inspectorOpen} onClose={() => setInspectorOpen(false)} />
+          <ThreadGoal chat={chat} open={goalOpen} onClose={() => setGoalOpen(false)} />
           <ApprovalSheet
             chat={chat}
             open={approving}
@@ -2124,9 +2131,9 @@ function ChatView({
                             <ThreadActivity
                               inlineStatus
                               onShowRequest={showRequest}
-                              // The goal, its checks and the changes share one sheet, as the desktop's inspector.
+                              // The goal chip opens the goal's own sheet.
                               onShowGoal={() => {
-                                setInspectorOpen(true)
+                                setGoalOpen(true)
                                 return true
                               }}
                               // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with

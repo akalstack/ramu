@@ -16,7 +16,6 @@ import {
   LoaderCircle,
   MessageCircleDashed,
   MoreHorizontal,
-  PanelRight,
   Search,
   ShieldQuestion,
 } from '@/icons'
@@ -93,9 +92,6 @@ export function AgentHeader({
   onMergeBack,
   forking = false,
   latestRequest,
-  inspectorOpen,
-  onToggleInspector,
-  goal,
   chat = false,
 }: {
   history?: React.ReactNode
@@ -127,11 +123,6 @@ export function AgentHeader({
   forking?: boolean
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** The inspector on the right (Goal, Checks, Changes); absent where the view has none. */
-  inspectorOpen?: boolean
-  onToggleInspector?: () => void
-  /** The thread's goal chip, beside its title. */
-  goal?: React.ReactNode
   /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
   chat?: boolean
 }) {
@@ -199,7 +190,7 @@ export function AgentHeader({
   const agentsLabel = agentsRunning
     ? translate('Agents, {0} running', { 0: agentsRunning })
     : translate('Agents, {0} in this thread', { 0: agentCount })
-  // Narrow, Aside, the agents panel and the inspector move into More; what waits on the person stays in the row: the
+  // Narrow, Aside and the agents panel move into More; what waits on the person stays in the row: the
   // questions, and an aside with an answer not yet read. The composer tray still shows agents at work.
   const asideInRow = !compact || asideMark === 'unread'
   const moved = compact
@@ -232,20 +223,6 @@ export function AgentHeader({
               },
             ]
           : []),
-        ...(onToggleInspector
-          ? [
-              {
-                key: 'inspector',
-                label: (
-                  <>
-                    <PanelRight size={13} /> {translate('Goal, checks and changes')}
-                  </>
-                ),
-                keys: formatKeys('mod+\\'),
-                onSelect: onToggleInspector,
-              },
-            ]
-          : []),
       ]
     : []
   return (
@@ -255,7 +232,6 @@ export function AgentHeader({
       data-compact={compact || undefined}
     >
       {history}
-      {goal}
       {!chat && <SessionChangesButton sessionId={sessionId} taskId={taskId} />}
       {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
       {!chat && <SessionCheckpointButton sessionId={sessionId} />}
@@ -309,19 +285,6 @@ export function AgentHeader({
         >
           <Bot size={14} />
           {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
-        </Button>
-      )}
-      {!compact && onToggleInspector && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={`${ICON_BUTTON_CLASS} inspector-toggle aria-pressed:bg-hover aria-pressed:text-foreground`}
-          aria-pressed={!!inspectorOpen}
-          aria-label={translate('Inspector')}
-          title={`${translate('Goal, checks and changes')} (${formatKeys('mod+\\')})`}
-          onClick={onToggleInspector}
-        >
-          <PanelRight size={14} />
         </Button>
       )}
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}

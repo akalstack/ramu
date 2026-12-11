@@ -217,12 +217,19 @@ describe('the running turn clock', () => {
 })
 
 describe('steerWaitLine', () => {
-  it('names the running call a steer waits on, and falls back to the call in general', () => {
+  it('says when a steer is sent in plain words, keeping the running call for a tooltip', () => {
     expect(steerWaitLine({ label: 'Running tests', detail: 'vitest' })).toEqual({
-      text: 'Steering · sends after {0}',
-      values: { 0: 'vitest' },
+      text: 'Sends after the current step',
+      detail: 'vitest',
     })
-    expect(steerWaitLine({ label: 'Working' })).toEqual({ text: 'Steering · sends after the current tool call' })
-    expect(steerWaitLine(null)).toEqual({ text: 'Steering · sends after the current tool call' })
+    expect(steerWaitLine({ label: 'Working' })).toEqual({ text: 'Sends after the current step' })
+    expect(steerWaitLine(null)).toEqual({ text: 'Sends after the current step' })
+  })
+
+  it('counts the messages that wait as one', () => {
+    expect(steerWaitLine(null, 3)).toEqual({
+      text: '{0} messages · send after the current step',
+      values: { 0: '3' },
+    })
   })
 })

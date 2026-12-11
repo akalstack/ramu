@@ -179,13 +179,19 @@ export function currentStep(state: AgentSessionState | undefined, events: readon
 }
 
 /**
- * The line under a steer waiting for the running turn: the call it waits on by name (the command or file), so the
- * person can tell whether **Send now** is worth stopping it for.
+ * The line under a steer waiting for the running turn, in plain words, with how many messages wait as one. `detail`
+ * names the call it waits on (the command or file) for a tooltip: beside the message it read as part of what was sent.
  */
-export function steerWaitLine(step: AgentStep | null | undefined): { text: string; values?: Record<string, string> } {
-  return step?.detail
-    ? { text: 'Steering · sends after {0}', values: { 0: step.detail } }
-    : { text: 'Steering · sends after the current tool call' }
+export function steerWaitLine(
+  step: AgentStep | null | undefined,
+  count = 1,
+): { text: string; values?: Record<string, string>; detail?: string } {
+  return {
+    ...(count > 1
+      ? { text: '{0} messages · send after the current step', values: { 0: String(count) } }
+      : { text: 'Sends after the current step' }),
+    ...(step?.detail ? { detail: step.detail } : {}),
+  }
 }
 
 /** A provider's tool call as a turn call: the file it touched, or the command or query it ran. */

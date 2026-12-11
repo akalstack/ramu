@@ -204,8 +204,6 @@ export function checkSummary(
 
 /** The most checks a card lists when opened; the thread's own view has them all. */
 export const CHECKS_SHOWN = 4
-/** Default visible check rows in the thread inspector before expanding. */
-export const INSPECTOR_CHECKS_SHOWN = 5
 
 /** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
 export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {
@@ -1108,33 +1106,6 @@ export function cardGlyph(
   if (card.working || card.state === 'running') return 'running'
   if (card.state === 'ready-for-review' || card.goal?.status === 'completed') return 'done'
   return 'idle'
-}
-
-const INSPECTOR_VERDICT_ORDER: Record<WorkCheckVerdict, number> = {
-  failed: 0,
-  running: 1,
-  'no-tests': 2,
-  passed: 3,
-  stale: 4,
-  masked: 5,
-}
-
-/**
- * Checks for the thread inspector: drops non-checks and normalizes raw command lines (for older hosts that did not
- * parse shells), deduplicates keeping the latest run, and orders failures and active runs ahead of stale or masked runs.
- */
-export function inspectorChecks(checks: readonly WorkCheck[]): WorkCheck[] {
-  const latest = new Map<string, WorkCheck & { order: number }>()
-  checks.forEach((check, order) => {
-    if (!runsCheck(check.command)) return
-    const command = oneLine(checkName(check.command))
-    if (!command) return
-    latest.delete(command)
-    latest.set(command, { command, verdict: check.verdict, order })
-  })
-  return [...latest.values()]
-    .sort((a, b) => INSPECTOR_VERDICT_ORDER[a.verdict] - INSPECTOR_VERDICT_ORDER[b.verdict] || b.order - a.order)
-    .map(({ command, verdict }) => ({ command, verdict }))
 }
 
 /**

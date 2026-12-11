@@ -30,11 +30,9 @@ vi.mock('../src/git/reviews', () => ({ openReview: vi.fn(), useReviews: () => ({
 vi.mock('../src/git/useGitChangeCount', () => ({
   useGitChanges: () => ({ count: 0, added: 0, removed: 0 }),
 }))
-let threadCard: unknown = null
-vi.mock('../src/ramu/WorkCard', () => ({ CHECK_TONE: {}, useThreadCard: () => ({ data: threadCard }) }))
 
 const { GoalFacts, GoalVerifyEditor, GoalPanel } = await import('../src/chat/GoalBar')
-const { GoalChip, ThreadInspector } = await import('../src/views/agent/components/ThreadInspector')
+const { GoalStrip, goalStripReason } = await import('../src/chat/GoalStrip')
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -157,58 +155,39 @@ it('shows a long objective and reason whole but clamped, with line breaks kept, 
   expect(html).not.toContain('continuation turns')
 })
 
-it('shows the goal as a chip with its state, never its turns', () => {
-  const running = renderToStaticMarkup(
-    createElement(GoalChip, { goal: goal({ turns: 3, status: 'active' }), open: true, onOpen: vi.fn() }),
-  )
-  expect(running).toContain('Goal')
-  expect(running.replace(/<[^>]*>/g, '')).toBe('Goal')
-  expect(running).toContain('aria-pressed="true"')
-
-  for (const status of ['blocked', 'turn-limit'] as const) {
-    const waiting = renderToStaticMarkup(
-      createElement(GoalChip, { goal: goal({ turns: 20, status }), open: false, onOpen: vi.fn() }),
-    )
-    expect(waiting).toContain('Needs you')
-    expect(waiting.replace(/<[^>]*>/g, '')).toBe('GoalNeeds you')
+it('shows the goal as a strip: its objective, its state with why, and its turn', () => {
+  const props = {
+    open: false,
+    onToggle: vi.fn(),
+    onControl: vi.fn(),
+    onVerify: vi.fn(),
+    onLimit: vi.fn(),
+    onQuickCheck: vi.fn(),
   }
-})
+  const running = renderToStaticMarkup(createElement(GoalStrip, { ...props, goal: goal({ turns: 3 }) }))
+  expect(running.replace(/<[^>]*>/g, '')).toBe('GoalLogin worksActiveturn 3')
+  expect(running).toContain('aria-expanded="false"')
+  // Folded, it holds no controls.
+  expect(running).not.toContain('Pause goal')
 
-it('caps checks in the desktop thread inspector, cleaning non-checks and putting failures first, without Changes', () => {
-  threadCard = {
-    card: {
-      working: false,
-      checks: [
-        { command: "python3 - <<'EOF'\np='apps/web/test/a.ts'\nEOF", verdict: 'masked' },
-        { command: 'xcodebuild -version 2>&1 | head', verdict: 'masked' },
-        ...Array.from({ length: 7 }, (_, i) => ({
-          command: `pnpm test suite-${i}`,
-          verdict: i === 6 ? 'failed' : 'passed',
-        })),
-      ],
-      files: Array.from({ length: 12 }, (_, i) => ({ repoName: 'ramu', path: `src/file-${i}.ts`, status: 'modified' })),
-    },
-  }
-  const html = renderToStaticMarkup(
-    createElement(ThreadInspector, {
-      sessionId: 's1',
-      taskId: 't1',
-      goal: goal(),
-      waitingOnThreads: false,
-      readOnly: false,
-      onGoalControl: vi.fn(),
-      onGoalVerify: vi.fn(),
-      onGoalLimit: vi.fn(),
-      onGoalQuickCheck: vi.fn(),
-      onClose: vi.fn(),
+  const blocked = renderToStaticMarkup(
+    createElement(GoalStrip, {
+      ...props,
+      goal: goal({ turns: 20, status: 'blocked', reason: 'Needs the API key\nsecond line' }),
     }),
   )
-  threadCard = null
-  expect(html).not.toContain('python3')
-  expect(html).not.toContain('xcodebuild')
-  expect(html).toContain('pnpm test suite-6')
-  expect(html).toContain('Show 2 more')
-  // Changes live in the header's Changes tab, not here.
-  expect(html).not.toContain('src/file-0.ts')
-  expect(html).not.toContain('Review changes')
+  expect(blocked.replace(/<[^>]*>/g, '')).toContain('Blocked (Needs the API key)')
+  expect(blocked).not.toContain('second line')
+
+  const open = renderToStaticMarkup(createElement(GoalStrip, { ...props, open: true, goal: goal({ turns: 3 }) }))
+  expect(open).toContain('aria-expanded="true"')
+  expect(open).toContain('Pause goal')
+  expect(open).toContain('Clear goal')
+  // No list of checks: the goal says only how its own verification went.
+  expect(open).not.toContain('Checks')
+})
+
+it('keeps a strip reason to one short line', () => {
+  expect(goalStripReason({ reason: `${'x'.repeat(200)}\nmore` })).toHaveLength(80)
+  expect(goalStripReason({ reason: '' })).toBe('')
 })

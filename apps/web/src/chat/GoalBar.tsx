@@ -59,7 +59,7 @@ function GoalDetails({
   const reason = goalReason(goal.reason)
   return (
     <div className="goal-details flex flex-col gap-1.5 pl-[22px]">
-      {/* An objective runs to thousands of characters: six lines keep the state, checks and limit below in view. */}
+      {/* An objective runs to thousands of characters: six lines keep the state and limit below in view. */}
       <ClampedText text={goal.objective} className="goal-objective-full text-foreground" />
       {reason && <ClampedText text={reason} className="goal-reason text-muted-foreground" />}
       {goal.status !== 'completed' && <GoalLoopLine goal={goal} />}
@@ -216,8 +216,8 @@ export function GoalLimitNote({
 }
 
 /**
- * The thread's goal in the inspector (⌘\\): its state, the objective in full, why it stands where it does, its checks,
- * the quick check line, its turn limit, and Verify, Pause or Resume and Clear. The goal row under the header opens it.
+ * The thread's goal in full, under the goal strip (⌘\\): its state, the objective, why it stands where it does, the
+ * quick check line, its turn limit, and Verify, Pause or Resume and Clear.
  */
 export function GoalPanel({
   goal,

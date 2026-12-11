@@ -259,11 +259,11 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'chat.inspector',
-      title: t('Toggle inspector'),
+      title: t('Show or hide goal details'),
       category: t('Thread'),
       keys: 'mod+\\',
       run: () => window.dispatchEvent(new Event('ramu:toggle-inspector')),
-      when: () => [...document.querySelectorAll('.agent-view[data-chat-visible] .inspector-toggle')].some(isShown),
+      when: () => [...document.querySelectorAll('.agent-view[data-chat-visible] .goal-strip')].some(isShown),
     },
     {
       id: 'chat.review',
