@@ -424,3 +424,11 @@ it('ends a wide row’s second line with its state word in its colour, after its
   const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
   expect(row.props.className).not.toContain('task-state-word]:hidden')
 })
+
+it('marks an unread wide row with a dot, and leaves a read one without it', () => {
+  const unread = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
+  expect(unread).toMatch(/task-unread[^>]*aria-label="Unread"/)
+  state.store = { ...remoteStore(), unread: new Set() }
+  const read = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
+  expect(read).not.toContain('task-unread')
+})

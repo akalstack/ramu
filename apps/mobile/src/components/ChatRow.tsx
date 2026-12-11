@@ -319,9 +319,23 @@ export const ChatRow = memo(function ChatRow({
           ) : null}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <T size={font.body} weight={unread ? '600' : '500'} numberOfLines={stacked ? 2 : 1} style={{ flex: 1 }}>
+              {/* Unread reads bright with a small dot; once opened on any device its title dims, as on the desktop. */}
+              <T
+                size={font.body}
+                weight={unread ? '600' : '500'}
+                tone={unread ? undefined : 'text2'}
+                numberOfLines={stacked ? 2 : 1}
+                style={{ flex: 1 }}
+              >
                 {chat.title}
               </T>
+              {unread ? (
+                <View
+                  accessible
+                  accessibilityLabel={say('Unread')}
+                  style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.text }}
+                />
+              ) : null}
               {/* The mark alone: the thread opens on its notice, with Stop and the screen, when it matters. */}
               {(online ? screens : []).map(({ runtime }) => {
                 const ScreenIcon = isTestDevice(runtime.id) ? Smartphone : Monitor

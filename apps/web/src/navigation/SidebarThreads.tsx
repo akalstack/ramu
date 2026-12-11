@@ -507,7 +507,14 @@ function ChatWithThreads({
   return (
     <>
       <ThreadRow task={chat} summary={live ? summary : undefined} subthreads={subthreads} {...props} />
-      {open && threads.length > 0 && <ThreadRows tasks={threads} depth={1} shown={NESTED_THREADS_SHOWN} {...props} />}
+      {open && threads.length > 0 && (
+        // A quiet 1px guide under the chat's leading edge, from its first thread to its last, says they belong to it.
+        // It is drawn over the rows and never changes with hover or selection.
+        <div className="chat-threads relative">
+          <ThreadRows tasks={threads} depth={1} shown={NESTED_THREADS_SHOWN} {...props} />
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 bottom-0 left-2 w-px bg-(--line-2)" />
+        </div>
+      )}
     </>
   )
 }

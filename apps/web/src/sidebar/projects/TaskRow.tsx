@@ -499,7 +499,20 @@ export function TaskRow({
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
-            {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap text-foreground')}
+            {/* Unread reads bright with a small dot; read, the title dims, except on the row that is open. */}
+            {title(
+              cn(
+                'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
+                unread ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
+              ),
+            )}
+            {unread && (
+              <span
+                className="task-unread size-1.5 flex-none self-center rounded-full bg-foreground"
+                role="img"
+                aria-label={t('Unread')}
+              />
+            )}
             {end}
             <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
               <NeedsYouAction task={task} disabled={unavailable} />
