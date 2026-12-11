@@ -389,6 +389,18 @@ describe('a chat', () => {
   })
 })
 
+describe('Start a thread from this', () => {
+  it('starts a thread in the picked project that reports back to the chat, and only from a chat', async () => {
+    const { task } = await callerIn(api)
+    const input = { projectId: web.id, title: 'Fix the date picker', prompt: 'The date picker shows the wrong month.' }
+    await expect(service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)).rejects.toThrow('Only a chat')
+    inConversation(task.id)
+    const started = await service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)
+    expect(ws.getTask(started.taskId)).toMatchObject({ projectId: web.id, title: 'Fix the date picker' })
+    expect(service.related(task.id)).toContainEqual({ taskId: started.taskId, relation: 'started' })
+  })
+})
+
 describe('waiting for room', () => {
   it('holds threads Ramu starts while the host is under pressure, in order, with Start now and after a restart', async () => {
     let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }

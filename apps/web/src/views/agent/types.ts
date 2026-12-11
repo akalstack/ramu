@@ -83,6 +83,8 @@ export interface TranscriptContext {
   eventSequences: Map<AgentEvent, number>
   /** Replies offer Fork from here: the thread's own transcript, on a device that may change it. */
   canFork?: boolean
+  /** The transcript is one of the person's chats, where a reply offers Start a thread from this instead. */
+  chat?: boolean
   /** Every document's versions in this chat, so only the newest is a full card. */
   interactive: {
     revisions: Map<string, import('@ramu/shared/interactiveRevisions').InteractiveRevision>

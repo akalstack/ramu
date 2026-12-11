@@ -1468,6 +1468,12 @@ export interface RamuMethods extends ArtifactMethods {
     input: { projectId: string; title: string; prompt: string },
     settings: AgentSettings,
   ): StartedThread
+  /** Start a thread from this, on a reply in a chat: a thread in the picked project that reports back to the chat. */
+  'threads.startFromChat'(
+    chatSessionId: string,
+    input: { projectId: string; title: string; prompt: string },
+    settings: AgentSettings,
+  ): StartedThread
   'tasks.rename'(taskId: string, title: string): Task
   /** AI-written title. An automatic call leaves a title the user typed alone; `force` replaces it. */
   'tasks.generateTitle'(taskId: string, settings: AgentSettings, force?: boolean): Task

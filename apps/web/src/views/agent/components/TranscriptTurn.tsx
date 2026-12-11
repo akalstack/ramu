@@ -115,6 +115,7 @@ function TranscriptBlock({
             latest={latest}
             answered={answered}
             forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
+            inChat={ctx.chat}
             onEdit={
               ctx.onEditMessage && ctx.eventSequences.has(b.event)
                 ? (text, files) => ctx.onEditMessage?.(text, files, ctx.eventSequences.get(b.event))

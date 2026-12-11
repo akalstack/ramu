@@ -27,7 +27,10 @@ describe('the thread header row', () => {
     const header = readFileSync(new URL('../src/views/agent/components/AgentHeader.tsx', import.meta.url), 'utf8')
     for (const key of ['aside', 'agents', 'inspector']) expect(header).toContain(`key: '${key}'`)
     expect(header).toMatch(/\{pendingQuestionCount > 0 && \(/)
-    expect(header).toMatch(/<SessionChangesButton[^>]*\/>\n\s*\{taskId && !readOnly && <CommitPushButton/)
+    // They stay in the row, in that order; a chat, which has no project, shows neither.
+    expect(header).toMatch(
+      /\{!chat && <SessionChangesButton[^>]*\/>\}\n\s*\{!chat && taskId && !readOnly && <CommitPushButton/,
+    )
     // The words that go when compact are the header buttons' own, not those of the menus they open.
     const commit = readFileSync(new URL('../src/git/CommitPushButton.tsx', import.meta.url), 'utf8')
     expect(commit).toMatch(

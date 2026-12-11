@@ -11182,4 +11182,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Paused · low on memory': 'Dijeda · memori hampir habis',
   'Paused · processor busy': 'Dijeda · prosesor sibuk',
   'Every thread reported': 'Semua thread sudah melapor',
+  'Start a thread from this': 'Mulai thread dari ini',
+  'Fork chat': 'Cabangkan chat',
+  'The thread works on this reply in the project you pick, and reports back to this chat.': 'Thread mengerjakan balasan ini di proyek yang Anda pilih, lalu melapor ke chat ini.',
+  'Add a project first: a thread works in one.': 'Tambahkan proyek dulu: thread bekerja di dalam proyek.',
+  'Thread started': 'Thread dimulai',
 }

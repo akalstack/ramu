@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
@@ -218,9 +219,11 @@ export function threadOps({
         branch: branches.get(task.id) ?? null,
         snapshotAt,
       }
-      const read = lifecycleFacts?.read(task.id)
+      // A chat has no work of its own to verify or deliver, so it never reads as verified or delivered.
+      const chat = isConversation(task)
+      const read = chat ? undefined : lifecycleFacts?.read(task.id)
       // Landing is known the moment it happens; Git facts catch up on the next refresh.
-      const landed = landedDelivery(ship?.landedWork(task.id))
+      const landed = chat ? null : landedDelivery(ship?.landedWork(task.id))
       const facts = landed ? { ...read, delivered: landed } : read
       // A done thread's goal is closed with it: no goal mark, and nothing asked of the person.
       if (!goal || goal.status === 'completed' || goal.closed || task.doneAt)

@@ -119,7 +119,11 @@ import {
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
+import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
+import { StartThreadDialog } from './agent/components/StartThreadDialog'
+import { followUpLabel } from '@ramu/shared/chat/followUps'
+import { isConversation } from '@ramu/shared/chat/conversations'
 
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
 import { QueuedMessages } from './agent/components/QueuedMessages'
@@ -665,6 +669,38 @@ export const AgentView = memo(function AgentView({
     setError,
   })
   const threadFork = useThreadFork(session)
+  // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
+  const inChat = !!thread && isConversation(thread)
+  const [startFrom, setStartFrom] = useState<{ text: string; seq?: number } | null>(null)
+  const [startingThread, setStartingThread] = useState(false)
+  const [startThreadError, setStartThreadError] = useState<string | null>(null)
+  const startThreadFrom = async (projectId: string) => {
+    if (!session || !startFrom) return
+    setStartingThread(true)
+    setStartThreadError(null)
+    try {
+      const started = await invoke(
+        'threads.startFromChat',
+        session.id,
+        {
+          projectId,
+          title: followUpLabel({ note: startFrom.text }),
+          prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${startFrom.text}`,
+        },
+        session.settings,
+      )
+      setStartFrom(null)
+      await ws.refresh()
+      notify.add({
+        title: translate('Thread started'),
+        actionProps: { children: translate('Open thread'), onClick: () => ws.openTask(started.taskId) },
+      })
+    } catch (error) {
+      setStartThreadError(errorText(error))
+    } finally {
+      setStartingThread(false)
+    }
+  }
   const attached = pendingComments(reviews, view.sessionId)
   // Editing keeps history and offers a provider-independent file restore before resending.
   /** Sends a pending settings change to the host before the message that follows it. */
@@ -732,6 +768,11 @@ export const AgentView = memo(function AgentView({
     else if (action === 'quote-new') quoteIntoNewChat(text)
     else if (action === 'fork') {
       if (seq !== undefined && !viewOnly) void threadFork.forkFromReply(seq)
+    } else if (action === 'start-thread') {
+      if (!viewOnly) {
+        setStartThreadError(null)
+        setStartFrom({ text, ...(seq !== undefined ? { seq } : {}) })
+      }
     } else setOpenAside({ quote: text, from })
   }
   useEffect(() => {
@@ -1099,6 +1140,7 @@ export const AgentView = memo(function AgentView({
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
     canFork: !viewOnly && !hostOffline && !!session && !session.parentId,
+    chat: inChat,
   })
   useTurnFolds(chatKey, turns, transcript, eventSequences)
 
@@ -1315,7 +1357,9 @@ export const AgentView = memo(function AgentView({
             onMergeBack={threadFork.openMerge}
             forking={threadFork.forking}
             inspectorOpen={inspectorOpen}
-            onToggleInspector={() => toggleInspector()}
+            // A chat has no changes or checks to inspect; the inspector stays only for a goal it still has.
+            onToggleInspector={inChat && !liveGoal ? undefined : () => toggleInspector()}
+            chat={inChat}
             goal={liveGoal && <GoalChip goal={liveGoal} open={inspectorOpen} onOpen={() => toggleInspector()} />}
             latestRequest={
               events.findLast(
@@ -1360,6 +1404,23 @@ export const AgentView = memo(function AgentView({
                   canUseWorktree={canUseWorktree}
                   onCancel={() => setConfirmContinue(false)}
                   onConfirm={(worktree) => void continueInNewChat(worktree)}
+                />
+              )}
+              {startFrom && (
+                <StartThreadDialog
+                  busy={startingThread}
+                  error={startThreadError}
+                  onCancel={() => setStartFrom(null)}
+                  onStart={(projectId) => void startThreadFrom(projectId)}
+                  onFork={
+                    startFrom.seq === undefined
+                      ? undefined
+                      : () => {
+                          const seq = startFrom.seq!
+                          setStartFrom(null)
+                          void threadFork.forkFromReply(seq)
+                        }
+                  }
                 />
               )}
               {threadFork.merging && threadFork.mergeTarget && (

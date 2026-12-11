@@ -96,6 +96,7 @@ export function AgentHeader({
   inspectorOpen,
   onToggleInspector,
   goal,
+  chat = false,
 }: {
   history?: React.ReactNode
   sessionId: string
@@ -131,6 +132,8 @@ export function AgentHeader({
   onToggleInspector?: () => void
   /** The thread's goal chip, beside its title. */
   goal?: React.ReactNode
+  /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
+  chat?: boolean
 }) {
   useLanguage()
   const [row, compact] = useCompactHeader()
@@ -253,9 +256,9 @@ export function AgentHeader({
     >
       {history}
       {goal}
-      <SessionChangesButton sessionId={sessionId} taskId={taskId} />
-      {taskId && !readOnly && <CommitPushButton taskId={taskId} />}
-      <SessionCheckpointButton sessionId={sessionId} />
+      {!chat && <SessionChangesButton sessionId={sessionId} taskId={taskId} />}
+      {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
+      {!chat && <SessionCheckpointButton sessionId={sessionId} />}
       <ThreadOriginChip taskId={taskId} />
       <ThreadFollowersChip taskId={taskId} />
       <span className="grow flex-1 min-w-0 text-left" />

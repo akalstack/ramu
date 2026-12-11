@@ -3287,6 +3287,33 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
+   * **Start a thread from this** on a reply in one of the person's chats: a thread in the project they picked, with the
+   * reply as its brief. The person started it, so it never waits for room; it nests under the chat and reports back
+   * there, as the threads the chat's own agent starts do.
+   */
+  async startFromChat(
+    chatSessionId: string,
+    input: { projectId: string; title: string; prompt: string },
+    settings: AgentSettings,
+  ): Promise<StartedThread> {
+    const chat = this.agents.get(chatSessionId)
+    if (chat.parentId || !isConversationThread(this.db, chat.taskId))
+      throw new Error('Only a chat starts a thread from one of its replies.')
+    const planned = await this.plan(
+      [{ prompt: input.prompt, title: input.title, project: input.projectId }],
+      null,
+      settings,
+    )
+    const [started] = await this.start(planned, {
+      source: { taskId: chat.taskId, sessionId: chat.id },
+      settings,
+      depth: this.depthOf(chat.taskId) + 1,
+    })
+    if (!started) throw new Error('The thread did not start.')
+    return started
+  }
+
+  /**
    * A thread the host itself starts in Ramu's name, such as the look into a live app that went down: listed as started by
    * Ramu, and no thread is woken by its reports. Work on a subject an earlier one of these threads covers continues that
    * thread when the shared reuse rule says it still fits. A retry with the same `requestId` finds the thread it started.
