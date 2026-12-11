@@ -25,6 +25,7 @@ import { SearchField } from '@/components/search-field'
 import { Row } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
+import { DeliverQueueButton } from '../live/DeliveryQueueDialog'
 import { ChipMenu } from '@/components/chip-menu'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { ContentSkeleton } from '@/components/content-skeleton'
@@ -689,6 +690,7 @@ export function PullRequestsPage() {
         }
         actions={
           <>
+            <DeliverQueueButton />
             {updatedAt > 0 && (
               <span className="truncate text-caption text-(--text-3)" title={new Date(updatedAt).toLocaleString()}>
                 {t('Updated {0}', { '0': timeAgo(updatedAt) })}
